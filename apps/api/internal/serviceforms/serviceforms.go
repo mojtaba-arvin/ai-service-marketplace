@@ -131,9 +131,11 @@ func validateCondition(c Condition,root Schema,path string,depth int,isRoot bool
 }
 func conditionScalarMatches(kind string,v any)bool{switch kind{case "string":_,ok:=v.(string);return ok;case "boolean":_,ok:=v.(bool);return ok;case "integer","number":switch n:=v.(type){case float64:return !math.IsNaN(n)&&!math.IsInf(n,0)&&(kind!="integer"||math.Trunc(n)==n);case json.Number:f,e:=n.Float64();return e==nil&&!math.IsInf(f,0)&&(kind!="integer"||math.Trunc(f)==f)} };return false}
 func enumContains(values []any,target any)bool{a,_:=json.Marshal(target);for _,v:=range values{b,_:=json.Marshal(v);if bytes.Equal(a,b){return true}};return false}
-func conditionMatches(c Condition,answers map[string]any)bool{
+func conditionMatches(c Condition,answers map[string]any)bool{return evaluateCondition(c,answers,true)}
+func evaluateCondition(c Condition,answers map[string]any,root bool)bool{
+ if root {if c.Version!=1{return false}} else if c.Version!=0{return false}
  if c.Field!="" { actual,ok:=answers[c.Field];if !ok{return false};matches:=func(expected any)bool{a,_:=json.Marshal(actual);b,_:=json.Marshal(expected);if string(a)==string(b){return true};an,aok:=actual.(json.Number);bn,bok:=expected.(float64);if aok&&bok{af,e1:=an.Float64();return e1==nil&&af==bn};return false };if c.Op=="eq"{return matches(c.Value)};if c.Op=="ne"{return !matches(c.Value)};list,_:=c.Value.([]any);found:=false;for _,v:=range list{if matches(v){found=true;break}};if c.Op=="in"{return found};return !found }
- if c.All!=nil{for _,child:=range c.All{if !conditionMatches(child,answers){return false}};return true};if c.Any!=nil{for _,child:=range c.Any{if conditionMatches(child,answers){return true}};return false};if c.Not!=nil{return !conditionMatches(*c.Not,answers)};return false
+ if c.All!=nil{for _,child:=range c.All{if !evaluateCondition(child,answers,false){return false}};return true};if c.Any!=nil{for _,child:=range c.Any{if conditionMatches(child,answers){return true}};return false};if c.Not!=nil{return !evaluateCondition(*c.Not,answers,false)};return false
 }
 func ValidateAnswers(d Definition,raw []byte)error{
  if err:=ValidateDefinition(d);err!=nil{return err}
