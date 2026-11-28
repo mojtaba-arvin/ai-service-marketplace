@@ -250,7 +250,8 @@ func TestProfessionalCRMIsolationReportsAndExportAuditContractPostgres(t *testin
 	exportRequest := ProfessionalCRMExportRequest{
 		IdempotencyKey: "crm-export-"+id(), From: from, To: to, Limit: 10,
 	}
-	auditor := &testProfessionalExportAuditor{records: map[string]ProfessionalExportAuditRecord{}, createdAt: map[string]time.Time{}}\n\texported, err := store.ExportProfessionalCRM(ctx, actor, exportRequest, auditor)
+	auditor := &testProfessionalExportAuditor{records: map[string]ProfessionalExportAuditRecord{}, createdAt: map[string]time.Time{}}
+	exported, err := store.ExportProfessionalCRM(ctx, actor, exportRequest, auditor)
 	if err != nil {
 		t.Fatal(err)
 	}
