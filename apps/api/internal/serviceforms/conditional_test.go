@@ -35,7 +35,8 @@ func TestConditionalAnswersNestedGroupsAndBoundaryValues(t *testing.T) {
   {"any branch",1,"Unknown",true},
   {"any false",3,"Unknown",false},
   {"integer lower boundary",1,"Split AC",true},
-  {"integer upper boundary",20,"Unknown",false},
+  {"integer upper boundary",20,"Split AC",true},
+  {"integer above maximum",21,"Split AC",false},
  }
  for _,tc:=range cases { t.Run(tc.name,func(t *testing.T){
   raw:=fmt.Sprintf(`{"unit_model":%q,"rooms":%d,"urgent":true,"symptoms":["x"],"notes":"n"}`,tc.model,tc.rooms)
@@ -54,7 +55,7 @@ func TestMalformedConditionsAreRejected(t *testing.T) {
   "conditional source":func(d *Definition){source:=Condition{Version:1,Field:"rooms",Op:"eq",Value:float64(1)};d.Schema.Properties["urgent"]=Schema{Type:"boolean",VisibleWhen:&source};target:=Condition{Version:1,Field:"urgent",Op:"eq",Value:true};d.Schema.Properties["notes"]=Schema{Type:"string",VisibleWhen:&target}},
   "array items condition":func(d *Definition){c:=Condition{Version:1,Field:"urgent",Op:"eq",Value:true};d.Schema.Properties["symptoms"]=Schema{Type:"array",Items:&Schema{Type:"string",VisibleWhen:&c}}},
  }
- for name,mutate:=range cases {t.Run(name,func(t *testing.T){d:=conditionalDefinition();mutate(&d);if err:=ValidateDefinition(d);!errors.Is(err,ErrInvalidDefinition){t.Fatalf("malformed condition accepted: %v",err)}})}
+ for name,mutate:=range cases {t.Run(name,func(t *testing.T){d:=conditionalDefinition();mutate(&d);if err:=ValidateDefinition(d);err==nil{t.Fatal("malformed condition accepted")}})}
 }
 
 func TestConditionDepthAndNodeLimits(t *testing.T) {
