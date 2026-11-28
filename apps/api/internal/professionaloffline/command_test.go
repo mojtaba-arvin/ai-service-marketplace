@@ -144,6 +144,22 @@ func TestIdempotencyPayloadHashChangesOnlyWithPayload(t *testing.T) {
 	if a == b { t.Fatal("changed payload did not change hash") }
 }
 
+type dependencyErrorApplier struct { err error }
+func (a dependencyErrorApplier) Apply(context.Context, Principal, Command) (json.RawMessage, error) { return nil, nil }
+func (a dependencyErrorApplier) IsSynced(context.Context, Principal, string) (bool, error) { return false, a.err }
+
+func TestDependencyCheckRevalidatesSession(t *testing.T) {
+	first := testCommand(t, 1, CommandChecklist)
+	second := testCommand(t, 2, CommandNote)
+	second.DependsOn = first.IdempotencyKey
+	principal := Principal{IdentityID: "identity", TenantID: "tenant", SessionID: "session"}
+	results, err := SyncBatch(context.Background(), principal, []Command{second}, dependencyErrorApplier{err: ErrSessionRevoked})
+	if err != nil { t.Fatal(err) }
+	if results[0].State != StateRejected || results[0].Code != "session_revoked" {
+		t.Fatalf("revoked session dependency check was not rejected: %#v", results[0])
+	}
+}
+
 func TestSyncRejectsMissingAuthenticatedPrincipal(t *testing.T) {
 	command := testCommand(t, 1, CommandChecklist)
 	_, err := SyncBatch(context.Background(), Principal{}, []Command{command}, &fakeApplier{synced: map[string]bool{}})
