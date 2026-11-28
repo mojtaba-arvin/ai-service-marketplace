@@ -135,7 +135,7 @@ func conditionMatches(c Condition,answers map[string]any)bool{return evaluateCon
 func evaluateCondition(c Condition,answers map[string]any,root bool)bool{
  if root {if c.Version!=1{return false}} else if c.Version!=0{return false}
  if c.Field!="" { actual,ok:=answers[c.Field];if !ok{return false};matches:=func(expected any)bool{a,_:=json.Marshal(actual);b,_:=json.Marshal(expected);if string(a)==string(b){return true};an,aok:=actual.(json.Number);bn,bok:=expected.(float64);if aok&&bok{af,e1:=an.Float64();return e1==nil&&af==bn};return false };if c.Op=="eq"{return matches(c.Value)};if c.Op=="ne"{return !matches(c.Value)};list,_:=c.Value.([]any);found:=false;for _,v:=range list{if matches(v){found=true;break}};if c.Op=="in"{return found};return !found }
- if c.All!=nil{for _,child:=range c.All{if !evaluateCondition(child,answers,false){return false}};return true};if c.Any!=nil{for _,child:=range c.Any{if conditionMatches(child,answers){return true}};return false};if c.Not!=nil{return !evaluateCondition(*c.Not,answers,false)};return false
+ if c.All!=nil{for _,child:=range c.All{if !evaluateCondition(child,answers,false){return false}};return true};if c.Any!=nil{for _,child:=range c.Any{if !evaluateCondition(child,answers,false){continue};return true};return false};if c.Not!=nil{return !evaluateCondition(*c.Not,answers,false)};return false
 }
 func ValidateAnswers(d Definition,raw []byte)error{
  if err:=ValidateDefinition(d);err!=nil{return err}
