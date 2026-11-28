@@ -126,7 +126,7 @@ func validateCondition(c Condition,root Schema,path string,depth int,isRoot bool
   return nil
  }
  if c.All!=nil {if len(c.All)==0||len(c.All)>8{return FieldError{path,"all requires 1 to 8 conditions"}};for i,child:=range c.All{if err:=validateCondition(child,root,fmt.Sprintf("%s.all[%d]",path,i),depth+1,false,nodes);err!=nil{return err}};return nil}
- if c.Any!=nil {if len(c.Any)==0||len(c.Any)>8{return FieldError{path,"any requires 1 to 8 conditions"}};for i,child:=range c.Any{if err:=validateCondition(child,root,fmt.Sprintf("%s.any[%d]",path,i),depth+1,false);err!=nil{return err}};return nil}
+ if c.Any!=nil {if len(c.Any)==0||len(c.Any)>8{return FieldError{path,"any requires 1 to 8 conditions"}};for i,child:=range c.Any{if err:=validateCondition(child,root,fmt.Sprintf("%s.any[%d]",path,i),depth+1,false,nodes);err!=nil{return err}};return nil}
  return validateCondition(*c.Not,root,path+".not",depth+1,false,nodes)
 }
 func conditionScalarMatches(kind string,v any)bool{switch kind{case "string":_,ok:=v.(string);return ok;case "boolean":_,ok:=v.(bool);return ok;case "integer","number":switch n:=v.(type){case float64:return !math.IsNaN(n)&&!math.IsInf(n,0)&&(kind!="integer"||math.Trunc(n)==n);case json.Number:f,e:=n.Float64();return e==nil&&!math.IsInf(f,0)&&(kind!="integer"||math.Trunc(f)==f)} };return false}
