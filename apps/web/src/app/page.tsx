@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { isFieldRequired, isFieldVisible, pruneInactiveAnswers } from "./service-form-conditions";
+import { isFieldRequired, isFieldVisible, pruneInactiveAnswers } from "./service-form-conditions.mjs";
 
 type Role = "customer" | "professional" | "operator";
 type Me = { session_id: string; identity_id: string; phone: string; roles: Role[] };
