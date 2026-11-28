@@ -54,7 +54,7 @@ export function pruneInactiveAnswers(schema, answers, rootAnswers = answers) {
   for (const [name, child] of Object.entries(schema.properties ?? {})) {
     if (!isFieldVisible(child, rootAnswers) || !Object.prototype.hasOwnProperty.call(answers, name)) continue;
     const value = answers[name];
-    result[name] = child.type === "object" ? pruneInactiveAnswers(child, value, rootAnswers) : value;
+    Object.defineProperty(result, name, { value: child.type === "object" ? pruneInactiveAnswers(child, value, rootAnswers) : value, enumerable: true, configurable: true, writable: true });
   }
   return result;
 }
