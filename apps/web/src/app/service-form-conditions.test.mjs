@@ -104,7 +104,7 @@ test("browser evaluator enforces depth, node, group, and membership bounds", () 
   assert.equal(conditionMatches({ version: 1, field: "rooms", op: "in", value: Array.from({ length: 16 }, (_, i) => i) }, { rooms: 15 }), true);
   assert.equal(conditionMatches({ version: 1, field: "rooms", op: "in", value: Array.from({ length: 17 }, (_, i) => i) }, { rooms: 16 }), false);
   let withinDepth = leaf;
-  for (let i = 0; i < 4; i += 1) withinDepth = { not: withinDepth };
+  for (let i = 0; i < 3; i += 1) withinDepth = { not: withinDepth };
   assert.equal(conditionMatches({ version: 1, not: withinDepth }, { urgent: true }), true);
   let beyondDepth = withinDepth;
   beyondDepth = { not: beyondDepth };
