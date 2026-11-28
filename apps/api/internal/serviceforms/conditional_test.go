@@ -63,7 +63,7 @@ func TestMalformedConditionsAreRejected(t *testing.T) {
 func TestConditionDepthAndNodeLimits(t *testing.T) {
  d:=conditionalDefinition()
  nested:=Condition{Field:"urgent",Op:"eq",Value:true}
- for i:=0;i<5;i++ {nested=Condition{Not:&nested}}
+ for i:=0;i<5;i++ {child:=nested;nested=Condition{Not:&child}}
  d.Schema.Properties["notes"]=Schema{Type:"string",VisibleWhen:&Condition{Version:1,Not:&nested}}
  if err:=ValidateDefinition(d);err==nil {t.Fatal("condition depth above four accepted")}
  d=conditionalDefinition()
@@ -76,14 +76,14 @@ func TestConditionDepthAndNodeLimits(t *testing.T) {
 func TestConditionEvaluationTruthTable(t *testing.T) {
  answers:=map[string]any{"urgent":true,"rooms":float64(2)}
  cases:=[]struct{name string;condition Condition;want bool}{
-  {"eq",Condition{Field:"urgent",Op:"eq",Value:true},true},
-  {"ne",Condition{Field:"urgent",Op:"ne",Value:false},true},
-  {"in",Condition{Field:"rooms",Op:"in",Value:[]any{float64(1),float64(2)}},true},
-  {"not_in",Condition{Field:"rooms",Op:"not_in",Value:[]any{float64(1),float64(3)}},true},
-  {"all",Condition{All:[]Condition{{Field:"urgent",Op:"eq",Value:true},{Field:"rooms",Op:"eq",Value:float64(2)}}},true},
-  {"any",Condition{Any:[]Condition{{Field:"urgent",Op:"eq",Value:false},{Field:"rooms",Op:"eq",Value:float64(2)}}},true},
-  {"not",Condition{Not:&Condition{Field:"urgent",Op:"eq",Value:false}},true},
-  {"missing is false",Condition{Field:"missing",Op:"ne",Value:true},false},
+  {"eq",Condition{Version:1,Field:"urgent",Op:"eq",Value:true},true},
+  {"ne",Condition{Version:1,Field:"urgent",Op:"ne",Value:false},true},
+  {"in",Condition{Version:1,Field:"rooms",Op:"in",Value:[]any{float64(1),float64(2)}},true},
+  {"not_in",Condition{Version:1,Field:"rooms",Op:"not_in",Value:[]any{float64(1),float64(3)}},true},
+  {"all",Condition{Version:1,All:[]Condition{{Field:"urgent",Op:"eq",Value:true},{Field:"rooms",Op:"eq",Value:float64(2)}}},true},
+  {"any",Condition{Version:1,Any:[]Condition{{Field:"urgent",Op:"eq",Value:false},{Field:"rooms",Op:"eq",Value:float64(2)}}},true},
+  {"not",Condition{Version:1,Not:&Condition{Version:1,Field:"urgent",Op:"eq",Value:false}},true},
+  {"missing is false",Condition{Version:1,Field:"missing",Op:"ne",Value:true},false},
  }
  for _,tc:=range cases {t.Run(tc.name,func(t *testing.T){if got:=conditionMatches(tc.condition,answers);got!=tc.want{t.Fatalf("got %v want %v",got,tc.want)}})}
 }
@@ -106,7 +106,7 @@ func TestConditionLimitsAcceptExactSupportedBoundaries(t *testing.T) {
  d.Schema.Properties["notes"]=Schema{Type:"string",VisibleWhen:&Condition{Version:1,All:leaves}}
  if err:=ValidateDefinition(d);err!=nil {t.Fatalf("maximum group size should be accepted: %v",err)}
  nested:=Condition{Field:"urgent",Op:"eq",Value:true}
- for i:=0;i<3;i++ {nested=Condition{Not:&nested}}
+ for i:=0;i<3;i++ {child:=nested;nested=Condition{Not:&child}}
  d.Schema.Properties["notes"]=Schema{Type:"string",VisibleWhen:&Condition{Version:1,Not:&nested}}
  if err:=ValidateDefinition(d);err!=nil {t.Fatalf("maximum condition depth should be accepted: %v",err)}
  values:=make([]any,16);for i:=range values{values[i]=i%2==0}
