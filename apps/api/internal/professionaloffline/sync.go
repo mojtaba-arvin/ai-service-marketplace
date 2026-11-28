@@ -37,7 +37,10 @@ func SyncBatch(ctx context.Context, principal Principal, commands []Command, app
 			if !present {
 				ok, err := applier.IsSynced(ctx, principal, command.DependsOn)
 				if err != nil {
-					result.Code = "dependency_check_unavailable"
+					result.State, result.Code = classify(err)
+					if result.State == StatePending {
+						result.Code = "dependency_check_unavailable"
+					}
 					results = append(results, result)
 					states[command.IdempotencyKey] = result.State
 					continue
