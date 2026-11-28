@@ -13,7 +13,7 @@ export function conditionMatches(condition, answers, root = true) {
     return false;
   }
   if (Array.isArray(condition.all)) return condition.all.length > 0 && condition.all.every((child) => conditionMatches(child, answers, false));
-  if (Array.isArray(condition.any)) return condition.any.length > 0 && condition.any.some((child) => conditionMatches(child, answers));
+  if (Array.isArray(condition.any)) return condition.any.length > 0 && condition.any.some((child) => conditionMatches(child, answers, false));
   if (condition.not && typeof condition.not === "object") return !conditionMatches(condition.not, answers, false);
   return false;
 }
