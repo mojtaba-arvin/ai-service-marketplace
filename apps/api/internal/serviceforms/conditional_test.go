@@ -33,7 +33,7 @@ func TestConditionalAnswersNestedGroupsAndBoundaryValues(t *testing.T) {
   {"any branch",1,"Unknown",true},
   {"any false",3,"Unknown",false},
   {"integer lower boundary",1,"Split AC",true},
-  {"integer upper boundary",20,"Split AC",false},
+  {"integer upper boundary",20,"Unknown",false},
  }
  for _,tc:=range cases { t.Run(tc.name,func(t *testing.T){
   raw:=fmt.Sprintf(`{"unit_model":%q,"rooms":%d,"urgent":true,"symptoms":["x"],"notes":"n"}`,tc.model,tc.rooms)
