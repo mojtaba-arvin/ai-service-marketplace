@@ -220,7 +220,7 @@ func TestProfessionalCRMIsolationReportsAndAuditedExportPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if exported.Rows != 2 || len(exported.CSV) == 0 || bytes.Contains(exported.CSV, []byte("99123456")) {
+	if exported.Rows != 2 || len(exported.CSV) == 0 || bytes.Contains(exported.CSV, []byte(customerPhone)) {
 		t.Fatalf("export must be bounded and redact contact data: %#v", exported)
 	}
 	replayed, err := store.ExportProfessionalCRM(ctx, actor, exportRequest)
