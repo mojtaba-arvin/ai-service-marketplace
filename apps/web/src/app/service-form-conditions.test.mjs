@@ -101,6 +101,8 @@ test("browser evaluator enforces depth, node, group, and membership bounds", () 
   const maxGroup = { version: 1, all: Array.from({ length: 8 }, () => leaf) };
   assert.equal(conditionMatches(maxGroup, { urgent: true }), true);
   assert.equal(conditionMatches({ version: 1, all: [...maxGroup.all, leaf] }, { urgent: true }), false);
+  const overNodeLimit = { version: 1, all: Array.from({ length: 8 }, () => ({ all: Array.from({ length: 4 }, () => leaf) })) };
+  assert.equal(conditionMatches(overNodeLimit, { urgent: true }), false);
   assert.equal(conditionMatches({ version: 1, field: "rooms", op: "in", value: Array.from({ length: 16 }, (_, i) => i) }, { rooms: 15 }), true);
   assert.equal(conditionMatches({ version: 1, field: "rooms", op: "in", value: Array.from({ length: 17 }, (_, i) => i) }, { rooms: 16 }), false);
   let withinDepth = leaf;
