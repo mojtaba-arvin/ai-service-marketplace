@@ -131,7 +131,16 @@ func validateCondition(c Condition,root Schema,path string,depth int,isRoot bool
 }
 func conditionScalarMatches(kind string,v any)bool{switch kind{case "string":_,ok:=v.(string);return ok;case "boolean":_,ok:=v.(bool);return ok;case "integer","number":switch n:=v.(type){case float64:return !math.IsNaN(n)&&!math.IsInf(n,0)&&(kind!="integer"||math.Trunc(n)==n);case json.Number:f,e:=n.Float64();return e==nil&&!math.IsInf(f,0)&&(kind!="integer"||math.Trunc(f)==f)} };return false}
 func enumContains(values []any,target any)bool{a,_:=json.Marshal(target);for _,v:=range values{b,_:=json.Marshal(v);if bytes.Equal(a,b){return true}};return false}
-func conditionMatches(c Condition,answers map[string]any)bool{return evaluateCondition(c,answers,true)}
+func conditionMatches(c Condition,answers map[string]any)bool{if !conditionShapeValid(c,true,0,new(int)){return false};return evaluateCondition(c,answers,true)}
+func conditionShapeValid(c Condition,root bool,depth int,nodes *int)bool{
+ *nodes++;if *nodes>32||depth>4{return false};if root {if c.Version!=1{return false}} else if c.Version!=0{return false}
+ forms:=0;if c.Field!=""||c.Op!=""||c.Value!=nil{forms++};if c.All!=nil{forms++};if c.Any!=nil{forms++};if c.Not!=nil{forms++};if forms!=1{return false}
+ if c.Field!="" {if c.Op!="eq"&&c.Op!="ne"&&c.Op!="in"&&c.Op!="not_in"{return false};if c.Op=="in"||c.Op=="not_in"{list,ok:=c.Value.([]any);if !ok||len(list)==0||len(list)>16{return false};for _,v:=range list{if !isConditionScalar(v){return false}};return true};return isConditionScalar(c.Value)}
+ if c.All!=nil{if len(c.All)==0||len(c.All)>8{return false};for _,child:=range c.All{if !conditionShapeValid(child,false,depth+1,nodes){return false}};return true}
+ if c.Any!=nil{if len(c.Any)==0||len(c.Any)>8{return false};for _,child:=range c.Any{if !conditionShapeValid(child,false,depth+1,nodes){return false}};return true}
+ return conditionShapeValid(*c.Not,false,depth+1,nodes)
+}
+func isConditionScalar(v any)bool{switch x:=v.(type){case string,bool:return true;case float64:return !math.IsNaN(x)&&!math.IsInf(x,0);case json.Number:n,e:=x.Float64();return e==nil&&!math.IsNaN(n)&&!math.IsInf(n,0)};return false}
 func evaluateCondition(c Condition,answers map[string]any,root bool)bool{
  if root {if c.Version!=1{return false}} else if c.Version!=0{return false}
  if c.Field!="" { actual,ok:=answers[c.Field];if !ok{return false};matches:=func(expected any)bool{a,_:=json.Marshal(actual);b,_:=json.Marshal(expected);if string(a)==string(b){return true};an,aok:=actual.(json.Number);bn,bok:=expected.(float64);if aok&&bok{af,e1:=an.Float64();return e1==nil&&af==bn};return false };if c.Op=="eq"{return matches(c.Value)};if c.Op=="ne"{return !matches(c.Value)};list,_:=c.Value.([]any);found:=false;for _,v:=range list{if matches(v){found=true;break}};if c.Op=="in"{return found};return !found }
