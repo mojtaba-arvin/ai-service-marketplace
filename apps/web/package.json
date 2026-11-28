@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:conditions": "node --test src/app/service-form-conditions.test.mjs"
   },
   "dependencies": {
     "next": "16.4.6",
