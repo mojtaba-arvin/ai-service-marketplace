@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { conditionMatches, isFieldRequired, isFieldVisible, pruneInactiveAnswers } from "./service-form-conditions.js";
+import { conditionMatches, isFieldRequired, isFieldVisible, pruneInactiveAnswers } from "./service-form-conditions.mjs";
 
 const fixture = JSON.parse(readFileSync(new URL("../../../api/internal/serviceforms/testdata/condition-cases.json", import.meta.url), "utf8"));
 
