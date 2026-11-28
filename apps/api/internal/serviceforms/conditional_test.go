@@ -82,7 +82,7 @@ func TestConditionEvaluationTruthTable(t *testing.T) {
   {"not_in",Condition{Version:1,Field:"rooms",Op:"not_in",Value:[]any{float64(1),float64(3)}},true},
   {"all",Condition{Version:1,All:[]Condition{{Field:"urgent",Op:"eq",Value:true},{Field:"rooms",Op:"eq",Value:float64(2)}}},true},
   {"any",Condition{Version:1,Any:[]Condition{{Field:"urgent",Op:"eq",Value:false},{Field:"rooms",Op:"eq",Value:float64(2)}}},true},
-  {"not",Condition{Version:1,Not:&Condition{Version:1,Field:"urgent",Op:"eq",Value:false}},true},
+  {"not",Condition{Version:1,Not:&Condition{Field:"urgent",Op:"eq",Value:false}},true},
   {"missing is false",Condition{Version:1,Field:"missing",Op:"ne",Value:true},false},
  }
  for _,tc:=range cases {t.Run(tc.name,func(t *testing.T){if got:=conditionMatches(tc.condition,answers);got!=tc.want{t.Fatalf("got %v want %v",got,tc.want)}})}
