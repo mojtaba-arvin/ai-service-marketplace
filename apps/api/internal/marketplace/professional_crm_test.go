@@ -55,9 +55,9 @@ func TestProfessionalCSVRedactsContactAndMoney(t *testing.T) {
 	if !strings.Contains(output, "order-safe") {
 		t.Fatalf("CSV omitted the authorized job identifier: %s", output)
 	}
-	formula := " =HYPERLINK(\\\"https://example.invalid\\\")"
+	formula := " =1+1"
 	formulaData, err := professionalCSV([]ProfessionalCRMJob{{OrderID: "formula-safe", AreaCode: &formula, CreatedAt: now}})
-	if err != nil || !strings.Contains(string(formulaData), "' =HYPERLINK") {
+	if err != nil || !strings.Contains(string(formulaData), "' =1+1") {
 		t.Fatalf("spreadsheet formula cells must be neutralized: %s err=%v", formulaData, err)
 	}
 	tooLarge := []ProfessionalCRMJob{{OrderID: strings.Repeat("x", professionalExportMaxBytes)}}

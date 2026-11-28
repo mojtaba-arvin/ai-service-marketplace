@@ -347,7 +347,7 @@ func professionalExportHash(request ProfessionalCRMExportRequest) string {
 }
 
 func safeProfessionalCSVCell(value string) string {
-	first := strings.TrimLeft(value, " \\t\\r\\n")
+	first := strings.TrimLeft(value, " \t\r\n\v\f")
 	if first != "" && strings.ContainsRune("=+-@", rune(first[0])) {
 		return "'" + value
 	}
