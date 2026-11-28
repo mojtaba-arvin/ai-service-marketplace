@@ -55,6 +55,10 @@ func TestProfessionalCSVRedactsContactAndMoney(t *testing.T) {
 	if !strings.Contains(output, "order-safe") {
 		t.Fatalf("CSV omitted the authorized job identifier: %s", output)
 	}
+	tooLarge := []ProfessionalCRMJob{{OrderID: strings.Repeat("x", professionalExportMaxBytes)}}
+	if _, err = professionalCSV(tooLarge); !errors.Is(err, ErrProfessionalExportTooLarge) {
+		t.Fatalf("oversized CSV must be rejected: %v", err)
+	}
 }
 
 func TestProfessionalCRMIsolationReportsAndAuditedExportPostgres(t *testing.T) {
@@ -97,8 +101,12 @@ func TestProfessionalCRMIsolationReportsAndAuditedExportPostgres(t *testing.T) {
 	tenantA, tenantB := "crm-a-"+id(), "crm-b-"+id()
 	professionalA, professionalOther, professionalB := id(), id(), id()
 	customerA, customerOther, customerB := id(), id(), id()
+	customerPhone := "+19985551234"
 	for i, identity := range []string{professionalA, professionalOther, professionalB, customerA, customerOther, customerB} {
 		phone := fmt.Sprintf("+1998%011d", (time.Now().UnixNano()+int64(i))%100_000_000_000)
+		if identity == customerA {
+			phone = customerPhone
+		}
 		if _, err = pool.Exec(ctx, `INSERT INTO phone_identities(id,phone_e164) VALUES($1,$2)`, identity, phone); err != nil {
 			t.Fatal(err)
 		}
@@ -145,8 +153,8 @@ func TestProfessionalCRMIsolationReportsAndAuditedExportPostgres(t *testing.T) {
 	if len(page.Items) != 1 || !page.HasMore || page.NextCursor == nil {
 		t.Fatalf("expected a bounded first page: %#v", page)
 	}
-	if page.Items[0].CustomerPhoneMasked == "" || strings.Contains(page.Items[0].CustomerPhoneMasked, "99123456") {
-		t.Fatalf("customer contact must be masked: %#v", page.Items[0])
+	if page.Items[0].CustomerPhoneMasked != "••••••••34" {
+		t.Fatalf("customer contact must be masked to the final two digits: %#v", page.Items[0])
 	}
 	secondPage, err := store.ListProfessionalCRM(ctx, actor, 10, page.NextCursor)
 	if err != nil {
@@ -189,11 +197,20 @@ func TestProfessionalCRMIsolationReportsAndAuditedExportPostgres(t *testing.T) {
 		t.Fatalf("source currencies must remain distinct, got %#v", currencies)
 	}
 
-	var journalsBefore, entriesBefore int
+	var journalsBefore, entriesBefore, paymentsBefore, paymentEventsBefore, linksBefore int
 	if err = pool.QueryRow(ctx, "SELECT count(*) FROM ledger_journals").Scan(&journalsBefore); err != nil {
 		t.Fatal(err)
 	}
 	if err = pool.QueryRow(ctx, "SELECT count(*) FROM ledger_entries").Scan(&entriesBefore); err != nil {
+		t.Fatal(err)
+	}
+	if err = pool.QueryRow(ctx, "SELECT count(*) FROM payment_operations").Scan(&paymentsBefore); err != nil {
+		t.Fatal(err)
+	}
+	if err = pool.QueryRow(ctx, "SELECT count(*) FROM payment_operation_events").Scan(&paymentEventsBefore); err != nil {
+		t.Fatal(err)
+	}
+	if err = pool.QueryRow(ctx, "SELECT count(*) FROM payment_ledger_links").Scan(&linksBefore); err != nil {
 		t.Fatal(err)
 	}
 	exportRequest := ProfessionalCRMExportRequest{
@@ -229,15 +246,26 @@ func TestProfessionalCRMIsolationReportsAndAuditedExportPostgres(t *testing.T) {
 	if auditCount != 1 {
 		t.Fatalf("idempotent replay must create exactly one audit event, got %d", auditCount)
 	}
-	var journalsAfter, entriesAfter int
+	var journalsAfter, entriesAfter, paymentsAfter, paymentEventsAfter, linksAfter int
 	if err = pool.QueryRow(ctx, "SELECT count(*) FROM ledger_journals").Scan(&journalsAfter); err != nil {
 		t.Fatal(err)
 	}
 	if err = pool.QueryRow(ctx, "SELECT count(*) FROM ledger_entries").Scan(&entriesAfter); err != nil {
 		t.Fatal(err)
 	}
-	if journalsAfter != journalsBefore || entriesAfter != entriesBefore {
-		t.Fatalf("CRM/report/export mutated Finance ledger: journals %d→%d entries %d→%d",
-			journalsBefore, journalsAfter, entriesBefore, entriesAfter)
+	if err = pool.QueryRow(ctx, "SELECT count(*) FROM payment_operations").Scan(&paymentsAfter); err != nil {
+		t.Fatal(err)
+	}
+	if err = pool.QueryRow(ctx, "SELECT count(*) FROM payment_operation_events").Scan(&paymentEventsAfter); err != nil {
+		t.Fatal(err)
+	}
+	if err = pool.QueryRow(ctx, "SELECT count(*) FROM payment_ledger_links").Scan(&linksAfter); err != nil {
+		t.Fatal(err)
+	}
+	if journalsAfter != journalsBefore || entriesAfter != entriesBefore || paymentsAfter != paymentsBefore ||
+		paymentEventsAfter != paymentEventsBefore || linksAfter != linksBefore {
+		t.Fatalf("CRM/report/export mutated Finance records: journals %d→%d entries %d→%d payments %d→%d payment events %d→%d links %d→%d",
+			journalsBefore, journalsAfter, entriesBefore, entriesAfter, paymentsBefore, paymentsAfter,
+			paymentEventsBefore, paymentEventsAfter, linksBefore, linksAfter)
 	}
 }
