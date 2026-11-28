@@ -1,8 +1,10 @@
 package serviceforms
 
 import (
+ "encoding/json"
  "errors"
  "fmt"
+ "os"
  "testing"
 )
 
@@ -81,4 +83,15 @@ func TestConditionEvaluationTruthTable(t *testing.T) {
   {"missing is false",Condition{Field:"missing",Op:"ne",Value:true},false},
  }
  for _,tc:=range cases {t.Run(tc.name,func(t *testing.T){if got:=conditionMatches(tc.condition,answers);got!=tc.want{t.Fatalf("got %v want %v",got,tc.want)}})}
+}
+
+func TestConditionEvaluationUsesSharedParityFixtures(t *testing.T) {
+ raw,err:=os.ReadFile("testdata/condition-cases.json");if err!=nil{t.Fatal(err)}
+ var fixture struct{Cases []struct{Name string `json:"name"`;Condition Condition `json:"condition"`;Answers map[string]any `json:"answers"`;Expected bool `json:"expected"`} `json:"cases"`}
+ if err=json.Unmarshal(raw,&fixture);err!=nil{t.Fatal(err)}
+ for _,item:=range fixture.Cases {t.Run(item.Name,func(t *testing.T){if got:=conditionMatches(item.Condition,item.Answers);got!=item.Expected{t.Fatalf("got %v want %v",got,item.Expected)}})}
+}
+func TestDefinitionFromJSONRejectsUnknownConditionKeywords(t *testing.T) {
+ raw:=[]byte(`{"service_code":"ac-repair","version":1,"locale":"en","schema":{"type":"object","properties":{"urgent":{"type":"boolean"},"notes":{"type":"string","visibleWhen":{"version":1,"field":"urgent","op":"eq","value":true,"expression":"true"}}}}}`)
+ if _,err:=DefinitionFromJSON(raw);!errors.Is(err,ErrInvalidDefinition){t.Fatalf("unknown condition keyword accepted: %v",err)}
 }
