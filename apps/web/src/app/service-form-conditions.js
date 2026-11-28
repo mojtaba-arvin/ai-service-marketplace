@@ -1,5 +1,6 @@
-export function conditionMatches(condition, answers) {
+export function conditionMatches(condition, answers, root = true) {
   if (!condition || typeof condition !== "object") return false;
+  if (root ? condition.version !== 1 : condition.version !== undefined) return false;
   if (typeof condition.field === "string" && condition.field.length > 0) {
     if (!Object.prototype.hasOwnProperty.call(answers, condition.field)) return false;
     const actual = answers[condition.field];
@@ -11,9 +12,9 @@ export function conditionMatches(condition, answers) {
     if (condition.op === "not_in") return !found;
     return false;
   }
-  if (Array.isArray(condition.all)) return condition.all.length > 0 && condition.all.every((child) => conditionMatches(child, answers));
+  if (Array.isArray(condition.all)) return condition.all.length > 0 && condition.all.every((child) => conditionMatches(child, answers, false));
   if (Array.isArray(condition.any)) return condition.any.length > 0 && condition.any.some((child) => conditionMatches(child, answers));
-  if (condition.not && typeof condition.not === "object") return !conditionMatches(condition.not, answers);
+  if (condition.not && typeof condition.not === "object") return !conditionMatches(condition.not, answers, false);
   return false;
 }
 
