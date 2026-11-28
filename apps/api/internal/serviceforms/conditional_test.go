@@ -47,6 +47,7 @@ func TestConditionalAnswersNestedGroupsAndBoundaryValues(t *testing.T) {
 func TestMalformedConditionsAreRejected(t *testing.T) {
  cases:=map[string]func(*Definition){
   "unsupported version":func(d *Definition){c:=Condition{Version:2,Field:"urgent",Op:"eq",Value:true};d.Schema.Properties["notes"]=Schema{Type:"string",VisibleWhen:&c}},
+  "unsupported nested version":func(d *Definition){child:=Condition{Version:2,Field:"urgent",Op:"eq",Value:true};c:=Condition{Version:1,Not:&child};d.Schema.Properties["notes"]=Schema{Type:"string",VisibleWhen:&c}},
   "unknown field":func(d *Definition){c:=Condition{Version:1,Field:"missing",Op:"eq",Value:true};d.Schema.Properties["notes"]=Schema{Type:"string",VisibleWhen:&c}},
   "unknown operator":func(d *Definition){c:=Condition{Version:1,Field:"urgent",Op:"exec",Value:true};d.Schema.Properties["notes"]=Schema{Type:"string",VisibleWhen:&c}},
   "wrong scalar type":func(d *Definition){c:=Condition{Version:1,Field:"urgent",Op:"eq",Value:"yes"};d.Schema.Properties["notes"]=Schema{Type:"string",VisibleWhen:&c}},
