@@ -145,7 +145,7 @@ func TestProfessionalCRMIsolationReportsAndAuditedExportPostgres(t *testing.T) {
 	}
 	orderOMR := insertOrder(customerA, "crm-a-omr-"+id(), "OMR", tenantA, providerAID, now.Add(-3*time.Minute))
 	orderUSD := insertOrder(customerA, "crm-a-usd-"+id(), "USD", tenantA, providerAID, now.Add(-2*time.Minute))
-	_ = insertOrder(customerOther, "crm-other-"+id(), "OMR", tenantA, providerOtherID, now.Add(-time.Minute))
+	otherProviderOrder := insertOrder(customerOther, "crm-other-"+id(), "OMR", tenantA, providerOtherID, now.Add(-time.Minute))
 	crossTenantOrder := insertOrder(customerB, "crm-b-"+id(), "OMR", tenantB, providerBID, now)
 	unassignedOrder := insertOrder(customerA, "crm-unassigned-"+id(), "OMR", tenantA, "", now)
 
@@ -169,7 +169,7 @@ func TestProfessionalCRMIsolationReportsAndAuditedExportPostgres(t *testing.T) {
 		t.Fatalf("expected only the second assigned job: %#v", secondPage)
 	}
 	seen := map[string]bool{page.Items[0].OrderID: true, secondPage.Items[0].OrderID: true}
-	if !seen[orderOMR] || !seen[orderUSD] || seen[crossTenantOrder] || seen[unassignedOrder] {
+	if !seen[orderOMR] || !seen[orderUSD] || seen[otherProviderOrder] || seen[crossTenantOrder] || seen[unassignedOrder] {
 		t.Fatalf("CRM crossed tenant/assignment boundary or omitted assigned work: %#v", seen)
 	}
 	if _, err = store.GetProfessionalCRMJob(ctx, actor, crossTenantOrder); !errors.Is(err, ErrProfessionalCRMJobNotFound) {
@@ -177,6 +177,9 @@ func TestProfessionalCRMIsolationReportsAndAuditedExportPostgres(t *testing.T) {
 	}
 	if _, err = store.GetProfessionalCRMJob(ctx, actor, unassignedOrder); !errors.Is(err, ErrProfessionalCRMJobNotFound) {
 		t.Fatalf("unassigned job must not be visible: %v", err)
+	}
+	if _, err = store.GetProfessionalCRMJob(ctx, actor, otherProviderOrder); !errors.Is(err, ErrProfessionalCRMJobNotFound) {
+		t.Fatalf("job assigned to another same-tenant professional must not be visible: %v", err)
 	}
 	otherTenantPage, err := store.ListProfessionalCRM(ctx, Actor{SubjectID: professionalA, TenantID: tenantB, Role: RoleProfessional}, 10, nil)
 	if err != nil || len(otherTenantPage.Items) != 0 {
