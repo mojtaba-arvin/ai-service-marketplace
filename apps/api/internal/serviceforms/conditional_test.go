@@ -54,6 +54,8 @@ func TestMalformedConditionsAreRejected(t *testing.T) {
   "mixed forms":func(d *Definition){c:=Condition{Version:1,Field:"urgent",Op:"eq",Value:true,All:[]Condition{{Field:"rooms",Op:"eq",Value:float64(1)}}};d.Schema.Properties["notes"]=Schema{Type:"string",VisibleWhen:&c}},
   "conditional source":func(d *Definition){source:=Condition{Version:1,Field:"rooms",Op:"eq",Value:float64(1)};d.Schema.Properties["urgent"]=Schema{Type:"boolean",VisibleWhen:&source};target:=Condition{Version:1,Field:"urgent",Op:"eq",Value:true};d.Schema.Properties["notes"]=Schema{Type:"string",VisibleWhen:&target}},
   "array items condition":func(d *Definition){c:=Condition{Version:1,Field:"urgent",Op:"eq",Value:true};d.Schema.Properties["symptoms"]=Schema{Type:"array",Items:&Schema{Type:"string",VisibleWhen:&c}}},
+  "membership exceeds limit":func(d *Definition){values:=make([]any,17);for i:=range values{values[i]=true};c:=Condition{Version:1,Field:"urgent",Op:"in",Value:values};d.Schema.Properties["notes"]=Schema{Type:"string",VisibleWhen:&c}},
+  "empty membership":func(d *Definition){c:=Condition{Version:1,Field:"urgent",Op:"in",Value:[]any{}};d.Schema.Properties["notes"]=Schema{Type:"string",VisibleWhen:&c}},
  }
  for name,mutate:=range cases {t.Run(name,func(t *testing.T){d:=conditionalDefinition();mutate(&d);if err:=ValidateDefinition(d);err==nil{t.Fatal("malformed condition accepted")}})}
 }
