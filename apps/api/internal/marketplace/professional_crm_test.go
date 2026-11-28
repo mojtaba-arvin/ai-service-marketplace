@@ -1,7 +1,6 @@
 package marketplace
 
 import (
-	"sync"
 	"bytes"
 	"context"
 	"errors"
@@ -9,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -92,7 +92,7 @@ func TestProfessionalCSVRedactsContactAndMoney(t *testing.T) {
 	}
 }
 
-func TestProfessionalCRMIsolationReportsAndAuditedExportPostgres(t *testing.T) {
+func TestProfessionalCRMIsolationReportsAndExportAuditContractPostgres(t *testing.T) {
 	dsn := os.Getenv("TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("TEST_DATABASE_URL is not configured")

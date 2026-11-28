@@ -401,9 +401,9 @@ func valueOrEmpty(value *string) string {
 	return *value
 }
 
-// ExportProfessionalCRM returns a bounded, contact-redacted CSV. Its audit event
-// stores only hashes, row count and period metadata. A same-key replay succeeds
-// only when both the request and immutable export bytes still match.
+// ExportProfessionalCRM returns a bounded, contact-redacted CSV only when an
+// integration-owned append-only auditor is supplied. Audit persistence and
+// same-key/same-content replay occur inside the same database transaction.
 func (s *Store) ExportProfessionalCRM(ctx context.Context, actor Actor, input ProfessionalCRMExportRequest, auditor ProfessionalExportAuditor) (ProfessionalCRMExport, error) {
 	if err := authorizeProfessionalCRM(actor); err != nil {
 		return ProfessionalCRMExport{}, err
