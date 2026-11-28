@@ -429,11 +429,10 @@ func (s *Store) ExportProfessionalCRM(ctx context.Context, actor Actor, input Pr
 
 	rows, err := tx.Query(ctx, `
 		SELECT o.id,o.status,o.scheduled_at,o.country_code,o.region_code,o.city_code,o.area_code,
-			COALESCE(customer.phone_e164,''),o.created_at
+			''::text,o.created_at
 		FROM orders o
 		JOIN provider_profiles p
 		  ON p.id=o.assigned_provider_id AND p.identity_id=$1 AND p.tenant_id=$2
-		LEFT JOIN phone_identities customer ON customer.id=o.customer_id
 		WHERE o.tenant_id=$2 AND o.created_at >= $3 AND o.created_at < $4
 		ORDER BY o.created_at DESC,o.id DESC
 		LIMIT $5
