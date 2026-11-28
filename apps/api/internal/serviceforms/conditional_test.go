@@ -98,3 +98,18 @@ func TestDefinitionFromJSONRejectsUnknownConditionKeywords(t *testing.T) {
  raw:=[]byte(`{"service_code":"ac-repair","version":1,"locale":"en","schema":{"type":"object","properties":{"urgent":{"type":"boolean"},"notes":{"type":"string","visibleWhen":{"version":1,"field":"urgent","op":"eq","value":true,"expression":"true"}}}}}`)
  if _,err:=DefinitionFromJSON(raw);!errors.Is(err,ErrInvalidDefinition){t.Fatalf("unknown condition keyword accepted: %v",err)}
 }
+
+func TestConditionLimitsAcceptExactSupportedBoundaries(t *testing.T) {
+ d:=conditionalDefinition()
+ leaves:=make([]Condition,8)
+ for i:=range leaves {leaves[i]=Condition{Field:"urgent",Op:"eq",Value:true}}
+ d.Schema.Properties["notes"]=Schema{Type:"string",VisibleWhen:&Condition{Version:1,All:leaves}}
+ if err:=ValidateDefinition(d);err!=nil {t.Fatalf("maximum group size should be accepted: %v",err)}
+ nested:=Condition{Field:"urgent",Op:"eq",Value:true}
+ for i:=0;i<3;i++ {nested=Condition{Not:&nested}}
+ d.Schema.Properties["notes"]=Schema{Type:"string",VisibleWhen:&Condition{Version:1,Not:&nested}}
+ if err:=ValidateDefinition(d);err!=nil {t.Fatalf("maximum condition depth should be accepted: %v",err)}
+ values:=make([]any,16);for i:=range values{values[i]=i%2==0}
+ d.Schema.Properties["notes"]=Schema{Type:"string",VisibleWhen:&Condition{Version:1,Field:"urgent",Op:"in",Value:values}}
+ if err:=ValidateDefinition(d);err!=nil {t.Fatalf("maximum membership values should be accepted: %v",err)}
+}
