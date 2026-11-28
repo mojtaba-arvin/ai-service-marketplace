@@ -135,7 +135,7 @@ func conditionMatches(c Condition,answers map[string]any)bool{if !conditionShape
 func conditionShapeValid(c Condition,root bool,depth int,nodes *int)bool{
  *nodes++;if *nodes>32||depth>4{return false};if root {if c.Version!=1{return false}} else if c.Version!=0{return false}
  forms:=0;if c.Field!=""||c.Op!=""||c.Value!=nil{forms++};if c.All!=nil{forms++};if c.Any!=nil{forms++};if c.Not!=nil{forms++};if forms!=1{return false}
- if c.Field!="" {if c.Op!="eq"&&c.Op!="ne"&&c.Op!="in"&&c.Op!="not_in"{return false};if c.Op=="in"||c.Op=="not_in"{list,ok:=c.Value.([]any);if !ok||len(list)==0||len(list)>16{return false};for _,v:=range list{if !isConditionScalar(v){return false}};return true};return isConditionScalar(c.Value)}
+ if c.Field!=""||c.Op!=""||c.Value!=nil {if c.Field==""||c.Op!="eq"&&c.Op!="ne"&&c.Op!="in"&&c.Op!="not_in"{return false};if c.Op=="in"||c.Op=="not_in"{list,ok:=c.Value.([]any);if !ok||len(list)==0||len(list)>16{return false};for _,v:=range list{if !isConditionScalar(v){return false}};return true};return isConditionScalar(c.Value)}
  if c.All!=nil{if len(c.All)==0||len(c.All)>8{return false};for _,child:=range c.All{if !conditionShapeValid(child,false,depth+1,nodes){return false}};return true}
  if c.Any!=nil{if len(c.Any)==0||len(c.Any)>8{return false};for _,child:=range c.Any{if !conditionShapeValid(child,false,depth+1,nodes){return false}};return true}
  return conditionShapeValid(*c.Not,false,depth+1,nodes)
