@@ -1,6 +1,7 @@
 package marketplace
 
 import (
+	"sync"
 	"bytes"
 	"context"
 	"errors"
@@ -11,8 +12,33 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+type testProfessionalExportAuditor struct {
+	mu sync.Mutex
+	records map[string]ProfessionalExportAuditRecord
+	createdAt map[string]time.Time
+}
+
+func (a *testProfessionalExportAuditor) RecordOrReplay(_ context.Context, tx pgx.Tx, record ProfessionalExportAuditRecord) (time.Time, error) {
+	if tx == nil {
+		return time.Time{}, errors.New("audit must share the export transaction")
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if existing, ok := a.records[record.ExportID]; ok {
+		if existing != record {
+			return time.Time{}, ErrProfessionalExportIdempotencyConflict
+		}
+		return a.createdAt[record.ExportID], nil
+	}
+	created := time.Now().UTC()
+	a.records[record.ExportID] = record
+	a.createdAt[record.ExportID] = created
+	return created, nil
+}
 
 func TestProfessionalCRMPrivacyAndBounds(t *testing.T) {
 	if got := maskProfessionalContact("+96899123456"); got != "••••••••56" {
@@ -224,14 +250,14 @@ func TestProfessionalCRMIsolationReportsAndAuditedExportPostgres(t *testing.T) {
 	exportRequest := ProfessionalCRMExportRequest{
 		IdempotencyKey: "crm-export-"+id(), From: from, To: to, Limit: 10,
 	}
-	exported, err := store.ExportProfessionalCRM(ctx, actor, exportRequest)
+	auditor := &testProfessionalExportAuditor{records: map[string]ProfessionalExportAuditRecord{}, createdAt: map[string]time.Time{}}\n\texported, err := store.ExportProfessionalCRM(ctx, actor, exportRequest, auditor)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if exported.Rows != 2 || len(exported.CSV) == 0 || bytes.Contains(exported.CSV, []byte(customerPhone)) {
 		t.Fatalf("export must be bounded and redact contact data: %#v", exported)
 	}
-	replayed, err := store.ExportProfessionalCRM(ctx, actor, exportRequest)
+	replayed, err := store.ExportProfessionalCRM(ctx, actor, exportRequest, auditor)
 	if err != nil {
 		t.Fatalf("same export request should replay idempotently: %v", err)
 	}
@@ -240,19 +266,19 @@ func TestProfessionalCRMIsolationReportsAndAuditedExportPostgres(t *testing.T) {
 	}
 	changedRequest := exportRequest
 	changedRequest.Limit = 9
-	if _, err = store.ExportProfessionalCRM(ctx, actor, changedRequest); !errors.Is(err, ErrProfessionalExportIdempotencyConflict) {
+	if _, err = store.ExportProfessionalCRM(ctx, actor, changedRequest, auditor); !errors.Is(err, ErrProfessionalExportIdempotencyConflict) {
 		t.Fatalf("same key with changed request must conflict: %v", err)
 	}
-	var auditCount int
-	if err = pool.QueryRow(ctx, `
-		SELECT count(*) FROM outbox_events
-		WHERE aggregate_type='professional_export' AND aggregate_id=$1
-		  AND event_type='professional.crm_export.created'
-	`, exported.ID).Scan(&auditCount); err != nil {
-		t.Fatal(err)
+	if len(auditor.records) != 1 {
+		t.Fatalf("idempotent replay must create exactly one audit record, got %d", len(auditor.records))
 	}
-	if auditCount != 1 {
-		t.Fatalf("idempotent replay must create exactly one audit event, got %d", auditCount)
+	audit := auditor.records[exported.ID]
+	if audit.TenantID != tenantA || audit.ActorIdentityID != professionalA ||
+		audit.ContentSHA256 != exported.SHA256 || audit.Rows != 2 || audit.Format != "csv" {
+		t.Fatalf("audit record must contain scoped metadata and hashes only: %#v", audit)
+	}
+	if _, err = store.ExportProfessionalCRM(ctx, actor, exportRequest, nil); !errors.Is(err, ErrProfessionalExportAuditUnavailable) {
+		t.Fatalf("exports must fail closed without an audit adapter: %v", err)
 	}
 	var journalsAfter, entriesAfter, paymentsAfter, paymentEventsAfter, linksAfter int
 	if err = pool.QueryRow(ctx, "SELECT count(*) FROM ledger_journals").Scan(&journalsAfter); err != nil {

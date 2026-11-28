@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/outbox"
 )
 
 var (
@@ -21,6 +20,7 @@ var (
 	ErrProfessionalCRMInput = errors.New("invalid professional CRM request")
 	ErrProfessionalCRMJobNotFound = errors.New("professional job not found")
 	ErrProfessionalExportTooLarge = errors.New("professional CRM export exceeds its row or byte limit")
+	ErrProfessionalExportAuditUnavailable = errors.New("professional export audit contract is unavailable")
 	ErrProfessionalExportIdempotencyConflict = errors.New("professional export idempotency key reused with different content")
 )
 
@@ -87,14 +87,23 @@ type ProfessionalCRMExport struct {
 	CSV []byte `json:"-"`
 }
 
-type professionalExportAudit struct {
-	ExportID string `json:"export_id"`
-	RequestSHA256 string `json:"request_sha256"`
-	ContentSHA256 string `json:"content_sha256"`
-	Rows int `json:"rows"`
-	Format string `json:"format"`
-	PeriodStart time.Time `json:"period_start"`
-	PeriodEnd time.Time `json:"period_end"`
+// ProfessionalExportAuditRecord is the minimal, contact-free audit metadata.
+// The integration-owned adapter must persist it in an append-only tenant-scoped
+// audit store and enforce same-key/same-hash replay inside the supplied transaction.
+type ProfessionalExportAuditRecord struct {
+	ExportID string
+	TenantID string
+	ActorIdentityID string
+	RequestSHA256 string
+	ContentSHA256 string
+	Rows int
+	Format string
+	PeriodStart time.Time
+	PeriodEnd time.Time
+}
+
+type ProfessionalExportAuditor interface {
+	RecordOrReplay(ctx context.Context, tx pgx.Tx, record ProfessionalExportAuditRecord) (time.Time, error)
 }
 
 type professionalExportRequestHash struct {
@@ -395,13 +404,16 @@ func valueOrEmpty(value *string) string {
 // ExportProfessionalCRM returns a bounded, contact-redacted CSV. Its audit event
 // stores only hashes, row count and period metadata. A same-key replay succeeds
 // only when both the request and immutable export bytes still match.
-func (s *Store) ExportProfessionalCRM(ctx context.Context, actor Actor, input ProfessionalCRMExportRequest) (ProfessionalCRMExport, error) {
+func (s *Store) ExportProfessionalCRM(ctx context.Context, actor Actor, input ProfessionalCRMExportRequest, auditor ProfessionalExportAuditor) (ProfessionalCRMExport, error) {
 	if err := authorizeProfessionalCRM(actor); err != nil {
 		return ProfessionalCRMExport{}, err
 	}
 	request, err := normalizeProfessionalExportRequest(input)
 	if err != nil {
 		return ProfessionalCRMExport{}, err
+	}
+	if auditor == nil {
+		return ProfessionalCRMExport{}, ErrProfessionalExportAuditUnavailable
 	}
 	exportID := professionalExportID(actor, request.IdempotencyKey)
 	requestHash := professionalExportHash(request)
@@ -454,53 +466,20 @@ func (s *Store) ExportProfessionalCRM(ctx context.Context, actor Actor, input Pr
 	contentSum := sha256.Sum256(csvBytes)
 	contentHash := hex.EncodeToString(contentSum[:])
 
-	var existingPayload []byte
-	var existingCreatedAt time.Time
-	err = tx.QueryRow(ctx, `
-		SELECT payload,created_at FROM outbox_events
-		WHERE aggregate_type='professional_export' AND aggregate_id=$1
-		  AND event_type='professional.crm_export.created'
-		ORDER BY id LIMIT 1
-	`, exportID).Scan(&existingPayload, &existingCreatedAt)
-	if err == nil {
-		var event outbox.DomainEvent
-		var audit professionalExportAudit
-		if json.Unmarshal(existingPayload, &event) != nil || json.Unmarshal(event.Data, &audit) != nil ||
-			audit.ExportID != exportID || audit.RequestSHA256 != requestHash || audit.ContentSHA256 != contentHash {
-			return ProfessionalCRMExport{}, ErrProfessionalExportIdempotencyConflict
-		}
-		if err = tx.Commit(ctx); err != nil {
-			return ProfessionalCRMExport{}, err
-		}
-		return ProfessionalCRMExport{ID: exportID, Rows: audit.Rows, SHA256: contentHash, CreatedAt: existingCreatedAt, CSV: csvBytes}, nil
+	record := ProfessionalExportAuditRecord{
+		ExportID: exportID, TenantID: actor.TenantID, ActorIdentityID: actor.SubjectID,
+		RequestSHA256: requestHash, ContentSHA256: contentHash, Rows: len(jobs),
+		Format: "csv", PeriodStart: request.From, PeriodEnd: request.To,
 	}
-	if !errors.Is(err, pgx.ErrNoRows) {
-		return ProfessionalCRMExport{}, err
-	}
-
-	audit := professionalExportAudit{
-		ExportID: exportID, RequestSHA256: requestHash, ContentSHA256: contentHash,
-		Rows: len(jobs), Format: "csv", PeriodStart: request.From, PeriodEnd: request.To,
-	}
-	data, err := json.Marshal(audit)
+	createdAt, err := auditor.RecordOrReplay(ctx, tx, record)
 	if err != nil {
 		return ProfessionalCRMExport{}, err
 	}
-	now := time.Now().UTC()
-	eventID, err := newID()
-	if err != nil {
-		return ProfessionalCRMExport{}, err
-	}
-	if _, err = outbox.AppendDomainEvent(ctx, tx, outbox.DomainEvent{
-		ID: eventID, Type: "professional.crm_export.created", Version: 1,
-		OccurredAt: now, TenantID: actor.TenantID,
-		Aggregate: outbox.EventAggregate{Type: "professional_export", ID: exportID},
-		Data: data,
-	}); err != nil {
-		return ProfessionalCRMExport{}, err
+	if createdAt.IsZero() {
+		return ProfessionalCRMExport{}, ErrProfessionalCRMInput
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return ProfessionalCRMExport{}, err
 	}
-	return ProfessionalCRMExport{ID: exportID, Rows: len(jobs), SHA256: contentHash, CreatedAt: now, CSV: csvBytes}, nil
+	return ProfessionalCRMExport{ID: exportID, Rows: len(jobs), SHA256: contentHash, CreatedAt: createdAt, CSV: csvBytes}, nil
 }
