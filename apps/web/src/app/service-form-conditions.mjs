@@ -1,7 +1,7 @@
 function validConditionShape(condition, root = true, depth = 0, budget = { nodes: 0 }) {
   if (!condition || typeof condition !== "object" || Array.isArray(condition) || depth > 4) return false;
   budget.nodes += 1;
-  if (budget.nodes > 32 || (root ? condition.version !== 1 : condition.version !== undefined)) return false;
+  if (budget.nodes > 32 || (root ? condition.version !== 1 : condition.version !== undefined && condition.version !== 0)) return false;
   const allowed = new Set(["version", "field", "op", "value", "all", "any", "not"]);
   if (Object.keys(condition).some((key) => !allowed.has(key))) return false;
   const forms = ["field", "all", "any", "not"].filter((key) => Object.prototype.hasOwnProperty.call(condition, key));
