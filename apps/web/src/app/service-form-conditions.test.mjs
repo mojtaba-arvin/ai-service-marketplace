@@ -95,3 +95,18 @@ func TestDefinitionFromJSONRejectsUnknownConditionKeywords(t *testing.T) {
  raw:=[]byte(`{"service_code":"ac-repair","version":1,"locale":"en","schema":{"type":"object","properties":{"urgent":{"type":"boolean"},"notes":{"type":"string","visibleWhen":{"version":1,"field":"urgent","op":"eq","value":true,"expression":"true"}}}}}`)
  if _,err:=DefinitionFromJSON(raw);!errors.Is(err,ErrInvalidDefinition){t.Fatalf("unknown condition keyword accepted: %v",err)}
 }
+
+test("browser evaluator enforces depth, node, group, and membership bounds", () => {
+  const leaf = { field: "urgent", op: "eq", value: true };
+  const maxGroup = { version: 1, all: Array.from({ length: 8 }, () => leaf) };
+  assert.equal(conditionMatches(maxGroup, { urgent: true }), true);
+  assert.equal(conditionMatches({ version: 1, all: [...maxGroup.all, leaf] }, { urgent: true }), false);
+  assert.equal(conditionMatches({ version: 1, field: "rooms", op: "in", value: Array.from({ length: 16 }, (_, i) => i) }, { rooms: 15 }), true);
+  assert.equal(conditionMatches({ version: 1, field: "rooms", op: "in", value: Array.from({ length: 17 }, (_, i) => i) }, { rooms: 16 }), false);
+  let withinDepth = leaf;
+  for (let i = 0; i < 4; i += 1) withinDepth = { not: withinDepth };
+  assert.equal(conditionMatches({ version: 1, not: withinDepth }, { urgent: true }), true);
+  let beyondDepth = withinDepth;
+  beyondDepth = { not: beyondDepth };
+  assert.equal(conditionMatches({ version: 1, not: beyondDepth }, { urgent: true }), false);
+});
