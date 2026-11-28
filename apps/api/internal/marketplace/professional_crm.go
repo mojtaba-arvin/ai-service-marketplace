@@ -346,6 +346,14 @@ func professionalExportHash(request ProfessionalCRMExportRequest) string {
 	return hex.EncodeToString(sum[:])
 }
 
+func safeProfessionalCSVCell(value string) string {
+	first := strings.TrimLeft(value, " \\t\\r\\n")
+	if first != "" && strings.ContainsRune("=+-@", rune(first[0])) {
+		return "'" + value
+	}
+	return value
+}
+
 func professionalCSV(jobs []ProfessionalCRMJob) ([]byte, error) {
 	var buffer bytes.Buffer
 	writer := csv.NewWriter(&buffer)
@@ -360,6 +368,9 @@ func professionalCSV(jobs []ProfessionalCRMJob) ([]byte, error) {
 		values := []string{job.OrderID, job.CreatedAt.UTC().Format(time.RFC3339Nano), job.Status,
 			scheduled, valueOrEmpty(job.CountryCode), valueOrEmpty(job.RegionCode),
 			valueOrEmpty(job.CityCode), valueOrEmpty(job.AreaCode)}
+		for i := range values {
+			values[i] = safeProfessionalCSVCell(values[i])
+		}
 		if err := writer.Write(values); err != nil {
 			return nil, err
 		}
