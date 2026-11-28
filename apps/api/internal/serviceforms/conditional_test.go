@@ -73,21 +73,6 @@ func TestConditionDepthAndNodeLimits(t *testing.T) {
  if err:=ValidateDefinition(d);err==nil {t.Fatal("condition tree above 32 nodes accepted")}
 }
 
-func TestConditionEvaluationTruthTable(t *testing.T) {
- answers:=map[string]any{"urgent":true,"rooms":float64(2)}
- cases:=[]struct{name string;condition Condition;want bool}{
-  {"eq",Condition{Version:1,Field:"urgent",Op:"eq",Value:true},true},
-  {"ne",Condition{Version:1,Field:"urgent",Op:"ne",Value:false},true},
-  {"in",Condition{Version:1,Field:"rooms",Op:"in",Value:[]any{float64(1),float64(2)}},true},
-  {"not_in",Condition{Version:1,Field:"rooms",Op:"not_in",Value:[]any{float64(1),float64(3)}},true},
-  {"all",Condition{Version:1,All:[]Condition{{Field:"urgent",Op:"eq",Value:true},{Field:"rooms",Op:"eq",Value:float64(2)}}},true},
-  {"any",Condition{Version:1,Any:[]Condition{{Field:"urgent",Op:"eq",Value:false},{Field:"rooms",Op:"eq",Value:float64(2)}}},true},
-  {"not",Condition{Version:1,Not:&Condition{Field:"urgent",Op:"eq",Value:false}},true},
-  {"missing is false",Condition{Version:1,Field:"missing",Op:"ne",Value:true},false},
- }
- for _,tc:=range cases {t.Run(tc.name,func(t *testing.T){if got:=conditionMatches(tc.condition,answers);got!=tc.want{t.Fatalf("got %v want %v",got,tc.want)}})}
-}
-
 func TestConditionEvaluationUsesSharedParityFixtures(t *testing.T) {
  raw,err:=os.ReadFile("testdata/condition-cases.json");if err!=nil{t.Fatal(err)}
  var fixture struct{Cases []struct{Name string `json:"name"`;Condition Condition `json:"condition"`;Answers map[string]any `json:"answers"`;Expected bool `json:"expected"`} `json:"cases"`}
