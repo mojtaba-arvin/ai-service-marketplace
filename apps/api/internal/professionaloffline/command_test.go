@@ -85,7 +85,7 @@ type fakeApplier struct {
 func (f *fakeApplier) Apply(_ context.Context, _ Principal, command Command) (json.RawMessage, error) {
 	if err := f.fail[command.IdempotencyKey]; err != nil { return nil, err }
 	f.synced[command.IdempotencyKey] = true
-	return json.RawMessage(`{"accepted":true}\`), nil
+	return json.RawMessage(`{"accepted":true}`), nil
 }
 func (f *fakeApplier) IsSynced(_ context.Context, _ Principal, key string) (bool, error) {
 	return f.synced[key], nil
