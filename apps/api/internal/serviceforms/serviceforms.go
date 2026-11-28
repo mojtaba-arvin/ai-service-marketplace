@@ -104,13 +104,14 @@ func validateSchema(s Schema,path string,depth int,fields *int)error{
 func validateConditions(s,root Schema,path string,inArray bool)error{
  if inArray&&(s.VisibleWhen!=nil||s.RequiredWhen!=nil){return FieldError{path,"conditions are not supported on array items"}}
  for _,entry:=range []struct{name string;c *Condition}{{"visibleWhen",s.VisibleWhen},{"requiredWhen",s.RequiredWhen}}{
-  if entry.c!=nil { if err:=validateCondition(*entry.c,root,path+"."+entry.name,0,true);err!=nil{return err} }
+  if entry.c!=nil { nodes:=0; if err:=validateCondition(*entry.c,root,path+"."+entry.name,0,true,&nodes);err!=nil{return err} }
  }
  for name,child:=range s.Properties { if err:=validateConditions(child,root,path+"."+name,inArray);err!=nil{return err} }
  if s.Items!=nil { return validateConditions(*s.Items,root,path+"[]",true) }
  return nil
 }
-func validateCondition(c Condition,root Schema,path string,depth int,isRoot bool)error{
+func validateCondition(c Condition,root Schema,path string,depth int,isRoot bool,nodes *int)error{
+ *nodes++;if *nodes>32{return FieldError{path,"condition exceeds 32 nodes"}}
  if depth>4{return FieldError{path,"condition nesting exceeds 4"}}
  if isRoot { if c.Version!=1{return FieldError{path,"unsupported condition version"}} } else if c.Version!=0 { return FieldError{path,"nested condition must not declare a version"} }
  forms:=0; if c.Field!=""||c.Op!=""||c.Value!=nil { forms++ }; if c.All!=nil {forms++}; if c.Any!=nil {forms++}; if c.Not!=nil {forms++}
@@ -124,9 +125,9 @@ func validateCondition(c Condition,root Schema,path string,depth int,isRoot bool
   for _,v:=range values { if !conditionScalarMatches(source.Type,v){return FieldError{path,"condition value type does not match referenced field"}};if len(source.Enum)>0&&!enumContains(source.Enum,v){return FieldError{path,"condition value is outside referenced enum"}} }
   return nil
  }
- if c.All!=nil {if len(c.All)==0||len(c.All)>8{return FieldError{path,"all requires 1 to 8 conditions"}};for i,child:=range c.All{if err:=validateCondition(child,root,fmt.Sprintf("%s.all[%d]",path,i),depth+1,false);err!=nil{return err}};return nil}
+ if c.All!=nil {if len(c.All)==0||len(c.All)>8{return FieldError{path,"all requires 1 to 8 conditions"}};for i,child:=range c.All{if err:=validateCondition(child,root,fmt.Sprintf("%s.all[%d]",path,i),depth+1,false,nodes);err!=nil{return err}};return nil}
  if c.Any!=nil {if len(c.Any)==0||len(c.Any)>8{return FieldError{path,"any requires 1 to 8 conditions"}};for i,child:=range c.Any{if err:=validateCondition(child,root,fmt.Sprintf("%s.any[%d]",path,i),depth+1,false);err!=nil{return err}};return nil}
- return validateCondition(*c.Not,root,path+".not",depth+1,false)
+ return validateCondition(*c.Not,root,path+".not",depth+1,false,nodes)
 }
 func conditionScalarMatches(kind string,v any)bool{switch kind{case "string":_,ok:=v.(string);return ok;case "boolean":_,ok:=v.(bool);return ok;case "integer","number":switch n:=v.(type){case float64:return !math.IsNaN(n)&&!math.IsInf(n,0)&&(kind!="integer"||math.Trunc(n)==n);case json.Number:f,e:=n.Float64();return e==nil&&!math.IsInf(f,0)&&(kind!="integer"||math.Trunc(f)==f)} };return false}
 func enumContains(values []any,target any)bool{a,_:=json.Marshal(target);for _,v:=range values{b,_:=json.Marshal(v);if bytes.Equal(a,b){return true}};return false}
