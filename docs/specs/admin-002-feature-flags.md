@@ -2,7 +2,7 @@
 
 Tracking: [Issue #313](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/313)
 
-Status: design contract. The initial client admin shell and navigation registry are on main via PR #435; module-private feature-flag domain logic is under review in PR #437. No persisted flag API, migration, Go operator route registry, or flag-management UI is complete. Keep `ADMIN-002.passes=false` until exact-head tests and CI/security evidence are reviewed and a maintainer completes the acceptance review.
+Status: design contract. The initial client admin shell and navigation registry are on main via PR #435; module-private feature-flag domain logic is tracked in PR #437. No persisted flag API, migration, Go operator route registry, or flag-management UI is complete. Keep `ADMIN-002.passes=false` until exact-head tests and CI/security evidence are reviewed and a maintainer completes the acceptance review.
 
 ## Existing contracts and ownership
 
