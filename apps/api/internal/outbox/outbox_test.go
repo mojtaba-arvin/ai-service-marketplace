@@ -70,15 +70,29 @@ func TestWorkerRetriesExternalPublicationFailurePostgres(t *testing.T) {
  if dsn == "" { t.Skip("TEST_DATABASE_URL is not configured") }
  ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
  defer cancel()
- pool, err := pgxpool.New(ctx, dsn)
+ // Give this worker test a private schema: the repository integration
+ // suite shares one PostgreSQL database across packages, and Claim() correctly
+ // leases the oldest eligible outbox row rather than filtering by test event.
+ admin, err := pgxpool.New(ctx, dsn)
  if err != nil { t.Fatal(err) }
- defer pool.Close()
+ suffix := fmt.Sprintf("%d", time.Now().UnixNano())
+ schema := "outbox_retry_326_" + suffix
+ if _, err = admin.Exec(ctx, "CREATE SCHEMA "+schema); err != nil { admin.Close(); t.Fatal(err) }
+ config, err := pgxpool.ParseConfig(dsn)
+ if err != nil { _, _ = admin.Exec(context.Background(), "DROP SCHEMA "+schema+" CASCADE"); admin.Close(); t.Fatal(err) }
+ config.ConnConfig.RuntimeParams["search_path"] = schema
+ pool, err := pgxpool.NewWithConfig(ctx, config)
+ if err != nil { _, _ = admin.Exec(context.Background(), "DROP SCHEMA "+schema+" CASCADE"); admin.Close(); t.Fatal(err) }
+ defer func() {
+  pool.Close()
+  _, _ = admin.Exec(context.Background(), "DROP SCHEMA "+schema+" CASCADE")
+  admin.Close()
+ }()
  for _, name := range []string{"001_walking_skeleton.sql", "019_outbox_delivery.sql"} {
   migration, readErr := os.ReadFile(filepath.Join("..", "..", "migrations", name))
   if readErr != nil { t.Fatal(readErr) }
   if _, err = pool.Exec(ctx, string(migration)); err != nil { t.Fatalf("apply %s: %v", name, err) }
  }
- suffix := fmt.Sprintf("%d", time.Now().UnixNano())
  var eventID int64
  if err = pool.QueryRow(ctx, `INSERT INTO outbox_events(aggregate_type,aggregate_id,event_type,payload) VALUES('finance-test',$1,'finance.test.posted','{"test":true}'::jsonb) RETURNING id`, suffix).Scan(&eventID); err != nil { t.Fatal(err) }
  repository := &Repository{DB: pool}
