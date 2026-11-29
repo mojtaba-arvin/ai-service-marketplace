@@ -95,4 +95,10 @@ func TestValidateRejectsThinOrMalformedContent(t *testing.T) {
 	if !errors.Is(Validate(p),ErrInvalid) { t.Fatal("thin page accepted") }
 	p=validPage("en"); p.ServiceSlug="../escape"
 	if !errors.Is(Validate(p),ErrInvalid) { t.Fatal("unsafe slug accepted") }
+	p=validPage("en"); p.Market="../OM"
+	if !errors.Is(Validate(p),ErrInvalid) { t.Fatal("unsafe market segment accepted") }
+	p=validPage("en"); p.Locale="en/OM"
+	if !errors.Is(Validate(p),ErrInvalid) { t.Fatal("unsafe locale segment accepted") }
+	p=validPage("en"); p.Status=StatusDraft
+	if _,err:=CanonicalURL("https://market.example",p); !errors.Is(err,ErrInvalid) { t.Fatal("draft canonical URL accepted") }
 }
