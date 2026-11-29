@@ -5,6 +5,7 @@ package growthcontent
 
 import (
 	"errors"
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -251,7 +252,10 @@ func Sitemap(origin string, pages []Page, now time.Time) ([]string, error) {
 			return nil, err
 		}
 		if prior, ok := seen[u]; ok {
-			if prior != p {
+			if prior.Key != p.Key || prior.Version != p.Version || prior.ServiceSlug != p.ServiceSlug ||
+				prior.RegionSlug != p.RegionSlug || prior.Title != p.Title || prior.Description != p.Description ||
+				prior.Body != p.Body || !bytes.Equal(prior.StructuredData, p.StructuredData) ||
+				!prior.PublishedAt.Equal(p.PublishedAt) {
 				return nil, fmt.Errorf("%w: conflicting content versions share a canonical URL", ErrInvalid)
 			}
 			continue
