@@ -31,7 +31,7 @@ func TestSupportCaseLifecycleAndTenantPrivacyPostgres(t *testing.T){
  if err!=nil{t.Fatal(err)}
  if created.Status!="open"||created.SLADueAt.IsZero(){t.Fatalf("unexpected case: %+v",created)}
  inactiveSupport:=Actor{SubjectID:outsider,TenantID:tenant,Role:RoleSupport}
- if _,err=store.GetSupportCase(ctx,inactiveSupport,created.ID);!errors.Is(err,ErrForbidden){t.Fatalf("inactive support agent read: %v",err)}
+ if _,err=store.GetSupportCase(ctx,inactiveSupport,created.ID);!errors.Is(err,ErrSupportCaseNotFound){t.Fatalf("inactive support agent read: %v",err)}
  if _,err=store.AssignSupportCase(ctx,inactiveSupport,created.ID,agent,"unauthorized assignment");!errors.Is(err,ErrForbidden){t.Fatalf("inactive support agent assignment: %v",err)}
  if _,err=store.TransitionSupportCase(ctx,inactiveSupport,created.ID,"in_progress","unauthorized transition");!errors.Is(err,ErrForbidden){t.Fatalf("inactive support agent transition: %v",err)}
  if _,err=store.GetSupportCase(ctx,Actor{SubjectID:outsider,TenantID:tenant,Role:RoleCustomer},created.ID);!errors.Is(err,ErrSupportCaseNotFound){t.Fatalf("unrelated identity read: %v",err)}
