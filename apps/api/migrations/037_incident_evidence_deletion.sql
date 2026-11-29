@@ -17,14 +17,15 @@ ALTER TABLE incident_evidence_access_events ADD COLUMN IF NOT EXISTS attempt int
 ALTER TABLE incident_evidence_access_events DROP CONSTRAINT IF EXISTS incident_evidence_access_events_action_check;
 ALTER TABLE incident_evidence_access_events ADD CONSTRAINT incident_evidence_access_events_action_check CHECK(action IN (
  'upload','download','list','retention_update','legal_hold_set','legal_hold_cleared',
- 'deletion_claimed','deletion_succeeded','deletion_failed','deletion_reconciled'));
+ 'deletion_claimed','deletion_succeeded','deletion_failed','deletion_reconciled',
+ 'key_reencryption_started','key_reencrypted'));
 ALTER TABLE incident_evidence_access_events DROP CONSTRAINT IF EXISTS incident_evidence_access_events_outcome_check;
 ALTER TABLE incident_evidence_access_events ADD CONSTRAINT incident_evidence_access_events_outcome_check CHECK(outcome IN ('success','denied','failure'));
 ALTER TABLE incident_evidence_access_events DROP CONSTRAINT IF EXISTS incident_evidence_access_events_reason_category_check;
 ALTER TABLE incident_evidence_access_events ADD CONSTRAINT incident_evidence_access_events_reason_category_check CHECK(reason_category IN (
  'accepted','unauthorized','not_found','invalid_content','too_large','limit_reached','scanner_unavailable','scanner_rejected',
  'storage_failure','key_failure','retention_expired','audit_failure','operator_requested','invalid_input','state_conflict',
- 'missing_object','deletion_retry','reconciliation'));
+ 'missing_object','deletion_retry','reconciliation','key_rotation'));
 CREATE OR REPLACE FUNCTION guard_incident_evidence_metadata()
 RETURNS trigger LANGUAGE plpgsql AS 'BEGIN
  IF TG_OP = ''DELETE'' THEN RAISE EXCEPTION ''incident evidence metadata is a permanent tombstone''; END IF;

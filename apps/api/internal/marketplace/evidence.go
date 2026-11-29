@@ -405,6 +405,18 @@ func (s *EvidenceService) remove(ctx context.Context, id string) {
 }
 
 
+
+func (s *EvidenceService) StoredKeyID(ctx context.Context, id string) (string, error) {
+	if s == nil || s.Storage == nil || s.MaxBytes < 1 {
+		return "", ErrEvidenceUnavailable
+	}
+	ciphertext, err := s.Storage.Get(ctx, id, s.MaxBytes+256)
+	if err != nil {
+		return "", err
+	}
+	return evidenceEnvelopeKeyID(ciphertext)
+}
+
 func (s *EvidenceService) ReencryptObject(ctx context.Context, id, mediaType string) (bool, error) {
 	if s == nil || s.Storage == nil || s.MaxBytes < 1 {
 		return false, ErrEvidenceUnavailable
