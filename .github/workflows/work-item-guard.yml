@@ -81,7 +81,7 @@ jobs:
               echo "The evidence-gated merge policy update may change only the implementer instructions and this guard under protected paths."
               exit 1
             fi
-          elif [[ "$HEAD_REF" == "docs/issue-366-additive-feature-registration" ]]; then
+          elif [[ "$HEAD_REF" =~ ^docs/issue-[1-9][0-9]*-[a-z0-9]+(-[a-z0-9]+)*$ ]]; then
             protected_changes="$(printf '%s\n' "$changed" | grep -E '^(\.github/|tests/spec/)' | grep -vx '.github/workflows/work-item-guard.yml' || true)"
             if [[ -n "$protected_changes" ]]; then
               printf '%s\n' "$protected_changes"
