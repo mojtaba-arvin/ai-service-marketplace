@@ -18,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sort"
 	"strings"
 	"time"
 
@@ -32,6 +33,11 @@ type PrivateEvidenceStorage interface {
 	Put(context.Context, string, []byte) error
 	Get(context.Context, string, int64) ([]byte, error)
 	Delete(context.Context, string) error
+}
+
+// PrivateEvidenceInventory exposes only opaque storage fingerprints, never paths.
+type PrivateEvidenceInventory interface {
+	ListObjectFingerprints(context.Context, string, int) ([]string, string, error)
 }
 
 type FilesystemEvidenceStorage struct {
@@ -240,6 +246,74 @@ func (s *FilesystemEvidenceStorage) Delete(ctx context.Context, id string) error
 		return closeErr
 	}
 	return removeErr
+}
+
+
+// ListObjectFingerprints returns a bounded, ordered page of opaque SHA-256 object
+// fingerprints. Unexpected entries fail closed and are never deleted.
+func (s *FilesystemEvidenceStorage) ListObjectFingerprints(ctx context.Context, after string, limit int) ([]string, string, error) {
+	if limit < 1 || limit > 1000 {
+		return nil, "", errors.New("invalid evidence inventory limit")
+	}
+	if after != "" {
+		if len(after) != 64 {
+			return nil, "", errors.New("invalid evidence inventory cursor")
+		}
+		if _, err := hex.DecodeString(after); err != nil {
+			return nil, "", errors.New("invalid evidence inventory cursor")
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, "", err
+	}
+	if err := s.ensurePrivateRoot(); err != nil {
+		return nil, "", err
+	}
+	entries, err := os.ReadDir(s.Root)
+	if err != nil {
+		return nil, "", err
+	}
+	fingerprints := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		if err := ctx.Err(); err != nil {
+			return nil, "", err
+		}
+		if !entry.Type().IsRegular() || entry.Type()&os.ModeSymlink != 0 {
+			return nil, "", errors.New("unexpected entry in private evidence storage")
+		}
+		name := entry.Name()
+		if len(name) != 68 || !strings.HasSuffix(name, ".enc") {
+			return nil, "", errors.New("unexpected entry in private evidence storage")
+		}
+		fingerprint := strings.TrimSuffix(name, ".enc")
+		if len(fingerprint) != 64 {
+			return nil, "", errors.New("invalid private evidence object name")
+		}
+		if _, err := hex.DecodeString(fingerprint); err != nil {
+			return nil, "", errors.New("invalid private evidence object name")
+		}
+		if fingerprint > after {
+			fingerprints = append(fingerprints, fingerprint)
+		}
+	}
+	sort.Strings(fingerprints)
+	if len(fingerprints) > limit {
+		return fingerprints[:limit], fingerprints[limit-1], nil
+	}
+	return fingerprints, "", nil
+}
+
+// evidenceStorageFingerprint mirrors the filesystem adapter's opaque object name.
+func evidenceStorageFingerprint(id string) (string, error) {
+	if len(id) != 32 {
+		return "", errors.New("invalid evidence identifier")
+	}
+	rawID, err := hex.DecodeString(id)
+	if err != nil {
+		return "", errors.New("invalid evidence identifier")
+	}
+	digest := sha256.Sum256(rawID)
+	return hex.EncodeToString(digest[:]), nil
 }
 
 func (s *EvidenceService) put(ctx context.Context, id string, data []byte) error {

@@ -270,3 +270,142 @@ func (w *EvidenceDeletionWorker) recordReconciliationFailure(ctx context.Context
 	}
 	return tx.Commit(ctx)
 }
+
+
+// ReconcileOrphans inventories storage objects with no matching permanent metadata.
+// It records opaque fingerprints for maintainer investigation and never deletes them.
+func (w *EvidenceDeletionWorker) ReconcileOrphans(ctx context.Context, limit int) (int, error) {
+	if err := w.valid(); err != nil {
+		return 0, err
+	}
+	if limit < 1 || limit > 1000 {
+		return 0, errors.New("invalid orphan inventory limit")
+	}
+	inventory, ok := w.Storage.(PrivateEvidenceInventory)
+	if !ok {
+		return 0, errors.New("private evidence storage does not support inventory")
+	}
+
+	known := make(map[string]struct{})
+	rows, err := w.DB.Query(ctx, "SELECT id FROM incident_evidence")
+	if err != nil {
+		return 0, err
+	}
+	for rows.Next() {
+		var id string
+		if err = rows.Scan(&id); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		fingerprint, fingerprintErr := evidenceStorageFingerprint(id)
+		if fingerprintErr != nil {
+			rows.Close()
+			return 0, fingerprintErr
+		}
+		known[fingerprint] = struct{}{}
+	}
+	if err = rows.Err(); err != nil {
+		rows.Close()
+		return 0, err
+	}
+	rows.Close()
+
+	// A storage Put may briefly precede its metadata insert. Link any previously
+	// observed fingerprint once the corresponding permanent metadata becomes visible.
+	pendingRows, err := w.DB.Query(ctx, "SELECT fingerprint FROM incident_evidence_orphans WHERE status='pending_review'")
+	if err != nil {
+		return 0, err
+	}
+	pending := make([]string, 0)
+	for pendingRows.Next() {
+		var fingerprint string
+		if err = pendingRows.Scan(&fingerprint); err != nil {
+			pendingRows.Close()
+			return 0, err
+		}
+		pending = append(pending, fingerprint)
+	}
+	if err = pendingRows.Err(); err != nil {
+		pendingRows.Close()
+		return 0, err
+	}
+	pendingRows.Close()
+	for _, fingerprint := range pending {
+		if _, exists := known[fingerprint]; !exists {
+			continue
+		}
+		tx, beginErr := w.DB.BeginTx(ctx, pgx.TxOptions{})
+		if beginErr != nil {
+			return 0, beginErr
+		}
+		tag, beginErr := tx.Exec(ctx, "UPDATE incident_evidence_orphans SET status='linked',linked_at=now() WHERE fingerprint=$1 AND status='pending_review'", fingerprint)
+		if beginErr == nil && tag.RowsAffected() == 1 {
+			_, beginErr = tx.Exec(ctx, `INSERT INTO incident_evidence_orphan_events(fingerprint,action,actor_identity_id,reason_category)
+				VALUES($1,'orphan_linked','system:evidence-retention','orphan_inventory')`, fingerprint)
+		}
+		if beginErr != nil {
+			_ = tx.Rollback(ctx)
+			return 0, beginErr
+		}
+		if beginErr = tx.Commit(ctx); beginErr != nil {
+			return 0, beginErr
+		}
+	}
+
+	detected := 0
+	after := ""
+	for {
+		fingerprints, next, listErr := inventory.ListObjectFingerprints(ctx, after, limit)
+		if listErr != nil {
+			return detected, listErr
+		}
+		for _, fingerprint := range fingerprints {
+			if _, exists := known[fingerprint]; exists {
+				continue
+			}
+			tx, beginErr := w.DB.BeginTx(ctx, pgx.TxOptions{})
+			if beginErr != nil {
+				return detected, beginErr
+			}
+			var status string
+			lookupErr := tx.QueryRow(ctx, "SELECT status FROM incident_evidence_orphans WHERE fingerprint=$1 FOR UPDATE", fingerprint).Scan(&status)
+			switch {
+			case errors.Is(lookupErr, pgx.ErrNoRows):
+				_, beginErr = tx.Exec(ctx, `INSERT INTO incident_evidence_orphans(fingerprint,status,first_seen_at,last_seen_at,observation_count)
+					VALUES($1,'pending_review',now(),now(),1)`, fingerprint)
+				if beginErr == nil {
+					_, beginErr = tx.Exec(ctx, `INSERT INTO incident_evidence_orphan_events(fingerprint,action,actor_identity_id,reason_category)
+						VALUES($1,'orphan_detected','system:evidence-retention','orphan_inventory')`, fingerprint)
+				}
+				if beginErr == nil {
+					detected++
+				}
+			case lookupErr != nil:
+				beginErr = lookupErr
+			case status == "linked":
+				_, beginErr = tx.Exec(ctx, `UPDATE incident_evidence_orphans SET status='pending_review',linked_at=NULL,last_seen_at=now(),observation_count=observation_count+1 WHERE fingerprint=$1`, fingerprint)
+				if beginErr == nil {
+					_, beginErr = tx.Exec(ctx, `INSERT INTO incident_evidence_orphan_events(fingerprint,action,actor_identity_id,reason_category)
+						VALUES($1,'orphan_detected','system:evidence-retention','orphan_inventory')`, fingerprint)
+				}
+				if beginErr == nil {
+					detected++
+				}
+			default:
+				_, beginErr = tx.Exec(ctx, "UPDATE incident_evidence_orphans SET last_seen_at=now(),observation_count=observation_count+1 WHERE fingerprint=$1", fingerprint)
+			}
+			if beginErr != nil {
+				_ = tx.Rollback(ctx)
+				return detected, beginErr
+			}
+			if beginErr = tx.Commit(ctx); beginErr != nil {
+				return detected, beginErr
+			}
+		}
+		if next == "" {
+			break
+		}
+		after = next
+	}
+	return detected, nil
+}
