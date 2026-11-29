@@ -44,6 +44,7 @@ type Page struct {
 	Key
 	Version       int
 	Slug          string
+	RegionSlug    string
 	Title         string
 	Description   string
 	Body          string
@@ -67,7 +68,7 @@ func (p Page) Eligible(now time.Time) bool {
 
 func Validate(p Page) error {
 	if p.Market == "" || p.Locale == "" || p.Service == "" || p.Region == "" ||
-		p.Version < 1 || !slugPattern.MatchString(p.Slug) ||
+		p.Version < 1 || !slugPattern.MatchString(p.Slug) || !slugPattern.MatchString(p.RegionSlug) ||
 		len(strings.TrimSpace(p.Title)) == 0 || len(p.Title) > 160 ||
 		len(strings.TrimSpace(p.Description)) == 0 || len(p.Description) > 320 ||
 		len(strings.TrimSpace(p.Body)) < 200 || len(p.Body) > 50000 {
@@ -110,7 +111,7 @@ func CanonicalURL(origin string, p Page) (string, error) {
 		u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
 		return "", ErrInvalid
 	}
-	u.Path = "/" + p.Market + "/" + p.Locale + "/services/" + p.Slug + "/" + p.Region
+	u.Path = "/" + p.Market + "/" + p.Locale + "/services/" + p.Slug + "/" + p.RegionSlug
 	u.RawPath = ""
 	return u.String(), nil
 }
