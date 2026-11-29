@@ -71,7 +71,7 @@ func Validate(p Page) error {
 		p.Version < 1 || !slugPattern.MatchString(p.Slug) || !slugPattern.MatchString(p.RegionSlug) ||
 		len(strings.TrimSpace(p.Title)) == 0 || len(p.Title) > 160 ||
 		len(strings.TrimSpace(p.Description)) == 0 || len(p.Description) > 320 ||
-		len(strings.TrimSpace(p.Body)) < 200 || len(p.Body) > 50000 {
+		len(strings.TrimSpace(p.Body)) < 200 || len(strings.Fields(p.Body)) < 40 || len(p.Body) > 50000 {
 		return ErrInvalid
 	}
 	return nil
@@ -133,7 +133,7 @@ func Alternates(pages []Page, target Page, now time.Time) []Page {
 // Sitemap returns unique, eligible canonical URLs in deterministic order.
 func Sitemap(origin string, pages []Page, now time.Time) ([]string, error) {
 	urls := make([]string, 0, len(pages))
-	seen := make(map[string]struct{}, len(pages))
+	seen := make(map[string]Page, len(pages))
 	for _, p := range pages {
 		if !p.Eligible(now) {
 			continue
@@ -142,10 +142,13 @@ func Sitemap(origin string, pages []Page, now time.Time) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		if _, ok := seen[u]; ok {
+		if prior, ok := seen[u]; ok {
+			if prior != p {
+				return nil, fmt.Errorf("%w: conflicting content versions share a canonical URL", ErrInvalid)
+			}
 			continue
 		}
-		seen[u] = struct{}{}
+		seen[u] = p
 		urls = append(urls, u)
 	}
 	sort.Strings(urls)
