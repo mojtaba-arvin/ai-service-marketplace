@@ -1,130 +1,85 @@
-# ADMIN-002 — market-scoped feature-flag configuration
+# ADMIN-002 — tenant-scoped market feature flags
 
-## Status and scope
+Tracking: [Issue #313](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/313)
 
-This specification defines the contract for ADMIN-002. It does not claim that the
-feature-flag implementation, migration, API, shared route registry or admin UI
-exists. The implementation must keep `ADMIN-002.passes=false` until the
-maintainer has reviewed exact-head tests and CI/security evidence.
+Status: design proposal only. No runtime implementation, migration, API, route registry, or admin UI is claimed. Keep `ADMIN-002.passes=false` until exact-head tests and CI/security evidence are reviewed.
 
-Existing market configuration remains owned by `markets.go` and migration 026.
-Do not duplicate or rewrite market settings or `market_config_audit`.
+## Existing contracts and ownership
 
-## Authorization boundary
+Existing market configuration remains authoritative in `markets.go`, migrations 007/026, and its `market_config_audit` history. It validates market code, locale, currency, timezone, serializes writes, and authorizes `market:configure` against the platform tenant. Do not duplicate or modify that lifecycle.
 
-- Every flag write is an operator-sensitive configuration operation.
-- Authorize with the existing persisted `market:configure` grant, evaluated
-  against the platform tenant using `authorizeOperatorTx` in the same
-  PostgreSQL transaction as the flag mutation and audit append.
-- Operator membership alone is not authority. Missing, revoked, malformed or
-  cross-tenant grants deny by default.
-- Derive actor identity and tenant only from the authenticated server-side
-  `Actor`; never accept an actor, tenant or permission from request input.
-- Read APIs must still require an explicit read permission if one is introduced;
-  do not infer read authority from UI visibility or from a write grant.
-- A flag must never bypass authentication, tenant isolation, persisted operator
-  grants, step-up policy, finance invariants, trust/safety controls, audit
-  immutability or other security boundaries. These controls are enforced
-  independently of flag evaluation.
+The persisted operator authorization model in `operator_permissions.go` is the authorization foundation. `authorizeOperatorTx` requires an operator membership and active persisted grant under the same transaction. ADMIN-002 must add a dedicated allowlisted action for flag management; it must not reuse platform-scoped `market:configure` or infer authority from role alone.
 
-## Closed typed vocabulary
+The inspected mainline has no implemented admin application shell: `apps/admin` contains only its README. Operator HTTP dispatch currently lives in `mvp_http.go`; there is no separate operator route registry yet. This issue owns their initial creation, but shared route integration is gated on #312 and #232 below. Do not create a parallel router or duplicate dispatch.
 
-The implementation must use a code-owned, closed registry. Each registered key
-has one immutable value type, validation rule, documented owner and safe default.
-Unknown keys, duplicate registry definitions, type mismatches and invalid values
-are rejected. Arbitrary caller-defined keys and untyped JSON configuration are
-not supported.
+## Scope and tenant isolation
 
-The initial registry must contain only keys explicitly approved by their owning
-product feature. This preparation does not invent rollout switches or silently
-make existing capabilities conditional. Adding a key requires an owning-feature
-decision, tests for its default and all supported values, and an explicit
-statement that the key cannot weaken a security or financial invariant.
+Every flag configuration and audit record is tenant-owned. A tenant's global default means that tenant's default, never a platform-wide value shared across tenants. Market and category overrides are always resolved inside the authenticated tenant boundary.
 
-## Targeting and resolution
+Target hierarchy:
+1. Tenant default for a flag key.
+2. Tenant + market override.
+3. Tenant + market + category override.
 
-- A registered key has a required global default.
-- Optional overrides may target one enabled market or one category within an
-  enabled market.
-- Resolution order is category override, then market override, then global
-  default. Missing overrides fall through; disabled/unknown markets and
-  unavailable categories fail closed rather than activating an override.
-- The effective-value response must explain the selected value, source scope,
-  key type, registry/default version and configuration version without
-  disclosing unrelated tenant or operator data.
-- Category identifiers are validated against the canonical catalog. The caller
-  cannot use a category override to expose a disabled category or bypass
-  ancestor visibility.
+The most specific configured value wins. Missing values inherit from the next less-specific level. No cross-tenant fallback or lookup is permitted. The API derives tenant and actor identity exclusively from the authenticated server-side `Actor`; request bodies cannot select or override tenant or actor.
 
-## Persistence, versioning and immutable audit
+Market and category identifiers are validated against authoritative existing records. Unknown/disabled markets, unavailable categories, category/market mismatches, and disabled parent targets fail closed. A child override cannot reactivate a disabled market or category.
 
-The implementation proposal must use additive storage, separate from
-`markets` and `market_config_audit`. Each scoped value is versioned and has a
-stable unique key/scope tuple. A write supplies the expected current version;
-stale writes return a conflict and never silently overwrite newer state.
+## Closed vocabulary and typed values
 
-Within one transaction:
+Version 1 accepts boolean values only. Arbitrary JSON, strings, numbers, expressions, and caller-defined keys are rejected.
 
-1. Acquire a deterministic lock for the exact flag/scope tuple.
-2. Recheck the expected version and validate market/category state.
-3. Authorize the operator grant under the same transaction.
-4. Persist the new value/version.
-5. Append an immutable audit event containing actor, platform authorization
-   scope, flag key/type, target scope, reason, timestamp, prior/new versions and
-   before/after values.
-6. Commit the configuration and audit together.
+The implementation must use a compile-time, closed registry. Each key declares its owning capability, immutable value type, validation rule, supported target dimensions, safe default, and operational description. Unknown keys and invalid values are rejected on both write and read boundaries. Registry additions require an explicit code change, owning-feature decision, and tests; an operator cannot create a capability by submitting a new key.
 
-Audit events are append-only at the database boundary (UPDATE, DELETE and
-TRUNCATE rejected). Failed validation, stale versions, authorization denial or
-transaction rollback must leave neither a configuration change nor an audit
-event. No existing audit writer or permission schema may be rewritten.
+A flag is an availability/rollout control only. Setting it true never grants identity, tenant, operator, finance, trust, safety, or data access. Every protected operation independently enforces authentication, tenant isolation, membership, persisted grants, and its existing domain policy. No flag can weaken these controls or bypass financial invariants, verification, consent, or safety requirements.
 
-## Read consistency and cache policy
+The initial key inventory must be approved by capability owners before implementation. This proposal deliberately does not invent feature keys or silently make existing capabilities conditional.
 
-Do not introduce a cache in this slice. Resolve flags from the authoritative
-database on each request and document the resulting read-after-commit behavior.
-This avoids inventing a cache-staleness window or invalidation protocol before
-there is measured need. If a cache is proposed later, it requires a separate
-decision with a numeric maximum staleness bound, version-aware invalidation,
-restart behavior and tests for stale reads and concurrent writes.
+## Resolution contract
 
-## HTTP and admin UI contract
+Resolution returns the effective boolean and a machine-readable explanation: key, tenant scope, selected target, selected override level, source record/version, and whether the value is inherited or explicit. It must not disclose unrelated tenant or operator data.
 
-- Register routes through the shared operator admin route registry owned by
-  this issue; do not add ad-hoc routes beside it.
-- Validate request size, key, typed value, scope and expected version before
-  mutation; use stable conflict/validation/forbidden responses.
-- OpenAPI must describe the closed key/value contract, target scope, version
-  precondition, effective-value explanation and audit history.
-- The UI displays key/type, effective value, target scope, version and audit
-  history. It must not treat hidden/disabled controls as authorization.
-- Every mutation requires a bounded non-empty reason. No bulk import, wildcard
-  targeting, arbitrary scripts, remote evaluation or client-side policy engine
-  is included.
+Precedence is deterministic: category override, then market override, then tenant default. If no configured value exists, use the key registry's explicit safe default. Missing or invalid registry metadata is a closed failure, not an implicit enable.
 
-## Required verification
+A category override requires a valid enabled market and a category available for that market. Disabled market/category state dominates all overrides.
 
-- Valid global, market and category values; deterministic precedence and
-  effective-value explanation.
-- Unknown key, malformed typed value, duplicate/invalid scope, disabled market,
-  disabled/hidden category and invalid category ancestry fail closed.
-- Missing/revoked grant, wrong tenant, non-operator and request-supplied actor
-  or tenant are denied.
-- Concurrent writes serialize; stale expected versions conflict; failed writes
-  create no audit event.
-- Audit actor/scope/reason/before-after/version fields are correct and
-  UPDATE/DELETE/TRUNCATE are rejected.
-- Reads observe committed writes without an application cache; no stale cache
-  behavior is claimed.
-- OpenAPI, route registration and admin UI contract tests verify that UI state
-  does not grant authority.
+## Authorization, transactions, and audit
 
-## Dependency gate
+Use the existing persisted operator-grant model with a dedicated feature-flag configuration action. Membership and active grant are checked in the same database transaction as the protected write. A grant revocation racing a write must serialize so the operation is either authorized before revocation or denied after it. Never authorize from UI state, role alone, or a request-supplied tenant.
 
-The feature implementation must not proceed until ADMIN-001's transaction-bound
-authorization follow-up in issue #312 is merged and the shared admin route
-registry can be added without normalizing an unresolved authorization gap.
-The existing ADMIN-001 grant, bootstrap and immutable permission-audit
-foundations are prerequisites, not a reason to duplicate them.
+Each mutation requires a bounded non-empty reason and an expected configuration version. Serialize writes per tenant/key/target. A stale expected version returns a conflict and never silently overwrites a concurrent update. A successful write increments the relevant version and appends an immutable audit event in the same transaction. Audit failure rolls back the configuration write.
 
-No `feature_list.json` acceptance field is changed by this specification.
+Audit records include tenant, actor identity, action, flag key, target scope, reason, before/after state, previous/new version, and timestamp. Audit history is append-only at the database boundary; application paths expose no update/delete operation. Audit reads are tenant-scoped and require the appropriate persisted operator grant.
+
+## Consistency and failure behavior
+
+Version 1 uses direct database reads and introduces no cache. A successful committed write is visible to subsequent reads under normal database transaction visibility; one resolution request observes a consistent database snapshot. Any future cache requires a separate decision specifying a numeric maximum-staleness bound, monotonic version handling, deterministic invalidation, restart behavior, and stale-read tests.
+
+Unknown keys, malformed values, invalid target combinations, stale versions, unavailable markets/categories, missing/revoked grants, tenant mismatch, and audit failures fail closed. Errors do not reveal whether a foreign tenant's target exists.
+
+## Admin UI and API boundary
+
+The admin console is a convenience, never an authorization boundary. Display key/description, effective value, target scope, inheritance source, configuration version, and bounded audit history. Mutations require an explicit reason and expected version. A conflict refreshes current state and requires an intentional retry; it never auto-overwrites.
+
+Missing/error API responses must never default to enabled. Loading, unavailable, unauthorized, stale, and server-error states are distinct and non-permissive. OpenAPI must describe the closed key/value contract, target scope, version precondition, effective-value explanation, and audit history.
+
+## Verification required before acceptance
+
+- Closed-key and boolean-value validation, including unknown-key and malformed-target rejection.
+- Precedence and effective-source explanation for all three levels.
+- Tenant isolation for defaults, overrides, writes, reads, and audit history.
+- Market/category validity and disabled-parent fail-closed behavior.
+- Missing/revoked grant denial and revocation-vs-write transaction race.
+- Stale-version conflict and concurrent update serialization.
+- Atomic configuration + audit commit/rollback and database-enforced audit immutability.
+- No flag can bypass authentication, tenant isolation, persisted grants, finance, trust, or safety checks.
+- UI never treats missing/error state as enabled; conflict handling does not overwrite.
+- Exact-head CI, PostgreSQL integration tests, security checks, and documented consistency behavior.
+
+## Integration prerequisites
+
+- Reuse existing market APIs and migrations 007/026; do not edit `markets.go` or those migrations.
+- Do not guess or allocate a migration number. Mainline currently contains migrations 001–035; migration/OpenAPI ownership is serialized through #232.
+- Do not edit shared migration, OpenAPI, shared contract, or `mvp_http.go` route integration paths until #232 resolves the active shared-path ownership collision and explicitly allocates this integration slice.
+- ADMIN-001 hardening in #312 must be merged and its exact-head CI/security evidence verified before the shared operator route registry is wired.
+- Keep module-private design work separate from shared integration. No change to `feature_list.json` acceptance fields is authorized by this specification.
