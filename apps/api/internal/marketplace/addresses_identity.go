@@ -67,8 +67,8 @@ func (s *Store) LinkExternalIdentity(ctx context.Context, actor Actor, matrix *m
 		return fmt.Errorf("consume identity nonce: %w",err)
 	}
 	_,err=tx.Exec(ctx,`
-		INSERT INTO external_identity_links(provider,provider_subject,phone_identity_id,created_at)
-		VALUES($1,$2,$3,now()) ON CONFLICT(provider,provider_subject) DO NOTHING
+		INSERT INTO external_identity_links(provider,provider_subject,phone_identity_id)
+		VALUES($1,$2,$3) ON CONFLICT(provider,provider_subject) DO NOTHING
 	`,string(assertion.Provider),assertion.Subject,identityID)
 	if err!=nil{return err}
 	var linkedIdentity string
