@@ -26,7 +26,7 @@ func (w *EvidenceKeyRotationWorker) RunAll(ctx context.Context) (int, error) {
 		return 0, errors.New("private evidence storage does not support atomic replacement")
 	}
 	// Inventory first so unknown encrypted objects block key retirement.
-	inventoryWorker := &EvidenceDeletionWorker{DB: w.DB, Storage: w.Service.Storage, BatchSize: 10000, Lease: time.Minute, WorkerID: "evidence-key-rotation"}
+	inventoryWorker := &EvidenceDeletionWorker{DB: w.DB, Storage: w.Service.Storage, BatchSize: 500, Lease: time.Minute, WorkerID: "evidence-key-rotation"}
 	if _, err := inventoryWorker.ReconcileOrphans(ctx, 10000); err != nil {
 		return 0, errors.New("evidence orphan inventory failed; retain historical keys")
 	}
