@@ -5,6 +5,7 @@ package growthcontent
 
 import (
 	"errors"
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"regexp"
@@ -145,6 +146,7 @@ type Page struct {
 	RegionSlug    string
 	Title         string
 	Description   string
+	StructuredData json.RawMessage
 	Body          string
 	Status        Status
 	PublishedAt   time.Time
@@ -171,6 +173,11 @@ func Validate(p Page) error {
 		len(strings.TrimSpace(p.Description)) == 0 || len(p.Description) > 320 ||
 		len(strings.TrimSpace(p.Body)) < 200 || len(strings.Fields(p.Body)) < 40 || len(p.Body) > 50000 {
 		return ErrInvalid
+	}
+	if len(p.StructuredData) > 0 {
+		if !json.Valid(p.StructuredData) { return ErrInvalid }
+		var object map[string]any
+		if err := json.Unmarshal(p.StructuredData, &object); err != nil || object == nil { return ErrInvalid }
 	}
 	return nil
 }
@@ -254,4 +261,43 @@ func Sitemap(origin string, pages []Page, now time.Time) ([]string, error) {
 	}
 	sort.Strings(urls)
 	return urls, nil
+}
+
+type Alternate struct {
+	Locale string
+	URL    string
+}
+
+type Metadata struct {
+	Title          string
+	Description    string
+	Canonical      string
+	Alternates     []Alternate
+	StructuredData json.RawMessage
+}
+
+// BuildMetadata derives canonical and locale-alternate metadata exclusively
+// from the same eligible immutable page version.
+func BuildMetadata(origin string, page Page, pages []Page, now time.Time) (Metadata, error) {
+	if !page.Eligible(now) {
+		return Metadata{}, ErrNotFound
+	}
+	canonical, err := CanonicalURL(origin, page, now)
+	if err != nil {
+		return Metadata{}, err
+	}
+	alternates := Alternates(pages, page, now)
+	out := Metadata{
+		Title: page.Title, Description: page.Description, Canonical: canonical,
+		Alternates: make([]Alternate, 0, len(alternates)),
+		StructuredData: append(json.RawMessage(nil), page.StructuredData...),
+	}
+	for _, alternate := range alternates {
+		u, err := CanonicalURL(origin, alternate, now)
+		if err != nil {
+			return Metadata{}, err
+		}
+		out.Alternates = append(out.Alternates, Alternate{Locale: alternate.Locale, URL: u})
+	}
+	return out, nil
 }
