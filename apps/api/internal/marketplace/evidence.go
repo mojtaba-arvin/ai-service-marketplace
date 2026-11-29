@@ -40,6 +40,11 @@ type PrivateEvidenceInventory interface {
 	ListObjectFingerprints(context.Context, string, int) ([]string, string, error)
 }
 
+// PrivateEvidenceAtomicReplacer replaces an existing encrypted object atomically.
+type PrivateEvidenceAtomicReplacer interface {
+	Replace(context.Context, string, []byte) error
+}
+
 type FilesystemEvidenceStorage struct {
 	Root string
 }
@@ -249,6 +254,63 @@ func (s *FilesystemEvidenceStorage) Delete(ctx context.Context, id string) error
 }
 
 
+
+func (s *FilesystemEvidenceStorage) Replace(ctx context.Context, id string, data []byte) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	path, err := s.objectPath(id)
+	if err != nil {
+		return err
+	}
+	info, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
+		return errors.New("private evidence object is not a regular file")
+	}
+	temporary, err := os.CreateTemp(s.Root, ".evidence-rotation-*")
+	if err != nil {
+		return err
+	}
+	temporaryPath := temporary.Name()
+	defer os.Remove(temporaryPath)
+	if err = temporary.Chmod(0600); err == nil {
+		var written int
+		written, err = temporary.Write(data)
+		if err == nil && written != len(data) {
+			err = io.ErrShortWrite
+		}
+	}
+	if err == nil {
+		err = temporary.Sync()
+	}
+	closeErr := temporary.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	if err = ctx.Err(); err != nil {
+		return err
+	}
+	if err = os.Rename(temporaryPath, path); err != nil {
+		return err
+	}
+	directory, err := os.Open(s.Root)
+	if err != nil {
+		return err
+	}
+	syncErr := directory.Sync()
+	closeErr = directory.Close()
+	if syncErr != nil {
+		return syncErr
+	}
+	return closeErr
+}
+
 // ListObjectFingerprints returns a bounded, ordered page of opaque SHA-256 object
 // fingerprints. Unexpected entries fail closed and are never deleted.
 func (s *FilesystemEvidenceStorage) ListObjectFingerprints(ctx context.Context, after string, limit int) ([]string, string, error) {
@@ -282,6 +344,12 @@ func (s *FilesystemEvidenceStorage) ListObjectFingerprints(ctx context.Context, 
 			return nil, "", errors.New("unexpected entry in private evidence storage")
 		}
 		name := entry.Name()
+		if strings.HasPrefix(name, ".evidence-rotation-") {
+			if !entry.Type().IsRegular() {
+				return nil, "", errors.New("unexpected entry in private evidence storage")
+			}
+			continue
+		}
 		if len(name) != 68 || !strings.HasSuffix(name, ".enc") {
 			return nil, "", errors.New("unexpected entry in private evidence storage")
 		}
@@ -333,6 +401,78 @@ func (s *EvidenceService) get(ctx context.Context, id string) ([]byte, error) {
 func (s *EvidenceService) remove(ctx context.Context, id string) {
 	if s != nil && s.Storage != nil {
 		_ = s.Storage.Delete(ctx, id)
+	}
+}
+
+
+func (s *EvidenceService) ReencryptObject(ctx context.Context, id, mediaType string) (bool, error) {
+	if s == nil || s.Storage == nil || s.MaxBytes < 1 {
+		return false, ErrEvidenceUnavailable
+	}
+	replacer, ok := s.Storage.(PrivateEvidenceAtomicReplacer)
+	if !ok {
+		return false, errors.New("private evidence storage does not support atomic replacement")
+	}
+	ciphertext, err := s.Storage.Get(ctx, id, s.MaxBytes+256)
+	if err != nil {
+		return false, err
+	}
+	keyID, err := evidenceEnvelopeKeyID(ciphertext)
+	if err != nil {
+		return false, err
+	}
+	plaintext, err := s.decrypt(id, mediaType, ciphertext)
+	if err != nil {
+		return false, err
+	}
+	defer zeroEvidenceBytes(plaintext)
+	if keyID == s.ActiveKeyID {
+		return false, nil
+	}
+	replacement, err := s.encrypt(id, mediaType, plaintext)
+	if err != nil {
+		return false, err
+	}
+	if err = replacer.Replace(ctx, id, replacement); err != nil {
+		return false, err
+	}
+	verifiedCiphertext, err := s.Storage.Get(ctx, id, s.MaxBytes+256)
+	if err != nil {
+		return false, err
+	}
+	verifiedKeyID, err := evidenceEnvelopeKeyID(verifiedCiphertext)
+	if err != nil || verifiedKeyID != s.ActiveKeyID {
+		return false, errors.New("re-encrypted evidence key identifier verification failed")
+	}
+	verifiedPlaintext, err := s.decrypt(id, mediaType, verifiedCiphertext)
+	if err != nil {
+		return false, err
+	}
+	defer zeroEvidenceBytes(verifiedPlaintext)
+	if !bytes.Equal(plaintext, verifiedPlaintext) {
+		return false, errors.New("re-encrypted evidence plaintext verification failed")
+	}
+	return true, nil
+}
+
+func evidenceEnvelopeKeyID(ciphertext []byte) (string, error) {
+	if len(ciphertext) < 5 || string(ciphertext[:4]) != "EVD1" {
+		return "", errors.New("invalid evidence envelope")
+	}
+	length := int(ciphertext[4])
+	if length == 0 || length > 64 || len(ciphertext) < 5+length {
+		return "", errors.New("invalid evidence key identifier")
+	}
+	keyID := string(ciphertext[5 : 5+length])
+	if strings.TrimSpace(keyID) != keyID {
+		return "", errors.New("invalid evidence key identifier")
+	}
+	return keyID, nil
+}
+
+func zeroEvidenceBytes(data []byte) {
+	for i := range data {
+		data[i] = 0
 	}
 }
 

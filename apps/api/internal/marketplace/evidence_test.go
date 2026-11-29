@@ -63,6 +63,38 @@ func TestEvidenceEncryptionAndKeyRotation(t *testing.T) {
 	}
 }
 
+func TestEvidenceReencryptObjectUsesActiveKeyAndVerifiesPlaintext(t *testing.T) {
+	service := testEvidenceService(t)
+	oldService := *service
+	oldService.ActiveKeyID = "key-v1"
+	id := "1123456789abcdef0123456789abcdef"
+	plaintext := []byte("evidence survives key rotation")
+	ciphertext, err := oldService.encrypt(id, "application/pdf", plaintext)
+	if err != nil { t.Fatal(err) }
+	if err = oldService.Storage.Put(context.Background(), id, ciphertext); err != nil { t.Fatal(err) }
+
+	rotated := *service
+	rotated.ActiveKeyID = "key-v2"
+	changed, err := rotated.ReencryptObject(context.Background(), id, "application/pdf")
+	if err != nil { t.Fatal(err) }
+	if !changed { t.Fatal("historical-key evidence was not re-encrypted") }
+	stored, err := rotated.Storage.Get(context.Background(), id, rotated.MaxBytes+256)
+	if err != nil { t.Fatal(err) }
+	keyID, err := evidenceEnvelopeKeyID(stored)
+	if err != nil { t.Fatal(err) }
+	if keyID != "key-v2" { t.Fatalf("stored key ID=%q, want key-v2", keyID) }
+
+	newKeyOnly := *service
+	newKeyOnly.Keys = map[string][]byte{"key-v2": service.Keys["key-v2"]}
+	newKeyOnly.ActiveKeyID = "key-v2"
+	decrypted, err := newKeyOnly.decrypt(id, "application/pdf", stored)
+	if err != nil { t.Fatal(err) }
+	if !bytes.Equal(decrypted, plaintext) { t.Fatal("re-encrypted evidence changed plaintext") }
+	changed, err = rotated.ReencryptObject(context.Background(), id, "application/pdf")
+	if err != nil { t.Fatal(err) }
+	if changed { t.Fatal("active-key evidence should be an idempotent no-op") }
+}
+
 func TestEvidenceFilesystemUsesPrivatePermissionsAndOpaqueNames(t *testing.T) {
 	service := testEvidenceService(t)
 	id := "0123456789abcdef0123456789abcdef"
