@@ -141,7 +141,7 @@ func validatePrivacyPolicy(policy PrivacyPolicy) ([]PrivacyDataClassPolicy, erro
 type PrivacyExportLimits struct { MaxRecords int; MaxPayloadBytes int64 }
 
 func BuildSubjectPrivacyExport(ctx context.Context, subjectIdentityID string, dataClasses []string, registry *PrivacyAdapterRegistry, limits PrivacyExportLimits, now time.Time) (PrivacyExportBundle, error) {
-	if strings.TrimSpace(subjectIdentityID) == "" || len(subjectIdentityID) > 200 || registry == nil || len(dataClasses) == 0 || limits.MaxRecords <= 0 || limits.MaxPayloadBytes <= 0 {
+	if strings.TrimSpace(subjectIdentityID) == "" || len(subjectIdentityID) > 200 || registry == nil || len(dataClasses) == 0 || limits.MaxRecords <= 0 || limits.MaxPayloadBytes <= 0 || now.IsZero() {
 		return PrivacyExportBundle{}, ErrPrivacyExportIncomplete
 	}
 	classes := append([]string(nil), dataClasses...)
@@ -178,7 +178,7 @@ func BuildSubjectPrivacyExport(ctx context.Context, subjectIdentityID string, da
 			}
 			if record.DataClass != class || record.SubjectIdentityID != subjectIdentityID ||
 				strings.TrimSpace(record.RecordRef) == "" || len(record.RecordRef) > 200 ||
-				strings.TrimSpace(record.SchemaVersion) == "" || !json.Valid(record.Payload) {
+				strings.TrimSpace(record.SchemaVersion) == "" || len(record.SchemaVersion) > 40 || !json.Valid(record.Payload) {
 				return PrivacyExportBundle{}, fmt.Errorf("%w: adapter returned an invalid or out-of-scope record for %s", ErrPrivacyExportIncomplete, class)
 			}
 			bundle.Records = append(bundle.Records, record)
@@ -203,7 +203,7 @@ func BuildSubjectPrivacyExport(ctx context.Context, subjectIdentityID string, da
 // disposition. requestID is the durable idempotency key; adapters must make
 // each operation idempotent and persist its own outcome/audit atomically. The policy version is passed explicitly.
 func ApplySubjectPrivacyPolicy(ctx context.Context, requestID, subjectIdentityID string, policy PrivacyPolicy, registry *PrivacyAdapterRegistry) ([]PrivacyDeletionOutcome, error) {
-	if strings.TrimSpace(requestID) == "" || len(requestID) > 200 || strings.TrimSpace(subjectIdentityID) == "" || registry == nil {
+	if strings.TrimSpace(requestID) == "" || len(requestID) > 200 || strings.TrimSpace(subjectIdentityID) == "" || len(subjectIdentityID) > 200 || registry == nil {
 		return nil, ErrPrivacyDeletionIncomplete
 	}
 	classes, err := validatePrivacyPolicy(policy)
@@ -292,10 +292,27 @@ type DeviceProofUseStore interface {
 	ConsumeDeviceProof(context.Context, DeviceProofChallenge, DeviceProofVerification) error
 }
 
+func ValidateDeviceProofPolicy(policy DeviceProofPolicy) error {
+	if strings.TrimSpace(policy.Version) == "" || len(policy.Version) > 80 || len(policy.Actions) == 0 {
+		return ErrDeviceProofPolicyMissing
+	}
+	for action, requirement := range policy.Actions {
+		if strings.TrimSpace(action) == "" || len(action) > 120 ||
+			strings.TrimSpace(requirement.ProviderID) == "" || len(requirement.ProviderID) > 80 ||
+			strings.TrimSpace(requirement.ProofType) == "" || len(requirement.ProofType) > 80 ||
+			requirement.MaxAge <= 0 {
+			return ErrDeviceProofPolicyMissing
+		}
+	}
+	return nil
+}
+
 func VerifyBoundDeviceProof(ctx context.Context, policy DeviceProofPolicy, challenge DeviceProofChallenge, assertion []byte, verifier DeviceProofVerifier, useStore DeviceProofUseStore, now time.Time) (DeviceProofVerification, error) {
-	if strings.TrimSpace(policy.Version) == "" || challenge.PolicyVersion != policy.Version ||
-		challenge.IdentityID == "" || challenge.SessionID == "" || challenge.DeviceID == "" ||
-		challenge.Action == "" || challenge.Nonce == "" || len(challenge.Nonce) > 200 ||
+	if ValidateDeviceProofPolicy(policy) != nil || challenge.PolicyVersion != policy.Version ||
+		challenge.IdentityID == "" || len(challenge.IdentityID) > 200 || challenge.SessionID == "" || len(challenge.SessionID) > 200 ||
+		challenge.DeviceID == "" || len(challenge.DeviceID) > 200 || challenge.Action == "" || len(challenge.Action) > 120 ||
+		challenge.Nonce == "" || len(challenge.Nonce) > 200 || challenge.ProviderID == "" || len(challenge.ProviderID) > 80 ||
+		challenge.ProofType == "" || len(challenge.ProofType) > 80 || now.IsZero() ||
 		(challenge.Purpose != DeviceProofPurposeTrust && challenge.Purpose != DeviceProofPurposeStepUp) {
 		return DeviceProofVerification{}, ErrDeviceProofPolicyMissing
 	}
