@@ -21,6 +21,13 @@ type EvidenceDeletionWorker struct {
 }
 type evidenceDeletionClaim struct { id,tenant,report,token string; attempt int }
 
+func (w *EvidenceDeletionWorker) workerNow() time.Time {
+	if w.Now != nil {
+		return w.Now().UTC()
+	}
+	return time.Now().UTC()
+}
+
 func (w *EvidenceDeletionWorker) valid() error {
  if w==nil||w.DB==nil||w.Storage==nil||w.WorkerID=="" { return errors.New("evidence deletion worker is not configured") }
  if w.BatchSize<1||w.BatchSize>500||w.Lease<time.Second||w.Lease>15*time.Minute { return errors.New("evidence deletion worker bounds are invalid") }
@@ -31,7 +38,7 @@ func (w *EvidenceDeletionWorker) valid() error {
 // workers; storage deletion is idempotent and an absent object is successful.
 func (w *EvidenceDeletionWorker) RunOnce(ctx context.Context)(int,error) {
  if err:=w.valid();err!=nil{return 0,err}
- now:=time.Now().UTC();if w.Now!=nil{now=w.Now().UTC()}
+ now := w.workerNow()
  tx,err:=w.DB.BeginTx(ctx,pgx.TxOptions{});if err!=nil{return 0,err};defer tx.Rollback(ctx)
  rows,err:=tx.Query(ctx,`SELECT id,tenant_id,report_id,deletion_attempts FROM incident_evidence
  WHERE legal_hold=false AND ((deletion_state='active' AND retention_expires_at IS NOT NULL AND retention_expires_at<=$1)
@@ -51,6 +58,9 @@ func (w *EvidenceDeletionWorker) RunOnce(ctx context.Context)(int,error) {
  done:=0
  for _,c:=range claims{
   if err=ctx.Err();err!=nil{return done,err}
+  eligible, checkErr := w.confirmClaim(ctx, c)
+  if checkErr != nil { return done, checkErr }
+  if !eligible { done++; continue }
   deleteErr:=w.Storage.Delete(ctx,c.id)
   missing:=errors.Is(deleteErr,os.ErrNotExist)
   if deleteErr==nil||missing{
@@ -103,4 +113,160 @@ func (w *EvidenceDeletionWorker) ReconcileMissing(ctx context.Context,limit int)
   if e!=nil{_ = tx.Rollback(ctx);return count,e};if e=tx.Commit(ctx);e!=nil{return count,e};if tag.RowsAffected()==1{count++}
  }
  return count,nil
+}
+
+
+// confirmClaim re-checks the expiry, legal hold and claim lease under a row lock
+// immediately before storage I/O. A stale or no-longer-eligible claim never deletes.
+func (w *EvidenceDeletionWorker) confirmClaim(ctx context.Context, c evidenceDeletionClaim) (bool, error) {
+	now := w.workerNow()
+	tx, err := w.DB.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback(ctx)
+
+	var expiry, leaseUntil *time.Time
+	var legalHold bool
+	err = tx.QueryRow(ctx, `
+		SELECT retention_expires_at, legal_hold, deletion_claimed_until
+		FROM incident_evidence
+		WHERE id=$1 AND deletion_state='deletion_pending' AND deletion_claim_token=$2
+		FOR UPDATE
+	`, c.id, c.token).Scan(&expiry, &legalHold, &leaseUntil)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	eligible := !legalHold && expiry != nil && !expiry.After(now) && leaseUntil != nil && leaseUntil.After(now)
+	if !eligible {
+		if _, err = tx.Exec(ctx, `
+			INSERT INTO incident_evidence_access_events
+				(tenant_id,report_id,evidence_id,actor_identity_id,action,outcome,reason_category,attempt)
+			VALUES($1,$2,$3,'system:evidence-retention','deletion_failed','failure','state_conflict',$4)
+		`, c.tenant, c.report, c.id, c.attempt); err != nil {
+			return false, err
+		}
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return false, err
+	}
+	return eligible, nil
+}
+
+// ReconcileMissing finalizes only expired pending claims whose object is absent.
+// It reissues idempotent Delete after Get reports absence so adapters such as the
+// filesystem implementation can durably sync the absence before the tombstone.
+func (w *EvidenceDeletionWorker) ReconcileMissing(ctx context.Context, limit int) (int, error) {
+	if err := w.valid(); err != nil {
+		return 0, err
+	}
+	if limit < 1 || limit > w.BatchSize {
+		return 0, errors.New("invalid reconciliation limit")
+	}
+
+	type item struct {
+		id, tenant, report, token string
+		attempt                   int
+	}
+	rows, err := w.DB.Query(ctx, `
+		SELECT id,tenant_id,report_id,deletion_attempts,deletion_claim_token
+		FROM incident_evidence
+		WHERE deletion_state='deletion_pending' AND legal_hold=false
+		  AND (deletion_claimed_until IS NULL OR deletion_claimed_until <= now())
+		ORDER BY created_at,id
+		LIMIT $1
+	`, limit)
+	if err != nil {
+		return 0, err
+	}
+	items := make([]item, 0, limit)
+	for rows.Next() {
+		var v item
+		if err = rows.Scan(&v.id, &v.tenant, &v.report, &v.attempt, &v.token); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		items = append(items, v)
+	}
+	if err = rows.Err(); err != nil {
+		rows.Close()
+		return 0, err
+	}
+	rows.Close()
+
+	count := 0
+	for _, v := range items {
+		_, getErr := w.Storage.Get(ctx, v.id, 1)
+		if getErr != nil && !errors.Is(getErr, os.ErrNotExist) {
+			if err = w.recordReconciliationFailure(ctx, v); err != nil {
+				return count, err
+			}
+			continue
+		}
+		if !errors.Is(getErr, os.ErrNotExist) {
+			continue
+		}
+
+		deleteErr := w.Storage.Delete(ctx, v.id)
+		if deleteErr != nil && !errors.Is(deleteErr, os.ErrNotExist) {
+			if err = w.recordReconciliationFailure(ctx, v); err != nil {
+				return count, err
+			}
+			continue
+		}
+
+		tx, beginErr := w.DB.BeginTx(ctx, pgx.TxOptions{})
+		if beginErr != nil {
+			return count, beginErr
+		}
+		tag, beginErr := tx.Exec(ctx, `
+			UPDATE incident_evidence
+			SET deletion_state='deleted', deleted_at=COALESCE(deleted_at,now()),
+			    deletion_claim_token=NULL, deletion_claimed_until=NULL, deletion_error_category=''
+			WHERE id=$1 AND tenant_id=$2 AND deletion_state='deletion_pending' AND legal_hold=false
+			  AND deletion_claim_token IS NOT DISTINCT FROM $3
+			  AND (deletion_claimed_until IS NULL OR deletion_claimed_until <= now())
+		`, v.id, v.tenant, v.token)
+		if beginErr == nil && tag.RowsAffected() == 1 {
+			_, beginErr = tx.Exec(ctx, `
+				INSERT INTO incident_evidence_access_events
+					(tenant_id,report_id,evidence_id,actor_identity_id,action,outcome,reason_category,attempt)
+				VALUES($1,$2,$3,'system:evidence-retention','deletion_reconciled','success','reconciliation',$4)
+			`, v.tenant, v.report, v.id, v.attempt)
+		}
+		if beginErr != nil {
+			_ = tx.Rollback(ctx)
+			return count, beginErr
+		}
+		if beginErr = tx.Commit(ctx); beginErr != nil {
+			return count, beginErr
+		}
+		if tag.RowsAffected() == 1 {
+			count++
+		}
+	}
+	return count, nil
+}
+
+func (w *EvidenceDeletionWorker) recordReconciliationFailure(ctx context.Context, v struct {
+	id, tenant, report, token string
+	attempt                   int
+}) error {
+	tx, err := w.DB.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	_, err = tx.Exec(ctx, `
+		INSERT INTO incident_evidence_access_events
+			(tenant_id,report_id,evidence_id,actor_identity_id,action,outcome,reason_category,attempt)
+		VALUES($1,$2,$3,'system:evidence-retention','deletion_reconciled','failure','storage_failure',$4)
+	`, v.tenant, v.report, v.id, v.attempt)
+	if err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }

@@ -81,10 +81,32 @@ func TestEvidenceDeletionWorkerPostgresRetryHoldMissingAndConcurrency(t *testing
  if storage.calls["55555555555555555555555555555555"]!=1{t.Fatalf("concurrent storage delete calls=%d, want 1",storage.calls["55555555555555555555555555555555"])}
  // Reconciliation handles an absent object left pending behind a live claim lease.
  reconcileID:="77777777777777777777777777777777"
- _,err=db.Exec(ctx,`INSERT INTO incident_evidence(id,tenant_id,report_id,retention_expires_at,legal_hold,deletion_state,deletion_claim_token,deletion_claimed_until) VALUES($1,'tenant-a','report-a',$2,false,'deletion_pending','stale-claim',$3)`,reconcileID,now.Add(-time.Hour),now.Add(time.Hour));if err!=nil{t.Fatal(err)}
+ _,err=db.Exec(ctx,`INSERT INTO incident_evidence(id,tenant_id,report_id,retention_expires_at,legal_hold,deletion_state,deletion_claim_token,deletion_claimed_until) VALUES($1,'tenant-a','report-a',$2,false,'deletion_pending','stale-claim',$3)`,reconcileID,now.Add(-time.Hour),now.Add(-time.Hour));if err!=nil{t.Fatal(err)}
  reconciled,err:=w.ReconcileMissing(ctx,1);if err!=nil{t.Fatal(err)};if reconciled!=1{t.Fatalf("reconciled=%d, want 1",reconciled)}
  if err=db.QueryRow(ctx,"SELECT deletion_state FROM incident_evidence WHERE id=$1",reconcileID).Scan(&state);err!=nil{t.Fatal(err)}
  if state!="deleted"{t.Fatalf("reconciled missing object state=%s",state)}
  if err=db.QueryRow(ctx,"SELECT count(*) FROM incident_evidence_access_events WHERE evidence_id=$1 AND action='deletion_reconciled'",reconcileID).Scan(&audit);err!=nil{t.Fatal(err)}
  if audit!=1{t.Fatalf("reconciliation audit count=%d, want 1",audit)}
+	liveLeaseID := "88888888888888888888888888888888"
+	_, err = db.Exec(ctx, `INSERT INTO incident_evidence(id,tenant_id,report_id,retention_expires_at,legal_hold,deletion_state,deletion_claim_token,deletion_claimed_until) VALUES($1,'tenant-a','report-a',$2,false,'deletion_pending','live-claim',$3)`, liveLeaseID, now.Add(-time.Hour), now.Add(time.Hour))
+	if err != nil { t.Fatal(err) }
+	if reconciled, err = w.ReconcileMissing(ctx, 10); err != nil { t.Fatal(err) } else if reconciled != 0 { t.Fatalf("live claim lease must not be reconciled, got %d", reconciled) }
+	if err = db.QueryRow(ctx, "SELECT deletion_state FROM incident_evidence WHERE id=$1", liveLeaseID).Scan(&state); err != nil { t.Fatal(err) }
+	if state != "deletion_pending" { t.Fatalf("live-lease row state=%s, want deletion_pending", state) }
+
+	// A claim whose lease expires between claim and the pre-delete row-lock check
+	// must not touch storage; the next worker can safely reclaim it.
+	leaseID := "99999999999999999999999999999999"
+	_, err = db.Exec(ctx, `INSERT INTO incident_evidence(id,tenant_id,report_id,retention_expires_at,legal_hold,deletion_state) VALUES($1,'tenant-a','report-a',$2,false,'active')`, leaseID, now.Add(-time.Hour))
+	if err != nil { t.Fatal(err) }
+	storage.mu.Lock(); storage.objects[leaseID] = true; storage.mu.Unlock()
+	clockCalls := 0
+	w3 := *w
+	w3.WorkerID = "worker-expired-lease"
+	w3.Lease = time.Second
+	w3.Now = func() time.Time { clockCalls++; if clockCalls == 1 { return now }; return now.Add(2*time.Second) }
+	if _, err = w3.RunOnce(ctx); err != nil { t.Fatal(err) }
+	if storage.calls[leaseID] != 0 { t.Fatalf("expired claim must not call storage delete, calls=%d", storage.calls[leaseID]) }
+	if err = db.QueryRow(ctx, "SELECT deletion_state FROM incident_evidence WHERE id=$1", leaseID).Scan(&state); err != nil { t.Fatal(err) }
+	if state != "deletion_pending" { t.Fatalf("expired-lease state=%s, want pending for retry", state) }
 }
