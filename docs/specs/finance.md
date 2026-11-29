@@ -67,6 +67,8 @@ The dependency graph is a delivery gate, not permission to bypass module ownersh
 
 ### Existing-foundation verification gap
 
+The production behavior gap exposed during that test review is separately tracked by [#373](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/373): verified provider webhooks must atomically persist/deduplicate the receipt and apply the matching payment-operation transition with one immutable audit event. #326 remains test-only; it must not simulate or implement this missing handler.
+
 Issue [#326](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/326) owns the outstanding FIN-001–004 concurrency and replay evidence: concurrent journal reversal, same-key journal posting, duplicate/out-of-order webhook processing, webhook receipt payload conflicts, unknown-outcome recovery and reconciliation non-mutation. Keep FIN-001–004 `passes=false` until those exact tests and exact-head CI/security evidence are reviewed. Merged implementation PRs and this documentation do not constitute acceptance.
 
 ### Financial and operational safety gates
