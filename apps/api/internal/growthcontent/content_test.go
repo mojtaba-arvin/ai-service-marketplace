@@ -1,0 +1,94 @@
+package growthcontent
+
+import (
+	"errors"
+	"reflect"
+	"testing"
+	"time"
+)
+
+func validPage(locale string) Page {
+	return Page{
+		Key: Key{Market:"OM", Locale:locale, Service:"ac-repair", Region:"muscat"},
+		Version:1, Slug:"air-conditioner-repair", Title:"Air conditioner repair in Muscat",
+		Description:"Qualified air conditioner repair services in Muscat with clear service scope.",
+		Body:"This service page explains the repair process, what customers can expect, preparation steps, service limitations, and how to request help. It contains substantive localized information rather than a duplicated keyword-only landing page. Customers should confirm the exact service scope before booking.",
+		Status:StatusPublished, PublishedAt:time.Date(2026,1,1,0,0,0,0,time.UTC),
+		MarketEnabled:true, LocaleEnabled:true, ServiceVisible:true, RegionEnabled:true,
+	}
+}
+
+func TestResolveRequiresExactEligiblePublishedTuple(t *testing.T) {
+	now:=time.Date(2026,2,1,0,0,0,0,time.UTC)
+	en:=validPage("en")
+	ar:=validPage("ar")
+	got,err:=Resolve([]Page{en,ar},en.Key,now)
+	if err!=nil || got.Locale!="en" { t.Fatalf("Resolve() = %#v, %v",got,err) }
+	for _,mutate:=range []func(*Page){
+		func(p *Page){p.MarketEnabled=false},
+		func(p *Page){p.LocaleEnabled=false},
+		func(p *Page){p.ServiceVisible=false},
+		func(p *Page){p.RegionEnabled=false},
+		func(p *Page){p.Status=StatusDraft},
+		func(p *Page){p.PublishedAt=now.Add(time.Hour)},
+		func(p *Page){p.ScheduledFor=now.Add(time.Hour)},
+	} {
+		p:=validPage("en"); mutate(&p)
+		if _,err:=Resolve([]Page{p},p.Key,now); !errors.Is(err,ErrNotFound) {
+			t.Fatalf("ineligible page was served: %v",err)
+		}
+	}
+	otherMarket:=validPage("en"); otherMarket.Market="DE"
+	if _,err:=Resolve([]Page{otherMarket},en.Key,now); !errors.Is(err,ErrNotFound) {
+		t.Fatalf("cross-market fallback: %v",err)
+	}
+}
+
+func TestResolveRejectsAmbiguousLiveVersions(t *testing.T) {
+	p:=validPage("en")
+	duplicate:=p; duplicate.Version=2
+	if _,err:=Resolve([]Page{p,duplicate},p.Key,time.Now().UTC()); !errors.Is(err,ErrInvalid) {
+		t.Fatalf("duplicate live versions accepted: %v",err)
+	}
+}
+
+func TestCanonicalURLUsesConfiguredHTTPSOrigin(t *testing.T) {
+	p:=validPage("en")
+	got,err:=CanonicalURL("https://market.example",p)
+	want:="https://market.example/OM/en/services/air-conditioner-repair/muscat"
+	if err!=nil || got!=want { t.Fatalf("CanonicalURL() = %q, %v; want %q",got,err,want) }
+	for _,origin:=range []string{"http://market.example","https://user@market.example","https://market.example/path","https://market.example?x=1","https://market.example#frag"} {
+		if _,err:=CanonicalURL(origin,p); !errors.Is(err,ErrInvalid) { t.Fatalf("accepted unsafe origin %q: %v",origin,err) }
+	}
+}
+
+func TestAlternatesAreSameMarketServiceRegionAndEligibleOnly(t *testing.T) {
+	now:=time.Date(2026,2,1,0,0,0,0,time.UTC)
+	en:=validPage("en"); ar:=validPage("ar"); de:=validPage("de"); de.Market="DE"
+	draft:=validPage("fr"); draft.Status=StatusDraft
+	got:=Alternates([]Page{de,ar,draft,en},en,now)
+	if len(got)!=2 || got[0].Locale!="ar" || got[1].Locale!="en" {
+		t.Fatalf("unexpected alternates: %#v",got)
+	}
+}
+
+func TestSitemapIsPublishedOnlyUniqueAndDeterministic(t *testing.T) {
+	now:=time.Date(2026,2,1,0,0,0,0,time.UTC)
+	a:=validPage("en"); b:=validPage("ar"); draft:=validPage("fr"); draft.Status=StatusDraft
+	got,err:=Sitemap("https://market.example",[]Page{b,draft,a,a},now)
+	if err!=nil { t.Fatal(err) }
+	want:=[]string{
+		"https://market.example/OM/ar/services/air-conditioner-repair/muscat",
+		"https://market.example/OM/en/services/air-conditioner-repair/muscat",
+	}
+	if !reflect.DeepEqual(got,want) { t.Fatalf("Sitemap() = %#v; want %#v",got,want) }
+}
+
+func TestValidateRejectsThinOrMalformedContent(t *testing.T) {
+	p:=validPage("en")
+	if err:=Validate(p); err!=nil { t.Fatal(err) }
+	p.Body="thin"
+	if !errors.Is(Validate(p),ErrInvalid) { t.Fatal("thin page accepted") }
+	p=validPage("en"); p.Slug="../escape"
+	if !errors.Is(Validate(p),ErrInvalid) { t.Fatal("unsafe slug accepted") }
+}
