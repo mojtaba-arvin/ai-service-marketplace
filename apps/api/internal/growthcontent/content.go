@@ -111,7 +111,7 @@ func CanonicalURL(origin string, p Page) (string, error) {
 		u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
 		return "", ErrInvalid
 	}
-	u.Path = "/" + p.Market + "/" + p.Locale + "/services/" + p.Slug + "/" + p.RegionSlug
+	u.Path = "/" + p.Market + "/" + p.Locale + "/services/" + p.ServiceSlug + "/" + p.RegionSlug
 	u.RawPath = ""
 	return u.String(), nil
 }
