@@ -30,7 +30,105 @@ const (
 var (
 	ErrNotFound = errors.New("published content not found")
 	ErrInvalid  = errors.New("invalid growth content")
-	slugPattern = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
+	slugPattern = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*// Package growthcontent contains deterministic, fail-closed public content
+// resolution primitives. Catalog and market configuration eligibility must be
+// supplied by their owning public boundaries; this package never infers it.
+package growthcontent
+
+import (
+	"errors"
+	"fmt"
+	"net/url"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+)
+
+type Status string
+
+const (
+	StatusDraft      Status = "draft"
+	StatusSubmitted  Status = "submitted"
+	StatusApproved   Status = "approved"
+	StatusRejected   Status = "rejected"
+	StatusScheduled  Status = "scheduled"
+	StatusPublished  Status = "published"
+	StatusUnpublished Status = "unpublished"
+	StatusRetired    Status = "retired"
+	StatusCancelled  Status = "cancelled"
+)
+
+var (
+	ErrNotFound = errors.New("published content not found")
+	ErrInvalid  = errors.New("invalid growth content")
+	)
+	marketPattern = regexp.MustCompile(`^[A-Z]{2}// Package growthcontent contains deterministic, fail-closed public content
+// resolution primitives. Catalog and market configuration eligibility must be
+// supplied by their owning public boundaries; this package never infers it.
+package growthcontent
+
+import (
+	"errors"
+	"fmt"
+	"net/url"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+)
+
+type Status string
+
+const (
+	StatusDraft      Status = "draft"
+	StatusSubmitted  Status = "submitted"
+	StatusApproved   Status = "approved"
+	StatusRejected   Status = "rejected"
+	StatusScheduled  Status = "scheduled"
+	StatusPublished  Status = "published"
+	StatusUnpublished Status = "unpublished"
+	StatusRetired    Status = "retired"
+	StatusCancelled  Status = "cancelled"
+)
+
+var (
+	ErrNotFound = errors.New("published content not found")
+	ErrInvalid  = errors.New("invalid growth content")
+	)
+	localePattern = regexp.MustCompile(`^[a-z]{2,3}(?:-[A-Z]{2})?// Package growthcontent contains deterministic, fail-closed public content
+// resolution primitives. Catalog and market configuration eligibility must be
+// supplied by their owning public boundaries; this package never infers it.
+package growthcontent
+
+import (
+	"errors"
+	"fmt"
+	"net/url"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+)
+
+type Status string
+
+const (
+	StatusDraft      Status = "draft"
+	StatusSubmitted  Status = "submitted"
+	StatusApproved   Status = "approved"
+	StatusRejected   Status = "rejected"
+	StatusScheduled  Status = "scheduled"
+	StatusPublished  Status = "published"
+	StatusUnpublished Status = "unpublished"
+	StatusRetired    Status = "retired"
+	StatusCancelled  Status = "cancelled"
+)
+
+var (
+	ErrNotFound = errors.New("published content not found")
+	ErrInvalid  = errors.New("invalid growth content")
+	)
 )
 
 type Key struct {
@@ -67,7 +165,7 @@ func (p Page) Eligible(now time.Time) bool {
 }
 
 func Validate(p Page) error {
-	if p.Market == "" || p.Locale == "" || p.Service == "" || p.Region == "" ||
+	if !marketPattern.MatchString(p.Market) || !localePattern.MatchString(p.Locale) || p.Service == "" || p.Region == "" ||
 		p.Version < 1 || !slugPattern.MatchString(p.ServiceSlug) || !slugPattern.MatchString(p.RegionSlug) ||
 		len(strings.TrimSpace(p.Title)) == 0 || len(p.Title) > 160 ||
 		len(strings.TrimSpace(p.Description)) == 0 || len(p.Description) > 320 ||
@@ -103,8 +201,8 @@ func Resolve(pages []Page, key Key, now time.Time) (Page, error) {
 // CanonicalURL uses only an explicitly configured origin. Request Host,
 // query parameters and fragments are never incorporated.
 func CanonicalURL(origin string, p Page) (string, error) {
-	if err := Validate(p); err != nil {
-		return "", err
+	if err := Validate(p); err != nil || p.Status != StatusPublished || p.PublishedAt.IsZero() {
+		return "", ErrInvalid
 	}
 	u, err := url.Parse(origin)
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil ||
@@ -120,6 +218,9 @@ func CanonicalURL(origin string, p Page) (string, error) {
 // and region. Locale fallback and cross-market alternates are forbidden.
 func Alternates(pages []Page, target Page, now time.Time) []Page {
 	out := make([]Page, 0)
+	if !target.Eligible(now) || Validate(target) != nil {
+		return out
+	}
 	for _, p := range pages {
 		if p.Market == target.Market && p.Service == target.Service &&
 			p.Region == target.Region && p.Eligible(now) && Validate(p) == nil {
