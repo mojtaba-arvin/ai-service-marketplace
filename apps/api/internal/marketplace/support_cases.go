@@ -64,13 +64,13 @@ func (s *Store) GetSupportCase(ctx context.Context,actor Actor,caseID string)(Su
  `,caseID,actor.TenantID).Scan(&result.ID,&result.TenantID,&result.RequesterIdentityID,&result.Category,&result.Priority,&result.Status,&result.Title,&result.Description,
   &result.AssignedSupportIdentityID,&result.SLADueAt,&result.CreatedAt,&result.UpdatedAt,&result.ClosedAt)
  if errors.Is(err,pgx.ErrNoRows){return SupportCase{},ErrSupportCaseNotFound};if err!=nil{return SupportCase{},err}
- if actor.SubjectID==""||actor.TenantID!=result.TenantID{return SupportCase{},ErrForbidden}
+ if actor.SubjectID==""||actor.TenantID!=result.TenantID{return SupportCase{},ErrSupportCaseNotFound}
  if actor.Role==RoleSupport{
-  if err=Authorize(actor,Resource{TenantID:result.TenantID},ActionSupportCaseRead);err!=nil{return SupportCase{},err}
+  if err=Authorize(actor,Resource{TenantID:result.TenantID},ActionSupportCaseRead);err!=nil{return SupportCase{},ErrSupportCaseNotFound}
   var active bool
   if err=s.DB.QueryRow(ctx,`SELECT EXISTS(SELECT 1 FROM support_agents WHERE tenant_id=$1 AND identity_id=$2 AND active=true)`,actor.TenantID,actor.SubjectID).Scan(&active);err!=nil{return SupportCase{},err}
-  if !active{return SupportCase{},ErrForbidden}
- }else if (actor.Role!=RoleCustomer&&actor.Role!=RoleProfessional)||actor.SubjectID!=result.RequesterIdentityID{return SupportCase{},ErrForbidden}
+  if !active{return SupportCase{},ErrSupportCaseNotFound}
+ }else if (actor.Role!=RoleCustomer&&actor.Role!=RoleProfessional)||actor.SubjectID!=result.RequesterIdentityID{return SupportCase{},ErrSupportCaseNotFound}
  return result,nil
 }
 
