@@ -304,4 +304,9 @@ func TestPaymentTimeoutAfterEffectStaysUnknownUntilFakeProviderRetryPostgres(t *
 	if _, err = store.ResolveUnknownPayment(ctx, op.ID, "failed", "", "late_failure"); !errors.Is(err, ErrPaymentStateConflict) {
 		t.Fatalf("reconciled operation must remain terminal: %v", err)
 	}
+	if err = pool.QueryRow(ctx, "SELECT status FROM payment_operations WHERE id=$1", op.ID).Scan(&persistedStatus); err != nil { t.Fatal(err) }
+	if persistedStatus != "succeeded" { t.Fatalf("authoritative reconciliation did not persist success: %q", persistedStatus) }
+	var reconciledEvents int
+	if err = pool.QueryRow(ctx, "SELECT count(*) FROM payment_operation_events WHERE operation_id=$1 AND event_type='reconciled'", op.ID).Scan(&reconciledEvents); err != nil { t.Fatal(err) }
+	if reconciledEvents != 1 { t.Fatalf("expected exactly one durable reconciliation event, got %d", reconciledEvents) }
 }
