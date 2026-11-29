@@ -159,6 +159,23 @@ func validDeviceProof(now time.Time) (DeviceProofPolicy, DeviceProofChallenge, D
 	return policy, challenge, verified
 }
 
+
+func TestValidateDeviceProofPolicyRequiresExplicitBoundedActionRequirements(t *testing.T) {
+	if err := ValidateDeviceProofPolicy(DeviceProofPolicy{}); !errors.Is(err, ErrDeviceProofPolicyMissing) {
+		t.Fatalf("empty policy should fail closed: %v", err)
+	}
+	if err := ValidateDeviceProofPolicy(DeviceProofPolicy{Version: "policy-v1", Actions: map[string]DeviceProofRequirement{
+		"sensitive.action": {ProviderID: "configured-verifier", ProofType: "adopter-proof-v1"},
+	}}); !errors.Is(err, ErrDeviceProofPolicyMissing) {
+		t.Fatalf("missing max-age requirement should fail closed: %v", err)
+	}
+	if err := ValidateDeviceProofPolicy(DeviceProofPolicy{Version: "policy-v1", Actions: map[string]DeviceProofRequirement{
+		"sensitive.action": {ProviderID: "configured-verifier", ProofType: "adopter-proof-v1", MaxAge: time.Minute},
+	}}); err != nil {
+		t.Fatalf("explicit valid policy rejected: %v", err)
+	}
+}
+
 func TestVerifyBoundDeviceProofBindsEveryContextFieldAndConsumesNonce(t *testing.T) {
 	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
 	policy, challenge, verified := validDeviceProof(now)
