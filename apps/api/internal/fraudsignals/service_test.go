@@ -71,7 +71,7 @@ func (m *fakeModel) Assess(_ context.Context, input ModelInput) (ModelOutput, er
 
 func enabledConfig() ProviderConfig {
 	return ProviderConfig{
-		Enabled: true, Provider: "local-fake", Model: "fraud-review-fixture",
+		Enabled: true, Provider: "local-fake", Model: "fraud-review-fixture", ModelVersion: "fixture-v1",
 		PromptVersion: "fraud.review@1.0.0", SchemaVersion: "fraud-signal@1.0.0",
 	}
 }
