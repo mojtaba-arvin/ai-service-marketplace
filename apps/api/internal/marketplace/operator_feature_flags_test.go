@@ -241,3 +241,41 @@ func TestFeatureFlagTargetRequiresMarketForCategory(t *testing.T) {
 		t.Fatalf("category without market must be rejected, got %v", err)
 	}
 }
+
+func TestProductionFeatureFlagRegistryStartsEmptyUntilOwnerApproval(t *testing.T) {
+	if keys := operatorFeatureFlagRegistry.Keys(); len(keys) != 0 {
+		t.Fatalf("unapproved production keys must not be registered: %#v", keys)
+	}
+}
+
+func TestResolveFeatureFlagRejectsDuplicateScopeRows(t *testing.T) {
+	registry := testFeatureFlagRegistry(t, true)
+	target := FeatureFlagTarget{TenantID: "tenant-1"}
+	_, err := ResolveFeatureFlag(registry, "checkout.express", FeatureFlagReadSnapshot{
+		Target: target,
+		Settings: []FeatureFlagSetting{
+			{Key: "checkout.express", Target: target, Value: false, Version: 1},
+			{Key: "checkout.express", Target: target, Value: true, Version: 2},
+		},
+	})
+	if !errors.Is(err, ErrFeatureFlagInvalidSnapshot) {
+		t.Fatalf("duplicate scope rows must fail closed, got %v", err)
+	}
+}
+
+func TestResolveTenantDefaultDoesNotRequireMarketState(t *testing.T) {
+	registry := testFeatureFlagRegistry(t, true)
+	target := FeatureFlagTarget{TenantID: "tenant-1"}
+	resolution, err := ResolveFeatureFlag(registry, "checkout.express", FeatureFlagReadSnapshot{
+		Target: target,
+		Settings: []FeatureFlagSetting{
+			{Key: "checkout.express", Target: target, Value: true, Version: 1},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !resolution.Effective || resolution.SourceScope != FeatureFlagSourceTenantDefault || resolution.Inherited {
+		t.Fatalf("unexpected tenant-default resolution: %#v", resolution)
+	}
+}
