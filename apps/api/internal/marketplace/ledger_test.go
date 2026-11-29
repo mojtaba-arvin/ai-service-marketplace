@@ -22,31 +22,7 @@ func TestDoubleEntryLedgerPostgres(t *testing.T) {
 	pool,err:=pgxpool.New(ctx,dsn)
 	if err!=nil { t.Fatal(err) }
 	defer pool.Close()
-	for _,name:=range []string{"001_walking_skeleton.sql","009_ledger_accounts.sql",package marketplace
-
-import (
-	"context"
-	"errors"
-	"fmt"
-	"math"
-	"os"
-	"path/filepath"
-	"sync"
-	"testing"
-	"time"
-
-	"github.com/jackc/pgx/v5/pgxpool"
-)
-
-func TestDoubleEntryLedgerPostgres(t *testing.T) {
-	dsn:=os.Getenv("TEST_DATABASE_URL")
-	if dsn=="" { t.Skip("TEST_DATABASE_URL is not configured") }
-	ctx,cancel:=context.WithTimeout(context.Background(),30*time.Second)
-	defer cancel()
-	pool,err:=pgxpool.New(ctx,dsn)
-	if err!=nil { t.Fatal(err) }
-	defer pool.Close()
-	for _,name:=range []string{"001_walking_skeleton.sql","009_ledger_accounts.sql", {
+	for _,name:=range []string{"001_walking_skeleton.sql","009_ledger_accounts.sql","010_ledger_idempotency_reversal.sql", "036_ledger_truncate_guard.sql"} {
 		migration,readErr:=os.ReadFile(filepath.Join("..","..","migrations",name))
 		if readErr!=nil { t.Fatal(readErr) }
 		if _,err=execMigrationScript(ctx, pool, migration); err!=nil { t.Fatalf("apply %s: %v",name,err) }
