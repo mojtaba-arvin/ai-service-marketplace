@@ -84,6 +84,7 @@ type ProviderConfig struct {
 	Enabled       bool
 	Provider      string
 	Model         string
+	ModelVersion  string
 	PromptVersion string
 	SchemaVersion string
 }
@@ -101,13 +102,13 @@ func validMetadata(value string) bool {
 
 func validateProviderConfig(config ProviderConfig) error {
 	if !config.Enabled {
-		if config.Provider != "" || config.Model != "" || config.PromptVersion != "" || config.SchemaVersion != "" {
+		if config.Provider != "" || config.Model != "" || config.ModelVersion != "" || config.PromptVersion != "" || config.SchemaVersion != "" {
 			return ErrInvalidProviderConfig
 		}
 		return nil
 	}
 	if !validMetadata(config.Provider) || !validMetadata(config.Model) ||
-		!validMetadata(config.PromptVersion) || !validMetadata(config.SchemaVersion) {
+		!validMetadata(config.ModelVersion) || !validMetadata(config.PromptVersion) || !validMetadata(config.SchemaVersion) {
 		return ErrInvalidProviderConfig
 	}
 	return nil
