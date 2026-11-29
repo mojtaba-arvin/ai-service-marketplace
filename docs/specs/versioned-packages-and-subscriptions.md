@@ -1,0 +1,199 @@
+# Versioned Packages and Customer-Authorized Subscriptions
+
+**Feature:** PRICE-004  
+**Tracking:** [Issue #340](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/340)  
+**Status:** design prepared; implementation is dependency-gated  
+**Dependencies:** [#228](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/228), [#243](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/243), Finance specification and [#10](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/10)
+
+This document is a design contract, not implementation or acceptance evidence. The package/subscription implementation must not start until #228 and #243 are merged and their contracts are reconciled against the then-current `main`.
+
+## 1. Goals and non-goals
+
+Deliver immutable, versioned service packages; customer-authorized subscriptions whose commercial terms are immutable snapshots; guarded and idempotent lifecycle transitions; append-only audit; and tenant-scoped entitlements derived from the approved snapshot.
+
+Billing remains disabled. This feature does not implement payment collection, charges, captures, refunds, ledger postings, production PSP integration, automatic renewals by charge, or real-money movement. A fake adapter is test-only and must never be treated as a production capability.
+
+Do not duplicate PRICE-001–003 price menus, immutable price versions, quotes, or approved variations. Reuse their published contracts. Finance remains the sole owner of payment operations and ledger semantics. Shared HTTP/OpenAPI registration and downstream event contracts remain owned by the shared integration process (#232).
+
+## 2. Ownership and integration boundaries
+
+| Concern | Owner | PRICE-004 rule |
+|---|---|---|
+| Catalog identity, category lifecycle and market visibility | Catalog / #228 | Reference canonical IDs; re-check current availability when publishing/enrolling |
+| Price menu, immutable price version, quote and variation | Pricing / #243 (PRICE-001–003) | Reference exact immutable version; do not copy pricing logic or create another price catalog |
+| Package definitions and subscription commercial snapshot | Pricing / PRICE-004 / #340 | Own package versions and subscription snapshot |
+| Recurring service occurrence generation | Growth / #287 (GROW-002) | Growth owns recurrence cursor and scheduled-order generation; consume PRICE-004 package/subscription contracts |
+| Orders and scheduled-order lifecycle | Orders / #8 and #244 | Use the Orders application contract; do not create orders in this module |
+| Payment operation, provider adapter, ledger and reconciliation | Finance / #10 | No direct ledger/payment implementation in PRICE-004 |
+| Shared HTTP, OpenAPI, public schemas, shared store and event integration | #232 | Submit a bounded integration proposal; do not modify shared paths without explicit ownership |
+| Identity and authorization | Identity / existing actor contracts | Derive actor from authenticated context; enforce tenant and ownership in the transaction |
+
+The existing Growth issue #287 already assigns package/plan definitions and immutable commercial snapshots to PRICE-004, while Growth owns recurrence scheduling. Keep this boundary explicit to avoid a second subscription or pricing model.
+
+## 3. Domain model
+
+The following are logical records; final table names and migration ownership must be reconciled with current `main` before implementation.
+
+### 3.1 Service package
+
+A package has a stable identity and one or more immutable versions.
+
+A published package version pins:
+- package ID and monotonically increasing version number;
+- canonical catalog category/service identity and market scope;
+- exact immutable price-version reference from PRICE-001;
+- integer `amount_minor` and explicit ISO currency copied for reproducibility;
+- billing interval as a bounded, validated value (not a charge instruction);
+- entitlement rules, quantities, units and any explicit limits;
+- publication actor and timestamp, plus canonical content fingerprint.
+
+Drafts may be edited only before publication. Publication is one-way. A published version and its entitlement rules cannot be updated or deleted. A change creates a new version. Version allocation must be serialized per package and protected by a database uniqueness constraint.
+
+The copied amount/currency fields are a snapshot of the referenced price version, not a second price source. Validate that the reference and copied values match at publication and enrollment. Currency must be explicit and valid for the selected market configuration; do not invent conversion or rounding policy.
+
+### 3.2 Subscription enrollment snapshot
+
+Enrollment starts in `pending_approval`. Before asking for consent, build a canonical immutable enrollment snapshot containing:
+- customer, tenant and market scope from trusted server-side identity/context;
+- package ID and exact published package-version ID;
+- exact PRICE-001 price-version ID;
+- integer amount minor units, explicit currency and billing interval;
+- canonical entitlement snapshot;
+- snapshot schema version and cryptographic content fingerprint;
+- creation time and approval expiry.
+
+Persist the exact terms shown to the customer. A later package publication, price change, market configuration change, or entitlement rule change must not mutate an existing snapshot.
+
+### 3.3 Customer approval
+
+Approval is a distinct, authenticated customer command. It must bind to the exact snapshot fingerprint and version IDs shown at enrollment. Approval and the transition to `active` occur atomically with the immutable approval record and audit event.
+
+Reject stale, expired, changed, or mismatched approval payloads. A customer must re-enroll and explicitly approve new terms. Prior orders, quotes, saved payment methods, provider state, marketing consent, or silence are not approval.
+
+### 3.4 Subscription and audit records
+
+A subscription stores its current lifecycle state and immutable snapshot reference. Each accepted transition appends an immutable record with:
+- subscription ID, previous state and new state;
+- command type and canonical command fingerprint;
+- authenticated actor identity, role and tenant;
+- reason/provenance when required by policy;
+- idempotency key and stable result reference;
+- timestamp and correlation/causation references where available.
+
+State update, transition record, idempotency outcome and audit event commit in one database transaction. Enforce append-only behavior in the database, not only in application code. Do not update/delete historical snapshots, approvals or audit rows.
+
+### 3.5 Derived entitlements
+
+Entitlements are a projection of the exact approved subscription snapshot plus lifecycle state. They are not independently editable grants and must never be read from the latest package version.
+
+- `active`: expose only entitlements in the approved snapshot, within its tenant/customer scope.
+- `pending_approval`, `paused`, `cancelled`, `rejected`, `expired`: expose no active entitlement.
+- Every entitlement lookup enforces tenant and customer authorization.
+- Projection must be deterministic and safe under replay; no cross-tenant joins or fallback to current package rules.
+
+## 4. Lifecycle state graph
+
+```mermaid
+stateDiagram-v2
+    [*] --> pending_approval: Create enrollment
+    pending_approval --> active: Explicit current customer approval
+    pending_approval --> rejected: Customer rejects
+    pending_approval --> expired: Approval window expires
+    pending_approval --> cancelled: Authorized cancellation
+    active --> paused: Authorized pause
+    active --> cancelled: Authorized cancellation
+    paused --> active: Authorized resume
+    paused --> cancelled: Authorized cancellation
+    rejected --> [*]
+    expired --> [*]
+    cancelled --> [*]
+```
+
+Terminal states are `rejected`, `expired` and `cancelled`. No implicit transition from a terminal state is permitted. A new enrollment creates a new subscription identity.
+
+Repeated commands must have deterministic semantics. Exact idempotent replay returns the original outcome. A new idempotency key for an already-satisfied transition may return a typed no-op/conflict according to the final API contract, but must not fabricate another transition event. Resume restores only the existing approved snapshot; it does not fetch current package terms or trigger billing.
+
+## 5. Authorization, idempotency and concurrency
+
+- Obtain actor identity, role and tenant from the authenticated request context; never trust client-supplied ownership fields.
+- Package publication requires the existing platform catalog-management capability, checked in the same transaction as the write.
+- Enrollment and customer approval require the authenticated customer to own the target customer/tenant scope.
+- Pause/resume/cancel require the subscription owner or a narrowly scoped operator capability; operator actions require provenance/reason where policy specifies.
+- Scope idempotency keys by actor/tenant and command aggregate. Store a canonical payload fingerprint and durable outcome.
+- Same key + same canonical payload replays the original result. Same key + different payload returns conflict.
+- Serialize package version allocation and subscription transitions with row-level locks or an equivalent database serialization strategy. Back this with unique constraints.
+- Ensure stale approval is checked while holding the relevant locks and in the same transaction as activation.
+- Avoid holding database locks across external calls. PRICE-004 has no external side effect.
+
+## 6. Billing boundary
+
+Persist only auditable schedule/attempt intent needed by the product contract: subscription, period identity, integer minor-unit amount, explicit currency, due/eligibility metadata, idempotency identity and outcome provenance. A schedule is not authorization to charge.
+
+Billing attempt execution must fail closed unless a separately approved and explicitly enabled production payment adapter exists. This feature must not supply that approval or enablement. The local fake adapter is deterministic, offline and test-only. It must not read live credentials, make network calls, create Finance payment operations, post ledger entries, or move money.
+
+Preserve `unknown` when an adapter outcome is indeterminate. Never interpret timeout as decline/failure and never retry with a new idempotency key. No automatic charge is implied by enrollment, activation, pause/resume, renewal schedule creation or entitlement evaluation. Finance owns any future payment operation and ledger integration.
+
+## 7. Persistence and migration requirements
+
+Implementation may add module-private package/subscription tables and narrowly scoped indexes/constraints after inspecting current migrations and #232's queue. Do not modify shared migration ownership or create duplicate shared tables.
+
+Required database invariants:
+- unique (package_id, version_number);
+- published package version immutable;
+- unique and immutable enrollment snapshot per subscription;
+- unique approval for the exact approval attempt/snapshot as appropriate;
+- append-only transition/audit and billing-intent history;
+- unique idempotency scope/key and persisted request fingerprint;
+- valid positive integer minor units and explicit currency;
+- valid state values and tenant/customer foreign-key consistency;
+- no entitlement materialization that can outlive a non-active state.
+
+Use restrictive foreign keys and database immutability triggers/permissions where supported. Migrations must be additive and reversible without destructive historical rewrite. Any shared schema/API/event need must be proposed to #232 before implementation.
+
+## 8. Verification plan
+
+Run real PostgreSQL integration tests (not SQLite substitutes) and deterministic offline fake-adapter contract tests.
+
+| Area | Required cases |
+|---|---|
+| Package versions | create/draft/publish, monotonic version allocation under concurrency, immutable published rows, invalid market/currency |
+| Pricing integration | exact PRICE-001 version reference, copied amount/currency equality, stale/inactive reference rejection, no duplicated pricing behavior |
+| Snapshot and consent | exact terms fingerprint, explicit approval, stale/expired/changed approval rejection, prior order/payment method does not imply consent |
+| Authorization | wrong customer, wrong tenant, unprivileged operator, missing capability, cross-tenant reads |
+| Lifecycle | every allowed/denied edge, terminal-state behavior, repeated transition semantics |
+| Idempotency | exact replay, changed-payload conflict, concurrent same-key enrollment and transition |
+| Concurrency | approval vs expiry/cancel, pause vs resume, cancel vs resume, concurrent package publication |
+| Audit and immutability | atomic state+audit commit, rollback on audit failure, direct UPDATE/DELETE rejected |
+| Entitlements | active snapshot only; no access while pending/paused/terminal; no cross-tenant leakage; package changes do not reprice |
+| Billing | disabled-by-default, fake adapter offline, no credential/network/ledger/PSP side effect, unknown outcome preserved, stable idempotency |
+
+Required commands after implementation:
+- `make verify`
+- `make verify-full` when migrations or integration behavior change
+- targeted PostgreSQL tests with the repository's `TEST_DATABASE_URL` harness
+- fake-adapter contract tests with network access and live credentials absent
+
+Record exact commit SHA and exact-head CI, Security and Work Item Guard results. A merged PR is not feature acceptance. Do not change `feature_list.json` acceptance fields.
+
+## 9. Implementation sequence and gates
+
+1. **Dependency gate:** merge #255 for #228; reconcile its catalog lifecycle/visibility behavior against current `main`. Then complete and merge #243 PRICE-001–003 against that updated `main`. Re-check all dependencies immediately before starting.
+2. **Contract gate:** coordinate any public API/OpenAPI/shared persistence needs with #232. Keep the module-private implementation boundary explicit.
+3. **Package versions:** implement package draft/publication, immutable versions, authorization and PostgreSQL tests.
+4. **Enrollment and approval:** implement canonical snapshot, explicit customer approval, stale approval rejection and idempotency.
+5. **Lifecycle and audit:** implement guarded transitions, serialization, append-only records and race tests.
+6. **Entitlements:** implement tenant-scoped derived projection and consistency tests.
+7. **Billing intent boundary:** add only the disabled-by-default intent/outcome boundary and offline fake tests; no real payment integration.
+8. **Verification and delivery:** run required checks, self-review the complete diff, record exact-head evidence, open and merge the scoped PR only when repository rules and required checks permit.
+
+Until steps 1 and 2 are satisfied, do not create the implementation branch `feature/issue-340-versioned-package-subscription-lifecycle` or make implementation writes.
+
+## 10. Explicitly deferred
+
+- Production payment adapter approval or activation.
+- Live PSP credentials, charges, captures, refunds, payouts or ledger postings.
+- Automatic recurring charges or autonomous renewal collection.
+- Shared HTTP/OpenAPI registration and downstream event changes without #232 coordination.
+- Recurrence occurrence generation and scheduled-order creation, which belong to Growth #287 and Orders.
+- Invented tax, legal, retention, refund, cancellation-fee or billing retry policy.
+- Changes to `feature_list.json` acceptance status.
