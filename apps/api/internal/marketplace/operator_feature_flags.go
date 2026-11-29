@@ -43,8 +43,18 @@ var (
 // FeatureFlagDefinition is code-owned metadata. Approval fields are required so
 // a production key cannot be introduced without an owning capability decision.
 // The production registry remains empty until those decisions are recorded.
+type FeatureFlagValueType string
+
+const FeatureFlagValueBoolean FeatureFlagValueType = "boolean"
+
+type FeatureFlagValidationRule string
+
+const FeatureFlagValidationBoolean FeatureFlagValidationRule = "boolean"
+
 type FeatureFlagDefinition struct {
 	Key              string
+	ValueType        FeatureFlagValueType
+	ValidationRule   FeatureFlagValidationRule
 	Owner            string
 	Description      string
 	SafeDefault      bool
@@ -69,6 +79,7 @@ func NewFeatureFlagRegistry(definitions []FeatureFlagDefinition) (FeatureFlagReg
 		definition.ApprovedBy = strings.TrimSpace(definition.ApprovedBy)
 		definition.ApprovalRef = strings.TrimSpace(definition.ApprovalRef)
 		if !featureFlagKeyPattern.MatchString(definition.Key) || len(definition.Key) > 100 ||
+			definition.ValueType != FeatureFlagValueBoolean || definition.ValidationRule != FeatureFlagValidationBoolean ||
 			definition.Owner == "" || len(definition.Owner) > 100 ||
 			definition.Description == "" || len(definition.Description) > 500 ||
 			definition.ApprovedBy == "" || len(definition.ApprovedBy) > 200 ||
