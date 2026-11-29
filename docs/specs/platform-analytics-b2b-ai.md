@@ -83,7 +83,7 @@ Issue #296 owns the B2B integration policy and adapter implementation. The modul
 
 The same package provides versioned HMAC-SHA-256 webhook signing over the timestamp, stable event ID and exact payload bytes, constant-time verification, bounded payload/event-ID validation and timestamp skew rejection. A successful signature check is not a replay claim: delivery must still claim the stable event ID durably before applying a side effect. Persistence, route registration, OpenAPI, event registration, retries, delivery inspection and controlled replay are not implemented by these primitives.
 
-**Fail-closed gates:** property reads require a current tenant/org membership and current property visibility. Order reads/commands, financial reporting and billing scopes are denied unless tenant-boundary (#57), finance invariants (#10), canonical event compatibility (#87) and explicit B2B attribution evidence are all verified. Webhook delivery remains disabled until canonical event compatibility is verified. No financial or billing endpoint is exposed, and no payment or money movement is enabled.
+**Fail-closed gates:** property reads require a current tenant/org membership and current property visibility. Order reads/commands, financial reporting and billing scopes are denied unless tenant-boundary (#57), finance invariants (#10), canonical event compatibility (#87) and explicit B2B attribution evidence are all verified. Webhook delivery remains disabled until tenant-boundary, finance, canonical-event and B2B attribution gates are all verified. No financial or billing endpoint is exposed, and no payment or money movement is enabled.
 
 ## AI intake and evaluation (M14)
 
