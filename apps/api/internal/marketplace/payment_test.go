@@ -259,3 +259,50 @@ func TestPaymentIdempotencyWebhookAndTerminalStateRacesPostgres(t *testing.T) {
 	if finalStatus != "succeeded" { t.Fatalf("stale delivery regressed terminal operation to %s", finalStatus) }
 
 }
+
+
+// TestPaymentTimeoutAfterEffectStaysUnknownUntilFakeProviderRetryPostgres
+// joins the fake-provider contract to durable operation reconciliation. The
+// operation remains unknown after the ambiguous timeout; only the authoritative
+// same-key fake-provider result permits the terminal state to be recorded.
+func TestPaymentTimeoutAfterEffectStaysUnknownUntilFakeProviderRetryPostgres(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" { t.Skip("TEST_DATABASE_URL is not configured") }
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil { t.Fatal(err) }
+	defer pool.Close()
+	migration, err := os.ReadFile(filepath.Join("..", "..", "migrations", "011_payment_adapter_contract.sql"))
+	if err != nil { t.Fatal(err) }
+	if _, err = execMigrationScript(ctx, pool, migration); err != nil { t.Fatalf("payment migration: %v", err) }
+
+	store := &Store{DB: pool}
+	key := fmt.Sprintf("payment-timeout-after-%d", time.Now().UnixNano())
+	request := PaymentRequest{IdempotencyKey: key, AmountMinor: 2750, Currency: "OMR"}
+	op, created, err := store.BeginPaymentOperation(ctx, "fake", "capture", key, request.AmountMinor, request.Currency)
+	if err != nil || !created || op.Status != "pending" { t.Fatalf("begin operation: %#v created=%v err=%v", op, created, err) }
+
+	provider := NewFakePaymentProvider(FakeProviderTimeoutAfter, nil)
+	if _, err = provider.Capture(ctx, request); !errors.Is(err, ErrProviderOutcomeUnknown) {
+		t.Fatalf("timeout after provider effect must remain unknown: %v", err)
+	}
+	op, err = store.RecordPaymentOutcome(ctx, op.ID, "unknown", "", "timeout_after_effect")
+	if err != nil || op.Status != "unknown" { t.Fatalf("persist unknown outcome: %#v err=%v", op, err) }
+	var persistedStatus string
+	if err = pool.QueryRow(ctx, "SELECT status FROM payment_operations WHERE id=$1", op.ID).Scan(&persistedStatus); err != nil { t.Fatal(err) }
+	if persistedStatus != "unknown" { t.Fatalf("ambiguous timeout was prematurely resolved as %q", persistedStatus) }
+
+	// The provider returns the original effect for the exact same key and
+	// canonical request; it must not execute a second capture.
+	result, err := provider.Capture(ctx, request)
+	if err != nil || result.Status != "succeeded" || result.ExternalReference == "" {
+		t.Fatalf("authoritative same-key provider retry: %#v err=%v", result, err)
+	}
+	if provider.Calls() != 1 { t.Fatalf("provider executed %d effects; want exactly one", provider.Calls()) }
+	resolved, err := store.ResolveUnknownPayment(ctx, op.ID, result.Status, result.ExternalReference, result.FailureCode)
+	if err != nil || resolved.Status != "succeeded" { t.Fatalf("reconcile provider result: %#v err=%v", resolved, err) }
+	if _, err = store.ResolveUnknownPayment(ctx, op.ID, "failed", "", "late_failure"); !errors.Is(err, ErrPaymentStateConflict) {
+		t.Fatalf("reconciled operation must remain terminal: %v", err)
+	}
+}
