@@ -252,6 +252,7 @@ const (
 )
 
 type DeviceProofRequirement struct {
+	Purpose DeviceProofPurpose `json:"purpose"`
 	ProviderID string `json:"provider_id"`
 	ProofType string `json:"proof_type"`
 	MaxAge time.Duration `json:"max_age"`
@@ -308,6 +309,7 @@ func ValidateDeviceProofPolicy(policy DeviceProofPolicy) error {
 	}
 	for action, requirement := range policy.Actions {
 		if strings.TrimSpace(action) == "" || len(action) > 120 ||
+			(requirement.Purpose != DeviceProofPurposeTrust && requirement.Purpose != DeviceProofPurposeStepUp) ||
 			strings.TrimSpace(requirement.ProviderID) == "" || len(requirement.ProviderID) > 80 ||
 			strings.TrimSpace(requirement.ProofType) == "" || len(requirement.ProofType) > 80 ||
 			requirement.MaxAge <= 0 {
@@ -334,7 +336,7 @@ func VerifyBoundDeviceProof(ctx context.Context, policy DeviceProofPolicy, chall
 		challenge.ExpiresAt.After(now.Add(requirement.MaxAge)) {
 		return DeviceProofVerification{}, ErrDeviceProofRejected
 	}
-	if challenge.ProviderID != requirement.ProviderID || challenge.ProofType != requirement.ProofType {
+	if challenge.Purpose != requirement.Purpose || challenge.ProviderID != requirement.ProviderID || challenge.ProofType != requirement.ProofType {
 		return DeviceProofVerification{}, ErrDeviceProofRejected
 	}
 	verified, err := verifier.Verify(ctx, challenge, assertion)
