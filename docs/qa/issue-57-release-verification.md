@@ -2,7 +2,7 @@
 
 **Tracking issue:** https://github.com/mojtaba-arvin/ai-service-marketplace/issues/57  
 **Evidence snapshot:** 2026-11-29  
-**Repository baseline inspected:** `main` at `dd19e6ade15e53854db926afcc51bb6146b2fdb2`  
+**Repository baseline inspected:** `main` at PR creation: `fabd68d434d2d07e85566d13e9c89577953e1e83`  
 **Decision:** repository foundations and automated evidence exist; public/deployed release acceptance is not established. This is an evidence index and owner execution checklist, not a QA sign-off.
 
 ## 1. Existing merged foundations
@@ -35,12 +35,12 @@
 
 ## 3. Exact-main and exact-PR evidence
 
-- Inspected current `main`: `dd19e6ade15e53854db926afcc51bb6146b2fdb2`.
-- Main CI: [run 46146698227](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/46146698227) — completed successfully on that SHA.
-- Main Security: [run 46146698254](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/46146698254) — completed successfully on that SHA. The dependency-review job was skipped; this must not be described as a completed dependency review.
-- This PR's source branch was refreshed from that main SHA because the original supplied branch had diverged and was 65 commits behind. The two HTTP regressions are carried forward without force-pushing the old branch.
-- The fresh branch's CI, Security and Work Item Guard must pass on its final PR head. Historical runs on the prior branch head are not evidence for the refreshed branch.
-- Main's green CI/Security runs are repository-main evidence only. They do not prove a deployed build or public service.
+- The PR was opened against current `main` SHA `fabd68d434d2d07e85566d13e9c89577953e1e83`; GitHub's PR base SHA confirms this exact commit.
+- Current-main CI run [#46296878479](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/46296878479) was queued when inspected; current-main Security run [#46296878472](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/46296878472) was in progress. No conclusion is claimed yet.
+- This PR head is `9c6af2fca9ae8b91ed39c2a89ee24172e2c6a0ae`. Its CI [#46296898523](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/46296898523) and Security [#46296898576](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/46296898576) were queued when inspected; Work Item Guard [#46296898509](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/46296898509) completed successfully.
+- The original supplied branch was 65 commits behind and diverged from main. This clean branch was created from main at the PR base SHA; the old branch was not force-pushed or overwritten.
+- Earlier successful checks on the previous branch head and prior main SHAs are historical only. They are not evidence for the current PR head or the current main SHA.
+- Even after CI/Security complete, repository checks do not prove a deployed build, real OTP delivery, public service or production restore.
 
 ## 4. Important compatibility and security boundaries
 
