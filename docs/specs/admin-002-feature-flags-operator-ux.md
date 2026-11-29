@@ -44,7 +44,7 @@ The page is an operational view of server-authoritative state. It is not a polic
 
 ## Integration and authorization boundaries
 
-The shell and route registry are not yet present as application structures on main. Once #312 is merged and #232 allocates shared integration ownership, this UX must be implemented inside the initial shared admin shell and route registry owned by #313. Do not create a standalone console, duplicate router, or independent dispatch path.
+The shell and route registry are not yet present as application structures on main. #312 is now merged through PR #389. This UX must be implemented inside the initial shared admin shell and route registry owned by #313 after #232 allocates shared integration ownership. Do not create a standalone console, duplicate router, or independent dispatch path.
 
 Every read and write is authorized server-side using the authenticated actor's tenant and persisted operator grant. Hiding controls is not authorization. Flag values cannot change access policy or bypass authentication, tenant isolation, finance, trust, or safety rules.
 
