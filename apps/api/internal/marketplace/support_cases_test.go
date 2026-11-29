@@ -78,10 +78,12 @@ func TestSupportCaseAuditIsolationAndConcurrentTransitionsPostgres(t *testing.T)
 	requester := newTestIdentity(t, ctx, pool)
 	agent := newTestIdentity(t, ctx, pool)
 	otherTenantAgent := newTestIdentity(t, ctx, pool)
-	tenant := "support-audit-tenant-" + newTestID(t)
+	secondAgent := newTestIdentity(t, ctx, pool)
+	tenant : "support-audit-tenant-" + newTestID(t)
 	otherTenant := "support-other-tenant-" + newTestID(t)
 	for _, membership := range []struct{ tenant, identity string }{
 		{tenant, agent},
+		{tenant, secondAgent},
 		{otherTenant, otherTenantAgent},
 	} {
 		if _, err = pool.Exec(ctx, `INSERT INTO support_agents(tenant_id,identity_id) VALUES($1,$2)`, membership.tenant, membership.identity); err != nil {
@@ -207,6 +209,71 @@ func TestSupportCaseAuditIsolationAndConcurrentTransitionsPostgres(t *testing.T)
 	}
 	if successes != 1 || invalidStates != 1 {
 		t.Fatalf("expected one successful transition and one stale-state rejection; successes=%d invalid=%d", successes, invalidStates)
+	}
+
+
+	assignCase, err := store.CreateSupportCase(ctx, customer, "billing", "normal", "Concurrent assignment", "Assignments must serialize with audit provenance.", time.Now().Add(4*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	assignStart := make(chan struct{})
+	assignErrs := make(chan error, 2)
+	for _, target := range []string{agent, secondAgent} {
+		target := target
+		go func() {
+			<-assignStart
+			_, assignErr := store.AssignSupportCase(ctx, support, assignCase.ID, target, "Concurrent assignment")
+			assignErrs <- assignErr
+		}()
+	}
+	close(assignStart)
+	for i := 0; i < 2; i++ {
+		if assignErr := <-assignErrs; assignErr != nil {
+			t.Fatalf("concurrent assignment failed: %v", assignErr)
+		}
+	}
+	assignmentRows, err := pool.Query(ctx, `SELECT before_state, after_state FROM support_case_events WHERE case_id=$1 AND action='assigned' ORDER BY id`, assignCase.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var assignmentSnapshots []struct{ before, after []byte }
+	for assignmentRows.Next() {
+		var snapshot struct{ before, after []byte }
+		if err = assignmentRows.Scan(&snapshot.before, &snapshot.after); err != nil {
+			assignmentRows.Close()
+			t.Fatal(err)
+		}
+		assignmentSnapshots = append(assignmentSnapshots, snapshot)
+	}
+	assignmentRows.Close()
+	if err = assignmentRows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if len(assignmentSnapshots) != 2 {
+		t.Fatalf("expected two serialized assignment audit rows; got %d", len(assignmentSnapshots))
+	}
+	var firstBefore, firstAfter, secondBefore, secondAfter map[string]any
+	for _, pair := range []struct{ raw []byte; target *map[string]any }{
+		{assignmentSnapshots[0].before, &firstBefore},
+		{assignmentSnapshots[0].after, &firstAfter},
+		{assignmentSnapshots[1].before, &secondBefore},
+		{assignmentSnapshots[1].after, &secondAfter},
+	} {
+		if err = json.Unmarshal(pair.raw, pair.target); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if firstBefore["assigned_support_identity_id"] != nil || firstAfter["assigned_support_identity_id"] == nil ||
+		secondBefore["assigned_support_identity_id"] != firstAfter["assigned_support_identity_id"] ||
+		secondAfter["assigned_support_identity_id"] == secondBefore["assigned_support_identity_id"] {
+		t.Fatalf("concurrent assignment audit snapshots are not a serialized chain: first=%v -> %v, second=%v -> %v", firstBefore, firstAfter, secondBefore, secondAfter)
+	}
+	var finalAssignee string
+	if err = pool.QueryRow(ctx, `SELECT assigned_support_identity_id FROM support_cases WHERE id=$1`, assignCase.ID).Scan(&finalAssignee); err != nil {
+		t.Fatal(err)
+	}
+	if secondAfter["assigned_support_identity_id"] != finalAssignee {
+		t.Fatalf("final assignment does not match last audit event: audit=%v case=%s", secondAfter, finalAssignee)
 	}
 
 	if _, err = pool.Exec(ctx, `UPDATE support_agents SET active=false WHERE tenant_id=$1 AND identity_id=$2`, tenant, agent); err != nil {
