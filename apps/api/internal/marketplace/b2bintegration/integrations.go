@@ -138,9 +138,6 @@ func Authorize(credential Credential, request AuthorizationContext, scope Scope,
 	if requiresB2BAttributionGate(scope) && !gates.b2bAttributionReady() {
 		return ErrFeatureGateClosed
 	}
-	if scope == ScopeWebhooksDeliver && !gates.CanonicalEventCompatibility {
-		return ErrFeatureGateClosed
-	}
 	return nil
 }
 
@@ -175,7 +172,7 @@ func containsProperty(properties []string, requested string) bool {
 
 func requiresB2BAttributionGate(scope Scope) bool {
 	switch scope {
-	case ScopeOrdersRead, ScopeOrdersCreate, ScopeFinancialReportsRead, ScopeBillingRead:
+	case ScopeOrdersRead, ScopeOrdersCreate, ScopeFinancialReportsRead, ScopeBillingRead, ScopeWebhooksDeliver:
 		return true
 	default:
 		return false
