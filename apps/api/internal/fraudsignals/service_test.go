@@ -180,6 +180,21 @@ func TestAssessRejectsUnattributedOrCrossTenantEvidence(t *testing.T) {
 	}
 }
 
+
+func TestAssessProviderFailureReturnsUnavailableWithoutFallback(t *testing.T) {
+	model := &fakeModel{err: errors.New("provider timeout")}
+	service := Service{
+		Config: enabledConfig(), Verifier: &fakeVerifier{}, Redactor: &fakeRedactor{},
+		Model: model, Timeout: time.Second, Now: func() time.Time { return testNow },
+	}
+	if _, err := service.Assess(context.Background(), validRequest()); !errors.Is(err, ErrProviderUnavailable) {
+		t.Fatalf("provider failure was not fail-closed: %v", err)
+	}
+	if model.calls != 1 {
+		t.Fatalf("expected exactly one provider attempt, got %d", model.calls)
+	}
+}
+
 func TestAssessRequiresExplicitProviderAndRejectsAuthorityFields(t *testing.T) {
 	model := &fakeModel{output: ModelOutput{
 		JSON: []byte(`{"confidence":0.8,"action":"block_payment"}`),
