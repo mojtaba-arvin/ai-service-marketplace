@@ -36,7 +36,7 @@ func (w *EvidenceDeletionWorker) RunOnce(ctx context.Context)(int,error) {
  rows,err:=tx.Query(ctx,`SELECT id,tenant_id,report_id,deletion_attempts FROM incident_evidence
  WHERE legal_hold=false AND ((deletion_state='active' AND retention_expires_at IS NOT NULL AND retention_expires_at<=$1)
  OR (deletion_state='deletion_pending' AND (deletion_claimed_until IS NULL OR deletion_claimed_until<=$1)))
- ORDER BY retention_expires_at NULLS LAST,created_at,id FOR UPDATE SKIP LOCKED LIMIT $2`,now,w.BatchSize)
+ ORDER BY retention_expires_at NULLS LAST,created_at,id LIMIT $2 FOR UPDATE SKIP LOCKED`,now,w.BatchSize)
  if err!=nil{return 0,err}
  claims:=make([]evidenceDeletionClaim,0,w.BatchSize)
  for rows.Next(){var c evidenceDeletionClaim;if err=rows.Scan(&c.id,&c.tenant,&c.report,&c.attempt);err!=nil{rows.Close();return 0,err}
