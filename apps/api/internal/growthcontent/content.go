@@ -1,0 +1,152 @@
+// Package growthcontent contains deterministic, fail-closed public content
+// resolution primitives. Catalog and market configuration eligibility must be
+// supplied by their owning public boundaries; this package never infers it.
+package growthcontent
+
+import (
+	"errors"
+	"fmt"
+	"net/url"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+)
+
+type Status string
+
+const (
+	StatusDraft      Status = "draft"
+	StatusSubmitted  Status = "submitted"
+	StatusApproved   Status = "approved"
+	StatusRejected   Status = "rejected"
+	StatusScheduled  Status = "scheduled"
+	StatusPublished  Status = "published"
+	StatusUnpublished Status = "unpublished"
+	StatusRetired    Status = "retired"
+	StatusCancelled  Status = "cancelled"
+)
+
+var (
+	ErrNotFound = errors.New("published content not found")
+	ErrInvalid  = errors.New("invalid growth content")
+	slugPattern = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
+)
+
+type Key struct {
+	Market  string
+	Locale  string
+	Service string
+	Region  string
+}
+
+type Page struct {
+	Key
+	Version       int
+	Slug          string
+	Title         string
+	Description   string
+	Body          string
+	Status        Status
+	PublishedAt   time.Time
+	ScheduledFor  time.Time
+	MarketEnabled bool
+	LocaleEnabled bool
+	ServiceVisible bool
+	RegionEnabled bool
+}
+
+// Eligible is deliberately strict: public visibility requires the exact
+// configured market, locale, service and region to be enabled.
+func (p Page) Eligible(now time.Time) bool {
+	return p.Status == StatusPublished &&
+		!p.PublishedAt.IsZero() && !p.PublishedAt.After(now) &&
+		p.ScheduledFor.IsZero() &&
+		p.MarketEnabled && p.LocaleEnabled && p.ServiceVisible && p.RegionEnabled
+}
+
+func Validate(p Page) error {
+	if p.Market == "" || p.Locale == "" || p.Service == "" || p.Region == "" ||
+		p.Version < 1 || !slugPattern.MatchString(p.Slug) ||
+		len(strings.TrimSpace(p.Title)) == 0 || len(p.Title) > 160 ||
+		len(strings.TrimSpace(p.Description)) == 0 || len(p.Description) > 320 ||
+		len(strings.TrimSpace(p.Body)) < 200 || len(p.Body) > 50000 {
+		return ErrInvalid
+	}
+	return nil
+}
+
+// Resolve performs exact tuple matching and never falls back to another
+// market, locale, service or region.
+func Resolve(pages []Page, key Key, now time.Time) (Page, error) {
+	var found *Page
+	for i := range pages {
+		p := &pages[i]
+		if p.Key != key || !p.Eligible(now) {
+			continue
+		}
+		if found != nil {
+			return Page{}, fmt.Errorf("%w: multiple live versions", ErrInvalid)
+		}
+		found = p
+	}
+	if found == nil {
+		return Page{}, ErrNotFound
+	}
+	if err := Validate(*found); err != nil {
+		return Page{}, err
+	}
+	return *found, nil
+}
+
+// CanonicalURL uses only an explicitly configured origin. Request Host,
+// query parameters and fragments are never incorporated.
+func CanonicalURL(origin string, p Page) (string, error) {
+	if err := Validate(p); err != nil {
+		return "", err
+	}
+	u, err := url.Parse(origin)
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil ||
+		u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
+		return "", ErrInvalid
+	}
+	u.Path = "/" + p.Market + "/" + p.Locale + "/services/" + p.Slug + "/" + p.Region
+	u.RawPath = ""
+	return u.String(), nil
+}
+
+// Alternates returns only eligible translations for the same market, service
+// and region. Locale fallback and cross-market alternates are forbidden.
+func Alternates(pages []Page, target Page, now time.Time) []Page {
+	out := make([]Page, 0)
+	for _, p := range pages {
+		if p.Market == target.Market && p.Service == target.Service &&
+			p.Region == target.Region && p.Eligible(now) && Validate(p) == nil {
+			out = append(out, p)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Locale < out[j].Locale })
+	return out
+}
+
+// Sitemap returns unique, eligible canonical URLs in deterministic order.
+func Sitemap(origin string, pages []Page, now time.Time) ([]string, error) {
+	urls := make([]string, 0, len(pages))
+	seen := make(map[string]struct{}, len(pages))
+	for _, p := range pages {
+		if !p.Eligible(now) {
+			continue
+		}
+		u, err := CanonicalURL(origin, p)
+		if err != nil {
+			return nil, err
+		}
+		if _, ok := seen[u]; ok {
+			continue
+		}
+		seen[u] = struct{}{}
+		urls = append(urls, u)
+	}
+	sort.Strings(urls)
+	return urls, nil
+}
