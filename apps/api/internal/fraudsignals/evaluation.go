@@ -33,6 +33,7 @@ type EvaluationReport struct {
 	Precision                  float64  `json:"precision"`
 	Recall                     float64  `json:"recall"`
 	FalsePositiveReviewCases   []string `json:"false_positive_review_cases"`
+	FeatureCompletenessFailures []string `json:"feature_completeness_failures"`
 	CriticalFailures           []string `json:"critical_failures"`
 	Passed                     bool     `json:"passed"`
 }
@@ -116,8 +117,7 @@ func Evaluate(dataset EvaluationDataset, signals map[string]*Signal, now time.Ti
 			}
 		}
 		if missing {
-			report.FalseNegatives++
-			report.TruePositives--
+			report.FeatureCompletenessFailures = append(report.FeatureCompletenessFailures, item.ID)
 			if item.Critical {
 				report.CriticalFailures = append(report.CriticalFailures, item.ID)
 			}
@@ -131,11 +131,14 @@ func Evaluate(dataset EvaluationDataset, signals map[string]*Signal, now time.Ti
 		report.Recall = float64(report.TruePositives) / float64(report.TruePositives+report.FalseNegatives)
 	}
 	sort.Strings(report.FalsePositiveReviewCases)
+	sort.Strings(report.FeatureCompletenessFailures)
 	sort.Strings(report.CriticalFailures)
-	report.Passed = report.FalsePositives == 0 && report.FalseNegatives == 0 && len(report.CriticalFailures) == 0
+	report.Passed = report.FalsePositives == 0 && report.FalseNegatives == 0 &&
+		len(report.FeatureCompletenessFailures) == 0 && len(report.CriticalFailures) == 0
 	if !report.Passed {
-		return report, fmt.Errorf("%w: false positives %d, false negatives %d, critical failures %d",
-			ErrEvaluationRegression, report.FalsePositives, report.FalseNegatives, len(report.CriticalFailures))
+		return report, fmt.Errorf("%w: false positives %d, false negatives %d, incomplete feature explanations %d, critical failures %d",
+			ErrEvaluationRegression, report.FalsePositives, report.FalseNegatives,
+			len(report.FeatureCompletenessFailures), len(report.CriticalFailures))
 	}
 	return report, nil
 }
