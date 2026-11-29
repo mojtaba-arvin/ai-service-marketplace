@@ -58,12 +58,12 @@ The complete Finance lifecycle is tracked by parent issue [#10](https://github.c
 | FIN-002 | Ledger idempotency and immutability | #31 (merged) | FIN-001 |
 | FIN-003 | Provider-neutral payment adapter contract | #32 (merged) | FIN-001 |
 | FIN-004 | Settlement reconciliation | #33 (merged) | FIN-002, FIN-003 |
-| FIN-005 | Order-scoped escrow and payment holds | [#306](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/306) | FIN-001, FIN-002, FIN-003, ORDER-002 |
-| FIN-006 | Payouts, refunds, chargebacks and explainable fraud controls | [#308](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/308) | FIN-002, FIN-003, FIN-004; FIN-005 and TRUST-003 where applicable |
-| FIN-007 | Immutable invoices and market tax records | [#310](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/310) | FIN-002, PRICE-001, PLAT-001; FIN-004 source reconciliation |
+| FIN-005 | Order-scoped escrow and payment holds | [#306](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/306) | FIN-001, ORDER-002 |
+| FIN-006 | Payouts, refunds, chargebacks and explainable fraud controls | [#308](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/308) | FIN-002, FIN-003 |
+| FIN-007 | Immutable invoices and market tax records | [#310](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/310) | FIN-002, PLAT-001 |
 | FIN-008 | Versioned commissions, rewards, penalties, coupons and credits | [#311](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/311) | FIN-001, FIN-002, PRICE-001, PLAT-001; FIN-005/006/007 integrations are staged |
 
-The dependency graph is a delivery gate, not permission to bypass module ownership. ORDER-002, PRICE-001 and PLAT-001 are existing implementation foundations, but their feature records remain unaccepted until their own evidence review. TRUST-003 is not yet available; FIN-006 must keep its dispute/evidence integration staged until that dependency is delivered. FIN-008 must not absorb or duplicate the implementation responsibilities of FIN-005/006/007.
+The Dependencies column mirrors each feature's `depends_on` field in `feature_list.json`, which is the authoritative feature-level graph. Child issues add narrower implementation prerequisites without silently rewriting that inventory: #306 additionally requires FIN-002 and FIN-003; #308 additionally requires FIN-004 and stages FIN-005 / TRUST-003 integrations where applicable; #310 additionally requires PRICE-001 and FIN-004 source reconciliation. ORDER-002, PRICE-001 and PLAT-001 are existing implementation foundations, but their feature records remain unaccepted until their own evidence review. TRUST-003 is not yet available; FIN-006 must keep its dispute/evidence integration staged until that dependency is delivered. FIN-008 must not absorb or duplicate the implementation responsibilities of FIN-005/006/007.
 
 ### Existing-foundation verification gap
 
