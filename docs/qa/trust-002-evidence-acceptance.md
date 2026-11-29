@@ -44,13 +44,13 @@
 | EVD-27 | Reviewer, support-only, ungranted or cross-tenant actor attempts deletion | No user deletion endpoint exists; only the isolated worker acts on policy-eligible rows, and manager API remains separately authorized |
 | EVD-28 | Reconcile a pending row whose object is absent | Reconciliation appends an audit event and finalizes only the pending tombstone; active rows are never silently removed |
 | EVD-29 | Re-encrypt existing evidence from a historical key to a new active key | **NOT IMPLEMENTED:** no production re-encryption command exists. Keep historical keys available; do not retire them or claim this scenario passed until a verified atomic re-encryption workflow and tests exist |
-| EVD-30 | Inventory storage objects with no matching database metadata | **NOT IMPLEMENTED:** the current storage interface has no inventory contract. Detect/report orphans in a future audited workflow; never delete an orphan without an authorized policy and recoverability guarantees |
+| EVD-30 | Inventory storage objects with no matching database metadata | Verify the bounded filesystem inventory returns only opaque fingerprints, compares them with permanent evidence metadata, records append-only `orphan_detected`/`orphan_linked` events, and never deletes unknown objects. This is inventory evidence, not authorized orphan cleanup |
 
 ## Deletion worker operation
 
 Run `apps/api/cmd/evidence-retention-worker` as a separately deployed process with the same private evidence volume/key ring and database. Poll, batch and lease settings are bounded worker controls, not retention policy. The worker acts only on a non-null, due `retention_expires_at` with `legal_hold=false`. It commits `deletion_pending` and a claim audit before storage I/O, retries failures, and permanently retains a `deleted` tombstone plus outcome audit. A missing object is treated as already absent only after the storage adapter confirms durable absence.
 
-The current storage interface has no inventory/list contract, so it cannot identify orphan objects. This is an explicit acceptance gap; no unknown object may be deleted or silently considered reconciled. Backup expiry is never performed by this worker.
+The storage adapter exposes a bounded fingerprint-only inventory. The worker periodically compares inventory with permanent metadata, records orphan candidates and later links them if metadata appears, and never deletes unknown objects. This is not a cleanup authorization or proof of backup erasure. Backup expiry is never performed by this worker.
 
 ## Required evidence bundle
 
@@ -59,7 +59,7 @@ The current storage interface has no inventory/list contract, so it cannot ident
 3. Redacted API request/response evidence and relevant audit-row identifiers.
 4. Filesystem permission and encrypted-object verification (do not attach key material or plaintext).
 5. ClamAV clean, infected, unavailable and timeout test evidence.
-6. Key re-encryption, key-ring rotation and database + volume + key-ring restore rehearsal results. Explicitly record that EVD-29/EVD-30 remain unimplemented until their own exact evidence exists.
+6. Key re-encryption and database + volume + key-ring restore rehearsal results. EVD-29 remains unimplemented; record EVD-30's exact-head inventory and append-only orphan-event evidence separately.
 7. Explicit list of untested scenarios, environment limitations and residual risks.
 
 ## Acceptance rules
