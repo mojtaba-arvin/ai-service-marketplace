@@ -28,6 +28,13 @@ type Redactor interface {
 	Redact(context.Context, string) (string, error)
 }
 
+// EvidenceVerifier must resolve the source record through its owning module and
+// verify tenant/order attribution, source version/hash and validity. A caller-
+// supplied AttributionVerified flag is not, by itself, proof of attribution.
+type EvidenceVerifier interface {
+	Verify(context.Context, string, string, EvidenceReference) error
+}
+
 type ModelEvidence struct {
 	ID           string    `json:"id"`
 	SourceType   SourceType `json:"source_type"`
@@ -61,6 +68,7 @@ type modelAssessment struct {
 
 type Service struct {
 	Config   ProviderConfig
+	Verifier EvidenceVerifier
 	Redactor Redactor
 	Model    Model
 	Timeout  time.Duration
@@ -89,6 +97,14 @@ func (s Service) Assess(ctx context.Context, request Request) (Signal, error) {
 	}
 	if err := ValidateSignal(signal, current); err != nil {
 		return Signal{}, err
+	}
+	if s.Verifier == nil {
+		return Signal{}, ErrInvalidSignal
+	}
+	for _, evidence := range signal.Evidence {
+		if err := s.Verifier.Verify(ctx, signal.TenantID, signal.OrderID, evidence); err != nil {
+			return Signal{}, fmt.Errorf("%w: evidence verification failed: %v", ErrInvalidSignal, err)
+		}
 	}
 	if !s.Config.Enabled {
 		return signal, nil
