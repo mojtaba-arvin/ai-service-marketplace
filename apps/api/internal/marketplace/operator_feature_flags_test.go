@@ -10,6 +10,8 @@ func testFeatureFlagRegistry(t *testing.T, supportsCategory bool) FeatureFlagReg
 	t.Helper()
 	registry, err := NewFeatureFlagRegistry([]FeatureFlagDefinition{{
 		Key: "checkout.express",
+		ValueType: FeatureFlagValueBoolean,
+		ValidationRule: FeatureFlagValidationBoolean,
 		Owner: "checkout",
 		Description: "Controls availability of the express checkout entry point.",
 		SafeDefault: false,
@@ -28,7 +30,7 @@ func featureFlagBool(value bool) *bool { return &value }
 
 func TestNewFeatureFlagRegistryRequiresOwnerApprovalAndClosedKeys(t *testing.T) {
 	_, err := NewFeatureFlagRegistry([]FeatureFlagDefinition{{
-		Key: "checkout.express", Owner: "checkout", Description: "Express checkout",
+		Key: "checkout.express", ValueType: FeatureFlagValueBoolean, ValidationRule: FeatureFlagValidationBoolean, Owner: "checkout", Description: "Express checkout",
 		SupportsMarket: true,
 	}})
 	if !errors.Is(err, ErrFeatureFlagInvalidInput) {
@@ -36,8 +38,8 @@ func TestNewFeatureFlagRegistryRequiresOwnerApprovalAndClosedKeys(t *testing.T) 
 	}
 
 	_, err = NewFeatureFlagRegistry([]FeatureFlagDefinition{
-		{Key: "checkout.express", Owner: "checkout", Description: "Express checkout", SupportsMarket: true, ApprovedBy: "owner", ApprovalRef: "decision-1"},
-		{Key: "checkout.express", Owner: "checkout", Description: "Duplicate", SupportsMarket: true, ApprovedBy: "owner", ApprovalRef: "decision-2"},
+		{Key: "checkout.express", ValueType: FeatureFlagValueBoolean, ValidationRule: FeatureFlagValidationBoolean, Owner: "checkout", Description: "Express checkout", SupportsMarket: true, ApprovedBy: "owner", ApprovalRef: "decision-1"},
+		{Key: "checkout.express", ValueType: FeatureFlagValueBoolean, ValidationRule: FeatureFlagValidationBoolean, Owner: "checkout", Description: "Duplicate", SupportsMarket: true, ApprovedBy: "owner", ApprovalRef: "decision-2"},
 	})
 	if !errors.Is(err, ErrFeatureFlagInvalidInput) {
 		t.Fatalf("expected duplicate key rejection, got %v", err)
@@ -46,8 +48,8 @@ func TestNewFeatureFlagRegistryRequiresOwnerApprovalAndClosedKeys(t *testing.T) 
 
 func TestFeatureFlagRegistryKeysAreSorted(t *testing.T) {
 	registry, err := NewFeatureFlagRegistry([]FeatureFlagDefinition{
-		{Key: "checkout.zeta", Owner: "checkout", Description: "Zeta", ApprovedBy: "owner", ApprovalRef: "decision-z"},
-		{Key: "checkout.alpha", Owner: "checkout", Description: "Alpha", ApprovedBy: "owner", ApprovalRef: "decision-a"},
+		{Key: "checkout.zeta", ValueType: FeatureFlagValueBoolean, ValidationRule: FeatureFlagValidationBoolean, Owner: "checkout", Description: "Zeta", ApprovedBy: "owner", ApprovalRef: "decision-z"},
+		{Key: "checkout.alpha", ValueType: FeatureFlagValueBoolean, ValidationRule: FeatureFlagValidationBoolean, Owner: "checkout", Description: "Alpha", ApprovedBy: "owner", ApprovalRef: "decision-a"},
 	})
 	if err != nil {
 		t.Fatal(err)
