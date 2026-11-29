@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS growth_content_versions (
     structured_data jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(structured_data)='object'),
     provenance jsonb NOT NULL CHECK (jsonb_typeof(provenance)='object'),
     status text NOT NULL DEFAULT 'draft'
-        CHECK (status IN ('draft','submitted','approved','rejected','scheduled','published','unpublished','retired')),
+        CHECK (status IN ('draft','submitted','approved','rejected','scheduled','published','unpublished','retired','cancelled')),
     created_by text NOT NULL REFERENCES phone_identities(id) ON DELETE RESTRICT,
     created_at timestamptz NOT NULL DEFAULT now(),
     reviewed_by text REFERENCES phone_identities(id) ON DELETE RESTRICT,
@@ -57,6 +57,7 @@ CREATE TABLE IF NOT EXISTS growth_content_versions (
         OR (status='scheduled' AND reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL AND published_by IS NULL AND published_at IS NULL AND scheduled_for IS NOT NULL AND unpublished_by IS NULL AND unpublished_at IS NULL)
         OR (status='published' AND reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL AND published_by IS NOT NULL AND published_at IS NOT NULL AND scheduled_for IS NULL AND unpublished_by IS NULL AND unpublished_at IS NULL)
         OR (status IN ('unpublished','retired') AND reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL AND published_by IS NOT NULL AND published_at IS NOT NULL AND unpublished_by IS NOT NULL AND unpublished_at IS NOT NULL AND scheduled_for IS NULL)
+        OR (status='cancelled' AND reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL AND published_by IS NULL AND published_at IS NULL AND scheduled_for IS NOT NULL AND unpublished_by IS NOT NULL AND unpublished_at IS NOT NULL)
     ),
     CHECK (reviewed_by IS NULL OR reviewed_by <> created_by),
     CHECK (published_by IS NULL OR (published_by <> created_by AND published_by <> reviewed_by))
@@ -77,7 +78,7 @@ CREATE TABLE IF NOT EXISTS growth_content_events (
     content_version_id text NOT NULL REFERENCES growth_content_versions(id) ON DELETE RESTRICT,
     market_code text NOT NULL,
     actor_identity_id text NOT NULL REFERENCES phone_identities(id) ON DELETE RESTRICT,
-    action text NOT NULL CHECK (action IN ('created','submitted','approved','rejected','scheduled','published','unpublished','retired')),
+    action text NOT NULL CHECK (action IN ('created','submitted','approved','rejected','scheduled','published','unpublished','retired','cancelled')),
     reason text NOT NULL CHECK (length(btrim(reason)) BETWEEN 1 AND 500),
     before_state jsonb NOT NULL DEFAULT '{}'::jsonb,
     after_state jsonb NOT NULL,
@@ -115,14 +116,11 @@ BEGIN
        OR OLD.created_at IS DISTINCT FROM NEW.created_at THEN
         RAISE EXCEPTION 'growth content version body and identity are immutable; create a new version';
     END IF;
-    IF OLD.status IN ('approved','rejected','scheduled','published','unpublished','retired') THEN
-        RAISE EXCEPTION 'reviewed content versions are immutable';
-    END IF;
     IF NOT (
         (OLD.status='draft' AND NEW.status='submitted')
         OR (OLD.status='submitted' AND NEW.status IN ('approved','rejected'))
         OR (OLD.status='approved' AND NEW.status IN ('scheduled','published'))
-        OR (OLD.status='scheduled' AND NEW.status IN ('published','retired'))
+        OR (OLD.status='scheduled' AND NEW.status IN ('published','cancelled'))
         OR (OLD.status='published' AND NEW.status IN ('unpublished','retired'))
     ) THEN
         RAISE EXCEPTION 'invalid growth content lifecycle transition';
@@ -146,6 +144,9 @@ BEGIN
     IF NEW.status IN ('scheduled','published','unpublished','retired')
        AND (NEW.published_by IS NULL OR NEW.published_by=NEW.created_by OR NEW.published_by=NEW.reviewed_by) THEN
         RAISE EXCEPTION 'publication requires a distinct publisher';
+    END IF;
+    IF NEW.status='cancelled' AND (NEW.unpublished_by IS NULL OR NEW.unpublished_at IS NULL) THEN
+        RAISE EXCEPTION 'scheduled cancellation requires an authorized publisher and timestamp';
     END IF;
     RETURN NEW;
 END $$;
