@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { isFieldRequired, isFieldVisible, pruneInactiveAnswers } from "./service-form-conditions.mjs";
 
 type Role = "customer" | "professional" | "operator";
 type Me = { session_id: string; identity_id: string; phone: string; roles: Role[] };
@@ -40,14 +41,16 @@ type ProfessionalOrder = Order;
 type ProfileResponse = { profile: ProviderProfile; qualification_complete: boolean };
 type ApiError = { error?: string };
 
+type FormCondition = { version?: number; field?: string; op?: "eq" | "ne" | "in" | "not_in"; value?: unknown; all?: FormCondition[]; any?: FormCondition[]; not?: FormCondition };
 type FormSchema = {
+  visibleWhen?: FormCondition; requiredWhen?: FormCondition;
   type: "object" | "string" | "integer" | "number" | "boolean" | "array";
   title?: string; description?: string; required?: string[]; properties?: Record<string, FormSchema>;
   enum?: unknown[]; minLength?: number; maxLength?: number; minimum?: number; maximum?: number;
   items?: FormSchema; minItems?: number; maxItems?: number;
 };
 type PublishedServiceForm = { id: string; service_code: string; market_code: string; locale: string; version: number; schema: FormSchema };
-type DynamicFieldProps = { name: string; path: string; schema: FormSchema; value: unknown; required?: boolean; onChange: (value: unknown) => void };
+type DynamicFieldProps = { name: string; path: string; schema: FormSchema; value: unknown; rootAnswers: Record<string, unknown>; required?: boolean; onChange: (value: unknown) => void };
 
 function defaultFieldValue(schema: FormSchema): unknown {
   if (schema.type === "object") return {};
@@ -57,19 +60,23 @@ function defaultFieldValue(schema: FormSchema): unknown {
   return "";
 }
 
-function DynamicField({ name, path, schema, value, required = false, onChange }: DynamicFieldProps): ReactNode {
+function DynamicField({ name, path, schema, value, rootAnswers, required = false, onChange }: DynamicFieldProps): ReactNode {
   const id = `service-field-${path.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
   const description = schema.description ? <small className="field-description">{schema.description}</small> : null;
   if (schema.type === "object") {
     const objectValue = value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
     return <fieldset className="dynamic-object"><legend>{schema.title ?? name}{required ? " *" : ""}</legend>{description}
-      {Object.entries(schema.properties ?? {}).map(([key, child]) => <DynamicField key={`${path}.${key}`} name={child.title ?? key} path={`${path}.${key}`} schema={child} value={objectValue[key]} required={schema.required?.includes(key)} onChange={(next) => onChange({ ...objectValue, [key]: next })} />)}
+      {Object.entries(schema.properties ?? {}).map(([key, child]) => {
+        if (!isFieldVisible(child, rootAnswers)) return null;
+        const childRequired = isFieldRequired(child, schema.required?.includes(key) ?? false, rootAnswers);
+        return <DynamicField key={`${path}.${key}`} name={child.title ?? key} path={`${path}.${key}`} schema={child} value={objectValue[key]} rootAnswers={rootAnswers} required={childRequired} onChange={(next) => onChange({ ...objectValue, [key]: next })} />;
+      })}
     </fieldset>;
   }
   if (schema.type === "array" && schema.items) {
     const values = Array.isArray(value) ? value : [];
     return <fieldset className="dynamic-array"><legend>{schema.title ?? name}{required ? " *" : ""}</legend>{description}
-      {values.map((item, index) => <div className="dynamic-array-item" key={`${path}.${index}`}><DynamicField name={`${name} ${index + 1}`} path={`${path}.${index}`} schema={schema.items!} value={item} onChange={(next) => onChange(values.map((current, currentIndex) => currentIndex === index ? next : current))} /><button type="button" className="button-secondary compact" disabled={values.length <= (schema.minItems ?? 0)} onClick={() => onChange(values.filter((_, currentIndex) => currentIndex !== index))}>Remove</button></div>)}
+      {values.map((item, index) => <div className="dynamic-array-item" key={`${path}.${index}`}><DynamicField name={`${name} ${index + 1}`} path={`${path}.${index}`} schema={schema.items!} value={item} rootAnswers={rootAnswers} onChange={(next) => onChange(values.map((current, currentIndex) => currentIndex === index ? next : current))} /><button type="button" className="button-secondary compact" disabled={values.length <= (schema.minItems ?? 0)} onClick={() => onChange(values.filter((_, currentIndex) => currentIndex !== index))}>Remove</button></div>)}
       <button type="button" className="button-secondary compact" disabled={values.length >= (schema.maxItems ?? 100)} onClick={() => onChange([...values, defaultFieldValue(schema.items!)])}>Add item</button>
     </fieldset>;
   }
@@ -359,7 +366,7 @@ export default function HomePage() {
           region_code: regionCode,
           city_code: cityCode,
           area_code: areaCode,
-          answers: serviceForm ? formAnswers : undefined,
+          answers: serviceForm ? pruneInactiveAnswers(serviceForm.schema, formAnswers) : undefined,
         }),
       });
       setNotice("Your service request has been created.");
@@ -574,7 +581,7 @@ export default function HomePage() {
                 <input id="area" value={areaCode} onChange={(event) => setAreaCode(event.target.value)} required />
                 {formLoading && <p className="muted small-text">Loading service questions…</p>}
                 {formError && <p className="notice error">{formError}</p>}
-                {serviceForm && <div className="service-form-fields"><div><h3>{serviceForm.schema.title ?? "Service details"}</h3><p className="muted small-text">Questionnaire version {serviceForm.version} · {serviceForm.locale}</p></div><DynamicField name="Service details" path="answers" schema={serviceForm.schema} value={formAnswers} onChange={(next) => setFormAnswers(next as Record<string, unknown>)} required /></div>}
+                {serviceForm && <div className="service-form-fields"><div><h3>{serviceForm.schema.title ?? "Service details"}</h3><p className="muted small-text">Questionnaire version {serviceForm.version} · {serviceForm.locale}</p></div><DynamicField name="Service details" path="answers" schema={serviceForm.schema} value={formAnswers} rootAnswers={formAnswers} onChange={(next) => setFormAnswers(next as Record<string, unknown>)} required /></div>}
                 <button disabled={busy || formLoading || Boolean(formError) || !selectedItem}>{busy ? "Submitting…" : "Create service request"}</button>
                 <p className="footnote">The listed price is a service-price snapshot. Payment is not collected during request creation.</p>
               </form>

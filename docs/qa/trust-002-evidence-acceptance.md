@@ -1,12 +1,12 @@
-# TRUST-002 Private Evidence — Maintainer Verification Matrix
+# TRUST-002 Private Evidence — maintainer acceptance Matrix
 
-**Scope:** Issue #217, PR #249 and the retryable deletion lifecycle in Issue #318.  
-**Purpose:** Give the project maintainer a reproducible, evidence-oriented verification plan. This document is a test plan, not a claim that any scenario has passed.
+**Scope:** Issue #217 and the private-evidence implementation proposed in PR #219.  
+**Purpose:** Give an maintainer verification operator a reproducible, evidence-oriented test plan. This document is a test plan, not a claim that any scenario has passed.
 
 ## Preconditions
 
 - Deploy the exact reviewed commit to an isolated test environment; record repository SHA, image digests, deployment time and configuration version.
-- Use disposable test tenants A and B. Create distinct reporter identities, an active operator with `incident:review` in tenant A, a separate active evidence manager with `incident:evidence:manage`, an operator without either grant, and a support-only identity.
+- Use disposable test tenants A and B. Create distinct reporter identities, an active operator with the `incident:review` grant in tenant A, an operator without that grant, and a support-only identity.
 - Configure a private evidence volume, a dedicated encryption key ring with an active key ID, an explicit allowed media-type list, bounded upload size/count and a reachable ClamAV endpoint. Keep secrets outside source control and test logs.
 - Create one incident report per reporter. Record opaque report/evidence IDs only; never attach real personal or production evidence.
 - Capture API responses, database audit rows, scanner test results and filesystem metadata without recording plaintext evidence, credentials, key material or storage paths in application logs.
@@ -30,27 +30,11 @@
 | EVD-13 | Restart API and repeat authorized retrieval | Evidence remains available and decrypts correctly; no dependence on process-local state |
 | EVD-14 | Add a new key ID while retaining the historical key | Existing objects remain decryptable; new writes use the active key ID |
 | EVD-15 | Remove a required historical key in a disposable test | Retrieval fails closed and emits no plaintext; restore the key ring before continuing |
-| EVD-16 | Configured retention expiry is reached and worker runs | Retrieval is denied; only an explicit non-null due expiry with no legal hold is eligible; worker commits a tombstone and audit after durable object absence |
-| EVD-17 | Legal hold and lifecycle management | Verify the #249 manager-only API sets/clears legal hold and explicit expiry, rejects reviewer/Support/cross-tenant actors, and writes before/after reasoned audit snapshots; worker must never claim held evidence |
+| EVD-16 | Configured retention expiry is reached | Retrieval is denied. **Current implementation does not delete bytes**; record this as a known limitation, not a pass for deletion/retention lifecycle |
+| EVD-17 | Legal hold and lifecycle management | Verify the #249 manager-only API sets/clears legal hold and explicit expiry, rejects reviewer/Support/cross-tenant actors, and writes before/after reasoned audit snapshots. Byte deletion remains the separate #318 scope; backup expiry remains adopter-operated |
 | EVD-18 | Restore database, encrypted evidence volume and key ring together | Restored evidence decrypts and authorization/audit metadata remains consistent; record restore duration and observed data loss |
 | EVD-19 | Restore without the matching key ring | Retrieval fails closed; document the unrecoverable-data consequence and recovery procedure |
 | EVD-20 | Inspect logs, metrics and error responses | No evidence bytes, original filenames, storage paths, encryption keys or credentials leak |
-| EVD-21 | Expiry worker claims eligible evidence | Only explicit due expiry with no legal hold is claimed under row lock; null expiry remains active |
-| EVD-22 | Storage deletion fails or process crashes after claim | Metadata remains `deletion_pending`; sanitized failure audit and attempt count persist; a later run retries |
-| EVD-23 | Storage deletion succeeds before DB finalization, then worker crashes | Retry sees the absent object and finalizes the permanent tombstone idempotently |
-| EVD-24 | Object is already missing when eligible expiry is processed | Missing object is treated as confirmed absence; tombstone and success audit are committed |
-| EVD-25 | Two workers race for the same eligible row | `SKIP LOCKED` plus claim lease/token permits one active claimant; stale workers cannot finalize another claim |
-| EVD-26 | Manager changes hold/expiry while worker claims | Both serialize on the evidence row; hold/edit is accepted only while active; pending/deleted rows cannot be changed |
-| EVD-27 | Reviewer, support-only, ungranted or cross-tenant actor attempts deletion | No user deletion endpoint exists; only the isolated worker acts on policy-eligible rows, and manager API remains separately authorized |
-| EVD-28 | Reconcile a pending row whose object is absent | Reconciliation appends an audit event and finalizes only the pending tombstone; active rows are never silently removed |
-| EVD-29 | Re-encrypt existing evidence from a historical key to a new active key | **NOT IMPLEMENTED:** no production re-encryption command exists. Keep historical keys available; do not retire them or claim this scenario passed until a verified atomic re-encryption workflow and tests exist |
-| EVD-30 | Inventory storage objects with no matching database metadata | **NOT IMPLEMENTED:** the current storage interface has no inventory contract. Detect/report orphans in a future audited workflow; never delete an orphan without an authorized policy and recoverability guarantees |
-
-## Deletion worker operation
-
-Run `apps/api/cmd/evidence-retention-worker` as a separately deployed process with the same private evidence volume/key ring and database. `EVIDENCE_RETENTION_POLL_SECONDS`, `EVIDENCE_RETENTION_BATCH_SIZE` and `EVIDENCE_RETENTION_LEASE_SECONDS` are bounded operational controls, not retention policy. The worker selects only `retention_expires_at IS NOT NULL AND retention_expires_at <= now()` with `legal_hold=false`, plus retryable pending rows. It never infers an expiry. A storage error leaves a retryable pending tombstone and records only a fixed failure category; raw provider errors are not persisted. A missing object is treated as already absent.
-
-The reconciliation method finalizes only pending rows whose object is absent. It does not enumerate or purge arbitrary object-store orphans; adapters without a trusted inventory API cannot prove orphan absence. Backup expiry is never performed by this worker.
 
 ## Required evidence bundle
 
@@ -59,14 +43,14 @@ The reconciliation method finalizes only pending rows whose object is absent. It
 3. Redacted API request/response evidence and relevant audit-row identifiers.
 4. Filesystem permission and encrypted-object verification (do not attach key material or plaintext).
 5. ClamAV clean, infected, unavailable and timeout test evidence.
-6. Key re-encryption, key-ring rotation and database + volume + key-ring restore rehearsal results. Explicitly record that EVD-29/EVD-30 remain unimplemented until their own exact evidence exists.
+6. Key rotation and database + volume + key-ring restore rehearsal results.
 7. Explicit list of untested scenarios, environment limitations and residual risks.
 
 ## Acceptance rules
 
-- The project maintainer records the exact commit, environment and reproducible scenario outcomes; a separate independent QA operator is not required.
+- The authorized maintainer records the identity, exact commit SHA, environment and evidence reviewed. The maintainer may also be the implementation author; acceptance depends on reproducible scenario evidence and review of the results, not separation of human identities. Where an isolated deployment or disposable tenants are required by a scenario, preserve those technical conditions.
 - A green CI run is necessary but does not satisfy this matrix or set `feature_list.json` `passes: true`.
-- PR #249 provides manager authorization and audited policy updates. Issue #318 adds retryable live-object deletion and pending/deleted tombstones. Backup expiry and coordinated restore remain adopter-operated procedures and require a separate rehearsal; no live-object deletion is proof of backup erasure. Key re-encryption and orphan-object inventory are not implemented by this branch and must remain explicit acceptance gaps.
+- The #249 lifecycle-administration portion of EVD-17 is implemented but requires exact-head CI and maintainer evidence review. Byte deletion, backup-expiry coordination and restore rehearsal remain separate gates; do not mark those portions passed.
 - TRUST-002 remains open until all required implementation, exact-head checks and maintainer acceptance evidence are complete.
 - Do not use real customer data or production evidence in this test plan.
 
