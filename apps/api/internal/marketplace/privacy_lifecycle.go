@@ -36,8 +36,14 @@ type PrivacyDataClassPolicy struct {
 	LegalBasisRef string `json:"legal_basis_ref,omitempty"`
 }
 
+type PrivacyDataInventory struct {
+	Version string `json:"version"`
+	Classes []string `json:"classes"`
+}
+
 type PrivacyPolicy struct {
 	Version string `json:"version"`
+	InventoryVersion string `json:"inventory_version"`
 	Classes []PrivacyDataClassPolicy `json:"classes"`
 }
 
@@ -79,10 +85,22 @@ type PrivacyExportBundle struct {
 
 type PrivacyAdapterRegistry struct {
 	adapters map[string]PrivacyDataAdapter
+	inventoryVersion string
+	dataClasses []string
 }
 
-func NewPrivacyAdapterRegistry(adapters []PrivacyDataAdapter) (*PrivacyAdapterRegistry, error) {
-	registry := &PrivacyAdapterRegistry{adapters: make(map[string]PrivacyDataAdapter, len(adapters))}
+func NewPrivacyAdapterRegistry(adapters []PrivacyDataAdapter, inventory PrivacyDataInventory) (*PrivacyAdapterRegistry, error) {
+	if strings.TrimSpace(inventory.Version) == "" || len(inventory.Version) > 80 || len(inventory.Classes) == 0 {
+		return nil, ErrPrivacyPolicyMissing
+	}
+	classes := append([]string(nil), inventory.Classes...)
+	sort.Strings(classes)
+	for i, class := range classes {
+		if strings.TrimSpace(class) == "" || len(class) > 80 || (i > 0 && classes[i-1] == class) {
+			return nil, errors.New("privacy data inventory contains an invalid or duplicate class")
+		}
+	}
+	registry := &PrivacyAdapterRegistry{adapters: make(map[string]PrivacyDataAdapter, len(adapters)), inventoryVersion: inventory.Version, dataClasses: classes}
 	for _, adapter := range adapters {
 		if adapter == nil {
 			return nil, errors.New("nil privacy adapter")
@@ -96,18 +114,19 @@ func NewPrivacyAdapterRegistry(adapters []PrivacyDataAdapter) (*PrivacyAdapterRe
 		}
 		registry.adapters[class] = adapter
 	}
+	if len(registry.adapters) != len(classes) {
+		return nil, ErrPrivacyAdapterMissing
+	}
+	for _, class := range classes {
+		if _, ok := registry.adapters[class]; !ok {
+			return nil, fmt.Errorf("%w: %s", ErrPrivacyAdapterMissing, class)
+		}
+	}
 	return registry, nil
 }
 
-func containsString(values []string, value string) bool {
-	for _, candidate := range values {
-		if candidate == value { return true }
-	}
-	return false
-}
-
 func validatePrivacyPolicy(policy PrivacyPolicy) ([]PrivacyDataClassPolicy, error) {
-	if strings.TrimSpace(policy.Version) == "" || len(policy.Version) > 80 || len(policy.Classes) == 0 {
+	if strings.TrimSpace(policy.Version) == "" || len(policy.Version) > 80 || len(policy.InventoryVersion) == 0 || len(policy.InventoryVersion) > 80 || len(policy.Classes) == 0 {
 		return nil, ErrPrivacyPolicyMissing
 	}
 	classes := append([]PrivacyDataClassPolicy(nil), policy.Classes...)
@@ -140,24 +159,11 @@ func validatePrivacyPolicy(policy PrivacyPolicy) ([]PrivacyDataClassPolicy, erro
 // records. This function never accepts a caller-selected tenant or subject scope.
 type PrivacyExportLimits struct { MaxRecords int; MaxPayloadBytes int64 }
 
-func BuildSubjectPrivacyExport(ctx context.Context, subjectIdentityID string, dataClasses []string, registry *PrivacyAdapterRegistry, limits PrivacyExportLimits, now time.Time) (PrivacyExportBundle, error) {
-	if strings.TrimSpace(subjectIdentityID) == "" || len(subjectIdentityID) > 200 || registry == nil || len(dataClasses) == 0 || limits.MaxRecords <= 0 || limits.MaxPayloadBytes <= 0 || now.IsZero() {
+func BuildSubjectPrivacyExport(ctx context.Context, subjectIdentityID string, registry *PrivacyAdapterRegistry, limits PrivacyExportLimits, now time.Time) (PrivacyExportBundle, error) {
+	if strings.TrimSpace(subjectIdentityID) == "" || len(subjectIdentityID) > 200 || registry == nil || len(registry.dataClasses) == 0 || limits.MaxRecords <= 0 || limits.MaxPayloadBytes <= 0 || now.IsZero() {
 		return PrivacyExportBundle{}, ErrPrivacyExportIncomplete
 	}
-	classes := append([]string(nil), dataClasses...)
-	sort.Strings(classes)
-	for i, class := range classes {
-		if strings.TrimSpace(class) == "" || (i > 0 && classes[i-1] == class) {
-			return PrivacyExportBundle{}, ErrPrivacyExportIncomplete
-		}
-		if _, ok := registry.adapters[class]; !ok {
-			return PrivacyExportBundle{}, fmt.Errorf("%w: %s", ErrPrivacyAdapterMissing, class)
-		}
-	}
-	if len(classes) != len(registry.adapters) {
-		return PrivacyExportBundle{}, ErrPrivacyExportIncomplete
-	}
-	for registered := range registry.adapters { if !containsString(classes, registered) { return PrivacyExportBundle{}, ErrPrivacyExportIncomplete } }
+	classes := append([]string(nil), registry.dataClasses...)
 	bundle := PrivacyExportBundle{
 		SchemaVersion: "1",
 		SubjectIdentityID: subjectIdentityID,
@@ -206,6 +212,9 @@ func ApplySubjectPrivacyPolicy(ctx context.Context, requestID, subjectIdentityID
 	if strings.TrimSpace(requestID) == "" || len(requestID) > 200 || strings.TrimSpace(subjectIdentityID) == "" || len(subjectIdentityID) > 200 || registry == nil {
 		return nil, ErrPrivacyDeletionIncomplete
 	}
+	if policy.InventoryVersion != registry.inventoryVersion {
+		return nil, ErrPrivacyPolicyMissing
+	}
 	classes, err := validatePrivacyPolicy(policy)
 	if err != nil {
 		return nil, err
@@ -215,7 +224,8 @@ func ApplySubjectPrivacyPolicy(ctx context.Context, requestID, subjectIdentityID
 			return nil, fmt.Errorf("%w: %s", ErrPrivacyAdapterMissing, class.DataClass)
 		}
 	}
-	if len(classes) != len(registry.adapters) { return nil, ErrPrivacyPolicyMissing }
+	if len(classes) != len(registry.dataClasses) { return nil, ErrPrivacyPolicyMissing }
+	for i, class := range classes { if class.DataClass != registry.dataClasses[i] { return nil, ErrPrivacyPolicyMissing } }
 	outcomes := make([]PrivacyDeletionOutcome, 0, len(classes))
 	for _, class := range classes {
 		outcome, applyErr := registry.adapters[class.DataClass].ApplySubjectDisposition(ctx, requestID, subjectIdentityID, policy.Version, class)
