@@ -30,6 +30,19 @@ func validRequest() Request {
 	}
 }
 
+type fakeVerifier struct {
+	err error
+	calls int
+}
+
+func (v *fakeVerifier) Verify(_ context.Context, tenantID, orderID string, evidence EvidenceReference) error {
+	v.calls++
+	if tenantID != evidence.TenantID || orderID != evidence.OrderID {
+		return errors.New("source attribution mismatch")
+	}
+	return v.err
+}
+
 type fakeRedactor struct {
 	err error
 	calls int
@@ -65,7 +78,7 @@ func enabledConfig() ProviderConfig {
 
 func TestAssessDeterministicOnlyDoesNotCallModel(t *testing.T) {
 	model := &fakeModel{}
-	service := Service{Model: model, Now: func() time.Time { return testNow }}
+	service := Service{Model: model, Verifier: &fakeVerifier{}, Now: func() time.Time { return testNow }}
 	signal, err := service.Assess(context.Background(), validRequest())
 	if err != nil {
 		t.Fatal(err)
@@ -86,7 +99,7 @@ func TestAssessRedactsBeforeExplicitModelInvocation(t *testing.T) {
 		Provider: "local-fake", Model: "fraud-review-fixture", Version: "fixture-v1",
 	}}
 	service := Service{
-		Config: enabledConfig(), Redactor: redactor, Model: model,
+		Config: enabledConfig(), Verifier: &fakeVerifier{}, Redactor: redactor, Model: model,
 		Timeout: time.Second, Now: func() time.Time { return testNow },
 	}
 	signal, err := service.Assess(context.Background(), validRequest())
@@ -111,7 +124,7 @@ func TestAssessRedactsBeforeExplicitModelInvocation(t *testing.T) {
 func TestAssessRedactionFailurePreventsModelInvocation(t *testing.T) {
 	model := &fakeModel{output: ModelOutput{JSON: []byte(`{"confidence":0.9}`), Provider: "local-fake", Model: "fraud-review-fixture", Version: "v1"}}
 	service := Service{
-		Config: enabledConfig(), Redactor: &fakeRedactor{err: errors.New("redactor unavailable")},
+		Config: enabledConfig(), Verifier: &fakeVerifier{}, Redactor: &fakeRedactor{err: errors.New("redactor unavailable")},
 		Model: model, Timeout: time.Second, Now: func() time.Time { return testNow },
 	}
 	if _, err := service.Assess(context.Background(), validRequest()); err == nil {
@@ -119,6 +132,32 @@ func TestAssessRedactionFailurePreventsModelInvocation(t *testing.T) {
 	}
 	if model.calls != 0 {
 		t.Fatalf("model invoked after redaction failure: %d", model.calls)
+	}
+}
+
+
+func TestAssessRequiresTrustedEvidenceVerifier(t *testing.T) {
+	request := validRequest()
+	service := Service{Now: func() time.Time { return testNow }}
+	if _, err := service.Assess(context.Background(), request); !errors.Is(err, ErrInvalidSignal) {
+		t.Fatalf("signal accepted without source verifier: %v", err)
+	}
+
+	model := &fakeModel{output: ModelOutput{
+		JSON: []byte(`{"confidence":0.8}`),
+		Provider: "local-fake", Model: "fraud-review-fixture", Version: "v1",
+	}}
+	service = Service{
+		Config: enabledConfig(),
+		Verifier: &fakeVerifier{err: errors.New("source hash mismatch")},
+		Redactor: &fakeRedactor{}, Model: model, Timeout: time.Second,
+		Now: func() time.Time { return testNow },
+	}
+	if _, err := service.Assess(context.Background(), request); !errors.Is(err, ErrInvalidSignal) {
+		t.Fatalf("unverified source accepted: %v", err)
+	}
+	if model.calls != 0 {
+		t.Fatalf("model invoked with unverified evidence: %d", model.calls)
 	}
 }
 
@@ -147,7 +186,7 @@ func TestAssessRequiresExplicitProviderAndRejectsAuthorityFields(t *testing.T) {
 		Provider: "local-fake", Model: "fraud-review-fixture", Version: "v1",
 	}}
 	service := Service{
-		Config: ProviderConfig{Enabled: true},
+		Config: ProviderConfig{Enabled: true}, Verifier: &fakeVerifier{},
 		Redactor: &fakeRedactor{}, Model: model, Timeout: time.Second,
 		Now: func() time.Time { return testNow },
 	}
