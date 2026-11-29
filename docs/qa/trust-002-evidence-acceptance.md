@@ -43,7 +43,7 @@
 | EVD-26 | Manager changes hold/expiry while worker claims | Both serialize on the evidence row; hold/edit is accepted only while active; pending/deleted rows cannot be changed |
 | EVD-27 | Reviewer, support-only, ungranted or cross-tenant actor attempts deletion | No user deletion endpoint exists; only the isolated worker acts on policy-eligible rows, and manager API remains separately authorized |
 | EVD-28 | Reconcile a pending row whose object is absent | Reconciliation appends an audit event and finalizes only the pending tombstone; active rows are never silently removed |
-| EVD-29 | Re-encrypt existing evidence from a historical key to a new active key | **NOT IMPLEMENTED:** no production re-encryption command exists. Keep historical keys available; do not retire them or claim this scenario passed until a verified atomic re-encryption workflow and tests exist |
+| EVD-29 | Re-encrypt existing evidence from a historical key to a new active key | Verify the offline-gated `cmd/evidence-key-rotation` decrypts with historical keys, atomically replaces with the active key, rereads and verifies plaintext, and appends start/result audit events. The utility is implemented; operational execution and coordinated restore rehearsal are still required before historical keys may be retired |
 | EVD-30 | Inventory storage objects with no matching database metadata | Verify the bounded filesystem inventory returns only opaque fingerprints, compares them with permanent evidence metadata, records append-only `orphan_detected`/`orphan_linked` events, and never deletes unknown objects. This is inventory evidence, not authorized orphan cleanup |
 
 ## Deletion worker operation
@@ -59,7 +59,7 @@ The storage adapter exposes a bounded fingerprint-only inventory. The worker per
 3. Redacted API request/response evidence and relevant audit-row identifiers.
 4. Filesystem permission and encrypted-object verification (do not attach key material or plaintext).
 5. ClamAV clean, infected, unavailable and timeout test evidence.
-6. Key re-encryption and database + volume + key-ring restore rehearsal results. EVD-29 remains unimplemented; record EVD-30's exact-head inventory and append-only orphan-event evidence separately.
+6. Exact key-rotation command output and append-only start/result audit events, plus a coordinated database + volume + key-ring restore rehearsal. Do not retire historical keys until both execution and restore evidence are recorded. Record EVD-30's exact-head inventory and append-only orphan-event evidence separately.
 7. Explicit list of untested scenarios, environment limitations and residual risks.
 
 ## Acceptance rules
@@ -74,3 +74,6 @@ The storage adapter exposes a bounded fingerprint-only inventory. The worker per
 ## Project acceptance policy
 
 No separate independent QA operator, acceptance worker, or external sign-off is required. The project maintainer accepts work after reviewing implementation, automated tests/evaluations, exact-head required CI/security checks, and recorded evidence. Technical gates remain mandatory; merge alone is not acceptance.
+
+
+The key-rotation utility is a one-shot maintenance command. Stop API and retention-worker writes before running it, set `EVIDENCE_KEY_ROTATION_CONFIRM_OFFLINE=true`, retain every historical key, and resolve pending orphan inventory first. It verifies active/pending evidence with the active key and records per-object audit outcomes. It does not retire keys or perform a coordinated restore rehearsal.
