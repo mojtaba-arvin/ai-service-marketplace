@@ -151,7 +151,7 @@ func validDeviceProof(now time.Time) (DeviceProofPolicy, DeviceProofChallenge, D
 		ProviderID: "configured-verifier", ProofType: "adopter-proof-v1", ExpiresAt: now.Add(time.Minute),
 	}
 	verified := DeviceProofVerification{
-		Verified: true, IdentityID: challenge.IdentityID, SessionID: challenge.SessionID,
+		Verified: true, Purpose: challenge.Purpose, IdentityID: challenge.IdentityID, SessionID: challenge.SessionID,
 		DeviceID: challenge.DeviceID, Action: challenge.Action, Nonce: challenge.Nonce,
 		PolicyVersion: challenge.PolicyVersion, ProviderID: challenge.ProviderID, ProofType: challenge.ProofType,
 		VerifiedAt: now.Add(-time.Second), ExpiresAt: now.Add(30*time.Second), EvidenceRef: "opaque-proof-ref",
