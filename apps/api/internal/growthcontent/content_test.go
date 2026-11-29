@@ -93,6 +93,6 @@ func TestValidateRejectsThinOrMalformedContent(t *testing.T) {
 	if err:=Validate(p); err!=nil { t.Fatal(err) }
 	p.Body="thin"
 	if !errors.Is(Validate(p),ErrInvalid) { t.Fatal("thin page accepted") }
-	p=validPage("en"); p.Slug="../escape"
+	p=validPage("en"); p.ServiceSlug="../escape"
 	if !errors.Is(Validate(p),ErrInvalid) { t.Fatal("unsafe slug accepted") }
 }
