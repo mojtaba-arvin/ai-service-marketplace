@@ -344,12 +344,6 @@ func (s *FilesystemEvidenceStorage) ListObjectFingerprints(ctx context.Context, 
 			return nil, "", errors.New("unexpected entry in private evidence storage")
 		}
 		name := entry.Name()
-		if strings.HasPrefix(name, ".evidence-rotation-") {
-			if !entry.Type().IsRegular() {
-				return nil, "", errors.New("unexpected entry in private evidence storage")
-			}
-			continue
-		}
 		if len(name) != 68 || !strings.HasSuffix(name, ".enc") {
 			return nil, "", errors.New("unexpected entry in private evidence storage")
 		}

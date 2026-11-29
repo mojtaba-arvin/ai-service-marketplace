@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -23,6 +24,11 @@ func (w *EvidenceKeyRotationWorker) RunAll(ctx context.Context) (int, error) {
 	}
 	if _, ok := w.Service.Storage.(PrivateEvidenceAtomicReplacer); !ok {
 		return 0, errors.New("private evidence storage does not support atomic replacement")
+	}
+	// Inventory first so unknown encrypted objects block key retirement.
+	inventoryWorker := &EvidenceDeletionWorker{DB: w.DB, Storage: w.Service.Storage, BatchSize: 10000, Lease: time.Minute, WorkerID: "evidence-key-rotation"}
+	if _, err := inventoryWorker.ReconcileOrphans(ctx, 10000); err != nil {
+		return 0, errors.New("evidence orphan inventory failed; retain historical keys")
 	}
 	var unresolved int
 	if err := w.DB.QueryRow(ctx, "SELECT count(*) FROM incident_evidence_orphans WHERE status='pending_review'").Scan(&unresolved); err != nil {
