@@ -154,3 +154,13 @@ No separate independent QA operator, acceptance worker, or external sign-off is 
 - Migration 036 extends permission and evidence-audit contracts. No default retention period or byte deletion is introduced by this slice.
 - PR #249 was refreshed onto current `main` without rewriting its original branch history. Exact-head CI, Security and Work Item Guard must pass on the refreshed merge commit before merge.
 - Issue #318 remains responsible for retryable byte deletion, tombstones, orphan inventory, key re-encryption and coordinated restore evidence. No feature acceptance flag is changed.
+
+
+## Latest delivery — 2026-11-29 (TRUST-002 retryable evidence deletion)
+
+- PR #351 implements a separate expiry worker, explicit `active` → `deletion_pending` → `deleted` lifecycle, row-lock/lease/claim-token concurrency, retryable storage deletion, permanent metadata tombstones and append-only outcome audit.
+- The worker acts only on adopter-configured due expiry with no legal hold; it has no HTTP arbitrary-delete endpoint and does not purge backups.
+- PR #249's separately authorized evidence lifecycle branch was refreshed onto current `main` without rewriting history; PR #351 now includes that refreshed dependency base.
+- Self-review corrected the claim query ordering and made filesystem retries fsync the parent directory before treating an absent object as durable.
+- Current exact-head CI/Security/Work Item Guard are pending. Earlier green runs on prior commits are not evidence for the refreshed branch.
+- Explicit remaining Issue #318 acceptance gaps: storage orphan inventory/listing, automated key re-encryption, and a verified coordinated database + evidence-volume + key-ring restore rehearsal. No unknown storage object is deleted; historical keys must not be retired. No feature acceptance flag is changed.
