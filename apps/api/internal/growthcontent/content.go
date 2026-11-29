@@ -43,7 +43,7 @@ type Key struct {
 type Page struct {
 	Key
 	Version       int
-	Slug          string
+	ServiceSlug   string
 	RegionSlug    string
 	Title         string
 	Description   string
@@ -68,7 +68,7 @@ func (p Page) Eligible(now time.Time) bool {
 
 func Validate(p Page) error {
 	if p.Market == "" || p.Locale == "" || p.Service == "" || p.Region == "" ||
-		p.Version < 1 || !slugPattern.MatchString(p.Slug) || !slugPattern.MatchString(p.RegionSlug) ||
+		p.Version < 1 || !slugPattern.MatchString(p.ServiceSlug) || !slugPattern.MatchString(p.RegionSlug) ||
 		len(strings.TrimSpace(p.Title)) == 0 || len(p.Title) > 160 ||
 		len(strings.TrimSpace(p.Description)) == 0 || len(p.Description) > 320 ||
 		len(strings.TrimSpace(p.Body)) < 200 || len(strings.Fields(p.Body)) < 40 || len(p.Body) > 50000 {
