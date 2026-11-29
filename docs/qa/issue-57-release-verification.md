@@ -15,7 +15,7 @@
 | Migration runner | PRs #66 and #68 | PostgreSQL migration history, locking, legacy-schema bootstrap, replay, rollback/retry and concurrency coverage | Migration against an adopter's production database |
 | Browser E2E and backup/restore | PR #74 | Production-mode browser E2E through local same-origin HTTPS; disposable PostgreSQL backup/restore rehearsal | Public smoke, off-host production restore |
 | Tenant ownership | PR #86; migration 023 | Scheduled-order tenant ownership, tenant-scoped operator queue and PostgreSQL cross-tenant operator regression | Complete tenant isolation across every resource and deployed authorization |
-| Operational fail-closed behavior | This PR's added HTTP tests | `/healthz` returns 503 when PostgreSQL is unavailable; OTP request returns 503 without a delivery adapter | Real provider delivery, production fault-injection |
+| Operational fail-closed behavior | PR #345 (open, Issue #56); this PR's OTP regression | PR #345 separates liveness `/healthz` from PostgreSQL readiness `/readyz` and adds deployment preflight/smoke coverage; this PR asserts OTP returns 503 without a delivery adapter | PR #345 exact-head checks and deployed provider/fault-injection evidence remain pending |
 
 ## 2. Required scenario matrix
 
@@ -39,6 +39,7 @@
 - Current-main CI run [#46296878479](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/46296878479) was queued when inspected; current-main Security run [#46296878472](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/46296878472) was in progress. No conclusion is claimed yet.
 - This PR head is `9c6af2fca9ae8b91ed39c2a89ee24172e2c6a0ae`. Its CI [#46296898523](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/46296898523) and Security [#46296898576](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/46296898576) were queued when inspected; Work Item Guard [#46296898509](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/46296898509) completed successfully.
 - The original supplied branch was 65 commits behind and diverged from main. This clean branch was created from main at the PR base SHA; the old branch was not force-pushed or overwritten.
+- Deployment readiness/liveness hardening is already owned by open PR #345 under Issue #56. This PR deliberately does not duplicate that implementation or preserve an obsolete `/healthz`-database-down assertion that conflicts with the new liveness/readiness split. Re-evaluate `/readyz` outage coverage after #345 is merged.
 - Earlier successful checks on the previous branch head and prior main SHAs are historical only. They are not evidence for the current PR head or the current main SHA.
 - Even after CI/Security complete, repository checks do not prove a deployed build, real OTP delivery, public service or production restore.
 
