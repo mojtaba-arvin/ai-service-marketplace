@@ -10,8 +10,10 @@ on:
         default: false
   schedule:
     - cron: "41 3 * * *"
-  push:
-    branches: [main]
+
+# Deliberately schedule/manual only: a main push does not need to rebase every
+# open PR and retrigger its full CI/security checks. Daily maintenance and
+# workflow_dispatch preserve branch freshness without a run per main commit.
 
 permissions:
   contents: write
