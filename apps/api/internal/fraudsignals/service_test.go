@@ -195,6 +195,21 @@ func TestAssessProviderFailureReturnsUnavailableWithoutFallback(t *testing.T) {
 	}
 }
 
+
+func TestAssessRejectsModelVersionDrift(t *testing.T) {
+	model := &fakeModel{output: ModelOutput{
+		JSON: []byte(`{"confidence":0.8}`),
+		Provider: "local-fake", Model: "fraud-review-fixture", Version: "unapproved-v2",
+	}}
+	service := Service{
+		Config: enabledConfig(), Verifier: &fakeVerifier{}, Redactor: &fakeRedactor{},
+		Model: model, Timeout: time.Second, Now: func() time.Time { return testNow },
+	}
+	if _, err := service.Assess(context.Background(), validRequest()); !errors.Is(err, ErrInvalidModelOutput) {
+		t.Fatalf("unpinned model version accepted: %v", err)
+	}
+}
+
 func TestAssessRequiresExplicitProviderAndRejectsAuthorityFields(t *testing.T) {
 	model := &fakeModel{output: ModelOutput{
 		JSON: []byte(`{"confidence":0.8,"action":"block_payment"}`),
