@@ -119,7 +119,7 @@ func TestBuildMetadataUsesOnlyEligibleLocaleVersions(t *testing.T) {
 		t.Fatalf("unexpected locale alternates: %#v",got.Alternates)
 	}
 	if string(got.StructuredData)!=string(en.StructuredData) { t.Fatal("structured data did not come from the selected version") }
-	draft.Status=StatusPublished
+	draft.Status=StatusScheduled
 	if _,err:=BuildMetadata("https://market.example",draft,[]Page{draft},now); !errors.Is(err,ErrNotFound) {
 		t.Fatalf("not-yet-published page produced metadata: %v",err)
 	}
