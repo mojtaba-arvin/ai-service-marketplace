@@ -46,18 +46,19 @@ CREATE TABLE IF NOT EXISTS growth_content_versions (
     published_by text REFERENCES phone_identities(id) ON DELETE RESTRICT,
     published_at timestamptz,
     scheduled_for timestamptz,
+    scheduled_by text REFERENCES phone_identities(id) ON DELETE RESTRICT,
     unpublished_by text REFERENCES phone_identities(id) ON DELETE RESTRICT,
     unpublished_at timestamptz,
     UNIQUE(menu_id,market_code,region_code,locale,version_no),
     UNIQUE(market_code,region_code,locale,slug,version_no),
     FOREIGN KEY (market_code,locale) REFERENCES market_locales(market_code,locale) ON DELETE RESTRICT,
     CHECK (
-        (status IN ('draft','submitted') AND reviewed_by IS NULL AND reviewed_at IS NULL AND published_by IS NULL AND published_at IS NULL AND scheduled_for IS NULL AND unpublished_by IS NULL AND unpublished_at IS NULL)
+        (status IN ('draft','submitted') AND reviewed_by IS NULL AND reviewed_at IS NULL AND published_by IS NULL AND published_at IS NULL AND scheduled_for IS NULL AND scheduled_by IS NULL AND unpublished_by IS NULL AND unpublished_at IS NULL)
         OR (status IN ('approved','rejected') AND reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL AND published_by IS NULL AND published_at IS NULL AND scheduled_for IS NULL AND unpublished_by IS NULL AND unpublished_at IS NULL)
-        OR (status='scheduled' AND reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL AND published_by IS NULL AND published_at IS NULL AND scheduled_for IS NOT NULL AND unpublished_by IS NULL AND unpublished_at IS NULL)
+        OR (status='scheduled' AND reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL AND published_by IS NULL AND published_at IS NULL AND scheduled_for IS NOT NULL AND scheduled_by IS NOT NULL AND unpublished_by IS NULL AND unpublished_at IS NULL)
         OR (status='published' AND reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL AND published_by IS NOT NULL AND published_at IS NOT NULL AND scheduled_for IS NULL AND unpublished_by IS NULL AND unpublished_at IS NULL)
         OR (status IN ('unpublished','retired') AND reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL AND published_by IS NOT NULL AND published_at IS NOT NULL AND unpublished_by IS NOT NULL AND unpublished_at IS NOT NULL AND scheduled_for IS NULL)
-        OR (status='cancelled' AND reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL AND published_by IS NULL AND published_at IS NULL AND scheduled_for IS NOT NULL AND unpublished_by IS NOT NULL AND unpublished_at IS NOT NULL)
+        OR (status='cancelled' AND reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL AND published_by IS NULL AND published_at IS NULL AND scheduled_for IS NOT NULL AND scheduled_by IS NOT NULL AND unpublished_by IS NOT NULL AND unpublished_at IS NOT NULL)
     ),
     CHECK (reviewed_by IS NULL OR reviewed_by <> created_by),
     CHECK (published_by IS NULL OR (published_by <> created_by AND published_by <> reviewed_by))
@@ -139,14 +140,14 @@ BEGIN
     IF (NEW.status='submitted' AND (event_action <> 'submitted' OR event_actor <> NEW.created_by))
        OR (NEW.status='approved' AND (event_action <> 'approved' OR event_actor <> NEW.reviewed_by))
        OR (NEW.status='rejected' AND (event_action <> 'rejected' OR event_actor <> NEW.reviewed_by))
-       OR (NEW.status='scheduled' AND (event_action <> 'scheduled' OR event_actor <> NEW.published_by))
+       OR (NEW.status='scheduled' AND (event_action <> 'scheduled' OR event_actor <> NEW.scheduled_by))
        OR (NEW.status='published' AND (event_action <> 'published' OR event_actor <> NEW.published_by))
        OR (NEW.status='unpublished' AND (event_action <> 'unpublished' OR event_actor <> NEW.unpublished_by))
        OR (NEW.status='retired' AND (event_action <> 'retired' OR event_actor <> NEW.unpublished_by))
        OR (NEW.status='cancelled' AND (event_action <> 'cancelled' OR event_actor <> NEW.unpublished_by)) THEN
         RAISE EXCEPTION 'growth content transition audit action does not match lifecycle transition';
     END IF;
-    IF NEW.status='approved' AND (NEW.reviewed_by IS NULL OR NEW.reviewed_by=NEW.created_by)
+    IF NEW.status='approved' AND (NEW.reviewed_by IS NULL OR NEW.reviewed_by=NEW.created_by) THEN
         RAISE EXCEPTION 'approval requires a distinct reviewer';
     END IF;
     IF NEW.status='rejected' AND (NEW.reviewed_by IS NULL OR NEW.reviewed_by=NEW.created_by OR length(btrim(NEW.review_reason))=0) THEN
@@ -155,6 +156,9 @@ BEGIN
     IF NEW.status IN ('scheduled','published','unpublished','retired')
        AND (NEW.published_by IS NULL OR NEW.published_by=NEW.created_by OR NEW.published_by=NEW.reviewed_by) THEN
         RAISE EXCEPTION 'publication requires a distinct publisher';
+    END IF;
+    IF NEW.status='scheduled' AND (NEW.scheduled_by IS NULL OR NEW.scheduled_by=NEW.created_by OR NEW.scheduled_by=NEW.reviewed_by) THEN
+        RAISE EXCEPTION 'scheduling requires a distinct authorized publisher';
     END IF;
     IF NEW.status='cancelled' AND (NEW.unpublished_by IS NULL OR NEW.unpublished_at IS NULL) THEN
         RAISE EXCEPTION 'scheduled cancellation requires an authorized publisher and timestamp';
