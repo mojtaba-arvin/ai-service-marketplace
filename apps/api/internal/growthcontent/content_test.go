@@ -82,6 +82,10 @@ func TestSitemapIsPublishedOnlyUniqueAndDeterministic(t *testing.T) {
 		"https://market.example/OM/en/services/air-conditioner-repair/muscat",
 	}
 	if !reflect.DeepEqual(got,want) { t.Fatalf("Sitemap() = %#v; want %#v",got,want) }
+	conflict:=a; conflict.Version=2
+	if _,err:=Sitemap("https://market.example",[]Page{a,conflict},now); !errors.Is(err,ErrInvalid) {
+		t.Fatalf("conflicting versions shared one canonical URL: %v",err)
+	}
 }
 
 func TestValidateRejectsThinOrMalformedContent(t *testing.T) {
