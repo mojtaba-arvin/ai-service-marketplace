@@ -197,6 +197,12 @@ func TestVerifyBoundDeviceProofBindsEveryContextFieldAndConsumesNonce(t *testing
 		deviceVerifierFake{result: verified}, &deviceProofUseStoreFake{}, now); !errors.Is(err, ErrDeviceProofRejected) {
 		t.Fatalf("proof for another action was accepted: %v", err)
 	}
+	verified.Action = challenge.Action
+	verified.Purpose = DeviceProofPurposeStepUp
+	if _, err = VerifyBoundDeviceProof(context.Background(), policy, challenge, []byte("opaque assertion"),
+		deviceVerifierFake{result: verified}, &deviceProofUseStoreFake{}, now); !errors.Is(err, ErrDeviceProofRejected) {
+		t.Fatalf("step-up proof was accepted for device-trust purpose: %v", err)
+	}
 }
 
 func TestVerifyBoundDeviceProofFailsClosedForMissingPolicyProviderAndReplay(t *testing.T) {
