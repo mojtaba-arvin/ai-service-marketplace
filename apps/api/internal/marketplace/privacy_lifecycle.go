@@ -99,7 +99,12 @@ func NewPrivacyAdapterRegistry(adapters []PrivacyDataAdapter) (*PrivacyAdapterRe
 	return registry, nil
 }
 
-func containsString(values []string, value string) bool { for _, candidate := range values { if candidate == value { return true } }; return false }
+func containsString(values []string, value string) bool {
+	for _, candidate := range values {
+		if candidate == value { return true }
+	}
+	return false
+}
 
 func validatePrivacyPolicy(policy PrivacyPolicy) ([]PrivacyDataClassPolicy, error) {
 	if strings.TrimSpace(policy.Version) == "" || len(policy.Version) > 80 || len(policy.Classes) == 0 {
@@ -141,8 +146,6 @@ func BuildSubjectPrivacyExport(ctx context.Context, subjectIdentityID string, da
 	}
 	classes := append([]string(nil), dataClasses...)
 	sort.Strings(classes)
-	if len(classes) != len(registry.adapters) { return PrivacyExportBundle{}, ErrPrivacyExportIncomplete }
-	for registered := range registry.adapters { if !containsString(classes, registered) { return PrivacyExportBundle{}, ErrPrivacyExportIncomplete } }
 	for i, class := range classes {
 		if strings.TrimSpace(class) == "" || (i > 0 && classes[i-1] == class) {
 			return PrivacyExportBundle{}, ErrPrivacyExportIncomplete
@@ -151,6 +154,10 @@ func BuildSubjectPrivacyExport(ctx context.Context, subjectIdentityID string, da
 			return PrivacyExportBundle{}, fmt.Errorf("%w: %s", ErrPrivacyAdapterMissing, class)
 		}
 	}
+	if len(classes) != len(registry.adapters) {
+		return PrivacyExportBundle{}, ErrPrivacyExportIncomplete
+	}
+	for registered := range registry.adapters { if !containsString(classes, registered) { return PrivacyExportBundle{}, ErrPrivacyExportIncomplete } }
 	bundle := PrivacyExportBundle{
 		SchemaVersion: "1",
 		SubjectIdentityID: subjectIdentityID,
@@ -166,7 +173,9 @@ func BuildSubjectPrivacyExport(ctx context.Context, subjectIdentityID string, da
 		}
 		for _, record := range records {
 			totalPayloadBytes += int64(len(record.Payload))
-			if len(bundle.Records) >= limits.MaxRecords || totalPayloadBytes > limits.MaxPayloadBytes { return PrivacyExportBundle{}, ErrPrivacyExportIncomplete }
+			if len(bundle.Records) >= limits.MaxRecords || totalPayloadBytes > limits.MaxPayloadBytes {
+				return PrivacyExportBundle{}, ErrPrivacyExportIncomplete
+			}
 			if record.DataClass != class || record.SubjectIdentityID != subjectIdentityID ||
 				strings.TrimSpace(record.RecordRef) == "" || len(record.RecordRef) > 200 ||
 				strings.TrimSpace(record.SchemaVersion) == "" || !json.Valid(record.Payload) {
@@ -201,12 +210,12 @@ func ApplySubjectPrivacyPolicy(ctx context.Context, requestID, subjectIdentityID
 	if err != nil {
 		return nil, err
 	}
-	if len(classes) != len(registry.adapters) { return nil, ErrPrivacyPolicyMissing }
 	for _, class := range classes {
 		if _, ok := registry.adapters[class.DataClass]; !ok {
 			return nil, fmt.Errorf("%w: %s", ErrPrivacyAdapterMissing, class.DataClass)
 		}
 	}
+	if len(classes) != len(registry.adapters) { return nil, ErrPrivacyPolicyMissing }
 	outcomes := make([]PrivacyDeletionOutcome, 0, len(classes))
 	for _, class := range classes {
 		outcome, applyErr := registry.adapters[class.DataClass].ApplySubjectDisposition(ctx, requestID, subjectIdentityID, policy.Version, class)
