@@ -10,7 +10,7 @@ import (
 func validPage(locale string) Page {
 	return Page{
 		Key: Key{Market:"OM", Locale:locale, Service:"ac-repair", Region:"muscat"},
-		Version:1, Slug:"air-conditioner-repair", Title:"Air conditioner repair in Muscat",
+		Version:1, Slug:"air-conditioner-repair", RegionSlug:"muscat", Title:"Air conditioner repair in Muscat",
 		Description:"Qualified air conditioner repair services in Muscat with clear service scope.",
 		Body:"This service page explains the repair process, what customers can expect, preparation steps, service limitations, and how to request help. It contains substantive localized information rather than a duplicated keyword-only landing page. Customers should confirm the exact service scope before booking.",
 		Status:StatusPublished, PublishedAt:time.Date(2026,1,1,0,0,0,0,time.UTC),
