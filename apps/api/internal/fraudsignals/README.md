@@ -8,7 +8,7 @@ This package defines a tenant/order-scoped, evidence-grounded advisory contract.
 - Payment-operation and ledger-journal evidence additionally requires verified source attribution. The service requires an EvidenceVerifier that resolves each source through its owning module and checks tenant/order attribution, source version/hash and validity; the caller-supplied `AttributionVerified` flag is never accepted as proof by itself. ADR 0006 documents that current payment operations and ledger journals do not yet carry tenant/order attribution; do not infer it from approximate matching, amount, description, customer identity or timestamps. Until an authoritative source contract exists, such records cannot be used as evidence.
 - Only bounded, minimized evidence metadata and deterministic feature contributions enter the model boundary. Context and feature explanations are redacted before inference; redaction failure prevents invocation.
 - Model output is strict JSON containing confidence only. Unknown fields (including actions, risk labels, amounts and decision fields) are rejected. The model cannot create features, evidence references or decisions.
-- Provider inference is disabled unless provider, model, prompt version and schema version are all explicitly configured. Disabled inference returns a deterministic-only signal and never invokes a model.
+- Provider inference is disabled unless provider, model, exact model version, prompt version and schema version are all explicitly configured. Disabled inference returns a deterministic-only signal and never invokes a model.
 - Every signal requires human review. The type has no action or mutation capability.
 
 ## Evaluation governance
