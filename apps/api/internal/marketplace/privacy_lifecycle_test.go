@@ -42,6 +42,18 @@ func TestPrivacyRegistryRejectsDuplicateAndInvalidAdapters(t *testing.T) {
 	}
 }
 
+
+func TestPrivacyAdapterRegistryRequiresExactApprovedInventoryCoverage(t *testing.T) {
+	identity := &privacyAdapterFake{class: "identity.profile"}
+	inventory := PrivacyDataInventory{Version: "inventory-v1", Classes: []string{"identity.profile", "orders.customer"}}
+	if _, err := NewPrivacyAdapterRegistry([]PrivacyDataAdapter{identity}, inventory); !errors.Is(err, ErrPrivacyAdapterMissing) {
+		t.Fatalf("missing data-class adapter should fail closed: %v", err)
+	}
+	if _, err := NewPrivacyAdapterRegistry([]PrivacyDataAdapter{identity}, PrivacyDataInventory{Version: "inventory-v1", Classes: []string{"identity.profile", "identity.profile"}}); err == nil {
+		t.Fatal("duplicate inventory class was accepted")
+	}
+}
+
 func TestBuildSubjectPrivacyExportRequiresEveryAdapterAndExactSubject(t *testing.T) {
 	ctx := context.Background()
 	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
@@ -52,9 +64,6 @@ func TestBuildSubjectPrivacyExportRequiresEveryAdapterAndExactSubject(t *testing
 	adapter := &privacyAdapterFake{class: "identity.profile", records: []PrivacyExportRecord{record}}
 	registry, err := NewPrivacyAdapterRegistry([]PrivacyDataAdapter{adapter}, PrivacyDataInventory{Version: "inventory-v1", Classes: []string{"identity.profile"}})
 	if err != nil { t.Fatal(err) }
-	if _, err = BuildSubjectPrivacyExport(ctx, "subject-1", registry, PrivacyExportLimits{MaxRecords: 100, MaxPayloadBytes: 1 << 20}, now); !errors.Is(err, ErrPrivacyAdapterMissing) {
-		t.Fatalf("missing adapter should fail closed, got %v", err)
-	}
 	if _, err = BuildSubjectPrivacyExport(ctx, "subject-2", registry, PrivacyExportLimits{MaxRecords: 100, MaxPayloadBytes: 1 << 20}, now); !errors.Is(err, ErrPrivacyExportIncomplete) {
 		t.Fatalf("out-of-scope subject record should fail closed, got %v", err)
 	}
@@ -64,9 +73,6 @@ func TestBuildSubjectPrivacyExportRequiresEveryAdapterAndExactSubject(t *testing
 	if bundle.SchemaVersion != "1" || bundle.ContentSHA256 == "" || len(bundle.Classes) != 1 || bundle.Classes[0].Status != "complete" {
 		t.Fatalf("unexpected export manifest: %#v", bundle)
 	}
-	if _, err = BuildSubjectPrivacyExport(ctx, "subject-1", registry, PrivacyExportLimits{MaxRecords: 100, MaxPayloadBytes: 1 << 20}, now); !errors.Is(err, ErrPrivacyExportIncomplete) {
-		t.Fatalf("duplicate class should be rejected, got %v", err)
-	}
 }
 
 func TestBuildSubjectPrivacyExportRejectsMalformedAdapterPayload(t *testing.T) {
@@ -74,7 +80,7 @@ func TestBuildSubjectPrivacyExportRejectsMalformedAdapterPayload(t *testing.T) {
 		DataClass: "identity.profile", RecordRef: "profile:1", SchemaVersion: "1",
 		SubjectIdentityID: "subject-1", Payload: json.RawMessage(`{"unclosed":`),
 	}}}
-	registry, err := NewPrivacyAdapterRegistry([]PrivacyDataAdapter{adapter})
+	registry, err := NewPrivacyAdapterRegistry([]PrivacyDataAdapter{adapter}, PrivacyDataInventory{Version: "inventory-v1", Classes: []string{"identity.profile"}})
 	if err != nil { t.Fatal(err) }
 	if _, err = BuildSubjectPrivacyExport(context.Background(), "subject-1", registry, PrivacyExportLimits{MaxRecords: 100, MaxPayloadBytes: 1 << 20}, time.Now()); !errors.Is(err, ErrPrivacyExportIncomplete) {
 		t.Fatalf("malformed payload should fail closed, got %v", err)
@@ -118,9 +124,9 @@ func TestApplySubjectPrivacyPolicyDoesNotStartPartialWorkWhenAdapterMissing(t *t
 func TestApplySubjectPrivacyPolicyNeverReportsPartialCompletion(t *testing.T) {
 	identity := &privacyAdapterFake{class: "identity.profile"}
 	orders := &privacyAdapterFake{class: "orders.customer", applyErr: errors.New("private adapter failure")}
-	registry, err := NewPrivacyAdapterRegistry([]PrivacyDataAdapter{identity, orders})
+	registry, err := NewPrivacyAdapterRegistry([]PrivacyDataAdapter{identity, orders}, PrivacyDataInventory{Version: "inventory-v1", Classes: []string{"identity.profile", "orders.customer"}})
 	if err != nil { t.Fatal(err) }
-	policy := PrivacyPolicy{Version: "policy-v1", Classes: []PrivacyDataClassPolicy{
+	policy := PrivacyPolicy{Version: "policy-v1", InventoryVersion: "inventory-v1", Classes: []PrivacyDataClassPolicy{
 		{DataClass: "identity.profile", Disposition: PrivacyDispositionDelete},
 		{DataClass: "orders.customer", Disposition: PrivacyDispositionDelete},
 	}}
