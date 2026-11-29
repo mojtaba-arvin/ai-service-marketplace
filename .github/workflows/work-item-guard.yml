@@ -103,7 +103,7 @@ jobs:
           if printf '%s\n' "$changed" | grep -qx 'feature_list.json'; then
             if [[ "$HEAD_REF" == "docs/issue-279-maintainer-led-acceptance" ]]; then
               :
-            elif [[ "$HEAD_REF" == "docs/issue-366-additive-feature-registration" ]]; then
+            elif [[ "$HEAD_REF" == "docs/issue-366-additive-feature-registration-linear" ]]; then
               python3 - "$BASE_REF" <<'PY'
           import copy
           import json
