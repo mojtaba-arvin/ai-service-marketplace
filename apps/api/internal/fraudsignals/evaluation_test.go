@@ -67,6 +67,28 @@ func TestEvaluateCriticalMissingSignalFails(t *testing.T) {
 	}
 }
 
+
+func TestEvaluateFailsOnMissingRequiredFeatureWithoutDistortingRecall(t *testing.T) {
+	signal := signalForEvaluation()
+	signal.Features = []FeatureContribution{{
+		Code: "other_pattern", Direction: "context_only",
+		Value: 0.1, Weight: 0.2, Confidence: 0.5, Explanation: "Synthetic unrelated context",
+	}}
+	report, err := Evaluate(evaluationDataset(), map[string]*Signal{
+		"benign-payment": nil,
+		"repeated-retries": &signal,
+	}, testNow)
+	if !errors.Is(err, ErrEvaluationRegression) {
+		t.Fatalf("incomplete feature explanation passed: %v", err)
+	}
+	if report.TruePositives != 1 || report.FalseNegatives != 0 ||
+		report.Precision != 1 || report.Recall != 1 || report.Passed ||
+		len(report.FeatureCompletenessFailures) != 1 ||
+		report.FeatureCompletenessFailures[0] != "repeated-retries" {
+		t.Fatalf("detection metrics were distorted or missing features not surfaced: %#v", report)
+	}
+}
+
 func TestEvaluateRejectsUnknownPrediction(t *testing.T) {
 	_, err := Evaluate(evaluationDataset(), map[string]*Signal{"not-in-dataset": nil}, testNow)
 	if err == nil {
