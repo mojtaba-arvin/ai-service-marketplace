@@ -5,6 +5,7 @@ import (
  "errors"
  "fmt"
  "os"
+ "sort"
  "sync"
  "testing"
  "time"
@@ -16,6 +17,12 @@ type deletionTestStorage struct{ mu sync.Mutex; objects map[string]bool; failIDs
 func(s *deletionTestStorage)Put(context.Context,string,[]byte)error{return nil}
 func(s *deletionTestStorage)Get(_ context.Context,id string,_ int64)([]byte,error){s.mu.Lock();defer s.mu.Unlock();if !s.objects[id]{return nil,os.ErrNotExist};return []byte("ciphertext"),nil}
 func(s *deletionTestStorage)Delete(_ context.Context,id string)error{s.mu.Lock();defer s.mu.Unlock();s.calls[id]++;if s.failIDs[id]{return errors.New("provider response contains secret and must not be persisted")};if !s.objects[id]{return os.ErrNotExist};delete(s.objects,id);return nil}
+func(s *deletionTestStorage)ListObjectFingerprints(ctx context.Context,after string,limit int)([]string,string,error){
+ if err:=ctx.Err();err!=nil{return nil,"",err};if limit<1||limit>1000{return nil,"",errors.New("invalid inventory limit")}
+ s.mu.Lock();defer s.mu.Unlock();fingerprints:=make([]string,0,len(s.objects))
+ for id:=range s.objects{fp,err:=evidenceStorageFingerprint(id);if err!=nil{return nil,"",err};if fp>after{fingerprints=append(fingerprints,fp)}}
+ sort.Strings(fingerprints);if len(fingerprints)>limit{return fingerprints[:limit],fingerprints[limit-1],nil};return fingerprints,"",nil
+}
 
 func TestEvidenceDeletionWorkerPostgresRetryHoldMissingAndConcurrency(t *testing.T){
  dsn:=os.Getenv("TEST_DATABASE_URL");if dsn==""{t.Skip("TEST_DATABASE_URL is not configured")}
@@ -34,6 +41,14 @@ func TestEvidenceDeletionWorkerPostgresRetryHoldMissingAndConcurrency(t *testing
  _,err=db.Exec(ctx,`CREATE TABLE incident_evidence_access_events(
  id bigserial PRIMARY KEY,tenant_id text,report_id text,evidence_id text,actor_identity_id text,
  action text,outcome text,reason_category text,attempt integer NOT NULL DEFAULT 0,created_at timestamptz DEFAULT now())`);if err!=nil{t.Fatal(err)}
+ _,err=db.Exec(ctx,`CREATE TABLE incident_evidence_orphans(
+ fingerprint text PRIMARY KEY,status text NOT NULL,first_seen_at timestamptz NOT NULL,last_seen_at timestamptz NOT NULL,
+ observation_count integer NOT NULL,linked_at timestamptz)`)
+ if err!=nil{t.Fatal(err)}
+ _,err=db.Exec(ctx,`CREATE TABLE incident_evidence_orphan_events(
+ id bigserial PRIMARY KEY,fingerprint text NOT NULL,action text NOT NULL,actor_identity_id text NOT NULL,
+ reason_category text NOT NULL,created_at timestamptz NOT NULL DEFAULT now())`)
+ if err!=nil{t.Fatal(err)}
  now:=time.Now().UTC()
  ids:=[]string{"11111111111111111111111111111111","22222222222222222222222222222222","33333333333333333333333333333333","44444444444444444444444444444444","66666666666666666666666666666666"}
  for i,id:=range ids{
@@ -109,4 +124,31 @@ func TestEvidenceDeletionWorkerPostgresRetryHoldMissingAndConcurrency(t *testing
 	if storage.calls[leaseID] != 0 { t.Fatalf("expired claim must not call storage delete, calls=%d", storage.calls[leaseID]) }
 	if err = db.QueryRow(ctx, "SELECT deletion_state FROM incident_evidence WHERE id=$1", leaseID).Scan(&state); err != nil { t.Fatal(err) }
 	if state != "deletion_pending" { t.Fatalf("expired-lease state=%s, want pending for retry", state) }
+
+	orphanID := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	storage.mu.Lock(); storage.objects[orphanID] = true; storage.mu.Unlock()
+	detected, err := w.ReconcileOrphans(ctx, 2)
+	if err != nil { t.Fatal(err) }
+	if detected != 1 { t.Fatalf("orphan detections=%d, want 1", detected) }
+	fingerprint, err := evidenceStorageFingerprint(orphanID)
+	if err != nil { t.Fatal(err) }
+	var orphanStatus string
+	var observations int
+	if err = db.QueryRow(ctx, "SELECT status,observation_count FROM incident_evidence_orphans WHERE fingerprint=$1", fingerprint).Scan(&orphanStatus,&observations); err != nil { t.Fatal(err) }
+	if orphanStatus != "pending_review" || observations != 1 { t.Fatalf("orphan state=%s observations=%d", orphanStatus, observations) }
+	if detected, err = w.ReconcileOrphans(ctx, 2); err != nil { t.Fatal(err) } else if detected != 0 { t.Fatalf("repeat orphan scan detections=%d, want 0", detected) }
+	if err = db.QueryRow(ctx, "SELECT observation_count FROM incident_evidence_orphans WHERE fingerprint=$1", fingerprint).Scan(&observations); err != nil { t.Fatal(err) }
+	if observations != 2 { t.Fatalf("orphan observations=%d, want 2", observations) }
+	if err = db.QueryRow(ctx, "SELECT count(*) FROM incident_evidence_orphan_events WHERE fingerprint=$1", fingerprint).Scan(&audit); err != nil { t.Fatal(err) }
+	if audit != 1 { t.Fatalf("orphan detection audit count=%d, want 1", audit) }
+
+	// If metadata appears after a scan (e.g. upload completed after storage Put),
+	// the next inventory pass links the fingerprint instead of leaving a false orphan.
+	_, err = db.Exec(ctx, `INSERT INTO incident_evidence(id,tenant_id,report_id,retention_expires_at,legal_hold,deletion_state) VALUES($1,'tenant-a','report-a',NULL,false,'active')`, orphanID)
+	if err != nil { t.Fatal(err) }
+	if _, err = w.ReconcileOrphans(ctx, 2); err != nil { t.Fatal(err) }
+	if err = db.QueryRow(ctx, "SELECT status FROM incident_evidence_orphans WHERE fingerprint=$1", fingerprint).Scan(&orphanStatus); err != nil { t.Fatal(err) }
+	if orphanStatus != "linked" { t.Fatalf("linked orphan status=%s", orphanStatus) }
+	if err = db.QueryRow(ctx, "SELECT count(*) FROM incident_evidence_orphan_events WHERE fingerprint=$1 AND action='orphan_linked'", fingerprint).Scan(&audit); err != nil { t.Fatal(err) }
+	if audit != 1 { t.Fatalf("orphan link audit count=%d, want 1", audit) }
 }
