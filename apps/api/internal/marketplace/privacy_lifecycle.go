@@ -33,7 +33,7 @@ const (
 type PrivacyDataClassPolicy struct {
 	DataClass string `json:"data_class"`
 	Disposition PrivacyDisposition `json:"disposition"`
-	LegalBasis string `json:"legal_basis,omitempty"`
+	LegalBasisRef string `json:"legal_basis_ref,omitempty"`
 }
 
 type PrivacyPolicy struct {
@@ -52,7 +52,7 @@ type PrivacyExportRecord struct {
 type PrivacyDataAdapter interface {
 	DataClass() string
 	ExportSubjectData(context.Context, string) ([]PrivacyExportRecord, error)
-	ApplySubjectDisposition(context.Context, string, string, PrivacyDataClassPolicy) (PrivacyDeletionOutcome, error)
+	ApplySubjectDisposition(context.Context, string, string, string, PrivacyDataClassPolicy) (PrivacyDeletionOutcome, error)
 }
 
 type PrivacyDeletionOutcome struct {
@@ -99,6 +99,8 @@ func NewPrivacyAdapterRegistry(adapters []PrivacyDataAdapter) (*PrivacyAdapterRe
 	return registry, nil
 }
 
+func containsString(values []string, value string) bool { for _, candidate := range values { if candidate == value { return true } }; return false }
+
 func validatePrivacyPolicy(policy PrivacyPolicy) ([]PrivacyDataClassPolicy, error) {
 	if strings.TrimSpace(policy.Version) == "" || len(policy.Version) > 80 || len(policy.Classes) == 0 {
 		return nil, ErrPrivacyPolicyMissing
@@ -114,11 +116,11 @@ func validatePrivacyPolicy(policy PrivacyPolicy) ([]PrivacyDataClassPolicy, erro
 		}
 		switch class.Disposition {
 		case PrivacyDispositionDelete, PrivacyDispositionAnonymize:
-			if strings.TrimSpace(class.LegalBasis) != "" {
+			if strings.TrimSpace(class.LegalBasisRef) != "" {
 				return nil, errors.New("legal basis is only valid for an explicit retain disposition")
 			}
 		case PrivacyDispositionRetain:
-			if strings.TrimSpace(class.LegalBasis) == "" || len(class.LegalBasis) > 240 {
+			if strings.TrimSpace(class.LegalBasisRef) == "" || len(class.LegalBasisRef) > 120 {
 				return nil, errors.New("retain disposition requires an explicit bounded legal basis")
 			}
 		default:
@@ -128,15 +130,19 @@ func validatePrivacyPolicy(policy PrivacyPolicy) ([]PrivacyDataClassPolicy, erro
 	return classes, nil
 }
 
-// BuildSubjectPrivacyExport requires an adapter for every requested data class.
+// BuildSubjectPrivacyExport requires an adopter-supplied positive resource limit and an adapter for every registered data class.
 // Adapters must independently enforce subject ownership and minimize shared-tenant
 // records. This function never accepts a caller-selected tenant or subject scope.
-func BuildSubjectPrivacyExport(ctx context.Context, subjectIdentityID string, dataClasses []string, registry *PrivacyAdapterRegistry, now time.Time) (PrivacyExportBundle, error) {
-	if strings.TrimSpace(subjectIdentityID) == "" || len(subjectIdentityID) > 200 || registry == nil || len(dataClasses) == 0 {
+type PrivacyExportLimits struct { MaxRecords int; MaxPayloadBytes int64 }
+
+func BuildSubjectPrivacyExport(ctx context.Context, subjectIdentityID string, dataClasses []string, registry *PrivacyAdapterRegistry, limits PrivacyExportLimits, now time.Time) (PrivacyExportBundle, error) {
+	if strings.TrimSpace(subjectIdentityID) == "" || len(subjectIdentityID) > 200 || registry == nil || len(dataClasses) == 0 || limits.MaxRecords <= 0 || limits.MaxPayloadBytes <= 0 {
 		return PrivacyExportBundle{}, ErrPrivacyExportIncomplete
 	}
 	classes := append([]string(nil), dataClasses...)
 	sort.Strings(classes)
+	if len(classes) != len(registry.adapters) { return PrivacyExportBundle{}, ErrPrivacyExportIncomplete }
+	for registered := range registry.adapters { if !containsString(classes, registered) { return PrivacyExportBundle{}, ErrPrivacyExportIncomplete } }
 	for i, class := range classes {
 		if strings.TrimSpace(class) == "" || (i > 0 && classes[i-1] == class) {
 			return PrivacyExportBundle{}, ErrPrivacyExportIncomplete
@@ -152,12 +158,15 @@ func BuildSubjectPrivacyExport(ctx context.Context, subjectIdentityID string, da
 		Classes: make([]PrivacyExportClassManifest, 0, len(classes)),
 		Records: make([]PrivacyExportRecord, 0),
 	}
+	totalPayloadBytes := int64(0)
 	for _, class := range classes {
 		records, err := registry.adapters[class].ExportSubjectData(ctx, subjectIdentityID)
 		if err != nil {
 			return PrivacyExportBundle{}, fmt.Errorf("%w: %s", ErrPrivacyExportIncomplete, class)
 		}
 		for _, record := range records {
+			totalPayloadBytes += int64(len(record.Payload))
+			if len(bundle.Records) >= limits.MaxRecords || totalPayloadBytes > limits.MaxPayloadBytes { return PrivacyExportBundle{}, ErrPrivacyExportIncomplete }
 			if record.DataClass != class || record.SubjectIdentityID != subjectIdentityID ||
 				strings.TrimSpace(record.RecordRef) == "" || len(record.RecordRef) > 200 ||
 				strings.TrimSpace(record.SchemaVersion) == "" || !json.Valid(record.Payload) {
@@ -183,7 +192,7 @@ func BuildSubjectPrivacyExport(ctx context.Context, subjectIdentityID string, da
 
 // ApplySubjectPrivacyPolicy preflights every adapter before invoking any
 // disposition. requestID is the durable idempotency key; adapters must make
-// each operation idempotent and persist its own outcome/audit atomically.
+// each operation idempotent and persist its own outcome/audit atomically. The policy version is passed explicitly.
 func ApplySubjectPrivacyPolicy(ctx context.Context, requestID, subjectIdentityID string, policy PrivacyPolicy, registry *PrivacyAdapterRegistry) ([]PrivacyDeletionOutcome, error) {
 	if strings.TrimSpace(requestID) == "" || len(requestID) > 200 || strings.TrimSpace(subjectIdentityID) == "" || registry == nil {
 		return nil, ErrPrivacyDeletionIncomplete
@@ -192,6 +201,7 @@ func ApplySubjectPrivacyPolicy(ctx context.Context, requestID, subjectIdentityID
 	if err != nil {
 		return nil, err
 	}
+	if len(classes) != len(registry.adapters) { return nil, ErrPrivacyPolicyMissing }
 	for _, class := range classes {
 		if _, ok := registry.adapters[class.DataClass]; !ok {
 			return nil, fmt.Errorf("%w: %s", ErrPrivacyAdapterMissing, class.DataClass)
@@ -199,7 +209,7 @@ func ApplySubjectPrivacyPolicy(ctx context.Context, requestID, subjectIdentityID
 	}
 	outcomes := make([]PrivacyDeletionOutcome, 0, len(classes))
 	for _, class := range classes {
-		outcome, applyErr := registry.adapters[class.DataClass].ApplySubjectDisposition(ctx, requestID, subjectIdentityID, class)
+		outcome, applyErr := registry.adapters[class.DataClass].ApplySubjectDisposition(ctx, requestID, subjectIdentityID, policy.Version, class)
 		if applyErr != nil {
 			return outcomes, fmt.Errorf("%w: %s", ErrPrivacyDeletionIncomplete, class.DataClass)
 		}
@@ -284,7 +294,7 @@ func VerifyBoundDeviceProof(ctx context.Context, policy DeviceProofPolicy, chall
 	if !ok || strings.TrimSpace(requirement.ProviderID) == "" || strings.TrimSpace(requirement.ProofType) == "" || requirement.MaxAge <= 0 {
 		return DeviceProofVerification{}, ErrDeviceProofPolicyMissing
 	}
-	if verifier == nil || useStore == nil || len(assertion) == 0 || !challenge.ExpiresAt.After(now) ||
+	if verifier == nil || useStore == nil || len(assertion) == 0 || len(assertion) > 64*1024 || !challenge.ExpiresAt.After(now) ||
 		challenge.ExpiresAt.After(now.Add(requirement.MaxAge)) {
 		return DeviceProofVerification{}, ErrDeviceProofRejected
 	}
