@@ -12,6 +12,7 @@ func validPage(locale string) Page {
 		Key: Key{Market:"OM", Locale:locale, Service:"ac-repair", Region:"muscat"},
 		Version:1, ServiceSlug:"air-conditioner-repair", RegionSlug:"muscat", Title:"Air conditioner repair in Muscat",
 		Description:"Qualified air conditioner repair services in Muscat with clear service scope.",
+		StructuredData:[]byte(`{"@context":"https://schema.org","@type":"Service","name":"Air conditioner repair"}`),
 		Body:"This service page explains the repair process, what customers can expect, preparation steps, service limitations, and how to request help. It contains substantive localized information rather than a duplicated keyword-only landing page. Customers should confirm the exact service scope before booking.",
 		Status:StatusPublished, PublishedAt:time.Date(2026,1,1,0,0,0,0,time.UTC),
 		MarketEnabled:true, LocaleEnabled:true, ServiceVisible:true, RegionEnabled:true,
@@ -101,4 +102,30 @@ func TestValidateRejectsThinOrMalformedContent(t *testing.T) {
 	if !errors.Is(Validate(p),ErrInvalid) { t.Fatal("unsafe locale segment accepted") }
 	p=validPage("en"); p.Status=StatusDraft
 	if _,err:=CanonicalURL("https://market.example",p,time.Date(2026,2,1,0,0,0,0,time.UTC)); !errors.Is(err,ErrInvalid) { t.Fatal("draft canonical URL accepted") }
+}
+
+
+func TestBuildMetadataUsesOnlyEligibleLocaleVersions(t *testing.T) {
+	now:=time.Date(2026,2,1,0,0,0,0,time.UTC)
+	en:=validPage("en"); ar:=validPage("ar"); de:=validPage("de"); de.Market="DE"
+	draft:=validPage("fr"); draft.Status=StatusDraft
+	got,err:=BuildMetadata("https://market.example",en,[]Page{de,draft,en,ar},now)
+	if err!=nil { t.Fatal(err) }
+	if got.Title!=en.Title || got.Description!=en.Description ||
+		got.Canonical!="https://market.example/OM/en/services/air-conditioner-repair/muscat" {
+		t.Fatalf("unexpected metadata: %#v",got)
+	}
+	if len(got.Alternates)!=2 || got.Alternates[0].Locale!="ar" || got.Alternates[1].Locale!="en" {
+		t.Fatalf("unexpected locale alternates: %#v",got.Alternates)
+	}
+	if string(got.StructuredData)!=string(en.StructuredData) { t.Fatal("structured data did not come from the selected version") }
+	draft.Status=StatusPublished
+	if _,err:=BuildMetadata("https://market.example",draft,[]Page{draft},now); !errors.Is(err,ErrNotFound) {
+		t.Fatalf("not-yet-published page produced metadata: %v",err)
+	}
+}
+
+func TestValidateRejectsNonObjectStructuredData(t *testing.T) {
+	p:=validPage("en"); p.StructuredData=[]byte("[]")
+	if !errors.Is(Validate(p),ErrInvalid) { t.Fatal("non-object structured data accepted") }
 }
