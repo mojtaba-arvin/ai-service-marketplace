@@ -12,7 +12,7 @@ func testCredential() Credential {
 		TenantID:       "tenant-a",
 		OrganizationID: "org-a",
 		PropertyIDs:    []string{"property-a"},
-		Scopes:         []Scope{ScopePropertiesRead, ScopeOrdersCreate, ScopeFinancialReportsRead, ScopeBillingRead, ScopeWebhooksDeliver},
+		Scopes:         []Scope{ScopePropertiesRead, ScopeOrdersRead, ScopeOrdersCreate, ScopeFinancialReportsRead, ScopeBillingRead, ScopeWebhooksDeliver},
 	}
 }
 
@@ -120,7 +120,7 @@ func TestOrderAndFinancialScopesStayClosedUntilAllGatesPass(t *testing.T) {
 	credential := testCredential()
 	request := testRequest()
 
-	for _, scope := range []Scope{ScopeOrdersCreate, ScopeFinancialReportsRead, ScopeBillingRead} {
+	for _, scope := range []Scope{ScopeOrdersRead, ScopeOrdersCreate, ScopeFinancialReportsRead, ScopeBillingRead} {
 		if err := Authorize(credential, request, scope, FeatureGates{}, now); !errors.Is(err, ErrFeatureGateClosed) {
 			t.Fatalf("%s error = %v, want ErrFeatureGateClosed", scope, err)
 		}
@@ -133,6 +133,12 @@ func TestOrderAndFinancialScopesStayClosedUntilAllGatesPass(t *testing.T) {
 	gates.FinanceInvariantsVerified = false
 	if err := Authorize(credential, request, ScopeOrdersCreate, gates, now); !errors.Is(err, ErrFeatureGateClosed) {
 		t.Fatalf("order attribution without finance gate error = %v", err)
+	}
+	if err := Authorize(credential, request, ScopeWebhooksDeliver, FeatureGates{}, now); !errors.Is(err, ErrFeatureGateClosed) {
+		t.Fatalf("webhook delivery without canonical event gate error = %v", err)
+	}
+	if err := Authorize(credential, request, ScopeWebhooksDeliver, readyGates(), now); err != nil {
+		t.Fatalf("webhook delivery denied after canonical event gate: %v", err)
 	}
 
 	request.OrderCreateCapability = false
