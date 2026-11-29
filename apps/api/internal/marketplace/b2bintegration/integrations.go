@@ -15,9 +15,9 @@ import (
 
 const (
 	tokenPrefix          = "b2bi_"
-	minimumPepperBytes    = 32
-	webhookSignatureV1    = "v1="
-	maxWebhookBodyBytes   = 256 * 1024
+	minimumPepperBytes   = 32
+	webhookSignatureV1   = "v1="
+	maxWebhookBodyBytes  = 256 * 1024
 	maxWebhookEventIDSize = 200
 )
 
@@ -88,10 +88,10 @@ func tokenDigest(token string, pepper []byte) []byte {
 }
 
 type FeatureGates struct {
-	TenantBoundaryVerified          bool
-	FinanceInvariantsVerified       bool
-	CanonicalEventCompatibility     bool
-	PropertyAttributionVerified     bool
+	TenantBoundaryVerified      bool
+	FinanceInvariantsVerified   bool
+	CanonicalEventCompatibility bool
+	PropertyAttributionVerified bool
 }
 
 func (g FeatureGates) b2bAttributionReady() bool {
@@ -105,12 +105,12 @@ func (g FeatureGates) b2bAttributionReady() bool {
 // the request's authorization transaction. Client-supplied IDs are selectors,
 // never proof of membership, property visibility, or command authority.
 type AuthorizationContext struct {
-	TenantID               string
-	OrganizationID         string
-	PropertyID             string
-	ActiveMembership       bool
-	PropertyVisible        bool
-	OrderCreateCapability  bool
+	TenantID              string
+	OrganizationID        string
+	PropertyID            string
+	ActiveMembership      bool
+	PropertyVisible       bool
+	OrderCreateCapability bool
 }
 
 // Authorize checks the stored credential and freshly resolved membership,
@@ -122,7 +122,7 @@ func Authorize(credential Credential, request AuthorizationContext, scope Scope,
 		(credential.ExpiresAt != nil && !now.Before(*credential.ExpiresAt)) {
 		return ErrInvalidCredential
 	}
-	if !containsScope(credential.Scopes, scope) ||
+	if !knownScope(scope) || !containsScope(credential.Scopes, scope) ||
 		request.TenantID != credential.TenantID ||
 		request.OrganizationID != credential.OrganizationID ||
 		strings.TrimSpace(request.PropertyID) == "" ||
@@ -142,6 +142,17 @@ func Authorize(credential Credential, request AuthorizationContext, scope Scope,
 		return ErrFeatureGateClosed
 	}
 	return nil
+}
+
+func knownScope(scope Scope) bool {
+	switch scope {
+	case ScopePropertiesRead, ScopeOrdersRead, ScopeOrdersCreate,
+		ScopeFinancialReportsRead, ScopeBillingRead,
+		ScopeWebhooksManage, ScopeWebhooksDeliver:
+		return true
+	default:
+		return false
+	}
 }
 
 func containsScope(scopes []Scope, requested Scope) bool {
@@ -173,8 +184,7 @@ func requiresB2BAttributionGate(scope Scope) bool {
 
 // SignWebhook creates a versioned HMAC-SHA256 signature over the timestamp,
 // stable event ID, and exact payload bytes. The secret must be externally
-// managed and at least 32 bytes. Delivery/replay persistence remains a
-// separate integration concern.
+// managed and at least 32 bytes. Delivery/replay persistence remains separate.
 func SignWebhook(secret []byte, timestamp time.Time, eventID string, body []byte) (string, error) {
 	if len(secret) < minimumPepperBytes || timestamp.IsZero() ||
 		!validEventID(eventID) || len(body) > maxWebhookBodyBytes {
