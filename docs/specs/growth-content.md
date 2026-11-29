@@ -26,7 +26,11 @@ Grant/revoke operations remain within the existing operator-permission administr
 
 A content record is keyed by service, canonical region, market and locale. Draft edits create a new monotonically versioned row; they never overwrite an existing version. Lifecycle is:
 
-`draft → submitted → approved | rejected → published → retired`
+`draft → submitted → approved | rejected`
+
+`approved → scheduled | published → unpublished | retired`
+
+`scheduled → published | cancelled`
 
 Rejected drafts may be edited only by creating a new version. Approved versions are immutable. Publication records publisher identity, approval reference, timestamps and the exact source provenance. Unpublish is an explicit, audited action that removes sitemap eligibility and public resolution without deleting historical versions. Scheduled publication is not public until its due time and must re-check current service/region/market visibility and approval before activation.
 
