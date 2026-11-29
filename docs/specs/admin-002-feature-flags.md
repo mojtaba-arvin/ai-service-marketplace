@@ -76,6 +76,16 @@ Missing/error API responses must never default to enabled. Loading, unavailable,
 - UI never treats missing/error state as enabled; conflict handling does not overwrite.
 - Exact-head CI, PostgreSQL integration tests, security checks, and documented consistency behavior.
 
+## Shared operator route ownership contract
+
+- ADMIN-002 (#313) owns the initial Go operator route registry in `operator_admin_routes.go`. The single registration hook in `mvp_http.go`, shared permission allowlist, migration and OpenAPI integration remain gated on #232's explicit path allocation.
+- Once allocated, downstream feature modules contribute route descriptors to the one registry. Each descriptor has a stable route ID, owning issue/module, HTTP method, exact path pattern, and handler.
+- The registry mounts handlers once during startup. Duplicate method/path registrations fail deterministically; the registry is immutable after construction.
+- Downstream features must not create another operator mux, catch-all dispatcher, or direct `mvp_http.go` registration. They own their handlers, Store methods, domain policy and tests.
+- Route registration is dispatch only, never authorization. Each protected handler derives actor and tenant from authenticated server context and enforces the dedicated persisted grant in the same transaction as the protected operation.
+- UI visibility, client-side navigation, feature-flag values and route presence never grant access. Existing identity, tenant, finance, trust and safety checks remain mandatory regardless of flags.
+- `apps/admin/src/app/routes.ts` is client navigation only; it is not the Go API registry or an authorization boundary.
+
 ## Integration prerequisites
 
 - Reuse existing market APIs and migrations 007/026; do not edit `markets.go` or those migrations.
