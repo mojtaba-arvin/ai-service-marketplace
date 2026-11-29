@@ -37,6 +37,9 @@ const (
 	ActionPolicyManage Action = "policy:manage"
 	ActionAnalyticsRead Action = "analytics:read"
 	ActionOperatorPermissionsManage Action = "operator:permissions:manage"
+	ActionGrowthContentAuthor Action = "growth:content:author"
+	ActionGrowthContentReview Action = "growth:content:review"
+	ActionGrowthContentPublish Action = "growth:content:publish"
 )
 
 var ErrForbidden = errors.New("access denied")
