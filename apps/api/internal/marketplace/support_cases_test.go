@@ -279,7 +279,7 @@ func TestSupportCaseAuditIsolationAndConcurrentTransitionsPostgres(t *testing.T)
 	if _, err = pool.Exec(ctx, `UPDATE support_agents SET active=false WHERE tenant_id=$1 AND identity_id=$2`, tenant, agent); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = store.GetSupportCase(ctx, support, created.ID); !errors.Is(err, ErrForbidden) {
+	if _, err = store.GetSupportCase(ctx, support, created.ID); !errors.Is(err, ErrSupportCaseNotFound) {
 		t.Fatalf("revoked support membership remained readable: %v", err)
 	}
 	if _, err = store.AssignSupportCase(ctx, support, created.ID, agent, "after revocation"); !errors.Is(err, ErrForbidden) {
