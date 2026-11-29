@@ -203,7 +203,7 @@ func ResolveFeatureFlag(registry FeatureFlagRegistry, key string, snapshot Featu
 	if !supportsFeatureFlagScope(definition, targetScope) {
 		return FeatureFlagResolution{}, ErrFeatureFlagUnsupportedTarget
 	}
-	if targetScope >= FeatureFlagScopeMarket && !snapshot.MarketEnabled {
+	if (targetScope == FeatureFlagScopeMarket || targetScope == FeatureFlagScopeCategory) && !snapshot.MarketEnabled {
 		return FeatureFlagResolution{}, ErrFeatureFlagTargetUnavailable
 	}
 	if targetScope == FeatureFlagScopeCategory && !snapshot.CategoryAvailable {
@@ -225,7 +225,7 @@ func ResolveFeatureFlag(registry FeatureFlagRegistry, key string, snapshot Featu
 		case FeatureFlagScopeTenant:
 			// A tenant default is an ancestor of every target in that tenant.
 		case FeatureFlagScopeMarket:
-			if targetScope < FeatureFlagScopeMarket || settingTarget.MarketCode != target.MarketCode {
+			if (targetScope != FeatureFlagScopeMarket && targetScope != FeatureFlagScopeCategory) || settingTarget.MarketCode != target.MarketCode {
 				return FeatureFlagResolution{}, ErrFeatureFlagInvalidSnapshot
 			}
 		case FeatureFlagScopeCategory:
