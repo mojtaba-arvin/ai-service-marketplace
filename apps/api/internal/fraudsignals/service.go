@@ -162,6 +162,7 @@ func (s Service) Assess(ctx context.Context, request Request) (Signal, error) {
 	}
 	if len(output.JSON) == 0 || len(output.JSON) > 8*1024 ||
 		output.Provider != s.Config.Provider || output.Model != s.Config.Model ||
+		output.Version != s.Config.ModelVersion ||
 		!validMetadata(output.Provider) || !validMetadata(output.Model) ||
 		!validMetadata(output.Version) {
 		return Signal{}, ErrInvalidModelOutput
