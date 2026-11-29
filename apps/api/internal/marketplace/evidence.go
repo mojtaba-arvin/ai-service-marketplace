@@ -187,6 +187,12 @@ func (s *FilesystemEvidenceStorage) objectPath(id string) (string, error) {
 }
 
 func (s *FilesystemEvidenceStorage) Put(ctx context.Context, id string, data []byte) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := s.ensurePrivateRoot(); err != nil {
+		return err
+	}
 	path, err := s.objectPath(id)
 	if err != nil {
 		return err
