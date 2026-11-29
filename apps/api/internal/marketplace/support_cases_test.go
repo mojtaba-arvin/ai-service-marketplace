@@ -2,6 +2,7 @@ package marketplace
 
 import (
  "context"
+ "encoding/json"
  "errors"
  "os"
  "path/filepath"
@@ -150,13 +151,18 @@ func TestSupportCaseAuditIsolationAndConcurrentTransitionsPostgres(t *testing.T)
 	if createdAfter["status"] != "open" || createdAfter["priority"] != "high" || createdAfter["category"] != "billing" || string(audit[0].before) != "{}" {
 		t.Fatalf("unexpected creation snapshots: before=%s after=%s", audit[0].before, audit[0].after)
 	}
-	if audit[1].actor != agent || audit[1].action != "assigned" || audit[1].reason != "Taking ownership" || string(audit[1].before) != `{"assigned_support_identity_id":null}` || string(audit[1].after) != `{"assigned_support_identity_id":"`+agent+`"}` {
-		t.Fatalf("unexpected assignment audit: %+v", audit[1])
+	var assignmentBefore, assignmentAfter map[string]any
+	if err = json.Unmarshal(audit[1].before, &assignmentBefore); err != nil { t.Fatal(err) }
+	if err = json.Unmarshal(audit[1].after, &assignmentAfter); err != nil { t.Fatal(err) }
+	if audit[1].actor != agent || audit[1].action != "assigned" || audit[1].reason != "Taking ownership" || assignmentBefore["assigned_support_identity_id"] != nil || assignmentAfter["assigned_support_identity_id"] != agent {
+		t.Fatalf("unexpected assignment audit: %+v before=%v after=%v", audit[1], assignmentBefore, assignmentAfter)
 	}
-	if audit[2].actor != agent || audit[2].action != "status_changed" || audit[2].reason != "Review started" || string(audit[2].before) != `{"status":"open"}` || string(audit[2].after) != `{"status":"in_progress"}` {
-		t.Fatalf("unexpected transition audit: %+v", audit[2])
+	var transitionBefore, transitionAfter map[string]any
+	if err = json.Unmarshal(audit[2].before, &transitionBefore); err != nil { t.Fatal(err) }
+	if err = json.Unmarshal(audit[2].after, &transitionAfter); err != nil { t.Fatal(err) }
+	if audit[2].actor != agent || audit[2].action != "status_changed" || audit[2].reason != "Review started" || transitionBefore["status"] != "open" || transitionAfter["status"] != "in_progress" {
+		t.Fatalf("unexpected transition audit: %+v before=%v after=%v", audit[2], transitionBefore, transitionAfter)
 	}
-
 	for _, statement := range []string{
 		`UPDATE support_case_events SET reason='tampered' WHERE case_id=$1`,
 		`DELETE FROM support_case_events WHERE case_id=$1`,
