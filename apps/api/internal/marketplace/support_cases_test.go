@@ -34,7 +34,7 @@ func TestSupportCaseLifecycleAndTenantPrivacyPostgres(t *testing.T){
  if _,err=store.GetSupportCase(ctx,inactiveSupport,created.ID);!errors.Is(err,ErrForbidden){t.Fatalf("inactive support agent read: %v",err)}
  if _,err=store.AssignSupportCase(ctx,inactiveSupport,created.ID,agent,"unauthorized assignment");!errors.Is(err,ErrForbidden){t.Fatalf("inactive support agent assignment: %v",err)}
  if _,err=store.TransitionSupportCase(ctx,inactiveSupport,created.ID,"in_progress","unauthorized transition");!errors.Is(err,ErrForbidden){t.Fatalf("inactive support agent transition: %v",err)}
- if _,err=store.GetSupportCase(ctx,Actor{SubjectID:outsider,TenantID:tenant,Role:RoleCustomer},created.ID);!errors.Is(err,ErrForbidden){t.Fatalf("unrelated identity read: %v",err)}
+ if _,err=store.GetSupportCase(ctx,Actor{SubjectID:outsider,TenantID:tenant,Role:RoleCustomer},created.ID);!errors.Is(err,ErrSupportCaseNotFound){t.Fatalf("unrelated identity read: %v",err)}
  assigned,err:=store.AssignSupportCase(ctx,support,created.ID,agent,"Taking ownership")
  if err!=nil{t.Fatal(err)}
  if assigned.AssignedSupportIdentityID==nil||*assigned.AssignedSupportIdentityID!=agent{t.Fatalf("assignment missing: %+v",assigned)}
@@ -97,16 +97,16 @@ func TestSupportCaseAuditIsolationAndConcurrentTransitionsPostgres(t *testing.T)
 		t.Fatal(err)
 	}
 
-	if _, err = store.GetSupportCase(ctx, Actor{SubjectID: requester, TenantID: otherTenant, Role: RoleCustomer}, created.ID); !errors.Is(err, ErrForbidden) {
+	if _, err = store.GetSupportCase(ctx, Actor{SubjectID: requester, TenantID: otherTenant, Role: RoleCustomer}, created.ID); !errors.Is(err, ErrSupportCaseNotFound) {
 		t.Fatalf("cross-tenant requester read: %v", err)
 	}
-	if _, err = store.GetSupportCase(ctx, foreignSupport, created.ID); !errors.Is(err, ErrForbidden) {
+	if _, err = store.GetSupportCase(ctx, foreignSupport, created.ID); !errors.Is(err, ErrSupportCaseNotFound) {
 		t.Fatalf("cross-tenant support read: %v", err)
 	}
-	if _, err = store.AssignSupportCase(ctx, foreignSupport, created.ID, otherTenantAgent, "cross tenant"); !errors.Is(err, ErrForbidden) {
+	if _, err = store.AssignSupportCase(ctx, foreignSupport, created.ID, otherTenantAgent, "cross tenant"); !errors.Is(err, ErrSupportCaseNotFound) {
 		t.Fatalf("cross-tenant assignment: %v", err)
 	}
-	if _, err = store.TransitionSupportCase(ctx, foreignSupport, created.ID, "in_progress", "cross tenant"); !errors.Is(err, ErrForbidden) {
+	if _, err = store.TransitionSupportCase(ctx, foreignSupport, created.ID, "in_progress", "cross tenant"); !errors.Is(err, ErrSupportCaseNotFound) {
 		t.Fatalf("cross-tenant transition: %v", err)
 	}
 
