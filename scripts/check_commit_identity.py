@@ -149,11 +149,8 @@ def run_self_tests() -> None:
     web_flow_commit = item("External Contributor", "dev@example.org", "contributor", "User")
     web_flow_commit["committer"] = {"login": "web-flow", "type": "Bot"}
     assert not validate_payload({"body": "", "labels": []}, [web_flow_commit])
-    # Conversely, a human author remains invalid when a separate automation
+    # Conversely, a bot author remains invalid when a separate automation
     # committer is present; committer metadata never masks author attribution.
-    assert validate_payload({"body": "", "labels": []}, [
-        item("github-actions[bot]", "bot@users.noreply.github.com", "github-actions[bot]", "Bot")
-    ])
     assert validate_payload({"body": "", "labels": []}, [
         item("github-actions[bot]", "bot@users.noreply.github.com", "github-actions[bot]", "Bot")
     ])
