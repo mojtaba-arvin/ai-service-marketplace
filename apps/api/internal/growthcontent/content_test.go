@@ -54,11 +54,11 @@ func TestResolveRejectsAmbiguousLiveVersions(t *testing.T) {
 
 func TestCanonicalURLUsesConfiguredHTTPSOrigin(t *testing.T) {
 	p:=validPage("en")
-	got,err:=CanonicalURL("https://market.example",p)
+	got,err:=CanonicalURL("https://market.example",p,time.Date(2026,2,1,0,0,0,0,time.UTC))
 	want:="https://market.example/OM/en/services/air-conditioner-repair/muscat"
 	if err!=nil || got!=want { t.Fatalf("CanonicalURL() = %q, %v; want %q",got,err,want) }
 	for _,origin:=range []string{"http://market.example","https://user@market.example","https://market.example/path","https://market.example?x=1","https://market.example#frag"} {
-		if _,err:=CanonicalURL(origin,p); !errors.Is(err,ErrInvalid) { t.Fatalf("accepted unsafe origin %q: %v",origin,err) }
+		if _,err:=CanonicalURL(origin,p,time.Date(2026,2,1,0,0,0,0,time.UTC)); !errors.Is(err,ErrInvalid) { t.Fatalf("accepted unsafe origin %q: %v",origin,err) }
 	}
 }
 
@@ -100,5 +100,5 @@ func TestValidateRejectsThinOrMalformedContent(t *testing.T) {
 	p=validPage("en"); p.Locale="en/OM"
 	if !errors.Is(Validate(p),ErrInvalid) { t.Fatal("unsafe locale segment accepted") }
 	p=validPage("en"); p.Status=StatusDraft
-	if _,err:=CanonicalURL("https://market.example",p); !errors.Is(err,ErrInvalid) { t.Fatal("draft canonical URL accepted") }
+	if _,err:=CanonicalURL("https://market.example",p,time.Date(2026,2,1,0,0,0,0,time.UTC)); !errors.Is(err,ErrInvalid) { t.Fatal("draft canonical URL accepted") }
 }
