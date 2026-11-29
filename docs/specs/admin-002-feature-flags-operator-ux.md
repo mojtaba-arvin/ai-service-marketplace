@@ -2,7 +2,7 @@
 
 Tracking: [Issue #313](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/313)
 
-Status: independent UX preparation for the future admin shell. This document does not implement UI, API, authorization, or feature acceptance.
+Status: UX contract for the initial admin shell now present on main via PR #435. The Feature Flags screen remains an unavailable placeholder until persisted flag API, authorization, migration and shared route integration are complete. This document does not claim feature acceptance.
 
 ## Operator task
 
@@ -44,7 +44,7 @@ The page is an operational view of server-authoritative state. It is not a polic
 
 ## Integration and authorization boundaries
 
-The shell and route registry are not yet present as application structures on main. #312 is now merged through PR #389. This UX must be implemented inside the initial shared admin shell and route registry owned by #313 after #232 allocates shared integration ownership. Do not create a standalone console, duplicate router, or independent dispatch path.
+The initial client shell and navigation registry are present on main via PR #435. The separate Go operator API route registry and single dispatch hook remain pending #232 shared-path allocation. #312 is merged through PR #389. Implement feature pages inside the existing shell; do not create a standalone console, duplicate router, or independent dispatch path.
 
 Every read and write is authorized server-side using the authenticated actor's tenant and persisted operator grant. Hiding controls is not authorization. Flag values cannot change access policy or bypass authentication, tenant isolation, finance, trust, or safety rules.
 
