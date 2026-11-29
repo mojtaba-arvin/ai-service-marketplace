@@ -149,7 +149,7 @@ func (f *deviceProofUseStoreFake) ConsumeDeviceProof(context.Context, DeviceProo
 
 func validDeviceProof(now time.Time) (DeviceProofPolicy, DeviceProofChallenge, DeviceProofVerification) {
 	policy := DeviceProofPolicy{Version: "policy-v4", Actions: map[string]DeviceProofRequirement{
-		"device.trust": {ProviderID: "configured-verifier", ProofType: "adopter-proof-v1", MaxAge: 2 * time.Minute},
+		"device.trust": {Purpose: DeviceProofPurposeTrust, ProviderID: "configured-verifier", ProofType: "adopter-proof-v1", MaxAge: 2 * time.Minute},
 	}}
 	challenge := DeviceProofChallenge{
 		Purpose: DeviceProofPurposeTrust, IdentityID: "identity-1", SessionID: "session-1",
@@ -171,7 +171,7 @@ func TestValidateDeviceProofPolicyRequiresExplicitBoundedActionRequirements(t *t
 		t.Fatalf("empty policy should fail closed: %v", err)
 	}
 	if err := ValidateDeviceProofPolicy(DeviceProofPolicy{Version: "policy-v1", Actions: map[string]DeviceProofRequirement{
-		"sensitive.action": {ProviderID: "configured-verifier", ProofType: "adopter-proof-v1"},
+		"sensitive.action": {Purpose: DeviceProofPurposeStepUp, ProviderID: "configured-verifier", ProofType: "adopter-proof-v1"},
 	}}); !errors.Is(err, ErrDeviceProofPolicyMissing) {
 		t.Fatalf("missing max-age requirement should fail closed: %v", err)
 	}
