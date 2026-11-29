@@ -220,11 +220,13 @@ func (s *FilesystemEvidenceStorage) Delete(ctx context.Context, id string) error
 	if err != nil {
 		return err
 	}
-	if err = os.Remove(path); err != nil {
-		return err
+	removeErr := os.Remove(path)
+	if removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
+		return removeErr
 	}
-	// Persist the directory entry removal before acknowledging deletion. If the
-	// sync fails, the worker leaves a retryable tombstone and retries idempotently.
+	// Sync the directory even when the object is already absent. A previous
+	// remove may have succeeded while its directory fsync failed; a retry must
+	// establish durable absence before the worker records a deleted tombstone.
 	directory, err := os.Open(s.Root)
 	if err != nil {
 		return err
@@ -234,7 +236,10 @@ func (s *FilesystemEvidenceStorage) Delete(ctx context.Context, id string) error
 	if syncErr != nil {
 		return syncErr
 	}
-	return closeErr
+	if closeErr != nil {
+		return closeErr
+	}
+	return removeErr
 }
 
 func (s *EvidenceService) put(ctx context.Context, id string, data []byte) error {
