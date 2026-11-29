@@ -252,7 +252,7 @@ func (s *FilesystemEvidenceStorage) Delete(ctx context.Context, id string) error
 // ListObjectFingerprints returns a bounded, ordered page of opaque SHA-256 object
 // fingerprints. Unexpected entries fail closed and are never deleted.
 func (s *FilesystemEvidenceStorage) ListObjectFingerprints(ctx context.Context, after string, limit int) ([]string, string, error) {
-	if limit < 1 || limit > 1000 {
+	if limit < 1 || limit > 10000 {
 		return nil, "", errors.New("invalid evidence inventory limit")
 	}
 	if after != "" {

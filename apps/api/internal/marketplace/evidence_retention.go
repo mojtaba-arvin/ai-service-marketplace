@@ -278,7 +278,7 @@ func (w *EvidenceDeletionWorker) ReconcileOrphans(ctx context.Context, limit int
 	if err := w.valid(); err != nil {
 		return 0, err
 	}
-	if limit < 1 || limit > 1000 {
+	if limit < 1 || limit > 10000 {
 		return 0, errors.New("invalid orphan inventory limit")
 	}
 	inventory, ok := w.Storage.(PrivateEvidenceInventory)

@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"strings"
 	"path/filepath"
 	"testing"
 )
@@ -221,6 +222,35 @@ func TestClamAVScannerRejectsMalformedAndInfectedResponses(t *testing.T) {
 	}
 }
 
+
+func TestFilesystemEvidenceInventoryReturnsOnlyOpaqueFingerprints(t *testing.T) {
+	service := testEvidenceService(t)
+	id := "0123456789abcdef0123456789abcdef"
+	if err := service.put(context.Background(), id, []byte("ciphertext")); err != nil {
+		t.Fatal(err)
+	}
+	inventory := service.Storage.(PrivateEvidenceInventory)
+	fingerprints, next, err := inventory.ListObjectFingerprints(context.Background(), "", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := evidenceStorageFingerprint(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fingerprints) != 1 || fingerprints[0] != want || next != "" {
+		t.Fatalf("inventory = %v next=%q, want only opaque fingerprint %q", fingerprints, next, want)
+	}
+	if fingerprints[0] == id || strings.Contains(fingerprints[0], string(filepath.Separator)) {
+		t.Fatal("inventory must not expose evidence identifiers or paths")
+	}
+	if err = os.WriteFile(filepath.Join(service.Storage.(*FilesystemEvidenceStorage).Root, "unexpected.txt"), []byte("x"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err = inventory.ListObjectFingerprints(context.Background(), "", 10); err == nil {
+		t.Fatal("unexpected storage entries must fail closed")
+	}
+}
 
 func TestFilesystemEvidenceDeleteIsIdempotentAndDurable(t *testing.T) {
 	service := testEvidenceService(t)
