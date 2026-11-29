@@ -200,8 +200,8 @@ func Resolve(pages []Page, key Key, now time.Time) (Page, error) {
 
 // CanonicalURL uses only an explicitly configured origin. Request Host,
 // query parameters and fragments are never incorporated.
-func CanonicalURL(origin string, p Page) (string, error) {
-	if err := Validate(p); err != nil || p.Status != StatusPublished || p.PublishedAt.IsZero() {
+func CanonicalURL(origin string, p Page, now time.Time) (string, error) {
+	if err := Validate(p); err != nil || !p.Eligible(now) {
 		return "", ErrInvalid
 	}
 	u, err := url.Parse(origin)
@@ -239,7 +239,7 @@ func Sitemap(origin string, pages []Page, now time.Time) ([]string, error) {
 		if !p.Eligible(now) {
 			continue
 		}
-		u, err := CanonicalURL(origin, p)
+		u, err := CanonicalURL(origin, p, now)
 		if err != nil {
 			return nil, err
 		}
