@@ -102,6 +102,7 @@ CREATE OR REPLACE FUNCTION guard_growth_content_version_mutation()
 RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
     event_action text;
+    event_actor text;
 BEGIN
     IF TG_OP='DELETE' THEN
         RAISE EXCEPTION 'growth content versions are immutable records';
@@ -125,7 +126,7 @@ BEGIN
     ) THEN
         RAISE EXCEPTION 'invalid growth content lifecycle transition';
     END IF;
-    SELECT action INTO event_action
+    SELECT action,actor_identity_id INTO event_action,event_actor
       FROM growth_content_events
      WHERE content_version_id=OLD.id
        AND transaction_id=txid_current()
@@ -135,10 +136,14 @@ BEGIN
     IF event_action IS NULL THEN
         RAISE EXCEPTION 'growth content transition requires matching same-transaction audit event';
     END IF;
-    IF (NEW.status='approved' AND event_action <> 'approved') OR (NEW.status='rejected' AND event_action <> 'rejected')
-       OR (NEW.status='scheduled' AND event_action <> 'scheduled') OR (NEW.status='published' AND event_action <> 'published')
-       OR (NEW.status='unpublished' AND event_action <> 'unpublished') OR (NEW.status='retired' AND event_action <> 'retired')
-       OR (NEW.status='cancelled' AND event_action <> 'cancelled') THEN
+    IF (NEW.status='submitted' AND (event_action <> 'submitted' OR event_actor <> NEW.created_by))
+       OR (NEW.status='approved' AND (event_action <> 'approved' OR event_actor <> NEW.reviewed_by))
+       OR (NEW.status='rejected' AND (event_action <> 'rejected' OR event_actor <> NEW.reviewed_by))
+       OR (NEW.status='scheduled' AND (event_action <> 'scheduled' OR event_actor <> NEW.published_by))
+       OR (NEW.status='published' AND (event_action <> 'published' OR event_actor <> NEW.published_by))
+       OR (NEW.status='unpublished' AND (event_action <> 'unpublished' OR event_actor <> NEW.unpublished_by))
+       OR (NEW.status='retired' AND (event_action <> 'retired' OR event_actor <> NEW.unpublished_by))
+       OR (NEW.status='cancelled' AND (event_action <> 'cancelled' OR event_actor <> NEW.unpublished_by)) THEN
         RAISE EXCEPTION 'growth content transition audit action does not match lifecycle transition';
     END IF;
     IF NEW.status='approved' AND (NEW.reviewed_by IS NULL OR NEW.reviewed_by=NEW.created_by)
