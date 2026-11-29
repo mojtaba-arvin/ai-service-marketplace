@@ -79,7 +79,7 @@ func TestSupportCaseAuditIsolationAndConcurrentTransitionsPostgres(t *testing.T)
 	agent := newTestIdentity(t, ctx, pool)
 	otherTenantAgent := newTestIdentity(t, ctx, pool)
 	secondAgent := newTestIdentity(t, ctx, pool)
-	tenant : "support-audit-tenant-" + newTestID(t)
+	tenant := "support-audit-tenant-" + newTestID(t)
 	otherTenant := "support-other-tenant-" + newTestID(t)
 	for _, membership := range []struct{ tenant, identity string }{
 		{tenant, agent},
