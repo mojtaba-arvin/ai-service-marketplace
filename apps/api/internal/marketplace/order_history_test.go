@@ -81,6 +81,18 @@ func TestAuthorizedPaginatedOrderHistoryPostgres(t *testing.T) {
 	if !seen[first.ID] || !seen[second.ID] || !seen[third.ID] || seen[otherOrder.ID] || seen[secondTenantOrder.ID] {
 		t.Fatalf("history leaked or omitted orders: %#v",seen)
 	}
+	// Keep this consumer test independent of the scheduled-order producer migration:
+	// replace the created row with a canonical fixture while retaining the legacy
+	// state-change row, then verify the timeline handles both versions together.
+	canonicalData:=json.RawMessage(`{"order_id":"`+first.ID+`","status":"requested"}`)
+	canonicalID,err:=newID()
+	if err!=nil { t.Fatal(err) }
+	canonicalPayload,err:=json.Marshal(outbox.DomainEvent{
+		ID:canonicalID,Type:"order.created",Version:1,OccurredAt:time.Now().UTC(),TenantID:customer.TenantID,
+		Aggregate:outbox.EventAggregate{Type:"order",ID:first.ID},Data:canonicalData,
+	})
+	if err!=nil { t.Fatal(err) }
+	if _,err=pool.Exec(ctx,`UPDATE outbox_events SET payload=$1::jsonb WHERE aggregate_type='order' AND aggregate_id=$2 AND event_type='order.created'`,canonicalPayload,first.ID);err!=nil { t.Fatal(err) }
 	timeline,err:=store.GetOrderTimeline(ctx,customer,first.ID)
 	if err!=nil { t.Fatal(err) }
 	types:=map[string]bool{}
