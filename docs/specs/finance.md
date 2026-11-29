@@ -1,6 +1,6 @@
 # M6 — Finance and Payment Specification
 
-**Feature IDs:** FIN-001–FIN-004  
+**Feature IDs:** FIN-001–FIN-008  
 **Status:** ledger, payment-operation and reconciliation foundations exist. No production payment provider, capture, escrow movement, refund execution or settlement integration is enabled.
 
 ## Ownership
@@ -46,3 +46,37 @@ FIN-008 adds versioned market-scoped commission, reward, penalty, coupon and cus
 ## Project acceptance policy
 
 No separate independent QA operator, acceptance worker, or external sign-off is required. The project maintainer accepts work after reviewing implementation, automated tests/evaluations, exact-head required CI/security checks, and recorded evidence. Technical gates remain mandatory; merge alone is not acceptance.
+
+
+## Complete M6 feature inventory and delivery boundaries
+
+The complete Finance lifecycle is tracked by parent issue [#10](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/10). Implementation is split into feature-sized child issues; this specification is the cross-feature invariant and dependency index.
+
+| Feature | Capability | Implementation issue / PR | Dependencies |
+|---|---|---|---|
+| FIN-001 | Double-entry ledger primitives | #30 (merged) | None |
+| FIN-002 | Ledger idempotency and immutability | #31 (merged) | FIN-001 |
+| FIN-003 | Provider-neutral payment adapter contract | #32 (merged) | FIN-001 |
+| FIN-004 | Settlement reconciliation | #33 (merged) | FIN-002, FIN-003 |
+| FIN-005 | Order-scoped escrow and payment holds | [#306](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/306) | FIN-001, FIN-002, FIN-003, ORDER-002 |
+| FIN-006 | Payouts, refunds, chargebacks and explainable fraud controls | [#308](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/308) | FIN-002, FIN-003, FIN-004; FIN-005 and TRUST-003 where applicable |
+| FIN-007 | Immutable invoices and market tax records | [#310](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/310) | FIN-002, PRICE-001, PLAT-001; FIN-004 source reconciliation |
+| FIN-008 | Versioned commissions, rewards, penalties, coupons and credits | [#311](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/311) | FIN-001, FIN-002, PRICE-001, PLAT-001; FIN-005/006/007 integrations are staged |
+
+The dependency graph is a delivery gate, not permission to bypass module ownership. ORDER-002, PRICE-001 and PLAT-001 are existing implementation foundations, but their feature records remain unaccepted until their own evidence review. TRUST-003 is not yet available; FIN-006 must keep its dispute/evidence integration staged until that dependency is delivered. FIN-008 must not absorb or duplicate the implementation responsibilities of FIN-005/006/007.
+
+### Existing-foundation verification gap
+
+Issue [#326](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/326) owns the outstanding FIN-001–004 concurrency and replay evidence: concurrent journal reversal, same-key journal posting, duplicate/out-of-order webhook processing, webhook receipt payload conflicts, unknown-outcome recovery and reconciliation non-mutation. Keep FIN-001–004 `passes=false` until those exact tests and exact-head CI/security evidence are reviewed. Merged implementation PRs and this documentation do not constitute acceptance.
+
+### Financial and operational safety gates
+
+- Every financial amount remains an integer minor-unit value with explicit ISO currency; no floating-point money.
+- Journal/entry history is immutable and balanced per currency. Never edit a posted journal; use a linked compensating reversal.
+- Idempotency is enforced at each business/provider boundary. Same key and canonical payload replays; changed payload conflicts. Unknown external outcomes remain unknown until authoritative reconciliation.
+- Reconciliation reports discrepancies and never silently creates or changes ledger postings.
+- Provider adapters remain deterministic fakes/offline contracts in this delivery. No live credentials, provider activation, capture, transfer, refund submission or real-money movement is enabled by these feature issues.
+- Escrow/hold transitions require the owning order/application service's completion and approval guard plus explicit versioned adopter policy. No default expiry, legal escrow rule or client-supplied policy is permitted.
+- Tax rates/classifications, invoice legal wording, commission/reward/penalty/coupon values, expiry periods, fraud thresholds and adverse-decision policies are adopter-supplied decisions. Missing or ambiguous policy fails closed.
+- Fraud signals are explainable decision support. Consequential holds, payout denials, refund liability and chargeback outcomes require authorized human review and auditable reasons.
+- Production enablement is a separate adopter/provider/security/legal readiness decision; a merged fake adapter or market configuration is not authorization to move funds.
