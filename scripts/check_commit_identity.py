@@ -127,11 +127,11 @@ def run_self_tests() -> None:
             "sha": "a" * 40,
             "commit": {
                 "author": {"name": name, "email": email},
-                "committer": {"name": "GitHub", "email": "noreply@github.com"},
+                "committer": {"name": "GitHub Actions", "email": "noreply@github.com"},
                 "message": message,
             },
             "author": ({"login": login, "type": account_type} if login else None),
-            "committer": {"login": "web-flow", "type": "Bot"},
+            "committer": {"login": "github-actions[bot]", "type": "Bot"},
         }
 
     assert not validate_payload({"body": "", "labels": []}, [
@@ -140,11 +140,15 @@ def run_self_tests() -> None:
     assert not validate_payload({"body": "", "labels": []}, [
         item("External Contributor", "dev@example.org", "contributor", "User")
     ])
-    # GitHub's web-flow committer is distinct from the human Git author.
-    # A bot committer must not cause a legitimate human author to be rejected.
+    # GitHub Actions is a separate committer on a real maintainer-authored
+    # commit in this repository; it must not be mistaken for a bot author.
     assert not validate_payload({"body": "", "labels": []}, [
-        item("External Contributor", "dev@example.org", "contributor", "User")
+        item(EXPECTED_NAME, EXPECTED_EMAIL, "mojtaba-arvin", "User")
     ])
+    # GitHub web-flow is likewise a committer identity, not commit authorship.
+    web_flow_commit = item("External Contributor", "dev@example.org", "contributor", "User")
+    web_flow_commit["committer"] = {"login": "web-flow", "type": "Bot"}
+    assert not validate_payload({"body": "", "labels": []}, [web_flow_commit])
     # Conversely, a human author remains invalid when a separate automation
     # committer is present; committer metadata never masks author attribution.
     assert validate_payload({"body": "", "labels": []}, [
