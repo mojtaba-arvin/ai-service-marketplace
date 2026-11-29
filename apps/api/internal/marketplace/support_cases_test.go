@@ -48,3 +48,171 @@ func TestSupportCaseLifecycleAndTenantPrivacyPostgres(t *testing.T){
  if err=pool.QueryRow(ctx,`SELECT count(*) FROM support_case_events WHERE case_id=$1`,created.ID).Scan(&events);err!=nil{t.Fatal(err)}
  if events!=5{t.Fatalf("expected create, assign, and three transitions; got %d",events)}
 }
+
+
+func TestSupportCaseAuditIsolationAndConcurrentTransitionsPostgres(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_URL is not configured")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer cancel()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+
+	for _, name := range []string{"001_walking_skeleton.sql", "002_identity.sql", "021_support_cases.sql"} {
+		raw, readErr := os.ReadFile(filepath.Join("..", "..", "migrations", name))
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		if _, readErr = execMigrationScript(ctx, pool, raw); readErr != nil {
+			t.Fatalf("apply %s: %v", name, readErr)
+		}
+	}
+
+	store := &Store{DB: pool}
+	requester := newTestIdentity(t, ctx, pool)
+	agent := newTestIdentity(t, ctx, pool)
+	otherTenantAgent := newTestIdentity(t, ctx, pool)
+	tenant := "support-audit-tenant-" + newTestID(t)
+	otherTenant := "support-other-tenant-" + newTestID(t)
+	for _, membership := range []struct{ tenant, identity string }{
+		{tenant, agent},
+		{otherTenant, otherTenantAgent},
+	} {
+		if _, err = pool.Exec(ctx, `INSERT INTO support_agents(tenant_id,identity_id) VALUES($1,$2)`, membership.tenant, membership.identity); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	customer := Actor{SubjectID: requester, TenantID: tenant, Role: RoleCustomer}
+	support := Actor{SubjectID: agent, TenantID: tenant, Role: RoleSupport}
+	foreignSupport := Actor{SubjectID: otherTenantAgent, TenantID: otherTenant, Role: RoleSupport}
+	created, err := store.CreateSupportCase(ctx, customer, "billing", "high", "Audit verification", "Verify immutable audit evidence.", time.Now().Add(4*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err = store.GetSupportCase(ctx, Actor{SubjectID: requester, TenantID: otherTenant, Role: RoleCustomer}, created.ID); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("cross-tenant requester read: %v", err)
+	}
+	if _, err = store.GetSupportCase(ctx, foreignSupport, created.ID); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("cross-tenant support read: %v", err)
+	}
+	if _, err = store.AssignSupportCase(ctx, foreignSupport, created.ID, otherTenantAgent, "cross tenant"); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("cross-tenant assignment: %v", err)
+	}
+	if _, err = store.TransitionSupportCase(ctx, foreignSupport, created.ID, "in_progress", "cross tenant"); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("cross-tenant transition: %v", err)
+	}
+
+	if _, err = store.AssignSupportCase(ctx, support, created.ID, agent, "Taking ownership"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = store.TransitionSupportCase(ctx, support, created.ID, "in_progress", "Review started"); err != nil {
+		t.Fatal(err)
+	}
+
+	rows, err := pool.Query(ctx, `SELECT actor_identity_id, action, reason, before_state, after_state FROM support_case_events WHERE case_id=$1 ORDER BY id`, created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type auditRow struct {
+		actor, action, reason string
+		before, after         []byte
+	}
+	var audit []auditRow
+	for rows.Next() {
+		var event auditRow
+		if err = rows.Scan(&event.actor, &event.action, &event.reason, &event.before, &event.after); err != nil {
+			rows.Close()
+			t.Fatal(err)
+		}
+		audit = append(audit, event)
+	}
+	rows.Close()
+	if err = rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if len(audit) != 3 {
+		t.Fatalf("expected create, assign and transition audit rows; got %d", len(audit))
+	}
+	if audit[0].actor != requester || audit[0].action != "created" || audit[0].reason != "case opened" {
+		t.Fatalf("unexpected creation audit provenance: %+v", audit[0])
+	}
+	var createdAfter map[string]any
+	if err = json.Unmarshal(audit[0].after, &createdAfter); err != nil {
+		t.Fatal(err)
+	}
+	if createdAfter["status"] != "open" || createdAfter["priority"] != "high" || createdAfter["category"] != "billing" || string(audit[0].before) != "{}" {
+		t.Fatalf("unexpected creation snapshots: before=%s after=%s", audit[0].before, audit[0].after)
+	}
+	if audit[1].actor != agent || audit[1].action != "assigned" || audit[1].reason != "Taking ownership" || string(audit[1].before) != `{"assigned_support_identity_id":null}` || string(audit[1].after) != `{"assigned_support_identity_id":"`+agent+`"}` {
+		t.Fatalf("unexpected assignment audit: %+v", audit[1])
+	}
+	if audit[2].actor != agent || audit[2].action != "status_changed" || audit[2].reason != "Review started" || string(audit[2].before) != `{"status":"open"}` || string(audit[2].after) != `{"status":"in_progress"}` {
+		t.Fatalf("unexpected transition audit: %+v", audit[2])
+	}
+
+	for _, statement := range []string{
+		`UPDATE support_case_events SET reason='tampered' WHERE case_id=$1`,
+		`DELETE FROM support_case_events WHERE case_id=$1`,
+	} {
+		if _, err = pool.Exec(ctx, statement, created.ID); err == nil {
+			t.Fatalf("append-only trigger allowed mutation: %s", statement)
+		}
+	}
+	var preserved int
+	if err = pool.QueryRow(ctx, `SELECT count(*) FROM support_case_events WHERE case_id=$1`, created.ID).Scan(&preserved); err != nil {
+		t.Fatal(err)
+	}
+	if preserved != 3 {
+		t.Fatalf("audit rows changed after rejected mutation: %d", preserved)
+	}
+
+	concurrentCase, err := store.CreateSupportCase(ctx, customer, "billing", "normal", "Concurrent transition", "Only one transition may win.", time.Now().Add(4*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := make(chan struct{})
+	errs := make(chan error, 2)
+	for i := 0; i < 2; i++ {
+		go func() {
+			<-start
+			_, transitionErr := store.TransitionSupportCase(ctx, support, concurrentCase.ID, "in_progress", "Concurrent review")
+			errs <- transitionErr
+		}()
+	}
+	close(start)
+	var successes, invalidStates int
+	for i := 0; i < 2; i++ {
+		transitionErr := <-errs
+		switch {
+		case transitionErr == nil:
+			successes++
+		case errors.Is(transitionErr, ErrSupportCaseState):
+			invalidStates++
+		default:
+			t.Fatalf("unexpected concurrent transition result: %v", transitionErr)
+		}
+	}
+	if successes != 1 || invalidStates != 1 {
+		t.Fatalf("expected one successful transition and one stale-state rejection; successes=%d invalid=%d", successes, invalidStates)
+	}
+
+	if _, err = pool.Exec(ctx, `UPDATE support_agents SET active=false WHERE tenant_id=$1 AND identity_id=$2`, tenant, agent); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = store.GetSupportCase(ctx, support, created.ID); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("revoked support membership remained readable: %v", err)
+	}
+	if _, err = store.AssignSupportCase(ctx, support, created.ID, agent, "after revocation"); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("revoked support membership remained assignable: %v", err)
+	}
+	if _, err = store.TransitionSupportCase(ctx, support, created.ID, "resolved", "after revocation"); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("revoked support membership remained actionable: %v", err)
+	}
+}
