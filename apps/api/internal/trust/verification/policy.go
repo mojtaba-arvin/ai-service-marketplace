@@ -388,8 +388,27 @@ func Review(credential Credential, reviewerRef, reason string, decision ReviewDe
 // EvaluateDispatch fails closed unless every configured check is current,
 // verified, and bound to the exact market policy version and service risk.
 func EvaluateDispatch(policy Policy, credentials []Credential, now time.Time) error {
-	if now.IsZero() || len(policy.Requirements) == 0 {
+	if now.IsZero() || len(policy.Requirements) == 0 ||
+		policy.TenantRef == "" || strings.TrimSpace(policy.TenantRef) != policy.TenantRef ||
+		policy.MarketID == "" || strings.TrimSpace(policy.MarketID) != policy.MarketID ||
+		policy.Locale == "" || strings.TrimSpace(policy.Locale) != policy.Locale ||
+		policy.PolicyVersion == "" || strings.TrimSpace(policy.PolicyVersion) != policy.PolicyVersion ||
+		!identifierPattern.MatchString(policy.ServiceRisk) {
 		return ErrInvalidPolicy
+	}
+	seenRequirements := make(map[string]struct{}, len(policy.Requirements))
+	for _, requirement := range policy.Requirements {
+		if !identifierPattern.MatchString(requirement.CheckID) ||
+			!identifierPattern.MatchString(requirement.AdapterID) ||
+			!identifierPattern.MatchString(requirement.Capability) ||
+			requirement.RecheckAfter <= 0 ||
+			(requirement.ConsentMode != ConsentRequired && requirement.ConsentMode != ConsentNotRequired) {
+			return ErrInvalidPolicy
+		}
+		if _, exists := seenRequirements[requirement.CheckID]; exists {
+			return ErrInvalidPolicy
+		}
+		seenRequirements[requirement.CheckID] = struct{}{}
 	}
 	byCheck := make(map[string]Credential, len(credentials))
 	subjectRef := ""
@@ -417,7 +436,14 @@ func EvaluateDispatch(policy Policy, credentials []Credential, now time.Time) er
 		}
 		if credential.Status != StatusVerified ||
 			(credential.ProviderOutcome != OutcomeClear && credential.ProviderOutcome != OutcomeAdverse && credential.ProviderOutcome != OutcomeFailed) ||
-			((credential.ProviderOutcome == OutcomeAdverse || credential.ProviderOutcome == OutcomeFailed) && credential.ReviewerRef == "") {
+			!validPrivateReference(credential.EvidenceRef) ||
+			credential.ProviderReference == "" || strings.TrimSpace(credential.ProviderReference) != credential.ProviderReference ||
+			credential.CheckedAt.IsZero() || credential.CheckedAt.After(now) ||
+			credential.ExpiresAt.IsZero() || !credential.ExpiresAt.After(credential.CheckedAt) ||
+			credential.ReviewDueAt.IsZero() || !credential.ReviewDueAt.After(credential.CheckedAt) ||
+			credential.ReviewDueAt.After(credential.ExpiresAt) ||
+			((credential.ProviderOutcome == OutcomeAdverse || credential.ProviderOutcome == OutcomeFailed) &&
+				(credential.ReviewerRef == "" || strings.TrimSpace(credential.DecisionReason) == "")) {
 			return ErrCredentialNotDispatchable
 		}
 		if !now.Before(credential.ExpiresAt) {

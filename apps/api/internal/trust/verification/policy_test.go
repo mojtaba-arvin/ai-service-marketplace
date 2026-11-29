@@ -244,6 +244,39 @@ func TestAdvanceCredentialAuditsPeriodicRecheckAndExpiry(t *testing.T) {
 	}
 }
 
+func TestDispatchRejectsMalformedPolicyAndCredentialProvenance(t *testing.T) {
+	service, policy, requirement, _, now := testSetup(t, OutcomeClear)
+	credential, err := service.RunCheck(context.Background(), policy, requirement, "subject:123", "key-malformed", validConsent(now), now)
+	if err != nil { t.Fatal(err) }
+
+	missingTenant := policy
+	missingTenant.TenantRef = ""
+	if err := EvaluateDispatch(missingTenant, []Credential{credential}, now); !errors.Is(err, ErrInvalidPolicy) {
+		t.Fatalf("empty tenant policy error = %v", err)
+	}
+	duplicateRequirement := policy
+	duplicateRequirement.Requirements = append(append([]Requirement(nil), policy.Requirements...), requirement)
+	if err := EvaluateDispatch(duplicateRequirement, []Credential{credential}, now); !errors.Is(err, ErrInvalidPolicy) {
+		t.Fatalf("duplicate check requirement error = %v", err)
+	}
+
+	invalid := credential
+	invalid.CheckedAt = time.Time{}
+	if err := EvaluateDispatch(policy, []Credential{invalid}, now); !errors.Is(err, ErrCredentialNotDispatchable) {
+		t.Fatalf("missing checked-at provenance error = %v", err)
+	}
+	invalid = credential
+	invalid.EvidenceRef = "https://public.example/evidence"
+	if err := EvaluateDispatch(policy, []Credential{invalid}, now); !errors.Is(err, ErrCredentialNotDispatchable) {
+		t.Fatalf("public evidence reference error = %v", err)
+	}
+	invalid = credential
+	invalid.ProviderReference = " "
+	if err := EvaluateDispatch(policy, []Credential{invalid}, now); !errors.Is(err, ErrCredentialNotDispatchable) {
+		t.Fatalf("empty provider reference error = %v", err)
+	}
+}
+
 func TestDispatchRejectsCrossTenantCredential(t *testing.T) {
 	service, policy, requirement, _, now := testSetup(t, OutcomeClear)
 	credential, err := service.RunCheck(context.Background(), policy, requirement, "subject:123", "key-tenant", validConsent(now), now)
