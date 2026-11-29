@@ -125,8 +125,13 @@ def run_self_tests() -> None:
              message: str = "feat: test") -> dict:
         return {
             "sha": "a" * 40,
-            "commit": {"author": {"name": name, "email": email}, "message": message},
+            "commit": {
+                "author": {"name": name, "email": email},
+                "committer": {"name": "GitHub", "email": "noreply@github.com"},
+                "message": message,
+            },
             "author": ({"login": login, "type": account_type} if login else None),
+            "committer": {"login": "web-flow", "type": "Bot"},
         }
 
     assert not validate_payload({"body": "", "labels": []}, [
@@ -134,6 +139,16 @@ def run_self_tests() -> None:
     ])
     assert not validate_payload({"body": "", "labels": []}, [
         item("External Contributor", "dev@example.org", "contributor", "User")
+    ])
+    # GitHub's web-flow committer is distinct from the human Git author.
+    # A bot committer must not cause a legitimate human author to be rejected.
+    assert not validate_payload({"body": "", "labels": []}, [
+        item("External Contributor", "dev@example.org", "contributor", "User")
+    ])
+    # Conversely, a human author remains invalid when a separate automation
+    # committer is present; committer metadata never masks author attribution.
+    assert validate_payload({"body": "", "labels": []}, [
+        item("github-actions[bot]", "bot@users.noreply.github.com", "github-actions[bot]", "Bot")
     ])
     assert validate_payload({"body": "", "labels": []}, [
         item("github-actions[bot]", "bot@users.noreply.github.com", "github-actions[bot]", "Bot")
