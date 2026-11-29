@@ -73,8 +73,10 @@ func main() {
 			return
 		case <-pollTicker.C:
 		case <-inventoryTicker.C:
-			if _, err = worker.ReconcileOrphans(ctx, 10000); err != nil && ctx.Err() == nil {
+			if orphanCount, inventoryErr := worker.ReconcileOrphans(ctx, 10000); inventoryErr != nil && ctx.Err() == nil {
 				log.Printf("evidence orphan inventory failed (category=inventory_failure)")
+			} else if orphanCount > 0 {
+				log.Printf("evidence orphan inventory detected=%d; unknown objects retained for review", orphanCount)
 			}
 		}
 	}

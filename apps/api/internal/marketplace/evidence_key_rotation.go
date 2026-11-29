@@ -96,7 +96,7 @@ func (w *EvidenceKeyRotationWorker) RunAll(ctx context.Context) (int, error) {
 			if changed {
 				total++
 			}
-			if changed || pending {
+			if changed || pending || keyID != w.Service.ActiveKeyID {
 				if err = w.record(ctx, value.id, value.tenant, value.report, "key_reencrypted", "success"); err != nil {
 					return total, err
 				}
