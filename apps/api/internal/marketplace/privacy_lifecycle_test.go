@@ -34,10 +34,10 @@ func (f *privacyAdapterFake) ApplySubjectDisposition(_ context.Context, _, _, _ 
 
 func TestPrivacyRegistryRejectsDuplicateAndInvalidAdapters(t *testing.T) {
 	adapter := &privacyAdapterFake{class: "identity.profile"}
-	if _, err := NewPrivacyAdapterRegistry([]PrivacyDataAdapter{adapter, adapter}); err == nil {
+	if _, err := NewPrivacyAdapterRegistry([]PrivacyDataAdapter{adapter, adapter}, PrivacyDataInventory{Version: "inventory-v1", Classes: []string{"identity.profile"}}); err == nil {
 		t.Fatal("duplicate data class was accepted")
 	}
-	if _, err := NewPrivacyAdapterRegistry([]PrivacyDataAdapter{&privacyAdapterFake{class: " "}}); err == nil {
+	if _, err := NewPrivacyAdapterRegistry([]PrivacyDataAdapter{&privacyAdapterFake{class: " "}}, PrivacyDataInventory{Version: "inventory-v1", Classes: []string{"identity.profile"}}); err == nil {
 		t.Fatal("empty data class was accepted")
 	}
 }
@@ -50,21 +50,21 @@ func TestBuildSubjectPrivacyExportRequiresEveryAdapterAndExactSubject(t *testing
 		SubjectIdentityID: "subject-1", Payload: json.RawMessage(`{"display_name":"Example"}`),
 	}
 	adapter := &privacyAdapterFake{class: "identity.profile", records: []PrivacyExportRecord{record}}
-	registry, err := NewPrivacyAdapterRegistry([]PrivacyDataAdapter{adapter})
+	registry, err := NewPrivacyAdapterRegistry([]PrivacyDataAdapter{adapter}, PrivacyDataInventory{Version: "inventory-v1", Classes: []string{"identity.profile"}})
 	if err != nil { t.Fatal(err) }
-	if _, err = BuildSubjectPrivacyExport(ctx, "subject-1", []string{"identity.profile", "orders.customer"}, registry, PrivacyExportLimits{MaxRecords: 100, MaxPayloadBytes: 1 << 20}, now); !errors.Is(err, ErrPrivacyAdapterMissing) {
+	if _, err = BuildSubjectPrivacyExport(ctx, "subject-1", registry, PrivacyExportLimits{MaxRecords: 100, MaxPayloadBytes: 1 << 20}, now); !errors.Is(err, ErrPrivacyAdapterMissing) {
 		t.Fatalf("missing adapter should fail closed, got %v", err)
 	}
-	if _, err = BuildSubjectPrivacyExport(ctx, "subject-2", []string{"identity.profile"}, registry, PrivacyExportLimits{MaxRecords: 100, MaxPayloadBytes: 1 << 20}, now); !errors.Is(err, ErrPrivacyExportIncomplete) {
+	if _, err = BuildSubjectPrivacyExport(ctx, "subject-2", registry, PrivacyExportLimits{MaxRecords: 100, MaxPayloadBytes: 1 << 20}, now); !errors.Is(err, ErrPrivacyExportIncomplete) {
 		t.Fatalf("out-of-scope subject record should fail closed, got %v", err)
 	}
 	adapter.records[0].SubjectIdentityID = "subject-1"
-	bundle, err := BuildSubjectPrivacyExport(ctx, "subject-1", []string{"identity.profile"}, registry, PrivacyExportLimits{MaxRecords: 100, MaxPayloadBytes: 1 << 20}, now)
+	bundle, err := BuildSubjectPrivacyExport(ctx, "subject-1", registry, PrivacyExportLimits{MaxRecords: 100, MaxPayloadBytes: 1 << 20}, now)
 	if err != nil { t.Fatal(err) }
 	if bundle.SchemaVersion != "1" || bundle.ContentSHA256 == "" || len(bundle.Classes) != 1 || bundle.Classes[0].Status != "complete" {
 		t.Fatalf("unexpected export manifest: %#v", bundle)
 	}
-	if _, err = BuildSubjectPrivacyExport(ctx, "subject-1", []string{"identity.profile", "identity.profile"}, registry, PrivacyExportLimits{MaxRecords: 100, MaxPayloadBytes: 1 << 20}, now); !errors.Is(err, ErrPrivacyExportIncomplete) {
+	if _, err = BuildSubjectPrivacyExport(ctx, "subject-1", registry, PrivacyExportLimits{MaxRecords: 100, MaxPayloadBytes: 1 << 20}, now); !errors.Is(err, ErrPrivacyExportIncomplete) {
 		t.Fatalf("duplicate class should be rejected, got %v", err)
 	}
 }
@@ -76,7 +76,7 @@ func TestBuildSubjectPrivacyExportRejectsMalformedAdapterPayload(t *testing.T) {
 	}}}
 	registry, err := NewPrivacyAdapterRegistry([]PrivacyDataAdapter{adapter})
 	if err != nil { t.Fatal(err) }
-	if _, err = BuildSubjectPrivacyExport(context.Background(), "subject-1", []string{"identity.profile"}, registry, PrivacyExportLimits{MaxRecords: 100, MaxPayloadBytes: 1 << 20}, time.Now()); !errors.Is(err, ErrPrivacyExportIncomplete) {
+	if _, err = BuildSubjectPrivacyExport(context.Background(), "subject-1", registry, PrivacyExportLimits{MaxRecords: 100, MaxPayloadBytes: 1 << 20}, time.Now()); !errors.Is(err, ErrPrivacyExportIncomplete) {
 		t.Fatalf("malformed payload should fail closed, got %v", err)
 	}
 }
@@ -84,9 +84,9 @@ func TestBuildSubjectPrivacyExportRejectsMalformedAdapterPayload(t *testing.T) {
 func TestApplySubjectPrivacyPolicyPreflightsAndRequiresExplicitRetainBasis(t *testing.T) {
 	identity := &privacyAdapterFake{class: "identity.profile"}
 	orders := &privacyAdapterFake{class: "orders.customer"}
-	registry, err := NewPrivacyAdapterRegistry([]PrivacyDataAdapter{identity, orders})
+	registry, err := NewPrivacyAdapterRegistry([]PrivacyDataAdapter{identity, orders}, PrivacyDataInventory{Version: "inventory-v1", Classes: []string{"identity.profile", "orders.customer"}})
 	if err != nil { t.Fatal(err) }
-	policy := PrivacyPolicy{Version: "policy-v3", Classes: []PrivacyDataClassPolicy{
+	policy := PrivacyPolicy{Version: "policy-v3", InventoryVersion: "inventory-v1", Classes: []PrivacyDataClassPolicy{
 		{DataClass: "identity.profile", Disposition: PrivacyDispositionAnonymize},
 		{DataClass: "orders.customer", Disposition: PrivacyDispositionRetain},
 	}}
@@ -103,9 +103,9 @@ func TestApplySubjectPrivacyPolicyPreflightsAndRequiresExplicitRetainBasis(t *te
 
 func TestApplySubjectPrivacyPolicyDoesNotStartPartialWorkWhenAdapterMissing(t *testing.T) {
 	identity := &privacyAdapterFake{class: "identity.profile"}
-	registry, err := NewPrivacyAdapterRegistry([]PrivacyDataAdapter{identity})
+	registry, err := NewPrivacyAdapterRegistry([]PrivacyDataAdapter{identity}, PrivacyDataInventory{Version: "inventory-v1", Classes: []string{"identity.profile"}})
 	if err != nil { t.Fatal(err) }
-	policy := PrivacyPolicy{Version: "policy-v1", Classes: []PrivacyDataClassPolicy{
+	policy := PrivacyPolicy{Version: "policy-v1", InventoryVersion: "inventory-v1", Classes: []PrivacyDataClassPolicy{
 		{DataClass: "identity.profile", Disposition: PrivacyDispositionDelete},
 		{DataClass: "orders.customer", Disposition: PrivacyDispositionDelete},
 	}}
