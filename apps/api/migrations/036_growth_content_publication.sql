@@ -135,7 +135,13 @@ BEGIN
     IF event_action IS NULL THEN
         RAISE EXCEPTION 'growth content transition requires matching same-transaction audit event';
     END IF;
-    IF NEW.status='approved' AND (NEW.reviewed_by IS NULL OR NEW.reviewed_by=NEW.created_by) THEN
+    IF (NEW.status='approved' AND event_action <> 'approved') OR (NEW.status='rejected' AND event_action <> 'rejected')
+       OR (NEW.status='scheduled' AND event_action <> 'scheduled') OR (NEW.status='published' AND event_action <> 'published')
+       OR (NEW.status='unpublished' AND event_action <> 'unpublished') OR (NEW.status='retired' AND event_action <> 'retired')
+       OR (NEW.status='cancelled' AND event_action <> 'cancelled') THEN
+        RAISE EXCEPTION 'growth content transition audit action does not match lifecycle transition';
+    END IF;
+    IF NEW.status='approved' AND (NEW.reviewed_by IS NULL OR NEW.reviewed_by=NEW.created_by)
         RAISE EXCEPTION 'approval requires a distinct reviewer';
     END IF;
     IF NEW.status='rejected' AND (NEW.reviewed_by IS NULL OR NEW.reviewed_by=NEW.created_by OR length(btrim(NEW.review_reason))=0) THEN
