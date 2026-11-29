@@ -21,7 +21,7 @@ func (f *privacyAdapterFake) DataClass() string { return f.class }
 func (f *privacyAdapterFake) ExportSubjectData(_ context.Context, _ string) ([]PrivacyExportRecord, error) {
 	return f.records, f.exportErr
 }
-func (f *privacyAdapterFake) ApplySubjectDisposition(_ context.Context, _, _ string, policy PrivacyDataClassPolicy) (PrivacyDeletionOutcome, error) {
+func (f *privacyAdapterFake) ApplySubjectDisposition(_ context.Context, _, _, _ string, policy PrivacyDataClassPolicy) (PrivacyDeletionOutcome, error) {
 	f.calls++
 	if f.applyErr != nil { return PrivacyDeletionOutcome{}, f.applyErr }
 	if f.outcome.DataClass == "" {
@@ -52,19 +52,19 @@ func TestBuildSubjectPrivacyExportRequiresEveryAdapterAndExactSubject(t *testing
 	adapter := &privacyAdapterFake{class: "identity.profile", records: []PrivacyExportRecord{record}}
 	registry, err := NewPrivacyAdapterRegistry([]PrivacyDataAdapter{adapter})
 	if err != nil { t.Fatal(err) }
-	if _, err = BuildSubjectPrivacyExport(ctx, "subject-1", []string{"identity.profile", "orders.customer"}, registry, now); !errors.Is(err, ErrPrivacyAdapterMissing) {
+	if _, err = BuildSubjectPrivacyExport(ctx, "subject-1", []string{"identity.profile", "orders.customer"}, registry, PrivacyExportLimits{MaxRecords: 100, MaxPayloadBytes: 1 << 20}, now); !errors.Is(err, ErrPrivacyAdapterMissing) {
 		t.Fatalf("missing adapter should fail closed, got %v", err)
 	}
-	if _, err = BuildSubjectPrivacyExport(ctx, "subject-2", []string{"identity.profile"}, registry, now); !errors.Is(err, ErrPrivacyExportIncomplete) {
+	if _, err = BuildSubjectPrivacyExport(ctx, "subject-2", []string{"identity.profile"}, registry, PrivacyExportLimits{MaxRecords: 100, MaxPayloadBytes: 1 << 20}, now); !errors.Is(err, ErrPrivacyExportIncomplete) {
 		t.Fatalf("out-of-scope subject record should fail closed, got %v", err)
 	}
 	adapter.records[0].SubjectIdentityID = "subject-1"
-	bundle, err := BuildSubjectPrivacyExport(ctx, "subject-1", []string{"identity.profile"}, registry, now)
+	bundle, err := BuildSubjectPrivacyExport(ctx, "subject-1", []string{"identity.profile"}, registry, PrivacyExportLimits{MaxRecords: 100, MaxPayloadBytes: 1 << 20}, now)
 	if err != nil { t.Fatal(err) }
 	if bundle.SchemaVersion != "1" || bundle.ContentSHA256 == "" || len(bundle.Classes) != 1 || bundle.Classes[0].Status != "complete" {
 		t.Fatalf("unexpected export manifest: %#v", bundle)
 	}
-	if _, err = BuildSubjectPrivacyExport(ctx, "subject-1", []string{"identity.profile", "identity.profile"}, registry, now); !errors.Is(err, ErrPrivacyExportIncomplete) {
+	if _, err = BuildSubjectPrivacyExport(ctx, "subject-1", []string{"identity.profile", "identity.profile"}, registry, PrivacyExportLimits{MaxRecords: 100, MaxPayloadBytes: 1 << 20}, now); !errors.Is(err, ErrPrivacyExportIncomplete) {
 		t.Fatalf("duplicate class should be rejected, got %v", err)
 	}
 }
@@ -76,7 +76,7 @@ func TestBuildSubjectPrivacyExportRejectsMalformedAdapterPayload(t *testing.T) {
 	}}}
 	registry, err := NewPrivacyAdapterRegistry([]PrivacyDataAdapter{adapter})
 	if err != nil { t.Fatal(err) }
-	if _, err = BuildSubjectPrivacyExport(context.Background(), "subject-1", []string{"identity.profile"}, registry, time.Now()); !errors.Is(err, ErrPrivacyExportIncomplete) {
+	if _, err = BuildSubjectPrivacyExport(context.Background(), "subject-1", []string{"identity.profile"}, registry, PrivacyExportLimits{MaxRecords: 100, MaxPayloadBytes: 1 << 20}, time.Now()); !errors.Is(err, ErrPrivacyExportIncomplete) {
 		t.Fatalf("malformed payload should fail closed, got %v", err)
 	}
 }
@@ -93,7 +93,7 @@ func TestApplySubjectPrivacyPolicyPreflightsAndRequiresExplicitRetainBasis(t *te
 	if _, err = ApplySubjectPrivacyPolicy(context.Background(), "request-1", "subject-1", policy, registry); err == nil {
 		t.Fatal("retain without explicit legal basis was accepted")
 	}
-	policy.Classes[1].LegalBasis = "adopter-policy-reference-7"
+	policy.Classes[1].LegalBasisRef = "adopter-policy-reference-7"
 	outcomes, err := ApplySubjectPrivacyPolicy(context.Background(), "request-1", "subject-1", policy, registry)
 	if err != nil { t.Fatal(err) }
 	if len(outcomes) != 2 || outcomes[1].Status != "retained" || identity.calls != 1 || orders.calls != 1 {
