@@ -149,9 +149,16 @@ jobs:
                       raise ValueError(f"{feature_id} missing required fields: {missing}")
                   if record["passes"] is not False or record["verified_by"] is not None:
                       raise ValueError(f"new feature {feature_id} must remain passes=false and verified_by=null")
+                  for field in ("module", "title", "description", "notes"):
+                      if not isinstance(record[field], str) or not record[field].strip():
+                          raise ValueError(f"{feature_id} must define non-empty {field}")
+                  if record["size"] not in {"S", "M", "L"}:
+                      raise ValueError(f"{feature_id} has invalid size")
+                  if not isinstance(record["nature"], list) or not record["nature"] or not all(isinstance(item, str) and item.strip() for item in record["nature"]):
+                      raise ValueError(f"{feature_id} must define non-empty nature tags")
                   if not isinstance(record["acceptance"], list) or not record["acceptance"] or not all(isinstance(item, str) and item.strip() for item in record["acceptance"]):
                       raise ValueError(f"{feature_id} must define non-empty acceptance criteria")
-                  if not isinstance(record["depends_on"], list) or not all(item in known_ids for item in record["depends_on"]):
+                  if not isinstance(record["depends_on"], list) or not all(isinstance(item, str) and item in known_ids for item in record["depends_on"]):
                       raise ValueError(f"{feature_id} has unknown or invalid dependencies")
               if not added:
                   raise ValueError("feature_list.json changed without adding a feature record")
@@ -168,6 +175,15 @@ jobs:
           accepted_new = copy.deepcopy(head)
           accepted_new[-1]["passes"] = True
           negative_cases.append(("new feature marked accepted", accepted_new))
+          assigned_verifier = copy.deepcopy(head)
+          assigned_verifier[-1]["verified_by"] = "mojtaba-arvin"
+          negative_cases.append(("new feature assigned a verifier", assigned_verifier))
+          missing_field = copy.deepcopy(head)
+          del missing_field[-1]["title"]
+          negative_cases.append(("new feature missing required field", missing_field))
+          invalid_dependency = copy.deepcopy(head)
+          invalid_dependency[-1]["depends_on"].append("MISSING-999")
+          negative_cases.append(("new feature has unknown dependency", invalid_dependency))
           duplicate_id = copy.deepcopy(head)
           duplicate_id.append(copy.deepcopy(head[-1]))
           negative_cases.append(("duplicate feature id", duplicate_id))
