@@ -176,7 +176,7 @@ func TestValidateDeviceProofPolicyRequiresExplicitBoundedActionRequirements(t *t
 		t.Fatalf("missing max-age requirement should fail closed: %v", err)
 	}
 	if err := ValidateDeviceProofPolicy(DeviceProofPolicy{Version: "policy-v1", Actions: map[string]DeviceProofRequirement{
-		"sensitive.action": {ProviderID: "configured-verifier", ProofType: "adopter-proof-v1", MaxAge: time.Minute},
+		"sensitive.action": {Purpose: DeviceProofPurposeStepUp, ProviderID: "configured-verifier", ProofType: "adopter-proof-v1", MaxAge: time.Minute},
 	}}); err != nil {
 		t.Fatalf("explicit valid policy rejected: %v", err)
 	}
