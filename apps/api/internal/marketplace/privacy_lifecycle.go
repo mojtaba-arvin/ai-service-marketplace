@@ -247,6 +247,7 @@ type DeviceProofChallenge struct {
 }
 
 type DeviceProofVerification struct {
+	Purpose DeviceProofPurpose
 	Verified bool
 	IdentityID string
 	SessionID string
@@ -292,7 +293,7 @@ func VerifyBoundDeviceProof(ctx context.Context, policy DeviceProofPolicy, chall
 	}
 	verified, err := verifier.Verify(ctx, challenge, assertion)
 	if err != nil || !verified.Verified ||
-		verified.IdentityID != challenge.IdentityID || verified.SessionID != challenge.SessionID ||
+		verified.Purpose != challenge.Purpose || verified.IdentityID != challenge.IdentityID || verified.SessionID != challenge.SessionID ||
 		verified.DeviceID != challenge.DeviceID || verified.Action != challenge.Action ||
 		verified.Nonce != challenge.Nonce || verified.PolicyVersion != challenge.PolicyVersion ||
 		verified.ProviderID != requirement.ProviderID || verified.ProofType != requirement.ProofType ||
