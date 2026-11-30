@@ -64,6 +64,7 @@ type EscalationCandidate struct {
 	Level          int
 	OffsetFromDueSeconds int64
 	TriggerAt      time.Time
+	SLADueAt       time.Time
 	ObservedAt     time.Time
 	CaseUpdatedAt  time.Time
 	CaseStatus     string
@@ -244,7 +245,7 @@ func (s SupportEscalationService) GenerateCandidates(ctx context.Context, limit 
 					MarketID: supportCase.MarketID, Locale: supportCase.Locale,
 					PolicyID: policy.ID, PolicyVersion: policy.Version,
 					Level: step.Level, OffsetFromDueSeconds: step.OffsetFromDueSeconds,
-					TriggerAt: triggerAt, ObservedAt: now,
+					TriggerAt: triggerAt, SLADueAt: supportCase.SLADueAt, ObservedAt: now,
 					CaseUpdatedAt: supportCase.UpdatedAt, CaseStatus: supportCase.Status,
 					CasePriority: supportCase.Priority,
 					CurrentAssigneeID: supportCase.AssignedSupportIdentityID,
