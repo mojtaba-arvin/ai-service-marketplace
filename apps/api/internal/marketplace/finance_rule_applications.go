@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/financerules"
 )
@@ -253,7 +254,14 @@ func (s *Store) Apply(ctx context.Context, application financerules.ApplicationR
 		application.MarketID,application.Currency,application.AmountMinor,string(expectedKind),journalID,
 		entitlementID,application.InputHash,application.ApplicationHash,[]byte(application.RuleSnapshot),
 		application.Reason,application.AppliedAt.UTC())
-	if err!=nil{return financerules.ApplicationRecord{},false,err}
+	if err!=nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err,&pgErr) && pgErr.Code=="23505" &&
+			pgErr.ConstraintName=="finance_rule_applications_one_rule_version_per_order_idx" {
+			return financerules.ApplicationRecord{},false,financerules.ErrApplicationConflict
+		}
+		return financerules.ApplicationRecord{},false,err
+	}
 	if expectedKind==financerules.EffectEntitlement {
 		_,err=tx.Exec(ctx,`INSERT INTO finance_entitlements(
 			id,tenant_id,application_id,kind,value_class,value_minor,currency,rule_id,rule_version,
