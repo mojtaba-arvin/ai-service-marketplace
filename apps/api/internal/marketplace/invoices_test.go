@@ -276,3 +276,29 @@ func TestInvoiceRejectsFinancialCorrectionWithoutCompensatingJournal(t *testing.
 		t.Fatalf("expected compensating journal requirement, got %v", err)
 	}
 }
+
+
+func TestUniqueInvoiceReferencesRejectsWhitespaceAndDuplicates(t *testing.T) {
+	for _, values := range [][]string{
+		{" journal-1"},
+		{"journal-1 "},
+		{"journal-1", "journal-1"},
+		{"journal-1", " journal-2"},
+	} {
+		if _, err := uniqueInvoiceReferences(values, true); !errors.Is(err, ErrInvoiceSourceMismatch) {
+			t.Fatalf("invalid source references %#v must fail closed: %v", values, err)
+		}
+	}
+
+	valid := []string{"journal-1", "journal-2"}
+	got, err := uniqueInvoiceReferences(valid, true)
+	if err != nil {
+		t.Fatalf("valid unique references rejected: %v", err)
+	}
+	if len(got) != len(valid) || got[0] != valid[0] || got[1] != valid[1] {
+		t.Fatalf("valid references changed: %#v", got)
+	}
+	if _, err := uniqueInvoiceReferences(nil, true); !errors.Is(err, ErrInvoiceSourceMismatch) {
+		t.Fatalf("required empty reference list must fail: %v", err)
+	}
+}
