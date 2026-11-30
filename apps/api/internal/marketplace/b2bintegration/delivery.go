@@ -89,11 +89,13 @@ type DeliveryWorkerConfig struct {
 }
 
 type EndpointPolicy interface { Validate(context.Context, url.URL) error }
+type PayloadValidator interface { Validate(context.Context,string,string,[]byte) error }
 
 type DeliveryWorker struct {
 	Repository DeliveryRepository
 	Secrets SecretResolver
 	Endpoints EndpointPolicy
+	Payloads PayloadValidator
 	Client *http.Client
 	Config DeliveryWorkerConfig
 }
@@ -102,7 +104,7 @@ type DeliveryResult struct { Claimed,Delivered,Retried,DeadLettered,Stopped int 
 
 func (w DeliveryWorker) RunOnce(ctx context.Context)(DeliveryResult,error){
 	var result DeliveryResult
-	if w.Repository==nil || w.Secrets==nil || w.Endpoints==nil || w.Client==nil || w.Config.BatchSize<1 ||
+	if w.Repository==nil || w.Secrets==nil || w.Endpoints==nil || w.Payloads==nil || w.Client==nil || w.Config.BatchSize<1 ||
 		w.Config.BatchSize>500 || w.Config.MaxAttempts<1 || w.Config.MaxAttempts>25 ||
 		w.Config.Lease<=0 || w.Config.Timeout<=0 || w.Config.BaseBackoff<=0 ||
 		w.Config.MaxBackoff<w.Config.BaseBackoff {
@@ -117,6 +119,11 @@ func (w DeliveryWorker) RunOnce(ctx context.Context)(DeliveryResult,error){
 	for _,delivery:=range rows {
 		if !validDelivery(delivery) {
 			attempt:=Attempt{Number:delivery.Attempts+1,StartedAt:started,FinishedAt:now().UTC(),Category:"invalid_delivery"}
+			if err:=w.Repository.MarkDeadLetter(ctx,delivery,attempt);err!=nil{return result,err}
+			result.DeadLettered++;continue
+		}
+		if err:=w.Payloads.Validate(ctx,delivery.EventType,delivery.SchemaVersion,delivery.Payload);err!=nil{
+			attempt:=Attempt{Number:delivery.Attempts+1,StartedAt:started,FinishedAt:now().UTC(),Category:"invalid_payload"}
 			if err:=w.Repository.MarkDeadLetter(ctx,delivery,attempt);err!=nil{return result,err}
 			result.DeadLettered++;continue
 		}
@@ -220,7 +227,7 @@ func validDelivery(d Delivery)bool{
 		strings.TrimSpace(d.SubscriptionID)!="" && validEventID(d.EventID) &&
 		strings.TrimSpace(d.EventType)!="" && strings.TrimSpace(d.SchemaVersion)!="" &&
 		len(d.Payload)>0 && len(d.Payload)<=maxDeliveryPayload && json.Valid(d.Payload) &&
-		strings.TrimSpace(d.LeaseToken)!="" && d.Attempts>=0
+		strings.TrimSpace(d.LeaseToken)!="" && d.State=="leased" && d.Attempts>=0
 }
 
 func zeroSecret(secret []byte){for i:=range secret{secret[i]=0}}
