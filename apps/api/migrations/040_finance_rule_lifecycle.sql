@@ -131,11 +131,32 @@ BEGIN
        OR OLD.created_at IS DISTINCT FROM NEW.created_at THEN
         RAISE EXCEPTION 'finance rule calculation fields are immutable';
     END IF;
-    IF OLD.status='draft' AND NEW.status IN ('approved')
-       OR OLD.status='preview' AND NEW.status='approved'
-       OR OLD.status='approved' AND NEW.status='scheduled'
-       OR OLD.status='scheduled' AND NEW.status IN ('active','retired')
-       OR OLD.status='active' AND NEW.status='retired' THEN
+    IF OLD.status IN ('approved','scheduled','active','retired')
+       AND (OLD.approval_id IS DISTINCT FROM NEW.approval_id
+         OR OLD.approved_at IS DISTINCT FROM NEW.approved_at
+         OR OLD.approved_by IS DISTINCT FROM NEW.approved_by) THEN
+        RAISE EXCEPTION 'finance rule approval provenance is immutable';
+    END IF;
+    IF OLD.status IN ('scheduled','active','retired')
+       AND OLD.scheduled_for IS DISTINCT FROM NEW.scheduled_for THEN
+        RAISE EXCEPTION 'finance rule schedule is immutable after scheduling';
+    END IF;
+    IF OLD.status IN ('active','retired')
+       AND (OLD.activated_at IS DISTINCT FROM NEW.activated_at
+         OR OLD.published_by IS DISTINCT FROM NEW.published_by) THEN
+        RAISE EXCEPTION 'finance rule publication provenance is immutable';
+    END IF;
+    IF NEW.status='approved' AND NEW.approved_by=NEW.created_by THEN
+        RAISE EXCEPTION 'finance rule author cannot approve their own rule';
+    END IF;
+    IF NEW.status='active' AND NEW.published_by IN (NEW.created_by,NEW.approved_by) THEN
+        RAISE EXCEPTION 'finance rule author or approver cannot publish their own rule';
+    END IF;
+    IF (OLD.status='draft' AND NEW.status='approved')
+       OR (OLD.status='preview' AND NEW.status='approved')
+       OR (OLD.status='approved' AND NEW.status='scheduled')
+       OR (OLD.status='scheduled' AND NEW.status IN ('active','retired'))
+       OR (OLD.status='active' AND NEW.status='retired') THEN
         RETURN NEW;
     END IF;
     RAISE EXCEPTION 'invalid finance rule lifecycle transition: % -> %',OLD.status,NEW.status;
