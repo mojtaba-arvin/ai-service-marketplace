@@ -32,7 +32,7 @@ func ensureTestOperatorGrants(ctx context.Context, pool *pgxpool.Pool, actor Act
 		return fmt.Errorf("prepare order tenant key for incident schema: %w", err)
 	}
 	// These migrations are intentionally replay-safe in test schemas. Keep
-	// migration 036 last: it widens the action constraint introduced by 034.
+	// migration 037 last: it widens the action constraint introduced by 034.
 	for _, name := range []string{
 		"001_walking_skeleton.sql", "002_identity.sql", "022_identity_memberships.sql",
 		"031_operator_action_grants.sql", "032_operator_permission_event_integrity.sql",
