@@ -45,6 +45,11 @@ const (
 	ActionFinanceRulesPublish Action = "finance:rules:publish"
 	ActionFinanceRulesRetire Action = "finance:rules:retire"
 	ActionFinanceAccountsManage Action = "finance:accounts:manage"
+	ActionFinanceRulesApply Action = "finance:rules:apply"
+	ActionFinanceRulesReverse Action = "finance:rules:reverse"
+	ActionFinanceEntitlementsRedeem Action = "finance:entitlements:redeem"
+	ActionFinanceEntitlementsExpire Action = "finance:entitlements:expire"
+	ActionFinanceEntitlementsRevoke Action = "finance:entitlements:revoke"
 )
 
 var ErrForbidden = errors.New("access denied")
