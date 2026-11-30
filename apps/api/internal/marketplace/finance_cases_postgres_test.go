@@ -261,7 +261,7 @@ func TestFinanceCaseWorkflowPostgres(t *testing.T) {
 	// discrepancy, not silently linked or used to mutate the ledger.
 	var current FinanceCase
 	if err = pool.QueryRow(ctx,`SELECT `+financeCaseColumns+` FROM finance_cases WHERE id=$1`,mismatch.ID).Scan(
-		&current.ID,&current.TenantID,&current.CaseType,&current.OrderID,&current.SourcePaymentOperationID,
+		&current.ID,&current.TenantID,&current.CaseType,&current.OrderID,&current.SourcePaymentOperationID,&current.SourceAttributionID,
 		&current.SourceJournalID,&current.ProviderCode,&current.ProviderIdempotencyKey,&current.AmountMinor,&current.Currency,
 		&current.Status,&current.ProviderOutcome,&current.RequestedByIdentityID,&current.AcceptedByIdentityID,
 		&current.AcceptanceReason,&current.RequestReason,&current.FailureCode,&current.ReversalOfCaseID,
