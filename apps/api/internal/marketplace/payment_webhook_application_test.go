@@ -178,16 +178,17 @@ func TestApplyPaymentWebhookAtomicPostgres(t *testing.T) {
 		t.Fatalf("verified failure webhook: %#v duplicate=%v err=%v", failed, duplicate, err)
 	}
 
-	// A failed webhook without a failure reason is rejected before receipt insertion.
-	malformed := failureEvent
-	malformed.EventID = "evt-malformed-failure-" + failedOp.ID
-	malformed.FailureCode = ""
-	malformedPayload, malformedSignature := signedPaymentWebhook(t, provider, malformed)
-	if _, _, err = store.ApplyPaymentWebhook(ctx, "fake", provider, malformedPayload, malformedSignature); err == nil {
-		t.Fatal("failed webhook without a failure code must be rejected")
+	// Failure codes are optional provider metadata; the terminal failure is
+	// still applied and audited when a provider omits one.
+	failureWithoutCode := PaymentWebhook{
+		EventID: "evt-failed-without-code-" + failedOp.ID,
+		OperationKey: failedOp.IdempotencyKey,
+		Status: "failed",
 	}
-	if countPaymentWebhookReceipts(t, ctx, pool, "fake", malformed.EventID) != 0 {
-		t.Fatal("malformed failed webhook persisted a receipt")
+	withoutCodePayload, withoutCodeSignature := signedPaymentWebhook(t, provider, failureWithoutCode)
+	withoutCode, duplicate, err := store.ApplyPaymentWebhook(ctx, "fake", provider, withoutCodePayload, withoutCodeSignature)
+	if err != nil || duplicate || withoutCode.Status != "failed" || withoutCode.FailureCode != "" {
+		t.Fatalf("failed webhook without optional code: %#v duplicate=%v err=%v", withoutCode, duplicate, err)
 	}
 
 	// A verified webhook may resolve an explicitly unknown provider outcome.
