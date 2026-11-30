@@ -118,3 +118,17 @@ func TestDatasetContainsNoUnredactedFixturePII(t *testing.T) {
 		if bytes.Contains(raw, []byte(forbidden)) { t.Fatalf("fixture contains a real-looking PII value: %q", forbidden) }
 	}
 }
+
+
+func TestEvaluateRejectsUnknownPredictionCase(t *testing.T) {
+	d, _ := loadProductScopeFixture(t)
+	_, err := EvaluateProductScope(d, map[string]ProductScopePrediction{"not-in-dataset": {SchemaValid: true, CriticalCorrect: true}})
+	if !errors.Is(err, ErrProductScopeDataset) { t.Fatalf("unknown prediction case was not rejected: %v", err) }
+}
+
+func TestLoadProductScopePredictionsRequiresExactDatasetCoverage(t *testing.T) {
+	d, _ := loadProductScopeFixture(t)
+	path := t.TempDir() + "/predictions.json"
+	if err := os.WriteFile(path, []byte(`{"dataset_version":"wrong","predictions":[]}`), 0600); err != nil { t.Fatal(err) }
+	if _, err := LoadProductScopePredictions(path, d); !errors.Is(err, ErrProductScopeDataset) { t.Fatalf("dataset-version mismatch was accepted: %v", err) }
+}
