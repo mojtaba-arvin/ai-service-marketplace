@@ -180,9 +180,10 @@ func TestApplyPaymentWebhookAtomicPostgres(t *testing.T) {
 
 	// Failure codes are optional provider metadata; the terminal failure is
 	// still applied and audited when a provider omits one.
+	failedWithoutCodeOp := newPaymentWebhookTestOperation(t, ctx, store, fmt.Sprintf("webhook-failed-no-code-%d", time.Now().UnixNano()))
 	failureWithoutCode := PaymentWebhook{
-		EventID: "evt-failed-without-code-" + failedOp.ID,
-		OperationKey: failedOp.IdempotencyKey,
+		EventID: "evt-failed-without-code-" + failedWithoutCodeOp.ID,
+		OperationKey: failedWithoutCodeOp.IdempotencyKey,
 		Status: "failed",
 	}
 	withoutCodePayload, withoutCodeSignature := signedPaymentWebhook(t, provider, failureWithoutCode)
