@@ -31,7 +31,7 @@
 | EVD-14 | Add a new key ID while retaining the historical key | Existing objects remain decryptable; new writes use the active key ID |
 | EVD-15 | Remove a required historical key in a disposable test | Retrieval fails closed and emits no plaintext; restore the key ring before continuing |
 | EVD-16 | Configured retention expiry is reached | Retrieval is denied. **Current implementation does not delete bytes**; record this as a known limitation, not a pass for deletion/retention lifecycle |
-| EVD-17 | Legal hold and deletion administration | **Not currently implemented.** Do not mark this scenario passed or claim operator-managed legal hold, deletion or backup expiry |
+| EVD-17 | Legal hold and lifecycle management | Verify the #249 manager-only API sets/clears legal hold and explicit expiry, rejects reviewer/Support/cross-tenant actors, and writes before/after reasoned audit snapshots. Byte deletion remains the separate #318 scope; backup expiry remains adopter-operated |
 | EVD-18 | Restore database, encrypted evidence volume and key ring together | Restored evidence decrypts and authorization/audit metadata remains consistent; record restore duration and observed data loss |
 | EVD-19 | Restore without the matching key ring | Retrieval fails closed; document the unrecoverable-data consequence and recovery procedure |
 | EVD-20 | Inspect logs, metrics and error responses | No evidence bytes, original filenames, storage paths, encryption keys or credentials leak |
@@ -50,7 +50,7 @@
 
 - The authorized maintainer records the identity, exact commit SHA, environment and evidence reviewed. The maintainer may also be the implementation author; acceptance depends on reproducible scenario evidence and review of the results, not separation of human identities. Where an isolated deployment or disposable tenants are required by a scenario, preserve those technical conditions.
 - A green CI run is necessary but does not satisfy this matrix or set `feature_list.json` `passes: true`.
-- EVD-17 and the deletion portion of EVD-16 remain blocked until an audited retention/legal-hold/deletion workflow and backup-expiry coordination are implemented and tested.
+- The #249 lifecycle-administration portion of EVD-17 is implemented but requires exact-head CI and maintainer evidence review. Byte deletion, backup-expiry coordination and restore rehearsal remain separate gates; do not mark those portions passed.
 - TRUST-002 remains open until all required implementation, exact-head checks and maintainer acceptance evidence are complete.
 - Do not use real customer data or production evidence in this test plan.
 
