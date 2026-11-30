@@ -1,7 +1,7 @@
 # Shared-contract integration queue (Issue #232)
 
-**Inventory timestamp:** 2026-11-28  
-**Inspected main:** `efd320e45da6438eca91dae0ccd408324979f079`  
+**Inventory timestamp:** 2026-11-30  
+**Inspected main:** `ae156a1259a4a6df2a7bafbbd36817e11c1f6d73`  
 **Coordinator branch:** `feature/issue-232-integrate-cross-module-contracts`
 
 This is a serialized proposal and ownership ledger. It does not declare any feature accepted, migration applied, PR mergeable, or external consumer compatible. Reconcile every PR against current main immediately before integration; branch heads and check results are mutable.
@@ -41,7 +41,7 @@ Open PRs at inventory time:
 | #258 | `b0577dd8` docs/issue-257-align-branch-contract | `AGENTS.md`, `CONTRIBUTING.md` | Workflow docs; preserve, review separately |
 | #255 | `68e7ae74` feature/issue-228-secure-category-lifecycle-and-market-visibility | `catalog.go`, `catalog_localization.go`, tests, marketplace-core spec | Private catalog logic; behind main; shared route/OpenAPI integration is this issue |
 | #252 | `9a7d157f` feature/issue-235-add-provider-neutral-credential-review-lifecycle | trust verification policy and professional verification private code/tests/spec | Separate trust proposal; no shared migration/API registration in this PR |
-| #249 | `b7e329f7` feature/issue-217-add-separately-authorized-evidence-lifecycle-management | migration 036, OpenAPI, migrate/bootstrap wiring, evidence code/tests, ADR 0010, progress docs | Shared-path collision: migration 036 and OpenAPI overlap coordinator ownership. PR is dirty and based on stale main. Preserve unique work; obtain exact owner disposition and reconcile before any shared write/rebase/integration |
+| #249 | `0a7080de` feature/issue-217-add-separately-authorized-evidence-lifecycle-management | migration 036 proposal, OpenAPI, migrate/bootstrap wiring, evidence code/tests, ADR 0010, progress docs | Shared-path collision: main already owns migration 036; proposal must be renumbered to 037. Branch is 33 commits behind and diverged from current main; preserve its unique implementation and rebuild on current main before integration |
 
 Historical #223 is closed and superseded by #249; it is not an active blocker and was not merged. Its original 036 proposal is preserved in #249. Closed #227 is test-only and does not allocate a migration. Earlier #110/#137 were superseded/recovered into current event work; inspect their closed/open state before relying on old notes.
 
@@ -52,11 +52,25 @@ No later row may be integrated ahead of an unmet predecessor. Independent module
 ### Q0 — Shared-path collision disposition: #249 (TRUST-002 lifecycle)
 
 **Priority:** prerequisite before any shared migration/OpenAPI write.  
-**Proposal:** #249 adds `036_incident_evidence_lifecycle.sql`, evidence lifecycle API and tests, permission bootstrap wiring, ADR 0010 update and OpenAPI additions.  
+**Proposal:** #249 adds `037_incident_evidence_lifecycle.sql` (renumbered from its conflicting 036 proposal), evidence lifecycle API and tests, permission bootstrap wiring, ADR 0010 update and OpenAPI additions.  
 **Shared paths:** `apps/api/migrations/036_incident_evidence_lifecycle.sql`; `packages/contracts/openapi.v1.json`; `apps/api/cmd/migrate/main.go`; `apps/api/cmd/operator-permissions-bootstrap/main.go`; related permission/policy wiring; `docs/adr/0010-private-incident-evidence-lifecycle.md`; `docs/progress.md`.  
-**Dependency:** current main already includes 001–035; #249 currently targets a stale base and reports dirty mergeability.  
-**Decision:** do not allocate migration 036 to another feature or overwrite its proposal. Preserve all #249 commits. Rebase/resolve only after the owner has reconciled the exact current-main diff and every OpenAPI conflict.  
+**Dependency:** current main includes migrations 001–036; `036_ledger_truncate_guard.sql` is registered in `apps/api/cmd/migrate/main.go`. #249's current branch diverges from main (33 commits behind); its previous CI evidence is not evidence for a replacement head.  
+**Decision:** migration 036 remains immutable. Allocate 037 to #249, preserve its feature-owned implementation, and create/reconcile a current-main replacement rather than merging its stale branch. Resolve the OpenAPI and runner changes against current main; do not copy duplicate shared hunks from #351.  
 **Acceptance evidence:** exact-head migration up/down rehearsal on disposable PostgreSQL; idempotent migration runner; PostgreSQL authorization/tenant/audit/immutability tests; OpenAPI validation and backward-compatibility diff; required exact-head CI/security checks. Rollback cutoff must be documented. No production rollout or retention policy is implied.
+
+### Q0b — Evidence deletion/recovery follow-up: #351 (TRUST-002)
+
+**Dependency:** #351 is stacked on the old #249 branch and includes #249's evidence lifecycle changes as well as its own deletion/recovery work. Its current branch diverges from main (33 commits behind) and contains migrations 036/037/038; it is not a clean standalone delta.  
+**Migration ownership:** after #249's replacement lands as 037, transplant only #351's unique delta onto the updated main and allocate `038_incident_evidence_deletion.sql` and `039_incident_evidence_orphan_inventory.sql` (renumbered from 037/038). Preserve dependency on the #249 schema/API; do not retarget the stacked branch or merge its duplicate #249 implementation.  
+**Shared contract reconciliation:** reapply only the additional OpenAPI operations/fields and runner entries once; reconcile `evidence.go`, `evidence_http_integration_test.go`, `migration_test_helpers_test.go`, `operator_permissions.go`, `policy.go`, bootstrap wiring and shared docs against the merged #249 contract. Resolve overlapping hunks by semantic diff, not by choosing one branch's whole file.  
+**Acceptance evidence:** exact-head PostgreSQL migration ordering/up/down rehearsal for 037–039, migration-runner checksum/repeatability tests, tenant/legal-hold/claim/delete/retry/audit/orphan/key-rotation regression tests, OpenAPI compatibility validation and exact-head CI/security/Work Item Guard. The coordinated database + evidence-volume + key-ring restore rehearsal remains an explicit operational gap; do not retire historical keys or mark #318 accepted.  
+
+### Q0c — Analytics event-time finality: #354 (ANALYTICS)
+
+**Dependency:** #354 diverges from current main by 132 commits and its branch adds `036_analytics_event_time_policy.sql`, which collides with main's registered 036. Do not merge or simply rename its migration in isolation.  
+**Migration ownership:** allocate `040_analytics_event_time_policy.sql` only on a fresh current-main replacement after Q0/Q0b sequencing is reconciled. Update the migration runner and migration test fixtures in the same change; do not alter the existing 036 ledger guard or rewrite historical outbox rows.  
+**Shared contract reconciliation:** rebase the analytics projector/summary/worker and OpenAPI changes against the actual current analytics APIs. Preserve the separation of `occurred_at`, outbox `created_at`, and `projected_at`; fail closed for finance/service-quality families without approved maturity rules; keep late facts and correction generations explicit. Resolve the OpenAPI and `cmd/migrate/main.go` overlap with #249/#351 exactly once.  
+**Acceptance evidence:** PostgreSQL tests for watermark boundaries, delayed/out-of-order/duplicate/conflicting events, legacy timestamp quarantine, deterministic correction replay and tenant/market provenance; OpenAPI backward-compatibility and exact-head CI/security. No production rebuild/cutover is implied.  
 
 ### Q1 — CAT-001–003 catalog API integration: #228 / #255
 
@@ -97,19 +111,20 @@ No later row may be integrated ahead of an unmet predecessor. Independent module
 - #252/#235 TRUST-008: private trust policy proposal only. No migration or shared route until exact market policy, consent provenance and dispatch fail-closed behavior are specified. No invented provider/retention/legal criteria.
 - #417/#224: market-code docs only; PRs #285 and #363 are closed exact-diff duplicates. Reconcile #417 against current main before merge.
 - #283/#365 commit identity policy and attribution tests: review separately; they do not allocate migration or shared contract paths.
-- #354 Analytics event-time finality: coordinator-owned migration/OpenAPI/analytics integration. Its migration 036 conflicts with the already-merged main migration 036 and its base is stale. Allocate migration 040 only after Q0 and Q0b; do not merge its old branch as-is.
+- #354 Analytics event-time finality: coordinator-owned migration/OpenAPI/analytics integration. Its migration 036 conflicts with main; allocate 040 on a fresh current-main replacement after #249 (037) and #351 (038/039) have been reconciled. Its 132-commit divergence and old exact-head checks make the existing branch ineligible for direct merge.
 - #283/#258 change root agent/commit policy; review separately and do not let their branch changes overwrite this queue.
 - No active PR is authorized to change `feature_list.json` acceptance fields through this coordinator.
 
 ## 4. Migration sequence and collision rules
 
-1. Mainline migrations 001–035 are the only migrations currently present on main.
-2. Reserve 036 for the preserved #249 evidence-lifecycle proposal; do not call it applied until merged and PostgreSQL migration CI passes.
-3. Catalog Q1 should reuse 004/008 unless concrete schema inspection proves a missing constraint/table. No speculative migration.
-4. Address/provider Q2 receives the next available migration number only after Q0 is integrated and the exact main schema is re-read. Its proposal must include address, immutable snapshot/order linkage, external identity link and nonce state with all constraints.
-5. Event Q3 should be schema/compatibility work without rewriting historical outbox rows. Do not create a migration merely to transform legacy payloads; use additive/versioned compatibility and a reviewed migration window.
-6. Q4 producer changes follow Q3; no destructive migration or production backfill.
-7. For any future migration: one coordinator-owned PR at a time; additive expand/contract; estimate locks; verify constraints against existing data; document rollback cutoff; run supported PostgreSQL migration tests and `make verify-full`. Never use destructive rollback after dependent data exists.
+1. Mainline migrations 001–036 are present on main; 036 is `036_ledger_truncate_guard.sql` and is registered in the runner.
+2. Allocate 037 to #249's evidence-lifecycle migration on a current-main replacement; never rename or replace main's 036.
+3. Allocate 038 and 039 to #351's deletion and orphan-inventory migrations, respectively, only after #249's 037 contract is integrated. Transplant #351's unique delta; do not merge the stacked branch wholesale.
+4. Allocate 040 to #354's analytics event-time policy migration on a fresh current-main replacement after the evidence migrations are reconciled.
+5. Catalog Q1 should reuse 004/008 unless concrete schema inspection proves a missing constraint/table. No speculative migration.
+6. Address/provider Q2 receives the next available migration number only after its predecessors are integrated and the exact main schema is re-read. Its proposal must include address, immutable snapshot/order linkage, external identity link and nonce state with all constraints.
+7. Event Q3 should be schema/compatibility work without rewriting historical outbox rows. Do not create a migration merely to transform legacy payloads; use additive/versioned compatibility and a reviewed migration window.
+8. For any future migration: one coordinator-owned PR at a time; additive expand/contract; estimate locks; verify constraints against existing data; document rollback cutoff; run supported PostgreSQL migration tests and `make verify-full`. Never use destructive rollback after dependent data exists.
 
 ## 5. ADR invariants and global acceptance gates
 
@@ -140,8 +155,8 @@ No later row may be integrated ahead of an unmet predecessor. Independent module
 ## 7. Current-main reconciliation checkpoint (2026-11-30)
 
 - Main SHA: `ae156a1259a4a6df2a7bafbbd36817e11c1f6d73`; migration 036 is occupied by the merged ledger TRUNCATE guard and migration runner registration.
-- #249: head `0a7080ded95162e9298cf1f417e536cca6c59699`, stale by 33 commits, GitHub mergeable=false. Its claimed green CI/Security/Guard evidence belongs to that old SHA only. The migration filename must be renumbered to 037 in a replacement/reconciled change.
-- #351: head `5b86f58aa9706a5f97efaf23104fe4a10b0c8dcc`, based on #249 rather than main. It has two migrations currently numbered 037/038 and must become 038/039 after #249. Its exact-head CI/Security evidence is old and Work Item Guard has not run.
-- #354: head `014af4915784334888b1ee1fcf4d260d7cdec041`, stale by 132 commits, mergeable=false. Its migration 036 must become 040. Its own description says exact-head checks remain required.
-- Shared ownership overlaps among these PRs include migration registry, OpenAPI, migration runner, permission/bootstrap wiring, analytics contracts and progress/ADR documentation. Integrate in serialized replacement PRs; do not merge the old PRs in arbitrary order.
+- #249: head `0a7080ded95162e9298cf1f417e536cca6c59699`; compare against current main confirms 33 commits behind / 46 ahead (diverged). Its prior CI/Security/Guard evidence is tied to that old head. Migration 036 must become 037 in a replacement branch.
+- #351: branch `feature/issue-318-retryable-evidence-deletion` is 33 commits behind / 113 ahead (diverged) and includes #249's migration 036 plus its own migrations 037/038. It must not be retargeted wholesale. After #249 lands, transplant only its unique delta and renumber its migrations to 038/039. Prior exact-head CI/Security evidence and missing Work Item Guard do not validate the replacement.
+- #354: branch `feature/issue-314-analytics-event-time-finality` is 132 commits behind / 104 ahead (diverged). Its migration 036 must become 040 in a fresh current-main replacement; its old exact-head checks do not validate that replacement.
+- Shared ownership overlaps include migration registry/runner, `packages/contracts/openapi.v1.json`, evidence handlers and permission/bootstrap wiring, analytics projection/summary/worker contracts, and shared docs. The queue is a dependency ledger, not proof of implementation: #249 → #351 is a real schema dependency; #354 is a separate analytics contract but shares migration runner/OpenAPI. Integrate fresh replacement PRs serially and never merge the divergent branches in arbitrary order.
 - This checkpoint is a coordination decision, not a claim that migrations have been applied, PRs merged, tests run, or features accepted. The exact-head PostgreSQL migration rehearsal, `make verify-full`, required CI/security checks and backward-compatibility review remain gates.
