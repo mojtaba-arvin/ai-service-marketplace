@@ -60,17 +60,17 @@ func (s *Store) GetSupportCase(ctx context.Context,actor Actor,caseID string)(Su
  err:=s.DB.QueryRow(ctx,`
  SELECT id,tenant_id,requester_identity_id,category,priority,status,title,description,
  assigned_support_identity_id,sla_due_at,created_at,updated_at,closed_at
- FROM support_cases WHERE id=$1
- `,caseID).Scan(&result.ID,&result.TenantID,&result.RequesterIdentityID,&result.Category,&result.Priority,&result.Status,&result.Title,&result.Description,
+ FROM support_cases WHERE id=$1 AND tenant_id=$2
+ `,caseID,actor.TenantID).Scan(&result.ID,&result.TenantID,&result.RequesterIdentityID,&result.Category,&result.Priority,&result.Status,&result.Title,&result.Description,
   &result.AssignedSupportIdentityID,&result.SLADueAt,&result.CreatedAt,&result.UpdatedAt,&result.ClosedAt)
  if errors.Is(err,pgx.ErrNoRows){return SupportCase{},ErrSupportCaseNotFound};if err!=nil{return SupportCase{},err}
- if actor.SubjectID==""||actor.TenantID!=result.TenantID{return SupportCase{},ErrForbidden}
+ if actor.SubjectID==""||actor.TenantID!=result.TenantID{return SupportCase{},ErrSupportCaseNotFound}
  if actor.Role==RoleSupport{
-  if err=Authorize(actor,Resource{TenantID:result.TenantID},ActionSupportCaseRead);err!=nil{return SupportCase{},err}
+  if err=Authorize(actor,Resource{TenantID:result.TenantID},ActionSupportCaseRead);err!=nil{return SupportCase{},ErrSupportCaseNotFound}
   var active bool
   if err=s.DB.QueryRow(ctx,`SELECT EXISTS(SELECT 1 FROM support_agents WHERE tenant_id=$1 AND identity_id=$2 AND active=true)`,actor.TenantID,actor.SubjectID).Scan(&active);err!=nil{return SupportCase{},err}
-  if !active{return SupportCase{},ErrForbidden}
- }else if (actor.Role!=RoleCustomer&&actor.Role!=RoleProfessional)||actor.SubjectID!=result.RequesterIdentityID{return SupportCase{},ErrForbidden}
+  if !active{return SupportCase{},ErrSupportCaseNotFound}
+ }else if (actor.Role!=RoleCustomer&&actor.Role!=RoleProfessional)||actor.SubjectID!=result.RequesterIdentityID{return SupportCase{},ErrSupportCaseNotFound}
  return result,nil
 }
 
@@ -81,8 +81,8 @@ func (s *Store) AssignSupportCase(ctx context.Context,actor Actor,caseID,assigne
  var result SupportCase
  err=tx.QueryRow(ctx,`
  SELECT id,tenant_id,requester_identity_id,category,priority,status,title,description,assigned_support_identity_id,sla_due_at,created_at,updated_at,closed_at
- FROM support_cases WHERE id=$1 FOR UPDATE
- `,caseID).Scan(&result.ID,&result.TenantID,&result.RequesterIdentityID,&result.Category,&result.Priority,&result.Status,&result.Title,&result.Description,&result.AssignedSupportIdentityID,&result.SLADueAt,&result.CreatedAt,&result.UpdatedAt,&result.ClosedAt)
+ FROM support_cases WHERE id=$1 AND tenant_id=$2 FOR UPDATE
+ `,caseID,actor.TenantID).Scan(&result.ID,&result.TenantID,&result.RequesterIdentityID,&result.Category,&result.Priority,&result.Status,&result.Title,&result.Description,&result.AssignedSupportIdentityID,&result.SLADueAt,&result.CreatedAt,&result.UpdatedAt,&result.ClosedAt)
  if errors.Is(err,pgx.ErrNoRows){return SupportCase{},ErrSupportCaseNotFound};if err!=nil{return SupportCase{},err}
  if result.TenantID!=actor.TenantID{return SupportCase{},ErrForbidden}
  if err=Authorize(actor,Resource{TenantID:result.TenantID},ActionSupportCaseComment);err!=nil{return SupportCase{},err}
@@ -106,7 +106,7 @@ func (s *Store) TransitionSupportCase(ctx context.Context,actor Actor,caseID,tar
  reason=strings.TrimSpace(reason);if reason==""||len(reason)>500{return SupportCase{},ErrSupportCaseInput}
  tx,err:=s.DB.BeginTx(ctx,pgx.TxOptions{});if err!=nil{return SupportCase{},err};defer tx.Rollback(ctx)
  var result SupportCase
- err=tx.QueryRow(ctx,`SELECT id,tenant_id,requester_identity_id,category,priority,status,title,description,assigned_support_identity_id,sla_due_at,created_at,updated_at,closed_at FROM support_cases WHERE id=$1 FOR UPDATE`,caseID).
+ err=tx.QueryRow(ctx,`SELECT id,tenant_id,requester_identity_id,category,priority,status,title,description,assigned_support_identity_id,sla_due_at,created_at,updated_at,closed_at FROM support_cases WHERE id=$1 AND tenant_id=$2 FOR UPDATE`,caseID,actor.TenantID).
   Scan(&result.ID,&result.TenantID,&result.RequesterIdentityID,&result.Category,&result.Priority,&result.Status,&result.Title,&result.Description,&result.AssignedSupportIdentityID,&result.SLADueAt,&result.CreatedAt,&result.UpdatedAt,&result.ClosedAt)
  if errors.Is(err,pgx.ErrNoRows){return SupportCase{},ErrSupportCaseNotFound};if err!=nil{return SupportCase{},err}
  if result.TenantID!=actor.TenantID{return SupportCase{},ErrForbidden}
