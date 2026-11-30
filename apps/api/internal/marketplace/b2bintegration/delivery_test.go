@@ -6,7 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
+	"net/url"
 	"sync"
 	"testing"
 	"time"
@@ -133,5 +133,4 @@ func TestDeliveryWorkerRejectsUnboundedConfigurationAndNonJSONPayload(t *testing
 	if _,err:=w.RunOnce(context.Background());err==nil{t.Fatal("zero max attempts accepted")}
 	d:=deliveryFixture("https://receiver.example/hook");d.Payload=[]byte("not-json")
 	if validDelivery(d){t.Fatal("non-JSON payload accepted")}
-	if _,err:=strconv.Atoi("1");err!=nil{t.Fatal(err)}
 }
