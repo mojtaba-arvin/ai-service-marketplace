@@ -135,9 +135,17 @@ func (w DeliveryWorker) RunOnce(ctx context.Context)(DeliveryResult,error){
 		}
 		secret,err:=w.Secrets.Current(ctx,subscription.ID)
 		if err!=nil || len(secret.Value)<minimumPepperBytes || strings.TrimSpace(secret.Version)=="" {
+			zeroSecret(secret.Value)
 			attempt:=Attempt{Number:delivery.Attempts+1,StartedAt:started,FinishedAt:now().UTC(),Category:"secret_unavailable"}
 			if err:=w.recordFailure(ctx,delivery,attempt,now,&result);err!=nil{return result,err}
 			continue
+		}
+		subscription,err=w.Repository.GetSubscription(ctx,delivery.TenantID,delivery.SubscriptionID)
+		if err!=nil || !subscription.Active || subscription.RevokedAt!=nil || subscription.TenantID!=delivery.TenantID {
+			zeroSecret(secret.Value)
+			attempt:=Attempt{Number:delivery.Attempts+1,StartedAt:started,FinishedAt:now().UTC(),Category:"subscription_revoked"}
+			if markErr:=w.Repository.MarkStopped(ctx,delivery,attempt);markErr!=nil{return result,markErr}
+			result.Stopped++;continue
 		}
 		attempt:=Attempt{Number:delivery.Attempts+1,StartedAt:now().UTC(),SecretVersion:secret.Version}
 		status,category,sendErr:=w.send(ctx,subscription,delivery,secret,now().UTC())
