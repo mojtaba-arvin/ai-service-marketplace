@@ -2,7 +2,7 @@
 
 **Inventory timestamp:** 2026-11-30  
 **Inspected main:** `87006e261d808dcd0422cf503855534e1d13d873`  
-**Coordinator branch:** `feature/issue-232-integrate-cross-module-contracts`
+**Coordinator branch:** `docs/issue-232-integration-queue-linear`
 
 This is a serialized proposal and ownership ledger. It does not declare any feature accepted, migration applied, PR mergeable, or external consumer compatible. Reconcile every PR against current main immediately before integration; branch heads and check results are mutable.
 
@@ -182,37 +182,41 @@ The inventory in section 2 is historical and must not be used as current branch 
 | TRUST-003 dispute policy | #455 / #454 `docs/issue-454-adopter-dispute-policy-bundle` | 1 / 0 | Exact-head checks pending | Draft policy contract only; no policy values. #320 blocked pending adopter approval and #217/#318. |
 | TRUST-003 dispute workflow | #320 `feature/issue-320-human-reviewed-dispute-case-workflow` | no branch/PR | Not started | Reserved branch only; waits on TRUST-002 #217/#318 and approved policy #454. FIN-002 #225 is closed. |
 | FIN-006 payout/refund/chargeback | #353 / #308 `feature/issue-308-payout-refund-chargeback-cases` | 66 / 158 | No checks observed for current head after the compile fix | Draft; migration 037 conflicts. Shared migration/runner/action paths require #232; proposed migration 042 after 041. Fraud evaluator belongs to #374. |
-| PRO-003 offline sync | #359 / #343 `feature/issue-343-professional-offline-sync` | 12 / 0 | Repository verification passed; Security/CodeQL and changed-path checks pending | Draft private protocol/reference core; no migration, route, OpenAPI or Store wiring. |
-| FIN-007 invoice/tax snapshots | #456 / #310 `feature/issue-310-invoice-tax-domain-linear` | 3 / 0 | Exact-head checks pending | Linear-history replacement for the bounded module-private domain slice; durable persistence, tenant authorization and source attribution remain open. PR #352 closed as superseded; old branch retained. | Draft pure calculator/spec/test slice; proposed migration 043 depends on #308 source attribution and #232. |
-| PRO CRM/reporting | #360 / #342 `feature/issue-342-professional-crm-business-reporting` | 13 / 0 | Previous repository verification passed; exact-head checks queued after sync | Draft module-private CRM/reporting; invoice attribution and #232 audit/HTTP integration remain. |
-| Release verification | #452 / #57 `test/issue-57-marketplace-release-verification` | 10 / 0 | Dependency review passed; repository verification in progress; Guard/detect/classification pending | Draft OTP regression/evidence matrix; deployed SHA, real OTP, public smoke and off-host restore remain external gates. |
+| PRO-003 offline sync | #359 / #343 `feature/issue-343-professional-offline-sync` | 12 / 0 | Exact-head checks pending after current-main sync | Draft private protocol/reference core; no migration, route, OpenAPI or Store wiring. |
+| FIN-007 invoice/tax snapshots | #456 / #310 `feature/issue-310-invoice-tax-domain-linear` | 3 / 0 | Exact-head checks pending | Linear-history replacement for the bounded module-private domain slice; durable persistence, tenant authorization and source attribution remain open. PR #352 closed as superseded; old branch retained. |
+| PRO CRM/reporting | #360 / #342 `feature/issue-342-professional-crm-business-reporting` | 13 / 0 | Exact-head checks pending after current-main sync | Draft module-private CRM/reporting; invoice attribution and #232 audit/HTTP integration remain. |
+| Release verification | #452 / #57 `test/issue-57-marketplace-release-verification` | 10 / 0 | Exact-head checks pending after current-main sync | Draft OTP regression/evidence matrix; deployed SHA, real OTP, public smoke and off-host restore remain external gates. |
 | FIN-004 atomic payment webhook | #457 / #373 `feature/issue-373-payment-webhook-application-linear` | 3 / 0 | Exact-head checks pending | Linear-history replacement for the atomic receipt/state/audit handler using existing migration 011; PR #453 closed as superseded, original branch retained. |
-| ADMIN-003 audit-read prerequisite | #450 / #386 `feature/issue-386-operator-audit-read-permission` | 4 / 0 | Repository verification, dependency review, Guard and Go/JS CodeQL passed; Python CodeQL/classification pending | Draft private action/allowlist foundation; proposed migration 041 and OpenAPI enum remain coordinator-owned. |
-| Agent execution playbook | #449 / #259 `docs/issue-259-prevent-command-wide-false-blockers` | 11 / 0 | Detect, dependency review and Guard passed; CodeQL Go in progress; repository verification/classification pending | Documentation-only on exact reserved branch; duplicate #444 closed. |
-| Cross-module queue | #451 / #232 `feature/issue-232-integrate-cross-module-contracts` | 11 / 0 | Exact-head checks pending after queue refresh | Coordinator-owned queue document on reserved branch; no shared implementation or migration applied. |
+| ADMIN-003 audit-read prerequisite | #450 / #386 `feature/issue-386-operator-audit-read-permission` | 4 / 0 | Exact-head checks pending after current-main sync | Draft private action/allowlist foundation; proposed migration 041 and OpenAPI enum remain coordinator-owned. |
+| Agent execution playbook | #449 / #259 `docs/issue-259-prevent-command-wide-false-blockers` | 11 / 0 | Exact-head checks pending after current-main sync | Documentation-only on exact reserved branch; duplicate #444 closed. |
+| Cross-module queue | #460 / #232 `docs/issue-232-integration-queue-linear` | 1 / 0 | Exact-head checks pending | Linear-history documentation replacement; PR #451 closed as superseded and original branch retained. |
 
 Additional branch/PR observations:
 - PR #284 (additive event compatibility) is merged. Its internal publisher/timeline compatibility work does **not** establish external sink acceptance; that remains #275/#276's gate.
-- PR #440 is merged as `8f07fca`; its previous-base continuations #441/#442 were closed and replaced by #443/#444 on the new main.
-- PR #445 is merged and records Issue #88 property-membership evidence. PR #446 refreshes Issue #16 analytics scope; its repository verification and Work Item Guard passed, while `verify`/CodeQL were still pending at this checkpoint.
+- PR #440, #445 and #446 are merged. #445 records Issue #88 property-membership evidence; #446 reconciles Issue #16 analytics scope. Neither merge by itself closes its parent issue.
+- PR #252 merged as `87006e26`; its source branch was auto-deleted. Issue #235 remains open for durable consent/credential/audit persistence, private evidence integration and dispatch/API wiring.
+- PR #352, #346, #385, #453 and #451 are closed as superseded because their branches accumulated multiple two-parent sync commits and GitHub rejected rebase merge under linear-history rules. Their branches were not force-rewritten or deleted; linear replacements are #456, #459, #458, #457 and #460 respectively.
 - #270/#272 remain module-private address/identity adapter branches; they still require coordinator-owned schema, nonce/link persistence, OpenAPI and route registration. #273 is a recovered combined branch and must not duplicate #270/#272.
-- #370 (web verification) and #385 (fraud-signal foundation) have successful historical exact-head CI/Security/Guard but are respectively 76 and 77 commits behind current main. Do not merge their old heads.
-- PR #359 / Issue #343 is now 10 ahead / 0 behind after a non-force two-parent sync with current main; its five-file private protocol/reference package diff is unchanged. Exact-head checks were queued.
-- PR #450 / Issue #386 is on its exact reserved branch and is 2 ahead / 0 behind. Migration 041 remains proposed only; no DB/OpenAPI integration is merged.
-- PR #353 / Issue #308 is 66 ahead / 135 behind and includes a conflicting migration 037 plus shared runner/permission files. It is not mergeable as-is; proposed FIN-006 migration is 042 after 037–041. Its fraud evaluator is delegated to existing #374 / AI-008.
-- PR #352 / Issue #310 has been synchronized onto current main on its exact reserved branch. A validator defect in `uniqueInvoiceReferences` was fixed and regression-tested; durable persistence and source attribution remain missing, so proposed migration 043 is downstream of #308.
-- PR #449 / Issue #259 is on the exact reserved branch and is 9 ahead / 0 behind. Its exact-head checks are queued.
-- The branch list contains 111 refs across two pages, including backup/recovery and multiple current-main variants for Issues #224, #233, #260, #313 and #386. Branch existence alone is not proof of an open PR or unique unmerged work; compare tree content and PR state before deletion.
+- #249/#351/#354/#255/#266/#276 remain stale and cannot be merged on historical CI. Their current divergence is recorded in the table; migration 036 conflicts on #249/#351/#354 and the external sink gate remains for #276.
+- #308 / PR #353 remains 66 ahead / 158 behind and includes a conflicting migration 037 plus shared runner/permission files. It is not mergeable as-is. The atomic webhook boundary is now in linear PR #457; #308 must reuse it rather than duplicate receipt/state handling.
+- CI workflow optimization #357 and conditional service-form behavior #344 are already separate merged work; the linear AI safety replacement #459 excludes those out-of-scope changes.
+- Branch refs retained for superseded PRs are historical evidence, not active implementation. Branch existence alone is not proof of an open PR or unique unmerged work; compare tree content and PR state before deletion.
+- Current main is `87006e261d808dcd0422cf503855534e1d13d873`; the branch table above is the current comparison snapshot.
 
 ### Updated serialized integration order
 
 1. **Q0 — #249 / TRUST-002 lifecycle:** current-main replacement; allocate 037; preserve current main's migration 036. Require PostgreSQL up/down, runner repeatability, authorization/tenant/audit/immutability, OpenAPI compatibility, exact-head CI/Security/Guard.
-2. **Q0b — #351 / TRUST-002 deletion and orphan inventory:** only after Q0 contract is merged; transplant unique delta; allocate 038/039. Require legal-hold, claim/delete/retry/audit/orphan/key-rotation and coordinated database + evidence-volume + key-ring restore rehearsal. Work Item Guard is still missing on the old branch.
+2. **Q0b — #351 / TRUST-002 deletion and orphan inventory:** only after Q0 contract is merged; transplant unique delta; allocate 038/039. Require legal-hold, claim/delete/retry/audit/orphan/key-rotation and coordinated database + evidence-volume + key-ring restore rehearsal.
 3. **Q0c — #354 / AN event-time finality:** independent analytics semantics but shared migration runner/OpenAPI. Fresh current-main replacement after Q0/Q0b numbering is fixed; allocate 040. Never rewrite historical outbox timestamps or treat proposed 72-hour values as finance/service-quality finality.
-4. **Q1 — #255 / CAT lifecycle:** reconcile private code to current main; integrate existing category routes and OpenAPI through this coordinator. Reuse migrations 004/008; no duplicate tables.
-5. **Q2 — #270/#272/#273 / IDENT-008/009:** consolidate unique private deltas and allocate address snapshot, external identity link and nonce schema only after exact current-main schema inspection. No live provider credentials, email-only linking or inferred ownership.
-6. **Q3 — #266/#276 / canonical event producers:** use merged #284 additive compatibility; consolidate shared files once. Keep external sink/consumer evidence as a gate, not a local fixture assumption.
-7. Other module-private work proceeds in parallel only within its explicit file ownership. Do not block unrelated work on these shared-path queues.
+4. **Q0d — #454 / TRUST-003 policy inputs:** collect adopter-approved policy values with provenance; no migration and no default values. #320 cannot enable dispute transitions until #454 is approved and #217/#318 evidence boundaries exist.
+5. **Q1 — #255 / CAT lifecycle:** reconcile private code to current main; integrate existing category routes and OpenAPI through this coordinator. Reuse migrations 004/008; no duplicate tables.
+6. **Q2 — #270/#272/#273 / IDENT-008/009:** consolidate unique private deltas and allocate address snapshot, external identity link and nonce schema only after exact current-main schema inspection. No live provider credentials, email-only linking or inferred ownership.
+7. **Q3 — #266/#276 / canonical event producers:** use merged #284 additive compatibility; consolidate shared files once. Keep external sink/consumer evidence as a gate, not a local fixture assumption.
+8. **Q4 — #386 / ADMIN-003:** allocate 041 only after preceding shared migrations are reconciled; add exact `operator:audit:read` DB grant constraint and OpenAPI enum through the coordinator.
+9. **Q5 — #308 / FIN-006:** allocate 042 after 041; integrate human-reviewed case schema, explicit financial authorization and shared action/runner registration. Reuse #457's atomic webhook application boundary and #458's AI-008 advisory signal contract.
+10. **Q6 — #310 / FIN-007:** allocate 043 only after #308's explicit order/payment/journal attribution is integrated. Preserve immutable invoice/tax provenance and tenant authorization.
+11. **Q7 — #373 / FIN-004:** no new migration; use existing migration 011. Merge the module-private atomic application service before #308's callback adapter; #232 owns HTTP/OpenAPI/canonical event registration and the one shared `PaymentWebhook` type update.
+12. Other module-private work proceeds in parallel only within its explicit file ownership. Do not block unrelated work on these shared-path queues.
 
 ### Current migration sequence
 
@@ -221,8 +225,13 @@ Additional branch/PR observations:
 - 038: #351 incident evidence deletion.
 - 039: #351 orphan inventory.
 - 040: #354 analytics event-time policy.
+- 041 (proposed): #386 exact `operator:audit:read` grant CHECK constraint and OpenAPI action enum.
+- 042 (proposed): #308 FIN-006 dispute/payout/refund/chargeback case schema and authorization/audit boundaries.
+- 043 (proposed): #310 FIN-007 durable invoice/tax snapshot and correction schema, after explicit source attribution.
+- #373 uses existing migration 011; no new migration is proposed.
+- #454 adopter dispute policy is a versioned policy contract; no migration or values are created until adopter approval.
 - Catalog Q1 reuses 004/008 unless inspection proves a missing constraint.
-- Address/provider Q2 receives the next available number after predecessors and exact main schema are re-read.
+- Address/provider Q2 receives the next available migration number after predecessors and exact main schema are re-read.
 - One coordinator-owned shared migration/OpenAPI writer at a time; no migration renumbering by changing a filename alone. Update runner registration, fixtures, rollback plan and PostgreSQL tests together.
 
 ### Acceptance and safety boundary
@@ -232,9 +241,16 @@ This checkpoint is a current branch/dependency assessment, not a claim that migr
 
 ### New dependency notes (2026-11-30)
 
-- Issue #386's exact reserved implementation branch is PR #450. Its module-private code may proceed, but integration readiness waits on migration 041 and OpenAPI action-enum update. It does not by itself unblock #315's search route/query work.
-- Issue #308's branch has been formally reserved in its issue body. Its migration 037 is a collision and must not be merged as written. PR #353 is stale (66 ahead / 135 behind) and its latest commit has no observed exact-head workflow runs. The current compile defect was fixed by adding `crypto/subtle`; this targeted fix is not verification evidence. Keep it Draft and reconcile its private files and shared changes separately.
-- Issue #343 / PR #359 has been synchronized to current main without force-pushing; repository verification passed on the updated head, while CodeQL/guard-related checks were still pending at the time of this note. It is a bounded reference protocol only. Production server replay and Flutter secure-storage interoperability remain unimplemented.
-- Issue #310 / PR #456 is the linear-history replacement for the bounded module-private invoice/tax domain slice. PR #352 was closed as superseded because GitHub rejected rebase merge with multiple merge commits; its branch/history remains untouched. The new branch preserves three focused commits. The pure calculator rejects untrimmed/duplicate source references; durable persistence, tenant authorization, Order→Payment→Journal attribution and HTTP/OpenAPI integration remain outstanding.
-- Issue #373 / PR #453 adds the module-private atomic webhook application service on a new canonical reserved branch. It uses existing migration 011 and requires no new schema, but `PaymentWebhook` type changes must be combined with #308's overlapping `payment.go` changes before either case callback integration is merged.
+- **TRUST-008 / #235:** PR #252 merged at `87006e26`; its source branch auto-deleted. Issue #235 remains open for durable credential/consent/audit persistence, private evidence integration, HTTP/OpenAPI and production dispatch wiring.
+- **TRUST-002 / #217 and #318:** both remain open. PR #249/#351 are stale and their migrations must be rebuilt as 037–039; do not merge old branches wholesale.
+- **TRUST-003 / #320:** no implementation branch or PR exists; only the branch name is reserved. FIN-002 #225 is closed/satisfied. #320 waits on #217/#318 and adopter-approved policy #454. Draft PR #455 defines only the `NOT_CONFIGURED` policy contract; no values are supplied.
+- **FIN-004 / #373:** linear PR #457 is 3 commits / 0 behind and uses existing migration 011. It atomically verifies, deduplicates receipt, applies outcome and appends audit; failure-code metadata is optional, success requires external reference. PR #453 is closed as superseded, old branch retained. #232 owns HTTP/OpenAPI/canonical event registration and shared `PaymentWebhook` integration with #308.
+- **FIN-006 / #308:** PR #353 is 66 ahead / 158 behind, has a migration-037 collision and shared runner/permission paths. The compile fix adding `crypto/subtle` is not CI evidence. Proposed migration 042 follows #386's 041. Reuse #457 atomic webhook application and #458 AI-008 signals; do not duplicate them.
+- **FIN-007 / #310:** linear PR #456 is 3 commits / 0 behind. PR #352 is closed as superseded because GitHub rejected rebase merge on multiple merge commits; its old branch remains historical. The pure calculator rejects whitespace/duplicate source references. Durable persistence, tenant authorization and Order→Payment→Journal attribution remain open; migration 043 is downstream of #308.
+- **AI-008 / #374:** linear PR #458 is 2 commits / 0 behind; PR #385 is closed as superseded and its branch retained. The module-private advisory signal contract requires source EvidenceVerifier, redaction-before-model and synthetic evaluation; no production thresholds or live providers.
+- **AI safety / #89:** linear PR #459 is 3 commits / 0 behind; PR #346 is closed as superseded and its branch retained. It excludes already-merged CI optimization #357 and service-form behavior #344, preserves current deployment-config validation, and runs the AI report even when duplicate Go tests are skipped.
+- **TRUST-003 / #454:** PR #455 is a Draft policy contract only; adopter values and approval provenance are still missing. #320 remains blocked.
+- **AI-006 / #415:** remains blocked until #320 and private evidence boundaries are implemented; #89 is an additional adversarial/privacy/prompt-version gate.
+- **PRO-003 / #343, CRM / #342, release / #57, agent playbook / #259, admin audit / #386:** their active branches are current-main synced but exact-head checks must be rerun after each base update; no production interoperability, deployed release or admin audit API is implied.
+- **Coordinator / #232:** linear PR #460 is the current one-commit queue document; PR #451 is closed as superseded, its original branch retained.
 - No migration number is allocated by this document alone. Each slot becomes allocated only when the coordinator accepts a complete proposal and integrates the migration, runner, fixtures, rollback and PostgreSQL evidence together.
