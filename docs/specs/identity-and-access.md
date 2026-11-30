@@ -1,13 +1,13 @@
 # M1 — Identity and Access Specification
 
 **Feature IDs:** IDENT-001–IDENT-009  
-**Status:** implementation exists; independent feature acceptance remains pending.
+**Status:** core identity implementation exists; IDENT-008/009 module-private slices are documented below but are not integrated on `main`; feature acceptance remains pending.
 
 ## Ownership
 
 The Identity module owns phone normalization, OTP challenge issuance/verification, session lifecycle, identity-to-tenant memberships, and role resolution. Other modules receive an `Actor` resolved from a verified session and an explicit tenant/role membership; they must not parse bearer tokens or infer authorization from client-supplied identifiers.
 
-Primary implementation:
+Primary integrated implementation:
 - `apps/api/internal/marketplace/identity.go`
 - `apps/api/internal/marketplace/sessions.go`
 - `apps/api/internal/marketplace/memberships.go`
@@ -25,7 +25,7 @@ Primary implementation:
 
 ## Public boundary
 
-The HTTP authentication surface includes OTP request/verification, session refresh/revoke, `/v1/auth/me`, and authenticated device registration/list/revocation at `/v1/auth/devices`. Internal module callers use `Store.ResolveActor` / `Store.ListIdentityRoles` and pass an `Actor` into module operations.
+The integrated HTTP authentication surface includes OTP request/verification, session refresh/revoke, `/v1/auth/me`, and authenticated device registration/list/revocation at `/v1/auth/devices`. Internal module callers use `Store.ResolveActor` / `Store.ListIdentityRoles` and pass an `Actor` into module operations.
 
 No endpoint may accept a tenant or role from an untrusted request and use it without resolving a matching membership. Test-only OTP endpoints must remain unreachable outside test mode.
 
@@ -41,31 +41,78 @@ No endpoint may accept a tenant or role from an untrusted request and use it wit
 8. A device registration can only be attached to the caller's active session and identity; client-supplied identity/device IDs are never trusted.
 9. Revoking a device revokes all sessions bound to it; refresh rotation preserves the device binding.
 10. Device labels are bounded user-visible metadata. A registration is not, by itself, proof of hardware identity or a step-up authentication policy.
+11. A self-service privacy request derives its subject exclusively from the authenticated principal. Client-supplied identity, tenant, role or record IDs never grant access.
+12. Cross-module privacy operations use module-owned adapters. No identity handler may query or mutate another module's private tables directly.
+13. Missing export/deletion adapters or missing adopter policy must never be treated as successful completion.
+14. Trusted-device status requires server-verified provider proof bound to the exact identity, session, registered device, nonce, action/policy version and expiry.
+15. Step-up proof is one-use and action-bound. Verification occurs at the owning authorization/mutation boundary; device revocation invalidates trusted status and outstanding proofs.
 
 ## Events and failure behavior
 
 Authentication failures return generic client-facing errors and must not disclose whether an arbitrary phone identity exists. OTP delivery failures invalidate the challenge. Database/provider failures fail closed; no fallback test token is permitted in production mode.
 
+Privacy export/deletion and device trust/step-up policy failures also fail closed. No request is reported complete when a module adapter is missing, a policy disposition is absent, or a provider verifier is unavailable. Audit records contain bounded provenance and outcome metadata, never exported payloads, credentials, raw assertions, encryption keys, provider secrets or raw provider errors.
+
 ## Verification
 
-Relevant tests:
+Relevant integrated tests:
 - `identity_test.go`, `sessions_test.go`, `memberships_test.go`
 - `http_auth_test.go`, `session_cookies_test.go`, `devices_test.go`
 - `mvp_http_test.go` for role-scoped workflow access
 
-Required independent negatives: invalid/expired/replayed OTP, exhausted attempts, OTP delivery failure, refresh replay, revoked session, missing role membership, cross-tenant actor, and CSRF/Origin failure. Do not set any IDENT feature to passing until evidence is attached by an independent verifier.
+Required negatives for existing identity foundation: invalid/expired/replayed OTP, exhausted attempts, OTP delivery failure, refresh replay, revoked session, missing role membership, cross-tenant actor, and CSRF/Origin failure.
+
+Additional required privacy tests: multi-tenant subject scope, shared-record minimization, secret exclusion, missing adapter/policy, export artifact access by another identity, audit failure, partial deletion retry, immutable-record preservation, backup/restore behavior and no false completion.
+
+Additional required device trust/step-up tests: client-claim spoofing, missing policy/provider, invalid or replayed proof, expiry, wrong identity/session/device/action/policy version, provider outage and device-revocation race. PostgreSQL tests must exercise production transaction/locking boundaries. No live provider credentials in CI.
 
 ## Open gaps
 
-- Device inventory and session-bound revocation are implemented in the current change; required CI and maintainer acceptance are pending. Device registration does not claim hardware attestation or trusted-device status.
-- Define an explicit trusted-device attestation and step-up policy before treating any device as trusted; do not infer trust from a client-provided label.
+- Session-bound device inventory and revocation were delivered by PR #175. Registration binds to the authenticated session and identity; refresh rotation preserves binding; revocation invalidates bound sessions. This is not hardware attestation or trusted-device proof. IDENT-005 remains unaccepted until maintainer evidence review.
+- IDENT-006 privacy export/deletion orchestration is not implemented. It requires module-owned export/deletion adapters, explicit adopter policy, private encrypted export artifacts, auditable resumable outcomes and backup/restore coordination.
+- IDENT-007 trusted-device/step-up enforcement is not implemented. It requires an explicit provider-neutral verifier contract, adopter policy and action declarations from owning modules. No attestation method, factor, risk threshold, assurance level or universal timeout is assumed.
 
-- Multi-address profiles resolve through a market-specific geocoding adapter; exact coordinates remain order- and role-scoped.
-- Optional email/Apple/Google login is enabled only by market capability configuration; linking requires proof of control of both identities.
+- IDENT-008 saved-address/geocoding and IDENT-009 external-identity provider flows are not integrated on `main`; see the module-private implementation boundaries and shared integration requirements below.
 - Define explicit membership administration and revocation lifecycle.
 - Add abuse/rate-limit observability and retention/deletion controls for identity records.
 - Keep production OTP provider behavior behind a contract-tested adapter; test OTP capture remains test-only.
 
+
+## IDENT-008 / IDENT-009 module-private implementation slices (CMD-1722)
+
+The source-level implementation slices described here exist on the reserved implementation branches for Issues #269 and #271. Their pull requests, #251 and #254, are closed without merging; these files are therefore **not part of `main`** and must not be described as integrated application capabilities.
+
+- **Saved addresses:** `marketplace/addresses.go` on the Issue #269 branch defines customer-Actor validation, exact market/locale registry validation, identity- and tenant-scoped create/list/update/default/delete operations, serialized default selection, and a typed conflict for referenced-address deletion. These operations issue SQL against `customer_addresses`; the shared migration creating that table is not integrated.
+- **Geocoding:** `adapters/geocoding.go` on the Issue #269 branch defines a provider-neutral `Geocoder`, bounded market/locale request validation, stable idempotency-key execution through the adapter runner, result/coordinate validation, and deterministic offline `FakeGeocoder`. The marketplace caller must resolve that exact adapter and its `geocode` capability through the version-bound market matrix. No production geocoder client or live credentials are supplied.
+- **External identity:** `adapters/identity_token.go` and `marketplace/addresses_identity.go` on the Issue #271 branch define provider-neutral verification and linking/login orchestration. The JWT verifier supports configured Apple, Google, and email-provider profiles using an injected `SigningKeyResolver`; it checks issuer, audience, allowed algorithm/key ID, signature, expiry, issued-at, optional not-before, nonce, and authorized party for multi-audience tokens. A non-JWT email proof provider may implement `IdentityTokenVerifier` separately. The key resolver owns signing-key discovery/rotation; no live JWKS client or provider credentials are included. Linking requires an existing authenticated identity, market capability, a verified assertion, and one-time nonce consumption in the same transaction as the unique provider-subject link. Login resolves an existing link only and does not create or merge phone identities.
+- **Persistence dependency:** these module-private operations refer to `customer_addresses`, `external_identity_links`, and `external_identity_link_nonces`. The corresponding shared migrations are absent from `main`; the SQL-backed slices cannot be treated as runnable end-to-end integration against the current main schema.
+
+### Address and provider privacy requirements
+
+- Address operations require a server-derived customer `Actor` and the exact configured market/locale. Reads and mutations are scoped by identity, tenant, market, and locale; exact coordinates are returned only through the owner's saved-address operations.
+- Raw address payloads must not be included in provider errors or application logs. Provider failures, unavailable capabilities, and invalid results fail closed.
+- Raw external-provider assertions and tokens are not persisted. One-time nonce persistence stores only SHA-256 digests. Account linking must not rely on matching email addresses; it requires proof through the configured provider flow and an already authenticated identity.
+- Do not expose customer address-book reads as a substitute for assignment-authorized order-address access. Historical order addresses must be immutable snapshots once shared integration is implemented.
+- These are documentation of the branch-local contracts and required integration behavior; they do not activate providers, add authorization checks, or change current runtime behavior.
+
+## Shared integration boundary
+
+Issue #232 owns serialized integration of additive migrations, migration-runner registration, OpenAPI/JSON Schema, shared HTTP route registration and shared store/domain wiring. Issue #233 may prepare module-private policy/adapters and proposals, but must not modify those shared paths until #232 allocates the exact files and migration slot. Module adapters own their data classes and must not expose raw cross-module table access.
+
+### IDENT-008 / IDENT-009 application integration still outstanding
+
+For these two feature slices, CMD-1754 / issue #232 must coordinate:
+
+- Additive shared migrations for saved addresses, external identity links, and one-time link nonces, including ownership constraints and indexes.
+- OpenAPI schemas and public HTTP route registration for address operations and provider link/login start/callback flows.
+- Order-creation wiring that persists an immutable address snapshot and the required saved-address foreign-key/reference semantics; later address edits must not rewrite historical order addresses.
+- Assignment-authorized retrieval of the exact order address, with server-side tenant, order, and assignment checks.
+- PostgreSQL integration coverage for migration application, transactional order snapshots, authorization boundaries, concurrent default selection, nonce consumption/replay, and provider-subject uniqueness.
+
+On the inspected current `main`, the migration set ends at `035_private_incident_evidence.sql`; `packages/contracts/openapi.v1.json` has no address-book or external-identity provider paths, and `apps/api/internal/marketplace/http.go` does not register those routes. These are explicit integration gaps, not documentation-only omissions. Do not describe IDENT-008/009 as integrated or accepted until the shared work and required verification are complete.
+
+
+ADR 0011 defines the proposed identity device trust and privacy request lifecycle. It is an architecture boundary, not evidence that IDENT-006/007 are implemented.
 
 ## Project acceptance policy
 

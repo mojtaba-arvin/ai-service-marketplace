@@ -2,7 +2,7 @@
 
 Tracking: [Issue #313](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/313)
 
-Status: design proposal only. No runtime implementation, migration, API, route registry, or admin UI is claimed. Keep `ADMIN-002.passes=false` until exact-head tests and CI/security evidence are reviewed.
+Status: design contract. The initial client admin shell and navigation registry are on main via PR #435; module-private feature-flag domain logic is tracked in PR #437. No persisted flag API, migration, Go operator route registry, or flag-management UI is complete. Keep `ADMIN-002.passes=false` until exact-head tests and CI/security evidence are reviewed and a maintainer completes the acceptance review.
 
 ## Existing contracts and ownership
 
@@ -10,7 +10,7 @@ Existing market configuration remains authoritative in `markets.go`, migrations 
 
 The persisted operator authorization model in `operator_permissions.go` is the authorization foundation. `authorizeOperatorTx` requires an operator membership and active persisted grant under the same transaction. ADMIN-002 must add a dedicated allowlisted action for flag management; it must not reuse platform-scoped `market:configure` or infer authority from role alone.
 
-The inspected mainline has no implemented admin application shell: `apps/admin` contains only its README. Operator HTTP dispatch currently lives in `mvp_http.go`; there is no separate operator route registry yet. This issue owns their initial creation, but shared route integration is gated on #312 and #232 below. Do not create a parallel router or duplicate dispatch.
+The initial React admin shell and client navigation registry are now present on main via PR #435. They do not constitute the Go operator API route registry. Operator HTTP dispatch still lives in `mvp_http.go`; the separate Go registry and single integration hook remain pending #232 allocation. #313 owns their initial creation, but shared route integration is gated on #232. Do not create a parallel router or duplicate dispatch.
 
 ## Scope and tenant isolation
 
@@ -76,10 +76,20 @@ Missing/error API responses must never default to enabled. Loading, unavailable,
 - UI never treats missing/error state as enabled; conflict handling does not overwrite.
 - Exact-head CI, PostgreSQL integration tests, security checks, and documented consistency behavior.
 
+## Shared operator route ownership contract
+
+- ADMIN-002 (#313) owns the initial Go operator route registry in `operator_admin_routes.go`. The single registration hook in `mvp_http.go`, shared permission allowlist, migration and OpenAPI integration remain gated on #232's explicit path allocation.
+- Once allocated, downstream feature modules contribute route descriptors to the one registry. Each descriptor has a stable route ID, owning issue/module, HTTP method, exact path pattern, and handler.
+- The registry mounts handlers once during startup. Duplicate method/path registrations fail deterministically; the registry is immutable after construction.
+- Downstream features must not create another operator mux, catch-all dispatcher, or direct `mvp_http.go` registration. They own their handlers, Store methods, domain policy and tests.
+- Route registration is dispatch only, never authorization. Each protected handler derives actor and tenant from authenticated server context and enforces the dedicated persisted grant in the same transaction as the protected operation.
+- UI visibility, client-side navigation, feature-flag values and route presence never grant access. Existing identity, tenant, finance, trust and safety checks remain mandatory regardless of flags.
+- `apps/admin/src/app/routes.ts` is client navigation only; it is not the Go API registry or an authorization boundary.
+
 ## Integration prerequisites
 
 - Reuse existing market APIs and migrations 007/026; do not edit `markets.go` or those migrations.
 - Do not guess or allocate a migration number. Mainline currently contains migrations 001–035; migration/OpenAPI ownership is serialized through #232.
 - Do not edit shared migration, OpenAPI, shared contract, or `mvp_http.go` route integration paths until #232 resolves the active shared-path ownership collision and explicitly allocates this integration slice.
-- ADMIN-001 hardening in #312 must be merged and its exact-head CI/security evidence verified before the shared operator route registry is wired.
+- ADMIN-001 hardening in #312 is merged through PR #389; preserve its transaction-bound authorization behavior when wiring the shared operator route registry after #232 allocates the integration slice.
 - Keep module-private design work separate from shared integration. No change to `feature_list.json` acceptance fields is authorized by this specification.
