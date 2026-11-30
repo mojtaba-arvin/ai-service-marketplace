@@ -114,7 +114,7 @@ func (s *Store) CreateFinanceCase(ctx context.Context, actor Actor, in FinanceCa
 		(in.CaseType != FinanceCasePayout && in.CaseType != FinanceCaseRefund &&
 			in.CaseType != FinanceCaseChargeback && in.CaseType != FinanceCasePayoutReversal) ||
 		in.OrderID == "" || in.SourcePaymentOperationID == "" || in.SourceJournalID == "" ||
-		len(in.ProviderCode) < 2 || len(in.ProviderCode) > 41 || in.ProviderIdempotencyKey == "" ||
+		!validPaymentProviderCode(in.ProviderCode) || in.ProviderIdempotencyKey == "" ||
 		len(in.ProviderIdempotencyKey) > 200 || ValidateAmount(in.AmountMinor,in.Currency) != nil ||
 		in.Reason == "" || len(in.Reason) > 500 ||
 		(in.CaseType == FinanceCasePayoutReversal) != (in.ReversalOfCaseID != "") {
@@ -131,8 +131,9 @@ func (s *Store) CreateFinanceCase(ctx context.Context, actor Actor, in FinanceCa
 	// legacy payment operations here and never infer an order from amount or actor.
 	var orderTenant string
 	err = tx.QueryRow(ctx,`SELECT tenant_id FROM orders WHERE id=$1 FOR SHARE`,in.OrderID).Scan(&orderTenant)
-	if errors.Is(err,pgx.ErrNoRows) || orderTenant != actor.TenantID { return FinanceCase{},false,ErrForbidden }
+	if errors.Is(err,pgx.ErrNoRows) { return FinanceCase{},false,ErrForbidden }
 	if err != nil { return FinanceCase{},false,err }
+	if orderTenant != actor.TenantID { return FinanceCase{},false,ErrForbidden }
 	var sourceAttributionID, attrTenant, attrOrder, attrOperation, attrJournal, attrCurrency string
 	var attrAmount int64
 	var opType, opStatus string
@@ -159,7 +160,8 @@ func (s *Store) CreateFinanceCase(ctx context.Context, actor Actor, in FinanceCa
 		err = tx.QueryRow(ctx,`SELECT tenant_id,case_type,status,order_id,source_journal_id,source_payment_operation_id,amount_minor
 			FROM finance_cases WHERE id=$1 FOR SHARE`,in.ReversalOfCaseID).
 			Scan(&originalTenant,&originalType,&originalStatus,&originalOrder,&originalJournal,&originalPayment,&originalAmount)
-		if err != nil { return FinanceCase{},false,ErrFinanceCaseInput }
+		if errors.Is(err,pgx.ErrNoRows) { return FinanceCase{},false,ErrFinanceCaseInput }
+		if err != nil { return FinanceCase{},false,err }
 		if originalTenant != actor.TenantID || originalType != FinanceCasePayout ||
 			originalStatus != FinanceCaseReconciled || originalOrder != in.OrderID ||
 			originalJournal != in.SourceJournalID || originalPayment != in.SourcePaymentOperationID || in.AmountMinor != originalAmount { return FinanceCase{},false,ErrFinanceCaseInput }
@@ -243,15 +245,18 @@ func (s *Store) ApplyFinanceCaseWebhook(ctx context.Context, verifier FinanceCas
 	event,err := verifier.VerifyFinanceCaseWebhook(ctx,payload,signature)
 	if err != nil { return FinanceCase{},false,err }
 	event.ProviderCode = strings.ToLower(strings.TrimSpace(event.ProviderCode))
-	event.EventID = strings.TrimSpace(event.EventID)
-	event.ProviderIdempotencyKey = strings.TrimSpace(event.ProviderIdempotencyKey)
 	event.Currency = strings.ToUpper(strings.TrimSpace(event.Currency))
-	if event.ProviderCode == "" || event.EventID == "" || event.ProviderIdempotencyKey == "" ||
+	if !validPaymentProviderCode(event.ProviderCode) ||
+		event.EventID == "" || event.EventID != strings.TrimSpace(event.EventID) || len(event.EventID) > 200 ||
+		event.ProviderIdempotencyKey == "" || event.ProviderIdempotencyKey != strings.TrimSpace(event.ProviderIdempotencyKey) || len(event.ProviderIdempotencyKey) > 200 ||
 		(event.Outcome != "confirmed" && event.Outcome != "failed") ||
-		(event.Outcome == "confirmed" && strings.TrimSpace(event.ProviderReference) == "") ||
-		(event.Outcome == "failed" && strings.TrimSpace(event.FailureCode) == "") ||
-		len(event.ProviderReference) > 200 || len(event.FailureCode) > 200 ||
-		ValidateAmount(event.AmountMinor,event.Currency) != nil { return FinanceCase{},false,ErrFinanceCaseInput }
+		event.ProviderReference != strings.TrimSpace(event.ProviderReference) || len(event.ProviderReference) > 200 ||
+		event.FailureCode != strings.TrimSpace(event.FailureCode) || len(event.FailureCode) > 200 ||
+		(event.Outcome == "confirmed" && (event.ProviderReference == "" || event.FailureCode != "")) ||
+		(event.Outcome == "failed" && (event.FailureCode == "" || event.ProviderReference != "")) ||
+		ValidateAmount(event.AmountMinor,event.Currency) != nil {
+		return FinanceCase{},false,ErrFinanceCaseInput
+	}
 	hash := sha256.Sum256(payload)
 	tx,err := s.DB.BeginTx(ctx,pgx.TxOptions{})
 	if err != nil { return FinanceCase{},false,err }
