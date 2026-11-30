@@ -24,6 +24,13 @@ CREATE INDEX IF NOT EXISTS payment_operations_order_idx
     ON payment_operations(tenant_id,order_id,created_at DESC)
     WHERE order_id IS NOT NULL;
 
+-- Do not allow a second capture while an earlier capture is pending, unknown,
+-- or successful. Failed captures may be retried with a new idempotency key.
+CREATE UNIQUE INDEX IF NOT EXISTS payment_operations_one_live_capture_per_order_idx
+    ON payment_operations(tenant_id,order_id)
+    WHERE order_id IS NOT NULL AND operation_type='capture'
+      AND status IN ('pending','unknown','succeeded');
+
 ALTER TABLE payment_ledger_links
     ADD CONSTRAINT payment_ledger_links_operation_journal_unique
     UNIQUE (operation_id,journal_id);
