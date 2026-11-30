@@ -17,7 +17,7 @@ Shared canonical outbox/event schema and migration allocation remain #232-owned.
 
 ## Delivery safety
 
-Only HTTPS destinations accepted by the injected endpoint policy are contacted. Redirects are not followed. Each attempt obtains the current versioned secret, signs the exact JSON payload bytes with the stable event ID and timestamp, and sends bounded headers/body. Secret material is cleared after use. Network/408/425/429/5xx failures retry with bounded exponential backoff and jitter; other 4xx/3xx responses dead-letter. Revoked/inactive subscriptions stop immediately.
+Only HTTPS destinations accepted by the injected endpoint policy are contacted. Canonical event-type/schema payload validation is required before sending; redirects are not followed. Each attempt obtains the current versioned secret, signs the exact JSON payload bytes with the stable event ID and timestamp, and sends bounded headers/body. Secret material is cleared after use. Network/408/425/429/5xx failures retry with bounded exponential backoff and jitter; other 4xx/3xx responses dead-letter. Revoked/inactive subscriptions stop immediately.
 
 Operator inspection returns a payload-free summary and bounded attempt metadata. Read and manage grants are distinct. Manual replay is limited to repository-authorized dead letters and must preserve event ID/payload. Receiver integrations must call `VerifyAndClaimReceiverEvent` before applying any side effect; the durable claim must outlive the signature validity window.
 
