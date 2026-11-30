@@ -203,7 +203,7 @@ func (s *Store) BeginPaymentOperation(ctx context.Context,providerCode,operation
 		`,providerCode,key))
 		if err!=nil { return PaymentOperation{},false,err }
 		var existingTenantID, existingOrderID *string
-		if err=tx.QueryRow(ctx, `SELECT tenant_id,order_id FROM payment_operations WHERE id=$1`, op.ID).
+		if err=tx.QueryRow(ctx, `SELECT to_jsonb(p)->>'tenant_id',to_jsonb(p)->>'order_id' FROM payment_operations p WHERE id=$1`, op.ID).
 			Scan(&existingTenantID,&existingOrderID); err!=nil {
 			return PaymentOperation{},false,err
 		}
