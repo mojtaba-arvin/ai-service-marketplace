@@ -3,7 +3,6 @@ package marketplace
 import (
 	"context"
 	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -266,22 +265,23 @@ func (s *Store) ApplyFinanceCaseWebhook(ctx context.Context, verifier FinanceCas
 
 	receiptID,err := newID()
 	if err != nil { return FinanceCase{},false,err }
-	tag,err := tx.Exec(ctx,`INSERT INTO finance_case_webhook_receipts
-		(id,provider_code,event_id,case_id,tenant_id,payload_hash)
-		VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(provider_code,event_id) DO NOTHING`,
-		receiptID,event.ProviderCode,event.EventID,c.ID,c.TenantID,hash[:])
+	duplicate,err := recordWebhookReceiptTx(ctx,tx,
+		`INSERT INTO finance_case_webhook_receipts
+			(id,provider_code,event_id,case_id,tenant_id,payload_hash)
+			VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(provider_code,event_id) DO NOTHING`,
+		`SELECT payload_hash FROM finance_case_webhook_receipts
+			WHERE provider_code=$1 AND event_id=$2 FOR UPDATE`,
+			[]any{receiptID,event.ProviderCode,event.EventID,c.ID,c.TenantID,hash[:]},
+			[]any{event.ProviderCode,event.EventID},
+			hash[:],
+			ErrFinanceCaseWebhookConflict,
+		)
 	if err != nil { return FinanceCase{},false,err }
-	if tag.RowsAffected() == 0 {
-		var oldHash []byte
-		err = tx.QueryRow(ctx,`SELECT payload_hash FROM finance_case_webhook_receipts
-			WHERE provider_code=$1 AND event_id=$2`,event.ProviderCode,event.EventID).Scan(&oldHash)
-		if err != nil { return FinanceCase{},false,err }
-		if len(oldHash) != 32 || subtle.ConstantTimeCompare(oldHash,hash[:]) != 1 {
-			return FinanceCase{},false,ErrFinanceCaseWebhookConflict
-		}
+	if duplicate {
 		if err = tx.Commit(ctx); err != nil { return FinanceCase{},false,err }
 		return c,true,nil
 	}
+
 	if c.Status != FinanceCaseAccepted { return FinanceCase{},false,ErrFinanceCaseConflict }
 	next,eventType,providerOutcome := FinanceCaseProviderConfirmed,"provider_confirmed","confirmed"
 	if event.Outcome == "failed" {
