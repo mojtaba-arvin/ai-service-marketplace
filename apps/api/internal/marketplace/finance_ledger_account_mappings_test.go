@@ -199,6 +199,9 @@ func TestFinanceLedgerAccountMappingLifecycleAndTenantScopePostgres(t *testing.T
 	if _, err = store.DisableFinanceLedgerAccountMapping(ctx, operator, mapping.ID, "Repeated disable"); !errors.Is(err, ErrFinanceLedgerAccountMappingDisabled) {
 		t.Fatalf("mapping cannot be disabled twice: %v", err)
 	}
+	if _, err = pool.Exec(ctx, "UPDATE finance_ledger_account_mappings SET status='active',disabled_at=NULL,disabled_by=NULL,disable_reason=NULL WHERE id=$1", mapping.ID); err == nil {
+		t.Fatal("disabled mapping cannot be re-enabled")
+	}
 	if _, err = store.ResolveFinanceLedgerAccountMapping(ctx, tenantID, "OM", "OMR", "commission", "cash"); !errors.Is(err, ErrFinanceLedgerAccountMappingUnavailable) {
 		t.Fatalf("disabled mapping must fail closed: %v", err)
 	}
