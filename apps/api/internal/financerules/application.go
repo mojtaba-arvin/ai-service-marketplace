@@ -125,6 +125,13 @@ type ApplicationRepository interface {
 	Apply(context.Context, ApplicationRecord, ApplicationEffect) (ApplicationRecord, bool, error)
 }
 
+// ApplicationIdempotencyLookup is an optional fast path for returning an
+// already-committed application before revalidating mutable market/order state.
+// The repository remains responsible for transactional idempotency in Apply.
+type ApplicationIdempotencyLookup interface {
+	GetByIdempotencyKey(context.Context, string, string) (ApplicationRecord, error)
+}
+
 type ApplicationService struct {
 	Rules        Repository
 	Applications ApplicationRepository
@@ -170,6 +177,25 @@ func (s ApplicationService) Apply(ctx context.Context, command ApplicationComman
 	reason := strings.TrimSpace(command.Reason)
 	if reason == "" || len(reason) > 500 {
 		return ApplicationRecord{}, false, ErrInvalidInput
+	}
+
+	// A committed application is immutable evidence. Replay it before checking
+	// current market enablement, order state or rule publication status; those
+	// mutable conditions must not make a safe retry manufacture a new effect.
+	if lookup, ok := s.Applications.(ApplicationIdempotencyLookup); ok {
+		existing, lookupErr := lookup.GetByIdempotencyKey(ctx, command.Actor.TenantID, command.IdempotencyKey)
+		if lookupErr == nil {
+			if existing.TenantID != command.Actor.TenantID || existing.IdempotencyKey != command.IdempotencyKey ||
+				existing.ActorID != command.Actor.IdentityID || existing.SourceOrderID != command.SourceID ||
+				existing.RuleID != command.RuleID || existing.RuleVersion != command.RuleVersion ||
+				existing.Reason != reason {
+				return ApplicationRecord{}, false, ErrApplicationConflict
+			}
+			return existing, true, nil
+		}
+		if !errors.Is(lookupErr, ErrApplicationUnavailable) {
+			return ApplicationRecord{}, false, lookupErr
+		}
 	}
 
 	source, err := s.Sources.Resolve(ctx, command.Actor.TenantID, command.SourceID)
