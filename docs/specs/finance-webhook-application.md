@@ -68,3 +68,8 @@ A same-event/same-payload replay is acknowledged without a second audit event. A
 The module-private tests cover successful and failed outcomes, duplicate and changed-payload delivery, invalid signatures, missing-operation rollback, unknown-outcome resolution, injected audit-insert rollback, concurrent duplicate/changed-payload races, and distinct out-of-order terminal deliveries.
 
 This does not register an HTTP route, alter OpenAPI, publish a canonical cross-module event, enable a live provider, or move real funds. Shared route/OpenAPI/event registration remains #232-owned. Exact-head PostgreSQL, CI, Security and Work Item Guard results are still required before merge.
+
+
+## Optional provider metadata and legacy recovery
+
+A provider failure-code is optional metadata; a verified `failed` outcome remains valid when the provider omits it. A verified `succeeded` outcome requires a non-empty external reference to satisfy the existing payment-operation invariant. If a legacy receipt-only row exists with the same provider/event and payload hash but no matching application audit event, `ApplyPaymentWebhook` completes the operation transition and audit atomically rather than acknowledging the receipt as fully applied. Changed payload under the same event ID remains a conflict.
