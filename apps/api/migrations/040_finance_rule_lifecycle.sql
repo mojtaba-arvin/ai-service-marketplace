@@ -84,9 +84,9 @@ CREATE TABLE finance_rule_versions (
             AND length(btrim(COALESCE(approval_id,''))) BETWEEN 1 AND 200
             AND approved_at IS NOT NULL AND length(btrim(COALESCE(approved_by,''))) BETWEEN 1 AND 200)
     ),
-    CHECK ((status='scheduled') = (scheduled_for IS NOT NULL)),
-    CHECK ((status='active') = (activated_at IS NOT NULL)),
-    CHECK ((status='retired') = (retired_at IS NOT NULL)),
+    CHECK (status<>'scheduled' OR scheduled_for IS NOT NULL),
+    CHECK (status<>'active' OR activated_at IS NOT NULL),
+    CHECK (status<>'retired' OR retired_at IS NOT NULL),
     FOREIGN KEY (tenant_id,rule_id,version,last_event_id)
         REFERENCES finance_rule_lifecycle_events(tenant_id,rule_id,version,id)
         DEFERRABLE INITIALLY DEFERRED
