@@ -17,7 +17,7 @@ type fakeRepository struct {
 	finalizeErr error
 	retryErr error
 }
-func (f *fakeRepository) ClaimDue(context.Context, time.Time, time.Time, int) ([]Evidence, error) {
+func (f *fakeRepository) ClaimDue(context.Context, time.Time, time.Time, int, int) ([]Evidence, error) {
 	return append([]Evidence(nil), f.rows...), f.claimErr
 }
 func (f *fakeRepository) MarkDeleted(_ context.Context, e Evidence, _ time.Time) error {
@@ -46,7 +46,7 @@ func eligibleEvidence(now time.Time) Evidence {
 		PolicyApproved:true}
 }
 func testWorker(repo *fakeRepository, storage *fakeStorage, now time.Time) Worker {
-	return Worker{Repository:repo, Storage:storage, Config:Config{BatchSize:10, LeaseDuration:time.Minute, Now:func()time.Time{return now}}}
+	return Worker{Repository:repo, Storage:storage, Config:Config{BatchSize:10, MaxAttempts:5, LeaseDuration:time.Minute, Now:func()time.Time{return now}}}
 }
 func TestRunOnceDeletesOnlyClaimedApprovedExpiredEvidence(t *testing.T) {
 	now:=time.Date(2026,11,30,10,0,0,0,time.UTC)
@@ -93,4 +93,15 @@ func TestRunOnceLeavesLeaseForRetryWhenTombstoneCommitFails(t *testing.T) {
 	storage:=&fakeStorage{}
 	got,err:=testWorker(repo,storage,now).RunOnce(context.Background())
 	if err==nil || got.Deleted!=0 || len(storage.deleted)!=1 { t.Fatalf("failed finalize must retain retry path: %#v %v",got,err) }
+}
+
+func TestRunOnceRejectsUnboundedRetryConfiguration(t *testing.T) {
+	now:=time.Date(2026,11,30,10,0,0,0,time.UTC)
+	repo:=&fakeRepository{}
+	storage:=&fakeStorage{}
+	worker:=testWorker(repo,storage,now)
+	worker.Config.MaxAttempts=0
+	if _,err:=worker.RunOnce(context.Background());err==nil{t.Fatal("zero retry limit accepted")}
+	worker.Config.MaxAttempts=26
+	if _,err:=worker.RunOnce(context.Background());err==nil{t.Fatal("unbounded retry limit accepted")}
 }
