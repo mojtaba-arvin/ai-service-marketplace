@@ -64,7 +64,13 @@ jobs:
           test "$HEAD_REF" = "chore/issue-562-pr-commit-identity-workflow-current-main-v2"
           git fetch origin "$BASE_REF"
           changed="$(git diff --name-only "origin/$BASE_REF...HEAD")"
-          protected_changes="$(printf '%s\\n' "$changed" | grep -E '^(\\.github/|tests/spec/)' | grep -Ev '^\\.github/workflows/(work-item-guard|commit-identity)\\.yml || true)"
+          protected_changes=""
+          while IFS= read -r path; do
+            case "$path" in
+              .github/workflows/work-item-guard.yml|.github/workflows/commit-identity.yml) ;;
+              .github/*|tests/spec/*) protected_changes="\${protected_changes}\${path} " ;;
+            esac
+          done <<< "$changed"
           if [[ -n "$protected_changes" ]]; then
             printf '%s\\n' "$protected_changes"
             echo "Only the commit-identity workflow and its narrow guard exception may change under protected paths."
