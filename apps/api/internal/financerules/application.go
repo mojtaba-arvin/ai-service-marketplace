@@ -12,8 +12,8 @@ import (
 )
 
 var (
-	ErrApplicationConflict = errors.New("finance rule application idempotency conflict")
-	ErrApplicationDenied   = errors.New("finance rule application denied")
+	ErrApplicationConflict   = errors.New("finance rule application idempotency conflict")
+	ErrApplicationDenied     = errors.New("finance rule application denied")
 	ErrApplicationUnavailable = errors.New("finance rule application unavailable")
 )
 
@@ -22,8 +22,8 @@ const ActionApply Action = "finance:rules:apply"
 type EffectKind string
 
 const (
-	EffectNoop       EffectKind = "no_effect"
-	EffectCash       EffectKind = "cash_journal"
+	EffectNoop        EffectKind = "no_effect"
+	EffectCash        EffectKind = "cash_journal"
 	EffectEntitlement EffectKind = "non_cash_entitlement"
 )
 
@@ -33,38 +33,54 @@ type ApplicationCommand struct {
 	Actor          Actor
 	RuleID         string
 	RuleVersion    int
+	SourceID       string
 	IdempotencyKey string
-	Input          Input
 	Reason         string
+}
+
+// SourceAttribution is returned only by the trusted server-side resolver.
+// Verified means the resolver has checked the source order and any required
+// payment/journal attribution; callers must never populate this from a request.
+type SourceAttribution struct {
+	TenantID        string
+	AttributionID   string
+	Verified        bool
+	Input           Input
+}
+
+type SourceResolver interface {
+	Resolve(context.Context, string, string) (SourceAttribution, error)
 }
 
 type CashJournalRequest struct {
-	IdempotencyKey string
-	TenantID       string
-	MarketID       string
-	SourceOrderID  string
-	RuleID         string
-	RuleVersion    int
-	Kind           Kind
-	Currency       string
-	AmountMinor    int64
-	Reason         string
-	RuleSnapshot   json.RawMessage
+	IdempotencyKey  string
+	TenantID        string
+	MarketID        string
+	SourceOrderID   string
+	AttributionID   string
+	RuleID          string
+	RuleVersion     int
+	Kind            Kind
+	Currency        string
+	AmountMinor     int64
+	Reason          string
+	RuleSnapshot    json.RawMessage
 }
 
 type EntitlementIssueRequest struct {
-	IdempotencyKey string
-	TenantID       string
-	MarketID       string
-	SourceOrderID  string
-	RuleID         string
-	RuleVersion    int
-	Kind           Kind
-	Currency       string
-	ValueMinor     int64
-	State          string
-	Reason         string
-	RuleSnapshot   json.RawMessage
+	IdempotencyKey  string
+	TenantID        string
+	MarketID        string
+	SourceOrderID   string
+	AttributionID   string
+	RuleID          string
+	RuleVersion     int
+	Kind            Kind
+	Currency        string
+	ValueMinor      int64
+	State           string
+	Reason          string
+	RuleSnapshot    json.RawMessage
 }
 
 type ApplicationEffect struct {
@@ -80,6 +96,7 @@ type ApplicationRecord struct {
 	Fingerprint      string
 	ActorID          string
 	SourceOrderID    string
+	SourceAttributionID string
 	RuleID           string
 	RuleVersion      int
 	MarketID         string
@@ -89,7 +106,7 @@ type ApplicationRecord struct {
 	JournalID        string
 	EntitlementID    string
 	InputHash        string
-	ApplicationHash  string
+	ApplicationHash string
 	RuleSnapshot     json.RawMessage
 	Reason           string
 	AppliedAt        time.Time
@@ -111,6 +128,7 @@ type ApplicationRepository interface {
 type ApplicationService struct {
 	Rules        Repository
 	Applications ApplicationRepository
+	Sources      SourceResolver
 	Grants       GrantChecker
 	Markets      MarketEligibility
 	Now          func() time.Time
@@ -141,16 +159,26 @@ func (s ApplicationService) Apply(ctx context.Context, command ApplicationComman
 	if err := s.authorize(ctx, command.Actor); err != nil {
 		return ApplicationRecord{}, false, err
 	}
-	if s.Rules == nil || s.Applications == nil || s.Markets == nil ||
+	if s.Rules == nil || s.Applications == nil || s.Sources == nil || s.Markets == nil ||
 		strings.TrimSpace(command.RuleID) == "" || command.RuleVersion < 1 ||
-		command.IdempotencyKey == "" || strings.TrimSpace(command.IdempotencyKey) != command.IdempotencyKey ||
-		len(command.IdempotencyKey) > 200 || command.Input.SourceID == "" ||
-		strings.TrimSpace(command.Input.SourceID) != command.Input.SourceID ||
-		len(command.Input.SourceID) > 200 {
+		command.SourceID == "" || strings.TrimSpace(command.SourceID) != command.SourceID ||
+		len(command.SourceID) > 200 || command.IdempotencyKey == "" ||
+		strings.TrimSpace(command.IdempotencyKey) != command.IdempotencyKey ||
+		len(command.IdempotencyKey) > 200 {
 		return ApplicationRecord{}, false, ErrInvalidInput
 	}
 	reason := strings.TrimSpace(command.Reason)
 	if reason == "" || len(reason) > 500 {
+		return ApplicationRecord{}, false, ErrInvalidInput
+	}
+
+	source, err := s.Sources.Resolve(ctx, command.Actor.TenantID, command.SourceID)
+	if err != nil {
+		return ApplicationRecord{}, false, err
+	}
+	if !source.Verified || source.TenantID != command.Actor.TenantID ||
+		source.AttributionID == "" || strings.TrimSpace(source.AttributionID) != source.AttributionID ||
+		source.Input.SourceID != command.SourceID || source.Input.At.IsZero() || source.Input.BasisMinor < 0 {
 		return ApplicationRecord{}, false, ErrInvalidInput
 	}
 
@@ -166,10 +194,10 @@ func (s ApplicationService) Apply(ctx context.Context, command ApplicationComman
 	if err != nil || !enabled {
 		return ApplicationRecord{}, false, ErrApplicationUnavailable
 	}
-	if command.Input.MarketID != record.Rule.MarketID || command.Input.Currency != record.Rule.Currency {
+	if source.Input.MarketID != record.Rule.MarketID || source.Input.Currency != record.Rule.Currency {
 		return ApplicationRecord{}, false, ErrInvalidInput
 	}
-	result, err := Calculate(record.Rule, command.Input)
+	result, err := Calculate(record.Rule, source.Input)
 	if err != nil {
 		return ApplicationRecord{}, false, err
 	}
@@ -177,7 +205,8 @@ func (s ApplicationService) Apply(ctx context.Context, command ApplicationComman
 		return ApplicationRecord{}, false, ErrInvalidRule
 	}
 
-	fingerprint, err := applicationFingerprint(command.Actor.TenantID, record.Rule, result)
+	fingerprint, err := applicationFingerprint(command.Actor.TenantID, command.Actor.IdentityID,
+		command.SourceID, source.AttributionID, reason, record.Rule, result)
 	if err != nil {
 		return ApplicationRecord{}, false, err
 	}
@@ -185,14 +214,15 @@ func (s ApplicationService) Apply(ctx context.Context, command ApplicationComman
 	effect := ApplicationEffect{Kind: EffectNoop}
 	switch {
 	case result.AmountMinor == 0:
-		// A zero-value rule result is recorded for audit/idempotency without
-		// manufacturing a zero-value journal or entitlement.
+		// Record zero-value outcomes without manufacturing a zero-value journal
+		// or an entitlement that has no value.
 	case record.Rule.ValueClass == Cash:
 		effect.Kind = EffectCash
 		effect.Cash = &CashJournalRequest{
 			IdempotencyKey: effectKey, TenantID: command.Actor.TenantID,
-			MarketID: record.Rule.MarketID, SourceOrderID: command.Input.SourceID,
-			RuleID: record.Rule.ID, RuleVersion: record.Rule.Version, Kind: record.Rule.Kind,
+			MarketID: record.Rule.MarketID, SourceOrderID: command.SourceID,
+			AttributionID: source.AttributionID, RuleID: record.Rule.ID,
+			RuleVersion: record.Rule.Version, Kind: record.Rule.Kind,
 			Currency: record.Rule.Currency, AmountMinor: result.AmountMinor,
 			Reason: reason, RuleSnapshot: append(json.RawMessage(nil), result.RuleSnapshot...),
 		}
@@ -200,8 +230,9 @@ func (s ApplicationService) Apply(ctx context.Context, command ApplicationComman
 		effect.Kind = EffectEntitlement
 		effect.Entitlement = &EntitlementIssueRequest{
 			IdempotencyKey: effectKey, TenantID: command.Actor.TenantID,
-			MarketID: record.Rule.MarketID, SourceOrderID: command.Input.SourceID,
-			RuleID: record.Rule.ID, RuleVersion: record.Rule.Version, Kind: record.Rule.Kind,
+			MarketID: record.Rule.MarketID, SourceOrderID: command.SourceID,
+			AttributionID: source.AttributionID, RuleID: record.Rule.ID,
+			RuleVersion: record.Rule.Version, Kind: record.Rule.Kind,
 			Currency: record.Rule.Currency, ValueMinor: result.AmountMinor,
 			State: EntitlementIssued, Reason: reason,
 			RuleSnapshot: append(json.RawMessage(nil), result.RuleSnapshot...),
@@ -213,11 +244,11 @@ func (s ApplicationService) Apply(ctx context.Context, command ApplicationComman
 	application := ApplicationRecord{
 		TenantID: command.Actor.TenantID, IdempotencyKey: command.IdempotencyKey,
 		Fingerprint: fingerprint, ActorID: command.Actor.IdentityID,
-		SourceOrderID: command.Input.SourceID, RuleID: record.Rule.ID,
-		RuleVersion: record.Rule.Version, MarketID: record.Rule.MarketID,
-		Currency: record.Rule.Currency, AmountMinor: result.AmountMinor,
-		EffectKind: effect.Kind, InputHash: result.InputHash,
-		ApplicationHash: result.ApplicationHash,
+		SourceOrderID: command.SourceID, SourceAttributionID: source.AttributionID,
+		RuleID: record.Rule.ID, RuleVersion: record.Rule.Version,
+		MarketID: record.Rule.MarketID, Currency: record.Rule.Currency,
+		AmountMinor: result.AmountMinor, EffectKind: effect.Kind,
+		InputHash: result.InputHash, ApplicationHash: result.ApplicationHash,
 		RuleSnapshot: append(json.RawMessage(nil), result.RuleSnapshot...),
 		Reason: reason, AppliedAt: s.now(),
 	}
@@ -239,19 +270,23 @@ func (s ApplicationService) Apply(ctx context.Context, command ApplicationComman
 	return applied, replayed, nil
 }
 
-func applicationFingerprint(tenantID string, rule Rule, result Result) (string, error) {
+func applicationFingerprint(tenantID, actorID, sourceID, attributionID, reason string, rule Rule, result Result) (string, error) {
 	payload := struct {
 		TenantID        string `json:"tenant_id"`
+		ActorID         string `json:"actor_id"`
 		MarketID        string `json:"market_id"`
 		SourceID        string `json:"source_id"`
+		AttributionID   string `json:"attribution_id"`
 		RuleID          string `json:"rule_id"`
 		RuleVersion     int    `json:"rule_version"`
 		InputHash       string `json:"input_hash"`
 		ApplicationHash string `json:"application_hash"`
+		Reason          string `json:"reason"`
 	}{
-		TenantID: tenantID, MarketID: rule.MarketID, SourceID: result.RuleID + ":" + result.InputHash,
+		TenantID: tenantID, ActorID: actorID, MarketID: rule.MarketID,
+		SourceID: sourceID, AttributionID: attributionID,
 		RuleID: rule.ID, RuleVersion: rule.Version,
-		InputHash: result.InputHash, ApplicationHash: result.ApplicationHash,
+		InputHash: result.InputHash, ApplicationHash: result.ApplicationHash, Reason: reason,
 	}
 	encoded, err := json.Marshal(payload)
 	if err != nil {
