@@ -292,8 +292,8 @@ func TestFinanceLedgerAccountMappingConcurrentCreateAndRollbackPostgres(t *testi
 	// Force the audit append to fail after the mapping INSERT; the transaction
 	// must roll back the mapping rather than leave an unaudited active row.
 	if _, err := pool.Exec(ctx, `
-		CREATE OR REPLACE FUNCTION fail_finance_mapping_event_test() RETURNS trigger LANGUAGE plpgsql AS $
-		BEGIN RAISE EXCEPTION 'injected audit failure'; END $;
+		CREATE OR REPLACE FUNCTION fail_finance_mapping_event_test() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN RAISE EXCEPTION 'injected audit failure'; END $$;
 	`); err != nil {
 		t.Fatal(err)
 	}
