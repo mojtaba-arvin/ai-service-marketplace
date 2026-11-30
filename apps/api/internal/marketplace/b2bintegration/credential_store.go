@@ -2,6 +2,8 @@ package b2bintegration
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
@@ -27,7 +29,7 @@ type CredentialRecord struct {
 }
 
 type CredentialRepository interface {
-	// Create must persist only the digest and append an issuance audit atomically.
+	// Create must verify tenant/org/property ownership and current creator membership, persist only the digest, and append an issuance audit atomically.
 	Create(context.Context,CredentialRecord) error
 	GetByID(context.Context,string,string)(CredentialRecord,error)
 	GetByDigest(context.Context,string)(CredentialRecord,error)
@@ -83,6 +85,8 @@ func (s CredentialService) authorizeManagement(ctx context.Context,tenantID,acto
 }
 
 func (s CredentialService) Issue(ctx context.Context,actorID string,input IssueCredentialInput)(IssuedCredential,error){
+	input.TenantID=strings.TrimSpace(input.TenantID)
+	actorID=strings.TrimSpace(actorID)
 	if err:=s.authorizeManagement(ctx,input.TenantID,actorID);err!=nil{return IssuedCredential{},err}
 	input.OrganizationID=strings.TrimSpace(input.OrganizationID)
 	input.Reason=strings.TrimSpace(input.Reason)
@@ -109,10 +113,14 @@ func (s CredentialService) Issue(ctx context.Context,actorID string,input IssueC
 	if input.ExpiresAt!=nil&&!input.ExpiresAt.After(now){return IssuedCredential{},ErrInvalidCredential}
 	token,digest,err:=IssueToken(s.Pepper)
 	if err!=nil{return IssuedCredential{},err}
-	record:=CredentialRecord{TenantID:input.TenantID,OrganizationID:input.OrganizationID,
-		PropertyIDs:properties,Scopes:scopes,Digest:digest,CreatedBy:actorID,CreatedAt:now,ExpiresAt:input.ExpiresAt}
+	id,err:=newCredentialID()
+	if err!=nil{return IssuedCredential{},err}
+	var expiresAt *time.Time
+	if input.ExpiresAt!=nil { value:=input.ExpiresAt.UTC(); expiresAt=&value }
+	record:=CredentialRecord{ID:id,TenantID:input.TenantID,OrganizationID:input.OrganizationID,
+		PropertyIDs:properties,Scopes:scopes,Digest:digest,CreatedBy:actorID,CreatedAt:now,ExpiresAt:expiresAt}
 	if err:=s.Repository.Create(ctx,record);err!=nil{return IssuedCredential{},errors.New("persist integration credential")}
-	return IssuedCredential{ID:record.ID,Token:token,CreatedAt:now,ExpiresAt:input.ExpiresAt,
+	return IssuedCredential{ID:record.ID,Token:token,CreatedAt:now,ExpiresAt:expiresAt,
 		PropertyIDs:append([]string(nil),properties...),Scopes:append([]Scope(nil),scopes...)},nil
 }
 
@@ -142,4 +150,10 @@ func (s CredentialService) Revoke(ctx context.Context,actorID,tenantID,credentia
 
 func knownScopes()[]Scope{
 	return []Scope{ScopePropertiesRead,ScopeOrdersRead,ScopeOrdersCreate,ScopeFinancialReportsRead,ScopeBillingRead,ScopeWebhooksManage,ScopeWebhooksDeliver}
+}
+
+func newCredentialID()(string,error){
+	raw:=make([]byte,16)
+	if _,err:=rand.Read(raw);err!=nil{return "",fmt.Errorf("generate integration credential id: %w",err)}
+	return hex.EncodeToString(raw),nil
 }
