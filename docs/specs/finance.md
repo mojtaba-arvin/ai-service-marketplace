@@ -57,3 +57,8 @@ Tax resolution is exact on market, jurisdiction, category, component, currency a
 Issued snapshots are append-only. A correction is a new linked snapshot with a reason; a financial correction must reference compensating journal postings. Existing invoices, source price snapshots, tax rule revisions and ledger postings are never rewritten. Same-key/same-content requests replay; changed content conflicts.
 
 The current module-private domain implementation in `internal/marketplace/invoices.go` supplies deterministic tax arithmetic and snapshot validation only. Durable invoice/tax tables, immutable database triggers, tenant-scoped read/issue/correction/export authorization, source Order→Payment→Journal attribution, HTTP/OpenAPI and PostgreSQL concurrency/immutability tests remain shared integration work coordinated by #232. Do not issue invoices from sources lacking explicit validated attribution. No real invoice, production tax submission or funds movement is enabled.
+
+
+## FIN-007 validation boundary
+
+The module-private calculator rejects source-reference IDs that are empty, overlong, duplicated or changed by trimming; references are treated as exact identifiers, not normalized guesses. The domain package does not issue an invoice, persist a tax decision, authorize a tenant, or infer missing Order→Payment→Journal attribution. Until the coordinator integrates durable storage and approved source attribution, the production invoice path remains unavailable.
