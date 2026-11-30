@@ -121,11 +121,11 @@ func Validate(r Rule) error {
 		!validMarket(r.MarketID) || !validCurrency(r.Currency) || !validKind ||
 		(r.ValueClass != Cash && r.ValueClass != NonCashEntitlement) || !validStatus ||
 		(r.Basis != FixedMinor && r.Basis != Percentage) || r.Rate < 0 ||
-		r.EffectiveFrom.IsZero() || strings.TrimSpace(r.Provenance) == "" ||
+		r.EffectiveFrom.IsZero() || strings.TrimSpace(r.Provenance) == "" || len(strings.TrimSpace(r.Provenance)) > 2000 ||
 		(r.Rounding != HalfUp && r.Rounding != Down && r.Rounding != Up) {
 		return ErrInvalidRule
 	}
-	if requiresApproval && (strings.TrimSpace(r.ApprovalID) == "" || r.ApprovedAt == nil || r.ApprovedAt.IsZero() || r.ApprovedAt.After(r.EffectiveFrom)) {
+	if requiresApproval && (strings.TrimSpace(r.ApprovalID) == "" || len(strings.TrimSpace(r.ApprovalID)) > 200 || r.ApprovedAt == nil || r.ApprovedAt.IsZero() || r.ApprovedAt.After(r.EffectiveFrom)) {
 		return ErrInvalidRule
 	}
 	if !requiresApproval && (r.ApprovalID != "" || r.ApprovedAt != nil) {
