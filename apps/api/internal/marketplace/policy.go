@@ -50,7 +50,6 @@ const (
 	ActionFinanceEntitlementsRedeem Action = "finance:entitlements:redeem"
 	ActionFinanceEntitlementsExpire Action = "finance:entitlements:expire"
 	ActionFinanceEntitlementsRevoke Action = "finance:entitlements:revoke"
-	ActionFinanceCaseManage Action = "finance:case:manage"
 )
 
 var ErrForbidden = errors.New("access denied")
