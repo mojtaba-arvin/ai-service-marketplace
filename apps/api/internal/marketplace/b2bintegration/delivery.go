@@ -38,6 +38,7 @@ type Delivery struct {
 	SchemaVersion string
 	Payload []byte
 	Attempts int
+	State string
 	LeaseToken string
 	CreatedAt time.Time
 }
@@ -235,10 +236,10 @@ type DeliverySummary struct { ID string; TenantID string; SubscriptionID string;
 func (a DeliveryAdmin) Inspect(ctx context.Context,tenantID,actorID,deliveryID string)(DeliverySummary,[]Attempt,error){
 	if a.Repository==nil || a.Grants==nil || !adminScopeValid(tenantID,actorID,deliveryID){return DeliverySummary{},nil,ErrAccessDenied}
 	ok,err:=a.Grants.HasGrant(ctx,tenantID,actorID,"b2b:webhooks:read")
-	if err!=nil || !ok{return Delivery{},nil,ErrAccessDenied}
+	if err!=nil || !ok{return DeliverySummary{},nil,ErrAccessDenied}
 	d,err:=a.Repository.GetDelivery(ctx,tenantID,deliveryID);if err!=nil{return DeliverySummary{},nil,err}
 	attempts,err:=a.Repository.ListAttempts(ctx,tenantID,deliveryID,100)
-	return DeliverySummary{ID:d.ID,TenantID:d.TenantID,SubscriptionID:d.SubscriptionID,EventID:d.EventID,EventType:d.EventType,SchemaVersion:d.SchemaVersion,Attempts:d.Attempts,CreatedAt:d.CreatedAt},attempts,err
+	return DeliverySummary{ID:d.ID,TenantID:d.TenantID,SubscriptionID:d.SubscriptionID,EventID:d.EventID,EventType:d.EventType,SchemaVersion:d.SchemaVersion,Attempts:d.Attempts,State:d.State,CreatedAt:d.CreatedAt},attempts,err
 }
 
 func (a DeliveryAdmin) Replay(ctx context.Context,tenantID,actorID,deliveryID,reason string,now time.Time)error{
