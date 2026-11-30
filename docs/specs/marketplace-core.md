@@ -108,3 +108,48 @@ Scheduled orders are being bound to `tenant_id` by migration `023_order_tenant_s
 ## Project acceptance policy
 
 No separate independent QA operator, acceptance worker, or external sign-off is required. The project maintainer accepts work after reviewing implementation, automated tests/evaluations, exact-head required CI/security checks, and recorded evidence. Technical gates remain mandatory; merge alone is not acceptance.
+
+
+## Catalog market visibility and localization
+
+Category create, move, enable and disable operations exposed to application handlers must use the actor-authorized `CreateCategoryForActor`, `MoveCategoryForActor` and `SetCategoryEnabledForActor` methods. They require a platform-tenant operator membership and an active `catalog:manage` grant in the same transaction as the write. A transaction-scoped hierarchy lock serializes parent-state validation with category mutations. The older low-level Store helpers are for trusted internal setup only and must not be wired directly to HTTP handlers.
+
+Market visibility is inherited through the full category ancestry. A category is resolvable or listable only when the category and every ancestor are enabled and explicitly visible in the selected market. A visible child beneath a hidden or unconfigured ancestor is not independently discoverable. Locale resolution uses the requested locale only when it is configured for the market; otherwise it falls back to that market's configured default locale. Category visibility and translations are managed through the platform catalog-management authorization boundary. Public route and OpenAPI integration remains owned by CMD-1754.
+
+## Invariants
+
+1. Disabled categories and market-invisible services cannot receive new orders.
+2. Price versions are immutable; an order keeps the exact version and amount used.
+3. Money is integer minor units with an explicit ISO currency; no floating-point arithmetic.
+4. Order creation requires an idempotency key; replay with changed request dimensions conflicts.
+5. State changes use a guarded state machine and append an event in the same transaction.
+6. A customer can read only their own order; a professional sees only work assigned to their profile; operator access is tenant- and market-scoped.
+7. Candidate selection is deterministic and excludes unverified, inactive, unavailable, wrong-area, or wrong-tenant providers.
+8. Offer fan-out is bounded and expiring; concurrent acceptance has exactly one winner.
+9. Booking and dispatch changes are transactional; outbox events are committed with the aggregate.
+10. Cancellation is an audited policy outcome; it does not imply a refund or funds movement.
+
+## Failure and observability
+
+Invalid transitions, changed idempotency payloads, unavailable market/catalog entries, stale/expired offers and conflicting acceptance fail without partial state. Log correlation IDs and aggregate IDs, but do not log bearer tokens, full addresses beyond operational need, or sensitive identity data.
+
+## Verification matrix
+
+- Catalog: `catalog_test.go`, `catalog_localization_test.go`, `internal/serviceforms/serviceforms_test.go`
+- Pricing/quotes: `pricing_test.go`, `quotes_test.go`, `variations_test.go`
+- Orders: `scheduled_orders_test.go`, `cancellation_test.go`, `order_history_test.go`
+- Dispatch: `availability_test.go`, `dispatch_candidates_test.go`, `dispatch_offers_test.go`
+- End-to-end: `apps/web/e2e/marketplace.spec.ts`, `mvp_http_test.go`
+
+Required negatives include cross-customer reads, cross-tenant operator reads, disabled catalog, stale price version, idempotency conflict, invalid state transition, duplicate cancellation, unavailable provider, offer expiry, wrong-provider response, and concurrent acceptance.
+
+## Tenant ownership note
+
+Scheduled orders are being bound to `tenant_id` by migration `023_order_tenant_scope.sql` in the associated hardening PR. Legacy rows without an unambiguous membership remain unassigned and must not be guessed into a tenant. Do not describe tenant isolation as fully accepted until the migration and cross-tenant regression test pass in CI and maintainer verification.
+
+
+## Project acceptance policy
+
+No separate independent QA operator, acceptance worker, or external sign-off is required. The project maintainer accepts work after reviewing implementation, automated tests/evaluations, exact-head required CI/security checks, and recorded evidence. Technical gates remain mandatory; merge alone is not acceptance.
+
+
