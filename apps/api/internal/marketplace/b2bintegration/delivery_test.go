@@ -2,6 +2,7 @@ package b2bintegration
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -42,6 +43,8 @@ func (r *fakeDeliveryRepo) Replay(_ context.Context,tenant,actor,id,reason strin
 type fakeSecrets struct{ value []byte; version string; err error }
 func (s fakeSecrets) Current(context.Context,string)(Secret,error){return Secret{Version:s.version,Value:append([]byte(nil),s.value...)},s.err}
 type allowHTTPS struct{}
+type allowJSONPayloads struct{}
+func (allowJSONPayloads) Validate(_ context.Context,eventType,version string,payload []byte)error{if eventType!="order.scheduled"||version!="v1"||!json.Valid(payload){return ErrDeliveryInvalid};return nil}
 func (allowHTTPS) Validate(_ context.Context,u url.URL)error{if u.Scheme!="https"{return ErrDeliveryInvalid};return nil}
 type fakeAdminGrants map[string]bool
 func(g fakeAdminGrants)HasGrant(_ context.Context,_,_,action string)(bool,error){return g[action],nil}
@@ -52,7 +55,7 @@ func deliveryFixture(endpoint string)Delivery{
 	return Delivery{ID:"delivery-1",TenantID:"tenant-1",SubscriptionID:"sub-1",EventID:"evt-001",EventType:"order.scheduled",SchemaVersion:"v1",Payload:[]byte(`{"event_id":"evt-001","type":"order.scheduled","data":{"order_id":"order-1"}}`),Attempts:0,LeaseToken:"lease-1",State:"pending",CreatedAt:time.Now().UTC()}
 }
 func workerFixture(repo *fakeDeliveryRepo,secret []byte,client *http.Client,now time.Time)DeliveryWorker{
-	return DeliveryWorker{Repository:repo,Secrets:fakeSecrets{value:secret,version:"secret-v2"},Endpoints:allowHTTPS{},Client:client,
+	return DeliveryWorker{Repository:repo,Secrets:fakeSecrets{value:secret,version:"secret-v2"},Endpoints:allowHTTPS{},Payloads:allowJSONPayloads{},Client:client,
 		Config:DeliveryWorkerConfig{BatchSize:10,MaxAttempts:3,Lease:time.Minute,Timeout:2*time.Second,BaseBackoff:time.Second,MaxBackoff:time.Minute,Now:func()time.Time{return now},Jitter:func(d time.Duration)time.Duration{return d}}}
 }
 
