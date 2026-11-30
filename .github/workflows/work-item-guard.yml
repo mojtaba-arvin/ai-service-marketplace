@@ -217,13 +217,6 @@ jobs:
  || true)"
             if [[ -n "$protected_changes" ]]; then
               printf '%s\n' "$protected_changes"
-              echo "The commit-identity bootstrap may change only its workflow and this narrow guard exception under protected paths."
-              exit 1
-            fi
-          elif [[ "$HEAD_REF" == "ci/issue-357-parallelize-validation-and-remove-redundant-ci" ]]; then
- || true)"
-            if [[ -n "$protected_changes" ]]; then
-              printf '%s\n' "$protected_changes"
               echo "The Work Item Guard repair may change only the guard and its bootstrap-check naming under protected paths."
               exit 1
             fi
@@ -335,10 +328,3 @@ jobs:
               exit 1
             fi
           fi
- || true)"
-            if [[ -n "$protected_changes" ]]; then
-              printf '%s\n' "$protected_changes"
-              echo "The commit-identity bootstrap may change only its workflow and this narrow guard exception under protected paths."
-              exit 1
-            fi
-          elif [[ "$HEAD_REF" == "ci/issue-357-parallelize-validation-and-remove-redundant-ci" ]]; then
