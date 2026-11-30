@@ -147,9 +147,6 @@ func (p *FakePaymentProvider) VerifyWebhook(ctx context.Context,payload []byte,s
 	if event.Status == "succeeded" && event.ExternalReference == "" {
 		return PaymentWebhook{}, errors.New("successful payment webhook requires external reference")
 	}
-	if event.Status == "failed" && event.FailureCode == "" {
-		return PaymentWebhook{}, errors.New("failed payment webhook requires failure code")
-	}
 	return event, nil
 }
 
