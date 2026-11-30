@@ -48,7 +48,7 @@ func TestFinanceRuleLifecyclePostgresIsTenantScopedImmutableAndAudited(t *testin
 	pool,ctx:=financeRuleTestPool(t)
 	tenant:="finance-tenant-"+fmt.Sprint(time.Now().UnixNano())
 	author:=financeRuleTestActor(t,ctx,pool,tenant,ActionFinanceRulesAuthor)
-	reviewer:=financeRuleTestActor(t,ctx,pool,tenant,ActionFinanceRulesApprove)
+	reviewer:=financeRuleTestActor(t,ctx,pool,tenant,ActionFinanceRulesApprove,ActionFinanceRulesPublish)
 	publisher:=financeRuleTestActor(t,ctx,pool,tenant,ActionFinanceRulesPublish)
 	retirer:=financeRuleTestActor(t,ctx,pool,tenant,ActionFinanceRulesRetire)
 	if _,err:=pool.Exec(ctx,`INSERT INTO markets(code,default_locale,currency,timezone,policy_version,enabled)
