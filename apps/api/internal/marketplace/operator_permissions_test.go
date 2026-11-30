@@ -221,3 +221,20 @@ func TestOperatorPermissionGrantLifecycleAndRevocationLockPostgres(t *testing.T)
 		t.Fatal("permission event mutation unexpectedly succeeded")
 	}
 }
+
+
+func TestOperatorAuditReadGrantIsExplicitAndPurePolicyRemainsDenyByDefault(t *testing.T) {
+	if !validOperatorGrantAction(ActionOperatorAuditRead) {
+		t.Fatal("operator:audit:read must be an explicit grantable action")
+	}
+	if validOperatorGrantAction(Action("operator:audit:*")) {
+		t.Fatal("wildcard audit permissions must not be grantable")
+	}
+	if err := Authorize(
+		Actor{SubjectID: "operator-1", TenantID: "tenant-1", Role: RoleOperator},
+		Resource{TenantID: "tenant-1"},
+		ActionOperatorAuditRead,
+	); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("pure operator policy must remain deny-by-default without a persisted grant: %v", err)
+	}
+}
