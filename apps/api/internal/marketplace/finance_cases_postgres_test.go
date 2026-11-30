@@ -112,9 +112,14 @@ func TestFinanceCaseWorkflowPostgres(t *testing.T) {
 		t.Fatalf("same event id with changed body must conflict: %v",err)
 	}
 
+	accountSuffix := newTestID(t)[:8]
+	payableAccount,err := store.CreateLedgerAccount(ctx,"finance_case_payable_"+accountSuffix,"OMR","credit")
+	if err != nil { t.Fatal(err) }
+	cashAccount,err := store.CreateLedgerAccount(ctx,"finance_case_cash_"+accountSuffix,"OMR","debit")
+	if err != nil { t.Fatal(err) }
 	payoutJournal,err := store.PostJournal(ctx,"payout-journal-"+orderID,"OMR","payout settlement",
-		[]JournalLine{{AccountCode:"provider_payable",Side:"debit",AmountMinor:1000,Currency:"OMR"},
-			{AccountCode:"customer_funds",Side:"credit",AmountMinor:1000,Currency:"OMR"}})
+		[]JournalLine{{AccountCode:payableAccount.Code,Side:"debit",AmountMinor:1000,Currency:"OMR"},
+			{AccountCode:cashAccount.Code,Side:"credit",AmountMinor:1000,Currency:"OMR"}})
 	if err != nil { t.Fatal(err) }
 	caseRecord,err = store.ReconcileFinanceCase(ctx,approver,caseRecord.ID,payoutJournal.ID,"Provider statement and journal match")
 	if err != nil || caseRecord.Status != FinanceCaseReconciled { t.Fatalf("reconcile payout: %+v %v",caseRecord,err) }
@@ -263,8 +268,8 @@ func TestFinanceCaseWorkflowPostgres(t *testing.T) {
 		&current.ReconciledJournalID,&current.CreatedAt,&current.UpdatedAt); err != nil { t.Fatal(err) }
 	if current.Status == FinanceCaseProviderConfirmed {
 		mismatchJournal,postErr := store.PostJournal(ctx,"mismatch-"+orderID,"OMR","mismatched journal",
-			[]JournalLine{{AccountCode:"provider_payable",Side:"debit",AmountMinor:299,Currency:"OMR"},
-				{AccountCode:"customer_funds",Side:"credit",AmountMinor:299,Currency:"OMR"}})
+			[]JournalLine{{AccountCode:payableAccount.Code,Side:"debit",AmountMinor:299,Currency:"OMR"},
+				{AccountCode:cashAccount.Code,Side:"credit",AmountMinor:299,Currency:"OMR"}})
 		if postErr != nil { t.Fatal(postErr) }
 		if _,err = store.ReconcileFinanceCase(ctx,approver,current.ID,mismatchJournal.ID,"Investigate amount discrepancy"); !errors.Is(err,ErrFinanceCaseConflict) {
 			t.Fatalf("mismatched journal must not reconcile: %v",err)
