@@ -103,7 +103,8 @@ func (s Service) Assess(ctx context.Context, request Request) (Signal, error) {
 	}
 	for _, evidence := range signal.Evidence {
 		if err := s.Verifier.Verify(ctx, signal.TenantID, signal.OrderID, evidence); err != nil {
-			return Signal{}, fmt.Errorf("%w: evidence verification failed: %v", ErrInvalidSignal, err)
+			// Source verifier errors may contain private evidence or storage details.
+			return Signal{}, ErrInvalidSignal
 		}
 	}
 	if !s.Config.Enabled {
@@ -114,9 +115,11 @@ func (s Service) Assess(ctx context.Context, request Request) (Signal, error) {
 		return Signal{}, ErrInvalidProviderConfig
 	}
 
-	redactedContext, err := s.Redactor.Redact(ctx, strings.TrimSpace(request.Context))
+	inferenceCtx, cancel := context.WithTimeout(ctx, s.Timeout)
+	defer cancel()
+	redactedContext, err := s.Redactor.Redact(inferenceCtx, strings.TrimSpace(request.Context))
 	if err != nil {
-		return Signal{}, fmt.Errorf("redact fraud signal context: %w", err)
+		return Signal{}, ErrRedactionUnavailable
 	}
 	redactedContext = strings.TrimSpace(redactedContext)
 	if redactedContext == "" || len(redactedContext) > 8000 {
@@ -125,9 +128,9 @@ func (s Service) Assess(ctx context.Context, request Request) (Signal, error) {
 
 	features := append([]FeatureContribution(nil), request.Features...)
 	for i := range features {
-		features[i].Explanation, err = s.Redactor.Redact(ctx, features[i].Explanation)
+		features[i].Explanation, err = s.Redactor.Redact(inferenceCtx, features[i].Explanation)
 		if err != nil {
-			return Signal{}, fmt.Errorf("redact fraud feature explanation: %w", err)
+			return Signal{}, ErrRedactionUnavailable
 		}
 		features[i].Explanation = strings.TrimSpace(features[i].Explanation)
 		if features[i].Explanation == "" || len(features[i].Explanation) > 500 {
@@ -151,14 +154,10 @@ func (s Service) Assess(ctx context.Context, request Request) (Signal, error) {
 	}
 	fingerprint := sha256.Sum256(encodedInput)
 
-	modelCtx, cancel := context.WithTimeout(ctx, s.Timeout)
-	defer cancel()
-	output, err := s.Model.Assess(modelCtx, input)
-	if err != nil {
-		return Signal{}, fmt.Errorf("%w: %v", ErrProviderUnavailable, err)
-	}
-	if err := modelCtx.Err(); err != nil {
-		return Signal{}, fmt.Errorf("%w: %v", ErrProviderUnavailable, err)
+	output, err := s.Model.Assess(inferenceCtx, input)
+	if err != nil || inferenceCtx.Err() != nil {
+		// Provider errors can contain prompts, customer context or credentials.
+		return Signal{}, ErrProviderUnavailable
 	}
 	if len(output.JSON) == 0 || len(output.JSON) > 8*1024 ||
 		output.Provider != s.Config.Provider || output.Model != s.Config.Model ||
