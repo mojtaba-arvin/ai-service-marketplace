@@ -58,16 +58,16 @@ type ProfessionalCRMPage struct {
 type ProfessionalIncomeUnavailableOrder struct {
 	OrderID string `json:"order_id"`
 	Currency string `json:"order_currency"`
-	Status string `json:"attribution_status"`
+	Status string `json:"income_attribution_status"`
 	Reason string `json:"reason"`
 }
 
 type ProfessionalIncomeReport struct {
 	From time.Time `json:"from"`
 	To time.Time `json:"to"`
-	AttributionAvailable bool `json:"attribution_available"`
+	IncomeAttributionAvailable bool `json:"income_attribution_available"`
 	IncludedSources int `json:"included_sources"`
-	UnattributedOrders []ProfessionalIncomeUnavailableOrder `json:"unattributed_orders"`
+	ExcludedOrders []ProfessionalIncomeUnavailableOrder `json:"excluded_orders"`
 	ExcludedCount int `json:"excluded_count"`
 	Notice string `json:"notice"`
 }
@@ -267,10 +267,10 @@ func validateProfessionalPeriod(from, to time.Time) error {
 	return nil
 }
 
-// GetProfessionalIncomeReport deliberately reports attribution gaps instead of
-// estimating income. The current Finance schema has no explicit order-to-payment
-// relation; payment_ledger_links only connects payment operations to journals.
-// Order price snapshots are not payment or income evidence.
+// GetProfessionalIncomeReport deliberately excludes orders from income totals
+// until Finance exposes professional payable/settlement allocations. Migration 042
+// records verified gross order-payment capture attribution; gross customer capture
+// is not professional income. Order price snapshots are not earnings evidence.
 func (s *Store) GetProfessionalIncomeReport(ctx context.Context, actor Actor, from, to time.Time, limit int) (ProfessionalIncomeReport, error) {
 	if err := authorizeProfessionalCRM(actor); err != nil {
 		return ProfessionalIncomeReport{}, err
@@ -306,8 +306,8 @@ func (s *Store) GetProfessionalIncomeReport(ctx context.Context, actor Actor, fr
 			rows.Close()
 			return ProfessionalIncomeReport{}, ErrProfessionalExportTooLarge
 		}
-		item.Status = "unavailable"
-		item.Reason = "no explicit order-to-payment attribution exists"
+		item.Status = "professional_income_unavailable"
+		item.Reason = "Finance has no professional payable/settlement allocation for this order; gross customer capture is not professional income"
 		unattributed = append(unattributed, item)
 	}
 	if err = rows.Err(); err != nil {
@@ -319,9 +319,9 @@ func (s *Store) GetProfessionalIncomeReport(ctx context.Context, actor Actor, fr
 		return ProfessionalIncomeReport{}, err
 	}
 	return ProfessionalIncomeReport{
-		From: from.UTC(), To: to.UTC(), AttributionAvailable: false,
-		IncludedSources: 0, UnattributedOrders: unattributed, ExcludedCount: len(unattributed),
-		Notice: "Income totals are unavailable until Finance provides an explicit immutable order-payment attribution contract. Order prices are not treated as income; currencies are not aggregated.",
+		From: from.UTC(), To: to.UTC(), IncomeAttributionAvailable: false,
+		IncludedSources: 0, ExcludedOrders: unattributed, ExcludedCount: len(unattributed),
+		Notice: "Income totals remain unavailable until Finance provides immutable professional payable/settlement allocations. Order-payment capture amounts are gross customer payments, not professional income; currencies are not aggregated.",
 	}, nil
 }
 
