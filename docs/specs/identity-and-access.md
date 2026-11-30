@@ -117,3 +117,8 @@ ADR 0011 defines the proposed identity device trust and privacy request lifecycl
 ## Project acceptance policy
 
 No separate independent QA operator, acceptance worker, or external sign-off is required. The project maintainer accepts work after reviewing implementation, automated tests/evaluations, exact-head required CI/security checks, and recorded evidence. Technical gates remain mandatory; merge alone is not acceptance.
+
+
+### Explicit operator audit-read grant (Issue #386)
+
+The module-private action identifier is `operator:audit:read` and is included in the closed grantable-action allowlist. Wildcard audit actions remain invalid, and pure policy authorization remains deny-by-default without a persisted grant. This code constant does not make the action grantable in the database: the shared operator-grant action constraint, migration 041, OpenAPI enum and bootstrap integration remain unimplemented until Issue #232 accepts the complete migration evidence. Do not seed or infer a grant from operator role membership.
