@@ -264,6 +264,17 @@ func TestOrderPaymentAttributionFailsClosedForInvalidSourcesPostgres(t *testing.
 	if _, err = store.AttributeSuccessfulOrderCapture(ctx, unknown.ID); !errors.Is(err, ErrOrderPaymentSourceIneligible) {
 		t.Fatalf("unknown provider outcome must not be attributed: %v", err)
 	}
+	withoutLedgerOrder := seedOrderPaymentAttributionOrder(t, ctx, pool, tenantID, actor.SubjectID, "accepted", "OM", "OMR", 5000)
+	withoutLedger, created, err := store.BeginOrderPaymentCapture(ctx, actor, withoutLedgerOrder, "fake", "no-ledger-"+newTestID(t))
+	if err != nil || !created {
+		t.Fatalf("begin capture without ledger: %#v %v", withoutLedger, err)
+	}
+	if _, err = store.RecordPaymentOutcome(ctx, withoutLedger.ID, "succeeded", "provider-ref-no-ledger", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = store.AttributeSuccessfulOrderCapture(ctx, withoutLedger.ID); !errors.Is(err, ErrOrderPaymentSourceIneligible) {
+		t.Fatalf("successful capture without an immutable ledger link must not be attributed: %v", err)
+	}
 	var count int
 	if err = pool.QueryRow(ctx, "SELECT count(*) FROM payment_order_attributions").Scan(&count); err != nil {
 		t.Fatal(err)
