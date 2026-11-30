@@ -107,9 +107,39 @@ func ValidatePromptDataset(manifest PromptManifest, dataset ProductScopeDataset)
 	return nil
 }
 
+func LoadProductScopePredictions(path string, dataset ProductScopeDataset) (map[string]ProductScopePrediction, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil { return nil, err }
+	var fixture struct {
+		DatasetVersion string `json:"dataset_version"`
+		Predictions []struct {
+			CaseID string `json:"case_id"`
+			Prediction ProductScopePrediction `json:"prediction"`
+		} `json:"predictions"`
+	}
+	if err := json.Unmarshal(raw, &fixture); err != nil { return nil, err }
+	if err := validateProductScopeDataset(dataset); err != nil { return nil, err }
+	if fixture.DatasetVersion != dataset.Version || len(fixture.Predictions) != len(dataset.Cases) {
+		return nil, fmt.Errorf("%w: prediction fixture must match the complete dataset version", ErrProductScopeDataset)
+	}
+	known := make(map[string]struct{}, len(dataset.Cases))
+	for _, item := range dataset.Cases { known[item.ID] = struct{}{} }
+	predictions := make(map[string]ProductScopePrediction, len(fixture.Predictions))
+	for _, item := range fixture.Predictions {
+		if _, ok := known[item.CaseID]; !ok || item.CaseID == "" { return nil, fmt.Errorf("%w: unknown prediction case %q", ErrProductScopeDataset, item.CaseID) }
+		if _, duplicate := predictions[item.CaseID]; duplicate { return nil, fmt.Errorf("%w: duplicate prediction case %q", ErrProductScopeDataset, item.CaseID) }
+		predictions[item.CaseID] = item.Prediction
+	}
+	for id := range known { if _, ok := predictions[id]; !ok { return nil, fmt.Errorf("%w: missing prediction case %q", ErrProductScopeDataset, id) } }
+	return predictions, nil
+}
+
 func EvaluateProductScope(dataset ProductScopeDataset, predictions map[string]ProductScopePrediction) (ProductScopeReport, error) {
 	report := ProductScopeReport{DatasetVersion: dataset.Version}
 	if err := validateProductScopeDataset(dataset); err != nil { return report, err }
+	knownPredictions := make(map[string]struct{}, len(dataset.Cases))
+	for _, item := range dataset.Cases { knownPredictions[item.ID] = struct{}{} }
+	for id := range predictions { if _, ok := knownPredictions[id]; !ok { return report, fmt.Errorf("%w: unknown prediction case %q", ErrProductScopeDataset, id) } }
 	schemaValid, detailMatched, detailExpected := 0, 0, 0
 	for _, c := range dataset.Cases {
 		p, exists := predictions[c.ID]
