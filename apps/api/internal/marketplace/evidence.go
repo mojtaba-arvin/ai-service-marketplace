@@ -230,6 +230,8 @@ func (s *FilesystemEvidenceStorage) Get(ctx context.Context, id string, maxBytes
 }
 
 func (s *FilesystemEvidenceStorage) Delete(ctx context.Context, id string) error {
+	if err := ctx.Err(); err != nil { return err }
+	if err := s.ensurePrivateRoot(); err != nil { return err }
 	path, err := s.objectPath(id)
 	if err != nil { return err }
 	removeErr := os.Remove(path)
@@ -247,6 +249,7 @@ func (s *FilesystemEvidenceStorage) Replace(ctx context.Context, id string, data
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if err := s.ensurePrivateRoot(); err != nil { return err }
 	path, err := s.objectPath(id)
 	if err != nil {
 		return err
