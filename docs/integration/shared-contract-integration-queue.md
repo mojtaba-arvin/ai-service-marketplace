@@ -189,7 +189,7 @@ The inventory in section 2 is historical and must not be used as current branch 
 | FIN-004 atomic payment webhook | #457 / #373 `feature/issue-373-payment-webhook-application-linear` | 3 / 0 | Exact-head checks pending | Linear-history replacement for the atomic receipt/state/audit handler using existing migration 011; PR #453 closed as superseded, original branch retained. |
 | ADMIN-003 audit-read prerequisite | #450 / #386 `feature/issue-386-operator-audit-read-permission` | 4 / 0 | Exact-head checks pending after current-main sync | Draft private action/allowlist foundation; proposed migration 041 and OpenAPI enum remain coordinator-owned. |
 | Agent execution playbook | #449 / #259 `docs/issue-259-prevent-command-wide-false-blockers` | 11 / 0 | Exact-head checks pending after current-main sync | Documentation-only on exact reserved branch; duplicate #444 closed. |
-| Cross-module queue | #460 / #232 `docs/issue-232-integration-queue-linear` | 1 / 0 | Exact-head checks pending | Linear-history documentation replacement; PR #451 closed as superseded and original branch retained. |
+| Cross-module queue | #460 / #232 `docs/issue-232-integration-queue-linear` | self / 0 | Exact-head checks pending | Linear-history documentation replacement; PR #451 closed as superseded and original branch retained. |
 
 Additional branch/PR observations:
 - PR #284 (additive event compatibility) is merged. Its internal publisher/timeline compatibility work does **not** establish external sink acceptance; that remains #275/#276's gate.
