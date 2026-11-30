@@ -26,3 +26,8 @@ Tests are deterministic and offline. No live provider credentials, paid models, 
 ## Explicitly not complete
 
 This is an initial contract/evaluation slice, not a production fraud detector. It does not supply production deterministic rules, source adapters, thresholds, policy decisions, a real-world labeled dataset, operator review UI or a provider integration. Those require the TRUST-003 and finance source contracts, maintainer-approved policy, and separate exact-head evaluation evidence. No feature acceptance flag is changed by this package.
+
+
+## Integration rule
+
+Consumers must resolve evidence through the owning module's verifier before treating a signal as reviewable. A caller-provided attribution flag, amount match, customer match or timestamp similarity is not evidence. Until an authoritative tenant/order attribution source exists for a payment operation or ledger journal, that source is ineligible for a fraud signal. The package exports advisory data only; it has no route, persistence, payment mutation or account-action capability.
