@@ -111,6 +111,7 @@ func validActor(actor Actor) bool {
 
 func (s Service) CreateDraft(ctx context.Context, actor Actor, page Page, provenance AIProvenance) (Version, error) {
 	if err := s.authorize(ctx, actor, ActionAuthor); err != nil { return Version{}, err }
+	if s.Repository == nil { return Version{}, ErrInvalid }
 	if err := Validate(page); err != nil { return Version{}, err }
 	if provenance.Origin == "ai" && (strings.TrimSpace(provenance.Provider) == "" ||
 		strings.TrimSpace(provenance.Model) == "" || strings.TrimSpace(provenance.PromptVersion) == "" ||
