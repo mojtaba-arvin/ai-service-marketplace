@@ -232,6 +232,9 @@ func TestFinanceLedgerAccountMappingLifecycleAndTenantScopePostgres(t *testing.T
 	if _, err = pool.Exec(ctx, "UPDATE finance_ledger_account_mappings SET debit_account_code='tampered' WHERE id=$1", mapping.ID); err == nil {
 		t.Fatal("mapping definition update must be rejected")
 	}
+	if _, err = pool.Exec(ctx, "DELETE FROM finance_ledger_account_mappings WHERE id=$1", mapping.ID); err == nil {
+		t.Fatal("mapping deletion must be rejected")
+	}
 	if _, err = pool.Exec(ctx, "DELETE FROM finance_ledger_account_mapping_events WHERE tenant_id=$1", tenantID); err == nil {
 		t.Fatal("mapping audit deletion must be rejected")
 	}
