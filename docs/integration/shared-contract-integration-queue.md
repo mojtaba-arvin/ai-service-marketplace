@@ -375,3 +375,12 @@ Older PRs #530–#535 (except #535) and #538 may be historical/superseded; use t
 The active replacement PRs at this point are #539 (AI safety evaluation), #540 (finance rule evaluator), #541 (advisory fraud signals), #543 (offline sync protocol), #544 (B2B credential/webhook primitives), #545 (release verification evidence), and #542 (this queue document). Previous PRs #530–#535, #538 are superseded/closed unmerged; do not treat their checks as current. Exact-head checks must be verified on each replacement immediately before merge.
 
 New B2B decomposition: #536 owns durable credential issuance/revocation and trusted property authorization; #537 owns durable signed webhook delivery/retry/rotation/replay. Both depend on #232 and #87/#88 foundations. Growth decomposition remains #522 persistence lifecycle and #523 web rendering. No branch for #522/#523 has been started pending shared schema/API allocation. #57 remains open for external deployment/OTP/public smoke/off-host restore evidence.
+
+
+### FIN-008 decomposition — #311 / #540 / #546 / #547
+
+- #540 is the pure module-private rule evaluator only: explicit lifecycle status, approved-only resolution, cash/non-cash value class, five rule kinds, deterministic integer arithmetic and rule+input fingerprint. It does not persist rules or apply money/value.
+- #546 owns immutable rule-version persistence, preview/diff, approval/scheduling/retirement lifecycle and authorization. #232 owns migration allocation, grant schema, audit/HTTP/OpenAPI and shared store wiring.
+- #547 owns idempotent application, balanced cash journal postings and separate non-cash entitlement/coupon/credit lifecycle. #232 owns ledger/journal/outbox transaction integration; #308/#310 remain separate FIN-006/007 scopes.
+- Candidate migration slot is not allocated. Prior comments referencing migration 044 are historical proposals; current queue still treats 037–044 as unallocated pending complete SQL/runner/fixtures/rollback/PostgreSQL evidence. Do not assign 045 or any other number from this child issue.
+- No rates, reward values, penalty policy, coupon terms, expiry or tax treatment are inferred; missing/ambiguous adopter policy fails closed.
