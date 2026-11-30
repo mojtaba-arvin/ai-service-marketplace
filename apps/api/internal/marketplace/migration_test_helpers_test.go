@@ -39,6 +39,15 @@ func ensureTestOperatorGrants(ctx context.Context, pool *pgxpool.Pool, actor Act
 		"033_incident_report_intake.sql", "034_incident_reviewer_workflow.sql",
 		"035_private_incident_evidence.sql", "036_ledger_truncate_guard.sql", "037_incident_evidence_lifecycle.sql", "038_incident_evidence_deletion.sql", "039_incident_evidence_orphan_inventory.sql", "040_finance_rule_lifecycle.sql",
 	} {
+		if name == "040_finance_rule_lifecycle.sql" {
+			var installed bool
+			if err := pool.QueryRow(ctx, "SELECT to_regclass('finance_rule_versions') IS NOT NULL").Scan(&installed); err != nil {
+				return fmt.Errorf("check finance rule migration: %w", err)
+			}
+			if installed {
+				continue
+			}
+		}
 		raw, err := os.ReadFile(filepath.Join("..", "..", "migrations", name))
 		if err != nil {
 			return fmt.Errorf("read %s: %w", name, err)
