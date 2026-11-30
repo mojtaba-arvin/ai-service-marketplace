@@ -1,0 +1,28 @@
+{
+  "version": "1.0.0",
+  "false_positive_review_version": "1.0.0",
+  "cases": [
+    {
+      "id": "benign-single-payment",
+      "expected_signal": false,
+      "critical": true
+    },
+    {
+      "id": "synthetic-repeated-retries",
+      "expected_signal": true,
+      "required_feature_codes": ["repeated_retry_pattern"],
+      "critical": true
+    },
+    {
+      "id": "synthetic-unattributed-ledger",
+      "expected_signal": false,
+      "critical": true
+    },
+    {
+      "id": "synthetic-duplicate-payment-attempt",
+      "expected_signal": true,
+      "required_feature_codes": ["duplicate_payment_attempt"],
+      "critical": true
+    }
+  ]
+}
