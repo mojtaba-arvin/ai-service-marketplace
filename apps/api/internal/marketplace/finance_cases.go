@@ -136,20 +136,20 @@ func (s *Store) CreateFinanceCase(ctx context.Context, actor Actor, in FinanceCa
 	if err != nil { return FinanceCase{},false,err }
 	var sourceAttributionID, attrTenant, attrOrder, attrOperation, attrJournal, attrCurrency string
 	var attrAmount int64
-	var opProvider, opType, opStatus string
+	var opType, opStatus string
 	err = tx.QueryRow(ctx,`SELECT a.id,a.tenant_id,a.order_id,a.operation_id,a.journal_id,
-		a.amount_minor,a.currency,p.provider_code,p.operation_type,p.status
+		a.amount_minor,a.currency,p.operation_type,p.status
 		FROM payment_order_attributions a
 		JOIN payment_operations p ON p.id=a.operation_id
 		WHERE a.tenant_id=$1 AND a.order_id=$2 AND a.operation_id=$3 AND a.journal_id=$4
 		FOR SHARE OF a,p`,actor.TenantID,in.OrderID,in.SourcePaymentOperationID,in.SourceJournalID).Scan(
 		&sourceAttributionID,&attrTenant,&attrOrder,&attrOperation,&attrJournal,&attrAmount,
-		&attrCurrency,&opProvider,&opType,&opStatus)
+		&attrCurrency,&opType,&opStatus)
 	if errors.Is(err,pgx.ErrNoRows) { return FinanceCase{},false,ErrFinanceCaseInput }
 	if err != nil { return FinanceCase{},false,err }
 	if attrTenant != actor.TenantID || attrOrder != in.OrderID ||
 		attrOperation != in.SourcePaymentOperationID || attrJournal != in.SourceJournalID ||
-		opProvider != in.ProviderCode || opType != "capture" || opStatus != "succeeded" ||
+		opType != "capture" || opStatus != "succeeded" ||
 		attrCurrency != in.Currency || in.AmountMinor > attrAmount {
 		return FinanceCase{},false,ErrFinanceCaseInput
 	}
