@@ -2,7 +2,6 @@ package marketplace
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -71,16 +70,6 @@ func scanFinanceLedgerAccountMapping(row pgx.Row) (FinanceLedgerAccountMapping, 
 	return result, err
 }
 
-func financeLedgerMappingState(mapping FinanceLedgerAccountMapping) map[string]any {
-	return map[string]any{
-		"id": mapping.ID, "tenant_id": mapping.TenantID, "market_id": mapping.MarketID,
-		"currency": mapping.Currency, "kind": mapping.Kind, "value_class": mapping.ValueClass,
-		"debit_account_code": mapping.DebitAccountCode, "credit_account_code": mapping.CreditAccountCode,
-		"status": mapping.Status, "reason": mapping.Reason, "created_by": mapping.CreatedBy,
-		"created_at": mapping.CreatedAt, "disabled_at": mapping.DisabledAt,
-		"disabled_by": mapping.DisabledBy, "disable_reason": mapping.DisableReason,
-	}
-}
 
 func validateFinanceLedgerMappingInput(input FinanceLedgerAccountMappingInput) (FinanceLedgerAccountMappingInput, error) {
 	input.MarketID = strings.ToUpper(strings.TrimSpace(input.MarketID))
@@ -192,21 +181,6 @@ func (s *Store) CreateFinanceLedgerAccountMapping(
 		return FinanceLedgerAccountMapping{}, err
 	}
 
-	after, err := json.Marshal(financeLedgerMappingState(result))
-	if err != nil {
-		return FinanceLedgerAccountMapping{}, err
-	}
-	eventID, err := newID()
-	if err != nil {
-		return FinanceLedgerAccountMapping{}, err
-	}
-	if _, err = tx.Exec(ctx, `
-		INSERT INTO finance_ledger_account_mapping_events
-			(id,mapping_id,tenant_id,actor_identity_id,event_type,reason,before_state,after_state)
-		VALUES($1,$2,$3,$4,'created',$5,'{}'::jsonb,$6::jsonb)
-	`, eventID, result.ID, result.TenantID, actor.SubjectID, reason, after); err != nil {
-		return FinanceLedgerAccountMapping{}, err
-	}
 	if err = tx.Commit(ctx); err != nil {
 		return FinanceLedgerAccountMapping{}, err
 	}
@@ -253,25 +227,6 @@ func (s *Store) DisableFinanceLedgerAccountMapping(
 			status,reason,created_by,created_at,disabled_at,disabled_by,disable_reason
 	`, mappingID, actor.SubjectID, reason, actor.TenantID))
 	if err != nil {
-		return FinanceLedgerAccountMapping{}, err
-	}
-	beforeJSON, err := json.Marshal(financeLedgerMappingState(before))
-	if err != nil {
-		return FinanceLedgerAccountMapping{}, err
-	}
-	afterJSON, err := json.Marshal(financeLedgerMappingState(after))
-	if err != nil {
-		return FinanceLedgerAccountMapping{}, err
-	}
-	eventID, err := newID()
-	if err != nil {
-		return FinanceLedgerAccountMapping{}, err
-	}
-	if _, err = tx.Exec(ctx, `
-		INSERT INTO finance_ledger_account_mapping_events
-			(id,mapping_id,tenant_id,actor_identity_id,event_type,reason,before_state,after_state)
-		VALUES($1,$2,$3,$4,'disabled',$5,$6::jsonb,$7::jsonb)
-	`, eventID, after.ID, after.TenantID, actor.SubjectID, reason, beforeJSON, afterJSON); err != nil {
 		return FinanceLedgerAccountMapping{}, err
 	}
 	if err = tx.Commit(ctx); err != nil {
