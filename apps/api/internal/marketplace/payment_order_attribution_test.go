@@ -215,7 +215,7 @@ func TestOrderPaymentAttributionPostgres(t *testing.T) {
 	if _, err = pool.Exec(ctx, "DELETE FROM payment_order_attribution_events WHERE attribution_id=$1", attribution.ID); err == nil {
 		t.Fatal("attribution audit deletion must be rejected")
 	}
-	if _, err = pool.Exec(ctx, "TRUNCATE payment_order_attributions"); err == nil {
+	if _, err = pool.Exec(ctx, "TRUNCATE payment_order_attribution_events, payment_order_attributions"); err == nil {
 		t.Fatal("attribution truncate must be rejected")
 	}
 }
