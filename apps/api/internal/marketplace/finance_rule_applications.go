@@ -303,7 +303,7 @@ func postFinanceJournalTx(ctx context.Context,tx pgx.Tx,key,currency,description
 	for i:=range lines { lines[i].Currency=currency }
 	if _,_,err:=validateJournal(currency,description,lines);err!=nil{return LedgerJournal{},err}
 	hash:=canonicalJournalHash(currency,description,"",lines)
-	if existing,found,err:=(&Store{}).existingJournalByKey(ctx,tx,key,hash);err!=nil{return LedgerJournal{},err
+	if _,found,err:=(&Store{}).existingJournalByKey(ctx,tx,key,hash);err!=nil{return LedgerJournal{},err
 	}else if found{return LedgerJournal{},financerules.ErrApplicationConflict}
 	checked:=map[string]bool{}
 	for _,line:=range lines {
