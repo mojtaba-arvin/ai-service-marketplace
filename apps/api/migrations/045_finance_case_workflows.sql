@@ -54,7 +54,7 @@ CREATE INDEX IF NOT EXISTS finance_cases_tenant_order_idx
 
 -- Enforce source amount/currency and payout-reversal provenance at the database
 -- boundary as well as in Store methods.
-CREATE OR REPLACE FUNCTION validate_finance_case_source() RETURNS trigger LANGUAGE plpgsql AS $
+CREATE OR REPLACE FUNCTION validate_finance_case_source() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
     source_amount bigint;
     source_currency char(3);
@@ -97,7 +97,7 @@ BEGIN
         END IF;
     END IF;
     RETURN NEW;
-END $;
+END $$;
 DROP TRIGGER IF EXISTS finance_cases_source_guard ON finance_cases;
 CREATE TRIGGER finance_cases_source_guard
 BEFORE INSERT ON finance_cases
@@ -172,7 +172,7 @@ CREATE INDEX IF NOT EXISTS finance_case_ledger_links_tenant_case_idx
 
 -- A case can only link a balanced exact-amount journal. Ordinary cases cannot
 -- claim a compensating journal; payout reversals must reverse their payout.
-CREATE OR REPLACE FUNCTION validate_finance_case_ledger_link() RETURNS trigger LANGUAGE plpgsql AS $
+CREATE OR REPLACE FUNCTION validate_finance_case_ledger_link() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
     case_type_value text;
     case_status text;
@@ -221,7 +221,7 @@ BEGIN
         RAISE EXCEPTION 'ordinary finance cases cannot link a compensating journal';
     END IF;
     RETURN NEW;
-END $;
+END $$;
 DROP TRIGGER IF EXISTS finance_case_ledger_link_guard ON finance_case_ledger_links;
 CREATE TRIGGER finance_case_ledger_link_guard
 BEFORE INSERT ON finance_case_ledger_links
