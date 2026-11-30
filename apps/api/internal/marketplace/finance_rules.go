@@ -154,6 +154,18 @@ func (s *Store) Transition(ctx context.Context, t financerules.Transition) (fina
 		FROM finance_rule_versions WHERE tenant_id=$1 AND rule_id=$2 AND version=$3 FOR UPDATE`,t.TenantID,t.RuleID,t.Version))
 	if err!=nil{return financerules.Record{},err}
 	if current.Rule.Status!=t.Expected{return financerules.Record{},financerules.ErrLifecycleConflict}
+	allowed:=false
+	switch t.Expected {
+	case financerules.StatusDraft,financerules.StatusPreview:
+		allowed=t.Next==financerules.StatusApproved
+	case financerules.StatusApproved:
+		allowed=t.Next==financerules.StatusScheduled
+	case financerules.StatusScheduled:
+		allowed=t.Next==financerules.StatusActive || t.Next==financerules.StatusRetired
+	case financerules.StatusActive:
+		allowed=t.Next==financerules.StatusRetired
+	}
+	if !allowed{return financerules.Record{},financerules.ErrLifecycleConflict}
 	action:=financerules.ActionRetire
 	switch t.Next {
 	case financerules.StatusApproved:
@@ -192,6 +204,7 @@ func (s *Store) Transition(ctx context.Context, t financerules.Transition) (fina
 	case financerules.StatusRetired:
 		updated.RetiredAt=t.At.UTC()
 	}
+	if err:=financerules.Validate(updated.Rule);err!=nil{return financerules.Record{},financerules.ErrInvalidRule}
 	eventID,err:=newID();if err!=nil{return financerules.Record{},err}
 	after,err:=json.Marshal(financeRuleState(updated));if err!=nil{return financerules.Record{},err}
 	_,err=tx.Exec(ctx,`UPDATE finance_rule_versions SET status=$4,approval_id=$5,approved_at=$6,
