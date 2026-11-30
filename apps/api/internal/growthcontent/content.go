@@ -4,40 +4,8 @@
 package growthcontent
 
 import (
-	"errors"
 	"bytes"
 	"encoding/json"
-	"fmt"
-	"net/url"
-	"regexp"
-	"sort"
-	"strings"
-	"time"
-)
-
-type Status string
-
-const (
-	StatusDraft      Status = "draft"
-	StatusSubmitted  Status = "submitted"
-	StatusApproved   Status = "approved"
-	StatusRejected   Status = "rejected"
-	StatusScheduled  Status = "scheduled"
-	StatusPublished  Status = "published"
-	StatusUnpublished Status = "unpublished"
-	StatusRetired    Status = "retired"
-	StatusCancelled  Status = "cancelled"
-)
-
-var (
-	ErrNotFound = errors.New("published content not found")
-	ErrInvalid  = errors.New("invalid growth content")
-	slugPattern = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*// Package growthcontent contains deterministic, fail-closed public content
-// resolution primitives. Catalog and market configuration eligibility must be
-// supplied by their owning public boundaries; this package never infers it.
-package growthcontent
-
-import (
 	"errors"
 	"fmt"
 	"net/url"
@@ -50,87 +18,23 @@ import (
 type Status string
 
 const (
-	StatusDraft      Status = "draft"
-	StatusSubmitted  Status = "submitted"
-	StatusApproved   Status = "approved"
-	StatusRejected   Status = "rejected"
-	StatusScheduled  Status = "scheduled"
-	StatusPublished  Status = "published"
+	StatusDraft       Status = "draft"
+	StatusSubmitted   Status = "submitted"
+	StatusApproved    Status = "approved"
+	StatusRejected    Status = "rejected"
+	StatusScheduled   Status = "scheduled"
+	StatusPublished   Status = "published"
 	StatusUnpublished Status = "unpublished"
-	StatusRetired    Status = "retired"
-	StatusCancelled  Status = "cancelled"
+	StatusRetired     Status = "retired"
+	StatusCancelled   Status = "cancelled"
 )
 
 var (
-	ErrNotFound = errors.New("published content not found")
-	ErrInvalid  = errors.New("invalid growth content")
-	)
-	marketPattern = regexp.MustCompile(`^[A-Z]{2}// Package growthcontent contains deterministic, fail-closed public content
-// resolution primitives. Catalog and market configuration eligibility must be
-// supplied by their owning public boundaries; this package never infers it.
-package growthcontent
-
-import (
-	"errors"
-	"fmt"
-	"net/url"
-	"regexp"
-	"sort"
-	"strings"
-	"time"
-)
-
-type Status string
-
-const (
-	StatusDraft      Status = "draft"
-	StatusSubmitted  Status = "submitted"
-	StatusApproved   Status = "approved"
-	StatusRejected   Status = "rejected"
-	StatusScheduled  Status = "scheduled"
-	StatusPublished  Status = "published"
-	StatusUnpublished Status = "unpublished"
-	StatusRetired    Status = "retired"
-	StatusCancelled  Status = "cancelled"
-)
-
-var (
-	ErrNotFound = errors.New("published content not found")
-	ErrInvalid  = errors.New("invalid growth content")
-	)
-	localePattern = regexp.MustCompile(`^[a-z]{2,3}(?:-[A-Z]{2})?// Package growthcontent contains deterministic, fail-closed public content
-// resolution primitives. Catalog and market configuration eligibility must be
-// supplied by their owning public boundaries; this package never infers it.
-package growthcontent
-
-import (
-	"errors"
-	"fmt"
-	"net/url"
-	"regexp"
-	"sort"
-	"strings"
-	"time"
-)
-
-type Status string
-
-const (
-	StatusDraft      Status = "draft"
-	StatusSubmitted  Status = "submitted"
-	StatusApproved   Status = "approved"
-	StatusRejected   Status = "rejected"
-	StatusScheduled  Status = "scheduled"
-	StatusPublished  Status = "published"
-	StatusUnpublished Status = "unpublished"
-	StatusRetired    Status = "retired"
-	StatusCancelled  Status = "cancelled"
-)
-
-var (
-	ErrNotFound = errors.New("published content not found")
-	ErrInvalid  = errors.New("invalid growth content")
-	)
+	ErrNotFound   = errors.New("published content not found")
+	ErrInvalid    = errors.New("invalid growth content")
+	slugPattern   = regexp.MustCompile("^[a-z0-9]+(?:-[a-z0-9]+)*$")
+	marketPattern = regexp.MustCompile("^[A-Z]{2}$")
+	localePattern = regexp.MustCompile("^[a-z]{2,3}(?:-[A-Z]{2})?$")
 )
 
 type Key struct {
@@ -142,20 +46,20 @@ type Key struct {
 
 type Page struct {
 	Key
-	Version       int
-	ServiceSlug   string
-	RegionSlug    string
-	Title         string
-	Description   string
+	Version        int
+	ServiceSlug    string
+	RegionSlug     string
+	Title          string
+	Description    string
 	StructuredData json.RawMessage
-	Body          string
-	Status        Status
-	PublishedAt   time.Time
-	ScheduledFor  time.Time
-	MarketEnabled bool
-	LocaleEnabled bool
+	Body           string
+	Status         Status
+	PublishedAt    time.Time
+	ScheduledFor   time.Time
+	MarketEnabled  bool
+	LocaleEnabled  bool
 	ServiceVisible bool
-	RegionEnabled bool
+	RegionEnabled  bool
 }
 
 // Eligible is deliberately strict: public visibility requires the exact
@@ -168,17 +72,22 @@ func (p Page) Eligible(now time.Time) bool {
 }
 
 func Validate(p Page) error {
-	if !marketPattern.MatchString(p.Market) || !localePattern.MatchString(p.Locale) || p.Service == "" || p.Region == "" ||
-		p.Version < 1 || !slugPattern.MatchString(p.ServiceSlug) || !slugPattern.MatchString(p.RegionSlug) ||
+	if !marketPattern.MatchString(p.Market) || !localePattern.MatchString(p.Locale) ||
+		p.Service == "" || p.Region == "" || p.Version < 1 ||
+		!slugPattern.MatchString(p.ServiceSlug) || !slugPattern.MatchString(p.RegionSlug) ||
 		len(strings.TrimSpace(p.Title)) == 0 || len(p.Title) > 160 ||
 		len(strings.TrimSpace(p.Description)) == 0 || len(p.Description) > 320 ||
 		len(strings.TrimSpace(p.Body)) < 200 || len(strings.Fields(p.Body)) < 40 || len(p.Body) > 50000 {
 		return ErrInvalid
 	}
 	if len(p.StructuredData) > 0 {
-		if !json.Valid(p.StructuredData) { return ErrInvalid }
+		if !json.Valid(p.StructuredData) {
+			return ErrInvalid
+		}
 		var object map[string]any
-		if err := json.Unmarshal(p.StructuredData, &object); err != nil || object == nil { return ErrInvalid }
+		if err := json.Unmarshal(p.StructuredData, &object); err != nil || object == nil {
+			return ErrInvalid
+		}
 	}
 	return nil
 }
@@ -252,8 +161,9 @@ func Sitemap(origin string, pages []Page, now time.Time) ([]string, error) {
 			return nil, err
 		}
 		if prior, ok := seen[u]; ok {
-			if prior.Key != p.Key || prior.Version != p.Version || prior.ServiceSlug != p.ServiceSlug ||
-				prior.RegionSlug != p.RegionSlug || prior.Title != p.Title || prior.Description != p.Description ||
+			if prior.Key != p.Key || prior.Version != p.Version ||
+				prior.ServiceSlug != p.ServiceSlug || prior.RegionSlug != p.RegionSlug ||
+				prior.Title != p.Title || prior.Description != p.Description ||
 				prior.Body != p.Body || !bytes.Equal(prior.StructuredData, p.StructuredData) ||
 				!prior.PublishedAt.Equal(p.PublishedAt) {
 				return nil, fmt.Errorf("%w: conflicting content versions share a canonical URL", ErrInvalid)
@@ -292,8 +202,10 @@ func BuildMetadata(origin string, page Page, pages []Page, now time.Time) (Metad
 	}
 	alternates := Alternates(pages, page, now)
 	out := Metadata{
-		Title: page.Title, Description: page.Description, Canonical: canonical,
-		Alternates: make([]Alternate, 0, len(alternates)),
+		Title:          page.Title,
+		Description:    page.Description,
+		Canonical:      canonical,
+		Alternates:     make([]Alternate, 0, len(alternates)),
 		StructuredData: append(json.RawMessage(nil), page.StructuredData...),
 	}
 	for _, alternate := range alternates {
