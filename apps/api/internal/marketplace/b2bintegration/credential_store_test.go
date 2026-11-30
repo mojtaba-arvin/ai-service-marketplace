@@ -62,3 +62,12 @@ func TestIssueRejectsDuplicateUnknownScopesAndExpiredCredential(t *testing.T){
 	expired:=time.Date(2026,11,30,9,0,0,0,time.UTC);base.Scopes=[]Scope{ScopePropertiesRead};base.ExpiresAt=&expired
 	if _,err:=s.Issue(context.Background(),"operator-1",base);!errors.Is(err,ErrInvalidCredential){t.Fatalf("expired credential accepted: %v",err)}
 }
+
+func TestRevocationRemainsAvailableWhenIssuancePepperIsUnavailable(t *testing.T){
+	s,repo:=credentialService()
+	issued,err:=s.Issue(context.Background(),"operator-1",IssueCredentialInput{TenantID:"tenant-1",OrganizationID:"org-1",PropertyIDs:[]string{"property-1"},Scopes:[]Scope{ScopePropertiesRead},Reason:"approved"})
+	if err!=nil{t.Fatal(err)}
+	s.Pepper=nil
+	if err:=s.Revoke(context.Background(),"operator-1","tenant-1",issued.ID,"emergency revoke");err!=nil{t.Fatalf("pepper outage must not block revocation: %v",err)}
+	if repo.revoked!=1{t.Fatal("emergency revocation not persisted")}
+}
