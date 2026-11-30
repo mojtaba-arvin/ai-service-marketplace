@@ -43,6 +43,11 @@ var operatorGrantableActions = map[Action]struct{}{
 	ActionPolicyManage:               {},
 	ActionAnalyticsRead:              {},
 	ActionOperatorPermissionsManage:  {},
+	ActionFinanceRulesRead:            {},
+	ActionFinanceRulesAuthor:          {},
+	ActionFinanceRulesApprove:         {},
+	ActionFinanceRulesPublish:         {},
+	ActionFinanceRulesRetire:          {},
 }
 
 func validOperatorGrantAction(action Action) bool {
