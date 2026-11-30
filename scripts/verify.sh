@@ -12,6 +12,9 @@ elif [[ "$#" -gt 0 ]]; then
   exit 2
 fi
 
+echo "==> Testing production deployment configuration validator"
+python3 scripts/validate-deployment-config.py --self-test
+
 echo "==> Checking whitespace errors"
 git diff --check
 
@@ -27,7 +30,7 @@ python3 scripts/check_openapi.py
 echo "==> Checking feature-list invariants"
 python3 scripts/check_feature_list.py
 
-if [[ -f apps/api/go.mod ]]; then
+if [[ -f apps/api/go.mod && "${VERIFY_SKIP_GO_TESTS:-0}" != "1" ]]; then
   echo "==> Running Go tests"
   (cd apps/api && go test ./...)
 fi

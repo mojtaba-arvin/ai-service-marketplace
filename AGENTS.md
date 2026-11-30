@@ -56,6 +56,10 @@ Build a production-grade, open-source, multi-market home-services marketplace. R
 - Canonical branch format: `<type>/issue-<number>-<slug>`.
 - Allowed type prefixes: `feature`, `fix`, `docs`, `refactor`, `test`, `build`, `ci`, `chore`, `perf`, `revert`.
 - The slug must be lowercase kebab-case, non-empty, and describe the Issue; do not include a contributor, agent, or automation identity.
+- Before implementation starts, the Issue body must reserve the exact values `Branch: <type>/issue-<number>-<slug>` and `Base: main`; the Branch must match the Issue number and worker branch exactly.
+- The Issue creator or supervisor owns branch naming. Workers must use the reserved Branch value and must not invent, rename, or substitute a branch.
+- Each implementation Issue owns exactly one worker branch, and each worker branch belongs to exactly one implementation Issue. Parent/epic Issues are tracking-only and delegate implementation to child task Issues, each with its own Branch/Base pair.
+- If Branch or Base is missing, the branch is already reserved by another Issue, or the branch does not match the Issue contract, stop before writing and request reconciliation.
 - Examples: `feature/issue-123-new-login`, `fix/issue-124-token-refresh`, `docs/issue-125-api-authentication`.
 - Do not create new `work/*` or `agent/*` branches. Those prefixes are legacy-only and may remain on pre-existing branches/PRs during transition; do not rename them as part of unrelated work.
 - Use Conventional Commits and link each PR to its exact Issue with `Closes #<number>` or `Refs #<number>`.

@@ -8,6 +8,7 @@ These specifications define module ownership, public boundaries, data ownership,
 |---|---|---|
 | Identity and access | M1 / IDENT-001–009 | [identity-and-access.md](identity-and-access.md) |
 | Marketplace core | M2–M5 / CAT, PRICE, ORDER, DISP, PRO, CLIENT | [marketplace-core.md](marketplace-core.md) |
+| Versioned packages and subscriptions | M3 / PRICE-004 | [versioned-packages-and-subscriptions.md](versioned-packages-and-subscriptions.md) |
 | Trust, safety and support | M7–M9 / TRUST, SUP, ADMIN | [trust-and-safety.md](trust-and-safety.md) |
 | Finance | M6 / FIN-001–008 | [finance.md](finance.md) |
 | Platform, messaging, admin, growth, analytics, B2B and AI | M8–M14 / MSG, ADMIN, GROW, AN, B2B, PLAT, AI | [platform-analytics-b2b-ai.md](platform-analytics-b2b-ai.md) |
