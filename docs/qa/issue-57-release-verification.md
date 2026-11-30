@@ -2,7 +2,7 @@
 
 **Tracking issue:** https://github.com/mojtaba-arvin/ai-service-marketplace/issues/57  
 **Evidence snapshot:** 2026-11-30  
-**Repository baseline:** `main` at `8f07fca2116818c4b79673b10cdf71446b2c157e` when this refresh branch was created.  
+**Repository baseline:** `main` at `62bd57fe4935e5ca7b661ceb82d98d8dc00ace58` when this refresh branch was created.  
 **Decision:** repository-side foundations are present; deployed/public release acceptance is not established. This document is an evidence index and owner execution checklist, not a QA sign-off.
 
 ## 1. Repository evidence and limits
