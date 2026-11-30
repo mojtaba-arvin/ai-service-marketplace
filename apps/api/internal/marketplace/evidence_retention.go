@@ -142,7 +142,7 @@ func (w *EvidenceDeletionWorker) ReconcileMissing(ctx context.Context, limit int
 		attempt                   int
 	}
 	rows, err := w.DB.Query(ctx, `
-		SELECT id,tenant_id,report_id,deletion_attempts,deletion_claim_token
+		SELECT id,tenant_id,report_id,deletion_attempts,COALESCE(deletion_claim_token,'')
 		FROM incident_evidence
 		WHERE deletion_state='deletion_pending' AND legal_hold=false
 		  AND (deletion_claimed_until IS NULL OR deletion_claimed_until <= now())
@@ -197,7 +197,7 @@ func (w *EvidenceDeletionWorker) ReconcileMissing(ctx context.Context, limit int
 			SET deletion_state='deleted', deleted_at=COALESCE(deleted_at,now()),
 			    deletion_claim_token=NULL, deletion_claimed_until=NULL, deletion_error_category=''
 			WHERE id=$1 AND tenant_id=$2 AND deletion_state='deletion_pending' AND legal_hold=false
-			  AND deletion_claim_token IS NOT DISTINCT FROM $3
+			  AND COALESCE(deletion_claim_token,'') = $3
 			  AND (deletion_claimed_until IS NULL OR deletion_claimed_until <= now())
 		`, v.id, v.tenant, v.token)
 		if beginErr == nil && tag.RowsAffected() == 1 {
