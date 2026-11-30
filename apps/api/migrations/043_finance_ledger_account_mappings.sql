@@ -144,10 +144,15 @@ CREATE TRIGGER finance_ledger_account_mapping_immutable
 BEFORE UPDATE OR DELETE ON finance_ledger_account_mappings
 FOR EACH ROW EXECUTE FUNCTION guard_finance_ledger_account_mapping_mutation();
 
-CREATE OR REPLACE FUNCTION reject_finance_ledger_mapping_event_mutation() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION reject_finance_ledger_mapping_event_mutation() RETURNS trigger LANGUAGE plpgsql AS $
 BEGIN
     RAISE EXCEPTION 'finance ledger mapping events are append-only';
-END $$;
+END $;
+
+CREATE OR REPLACE FUNCTION reject_finance_ledger_mapping_truncate() RETURNS trigger LANGUAGE plpgsql AS $
+BEGIN
+    RAISE EXCEPTION 'finance ledger mapping history cannot be truncated';
+END $;
 DROP TRIGGER IF EXISTS finance_ledger_account_mapping_events_immutable ON finance_ledger_account_mapping_events;
 CREATE TRIGGER finance_ledger_account_mapping_events_immutable
 BEFORE UPDATE OR DELETE ON finance_ledger_account_mapping_events
@@ -155,8 +160,8 @@ FOR EACH ROW EXECUTE FUNCTION reject_finance_ledger_mapping_event_mutation();
 DROP TRIGGER IF EXISTS finance_ledger_account_mapping_events_no_truncate ON finance_ledger_account_mapping_events;
 CREATE TRIGGER finance_ledger_account_mapping_events_no_truncate
 BEFORE TRUNCATE ON finance_ledger_account_mapping_events
-FOR EACH STATEMENT EXECUTE FUNCTION reject_finance_ledger_mapping_event_mutation();
+FOR EACH STATEMENT EXECUTE FUNCTION reject_finance_ledger_mapping_truncate();
 DROP TRIGGER IF EXISTS finance_ledger_account_mappings_no_truncate ON finance_ledger_account_mappings;
 CREATE TRIGGER finance_ledger_account_mappings_no_truncate
 BEFORE TRUNCATE ON finance_ledger_account_mappings
-FOR EACH STATEMENT EXECUTE FUNCTION reject_finance_ledger_mapping_event_mutation();
+FOR EACH STATEMENT EXECUTE FUNCTION reject_finance_ledger_mapping_truncate();
