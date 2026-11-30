@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"sync"
@@ -21,7 +22,7 @@ func TestDoubleEntryLedgerPostgres(t *testing.T) {
 	pool,err:=pgxpool.New(ctx,dsn)
 	if err!=nil { t.Fatal(err) }
 	defer pool.Close()
-	for _,name:=range []string{"001_walking_skeleton.sql","009_ledger_accounts.sql","010_ledger_idempotency_reversal.sql"} {
+	for _,name:=range []string{"001_walking_skeleton.sql","009_ledger_accounts.sql","010_ledger_idempotency_reversal.sql", "036_ledger_truncate_guard.sql"} {
 		migration,readErr:=os.ReadFile(filepath.Join("..","..","migrations",name))
 		if readErr!=nil { t.Fatal(readErr) }
 		if _,err=execMigrationScript(ctx, pool, migration); err!=nil { t.Fatalf("apply %s: %v",name,err) }
@@ -108,6 +109,11 @@ func TestDoubleEntryLedgerPostgres(t *testing.T) {
 		t.Fatalf("concurrent journal idempotency must persist one journal/two entries: journals=%d entries=%d", raceJournals, raceEntries)
 	}
 
+	if _,err=store.PostJournal(ctx,"overflow-"+suffix,"OMR","Overflow",[]JournalLine{
+		{AccountCode:cash.Code,Side:"debit",AmountMinor:math.MaxInt64,Currency:"OMR"},
+		{AccountCode:cash.Code,Side:"debit",AmountMinor:1,Currency:"OMR"},
+		{AccountCode:payable.Code,Side:"credit",AmountMinor:math.MaxInt64,Currency:"OMR"},
+	}); !errors.Is(err,ErrLedgerInvalidJournal) { t.Fatalf("overflowing journal totals must fail: %v",err) }
 	if _,err=store.PostJournal(ctx,"unbalanced-"+suffix,"OMR","Unbalanced",[]JournalLine{
 		{AccountCode:cash.Code,Side:"debit",AmountMinor:100,Currency:"OMR"},
 		{AccountCode:payable.Code,Side:"credit",AmountMinor:99,Currency:"OMR"},
@@ -135,6 +141,13 @@ func TestDoubleEntryLedgerPostgres(t *testing.T) {
 	if _,err=pool.Exec(ctx,`UPDATE ledger_journals SET description='tampered' WHERE id=$1`,journal.ID); err==nil {
 		t.Fatal("posted ledger journals must be immutable")
 	}
+	if _,err=pool.Exec(ctx,`TRUNCATE TABLE ledger_entries`); err==nil {
+		t.Fatal("posted ledger entries must not be truncatable")
+	}
+	if _,err=pool.Exec(ctx,`TRUNCATE TABLE ledger_journals CASCADE`); err==nil {
+		t.Fatal("posted ledger journals must not be truncatable")
+	}
+
 
 	// Concurrent reversal requests with distinct idempotency keys must still
 	// produce exactly one compensating journal for the original posting.
@@ -202,4 +215,128 @@ func TestDoubleEntryLedgerPostgres(t *testing.T) {
 		t.Fatalf("concurrent reversal must persist exactly one compensating journal: got %d", reversalCount)
 	}
 
+	// Reusing one reversal idempotency key across different original journals
+	// must produce one winner and one typed conflict under concurrency.
+	firstSharedOriginal, err := store.PostJournal(ctx, "ledger-reversal-shared-key-first-"+suffix, "OMR", "First shared-key reversal original", reversalLines)
+	if err != nil { t.Fatalf("post first original for shared-key reversal race: %v", err) }
+	secondOriginal, err := store.PostJournal(ctx, "ledger-reversal-shared-key-second-"+suffix, "OMR", "Second shared-key reversal original", reversalLines)
+	if err != nil { t.Fatalf("post second original for shared-key reversal race: %v", err) }
+	sharedReversalKey := "ledger-reversal-shared-key-" + suffix
+	sharedStart := make(chan struct{})
+	sharedResults := make(chan error, 2)
+	for _, originalID := range []string{firstSharedOriginal.ID, secondOriginal.ID} {
+		reversalWG.Add(1)
+		go func(originalID string) {
+			defer reversalWG.Done()
+			<-sharedStart
+			_, reverseErr := store.ReverseJournal(ctx, sharedReversalKey, originalID, "Shared-key correction")
+			sharedResults <- reverseErr
+		}(originalID)
+	}
+	close(sharedStart)
+	reversalWG.Wait()
+	close(sharedResults)
+	var sharedSuccesses, sharedConflicts int
+	for reverseErr := range sharedResults {
+		switch {
+		case reverseErr == nil:
+			sharedSuccesses++
+		case errors.Is(reverseErr, ErrLedgerIdempotencyConflict):
+			sharedConflicts++
+		default:
+			t.Fatalf("unexpected shared-key reversal result: %v", reverseErr)
+		}
+	}
+	if sharedSuccesses != 1 || sharedConflicts != 1 {
+		t.Fatalf("shared reversal key must yield one success and one payload conflict: successes=%d conflicts=%d", sharedSuccesses, sharedConflicts)
+	}
+
+
+}
+
+// TestLedgerConcurrencyConflictingPayloadAndCommitFailurePostgres exercises
+// the two failure windows that cannot be covered by sequential replay tests:
+// a same-key payload race and a deferred PostgreSQL failure at COMMIT.
+func TestLedgerConcurrencyConflictingPayloadAndCommitFailurePostgres(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" { t.Skip("TEST_DATABASE_URL is not configured") }
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil { t.Fatal(err) }
+	defer pool.Close()
+	for _, name := range []string{"001_walking_skeleton.sql", "009_ledger_accounts.sql", "010_ledger_idempotency_reversal.sql"} {
+		migration, readErr := os.ReadFile(filepath.Join("..", "..", "migrations", name))
+		if readErr != nil { t.Fatal(readErr) }
+		if _, err = execMigrationScript(ctx, pool, migration); err != nil { t.Fatalf("apply %s: %v", name, err) }
+	}
+	store := &Store{DB: pool}
+	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
+	debit, err := store.CreateLedgerAccount(ctx, "race_debit_"+suffix, "OMR", "debit")
+	if err != nil { t.Fatal(err) }
+	credit, err := store.CreateLedgerAccount(ctx, "race_credit_"+suffix, "OMR", "credit")
+	if err != nil { t.Fatal(err) }
+
+	key := "ledger-conflicting-race-" + suffix
+	payloads := [][]JournalLine{
+		{{AccountCode: debit.Code, Side: "debit", AmountMinor: 700, Currency: "OMR"}, {AccountCode: credit.Code, Side: "credit", AmountMinor: 700, Currency: "OMR"}},
+		{{AccountCode: debit.Code, Side: "debit", AmountMinor: 900, Currency: "OMR"}, {AccountCode: credit.Code, Side: "credit", AmountMinor: 900, Currency: "OMR"}},
+	}
+	start := make(chan struct{})
+	type result struct { journal LedgerJournal; err error }
+	results := make(chan result, len(payloads))
+	var wg sync.WaitGroup
+	for i := range payloads {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			<-start
+			journal, postErr := store.PostJournal(ctx, key, "OMR", "Conflicting concurrent request", payloads[i])
+			results <- result{journal: journal, err: postErr}
+		}(i)
+	}
+	close(start)
+	wg.Wait()
+	close(results)
+	successes, conflicts := 0, 0
+	var winningID string
+	for r := range results {
+		if r.err == nil { successes++; winningID = r.journal.ID
+		} else if errors.Is(r.err, ErrLedgerIdempotencyConflict) { conflicts++
+		} else { t.Fatalf("unexpected same-key race result: %v", r.err) }
+	}
+	if successes != 1 || conflicts != 1 { t.Fatalf("same key with different payloads must have one winner and one conflict: success=%d conflicts=%d", successes, conflicts) }
+	var journalCount, entryCount int
+	if err = pool.QueryRow(ctx, `SELECT count(*) FROM ledger_journals WHERE idempotency_key=$1`, key).Scan(&journalCount); err != nil { t.Fatal(err) }
+	if err = pool.QueryRow(ctx, `SELECT count(*) FROM ledger_entries WHERE journal_id=$1`, winningID).Scan(&entryCount); err != nil { t.Fatal(err) }
+	if journalCount != 1 || entryCount != 2 { t.Fatalf("conflicting race left partial/duplicate postings: journals=%d entries=%d", journalCount, entryCount) }
+	var debitTotal, creditTotal int64
+	if err = pool.QueryRow(ctx, `SELECT COALESCE(sum(amount_minor) FILTER (WHERE side='debit'),0), COALESCE(sum(amount_minor) FILTER (WHERE side='credit'),0) FROM ledger_entries WHERE journal_id=$1`, winningID).Scan(&debitTotal, &creditTotal); err != nil { t.Fatal(err) }
+	if debitTotal == 0 || debitTotal != creditTotal { t.Fatalf("winning journal is not balanced: debit=%d credit=%d", debitTotal, creditTotal) }
+
+	// A deferred constraint trigger fails only when COMMIT is attempted. This
+	// proves a commit-time error cannot leave a journal or any of its entries.
+	_, err = pool.Exec(ctx, `
+		CREATE OR REPLACE FUNCTION test_ledger_commit_failure_326() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN
+			IF NEW.idempotency_key LIKE 'commit-fail-326-%' THEN
+				RAISE EXCEPTION 'injected deferred commit failure';
+			END IF;
+			RETURN NEW;
+		END $$;
+		DROP TRIGGER IF EXISTS test_ledger_commit_failure_326 ON ledger_journals;
+		CREATE CONSTRAINT TRIGGER test_ledger_commit_failure_326
+		AFTER INSERT ON ledger_journals DEFERRABLE INITIALLY DEFERRED
+		FOR EACH ROW EXECUTE FUNCTION test_ledger_commit_failure_326();
+	`)
+	if err != nil { t.Fatalf("install deferred commit failure: %v", err) }
+	defer func() {
+		_, _ = pool.Exec(context.Background(), `DROP TRIGGER IF EXISTS test_ledger_commit_failure_326 ON ledger_journals; DROP FUNCTION IF EXISTS test_ledger_commit_failure_326()`)
+	}()
+	failedKey := "commit-fail-326-" + suffix
+	if _, err = store.PostJournal(ctx, failedKey, "OMR", "Commit failure injection", payloads[0]); err == nil {
+		t.Fatal("deferred database failure must be returned from COMMIT")
+	}
+	if err = pool.QueryRow(ctx, `SELECT count(*) FROM ledger_journals WHERE idempotency_key=$1`, failedKey).Scan(&journalCount); err != nil { t.Fatal(err) }
+	if journalCount != 0 { t.Fatalf("commit failure persisted %d journal(s)", journalCount) }
 }
