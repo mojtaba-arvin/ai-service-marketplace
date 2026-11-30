@@ -334,6 +334,12 @@ func (s *Store) GetApplication(ctx context.Context,tenantID,applicationID string
 		FROM finance_rule_applications WHERE tenant_id=$1 AND id=$2`,tenantID,applicationID))
 }
 
+func (s *Store) GetByIdempotencyKey(ctx context.Context,tenantID,key string)(financerules.ApplicationRecord,error) {
+	if s==nil || s.DB==nil || tenantID=="" || key=="" { return financerules.ApplicationRecord{},financerules.ErrApplicationUnavailable }
+	return scanFinanceApplication(s.DB.QueryRow(ctx,`SELECT `+financeApplicationColumns+`
+		FROM finance_rule_applications WHERE tenant_id=$1 AND idempotency_key=$2`,tenantID,key))
+}
+
 func (s *Store) Reverse(ctx context.Context,original financerules.ApplicationRecord,reversal financerules.ApplicationReversal)(financerules.ApplicationReversal,bool,error) {
 	if s==nil || s.DB==nil || original.ID=="" || reversal.ID=="" || reversal.TenantID!=original.TenantID ||
 		reversal.ApplicationID!=original.ID || reversal.ActorID=="" || reversal.Fingerprint=="" ||
