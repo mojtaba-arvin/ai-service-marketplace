@@ -1,0 +1,420 @@
+# Shared-contract integration queue (Issue #232)
+
+**Inventory timestamp:** 2026-11-30  
+**Inspected main:** `87006e261d808dcd0422cf503855534e1d13d873`  
+**Coordinator branch:** `docs/issue-232-integration-queue-linear`
+
+This is a serialized proposal and ownership ledger. It does not declare any feature accepted, migration applied, PR mergeable, or external consumer compatible. Reconcile every PR against current main immediately before integration; branch heads and check results are mutable.
+
+## 1. Ownership contract
+
+Issue #232 is the sole coordinator for shared integration artifacts:
+
+| Shared surface | Coordinator-owned paths | Worker rule |
+|---|---|---|
+| PostgreSQL migration registry/schema | `apps/api/migrations/**`, migration runner/test harness where needed | Domain workers submit migration proposals; no direct edits |
+| HTTP public contract | `packages/contracts/openapi.v1.json`, shared JSON Schemas under `packages/contracts/**` and `schemas/**` | Workers submit DTO/route proposals; no direct edits |
+| Event envelope/schema compatibility | `schemas/domain-event.schema.json`, event schemas under `packages/contracts/events/**` | Producer/consumer workers own only private code and tests; schema changes require coordinator review |
+| Shared HTTP registration | `apps/api/internal/marketplace/http.go`, `mvp_http.go` | Workers provide handler/application interface proposals; no direct route registration |
+| Shared store/domain integration | `apps/api/internal/marketplace/store.go` and shared domain/actor/registration files | Workers do not modify shared wiring/types |
+| Cross-module coordination | this queue and feature-linked integration proposals | No feature acceptance flags or production operations |
+
+Root `AGENTS.md` governs all paths. The current repository has no nested `AGENTS.md` files. Module-private ownership remains with the owning feature branch; the coordinator consumes only the documented public application boundary.
+
+## 2. Historical baseline and PR inventory (snapshot at ae156a1; superseded by section 7)
+
+Main is at `ae156a1259a4a6df2a7bafbbd36817e11c1f6d73`. Main contains migrations 001–036; migration 036 is `036_ledger_truncate_guard.sql` and is registered in `apps/api/cmd/migrate/main.go`. Therefore any proposal naming migration 036 is stale/conflicting even if it was valid against an earlier base.
+
+Open PRs at inventory time:
+
+| PR | Head / branch | Scope and relevant files | Integration disposition |
+|---|---|---|---|
+| #285 | `0fbfb478` docs/issue-224-align-market-code-contract | `apps/api/internal/marketconfig/README.md` | Non-shared docs; preserve and reconcile market-code wording |
+| #284 | `e37abd16` feature/issue-262-additive-event-compatibility (Draft) | `order_history.go`, `scheduled_orders.go`, tests, `outbox/http_publisher.go`, tests, OpenAPI | Shared OpenAPI collision with #266/#249; keep Draft until consumer binding and #87 evidence |
+| #283 | `912b28ba` chore/issue-282-commit-identity-policy (Draft) | `AGENTS.md`, `COMMIT_IDENTITY.md`, identity-check script | Workflow/policy change; independent of this integration queue |
+| #276 | `050f9db7` fix/issue-275-migrate-cancellation-producers-to-canonical-tenant | cancellation code/tests and migration playbook | Blocked by additive compatibility and #87 external-consumer gate |
+| #272 | `c0b6b7b5` feature/issue-271-add-external-identity-verification-and-linking | adapter and identity-module private code/tests | Keep private; depends on coordinator-owned nonce/link schema and routes |
+| #270 | `7c52307e` feature/issue-269-add-customer-address-book-and-geocoding | adapter and identity-module private code/tests | Keep private; depends on coordinator-owned address/snapshot schema and routes |
+| #266 | `ae21f1bd` feature/issue-263-emit-canonical-tenant-scoped-scheduled-order-events | analytics/projector regression, order-history/scheduled-order/outbox code/tests, OpenAPI | Overlaps #284 on the same event files and OpenAPI; consolidate once, never merge both copies independently |
+| #265 | `a5c84b27` docs/issue-260-record-address-and-provider-integration-boundaries | adapter README and identity spec | Non-shared proposal documentation; reconcile with #270/#272 contracts |
+| #264 | `05bac168` docs/issue-259-prevent-command-wide-false-blockers | execution/blocker playbooks | Independent docs |
+| #258 | `b0577dd8` docs/issue-257-align-branch-contract | `AGENTS.md`, `CONTRIBUTING.md` | Workflow docs; preserve, review separately |
+| #255 | `68e7ae74` feature/issue-228-secure-category-lifecycle-and-market-visibility | `catalog.go`, `catalog_localization.go`, tests, marketplace-core spec | Private catalog logic; behind main; shared route/OpenAPI integration is this issue |
+| #252 | `9a7d157f` feature/issue-235-add-provider-neutral-credential-review-lifecycle | trust verification policy and professional verification private code/tests/spec | Separate trust proposal; no shared migration/API registration in this PR |
+| #249 | `0a7080de` feature/issue-217-add-separately-authorized-evidence-lifecycle-management | migration 036 proposal, OpenAPI, migrate/bootstrap wiring, evidence code/tests, ADR 0010, progress docs | Shared-path collision: main already owns migration 036; proposal must be renumbered to 037. Branch is 33 commits behind and diverged from current main; preserve its unique implementation and rebuild on current main before integration |
+
+Historical #223 is closed and superseded by #249; it is not an active blocker and was not merged. Its original 036 proposal is preserved in #249. Closed #227 is test-only and does not allocate a migration. Earlier #110/#137 were superseded/recovered into current event work; inspect their closed/open state before relying on old notes.
+
+## 3. Serialized integration queue
+
+No later row may be integrated ahead of an unmet predecessor. Independent module-private work may continue in parallel only within its owned files.
+
+### Q0 — Shared-path collision disposition: #249 (TRUST-002 lifecycle)
+
+**Priority:** prerequisite before any shared migration/OpenAPI write.  
+**Proposal:** #249 adds `037_incident_evidence_lifecycle.sql` (renumbered from its conflicting 036 proposal), evidence lifecycle API and tests, permission bootstrap wiring, ADR 0010 update and OpenAPI additions.  
+**Shared paths:** `apps/api/migrations/037_incident_evidence_lifecycle.sql`; `packages/contracts/openapi.v1.json`; `apps/api/cmd/migrate/main.go`; `apps/api/cmd/operator-permissions-bootstrap/main.go`; related permission/policy wiring; `docs/adr/0010-private-incident-evidence-lifecycle.md`; `docs/progress.md`.  
+**Dependency:** current main includes migrations 001–036; `036_ledger_truncate_guard.sql` is registered in `apps/api/cmd/migrate/main.go`. #249's current branch diverges from main (33 commits behind); its previous CI evidence is not evidence for a replacement head.  
+**Decision:** migration 036 remains immutable. Allocate 037 to #249, preserve its feature-owned implementation, and create/reconcile a current-main replacement rather than merging its stale branch. Resolve the OpenAPI and runner changes against current main; do not copy duplicate shared hunks from #351.  
+**Acceptance evidence:** exact-head migration up/down rehearsal on disposable PostgreSQL; idempotent migration runner; PostgreSQL authorization/tenant/audit/immutability tests; OpenAPI validation and backward-compatibility diff; required exact-head CI/security checks. Rollback cutoff must be documented. No production rollout or retention policy is implied.
+
+### Q0b — Evidence deletion/recovery follow-up: #351 (TRUST-002)
+
+**Dependency:** #351 is stacked on the old #249 branch and includes #249's evidence lifecycle changes as well as its own deletion/recovery work. Its current branch diverges from main (33 commits behind) and contains migrations 036/037/038; it is not a clean standalone delta.  
+**Migration ownership:** after #249's replacement lands as 037, transplant only #351's unique delta onto the updated main and allocate `038_incident_evidence_deletion.sql` and `039_incident_evidence_orphan_inventory.sql` (renumbered from 037/038). Preserve dependency on the #249 schema/API; do not retarget the stacked branch or merge its duplicate #249 implementation.  
+**Shared contract reconciliation:** reapply only the additional OpenAPI operations/fields and runner entries once; reconcile `evidence.go`, `evidence_http_integration_test.go`, `migration_test_helpers_test.go`, `operator_permissions.go`, `policy.go`, bootstrap wiring and shared docs against the merged #249 contract. Resolve overlapping hunks by semantic diff, not by choosing one branch's whole file.  
+**Acceptance evidence:** exact-head PostgreSQL migration ordering/up/down rehearsal for 037–039, migration-runner checksum/repeatability tests, tenant/legal-hold/claim/delete/retry/audit/orphan/key-rotation regression tests, OpenAPI compatibility validation and exact-head CI/security/Work Item Guard. The coordinated database + evidence-volume + key-ring restore rehearsal remains an explicit operational gap; do not retire historical keys or mark #318 accepted.  
+
+### Q0c — Analytics event-time finality: #354 (ANALYTICS)
+
+**Dependency:** #354 diverges from current main by 132 commits and its branch adds `036_analytics_event_time_policy.sql`, which collides with main's registered 036. Do not merge or simply rename its migration in isolation.  
+**Migration ownership:** allocate `040_analytics_event_time_policy.sql` only on a fresh current-main replacement after Q0/Q0b sequencing is reconciled. Update the migration runner and migration test fixtures in the same change; do not alter the existing 036 ledger guard or rewrite historical outbox rows.  
+**Shared contract reconciliation:** rebase the analytics projector/summary/worker and OpenAPI changes against the actual current analytics APIs. Preserve the separation of `occurred_at`, outbox `created_at`, and `projected_at`; fail closed for finance/service-quality families without approved maturity rules; keep late facts and correction generations explicit. Resolve the OpenAPI and `cmd/migrate/main.go` overlap with #249/#351 exactly once.  
+**Acceptance evidence:** PostgreSQL tests for watermark boundaries, delayed/out-of-order/duplicate/conflicting events, legacy timestamp quarantine, deterministic correction replay and tenant/market provenance; OpenAPI backward-compatibility and exact-head CI/security. No production rebuild/cutover is implied.  
+
+### Q1 — CAT-001–003 catalog API integration: #228 / #255
+
+**Module-private owner:** #255 owns `apps/api/internal/marketplace/catalog.go`, `catalog_localization.go`, their tests and `docs/specs/marketplace-core.md`. CAT-002's existing `providers.go` remains provider/eligibility-owned; do not move or duplicate it.  
+**Coordinator-owned shared paths:** `apps/api/internal/marketplace/mvp_http.go` / route registration in `http.go`; `packages/contracts/openapi.v1.json`; migration registry only if a proven schema gap exists.  
+**Existing persistence:** migrations 004 (catalog) and 008 (localization) are already on main. Do not create duplicate taxonomy/visibility/translation tables.  
+**Proposal to integrate:** map each lifecycle action (create, move, enable, disable) to the existing catalog application boundary and the explicit platform catalog-management grant; map market/locale discovery to existing market visibility and translation reads; include ancestor-aware visibility, selected market+locale validation, bounded pagination and stable error semantics. No public provider write API or provider policy is inferred from this catalog proposal.  
+**Dependencies:** #255's private implementation reconciled onto current main; exact auth actor/grant and marketconfig APIs; Q0 OpenAPI ownership clearance.  
+**Acceptance evidence:** PostgreSQL positive/negative tests for authorization, cross-tenant denial, parent/child hierarchy races, cycles, disabled ancestors and market visibility; handler tests for all route methods and invalid market/locale; OpenAPI schema/operation coverage; old route compatibility; exact-head CI. Migration only if a concrete missing constraint is demonstrated with owner-approved proposal.
+
+### Q2 — IDENT-008/009 address, snapshot, nonce and provider integration: #234 children #260/#269/#271/#273
+
+**Module-private owners:** #269/#270 owns `apps/api/internal/marketplace/addresses.go`, `apps/api/internal/adapters/geocoding.go` and private tests. #271/#272 owns `addresses_identity.go`, `identity_token.go` and private tests. #260/#265 owns integration-boundary documentation. #273 is a recovered combined branch; preserve its unique commits but do not merge duplicate implementations on top of #270/#272. Reconcile exact unique diff against both replacement PRs first.  
+**Coordinator-owned shared paths:** migration file(s) under `apps/api/migrations/**`; `packages/contracts/openapi.v1.json`; shared identity HTTP route registration in `http.go` / `mvp_http.go`; shared store/domain wiring and order linkage in `store.go` / order creation boundary.  
+**Migration proposal (next available number after Q0 is accepted):** additive schema for customer saved addresses; immutable order service-address snapshots; nullable source-address FK from order using RESTRICT; unique external provider-subject links to an existing identity; persisted one-time provider nonce digests with expiry/consumption. Use text IDs consistent with current tables. Add owner/tenant/market indexes, coordinate range checks, one-default-per-identity/tenant/market uniqueness, provider-subject uniqueness and nonce replay constraints. Exact FK names and current order/identity column compatibility must be verified against main before authoring.  
+**Order:** (1) resolve and lock authenticated identity/tenant/market context; (2) persist saved address; (3) atomically create immutable snapshot with order and optional RESTRICT source FK; (4) enforce snapshot visibility only to customer and assigned professional; (5) provider linking consumes nonce and creates unique link in one transaction; provider login resolves only existing link and issues normal opaque session.  
+**API proposal:** customer address list/create/update/delete/default/geocode; provider link/login start/callback. Exact paths and DTOs must be aligned with existing route conventions before OpenAPI publication. Never expose tokens, assertions, nonce digests, raw provider claims or unredacted address data in logs/events/errors. No email-only linking.  
+**Dependencies:** #269/#271 private diffs reviewed and current-base CI; #260 boundary decisions; Q0 migration/OpenAPI collision cleared; exact marketconfig capability contract. #273 branch unique changes preserved/dispositioned.  
+**Acceptance evidence:** PostgreSQL tests for CRUD, customer/tenant/market isolation, default races, FK restrict, concurrent order/delete, snapshot immutability after saved-address edits, assigned/unassigned professional visibility, unique provider subject, nonce expiry/replay/atomic consumption and session issuance only from verified linked identities. Adapter tests remain deterministic/offline. OpenAPI/route auth tests and exact-head CI. No live credentials, provider activation, production geocoding or backfill.
+
+### Q3 — Canonical event consumer and compatibility gate: #87 / #262 / #284
+
+**Shared artifacts:** `schemas/domain-event.schema.json`; event schemas under `packages/contracts/events/**`; `packages/contracts/openapi.v1.json`; publisher/timeline integration points.  
+**Current producers/consumers:** scheduled-order work #263/#266; cancellation work #275/#276; recovered compatibility #262/#284; in-repo analytics projector.  
+**Compatibility design:** preserve historical `payload` byte/shape semantics for all legacy events. Add canonical envelope only as a distinct optional field where a consumer explicitly tolerates unknown fields; malformed/mixed legacy-version payloads fail closed. Validate event type, schema version, aggregate ID and tenant ID against persisted authorized aggregate context. Do not reinterpret a legacy business object's `version` as envelope version.  
+**External-consumer gate:** repository currently documents a generic `OUTBOX_PUBLISH_URL` HTTPS sink but does not name concrete downstream consumers, owners or accepted schemas. Internal analytics/projector tests are not external-consumer evidence. Inventory each actual sink/client, version and owner; obtain per-consumer contract test or a named, approved versioned migration window with rollback and compatibility owner. Until that exists, do not enable a publisher shape change that could break an external sink.  
+**Dependencies:** Q0 OpenAPI conflict resolution; consumer inventory and tests under #87; consolidate #284 and #266 overlapping order-history/scheduled-order/outbox/OpenAPI hunks exactly once. #276 depends on the same adapter plus #87.  
+**Acceptance evidence:** schema validation at publisher/consumer boundary; positive and negative contract tests for every actual sink; tenant/aggregate binding; duplicate/replay/reorder behavior; malformed envelope, unsupported version, unknown optional field and legacy payload regression tests; privacy tests rejecting phone/token/address/evidence fields; exact-head CI. No event producer is unblocked solely by internal CI.
+
+### Q4 — Cancellation producer integration: #275 / #276
+
+**Private owner:** `apps/api/internal/marketplace/cancellation.go` and tests; `docs/playbooks/canonical-cancellation-event-migration.md`.  
+**Shared dependency:** Q3 compatibility adapter and #87 external-consumer gate.  
+**Acceptance evidence:** PostgreSQL atomicity of cancellation/order/booking release/outbox; idempotent replay emits exactly one event; canonical tenant derived from persisted authorized order/Actor; legacy business fields preserved; sink contract tests for every consumer. Until Q3 is satisfied, keep PR #276 unmerged.
+
+### Q5 — Other shared proposals and conflicts
+
+- **#386 / ADMIN-003 audit-read prerequisite:** PR #450 owns only the module-private action constant, closed grant allowlist and deny-by-default regression. Coordinator-owned migration 041 must add exactly `operator:audit:read` to the CHECK constraints on `operator_action_grants.action` and `operator_permission_events.action`, preserving all existing tuple/immutability constraints; update migration runner and migration tests. Add only this literal to the OpenAPI operator-action enum. Do not edit historical rows or implement ADMIN-003 search here. Until migration/OpenAPI integration lands, the database correctly rejects this action.
+- **#308 / FIN-006 payout/refund/chargeback:** PR #353's current branch contains migration `037_finance_case_workflows.sql`, migration-runner registration and edits to `policy.go` / `operator_permissions.go`. This collides with Q0 migration 037 and #386's shared action allowlist. Proposed migration 042 after 037–041, with one coordinator-owned runner update and explicit `finance:case:manage` action/allowlist integration alongside #386. Preserve immutable ledger and no-real-money boundaries. #308 has delegated the fraud evaluator to existing AI-008 / #374; do not duplicate it.
+- **#89 / AI adversarial/privacy evaluation:** PR #459 is the linear-history replacement for the AI-only evaluation/redaction/provenance slice; it excludes already-merged #357 CI optimization and #344 service-form behavior. The verification script preserves the current deployment-config self-test and emits the AI report even when duplicate Go tests are skipped. PR #346 is closed as superseded; its branch remains historical.
+- **#454 / TRUST-003 adopter dispute policy:** Draft PR #455 defines only the versioned policy-bundle metadata/decision-group contract and explicit `NOT_CONFIGURED` behavior; it contains no adopter values. #320 must remain blocked until an authorized adopter/product/legal source supplies and approves every required policy decision. FIN-002 #225 is closed; TRUST-002 #217/#318 remain open.
+- **#374 / AI-008 explainable fraud signals:** PR #458 is the linear-history replacement for the module-private provider-neutral advisory contract/evaluator with mandatory source EvidenceVerifier, redaction-before-optional-model inference, synthetic golden dataset and fail-closed evaluation; PR #385 is closed as superseded and its branch remains historical. It does not provide production scoring thresholds, live provider, or financial/account actions. FIN-006 / #308 may consume only this approved signal contract after source attribution and TRUST-003 boundaries are available.
+- **#310 / FIN-007 invoice/tax snapshots:** PR #352 is a pure module-private calculator/spec/test slice, with no durable invoice/tax persistence, authorization or HTTP route. Proposed migration 043 only after #308's 042 and explicit order→payment→journal attribution are integrated. Coordinator must own immutable invoice/tax snapshot tables, correction references, tax-rule provenance constraints, migration runner, PostgreSQL concurrency/immutability tests and HTTP/OpenAPI registration. No tax rates, jurisdiction policy, invoice numbering, retention or legal rules may be invented.
+- **#373 / FIN-004 payment webhook application:** PR #453 is a Finance-owned atomic handler using existing migration 011 (no new migration proposed). It changes `PaymentWebhook` in `payment.go`; #308 / PR #353 changes the same type/file, notably `FailureCode`. Coordinate one shared type update and land the atomic #373 handler before #308's case callback adapter. Route/OpenAPI/canonical event registration remains #232-owned.
+- #252/#235 TRUST-008: PR #252 merged on 2026-11-30 at `87006e26`; its source branch was auto-deleted. The module-private provider-neutral policy/adapter package and TRUST-001 review-state correction are on main. No migration or shared route was included. Durable credential/consent/audit persistence, private evidence storage integration, HTTP/OpenAPI and production dispatch wiring remain open; no provider, retention or legal policy is invented.
+- #417/#224: market-code docs only; PRs #285 and #363 are closed exact-diff duplicates. Reconcile #417 against current main before merge.
+- #283/#365 commit identity policy and attribution tests: review separately; they do not allocate migration or shared contract paths.
+- #354 Analytics event-time finality: coordinator-owned migration/OpenAPI/analytics integration. Its migration 036 conflicts with main; allocate 040 on a fresh current-main replacement after #249 (037) and #351 (038/039) have been reconciled. Its 132-commit divergence and old exact-head checks make the existing branch ineligible for direct merge.
+- #283/#258 change root agent/commit policy; review separately and do not let their branch changes overwrite this queue.
+- No active PR is authorized to change `feature_list.json` acceptance fields through this coordinator.
+
+## 4. Migration sequence and collision rules
+
+1. Mainline migrations 001–036 are present on main; 036 is `036_ledger_truncate_guard.sql` and is registered in the runner.
+2. Allocate 037 to #249's evidence-lifecycle migration on a current-main replacement; never rename or replace main's 036.
+3. Allocate 038 and 039 to #351's deletion and orphan-inventory migrations, respectively, only after #249's 037 contract is integrated. Transplant #351's unique delta; do not merge the stacked branch wholesale.
+4. Allocate 040 to #354's analytics event-time policy migration on a fresh current-main replacement after the evidence migrations are reconciled.
+5. Allocate 041 to #386's exact `operator:audit:read` grant CHECK-constraint and OpenAPI action-enum update, only after the previous slots are reconciled.
+6. Allocate 042 to #308's FIN-006 case workflow schema after #386's 041 integration; coordinate `finance:case:manage` action/allowlist changes and migration-runner registration in the same coordinator-owned integration.
+7. Allocate 043 to #310's FIN-007 durable invoice/tax snapshot schema only after #308's source order/payment/journal attribution is integrated. Include append-only invoice/correction provenance, versioned tax-rule snapshots and tenant-scoped source constraints; do not encode adopter legal/tax policy.
+8. Catalog Q1 should reuse 004/008 unless concrete schema inspection proves a missing constraint/table. No speculative migration.
+9. Address/provider Q2 receives the next available migration number only after its predecessors are integrated and the exact main schema is re-read. Its proposal must include address, immutable snapshot/order linkage, external identity link and nonce state with all constraints.
+10. Event Q3 should be schema/compatibility work without rewriting historical outbox rows. Do not create a migration merely to transform legacy payloads; use additive/versioned compatibility and a reviewed migration window.
+11. For any future migration: one coordinator-owned PR at a time; additive expand/contract; estimate locks; verify constraints against existing data; document rollback cutoff; run supported PostgreSQL migration tests and `make verify-full`. Never use destructive rollback after dependent data exists.
+
+## 5. ADR invariants and global acceptance gates
+
+- **ADR 0004:** tenant is the security boundary; organization is not a tenant or authorization shortcut. Cross-tenant references fail at database and service boundaries.
+- **ADR 0005:** canonical v1 event identity/type/version/time/tenant/aggregate/data; tenant derives from authorized aggregate context; minimize data; no historical payload rewrite; idempotent at-least-once consumers.
+- **ADR 0006:** B2B order attribution is explicit and tenant-preserving. Never infer tenant/organization/property/order attribution from identity, amount, description, timestamp or location similarity. No mutable organization balance or real-money movement.
+- OpenAPI is the HTTP source of truth; JSON Schema is the event/payload contract source. Compatibility changes require old/new contract tests and version/rollback evidence.
+- Every adapter has local fakes; CI requires no live third-party credentials.
+- No production backfill, destructive migration, payment movement, legal/tax/retention policy invention or production provider activation.
+- No feature is accepted merely because its PR merges. Record exact-head PostgreSQL, contract, security and required CI evidence; maintainers decide acceptance.
+
+## 6. Coordinator verification checklist
+
+- [ ] Re-read current main and every candidate PR diff before each integration.
+- [ ] Confirm exact owner and file allowlist for each module-private worker.
+- [ ] One active writer for each migration number and each shared OpenAPI/HTTP/store file.
+- [ ] PostgreSQL migration up/down rehearsal on disposable database; migration runner repeatability.
+- [ ] PostgreSQL concurrency, tenant-isolation, authorization and immutability tests.
+- [ ] OpenAPI parse/lint and backward-compatibility check; JSON Schema validation.
+- [ ] Event contract tests cover every actual consumer, not only in-repo fixtures.
+- [ ] `make verify` and `make verify-full` outcomes recorded exactly; no inferred passes.
+- [ ] Exact-head required CI/security checks green after final integration commit.
+- [ ] Dependent issues unblocked only with exact artifact links and passing evidence.
+- [ ] No `feature_list.json` acceptance mutation by module workers or this queue.
+
+**Inventory result:** queue established; shared implementation is not yet integrated. The only safe immediate work is module-private development within existing PR ownership and the explicit Q0 reconciliation. No dependent issue is unblocked by this document alone.
+
+## 7. Current-main reconciliation checkpoint (2026-11-30)
+
+**Current main:** `87006e261d808dcd0422cf503855534e1d13d873` (PR #440 merged after all exact-head CI, Security and Work Item Guard checks passed).
+
+The inventory in section 2 is historical and must not be used as current branch or PR state. The following comparisons were re-run against the current `main` above:
+
+| Work | Current branch / PR | Ahead / behind main | Exact-head checks observed | Disposition |
+|---|---|---:|---|---|
+| TRUST-002 evidence lifecycle | #249 `feature/issue-217-add-separately-authorized-evidence-lifecycle-management` | 46 / 54 | CI, Security, Guard passed on old head | Draft; migration 036 conflicts with main's ledger guard. Preserve unique implementation; rebuild on current main with migration 037. |
+| TRUST-002 deletion/recovery | #351 `feature/issue-318-retryable-evidence-deletion` | 113 / 54 | CI and Security passed; Work Item Guard absent | Stacked on old #249 and carries duplicate lifecycle work plus migrations 036/037/038. Do not retarget wholesale. After #249 replacement lands, transplant only unique deletion/orphan delta as migrations 038/039 and rerun all gates. |
+| AN event-time finality | #354 `feature/issue-314-analytics-event-time-finality` | 104 / 154 | CI, Security, Guard passed on old head | Migration 036 conflicts. Create current-main replacement and allocate migration 040; preserve event-time semantics and exact migration runner ownership. |
+| Catalog lifecycle | #255 `feature/issue-228-secure-category-lifecycle-and-market-visibility` | 10 / 165 | CI, Security, Guard passed on old head | Do not merge stale branch. Reconcile module-private code against current main and coordinate shared HTTP/OpenAPI registration here. |
+| Scheduled-order canonical producer | #266 `feature/issue-263-emit-canonical-tenant-scoped-scheduled-order-events` | 26 / 181 | CI, Security, Guard passed on old head | Mergeability false; reconcile against merged compatibility PR #284 and current producer/consumer contracts. Do not copy stale OpenAPI/order-history hunks. |
+| Cancellation canonical producer | #276 `fix/issue-275-migrate-cancellation-producers-to-canonical-tenant` | 8 / 165 | CI, Security, Guard passed on old head | External sink compatibility remains a hard gate. Current internal CI is not evidence for actual downstream consumer acceptance. |
+| Credential review | PR #252 / #235 | merged at `87006e26`; source branch auto-deleted | Exact-head CI, PostgreSQL/browser, production images, all CodeQL, dependency review and Guard passed | Module-private TRUST-008 policy/adapter and TRUST-001 review-state correction merged; #235 remains open for durable persistence, private evidence and dispatch/API integration. |
+| AI-008 fraud signals | #458 / #374 `feature/issue-374-explainable-fraud-signals-linear` | 2 / 0 | Exact-head checks pending | Linear-history replacement for the module-private advisory contract/evaluator; PR #385 closed as superseded, original branch retained. |
+| AI safety/evaluation gates | #459 / #89 `test/issue-89-ai-safety-evaluation-linear` | 3 / 0 | Exact-head checks pending | Linear-history replacement for offline seven-capability evaluation, redaction and complete provenance; PR #346 closed as superseded. |
+| TRUST-003 dispute policy | #455 / #454 `docs/issue-454-adopter-dispute-policy-bundle` | 1 / 0 | Exact-head checks pending | Draft policy contract only; no policy values. #320 blocked pending adopter approval and #217/#318. |
+| TRUST-003 dispute workflow | #320 `feature/issue-320-human-reviewed-dispute-case-workflow` | no branch/PR | Not started | Reserved branch only; waits on TRUST-002 #217/#318 and approved policy #454. FIN-002 #225 is closed. |
+| FIN-006 payout/refund/chargeback | #353 / #308 `feature/issue-308-payout-refund-chargeback-cases` | 66 / 158 | No checks observed for current head after the compile fix | Draft; migration 037 conflicts. Shared migration/runner/action paths require #232; proposed migration 042 after 041. Fraud evaluator belongs to #374. |
+| PRO-003 offline sync | #359 / #343 `feature/issue-343-professional-offline-sync` | 12 / 0 | Exact-head checks pending after current-main sync | Draft private protocol/reference core; no migration, route, OpenAPI or Store wiring. |
+| FIN-007 invoice/tax snapshots | #456 / #310 `feature/issue-310-invoice-tax-domain-linear` | 3 / 0 | Exact-head checks pending | Linear-history replacement for the bounded module-private domain slice; durable persistence, tenant authorization and source attribution remain open. PR #352 closed as superseded; old branch retained. |
+| PRO CRM/reporting | #360 / #342 `feature/issue-342-professional-crm-business-reporting` | 13 / 0 | Exact-head checks pending after current-main sync | Draft module-private CRM/reporting; invoice attribution and #232 audit/HTTP integration remain. |
+| Release verification | #452 / #57 `test/issue-57-marketplace-release-verification` | 10 / 0 | Exact-head checks pending after current-main sync | Draft OTP regression/evidence matrix; deployed SHA, real OTP, public smoke and off-host restore remain external gates. |
+| FIN-004 atomic payment webhook | #457 / #373 `feature/issue-373-payment-webhook-application-linear` | 3 / 0 | Exact-head checks pending | Linear-history replacement for the atomic receipt/state/audit handler using existing migration 011; PR #453 closed as superseded, original branch retained. |
+| ADMIN-003 audit-read prerequisite | #450 / #386 `feature/issue-386-operator-audit-read-permission` | 4 / 0 | Exact-head checks pending after current-main sync | Draft private action/allowlist foundation; proposed migration 041 and OpenAPI enum remain coordinator-owned. |
+| Agent execution playbook | #449 / #259 `docs/issue-259-prevent-command-wide-false-blockers` | 11 / 0 | Exact-head checks pending after current-main sync | Documentation-only on exact reserved branch; duplicate #444 closed. |
+| Cross-module queue | #460 / #232 `docs/issue-232-integration-queue-linear` | self / 0 | Exact-head checks pending | Linear-history documentation replacement; PR #451 closed as superseded and original branch retained. |
+
+Additional branch/PR observations:
+- PR #284 (additive event compatibility) is merged. Its internal publisher/timeline compatibility work does **not** establish external sink acceptance; that remains #275/#276's gate.
+- PR #440, #445 and #446 are merged. #445 records Issue #88 property-membership evidence; #446 reconciles Issue #16 analytics scope. Neither merge by itself closes its parent issue.
+- PR #252 merged as `87006e26`; its source branch was auto-deleted. Issue #235 remains open for durable consent/credential/audit persistence, private evidence integration and dispatch/API wiring.
+- PR #352, #346, #385, #453 and #451 are closed as superseded because their branches accumulated multiple two-parent sync commits and GitHub rejected rebase merge under linear-history rules. Their branches were not force-rewritten or deleted; linear replacements are #456, #459, #458, #457 and #460 respectively.
+- #270/#272 remain module-private address/identity adapter branches; they still require coordinator-owned schema, nonce/link persistence, OpenAPI and route registration. #273 is a recovered combined branch and must not duplicate #270/#272.
+- #249/#351/#354/#255/#266/#276 remain stale and cannot be merged on historical CI. Their current divergence is recorded in the table; migration 036 conflicts on #249/#351/#354 and the external sink gate remains for #276.
+- #308 / PR #353 remains 66 ahead / 158 behind and includes a conflicting migration 037 plus shared runner/permission files. It is not mergeable as-is. The atomic webhook boundary is now in linear PR #457; #308 must reuse it rather than duplicate receipt/state handling.
+- CI workflow optimization #357 and conditional service-form behavior #344 are already separate merged work; the linear AI safety replacement #459 excludes those out-of-scope changes.
+- Branch refs retained for superseded PRs are historical evidence, not active implementation. Branch existence alone is not proof of an open PR or unique unmerged work; compare tree content and PR state before deletion.
+- Current main is `87006e261d808dcd0422cf503855534e1d13d873`; the branch table above is the current comparison snapshot.
+
+### Updated serialized integration order
+
+1. **Q0 — #249 / TRUST-002 lifecycle:** current-main replacement; allocate 037; preserve current main's migration 036. Require PostgreSQL up/down, runner repeatability, authorization/tenant/audit/immutability, OpenAPI compatibility, exact-head CI/Security/Guard.
+2. **Q0b — #351 / TRUST-002 deletion and orphan inventory:** only after Q0 contract is merged; transplant unique delta; allocate 038/039. Require legal-hold, claim/delete/retry/audit/orphan/key-rotation and coordinated database + evidence-volume + key-ring restore rehearsal.
+3. **Q0c — #354 / AN event-time finality:** independent analytics semantics but shared migration runner/OpenAPI. Fresh current-main replacement after Q0/Q0b numbering is fixed; allocate 040. Never rewrite historical outbox timestamps or treat proposed 72-hour values as finance/service-quality finality.
+4. **Q0d — #454 / TRUST-003 policy inputs:** collect adopter-approved policy values with provenance; no migration and no default values. #320 cannot enable dispute transitions until #454 is approved and #217/#318 evidence boundaries exist.
+5. **Q1 — #255 / CAT lifecycle:** reconcile private code to current main; integrate existing category routes and OpenAPI through this coordinator. Reuse migrations 004/008; no duplicate tables.
+6. **Q2 — #270/#272/#273 / IDENT-008/009:** consolidate unique private deltas and allocate address snapshot, external identity link and nonce schema only after exact current-main schema inspection. No live provider credentials, email-only linking or inferred ownership.
+7. **Q3 — #266/#276 / canonical event producers:** use merged #284 additive compatibility; consolidate shared files once. Keep external sink/consumer evidence as a gate, not a local fixture assumption.
+8. **Q4 — #386 / ADMIN-003:** allocate 041 only after preceding shared migrations are reconciled; add exact `operator:audit:read` DB grant constraint and OpenAPI enum through the coordinator.
+9. **Q5 — #308 / FIN-006:** allocate 042 after 041; integrate human-reviewed case schema, explicit financial authorization and shared action/runner registration. Reuse #457's atomic webhook application boundary and #458's AI-008 advisory signal contract.
+10. **Q6 — #310 / FIN-007:** allocate 043 only after #308's explicit order/payment/journal attribution is integrated. Preserve immutable invoice/tax provenance and tenant authorization.
+11. **Q7 — #373 / FIN-004:** no new migration; use existing migration 011. Merge the module-private atomic application service before #308's callback adapter; #232 owns HTTP/OpenAPI/canonical event registration and the one shared `PaymentWebhook` type update.
+12. Other module-private work proceeds in parallel only within its explicit file ownership. Do not block unrelated work on these shared-path queues.
+
+### Current migration sequence
+
+- 036 remains `036_ledger_truncate_guard.sql` on main.
+- 037: #249 incident evidence lifecycle.
+- 038: #351 incident evidence deletion.
+- 039: #351 orphan inventory.
+- 040: #354 analytics event-time policy.
+- 041 (proposed): #386 exact `operator:audit:read` grant CHECK constraint and OpenAPI action enum.
+- 042 (proposed): #308 FIN-006 dispute/payout/refund/chargeback case schema and authorization/audit boundaries.
+- 043 (proposed): #310 FIN-007 durable invoice/tax snapshot and correction schema, after explicit source attribution.
+- #373 uses existing migration 011; no new migration is proposed.
+- #454 adopter dispute policy is a versioned policy contract; no migration or values are created until adopter approval.
+- Catalog Q1 reuses 004/008 unless inspection proves a missing constraint.
+- Address/provider Q2 receives the next available migration number after predecessors and exact main schema are re-read.
+- One coordinator-owned shared migration/OpenAPI writer at a time; no migration renumbering by changing a filename alone. Update runner registration, fixtures, rollback plan and PostgreSQL tests together.
+
+### Acceptance and safety boundary
+
+This checkpoint is a current branch/dependency assessment, not a claim that migrations have been applied, features accepted, external consumers tested, or production systems operated. Old-head CI is historical evidence only. No `feature_list.json` acceptance fields, live credentials, production payment behavior, production backfills, or protected shared implementation files are changed by this queue document.
+
+
+### New dependency notes (2026-11-30)
+
+- **TRUST-008 / #235:** PR #252 merged at `87006e26`; its source branch auto-deleted. Issue #235 remains open for durable credential/consent/audit persistence, private evidence integration, HTTP/OpenAPI and production dispatch wiring.
+- **TRUST-002 / #217 and #318:** both remain open. PR #249/#351 are stale and their migrations must be rebuilt as 037–039; do not merge old branches wholesale.
+- **TRUST-003 / #320:** no implementation branch or PR exists; only the branch name is reserved. FIN-002 #225 is closed/satisfied. #320 waits on #217/#318 and adopter-approved policy #454. Draft PR #455 defines only the `NOT_CONFIGURED` policy contract; no values are supplied.
+- **FIN-004 / #373:** linear PR #457 is 3 commits / 0 behind and uses existing migration 011. It atomically verifies, deduplicates receipt, applies outcome and appends audit; failure-code metadata is optional, success requires external reference. PR #453 is closed as superseded, old branch retained. #232 owns HTTP/OpenAPI/canonical event registration and shared `PaymentWebhook` integration with #308.
+- **FIN-006 / #308:** PR #353 is 66 ahead / 158 behind, has a migration-037 collision and shared runner/permission paths. The compile fix adding `crypto/subtle` is not CI evidence. Proposed migration 042 follows #386's 041. Reuse #457 atomic webhook application and #458 AI-008 signals; do not duplicate them.
+- **FIN-007 / #310:** linear PR #456 is 3 commits / 0 behind. PR #352 is closed as superseded because GitHub rejected rebase merge on multiple merge commits; its old branch remains historical. The pure calculator rejects whitespace/duplicate source references. Durable persistence, tenant authorization and Order→Payment→Journal attribution remain open; migration 043 is downstream of #308.
+- **AI-008 / #374:** linear PR #458 is 2 commits / 0 behind; PR #385 is closed as superseded and its branch retained. The module-private advisory signal contract requires source EvidenceVerifier, redaction-before-model and synthetic evaluation; no production thresholds or live providers.
+- **AI safety / #89:** linear PR #459 is 3 commits / 0 behind; PR #346 is closed as superseded and its branch retained. It excludes already-merged CI optimization #357 and service-form behavior #344, preserves current deployment-config validation, and runs the AI report even when duplicate Go tests are skipped.
+- **TRUST-003 / #454:** PR #455 is a Draft policy contract only; adopter values and approval provenance are still missing. #320 remains blocked.
+- **AI-006 / #415:** remains blocked until #320 and private evidence boundaries are implemented; #89 is an additional adversarial/privacy/prompt-version gate.
+- **PRO-003 / #343, CRM / #342, release / #57, agent playbook / #259, admin audit / #386:** their active branches are current-main synced but exact-head checks must be rerun after each base update; no production interoperability, deployed release or admin audit API is implied.
+- **Coordinator / #232:** linear PR #460 is the current one-commit queue document; PR #451 is closed as superseded, its original branch retained.
+- No migration number is allocated by this document alone. Each slot becomes allocated only when the coordinator accepts a complete proposal and integrates the migration, runner, fixtures, rollback and PostgreSQL evidence together.
+
+
+### Execution reconciliation (2026-11-30, after FIN-004/FIN-007 merges)
+
+- Current main: `74a17a88d627bbab3899236c6b03df30476374b5`. PR #461 merged FIN-004 atomic webhook application using existing migration 011; Issue #373 is closed. PR #471 merged the module-private FIN-007 invoice/tax snapshot calculator; Issue #310 remains open for persistence, tenant authorization, issue/correction/export operations and authoritative Order→Payment→Journal attribution.
+- PR #488 is the current-main replacement for Issue #259's execution playbook; the prior #449/#467/#476 branches remain historical. Exact-head checks pending.
+- PR #489 is the current-main replacement for Issue #89's product-wide offline AI safety evaluation; PR #490 is the current-main replacement for Issue #374's advisory fraud-signal contract. Neither is accepted until exact-head checks and merge.
+- PR #475/#477/#478/#479 are earlier current-main slices for #386/#57/#342/#343 and must be refreshed after the latest main advance before merge. PR #481/#482/#483 similarly represent #228/#269/#271 and require current-main refresh.
+- PR #485 separates FIN-008's pure rule evaluator from its stale migration proposal. The old migration 036 conflicts with main's existing 036; #232 must allocate migration 044 only after the 037–043 queue is resolved, with runner, authorization, append-only evidence and PostgreSQL tests. No rates/policies are seeded.
+- Issue #480 owns external outbox consumer inventory, owner confirmation and consumer-owned compatibility evidence or approved migration/rollback. This is a hard prerequisite for producer migrations #263/#275; local CI is not evidence of external sink acceptance.
+- Issue #484 owns explicit authorized tenant context for legacy `CreateOrder` and `CreateOrderFromPrice` producers. #263 remains limited to scheduled orders with verified Actor context; never infer tenant identity.
+- #308 FIN-006 must reuse #461's atomic webhook application and establish explicit Order→Payment→Journal attribution before #310 can persist/issue invoices. Its current PR #353 is stale (66 commits ahead / 160 behind) and conflicts on migration 037/shared payment and permission paths; no merge is permitted without a coordinator-owned rebuild.
+- #217/#318 evidence lifecycle branches #249/#351 remain stale and share migration runner, permission, OpenAPI and storage paths. Migration 036 is occupied on main; rebuild as 037–039 only under coordinator ownership with PostgreSQL, retention/legal-hold and recovery evidence.
+- #314 analytics event-time policy PR #354 proposes migration 036 and is stale (104 ahead / 160 behind); rebuild as proposed 040 only after TRUST-002 037–039, and keep metric-family finality gates explicit.
+- #263/#275 event producers remain blocked by #480; #263's legacy CreateOrder/CreateOrderFromPrice tenant-context gap is tracked separately in #484.
+- All superseded PRs are closed, but their branches are retained as historical evidence. No force-push, reset or squash has been used.
+
+
+### Follow-up reconciliation (2026-11-30, after Issue #259 playbook merge)
+
+- Current main: `456e3c1b9604fb34075adb4b023afeb82240cef4`. PR #488 merged the Issue #259 execution playbook; Issue #259 is closed. PR #504 is the refreshed current-main M14 safety evaluation; PR #505 is the refreshed current-main AI-008 advisory fraud-signal contract. Both require exact-head checks.
+- PR #492–#501 were based on the previous main and are being refreshed after the #488 merge; use only the latest replacement refs, not their historical predecessors.
+- Issue #502 now owns adopter-approved evidence retention/deletion, backup expiry and key-destruction policy inputs for #217/#318. No retention defaults or automatic deletion are enabled without an approved bundle.
+- Issue #503 now owns adopter-approved invoice issuer/numbering and market-tax configuration/provenance for #310. Invoice issuance remains NOT_CONFIGURED until approved values exist.
+- The #217/#318 shared migration queue remains 037–039, #314 proposed 040, #386 proposed 041, #308 proposed 042, #310 proposed 043, and #311 proposed 044. These numbers remain unallocated until coordinator integration of migration SQL, runner, tests and rollback evidence.
+- #480 remains the external outbox consumer compatibility gate; #484 owns authorized tenant context for legacy CreateOrder/CreateOrderFromPrice producers. Neither internal CI nor the scheduled-order producer proves external sink acceptance.
+
+
+## Execution reconciliation — 2026-11-30 after catalog and identity module merges
+
+Current main at this snapshot: `49cd5425ef7dbd7b02b90b723ee9c5720852e151`. This section supersedes older branch/PR statuses above where they conflict; all historical check evidence remains historical unless exact-head is stated.
+
+### Completed module-private slices (shared integration remains pending)
+
+- **PLAT-001/002/005 / #224:** closed after existing registry/adapter foundations, PR #229 (PLAT-005), and documentation PR #440. No live provider credentials or feature acceptance flags changed.
+- **CAT-001–003 / #228:** closed after module-private catalog lifecycle/visibility PR #511. Shared public routes, OpenAPI, customer market/locale selection remain #232-owned; feature acceptance remains false.
+- **IDENT-008 / #269:** closed after PR #520 merged at `49cd5425ef7dbd7b02b90b723ee9c5720852e151`. Address CRUD/geocoding module-private code is merged; customer address migration, order snapshot/FK, routes/OpenAPI remain #232-owned. Default-address lock/reset is locale-scoped.
+- **IDENT-009 / #271:** closed after PR #518 merged at `2f4e639bda873e619b7d4651b8341e26eb537469`. JWT verification/link orchestration is merged; nonce/link tables, routes/OpenAPI remain #232-owned. No provider credentials or activation.
+
+### Current active module-private PRs
+
+| Issue | PR | Scope | Current status |
+|---|---:|---|---|
+| #89 | #525 | Seven-capability offline AI safety evaluation, redaction/provenance regression | Current-main replacement; CI in progress at snapshot; Security and Guard passed |
+| #288 | #526 | Growth pure published-content resolver, canonical/alternate/sitemap contract | Current-main replacement; CI and Security in progress; Guard passed |
+| #386 | #527 | Explicit `operator:audit:read` action/allowlist and deny-by-default tests only | Current-main module-private slice; CI/Security/Guard queued; migration 041 and OpenAPI remain coordinator work |
+| #374 | #528 | Advisory fraud signal contract, source verification, redaction and synthetic evaluator | Current-main replacement; CI/Security/Guard queued; broader dependencies #320/#10/#89 remain |
+
+### Growth decomposition
+
+- #288 remains open. PR #526 is only the pure module-private resolver/spec slice; it is not the persistence-backed editorial lifecycle or web experience.
+- #522 owns persistence-backed Growth content lifecycle/service logic. Shared migration, grant schema and HTTP/OpenAPI registration remain coordinator-owned here; do not allocate a migration number from the child issue.
+- #523 owns web editorial/public rendering, canonical metadata and sitemap UI; depends on #522 and the shared routes/contracts here.
+
+### Coordinator queue reminders
+
+- No shared migration number is allocated by this snapshot. Proposed 037–044 remain proposals pending accepted complete SQL + runner + fixtures + rollback + PostgreSQL evidence.
+- #232 retains sole ownership of migration registry, shared OpenAPI, canonical event schemas, shared HTTP registration, shared store/domain wiring, and cross-module migration allocation.
+- #386's module-private action PR #527 does not authorize grants until coordinator-owned migration 041/OpenAPI integration is accepted.
+- Address and identity module merges do not create tables or routes; integrate their proposed address snapshot/FK, external identity link and nonce schema after exact current-main schema inspection and migration-order reconciliation.
+- #288's Growth persistence proposal and #522/#523 depend on #232 for shared schema and public API contracts. No web route or editor can assume unapproved catalog/market state.
+- #89/#374 remain advisory/offline only. No AI feature acceptance, production model, fraud threshold or consequential action is authorized.
+- External consumer compatibility #480, authorized tenant context #484, TRUST-002 evidence/retention #217/#318/#502, TRUST-003 policy #454/#320, FIN-006 #308 and FIN-007 #310 remain separate gates. Internal CI is not external-consumer evidence.
+
+This is a coordinator status update only; it changes no shared implementation, migration allocation, feature acceptance flag or production behavior.
+
+
+### Exact-head refresh (2026-11-30)
+
+The following supersedes the earlier check snapshot in the table above. All SHAs below are the current PR heads after the latest review fixes; queued/in-progress checks are not passes.
+
+| PR | Exact head | CI | Security | Work Item Guard |
+|---|---|---|---|---|
+| #525 / #89 | `f3bab093a8ed331054654f6880aa58030b389dcf` | pending | queued | queued |
+| #526 / #288 | `87cd593b9f6edd6aebe6d97884967f9e2c75e26c` | queued | completed success | completed success |
+| #527 / #386 | `d37f41e7bdeee160d46a2887975814854575e828` | queued | queued | completed success |
+| #528 / #374 | `667b06150df8950eb28a3b77f3953741011f0d5a` | pending | queued | queued |
+| #529 / #232 | `13b8053234844e796bd500d922c1a47589b3351` | newly triggered by queue refresh | newly triggered | newly triggered |
+
+PR #525 now loads an independent, complete, versioned synthetic prediction fixture rather than generating predictions from expected details at runtime. PR #528 sanitizes verifier/redactor/provider errors and applies the optional inference timeout to redaction plus model invocation. PR #526 aligns market/locale validators with upstream marketconfig. Exact-head checks must be re-read immediately before any merge.
+
+
+### Q8 — Growth localized content lifecycle and web publication: #288 / #522 / #523
+
+- **Current module-private foundation:** #288 resolver/spec PR #526 merged as `a9f170348ef4745616d777670009a6de44892949`. It supplies exact market/locale/service/region matching, published-only resolution, canonical URL, same-scope alternates and deterministic sitemap primitives. It does not supply persistence or routes.
+- **Module owner:** #522 owns immutable Growth content versions and transactional author/submit/review/reject/schedule/publish/unpublish lifecycle under `apps/api/internal/growthcontent/**`. #523 owns the editorial/public Web routes, canonical metadata, locale alternates, sitemap consumption and cache invalidation under `apps/web/**`.
+- **Coordinator-owned integration:** #232 owns the shared migration allocation, operator-grant allowlist/DB constraint for `growth:content:author`, `growth:content:review`, `growth:content:publish`, OpenAPI and shared HTTP registration. No role membership implies these grants; author self-review/self-publish is denied; reviewer cannot publish without the separate publish grant.
+- **Candidate schema proposal (unallocated):** immutable version rows keyed by tenant + market + locale + service + canonical region + monotonically increasing version; append-only lifecycle transition rows with unique idempotency key; a current-publication pointer/unique scope constraint; approval/publisher references and timestamps; AI-origin provenance separate from public body. Use existing text-ID conventions and existing catalog/marketconfig public boundaries. Do not copy catalog tables, invent foreign keys, or assign a migration number before exact main schema inspection.
+- **Migration order:** candidate slot after the existing Q0–Q7 proposals (037–044), tentatively the next available slot only after all predecessors are resolved. This is a proposal, not allocation. SQL, runner, fixtures, rollback and PostgreSQL evidence must land together.
+- **Publication safety:** AI output is draft-only; no AI submit/approve/publish. Scheduled activation rechecks market/locale/service/region eligibility. Public reads and sitemap exclude draft/rejected/scheduled/unpublished/disabled content. No request Host canonicalization, cross-market locale fallback or public editorial metadata.
+- **Dependencies:** #224 market config and #228 catalog visibility module-private foundations are merged; #232 shared schema/routes remain pending. #523 depends on #522 and #232. #288 remains open until both child delivery slices and exact-head verification are complete.
+
+
+### Exact-head refresh after #526 merge and current-main replay
+
+Main snapshot: `a9f170348ef4745616d777670009a6de44892949`. Previous PRs #525, #527 and #528 were superseded after main advanced; do not use their old check evidence. Current replacements are #532 (AI safety evaluation), #531 (operator audit-read module-private action), and #533 (fraud signal advisory contract). #530 is the finance rule evaluator module-private slice. #534 is this coordinator queue refresh. All are based on the main snapshot above; their exact-head CI/Security/Work Item Guard results must be rechecked immediately before merge. PR #526 is merged; #288 remains open with #522/#523 pending. No migration allocation or feature acceptance changes are made by this snapshot.
+
+
+### Exact-head refresh after #531 merge — 2026-11-30
+
+Current main snapshot: `3088ad7953ec55efe049180cc1d15e7f11daf2ae`. PR #531 merged the module-private `operator:audit:read` action/allowlist/documentation slice as `3088ad7953ec55efe049180cc1d15e7f11daf2ae`. This does not allocate migration 041 or enable production grants; #232 still owns DB constraint/OpenAPI/bootstrap.
+
+Current replacement PRs based on this main snapshot:
+
+| PR | Issue | Scope | Status at snapshot |
+|---:|---:|---|---|
+| #539 | #89 | Seven-capability offline safety evaluation with explicit synthetic predictions | Exact-head checks queued |
+| #540 | #311 | FIN-008 pure versioned rule evaluator, explicit lifecycle/value class | Exact-head checks queued |
+| #541 | #374 | Advisory fraud signal contract with verified evidence and sanitized errors | Exact-head checks queued |
+| #535 | #343 | Bounded encrypted offline command/queue/sync protocol | Exact-head checks queued |
+| #538 | #296 | B2B token/signature primitives with trusted authorization resolver | Exact-head checks queued |
+| #542 | #232 | This coordinator queue refresh | Exact-head checks queued |
+
+Older PRs #530–#535 (except #535) and #538 may be historical/superseded; use the replacement links above and exact head SHA only. Child issues #536/#537 split durable B2B credential authorization and webhook delivery. #522/#523 split Growth persistence and web rendering. No shared migration allocation or feature acceptance status changes.
+
+
+### Final current-main worklist refresh — 2026-11-30
+
+The active replacement PRs at this point are #539 (AI safety evaluation), #540 (finance rule evaluator), #541 (advisory fraud signals), #543 (offline sync protocol), #544 (B2B credential/webhook primitives), #545 (release verification evidence), and #542 (this queue document). Previous PRs #530–#535, #538 are superseded/closed unmerged; do not treat their checks as current. Exact-head checks must be verified on each replacement immediately before merge.
+
+New B2B decomposition: #536 owns durable credential issuance/revocation and trusted property authorization; #537 owns durable signed webhook delivery/retry/rotation/replay. Both depend on #232 and #87/#88 foundations. Growth decomposition remains #522 persistence lifecycle and #523 web rendering. No branch for #522/#523 has been started pending shared schema/API allocation. #57 remains open for external deployment/OTP/public smoke/off-host restore evidence.
+
+
+### FIN-008 decomposition — #311 / #540 / #546 / #547
+
+- #540 is the pure module-private rule evaluator only: explicit lifecycle status, approved-only resolution, cash/non-cash value class, five rule kinds, deterministic integer arithmetic and rule+input fingerprint. It does not persist rules or apply money/value.
+- #546 owns immutable rule-version persistence, preview/diff, approval/scheduling/retirement lifecycle and authorization. #232 owns migration allocation, grant schema, audit/HTTP/OpenAPI and shared store wiring.
+- #547 owns idempotent application, balanced cash journal postings and separate non-cash entitlement/coupon/credit lifecycle. #232 owns ledger/journal/outbox transaction integration; #308/#310 remain separate FIN-006/007 scopes.
+- Candidate migration slot is not allocated. Prior comments referencing migration 044 are historical proposals; current queue still treats 037–044 as unallocated pending complete SQL/runner/fixtures/rollback/PostgreSQL evidence. Do not assign 045 or any other number from this child issue.
+- No rates, reward values, penalty policy, coupon terms, expiry or tax treatment are inferred; missing/ambiguous adopter policy fails closed.
+
+
+## Execution reconciliation — after PR #550 merged (2026-11-30)
+
+Current main: `d79fda50f5abb84e9c5b5d7960d8a7001b1c9fff`.
+
+### Migration queue update
+
+- **037 is now allocated and merged** by PR #550 for #217: `037_incident_evidence_lifecycle.sql`. It adds the separately authorized `incident:evidence:manage` grant action, audited retention/legal-hold state snapshots and corresponding contract/runner registration. It does not configure retention defaults or delete evidence bytes. Exact-head CI #46394587430 passed Go race tests, PostgreSQL/browser integration and API image build; Security #46394587414 and Work Item Guard #46394587405 passed.
+- Migration **036** remains the ledger truncate guard already on main.
+- Migration **041** remains proposed for #386 operator audit-read database grant; #531's module-private action/allowlist is already merged but grants remain unavailable until the coordinator migration/OpenAPI integration.
+- Migration **042** remains the proposed #308 FIN-006 case/payout integration slot, after source attribution and payment webhook overlap are reconciled.
+- Proposals **038–040** retain the prior #249/#351/#354 ordering only where those PRs' exact merged state supports it; no new allocation is made by this documentation update.
+- Proposals **043–044** remain unallocated pending complete FIN-007/FIN-008 schema and source-attribution evidence. Do not infer rates, tax treatment or policy defaults.
+
+### Current mainline implementation PRs after #550
+
+| Issue | PR | Scope | Status at snapshot |
+|---|---:|---|---|
+| #374 | #551 | Advisory fraud signal contract/evaluator, redaction and synthetic golden tests | New current-main branch; exact-head checks pending |
+| #296 | #552 | B2B integration credential/webhook primitives | New current-main branch; exact-head checks pending |
+| #57 | #545 | Repository-side release verification refresh | Existing branch is behind main; replay required before relying on its checks |
+| #232 | #542 | Prior integration queue refresh | Superseded; this PR is replaced by this current-main queue snapshot |
+
+#217 is closed after PR #550. #502 remains the adopter-policy evidence owner; #318 remains retryable byte deletion, tombstones, backup expiry/reconciliation and restore semantics. Neither issue is implied complete by PR #550.
+
+### Active follow-ups
+
+- #536/#537 are the durable B2B credential and webhook delivery children of #296; they depend on #552's contract but do not require each other to be developed in parallel.
+- #522/#523 remain Growth persistence and web rendering children; #288's resolver contract alone is not full GROW-003 completion.
+- #546/#547 remain the FIN-008 persistence/approval and idempotent application children of #311; #540 is only the pure evaluator.
+- #551 remains advisory only and does not complete AI-008 integration until #320/#10 evidence and #232 wiring exist.
+
+This update records the coordinator's explicit conditional migration decision as satisfied by the merged #550 exact-head evidence. It does not allocate any additional migration, modify feature acceptance, or authorize production rollout.
