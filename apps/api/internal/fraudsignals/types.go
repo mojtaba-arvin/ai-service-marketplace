@@ -13,6 +13,7 @@ import (
 var (
 	ErrInvalidSignal = errors.New("invalid fraud signal")
 	ErrInvalidProviderConfig = errors.New("invalid fraud signal provider configuration")
+	ErrRedactionUnavailable = errors.New("fraud signal redaction unavailable")
 	ErrProviderUnavailable = errors.New("fraud signal provider unavailable")
 	ErrInvalidModelOutput = errors.New("invalid fraud signal model output")
 )
