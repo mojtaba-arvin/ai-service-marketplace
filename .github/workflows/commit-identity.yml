@@ -34,7 +34,7 @@ jobs:
           GITHUB_REPOSITORY: ""
           PR_NUMBER: "0"
           GITHUB_TOKEN: ""
-        run: python3 scripts/check_commit_identity.py --self-test
+        run: python3 scripts/check_commit_identity.py --self-test --self-test-only
 
       - name: Validate all pull request commits
         env:
