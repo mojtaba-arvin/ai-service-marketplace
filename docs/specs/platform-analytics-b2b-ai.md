@@ -125,3 +125,13 @@ Do not mark GROW, AN, B2B or unimplemented ADMIN/MSG/PLAT features complete base
 ## Project acceptance policy
 
 No separate independent QA operator, acceptance worker, or external sign-off is required. The project maintainer accepts work after reviewing implementation, automated tests/evaluations, exact-head required CI/security checks, and recorded evidence. Technical gates remain mandatory; merge alone is not acceptance.
+
+
+### B2B integration credential and webhook primitives (B2B-005)
+
+- API tokens use a one-time `b2bi_` plaintext presentation with 256-bit random material. Persist only an HMAC-SHA-256 digest keyed by an externally managed pepper; never log or persist the plaintext token.
+- Scopes are closed and explicit. Property visibility is not order-command authority. Every request must use a trusted server-side resolver for current tenant, organization membership/delegation, property visibility and command capability; client IDs are selectors only.
+- Order/financial scopes and webhook delivery remain fail-closed behind server-controlled compatibility and invariant gates.
+- Webhook v1 signatures bind timestamp, stable event ID and exact payload bytes with HMAC-SHA-256 and constant-time comparison. Signature verification alone does not prevent replay: the receiver/delivery integration must durably claim event IDs before applying effects.
+- #536 owns durable credential issuance/revocation and the trusted authorization resolver; #537 owns durable delivery, retries, rotation and replay claims. #232 owns shared migration, HTTP/OpenAPI and outbox/event schema; #87 owns consumer compatibility/idempotency evidence.
+- No real credentials, external receiver, money movement or feature acceptance is enabled by the module-private primitives.
