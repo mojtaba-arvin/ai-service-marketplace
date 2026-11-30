@@ -278,6 +278,18 @@ func TestOrderPaymentAttributionFailsClosedForInvalidSourcesPostgres(t *testing.
 	if _, err = store.AttributeSuccessfulOrderCapture(ctx, withoutLedger.ID); !errors.Is(err, ErrOrderPaymentSourceIneligible) {
 		t.Fatalf("successful capture without an immutable ledger link must not be attributed: %v", err)
 	}
+	failedOrder := seedOrderPaymentAttributionOrder(t, ctx, pool, tenantID, actor.SubjectID, "requested", "OM", "OMR", 5000)
+	failedOp, created, err := store.BeginOrderPaymentCapture(ctx, actor, failedOrder, "fake", "failed-"+newTestID(t))
+	if err != nil || !created {
+		t.Fatalf("begin failed capture: %#v created=%v err=%v", failedOp, created, err)
+	}
+	if _, err = store.RecordPaymentOutcome(ctx, failedOp.ID, "failed", "", "provider_declined"); err != nil {
+		t.Fatal(err)
+	}
+	if _, created, err = store.BeginOrderPaymentCapture(ctx, actor, failedOrder, "fake", "retry-after-failure-"+newTestID(t)); err != nil || !created {
+		t.Fatalf("known failed capture may be retried with a new idempotency key: created=%v err=%v", created, err)
+	}
+
 	var count int
 	if err = pool.QueryRow(ctx, "SELECT count(*) FROM payment_order_attributions").Scan(&count); err != nil {
 		t.Fatal(err)
