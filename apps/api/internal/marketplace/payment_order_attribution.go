@@ -187,20 +187,20 @@ func (s *Store) AttributeSuccessfulOrderCapture(
 	}
 	defer tx.Rollback(ctx)
 
-	var operationType, operationStatus, operationCurrency string
-	var operationAmount int64
+	// Read immutable order keys first, then lock order before operation. This
+	// matches BeginOrderPaymentCapture's lock order and avoids order/operation
+	// deadlocks when a capture outcome and attribution race.
 	var orderID, tenantID *string
 	err = tx.QueryRow(ctx, `
-		SELECT operation_type,status,amount_minor,currency,order_id,tenant_id
-		FROM payment_operations WHERE id=$1 FOR UPDATE
-	`, operationID).Scan(&operationType, &operationStatus, &operationAmount, &operationCurrency, &orderID, &tenantID)
+		SELECT order_id,tenant_id FROM payment_operations WHERE id=$1
+	`, operationID).Scan(&orderID, &tenantID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return OrderPaymentAttribution{}, ErrPaymentOperationNotFound
 	}
 	if err != nil {
 		return OrderPaymentAttribution{}, err
 	}
-	if operationType != "capture" || operationStatus != "succeeded" || orderID == nil || tenantID == nil {
+	if orderID == nil || tenantID == nil {
 		return OrderPaymentAttribution{}, ErrOrderPaymentSourceIneligible
 	}
 
@@ -215,6 +215,22 @@ func (s *Store) AttributeSuccessfulOrderCapture(
 	}
 	if err != nil {
 		return OrderPaymentAttribution{}, err
+	}
+
+	var operationType, operationStatus, operationCurrency string
+	var operationAmount int64
+	var lockedOrderID, lockedTenantID *string
+	err = tx.QueryRow(ctx, `
+		SELECT operation_type,status,amount_minor,currency,order_id,tenant_id
+		FROM payment_operations WHERE id=$1 FOR UPDATE
+	`, operationID).Scan(&operationType, &operationStatus, &operationAmount, &operationCurrency, &lockedOrderID, &lockedTenantID)
+	if err != nil {
+		return OrderPaymentAttribution{}, err
+	}
+	if operationType != "capture" || operationStatus != "succeeded" ||
+		lockedOrderID == nil || lockedTenantID == nil ||
+		*lockedOrderID != *orderID || *lockedTenantID != *tenantID {
+		return OrderPaymentAttribution{}, ErrOrderPaymentSourceIneligible
 	}
 	if !orderPaymentStatusEligible(orderStatus) || orderAmount != operationAmount ||
 		orderCurrency != operationCurrency || strings.TrimSpace(countryCode) == "" {
