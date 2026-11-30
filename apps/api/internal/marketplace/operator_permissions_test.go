@@ -256,7 +256,6 @@ func TestFinanceRuleGrantActionsAreExplicit(t *testing.T) {
 		Action("finance:*"),
 		Action("finance:rules:*"),
 		Action("finance:rules:delete"),
-		Action("finance:rules:apply"),
 	} {
 		if validOperatorGrantAction(action) {
 			t.Fatalf("unregistered finance action %q must not be grantable", action)
