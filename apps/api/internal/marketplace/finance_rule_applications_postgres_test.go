@@ -76,7 +76,7 @@ func createActiveFinanceApplicationRule(t *testing.T, ctx context.Context, store
 		ID: ruleID, Version: 1, MarketID: market, Currency: "OMR",
 		Kind: financerules.Commission, ValueClass: valueClass, Status: financerules.StatusDraft,
 		Basis: financerules.FixedMinor, Rate: 125, Rounding: financerules.HalfUp,
-		EffectiveFrom: now.Add(-time.Hour), Provenance: "adopter-policy:FIN-008/application-test-v1",
+		EffectiveFrom: now.Add(time.Hour), Provenance: "adopter-policy:FIN-008/application-test-v1",
 	}
 	if _, err = service.CreateDraft(ctx, financerules.Actor{TenantID: tenant, IdentityID: author.SubjectID}, rule, "test policy reference"); err != nil {
 		t.Fatalf("create rule draft: %v", err)
@@ -84,10 +84,10 @@ func createActiveFinanceApplicationRule(t *testing.T, ctx context.Context, store
 	if _, err = service.Approve(ctx, financerules.Actor{TenantID: tenant, IdentityID: reviewer.SubjectID}, ruleID, 1, "approval-"+ruleID, "reviewed test policy"); err != nil {
 		t.Fatalf("approve rule: %v", err)
 	}
-	if _, err = service.Schedule(ctx, financerules.Actor{TenantID: tenant, IdentityID: publisher.SubjectID}, ruleID, 1, now.Add(time.Minute), "scheduled test rule"); err != nil {
+	if _, err = service.Schedule(ctx, financerules.Actor{TenantID: tenant, IdentityID: publisher.SubjectID}, ruleID, 1, now.Add(2 * time.Hour), "scheduled test rule"); err != nil {
 		t.Fatalf("schedule rule: %v", err)
 	}
-	clock = now.Add(2 * time.Minute)
+	clock = now.Add(3 * time.Hour)
 	activated, err := service.ActivateDue(ctx, 10)
 	if err != nil || activated != 1 { t.Fatalf("activate rule: count=%d err=%v", activated, err) }
 	record, err := store.Get(ctx, tenant, ruleID, 1)
@@ -109,7 +109,7 @@ func TestFinanceRuleApplicationPostgresCashEffectIsAtomicIdempotentAndReversible
 	pool, ctx := newFinanceApplicationPool(t)
 	tenant := "finance-app-tenant-" + newTestID(t)
 	store := &Store{DB: pool}
-	now := time.Now().UTC().Truncate(time.Microsecond)
+	now := time.Now().UTC().Add(-2 * time.Hour).Truncate(time.Microsecond)
 	orderID := createFinanceApplicationSource(t, ctx, pool, store, tenant, "cash")
 	if _, err := store.Resolve(ctx, "another-tenant", orderID); !errors.Is(err, financerules.ErrApplicationUnavailable) {
 		t.Fatalf("cross-tenant source must fail closed: %v", err)
@@ -127,7 +127,7 @@ func TestFinanceRuleApplicationPostgresCashEffectIsAtomicIdempotentAndReversible
 		DebitAccountCode: debit.Code, CreditAccountCode: credit.Code,
 	}, "explicit integration-test mapping"); err != nil { t.Fatalf("create account mapping: %v", err) }
 
-	clock := now.Add(3 * time.Minute)
+	clock := now.Add(3*time.Hour + time.Minute)
 	service := financerules.ApplicationService{
 		Rules: store, Applications: store, Sources: store, Grants: store, Markets: store,
 		Now: func() time.Time { return clock },
@@ -202,13 +202,13 @@ func TestFinanceRuleApplicationPostgresNonCashEntitlementLifecycleIsOneWay(t *te
 	pool, ctx := newFinanceApplicationPool(t)
 	tenant := "finance-entitlement-tenant-" + newTestID(t)
 	store := &Store{DB: pool}
-	now := time.Now().UTC().Truncate(time.Microsecond)
+	now := time.Now().UTC().Add(-2 * time.Hour).Truncate(time.Microsecond)
 	orderID := createFinanceApplicationSource(t, ctx, pool, store, tenant, "entitlement")
 	ruleID := createActiveFinanceApplicationRule(t, ctx, store, tenant, "OM", financerules.NonCashEntitlement, now)
 	operator := seedFinanceApplicationOperator(t, ctx, pool, tenant,
 		ActionFinanceRulesApply, ActionFinanceRulesReverse,
 		ActionFinanceEntitlementsRedeem, ActionFinanceEntitlementsExpire, ActionFinanceEntitlementsRevoke)
-	clock := now.Add(3 * time.Minute)
+	clock := now.Add(3*time.Hour + time.Minute)
 	applyService := financerules.ApplicationService{
 		Rules: store, Applications: store, Sources: store, Grants: store, Markets: store,
 		Now: func() time.Time { return clock },
@@ -276,7 +276,7 @@ func TestFinanceRuleApplicationPostgresMissingMappingFailsWithoutPartialEffect(t
 	pool, ctx := newFinanceApplicationPool(t)
 	tenant := "finance-no-mapping-tenant-" + newTestID(t)
 	store := &Store{DB: pool}
-	now := time.Now().UTC().Truncate(time.Microsecond)
+	now := time.Now().UTC().Add(-2 * time.Hour).Truncate(time.Microsecond)
 	orderID := createFinanceApplicationSource(t, ctx, pool, store, tenant, "no-mapping")
 	ruleID := createActiveFinanceApplicationRule(t, ctx, store, tenant, "OM", financerules.Cash, now)
 	operator := seedFinanceApplicationOperator(t, ctx, pool, tenant, ActionFinanceRulesApply)
