@@ -243,7 +243,7 @@ func (a DeliveryAdmin) Inspect(ctx context.Context,tenantID,actorID,deliveryID s
 }
 
 func (a DeliveryAdmin) Replay(ctx context.Context,tenantID,actorID,deliveryID,reason string,now time.Time)error{
-	if a.Repository==nil || a.Grants==nil || !adminScopeValid(tenantID,actorID,deliveryID) || strings.TrimSpace(reason)=="" || len(reason)>500{return ErrAccessDenied}
+	if a.Repository==nil || a.Grants==nil || !adminScopeValid(tenantID,actorID,deliveryID) || strings.TrimSpace(reason)=="" || len(reason)>500 || now.IsZero(){return ErrAccessDenied}
 	ok,err:=a.Grants.HasGrant(ctx,tenantID,actorID,"b2b:webhooks:manage")
 	if err!=nil || !ok{return ErrAccessDenied}
 	return a.Repository.Replay(ctx,tenantID,actorID,deliveryID,strings.TrimSpace(reason),now.UTC())
@@ -260,7 +260,8 @@ type EventClaimStore interface {
 // VerifyAndClaimReceiverEvent verifies the exact signed bytes and durably claims
 // the tenant/event ID before a receiver performs any side effect.
 func VerifyAndClaimReceiverEvent(ctx context.Context,store EventClaimStore,tenantID string,secret []byte,timestamp time.Time,eventID string,body []byte,signature string,now time.Time,maxSkew time.Duration,expiresAt time.Time)error{
-	if store==nil || strings.TrimSpace(tenantID)=="" {return ErrInvalidWebhook}
+	if store==nil || strings.TrimSpace(tenantID)=="" || maxSkew<=0 ||
+		!expiresAt.After(now.Add(maxSkew)) || !expiresAt.After(timestamp.Add(maxSkew)) {return ErrInvalidWebhook}
 	if err:=VerifyWebhook(secret,timestamp,eventID,body,signature,now,maxSkew);err!=nil{return err}
 	claimed,err:=store.Claim(ctx,tenantID,eventID,expiresAt.UTC())
 	if err!=nil{return fmt.Errorf("claim webhook event: %w",err)}
