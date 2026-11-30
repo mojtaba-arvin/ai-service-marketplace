@@ -36,10 +36,10 @@ CREATE TABLE IF NOT EXISTS finance_ledger_account_mappings (
     credit_account_code text NOT NULL,
     status text NOT NULL CHECK (status IN ('active','disabled')),
     reason text NOT NULL CHECK (length(btrim(reason)) BETWEEN 1 AND 500),
-    created_by text NOT NULL CHECK (length(btrim(created_by)) BETWEEN 1 AND 200),
+    created_by text NOT NULL REFERENCES phone_identities(id) ON DELETE RESTRICT CHECK (length(btrim(created_by)) BETWEEN 1 AND 200),
     created_at timestamptz NOT NULL DEFAULT now(),
     disabled_at timestamptz,
-    disabled_by text,
+    disabled_by text REFERENCES phone_identities(id) ON DELETE RESTRICT,
     disable_reason text,
     UNIQUE (id,tenant_id),
     FOREIGN KEY (debit_account_code,currency)
@@ -65,7 +65,7 @@ CREATE TABLE IF NOT EXISTS finance_ledger_account_mapping_events (
     id text PRIMARY KEY,
     mapping_id text NOT NULL,
     tenant_id text NOT NULL,
-    actor_identity_id text NOT NULL CHECK (length(btrim(actor_identity_id)) BETWEEN 1 AND 200),
+    actor_identity_id text NOT NULL REFERENCES phone_identities(id) ON DELETE RESTRICT CHECK (length(btrim(actor_identity_id)) BETWEEN 1 AND 200),
     event_type text NOT NULL CHECK (event_type IN ('created','disabled')),
     reason text NOT NULL CHECK (length(btrim(reason)) BETWEEN 1 AND 500),
     before_state jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(before_state)='object'),
@@ -77,6 +77,40 @@ CREATE TABLE IF NOT EXISTS finance_ledger_account_mapping_events (
 );
 CREATE INDEX IF NOT EXISTS finance_ledger_account_mapping_events_tenant_idx
     ON finance_ledger_account_mapping_events(tenant_id,mapping_id,created_at,id);
+
+-- Audit evidence is emitted by the database in the same transaction as the
+-- mapping mutation; callers cannot create or disable a mapping without evidence.
+CREATE OR REPLACE FUNCTION append_finance_ledger_account_mapping_event() RETURNS trigger LANGUAGE plpgsql AS $
+DECLARE
+    event_id text := gen_random_uuid()::text;
+    actor_id text;
+    event_kind text;
+    event_reason text;
+    before_snapshot jsonb;
+    after_snapshot jsonb;
+BEGIN
+    IF TG_OP='INSERT' THEN
+        actor_id := NEW.created_by;
+        event_kind := 'created';
+        event_reason := NEW.reason;
+        before_snapshot := '{}'::jsonb;
+        after_snapshot := to_jsonb(NEW);
+    ELSE
+        actor_id := NEW.disabled_by;
+        event_kind := 'disabled';
+        event_reason := NEW.disable_reason;
+        before_snapshot := to_jsonb(OLD);
+        after_snapshot := to_jsonb(NEW);
+    END IF;
+    INSERT INTO finance_ledger_account_mapping_events
+        (id,mapping_id,tenant_id,actor_identity_id,event_type,reason,before_state,after_state)
+    VALUES(event_id,NEW.id,NEW.tenant_id,actor_id,event_kind,event_reason,before_snapshot,after_snapshot);
+    RETURN NEW;
+END $;
+DROP TRIGGER IF EXISTS finance_ledger_account_mapping_audit ON finance_ledger_account_mappings;
+CREATE TRIGGER finance_ledger_account_mapping_audit
+AFTER INSERT OR UPDATE ON finance_ledger_account_mappings
+FOR EACH ROW EXECUTE FUNCTION append_finance_ledger_account_mapping_event();
 
 CREATE OR REPLACE FUNCTION validate_finance_ledger_account_mapping() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
