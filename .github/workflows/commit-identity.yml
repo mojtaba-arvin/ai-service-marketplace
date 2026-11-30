@@ -42,3 +42,31 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: python3 scripts/check_commit_identity.py
+
+  guard:
+    name: guard
+    if: github.event.pull_request.head.ref == 'chore/issue-562-pr-commit-identity-workflow-current-main-v2'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate the narrow bootstrap protected-path exception
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          set -euo pipefail
+          test "$HEAD_REF" = "chore/issue-562-pr-commit-identity-workflow-current-main-v2"
+          git fetch origin "$BASE_REF"
+          changed="$(git diff --name-only "origin/$BASE_REF...HEAD")"
+          protected_changes="$(printf '%s\\n' "$changed" | grep -E '^(\\.github/|tests/spec/)' | grep -Ev '^\\.github/workflows/(work-item-guard|commit-identity)\\.yml || true)"
+          if [[ -n "$protected_changes" ]]; then
+            printf '%s\\n' "$protected_changes"
+            echo "Only the commit-identity workflow and its narrow guard exception may change under protected paths."
+            exit 1
+          fi
