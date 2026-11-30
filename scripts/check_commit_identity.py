@@ -183,10 +183,13 @@ def main() -> int:
     parser.add_argument("--pr-number", type=int, default=int(os.environ.get("PR_NUMBER", "0")))
     parser.add_argument("--token", default=os.environ.get("GITHUB_TOKEN"))
     parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("--self-test-only", action="store_true")
     args = parser.parse_args()
 
     if args.self_test:
         run_self_tests()
+    if args.self_test_only:
+        return 0
     if not args.repository or not args.pr_number or not args.token:
         if args.self_test and not args.pr_number:
             return 0
