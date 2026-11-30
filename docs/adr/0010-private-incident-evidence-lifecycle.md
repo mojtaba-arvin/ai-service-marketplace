@@ -105,6 +105,12 @@ A separately deployable retention worker uses the existing private evidence adap
 - Backup retention and key lifecycle remain adopter operational responsibilities and must be documented and rehearsed.
 - TRUST-002 remains incomplete until the permission, management API, worker, retry behavior, backup/restore procedure, regression tests and independent acceptance are delivered.
 
+## Migration 037 rollout and rollback
+
+Migration 036 remains the ledger truncate guard; migration 037 adds only the separately authorized evidence lifecycle action and append-only lifecycle audit fields. Apply migrations in ascending order and run the PostgreSQL-backed evidence lifecycle and operator bootstrap integration suites before enabling the endpoint.
+
+Rollback is deliberately forward-compatible: disable the lifecycle endpoint and remove the action from bootstrap configuration while retaining the additive columns, audit history and any existing grants. Do not drop audit data as an automatic rollback. A destructive schema rollback is permitted only before any lifecycle grant/event has been written, after a verified database backup and explicit zero-row checks, in a controlled maintenance window. Otherwise repair forward and preserve the audit trail. The later `operator:audit:read` database grant remains #232/#386 migration work and is not included in 037.
+
 ## Non-goals
 
 - A universal retention duration or legal policy.
