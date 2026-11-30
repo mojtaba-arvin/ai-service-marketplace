@@ -5548,6 +5548,7 @@
               "policy:manage",
               "analytics:read",
               "operator:permissions:manage",
+              "operator:audit:read",
               "incident:evidence:manage",
               "incident:review"
             ]
@@ -5602,6 +5603,7 @@
               "policy:manage",
               "analytics:read",
               "operator:permissions:manage",
+              "operator:audit:read",
               "incident:evidence:manage",
               "incident:review"
             ]
