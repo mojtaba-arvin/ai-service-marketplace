@@ -139,6 +139,25 @@ func TestFinanceCaseWorkflowPostgres(t *testing.T) {
 	reversal,err = store.ReconcileFinanceCase(ctx,approver,reversal.ID,compensation.ID,"Compensating journal confirmed")
 	if err != nil || reversal.Status != FinanceCaseReconciled { t.Fatalf("reconcile reversal: %+v %v",reversal,err) }
 
+	// A compensating journal cannot be reused to reconcile an unrelated refund.
+	wrongJournalInput := FinanceCaseInput{CaseType:FinanceCaseRefund,OrderID:orderID,
+		SourcePaymentOperationID:op.ID,SourceJournalID:journalID,ProviderCode:"fake",
+		ProviderIdempotencyKey:"refund-wrong-reversal-"+orderID,AmountMinor:1000,Currency:"OMR",Reason:"Reject unrelated reversal"}
+	wrongJournalCase,_,err := store.CreateFinanceCase(ctx,requester,wrongJournalInput)
+	if err != nil { t.Fatal(err) }
+	wrongJournalCase,err = store.AcceptFinanceCase(ctx,approver,wrongJournalCase.ID,"Approve refund reconciliation test")
+	if err != nil { t.Fatal(err) }
+	wrongJournalEvent := PaymentWebhook{EventID:"evt-wrong-reversal-"+orderID,
+		OperationKey:wrongJournalInput.ProviderIdempotencyKey,Status:"succeeded",
+		ExternalReference:"fake-refund-ref",AmountMinor:1000,Currency:"OMR"}
+	wrongJournalPayload,wrongJournalSignature := signedFinanceCaseWebhook(t,fakeProvider,wrongJournalEvent)
+	wrongJournalCase,_,err = store.ApplyFinanceCaseWebhook(ctx,verifier,wrongJournalPayload,wrongJournalSignature)
+	if err != nil { t.Fatal(err) }
+	if _,err = store.ReconcileFinanceCase(ctx,approver,wrongJournalCase.ID,compensation.ID,
+		"Reject unrelated compensating journal"); !errors.Is(err,ErrFinanceCaseConflict) {
+		t.Fatalf("ordinary refund must not reconcile to a reversal journal: %v",err)
+	}
+
 	// Partial provider failure is a terminal failed case and never links a journal.
 	refundInput := FinanceCaseInput{CaseType:FinanceCaseRefund,OrderID:orderID,
 		SourcePaymentOperationID:op.ID,SourceJournalID:journalID,ProviderCode:"fake",
