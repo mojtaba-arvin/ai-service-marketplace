@@ -166,6 +166,30 @@ func TestApplyPaymentWebhookAtomicPostgres(t *testing.T) {
 		t.Fatal("missing operation left a receipt that could suppress retry")
 	}
 
+	// A verified provider failure is a valid terminal outcome with a reason.
+	failedOp := newPaymentWebhookTestOperation(t, ctx, store, fmt.Sprintf("webhook-failed-%d", time.Now().UnixNano()))
+	failureEvent := PaymentWebhook{
+		EventID: "evt-failed-" + failedOp.ID, OperationKey: failedOp.IdempotencyKey,
+		Status: "failed", FailureCode: "provider_declined",
+	}
+	failurePayload, failureSignature := signedPaymentWebhook(t, provider, failureEvent)
+	failed, duplicate, err := store.ApplyPaymentWebhook(ctx, "fake", provider, failurePayload, failureSignature)
+	if err != nil || duplicate || failed.Status != "failed" || failed.FailureCode != "provider_declined" {
+		t.Fatalf("verified failure webhook: %#v duplicate=%v err=%v", failed, duplicate, err)
+	}
+
+	// A failed webhook without a failure reason is rejected before receipt insertion.
+	malformed := failureEvent
+	malformed.EventID = "evt-malformed-failure-" + failedOp.ID
+	malformed.FailureCode = ""
+	malformedPayload, malformedSignature := signedPaymentWebhook(t, provider, malformed)
+	if _, _, err = store.ApplyPaymentWebhook(ctx, "fake", provider, malformedPayload, malformedSignature); err == nil {
+		t.Fatal("failed webhook without a failure code must be rejected")
+	}
+	if countPaymentWebhookReceipts(t, ctx, pool, "fake", malformed.EventID) != 0 {
+		t.Fatal("malformed failed webhook persisted a receipt")
+	}
+
 	// A verified webhook may resolve an explicitly unknown provider outcome.
 	unknown := newPaymentWebhookTestOperation(t, ctx, store, fmt.Sprintf("webhook-unknown-%d", time.Now().UnixNano()))
 	if _, err = store.RecordPaymentOutcome(ctx, unknown.ID, "unknown", "", "provider_timeout"); err != nil {
