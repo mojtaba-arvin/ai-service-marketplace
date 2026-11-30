@@ -1,7 +1,7 @@
 # Shared-contract integration queue (Issue #232)
 
 **Inventory timestamp:** 2026-11-30  
-**Inspected main:** `8f07fca2116818c4b79673b10cdf71446b2c157e`  
+**Inspected main:** `62bd57fe4935e5ca7b661ceb82d98d8dc00ace58`  
 **Coordinator branch:** `feature/issue-232-integrate-cross-module-contracts`
 
 This is a serialized proposal and ownership ledger. It does not declare any feature accepted, migration applied, PR mergeable, or external consumer compatible. Reconcile every PR against current main immediately before integration; branch heads and check results are mutable.
@@ -154,7 +154,7 @@ No later row may be integrated ahead of an unmet predecessor. Independent module
 
 ## 7. Current-main reconciliation checkpoint (2026-11-30)
 
-**Current main:** `8f07fca2116818c4b79673b10cdf71446b2c157e` (PR #440 merged after all exact-head CI, Security and Work Item Guard checks passed).
+**Current main:** `62bd57fe4935e5ca7b661ceb82d98d8dc00ace58` (PR #440 merged after all exact-head CI, Security and Work Item Guard checks passed).
 
 The inventory in section 2 is historical and must not be used as current branch or PR state. The following comparisons were re-run against the current `main` above:
 
@@ -172,7 +172,7 @@ The inventory in section 2 is historical and must not be used as current branch 
 Additional branch/PR observations:
 - PR #284 (additive event compatibility) is merged. Its internal publisher/timeline compatibility work does **not** establish external sink acceptance; that remains #275/#276's gate.
 - PR #440 is merged as `8f07fca`; its previous-base continuations #441/#442 were closed and replaced by #443/#444 on the new main.
-- PR #445 refreshes Issue #88 property-membership evidence; PR #446 refreshes Issue #16 analytics scope. Both are current-main documentation PRs with exact-head checks pending.
+- PR #445 is merged and records Issue #88 property-membership evidence. PR #446 refreshes Issue #16 analytics scope and remains pending exact-head checks.
 - #270/#272 remain module-private address/identity adapter branches; they still require coordinator-owned schema, nonce/link persistence, OpenAPI and route registration. #273 is a recovered combined branch and must not duplicate #270/#272.
 - #370 (web verification) and #385 (fraud-signal foundation) have successful historical exact-head CI/Security/Guard but are respectively 76 and 77 commits behind current main. Do not merge their old heads.
 - The branch list contains 100 refs on the first 100-item page, including backup/recovery and multiple current-main variants for Issues #224, #233, #260, #313 and #386. Branch existence alone is not proof of an open PR or unique unmerged work; compare tree content and PR state before deletion.
