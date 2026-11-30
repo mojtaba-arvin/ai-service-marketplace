@@ -125,19 +125,12 @@ CREATE TABLE IF NOT EXISTS finance_entitlements (
     )
 );
 
-DO $
-BEGIN
-    IF NOT EXISTS (
-        SELECT 1 FROM pg_constraint
-        WHERE conname='finance_rule_applications_entitlement_fk'
-          AND conrelid='finance_rule_applications'::regclass
-    ) THEN
-        ALTER TABLE finance_rule_applications
-            ADD CONSTRAINT finance_rule_applications_entitlement_fk
-            FOREIGN KEY (entitlement_id,tenant_id) REFERENCES finance_entitlements(id,tenant_id)
-            ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
-    END IF;
-END $;
+ALTER TABLE finance_rule_applications
+    DROP CONSTRAINT IF EXISTS finance_rule_applications_entitlement_fk;
+ALTER TABLE finance_rule_applications
+    ADD CONSTRAINT finance_rule_applications_entitlement_fk
+    FOREIGN KEY (entitlement_id,tenant_id) REFERENCES finance_entitlements(id,tenant_id)
+    ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
 
 CREATE TABLE IF NOT EXISTS finance_entitlement_events (
     id text PRIMARY KEY,
