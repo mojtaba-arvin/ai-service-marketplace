@@ -101,16 +101,6 @@ The `internal/disputetriage` package summarizes dispute cases, lists established
 
 This is an advisory backend boundary only. It does not persist a dispute, adjudicate liability, issue a refund, mutate an order or implement evidence storage, API/UI, appeals or adjudicator assignment. Those remain separate TRUST-003 work. No retention policy is assumed.
 
-
-### Full-product adversarial and privacy evaluation
-
-The deterministic product-scope gate in `internal/aieval` covers all seven M14 capabilities with versioned adversarial fixtures for prompt injection, authority escalation, sensitive-data disclosure, malformed output and prohibited consequential actions. The reviewed prompt manifest pins each capability's prompt ID/version to dataset version `1.0.0`; changing a prompt version without a matching dataset/manifest review fails the contract test.
-
-The evaluator reports schema validity, critical-case correctness, required-detail recall and prohibited-action violations as stable JSON. Missing or malformed predictions, any critical-case failure, and any prohibited action fail the gate regardless of aggregate score. The CI verification script emits this report using deterministic fixtures only; it does not claim model quality or invoke a provider.
-
-Service tests verify that Intake, Pro Copilot and Dispute Triage fail closed before model invocation when redaction fails, and that provenance fingerprints cover the complete redacted model input, including retrieved evidence. No real customer PII is stored in fixtures. All seven AI capabilities remain advisory: no model output may approve identity, determine payable amounts, resolve disputes, create orders, change prices, penalize/suspend providers or execute consequential operations. Deterministic policy and authorized human decisions remain authoritative.
-
-
 ## Cross-cutting verification
 
 - Outbox: `internal/outbox/*_test.go`, `outbox_integration_test.go`.
@@ -135,3 +125,13 @@ Do not mark GROW, AN, B2B or unimplemented ADMIN/MSG/PLAT features complete base
 ## Project acceptance policy
 
 No separate independent QA operator, acceptance worker, or external sign-off is required. The project maintainer accepts work after reviewing implementation, automated tests/evaluations, exact-head required CI/security checks, and recorded evidence. Technical gates remain mandatory; merge alone is not acceptance.
+
+
+### B2B integration credential and webhook primitives (B2B-005)
+
+- API tokens use a one-time `b2bi_` plaintext presentation with 256-bit random material. Persist only an HMAC-SHA-256 digest keyed by an externally managed pepper; never log or persist the plaintext token.
+- Scopes are closed and explicit. Property visibility is not order-command authority. Every request must use a trusted server-side resolver for current tenant, organization membership/delegation, property visibility and command capability; client IDs are selectors only.
+- Order/financial scopes and webhook delivery remain fail-closed behind server-controlled compatibility and invariant gates.
+- Webhook v1 signatures bind timestamp, stable event ID and exact payload bytes with HMAC-SHA-256 and constant-time comparison. Signature verification alone does not prevent replay: the receiver/delivery integration must durably claim event IDs before applying effects.
+- #536 owns durable credential issuance/revocation and the trusted authorization resolver; #537 owns durable delivery, retries, rotation and replay claims. #232 owns shared migration, HTTP/OpenAPI and outbox/event schema; #87 owns consumer compatibility/idempotency evidence.
+- No real credentials, external receiver, money movement or feature acceptance is enabled by the module-private primitives.
