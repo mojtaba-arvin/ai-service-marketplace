@@ -354,6 +354,20 @@ func (s *FilesystemEvidenceStorage) ListObjectFingerprints(ctx context.Context, 
 }
 
 
+// evidenceStorageFingerprint mirrors the filesystem adapter's opaque object name.
+func evidenceStorageFingerprint(id string) (string, error) {
+	if len(id) != 32 {
+		return "", errors.New("invalid evidence identifier")
+	}
+	rawID, err := hex.DecodeString(id)
+	if err != nil {
+		return "", errors.New("invalid evidence identifier")
+	}
+	digest := sha256.Sum256(rawID)
+	return hex.EncodeToString(digest[:]), nil
+}
+
+
 func (s *EvidenceService) put(ctx context.Context, id string, data []byte) error {
 	if s == nil || s.Storage == nil {
 		return ErrEvidenceUnavailable
