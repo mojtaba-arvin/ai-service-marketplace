@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 var (
@@ -144,6 +145,11 @@ func (s *Store) BeginOrderPaymentCapture(
 		return op, false, nil
 	}
 	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" &&
+			pgErr.ConstraintName == "payment_operations_one_live_capture_per_order_idx" {
+			return PaymentOperation{}, false, ErrOrderPaymentAttributionConflict
+		}
 		return PaymentOperation{}, false, err
 	}
 
