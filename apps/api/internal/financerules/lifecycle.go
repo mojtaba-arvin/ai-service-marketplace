@@ -10,6 +10,7 @@ import (
 )
 
 var (
+	ErrRuleNotFound = errors.New("finance rule not found")
 	ErrLifecycleConflict = errors.New("finance rule lifecycle conflict")
 	ErrLifecycleDenied = errors.New("finance rule lifecycle action denied")
 )
