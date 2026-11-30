@@ -62,6 +62,15 @@ func ensureTestOperatorGrants(ctx context.Context, pool *pgxpool.Pool, actor Act
 			return fmt.Errorf("apply %s: %w", name, err)
 		}
 	}
+	// Migration 041 extends the persisted grant and audit-event allowlists with
+	// the dedicated operator:audit:read action after migration 040's finance actions.
+	auditReadMigration, err := os.ReadFile(filepath.Join("..", "..", "migrations", "041_operator_audit_read_grant.sql"))
+	if err != nil {
+		return fmt.Errorf("read 041_operator_audit_read_grant.sql: %w", err)
+	}
+	if _, err = execMigrationScript(ctx, pool, auditReadMigration); err != nil {
+		return fmt.Errorf("apply 041_operator_audit_read_grant.sql: %w", err)
+	}
 	var identityExists bool
 	if err := pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM phone_identities WHERE id=$1)", actor.SubjectID).Scan(&identityExists); err != nil {
 		return fmt.Errorf("check operator identity: %w", err)
