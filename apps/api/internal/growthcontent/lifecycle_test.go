@@ -1,0 +1,90 @@
+package growthcontent
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+)
+
+type fakeGrowthRepo struct { versions map[string]Version; transitions []TransitionCommand; next int }
+func (f *fakeGrowthRepo) CreateDraft(_ context.Context, v Version) (Version,error) {
+	f.next++; v.ID="v1"; v.Page.Version=f.next; f.versions[v.ID]=v; return v,nil
+}
+func (f *fakeGrowthRepo) GetVersion(_ context.Context, tenant,id string)(Version,error){
+	v,ok:=f.versions[id]; if !ok || v.TenantID!=tenant { return Version{},ErrNotFound }; return v,nil
+}
+func (f *fakeGrowthRepo) Transition(_ context.Context,c TransitionCommand)(Version,error){
+	v,ok:=f.versions[c.VersionID]; if !ok || v.TenantID!=c.TenantID { return Version{},ErrNotFound }
+	if v.Page.Status!=c.ExpectedStatus { return Version{},ErrConflict }
+	v.Page.Status=c.NextStatus
+	if c.NextStatus==StatusScheduled { v.Page.ScheduledFor=c.ScheduledFor; v.PublisherIdentityID=c.PublisherIdentityID }
+	if c.NextStatus==StatusPublished { v.Page.ScheduledFor=time.Time{}; v.Page.PublishedAt=c.At; if c.PublisherIdentityID!="" { v.PublisherIdentityID=c.PublisherIdentityID } }
+	if c.NextStatus==StatusApproved { v.ReviewerIdentityID=c.ReviewerIdentityID; v.ApprovalReference=c.ApprovalReference; v.ApprovedAt=c.At }
+	f.versions[c.VersionID]=v; f.transitions=append(f.transitions,c); return v,nil
+}
+func (f *fakeGrowthRepo) ListDueScheduled(_ context.Context,now time.Time,limit int)([]Version,error){
+	out:=[]Version{}; for _,v:=range f.versions { if v.Page.Status==StatusScheduled && !v.Page.ScheduledFor.After(now) { out=append(out,v) } }; if len(out)>limit { out=out[:limit] }; return out,nil
+}
+type fakeGrowthGrants map[Action]bool
+func (f fakeGrowthGrants) HasGrant(context.Context,string,string,Action)(bool,error){ return f[ActionAuthor] || f[ActionReview] || f[ActionPublish],nil }
+type exactGrowthGrants map[string]bool
+func (f exactGrowthGrants) HasGrant(_ context.Context,_,_ string,a Action)(bool,error){ return f[string(a)],nil }
+type fakeGrowthEligibility struct { eligible bool; err error }
+func (f fakeGrowthEligibility) Eligible(context.Context,Page)(bool,error){ return f.eligible,f.err }
+func validLifecyclePage() Page { p:=validPage("en"); p.Market="OM"; return p }
+func setupGrowthService() (Service,*fakeGrowthRepo) {
+	repo:=&fakeGrowthRepo{versions:map[string]Version{}}
+	grants:=exactGrowthGrants{string(ActionAuthor):true,string(ActionReview):true,string(ActionPublish):true}
+	now:=time.Date(2026,11,30,10,0,0,0,time.UTC)
+	return Service{Repository:repo,Grants:grants,Eligibility:fakeGrowthEligibility{eligible:true},Now:func()time.Time{return now}},repo
+}
+func TestCreateDraftStoresAIAsUntrustedProvenanceOnly(t *testing.T){
+	s,repo:=setupGrowthService()
+	provenance:=AIProvenance{Origin:"ai",Provider:"local",Model:"fixture",PromptVersion:"v1",GeneratedAt:time.Date(2026,11,30,9,0,0,0,time.UTC)}
+	v,err:=s.CreateDraft(context.Background(),Actor{TenantID:"t1",IdentityID:"author"},validLifecyclePage(),provenance)
+	if err!=nil || v.Page.Status!=StatusDraft || v.AuthorIdentityID!="author" || repo.versions[v.ID].AIProvenance.Model!="fixture" { t.Fatalf("unexpected AI draft: %#v %v",v,err) }
+}
+func TestReviewRejectsAuthorSelfReview(t *testing.T){
+	s,repo:=setupGrowthService()
+	v:=Version{ID:"v1",TenantID:"t1",Page:validLifecyclePage(),AuthorIdentityID:"author"}; v.Page.Status=StatusSubmitted; repo.versions[v.ID]=v
+	_,err:=s.Review(context.Background(),Actor{TenantID:"t1",IdentityID:"author"},v.ID,true,"review","approval-1")
+	if !errors.Is(err,ErrConflict){t.Fatalf("self review was not rejected: %v",err)}
+}
+func TestReviewRequiresExplicitReviewerAndApprovalReference(t *testing.T){
+	s,repo:=setupGrowthService()
+	v:=Version{ID:"v1",TenantID:"t1",Page:validLifecyclePage(),AuthorIdentityID:"author"}; v.Page.Status=StatusSubmitted; repo.versions[v.ID]=v
+	_,err:=s.Review(context.Background(),Actor{TenantID:"t1",IdentityID:"reviewer"},v.ID,true,"review","")
+	if !errors.Is(err,ErrInvalid){t.Fatalf("missing approval reference accepted: %v",err)}
+	got,err:=s.Review(context.Background(),Actor{TenantID:"t1",IdentityID:"reviewer"},v.ID,true,"approved after review","approval-1")
+	if err!=nil || got.Page.Status!=StatusApproved || got.ReviewerIdentityID!="reviewer" {t.Fatalf("review failed: %#v %v",got,err)}
+}
+func TestPublishRequiresSeparatePublisherAndCurrentEligibility(t *testing.T){
+	s,repo:=setupGrowthService()
+	v:=Version{ID:"v1",TenantID:"t1",Page:validLifecyclePage(),AuthorIdentityID:"author"}; v.Page.Status=StatusApproved; repo.versions[v.ID]=v
+	_,err:=s.Publish(context.Background(),Actor{TenantID:"t1",IdentityID:"author"},v.ID,time.Time{},"publish")
+	if !errors.Is(err,ErrConflict){t.Fatalf("author published own version: %v",err)}
+	s.Eligibility=fakeGrowthEligibility{eligible:false}
+	_,err=s.Publish(context.Background(),Actor{TenantID:"t1",IdentityID:"publisher"},v.ID,time.Time{},"publish")
+	if !errors.Is(err,ErrIneligible){t.Fatalf("ineligible content published: %v",err)}
+}
+func TestScheduledPublicationRechecksEligibilityAndCancels(t *testing.T){
+	s,repo:=setupGrowthService()
+	now:=s.now()
+	v:=Version{ID:"v1",TenantID:"t1",Page:validLifecyclePage(),AuthorIdentityID:"author"}; v.Page.Status=StatusApproved; repo.versions[v.ID]=v
+	scheduled,err:=s.Publish(context.Background(),Actor{TenantID:"t1",IdentityID:"publisher"},v.ID,now.Add(time.Hour),"schedule")
+	if err!=nil || scheduled.Page.Status!=StatusScheduled {t.Fatalf("schedule failed: %#v %v",scheduled,err)}
+	// Simulate the scheduler running at the due time after catalog visibility changes.
+	s.Now=func()time.Time{return now.Add(2*time.Hour)}
+	s.Eligibility=fakeGrowthEligibility{eligible:false}
+	activated,err:=s.ActivateDue(context.Background(),10)
+	if err!=nil || activated!=0 || repo.versions[v.ID].Page.Status!=StatusCancelled {t.Fatalf("ineligible schedule was exposed: %d %v",activated,err)}
+}
+func TestGrantLookupFailureFailsClosed(t *testing.T){
+	repo:=&fakeGrowthRepo{versions:map[string]Version{}}
+	s:=Service{Repository:repo,Grants:grantFailure{}}
+	_,err:=s.CreateDraft(context.Background(),Actor{TenantID:"t",IdentityID:"a"},validLifecyclePage(),AIProvenance{})
+	if !errors.Is(err,ErrUnauthorized){t.Fatalf("grant resolver failure did not deny: %v",err)}
+}
+type grantFailure struct{}
+func(grantFailure) HasGrant(context.Context,string,string,Action)(bool,error){return false,errors.New("private grant lookup failure")}
