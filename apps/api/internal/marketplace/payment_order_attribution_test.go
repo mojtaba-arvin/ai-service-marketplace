@@ -92,8 +92,8 @@ func seedOrderPaymentAttributionOrder(
 		INSERT INTO orders
 			(id,customer_id,idempotency_key,amount_minor,currency,status,tenant_id,
 			 scheduled_at,country_code,region_code,city_code,area_code)
-		VALUES($1,$2,$3,$4,$5,$6,$7,now(),'OM','muscat','muscat','al-khuwair')
-	`, orderID, customerID, "order-key-"+orderID, amount, currency, status, tenantID); err != nil {
+		VALUES($1,$2,$3,$4,$5,$6,$7,now(),$8,'muscat','muscat','al-khuwair')
+	`, orderID, customerID, "order-key-"+orderID, amount, currency, status, tenantID, countryCode); err != nil {
 		t.Fatal(err)
 	}
 	return orderID
@@ -131,7 +131,7 @@ func createOrderPaymentAttributionJournal(t *testing.T, ctx context.Context, poo
 	return journal.ID
 }
 
-func createSucceededOrderCapture(t *testing.T, ctx context.Context, store *Store, actor Actor, orderID, key, suffix string, amount int64, currency string) (PaymentOperation, string) {
+func createSucceededOrderCapture(t *testing.T, ctx context.Context, pool *pgxpool.Pool, store *Store, actor Actor, orderID, key, suffix string, amount int64, currency string) (PaymentOperation, string) {
 	t.Helper()
 	op, created, err := store.BeginOrderPaymentCapture(ctx, actor, orderID, "fake", key)
 	if err != nil || !created || op.OperationType != "capture" || op.AmountMinor != amount || op.Currency != currency {
@@ -141,7 +141,7 @@ func createSucceededOrderCapture(t *testing.T, ctx context.Context, store *Store
 	if err != nil {
 		t.Fatalf("record successful capture: %v", err)
 	}
-	journalID := createOrderPaymentAttributionJournal(t, ctx, store.DB.(*pgxpool.Pool), store, amount, currency, suffix)
+	journalID := createOrderPaymentAttributionJournal(t, ctx, pool, store, amount, currency, suffix)
 	if err = store.LinkPaymentOperationToJournal(ctx, op.ID, journalID); err != nil {
 		t.Fatalf("link capture to journal: %v", err)
 	}
@@ -276,7 +276,7 @@ func TestOrderPaymentAttributionConcurrencyAndCompetingCapturePostgres(t *testin
 	seedOrderPaymentAttributionMarket(t, ctx, pool, "OM", "OMR", false)
 	actor := seedOrderPaymentAttributionCustomer(t, ctx, pool, tenantID)
 	orderID := seedOrderPaymentAttributionOrder(t, ctx, pool, tenantID, actor.SubjectID, "accepted", "OM", "OMR", 5000)
-	op, journalID := createSucceededOrderCapture(t, ctx, store, actor, orderID, "concurrent-"+newTestID(t), newTestID(t), 5000, "OMR")
+	op, journalID := createSucceededOrderCapture(t, ctx, pool, store, actor, orderID, "concurrent-"+newTestID(t), newTestID(t), 5000, "OMR")
 	_ = journalID
 
 	const workers = 6
@@ -310,7 +310,7 @@ func TestOrderPaymentAttributionConcurrencyAndCompetingCapturePostgres(t *testin
 		}
 	}
 
-	competing, competingJournal := createSucceededOrderCapture(t, ctx, store, actor, orderID, "competing-"+newTestID(t), newTestID(t), 5000, "OMR")
+	competing, competingJournal := createSucceededOrderCapture(t, ctx, pool, store, actor, orderID, "competing-"+newTestID(t), newTestID(t), 5000, "OMR")
 	_ = competingJournal
 	if _, err := store.AttributeSuccessfulOrderCapture(ctx, competing.ID); !errors.Is(err, ErrOrderPaymentAttributionConflict) {
 		t.Fatalf("a second capture must not replace the authoritative source: %v", err)
