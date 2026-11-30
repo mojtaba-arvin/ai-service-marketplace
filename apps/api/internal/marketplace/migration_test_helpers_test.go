@@ -49,8 +49,8 @@ func ensureTestOperatorGrants(ctx context.Context, pool *pgxpool.Pool, actor Act
 			case "031_operator_action_grants.sql", "032_operator_permission_event_integrity.sql",
 				"033_incident_report_intake.sql", "034_incident_reviewer_workflow.sql",
 				"035_private_incident_evidence.sql", "036_ledger_truncate_guard.sql",
-				"037_incident_evidence_lifecycle.sql", "038_evidence_deletion.sql",
-				"039_evidence_orphan_inventory.sql", "040_finance_rule_lifecycle.sql":
+				"037_incident_evidence_lifecycle.sql", "038_incident_evidence_deletion.sql",
+				"039_incident_evidence_orphan_inventory.sql", "040_finance_rule_lifecycle.sql":
 				continue
 			}
 		}
