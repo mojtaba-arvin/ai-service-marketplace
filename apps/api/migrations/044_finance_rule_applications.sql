@@ -71,6 +71,8 @@ CREATE INDEX IF NOT EXISTS finance_rule_applications_source_idx
     ON finance_rule_applications(tenant_id,source_order_id,applied_at DESC);
 CREATE INDEX IF NOT EXISTS finance_rule_applications_rule_idx
     ON finance_rule_applications(tenant_id,rule_id,rule_version,applied_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS finance_rule_applications_one_rule_version_per_order_idx
+    ON finance_rule_applications(tenant_id,source_order_id,rule_id,rule_version);
 
 CREATE TABLE IF NOT EXISTS finance_rule_application_events (
     id text PRIMARY KEY,
