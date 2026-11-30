@@ -148,11 +148,11 @@ func (s SupportEscalationService) now() time.Time {
 }
 
 func validateEscalationPolicy(policy EscalationPolicy, allowUnversioned bool) error {
-	if strings.TrimSpace(policy.ID) == "" || strings.TrimSpace(policy.TenantID) == "" ||
+	if strings.TrimSpace(policy.ID) == "" || len(policy.ID) > 120 || strings.TrimSpace(policy.TenantID) == "" || len(policy.TenantID) > 120 ||
 		policy.EffectiveFrom.IsZero() || len(policy.Steps) == 0 || len(policy.Steps) > 10 {
 		return ErrEscalationInvalid
 	}
-	if (!allowUnversioned && policy.Version < 1) || (allowUnversioned && policy.Version != 0 && policy.Version < 1) {
+	if (!allowUnversioned && policy.Version < 1) || (allowUnversioned && policy.Version != 0) {
 		return ErrEscalationInvalid
 	}
 	if policy.EffectiveUntil != nil && !policy.EffectiveUntil.After(policy.EffectiveFrom) {
@@ -162,7 +162,8 @@ func validateEscalationPolicy(policy EscalationPolicy, allowUnversioned bool) er
 	for _, step := range policy.Steps {
 		if step.Level < 1 || step.Level > 10 || step.OffsetFromDueSeconds < -31536000 ||
 			step.OffsetFromDueSeconds > 31536000 ||
-			(strings.TrimSpace(step.TargetTeamID) == "" && strings.TrimSpace(step.TargetSupportIdentityID) == "") ||
+			(strings.TrimSpace(step.TargetTeamID) == "") == (strings.TrimSpace(step.TargetSupportIdentityID) == "") ||
+			len(step.TargetTeamID) > 200 || len(step.TargetSupportIdentityID) > 200 ||
 			(step.TargetPriority != "" && step.TargetPriority != "low" && step.TargetPriority != "normal" &&
 				step.TargetPriority != "high" && step.TargetPriority != "urgent") {
 			return ErrEscalationInvalid
@@ -212,16 +213,21 @@ func (s SupportEscalationService) GenerateCandidates(ctx context.Context, limit 
 		return 0, err
 	}
 	created := 0
+	casesProcessed := 0
 	for _, policy := range policies {
+		if casesProcessed >= limit { break }
 		if validateEscalationPolicy(policy, false) != nil || policy.EffectiveFrom.After(now) ||
 			(policy.EffectiveUntil != nil && !now.Before(*policy.EffectiveUntil)) {
 			continue
 		}
-		cases, listErr := s.Repository.ListEligibleCases(ctx, policy, now, limit)
+		remaining := limit - casesProcessed
+		cases, listErr := s.Repository.ListEligibleCases(ctx, policy, now, remaining)
 		if listErr != nil {
 			return created, listErr
 		}
 		for _, supportCase := range cases {
+			if casesProcessed >= limit { break }
+			casesProcessed++
 			if supportCase.TenantID != policy.TenantID || supportCase.ID == "" ||
 				supportCase.SLADueAt.IsZero() || supportCase.UpdatedAt.IsZero() ||
 				supportCase.Status == "resolved" || supportCase.Status == "closed" {
@@ -272,6 +278,7 @@ func (s SupportEscalationService) ListQueue(ctx context.Context, actor Actor, fi
 			filter.Priority != "high" && filter.Priority != "urgent") ||
 		(filter.Status != "" && filter.Status != "pending" && filter.Status != "approved" &&
 			filter.Status != "rejected" && filter.Status != "stale") ||
+		(filter.DueFrom != nil && filter.DueFrom.IsZero()) || (filter.DueUntil != nil && filter.DueUntil.IsZero()) ||
 		(filter.DueFrom != nil && filter.DueUntil != nil && filter.DueUntil.Before(*filter.DueFrom)) {
 		return nil, ErrEscalationInvalid
 	}
