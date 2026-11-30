@@ -217,7 +217,7 @@ func (s *Store) Transition(ctx context.Context, t financerules.Transition) (fina
 		nullableFinanceTimePtr(updated.ScheduledFor),nullableFinanceTimePtr(updated.ActivatedAt),
 		nullableFinanceString(updated.PublishedBy),nullableFinanceTimePtr(updated.RetiredAt),
 		t.At.UTC(),updated.LastReason,eventID)
-	if err!=nil{return financerules.Record{},err}
+	if err!=nil{return financerules.Record{},financeRuleTransitionError(err)}
 	_,err=tx.Exec(ctx,`INSERT INTO finance_rule_lifecycle_events(
 		id,tenant_id,rule_id,version,event_type,actor_id,from_status,to_status,reason,before_state,after_state,created_at
 	) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
