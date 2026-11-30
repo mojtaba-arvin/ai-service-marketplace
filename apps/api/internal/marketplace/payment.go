@@ -39,6 +39,8 @@ type ProviderResult struct {
 
 type PaymentWebhook struct {
 	EventID string `json:"event_id"`
+	AmountMinor int64 `json:"amount_minor"`
+	Currency string `json:"currency"`
 	OperationKey string `json:"operation_key"`
 	Status string `json:"status"`
 	ExternalReference string `json:"external_reference"`
