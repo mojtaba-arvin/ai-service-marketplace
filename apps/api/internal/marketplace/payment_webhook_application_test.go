@@ -166,6 +166,25 @@ func TestApplyPaymentWebhookAtomicPostgres(t *testing.T) {
 		t.Fatal("missing operation left a receipt that could suppress retry")
 	}
 
+	// Complete a legacy receipt-only record instead of acknowledging it
+	// as applied when the operation transition/audit event is still missing.
+	legacyOp := newPaymentWebhookTestOperation(t, ctx, store, fmt.Sprintf("webhook-legacy-receipt-%d", time.Now().UnixNano()))
+	legacyEvent := PaymentWebhook{
+		EventID: "evt-legacy-receipt-" + legacyOp.ID, OperationKey: legacyOp.IdempotencyKey,
+		Status: "succeeded", ExternalReference: "provider-ref-legacy-" + legacyOp.ID,
+	}
+	legacyPayload, legacySignature := signedPaymentWebhook(t, provider, legacyEvent)
+	if duplicate, err := store.RecordPaymentWebhook(ctx, "fake", legacyEvent.EventID, legacyPayload); err != nil || duplicate {
+		t.Fatalf("seed legacy receipt-only record: duplicate=%v err=%v", duplicate, err)
+	}
+	legacyApplied, duplicate, err := store.ApplyPaymentWebhook(ctx, "fake", provider, legacyPayload, legacySignature)
+	if err != nil || duplicate || legacyApplied.Status != "succeeded" {
+		t.Fatalf("atomic application must complete receipt-only record: %#v duplicate=%v err=%v", legacyApplied, duplicate, err)
+	}
+	if countPaymentWebhookEvents(t, ctx, pool, legacyOp.ID, "provider_webhook") != 1 {
+		t.Fatal("legacy receipt-only record was not completed with exactly one audit event")
+	}
+
 	// A verified provider failure is a valid terminal outcome with a reason.
 	failedOp := newPaymentWebhookTestOperation(t, ctx, store, fmt.Sprintf("webhook-failed-%d", time.Now().UnixNano()))
 	failureEvent := PaymentWebhook{
