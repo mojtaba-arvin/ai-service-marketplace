@@ -56,8 +56,7 @@ func (s *Store) ApplyPaymentWebhook(
 		(event.Status != "succeeded" && event.Status != "failed") ||
 		event.ExternalReference != strings.TrimSpace(event.ExternalReference) || len(event.ExternalReference) > 200 ||
 		event.FailureCode != strings.TrimSpace(event.FailureCode) || len(event.FailureCode) > 200 ||
-		(event.Status == "succeeded" && event.ExternalReference == "") ||
-		(event.Status == "failed" && event.FailureCode == "") {
+		(event.Status == "succeeded" && event.ExternalReference == "") {
 		return PaymentOperation{}, false, ErrPaymentStateConflict
 	}
 
