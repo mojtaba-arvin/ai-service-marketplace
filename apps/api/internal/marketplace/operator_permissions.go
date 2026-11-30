@@ -49,6 +49,11 @@ var operatorGrantableActions = map[Action]struct{}{
 	ActionFinanceRulesPublish:         {},
 	ActionFinanceRulesRetire:          {},
 	ActionFinanceAccountsManage:       {},
+	ActionFinanceRulesApply:            {},
+	ActionFinanceRulesReverse:          {},
+	ActionFinanceEntitlementsRedeem:    {},
+	ActionFinanceEntitlementsExpire:    {},
+	ActionFinanceEntitlementsRevoke:    {},
 }
 
 func validOperatorGrantAction(action Action) bool {
