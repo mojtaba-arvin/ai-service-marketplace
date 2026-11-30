@@ -122,7 +122,7 @@ These are repository capabilities, not evidence that every domain is complete or
 
 ## Current operational priorities after PR #220 — 2026-11-26
 
-1. TRUST-002 evidence lifecycle: private encrypted storage and API-mediated retrieval are merged; finish `incident:evidence:manage`, audited retention/legal-hold administration, retryable/idempotent expiry deletion, backup-expiry coordination, re-encryption/restore rehearsal, PostgreSQL HTTP regression tests and maintainer acceptance. Keep opaque refs non-public and do not invent retention periods.
+1. TRUST-002 evidence lifecycle: PR #550 merged the separate `incident:evidence:manage` grant and audited retention/legal-hold API as migration 037. Issue #318 is extracting retryable deletion, permanent tombstones, orphan inventory and key rotation from its historical stacked branch onto current main as migrations 038/039; exact-head checks and coordinated restore remain required. Keep opaque refs non-public and do not invent retention periods.
 2. Deployment/Core QA: execute against real adopter infrastructure and maintainer verification; GitHub CI cannot provide host, DNS, OTP provider, production secrets or backup-restore acceptance.
 3. ADMIN-001: review recorded tenant-isolation, bootstrap-recovery and permission-revocation test evidence; merged implementation is not acceptance.
 4. Analytics/Support: execute the merged runbooks and retain operational evidence.
@@ -154,3 +154,12 @@ No separate independent QA operator, acceptance worker, or external sign-off is 
 - Migration 037 extends permission and evidence-audit contracts. No default retention period or byte deletion is introduced by this slice.
 - PR #249 was refreshed onto current `main` without rewriting its original branch history. Exact-head CI, Security and Work Item Guard must pass on the refreshed merge commit before merge.
 - Issue #318 remains responsible for retryable byte deletion, tombstones, orphan inventory, key re-encryption and coordinated restore evidence. No feature acceptance flag is changed.
+
+
+## Latest delivery — 2026-11-30 (TRUST-002 reconciliation)
+
+- PR #550 merged as `d79fda50f5abb84e9c5b5d7960d8a7001b1c9fff`; migration 037 is the separately authorized evidence lifecycle API. Issue #217 is closed.
+- The full deletion/recovery source is PR #351, based on the historical #217 branch. Do not retarget that stacked PR. A current-main extraction is underway as PR replacement branch `feature/issue-318-retryable-evidence-deletion-current-main-v2`, assigning migration 038 to deletion/tombstones and 039 to orphan inventory.
+- The replacement includes retryable deletion, row locks/leases/claim tokens, permanent tombstones, append-only outcomes, fingerprint-only orphan inventory, atomic offline key re-encryption, and tests. It has not yet passed exact-head checks.
+- No automatic deletion may be enabled without explicit expiry and legal-hold state. Backup expiry and coordinated restore remain adopter-operated; historical keys must remain available until the coordinated restore rehearsal is recorded.
+- #502 remains open for adopter-approved retention/deletion/backup/key policy evidence. #318 remains open; no feature acceptance fields changed.
