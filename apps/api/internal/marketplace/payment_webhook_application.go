@@ -131,7 +131,7 @@ func (s *Store) ApplyPaymentWebhook(
 			FROM payment_operation_events
 			WHERE operation_id=$1
 				AND event_type IN ('provider_webhook','webhook_ignored')
-				AND details LIKE $2 || '%'
+				AND left(details, length($2)) = $2
 		)
 	`, op.ID, details).Scan(&alreadyApplied)
 	if err != nil {
