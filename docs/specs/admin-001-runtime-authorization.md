@@ -68,3 +68,10 @@ inputs from a tenant-scoped, currently requested order.
 - Implementation/merge does not set ADMIN-001 `passes=true`. Acceptance still
   requires maintainer review of the complete Store inventory, exact-head
   required CI/security evidence and deployment bootstrap evidence.
+
+
+## ADMIN-003 prerequisite — dedicated operational audit read
+
+The authorization vocabulary now includes the exact read-only action `operator:audit:read`, delivered by Issue #386 / migration 041. It is separate from `operator:permissions:manage`, `case:read`, `analytics:read` and operator membership. Grant/revoke continues to use the existing permission-manager authority, same-tenant active operator membership, no-self-grant/no-self-revocation checks and append-only tuple-bound permission events.
+
+The grant authorizes only the same tenant's operational audit scope. It grants no mutation, export, permission management, private evidence retrieval or financial authority. ADMIN-003 query implementation and acceptance remain owned by #315; this prerequisite does not change feature acceptance.
