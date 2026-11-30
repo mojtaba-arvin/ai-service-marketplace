@@ -42,6 +42,7 @@ type PaymentWebhook struct {
 	OperationKey string `json:"operation_key"`
 	Status string `json:"status"`
 	ExternalReference string `json:"external_reference"`
+	FailureCode string `json:"failure_code,omitempty"`
 }
 
 type PaymentProvider interface {
@@ -134,10 +135,19 @@ func (p *FakePaymentProvider) VerifyWebhook(ctx context.Context,payload []byte,s
 	}
 	var event PaymentWebhook
 	if err=json.Unmarshal(payload,&event); err!=nil { return PaymentWebhook{},err }
-	if event.EventID=="" || event.OperationKey=="" || (event.Status!="succeeded" && event.Status!="failed") {
-		return PaymentWebhook{},errors.New("invalid payment webhook payload")
+	if event.EventID == "" || event.EventID != strings.TrimSpace(event.EventID) || len(event.EventID) > 200 ||
+		event.OperationKey == "" || event.OperationKey != strings.TrimSpace(event.OperationKey) || len(event.OperationKey) > 200 ||
+		(event.Status != "succeeded" && event.Status != "failed") {
+		return PaymentWebhook{}, errors.New("invalid payment webhook payload")
 	}
-	return event,nil
+	if event.ExternalReference != strings.TrimSpace(event.ExternalReference) || len(event.ExternalReference) > 200 ||
+		event.FailureCode != strings.TrimSpace(event.FailureCode) || len(event.FailureCode) > 200 {
+		return PaymentWebhook{}, errors.New("invalid payment webhook payload")
+	}
+	if event.Status == "succeeded" && event.ExternalReference == "" {
+		return PaymentWebhook{}, errors.New("successful payment webhook requires external reference")
+	}
+	return event, nil
 }
 
 type PaymentOperation struct {
@@ -263,6 +273,9 @@ func (s *Store) ResolveUnknownPayment(ctx context.Context,operationID,status,ext
 	return op,nil
 }
 
+// RecordPaymentWebhook stores a receipt without applying an operation outcome.
+// New provider webhook handlers must call ApplyPaymentWebhook so receipt,
+// state transition and audit event commit atomically.
 func (s *Store) RecordPaymentWebhook(ctx context.Context,providerCode,eventID string,payload []byte) (bool,error) {
 	providerCode=strings.ToLower(strings.TrimSpace(providerCode))
 	eventID=strings.TrimSpace(eventID)
