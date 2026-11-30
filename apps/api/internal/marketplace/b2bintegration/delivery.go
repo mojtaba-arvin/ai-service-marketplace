@@ -1,9 +1,11 @@
 package b2bintegration
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -85,9 +87,12 @@ type DeliveryWorkerConfig struct {
 	Jitter func(time.Duration)time.Duration
 }
 
+type EndpointPolicy interface { Validate(context.Context, url.URL) error }
+
 type DeliveryWorker struct {
 	Repository DeliveryRepository
 	Secrets SecretResolver
+	Endpoints EndpointPolicy
 	Client *http.Client
 	Config DeliveryWorkerConfig
 }
@@ -96,7 +101,7 @@ type DeliveryResult struct { Claimed,Delivered,Retried,DeadLettered,Stopped int 
 
 func (w DeliveryWorker) RunOnce(ctx context.Context)(DeliveryResult,error){
 	var result DeliveryResult
-	if w.Repository==nil || w.Secrets==nil || w.Client==nil || w.Config.BatchSize<1 ||
+	if w.Repository==nil || w.Secrets==nil || w.Endpoints==nil || w.Client==nil || w.Config.BatchSize<1 ||
 		w.Config.BatchSize>500 || w.Config.MaxAttempts<1 || w.Config.MaxAttempts>25 ||
 		w.Config.Lease<=0 || w.Config.Timeout<=0 || w.Config.BaseBackoff<=0 ||
 		w.Config.MaxBackoff<w.Config.BaseBackoff {
@@ -147,12 +152,13 @@ func (w DeliveryWorker) RunOnce(ctx context.Context)(DeliveryResult,error){
 
 func (w DeliveryWorker) send(ctx context.Context,sub Subscription,d Delivery,secret Secret,at time.Time)(int,string,error){
 	u,err:=url.Parse(sub.Endpoint)
-	if err!=nil || u.Scheme!="https" || u.Host=="" || u.User!=nil || u.Fragment!="" {
+	if err!=nil || u.Scheme!="https" || u.Host=="" || u.User!=nil || u.Fragment!="" || u.RawQuery!="" {
 		return 0,"permanent_failure",ErrDeliveryInvalid
 	}
+	if err:=w.Endpoints.Validate(ctx,*u);err!=nil{return 0,"permanent_failure",ErrDeliveryInvalid}
 	signature,err:=SignWebhook(secret.Value,at,d.EventID,d.Payload)
 	if err!=nil{return 0,"permanent_failure",err}
-	req,err:=http.NewRequestWithContext(ctx,http.MethodPost,u.String(),strings.NewReader(string(d.Payload)))
+	req,err:=http.NewRequestWithContext(ctx,http.MethodPost,u.String(),bytes.NewReader(d.Payload))
 	if err!=nil{return 0,"permanent_failure",err}
 	req.Header.Set("Content-Type","application/json")
 	req.Header.Set("User-Agent","ai-service-marketplace-webhooks/1")
@@ -212,7 +218,7 @@ func validDelivery(d Delivery)bool{
 	return strings.TrimSpace(d.ID)!="" && strings.TrimSpace(d.TenantID)!="" &&
 		strings.TrimSpace(d.SubscriptionID)!="" && validEventID(d.EventID) &&
 		strings.TrimSpace(d.EventType)!="" && strings.TrimSpace(d.SchemaVersion)!="" &&
-		len(d.Payload)>0 && len(d.Payload)<=maxDeliveryPayload &&
+		len(d.Payload)>0 && len(d.Payload)<=maxDeliveryPayload && json.Valid(d.Payload) &&
 		strings.TrimSpace(d.LeaseToken)!="" && d.Attempts>=0
 }
 
@@ -224,13 +230,15 @@ type OperatorGrantChecker interface {
 
 type DeliveryAdmin struct { Repository DeliveryRepository; Grants OperatorGrantChecker }
 
-func (a DeliveryAdmin) Inspect(ctx context.Context,tenantID,actorID,deliveryID string)(Delivery,[]Attempt,error){
-	if a.Repository==nil || a.Grants==nil || !adminScopeValid(tenantID,actorID,deliveryID){return Delivery{},nil,ErrAccessDenied}
+type DeliverySummary struct { ID string; TenantID string; SubscriptionID string; EventID string; EventType string; SchemaVersion string; Attempts int; State string; CreatedAt time.Time }
+
+func (a DeliveryAdmin) Inspect(ctx context.Context,tenantID,actorID,deliveryID string)(DeliverySummary,[]Attempt,error){
+	if a.Repository==nil || a.Grants==nil || !adminScopeValid(tenantID,actorID,deliveryID){return DeliverySummary{},nil,ErrAccessDenied}
 	ok,err:=a.Grants.HasGrant(ctx,tenantID,actorID,"b2b:webhooks:read")
 	if err!=nil || !ok{return Delivery{},nil,ErrAccessDenied}
-	d,err:=a.Repository.GetDelivery(ctx,tenantID,deliveryID);if err!=nil{return Delivery{},nil,err}
+	d,err:=a.Repository.GetDelivery(ctx,tenantID,deliveryID);if err!=nil{return DeliverySummary{},nil,err}
 	attempts,err:=a.Repository.ListAttempts(ctx,tenantID,deliveryID,100)
-	return d,attempts,err
+	return DeliverySummary{ID:d.ID,TenantID:d.TenantID,SubscriptionID:d.SubscriptionID,EventID:d.EventID,EventType:d.EventType,SchemaVersion:d.SchemaVersion,Attempts:d.Attempts,CreatedAt:d.CreatedAt},attempts,err
 }
 
 func (a DeliveryAdmin) Replay(ctx context.Context,tenantID,actorID,deliveryID,reason string,now time.Time)error{
