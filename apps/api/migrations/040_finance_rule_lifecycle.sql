@@ -181,7 +181,7 @@ BEFORE UPDATE OR DELETE ON finance_rule_versions
 FOR EACH ROW EXECUTE FUNCTION guard_finance_rule_version_mutation();
 
 
-CREATE OR REPLACE FUNCTION ensure_finance_rule_lifecycle_event_matches() RETURNS trigger LANGUAGE plpgsql AS $
+CREATE OR REPLACE FUNCTION ensure_finance_rule_lifecycle_event_matches() RETURNS trigger LANGUAGE plpgsql AS $finance$
 DECLARE
     event_record finance_rule_lifecycle_events%ROWTYPE;
     expected_event text;
@@ -212,17 +212,17 @@ BEGIN
         END IF;
     END IF;
     RETURN NULL;
-END $;
+END $finance$;
 
 CREATE CONSTRAINT TRIGGER finance_rule_lifecycle_event_matches
 AFTER INSERT OR UPDATE ON finance_rule_versions
 DEFERRABLE INITIALLY DEFERRED
 FOR EACH ROW EXECUTE FUNCTION ensure_finance_rule_lifecycle_event_matches();
 
-CREATE OR REPLACE FUNCTION reject_finance_rule_truncate() RETURNS trigger LANGUAGE plpgsql AS $
+CREATE OR REPLACE FUNCTION reject_finance_rule_truncate() RETURNS trigger LANGUAGE plpgsql AS $finance$
 BEGIN
     RAISE EXCEPTION 'finance rule versions and lifecycle events cannot be truncated';
-END $;
+END $finance$;
 
 CREATE TRIGGER finance_rule_versions_no_truncate
 BEFORE TRUNCATE ON finance_rule_versions
