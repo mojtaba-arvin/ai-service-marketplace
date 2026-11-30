@@ -172,7 +172,7 @@ BEGIN
             WHEN 'retired' THEN 'retired'
             ELSE ''
         END;
-        IF event_record.event_type<>expected_event OR event_record.from_status<>OLD.status THEN
+        IF event_record.event_type<>expected_event OR event_record.from_status IS DISTINCT FROM OLD.status THEN
             RAISE EXCEPTION 'finance rule transition requires a matching lifecycle event';
         END IF;
     END IF;
