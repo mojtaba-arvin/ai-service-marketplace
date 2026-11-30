@@ -238,3 +238,27 @@ func TestOperatorAuditReadGrantIsExplicitAndPurePolicyRemainsDenyByDefault(t *te
 		t.Fatalf("pure operator policy must remain deny-by-default without a persisted grant: %v", err)
 	}
 }
+
+
+func TestFinanceRuleGrantActionsAreExplicit(t *testing.T) {
+	for _, action := range []Action{
+		ActionFinanceRulesRead,
+		ActionFinanceRulesAuthor,
+		ActionFinanceRulesApprove,
+		ActionFinanceRulesPublish,
+		ActionFinanceRulesRetire,
+	} {
+		if !validOperatorGrantAction(action) {
+			t.Fatalf("finance rule action %q must be explicitly grantable", action)
+		}
+	}
+	for _, action := range []Action{
+		Action("finance:*"),
+		Action("finance:rules:*"),
+		Action("finance:rules:delete"),
+	} {
+		if validOperatorGrantAction(action) {
+			t.Fatalf("unregistered finance action %q must not be grantable", action)
+		}
+	}
+}
