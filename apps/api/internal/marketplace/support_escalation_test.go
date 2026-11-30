@@ -99,8 +99,8 @@ func (r *escalationRepositoryFixture) ListCandidates(_ context.Context, tenant s
 		if c.TenantID != tenant || (filter.MarketID != "" && c.MarketID != filter.MarketID) ||
 			(filter.Priority != "" && c.CasePriority != filter.Priority) ||
 			(filter.Status != "" && c.Status != filter.Status) ||
-			(filter.DueFrom != nil && c.TriggerAt.Before(*filter.DueFrom)) ||
-			(filter.DueUntil != nil && c.TriggerAt.After(*filter.DueUntil)) {
+			(filter.DueFrom != nil && c.SLADueAt.Before(*filter.DueFrom)) ||
+			(filter.DueUntil != nil && c.SLADueAt.After(*filter.DueUntil)) {
 			continue
 		}
 		out = append(out, c)
@@ -246,7 +246,8 @@ func TestEscalationQueueRequiresReadGrantAndAppliesBounds(t *testing.T) {
 		Priority: "high", Status: "open", SLADueAt: now, UpdatedAt: now,
 	}}
 	if _, err := service.GenerateCandidates(context.Background(), 10); err != nil { t.Fatal(err) }
-	rows, err := service.ListQueue(context.Background(), actor, EscalationQueueFilter{MarketID: "OM", Priority: "high", Status: "pending"}, 20)
+	dueFrom, dueUntil := now.Add(-time.Minute), now.Add(time.Minute)
+	rows, err := service.ListQueue(context.Background(), actor, EscalationQueueFilter{MarketID: "OM", Priority: "high", Status: "pending", DueFrom: &dueFrom, DueUntil: &dueUntil}, 20)
 	if err != nil || len(rows) != 2 {
 		t.Fatalf("bounded tenant queue: %d %v", len(rows), err)
 	}
