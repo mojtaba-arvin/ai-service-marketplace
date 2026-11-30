@@ -10,7 +10,9 @@ RUN go mod tidy \
     && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/outbox-worker ./cmd/outbox-worker \
     && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/analytics-worker ./cmd/analytics-worker \
     && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/analytics-rebuild ./cmd/analytics-rebuild \
-    && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/operator-permissions-bootstrap ./cmd/operator-permissions-bootstrap
+    && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/operator-permissions-bootstrap ./cmd/operator-permissions-bootstrap \
+    && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/evidence-retention-worker ./cmd/evidence-retention-worker \
+    && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/evidence-key-rotation ./cmd/evidence-key-rotation
 
 FROM alpine:3.21
 RUN apk add --no-cache ca-certificates wget \
@@ -24,6 +26,8 @@ COPY --from=build /out/outbox-worker /app/outbox-worker
 COPY --from=build /out/analytics-worker /app/analytics-worker
 COPY --from=build /out/analytics-rebuild /app/analytics-rebuild
 COPY --from=build /out/operator-permissions-bootstrap /app/operator-permissions-bootstrap
+COPY --from=build /out/evidence-retention-worker /app/evidence-retention-worker
+COPY --from=build /out/evidence-key-rotation /app/evidence-key-rotation
 COPY --from=build /src/migrations /app/migrations
 USER app:app
 EXPOSE 8080
