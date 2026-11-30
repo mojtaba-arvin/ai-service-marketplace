@@ -1,0 +1,349 @@
+package marketplace
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+)
+
+var (
+	ErrEscalationInvalid = errors.New("invalid support escalation input")
+	ErrEscalationConflict = errors.New("support escalation state conflict")
+	ErrEscalationUnavailable = errors.New("support escalation dependency unavailable")
+)
+
+const (
+	ActionSupportEscalationManage  Action = "support:escalation:manage"
+	ActionSupportEscalationApprove Action = "support:escalation:approve"
+)
+
+type EscalationStep struct {
+	Level                    int
+	OffsetFromDueSeconds     int64
+	TargetTeamID             string
+	TargetSupportIdentityID  string
+	TargetPriority            string
+}
+
+type EscalationPolicy struct {
+	ID           string
+	TenantID     string
+	Version      int
+	EffectiveFrom time.Time
+	EffectiveUntil *time.Time
+	Steps        []EscalationStep
+	CreatedBy    string
+	CreatedAt    time.Time
+}
+
+type EscalationCase struct {
+	ID             string
+	TenantID       string
+	MarketID       string
+	Locale         string
+	Priority       string
+	Status         string
+	AssignedSupportIdentityID string
+	SLADueAt       time.Time
+	UpdatedAt      time.Time
+}
+
+type EscalationCandidate struct {
+	ID             string
+	IdempotencyKey string
+	TenantID       string
+	CaseID         string
+	MarketID       string
+	Locale         string
+	PolicyID       string
+	PolicyVersion  int
+	Level          int
+	OffsetFromDueSeconds int64
+	TriggerAt      time.Time
+	ObservedAt     time.Time
+	CaseUpdatedAt  time.Time
+	CaseStatus     string
+	CasePriority   string
+	CurrentAssigneeID string
+	TargetTeamID   string
+	TargetSupportIdentityID string
+	TargetPriority string
+	Status         string
+}
+
+type EscalationQueueFilter struct {
+	MarketID string
+	DueFrom  *time.Time
+	DueUntil *time.Time
+	Priority string
+	Status   string
+}
+
+type NotificationTemplateRef struct {
+	ID       string
+	Revision int
+	TenantID string
+	MarketID string
+	Locale   string
+	Approved bool
+}
+
+type EscalationApproval struct {
+	TenantID             string
+	CandidateID          string
+	ExpectedCaseUpdatedAt time.Time
+	ActorID              string
+	Reason               string
+	Notify               bool
+	Template             *NotificationTemplateRef
+	At                   time.Time
+}
+
+type EscalationRepository interface {
+	// CreatePolicy allocates the next immutable policy version and appends its
+	// audit event in the same transaction. The caller never chooses a version.
+	CreatePolicy(context.Context, EscalationPolicy) (EscalationPolicy, error)
+	ListEffectivePolicies(context.Context, time.Time, int) ([]EscalationPolicy, error)
+	// ListEligibleCases returns tenant-scoped open cases and authoritative
+	// market/locale attribution for one policy. SLA timestamps come from rows.
+	ListEligibleCases(context.Context, EscalationPolicy, time.Time, int) ([]EscalationCase, error)
+	// CreateCandidate is unique on its idempotency key and never mutates a case.
+	CreateCandidate(context.Context, EscalationCandidate) (EscalationCandidate, bool, error)
+	GetCandidate(context.Context, string, string) (EscalationCandidate, error)
+	ListCandidates(context.Context, string, EscalationQueueFilter, int) ([]EscalationCandidate, error)
+	// ApproveCandidate locks the candidate and case, revalidates the captured
+	// case version and same-tenant active target, then atomically applies only
+	// the approved changes, appends immutable audit and (if requested) an
+	// outbox notification intent. A duplicate approval cannot repeat effects.
+	ApproveCandidate(context.Context, EscalationApproval, EscalationCandidate) (EscalationCandidate, error)
+	RejectCandidate(context.Context, string, string, string, string, time.Time) (EscalationCandidate, error)
+}
+
+type SupportEscalationAuthorizer interface {
+	// Authorize must verify active same-tenant support-agent membership and
+	// the exact action grant in the same transaction as consequential writes.
+	Authorize(context.Context, Actor, Action) error
+}
+
+type ApprovedTemplateResolver interface {
+	ResolveApproved(context.Context, string, string, string, string) (NotificationTemplateRef, error)
+}
+
+type SupportEscalationService struct {
+	Repository EscalationRepository
+	Authorizer SupportEscalationAuthorizer
+	Templates  ApprovedTemplateResolver
+	Now        func() time.Time
+}
+
+func (s SupportEscalationService) now() time.Time {
+	if s.Now != nil {
+		return s.Now().UTC()
+	}
+	return time.Now().UTC()
+}
+
+func validateEscalationPolicy(policy EscalationPolicy, allowUnversioned bool) error {
+	if strings.TrimSpace(policy.ID) == "" || len(policy.ID) > 120 || strings.TrimSpace(policy.TenantID) == "" || len(policy.TenantID) > 120 ||
+		policy.EffectiveFrom.IsZero() || len(policy.Steps) == 0 || len(policy.Steps) > 10 {
+		return ErrEscalationInvalid
+	}
+	if (!allowUnversioned && policy.Version < 1) || (allowUnversioned && policy.Version != 0) {
+		return ErrEscalationInvalid
+	}
+	if policy.EffectiveUntil != nil && !policy.EffectiveUntil.After(policy.EffectiveFrom) {
+		return ErrEscalationInvalid
+	}
+	levels := make(map[int]struct{}, len(policy.Steps))
+	for _, step := range policy.Steps {
+		if step.Level < 1 || step.Level > 10 || step.OffsetFromDueSeconds < -31536000 ||
+			step.OffsetFromDueSeconds > 31536000 ||
+			(strings.TrimSpace(step.TargetTeamID) == "") == (strings.TrimSpace(step.TargetSupportIdentityID) == "") ||
+			len(step.TargetTeamID) > 200 || len(step.TargetSupportIdentityID) > 200 ||
+			(step.TargetPriority != "" && step.TargetPriority != "low" && step.TargetPriority != "normal" &&
+				step.TargetPriority != "high" && step.TargetPriority != "urgent") {
+			return ErrEscalationInvalid
+		}
+		if _, exists := levels[step.Level]; exists {
+			return ErrEscalationInvalid
+		}
+		levels[step.Level] = struct{}{}
+	}
+	return nil
+}
+
+func (s SupportEscalationService) CreatePolicy(ctx context.Context, actor Actor, policy EscalationPolicy) (EscalationPolicy, error) {
+	if s.Repository == nil || s.Authorizer == nil || actor.TenantID == "" || actor.SubjectID == "" {
+		return EscalationPolicy{}, ErrEscalationUnavailable
+	}
+	if err := s.Authorizer.Authorize(ctx, actor, ActionSupportEscalationManage); err != nil {
+		return EscalationPolicy{}, err
+	}
+	if policy.ID == "" {
+		id, err := newID()
+		if err != nil {
+			return EscalationPolicy{}, err
+		}
+		policy.ID = id
+	}
+	policy.TenantID = actor.TenantID
+	policy.Version = 0
+	policy.CreatedBy = actor.SubjectID
+	policy.CreatedAt = s.now()
+	if err := validateEscalationPolicy(policy, true); err != nil {
+		return EscalationPolicy{}, err
+	}
+	return s.Repository.CreatePolicy(ctx, policy)
+}
+
+// GenerateCandidates is safe to run repeatedly. It derives due times only
+// from persisted support cases and configured policy offsets. It creates
+// review candidates but never mutates cases, changes priority or sends mail.
+func (s SupportEscalationService) GenerateCandidates(ctx context.Context, limit int) (int, error) {
+	if s.Repository == nil || limit < 1 || limit > 500 {
+		return 0, ErrEscalationInvalid
+	}
+	now := s.now()
+	policies, err := s.Repository.ListEffectivePolicies(ctx, now, limit)
+	if err != nil {
+		return 0, err
+	}
+	created := 0
+	casesProcessed := 0
+	for _, policy := range policies {
+		if casesProcessed >= limit { break }
+		if validateEscalationPolicy(policy, false) != nil || policy.EffectiveFrom.After(now) ||
+			(policy.EffectiveUntil != nil && !now.Before(*policy.EffectiveUntil)) {
+			continue
+		}
+		remaining := limit - casesProcessed
+		cases, listErr := s.Repository.ListEligibleCases(ctx, policy, now, remaining)
+		if listErr != nil {
+			return created, listErr
+		}
+		for _, supportCase := range cases {
+			if casesProcessed >= limit { break }
+			casesProcessed++
+			if supportCase.TenantID != policy.TenantID || supportCase.ID == "" ||
+				supportCase.SLADueAt.IsZero() || supportCase.UpdatedAt.IsZero() ||
+				supportCase.Status == "resolved" || supportCase.Status == "closed" {
+				continue
+			}
+			for _, step := range policy.Steps {
+				triggerAt := supportCase.SLADueAt.Add(-time.Duration(step.OffsetFromDueSeconds) * time.Second).UTC()
+				if now.Before(triggerAt) {
+					continue
+				}
+				candidate := EscalationCandidate{
+					IdempotencyKey: escalationCandidateKey(policy, supportCase, step),
+					TenantID: policy.TenantID, CaseID: supportCase.ID,
+					MarketID: supportCase.MarketID, Locale: supportCase.Locale,
+					PolicyID: policy.ID, PolicyVersion: policy.Version,
+					Level: step.Level, OffsetFromDueSeconds: step.OffsetFromDueSeconds,
+					TriggerAt: triggerAt, ObservedAt: now,
+					CaseUpdatedAt: supportCase.UpdatedAt, CaseStatus: supportCase.Status,
+					CasePriority: supportCase.Priority,
+					CurrentAssigneeID: supportCase.AssignedSupportIdentityID,
+					TargetTeamID: step.TargetTeamID,
+					TargetSupportIdentityID: step.TargetSupportIdentityID,
+					TargetPriority: step.TargetPriority, Status: "pending",
+				}
+				_, wasCreated, createErr := s.Repository.CreateCandidate(ctx, candidate)
+				if createErr != nil {
+					return created, createErr
+				}
+				if wasCreated {
+					created++
+				}
+			}
+		}
+	}
+	return created, nil
+}
+
+func escalationCandidateKey(policy EscalationPolicy, supportCase EscalationCase, step EscalationStep) string {
+	payload := fmt.Sprintf("%s\x00%s\x00%d\x00%s\x00%d",
+		policy.TenantID, supportCase.ID, policy.Version, policy.ID, step.Level)
+	sum := sha256.Sum256([]byte(payload))
+	return hex.EncodeToString(sum[:])
+}
+
+func (s SupportEscalationService) ListQueue(ctx context.Context, actor Actor, filter EscalationQueueFilter, limit int) ([]EscalationCandidate, error) {
+	if s.Repository == nil || s.Authorizer == nil || limit < 1 || limit > 200 ||
+		(filter.Priority != "" && filter.Priority != "low" && filter.Priority != "normal" &&
+			filter.Priority != "high" && filter.Priority != "urgent") ||
+		(filter.Status != "" && filter.Status != "pending" && filter.Status != "approved" &&
+			filter.Status != "rejected" && filter.Status != "stale") ||
+		(filter.DueFrom != nil && filter.DueFrom.IsZero()) || (filter.DueUntil != nil && filter.DueUntil.IsZero()) ||
+		(filter.DueFrom != nil && filter.DueUntil != nil && filter.DueUntil.Before(*filter.DueFrom)) {
+		return nil, ErrEscalationInvalid
+	}
+	if err := s.Authorizer.Authorize(ctx, actor, ActionSupportCaseRead); err != nil {
+		return nil, err
+	}
+	if filter.MarketID != "" && strings.TrimSpace(filter.MarketID) != filter.MarketID {
+		return nil, ErrEscalationInvalid
+	}
+	return s.Repository.ListCandidates(ctx, actor.TenantID, filter, limit)
+}
+
+func (s SupportEscalationService) Approve(ctx context.Context, actor Actor, candidateID, reason string, notify bool, templateID string) (EscalationCandidate, error) {
+	if s.Repository == nil || s.Authorizer == nil || strings.TrimSpace(candidateID) == "" {
+		return EscalationCandidate{}, ErrEscalationUnavailable
+	}
+	if err := s.Authorizer.Authorize(ctx, actor, ActionSupportEscalationApprove); err != nil {
+		return EscalationCandidate{}, err
+	}
+	reason = strings.TrimSpace(reason)
+	if reason == "" || len(reason) > 500 {
+		return EscalationCandidate{}, ErrEscalationInvalid
+	}
+	candidate, err := s.Repository.GetCandidate(ctx, actor.TenantID, candidateID)
+	if err != nil {
+		return EscalationCandidate{}, err
+	}
+	if candidate.TenantID != actor.TenantID || candidate.ID != candidateID || candidate.Status != "pending" ||
+		candidate.CaseUpdatedAt.IsZero() {
+		return EscalationCandidate{}, ErrEscalationConflict
+	}
+	approval := EscalationApproval{
+		TenantID: actor.TenantID, CandidateID: candidateID,
+		ExpectedCaseUpdatedAt: candidate.CaseUpdatedAt,
+		ActorID: actor.SubjectID, Reason: reason, Notify: notify, At: s.now(),
+	}
+	if notify {
+		if s.Templates == nil || strings.TrimSpace(templateID) == "" {
+			return EscalationCandidate{}, ErrEscalationUnavailable
+		}
+		template, templateErr := s.Templates.ResolveApproved(ctx, actor.TenantID, candidate.MarketID, candidate.Locale, templateID)
+		if templateErr != nil {
+			return EscalationCandidate{}, templateErr
+		}
+		if !template.Approved || template.ID != templateID || template.TenantID != actor.TenantID ||
+			template.MarketID != candidate.MarketID || template.Locale != candidate.Locale || template.Revision < 1 {
+			return EscalationCandidate{}, ErrEscalationUnavailable
+		}
+		approval.Template = &template
+	} else if templateID != "" {
+		return EscalationCandidate{}, ErrEscalationInvalid
+	}
+	return s.Repository.ApproveCandidate(ctx, approval, candidate)
+}
+
+func (s SupportEscalationService) Reject(ctx context.Context, actor Actor, candidateID, reason string) (EscalationCandidate, error) {
+	if s.Repository == nil || s.Authorizer == nil || strings.TrimSpace(candidateID) == "" {
+		return EscalationCandidate{}, ErrEscalationUnavailable
+	}
+	if err := s.Authorizer.Authorize(ctx, actor, ActionSupportEscalationApprove); err != nil {
+		return EscalationCandidate{}, err
+	}
+	reason = strings.TrimSpace(reason)
+	if reason == "" || len(reason) > 500 {
+		return EscalationCandidate{}, ErrEscalationInvalid
+	}
+	return s.Repository.RejectCandidate(ctx, actor.TenantID, candidateID, actor.SubjectID, reason, s.now())
+}
