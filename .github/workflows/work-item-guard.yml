@@ -88,8 +88,9 @@ jobs:
               echo "The additive feature-registration policy may change only this guard under protected paths."
               exit 1
             fi
-          elif [[ "$HEAD_REF" == "chore/issue-562-pr-commit-identity-workflow" ]]; then
-            protected_changes="$(printf '%s\\n' "$changed" | grep -E '^(\\.github/|tests/spec/)' | grep -Ev '^\\.github/workflows/(work-item-guard|commit-identity)\\.yml            protected_changes="$(printf '%s\n' "$changed" | grep -E '^(\.github/|tests/spec/)' | grep -Ev '^\.github/workflows/(ci|security|work-item-guard|branch-maintenance)\.yml$' || true)"
+          elif [[ "$HEAD_REF" == "chore/issue-562-pr-commit-identity-workflow-current-main-v2" ]]; then
+            protected_changes="$(printf '%s\n' "$changed" | grep -E '^(\.github/|tests/spec/)' | grep -Ev '^\.github/workflows/(work-item-guard|commit-identity)\.yml
+            protected_changes="$(printf '%s\n' "$changed" | grep -E '^(\.github/|tests/spec/)' | grep -Ev '^\.github/workflows/(ci|security|work-item-guard|branch-maintenance)\.yml$' || true)"
             if [[ -n "$protected_changes" ]]; then
               printf '%s\n' "$protected_changes"
               echo "The CI optimization policy issue may change only the CI, Security, Work Item Guard, and Branch Maintenance workflows under protected paths."
@@ -205,7 +206,7 @@ jobs:
           fi
  || true)"
             if [[ -n "$protected_changes" ]]; then
-              printf '%s\\n' "$protected_changes"
+              printf '%s\n' "$protected_changes"
               echo "The owner-authorized commit-identity governance issue may change only its workflow and this narrow guard exception under protected paths."
               exit 1
             fi
