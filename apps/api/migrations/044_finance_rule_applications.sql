@@ -31,6 +31,8 @@ ALTER TABLE operator_permission_events
 CREATE UNIQUE INDEX IF NOT EXISTS payment_order_attributions_id_tenant_order_unique
     ON payment_order_attributions(id,tenant_id,order_id);
 
+CREATE UNIQUE INDEX IF NOT EXISTS ledger_journals_id_currency_unique ON ledger_journals(id,currency);
+
 CREATE TABLE IF NOT EXISTS finance_rule_applications (
     id text PRIMARY KEY,
     tenant_id text NOT NULL CHECK (length(btrim(tenant_id)) BETWEEN 1 AND 120),
@@ -45,7 +47,7 @@ CREATE TABLE IF NOT EXISTS finance_rule_applications (
     currency char(3) NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
     amount_minor bigint NOT NULL CHECK (amount_minor >= 0),
     effect_kind text NOT NULL CHECK (effect_kind IN ('no_effect','cash_journal','non_cash_entitlement')),
-    journal_id text UNIQUE REFERENCES ledger_journals(id) ON DELETE RESTRICT,
+    journal_id text UNIQUE,
     entitlement_id text UNIQUE,
     input_hash char(64) NOT NULL CHECK (input_hash ~ '^[0-9a-f]{64}$'),
     application_hash char(64) NOT NULL CHECK (application_hash ~ '^[0-9a-f]{64}$'),
@@ -58,6 +60,7 @@ CREATE TABLE IF NOT EXISTS finance_rule_applications (
         REFERENCES finance_rule_versions(tenant_id,rule_id,version) ON DELETE RESTRICT,
     FOREIGN KEY (source_attribution_id,tenant_id,source_order_id)
         REFERENCES payment_order_attributions(id,tenant_id,order_id) ON DELETE RESTRICT,
+    FOREIGN KEY (journal_id,currency) REFERENCES ledger_journals(id,currency) ON DELETE RESTRICT,
     CHECK (
         (effect_kind='no_effect' AND journal_id IS NULL AND entitlement_id IS NULL)
         OR (effect_kind='cash_journal' AND journal_id IS NOT NULL AND entitlement_id IS NULL)
@@ -122,7 +125,7 @@ CREATE TABLE IF NOT EXISTS finance_entitlements (
 
 ALTER TABLE finance_rule_applications
     ADD CONSTRAINT finance_rule_applications_entitlement_fk
-    FOREIGN KEY (entitlement_id) REFERENCES finance_entitlements(id)
+    FOREIGN KEY (entitlement_id,tenant_id) REFERENCES finance_entitlements(id,tenant_id)
     ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
 
 CREATE TABLE IF NOT EXISTS finance_entitlement_events (
@@ -155,12 +158,14 @@ CREATE TABLE IF NOT EXISTS finance_rule_application_reversals (
     actor_id text NOT NULL REFERENCES phone_identities(id) ON DELETE RESTRICT,
     reason text NOT NULL CHECK (length(btrim(reason)) BETWEEN 1 AND 500),
     reversal_journal_id text UNIQUE REFERENCES ledger_journals(id) ON DELETE RESTRICT,
-    revoked_entitlement_id text UNIQUE REFERENCES finance_entitlements(id) ON DELETE RESTRICT,
+    revoked_entitlement_id text UNIQUE,
     created_at timestamptz NOT NULL,
     UNIQUE (tenant_id,idempotency_key),
     UNIQUE (id,tenant_id),
     FOREIGN KEY (application_id,tenant_id)
         REFERENCES finance_rule_applications(id,tenant_id) ON DELETE RESTRICT,
+    FOREIGN KEY (revoked_entitlement_id,tenant_id)
+        REFERENCES finance_entitlements(id,tenant_id) ON DELETE RESTRICT,
     CHECK (
         (reversal_journal_id IS NOT NULL AND revoked_entitlement_id IS NULL)
         OR (reversal_journal_id IS NULL AND revoked_entitlement_id IS NOT NULL)
