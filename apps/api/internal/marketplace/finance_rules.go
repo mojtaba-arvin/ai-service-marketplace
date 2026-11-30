@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/financerules"
 )
@@ -125,7 +126,7 @@ func (s *Store) CreateDraft(ctx context.Context, r financerules.Record) (finance
 		string(r.Rule.ValueClass),string(r.Rule.Status),string(r.Rule.Basis),r.Rule.Rate,
 		string(r.Rule.Rounding),r.Rule.EffectiveFrom,r.Rule.EffectiveUntil,r.Rule.Priority,
 		r.Rule.MinimumMinor,r.Rule.MaximumMinor,r.Rule.Provenance,r.CreatedBy,r.CreatedAt,r.LastReason,eventID)
-	if err!=nil{return financerules.Record{},err}
+	if err!=nil{return financerules.Record{},financeRuleTransitionError(err)}
 	_,err=tx.Exec(ctx,`INSERT INTO finance_rule_lifecycle_events(
 		id,tenant_id,rule_id,version,event_type,actor_id,from_status,to_status,reason,before_state,after_state,created_at
 	) VALUES($1,$2,$3,$4,'created',$5,NULL,'draft',$6,'{}'::jsonb,$7,$8)`,
@@ -223,7 +224,7 @@ func (s *Store) Transition(ctx context.Context, t financerules.Transition) (fina
 		eventID,t.TenantID,t.RuleID,t.Version,eventType,t.ActorID,string(current.Rule.Status),
 		string(updated.Rule.Status),updated.LastReason,before,after,t.At.UTC())
 	if err!=nil{return financerules.Record{},err}
-	if err=tx.Commit(ctx);err!=nil{return financerules.Record{},err}
+	if err=tx.Commit(ctx);err!=nil{return financerules.Record{},financeRuleTransitionError(err)}
 	return updated,nil
 }
 
@@ -256,3 +257,11 @@ func nullableFinanceTimePtr(value time.Time) any { if value.IsZero(){return nil}
 var _ financerules.Repository = (*Store)(nil)
 var _ financerules.GrantChecker = (*Store)(nil)
 var _ financerules.MarketEligibility = (*Store)(nil)
+
+func financeRuleTransitionError(err error) error {
+	var pgErr *pgconn.PgError
+	if errors.As(err,&pgErr) && pgErr.Code=="23505" && pgErr.ConstraintName=="finance_rule_one_active_version_idx" {
+		return financerules.ErrLifecycleConflict
+	}
+	return err
+}
