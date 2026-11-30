@@ -1,6 +1,7 @@
 package marketplace
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -54,13 +55,13 @@ func TestFinanceCaseWorkflowPostgres(t *testing.T) {
 		"capture-"+orderID,"finance-case-"+newTestID(t),1000,"OMR")
 	attribution,err := store.AttributeSuccessfulOrderCapture(ctx,op.ID)
 	if err != nil { t.Fatal(err) }
-	if _,err = pool.Exec(ctx,\`UPDATE payment_operations SET order_id='other-order' WHERE id=$1\`,op.ID); err == nil {
+	if _,err = pool.Exec(ctx,`UPDATE payment_operations SET order_id='other-order' WHERE id=$1`,op.ID); err == nil {
 		t.Fatal("payment operation order attribution must be immutable")
 	}
-	if _,err = pool.Exec(ctx,\`UPDATE payment_order_attributions SET order_id='other-order' WHERE id=$1\`,attribution.ID); err == nil {
+	if _,err = pool.Exec(ctx,`UPDATE payment_order_attributions SET order_id='other-order' WHERE id=$1`,attribution.ID); err == nil {
 		t.Fatal("canonical order/payment attribution must be immutable")
 	}
-	if _,err = pool.Exec(ctx,\`UPDATE payment_order_attribution_events SET reason='tampered' WHERE operation_id=$1\`,op.ID); err == nil {
+	if _,err = pool.Exec(ctx,`UPDATE payment_order_attribution_events SET reason='tampered' WHERE operation_id=$1`,op.ID); err == nil {
 		t.Fatal("canonical attribution evidence must be append-only")
 	}
 
