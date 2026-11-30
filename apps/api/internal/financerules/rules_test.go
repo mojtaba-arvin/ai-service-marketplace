@@ -152,3 +152,13 @@ func TestInputHashNormalizesEquivalentInstantsToUTC(t *testing.T) {
 		t.Fatalf("equivalent instants produced different hashes: %s %s", a.InputHash, b.InputHash)
 	}
 }
+
+
+func TestValidateRejectsApprovalAfterEffectiveStart(t *testing.T) {
+	r := approvedRule()
+	approvedAfterStart := r.EffectiveFrom.Add(time.Minute)
+	r.ApprovedAt = &approvedAfterStart
+	if err := Validate(r); !errors.Is(err, ErrInvalidRule) {
+		t.Fatalf("retroactive approval was accepted: %v", err)
+	}
+}
