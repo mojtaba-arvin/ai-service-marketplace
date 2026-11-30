@@ -112,6 +112,8 @@ ALTER TABLE finance_rule_lifecycle_events
     REFERENCES finance_rule_versions(tenant_id,rule_id,version)
     ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
 
+CREATE UNIQUE INDEX finance_rule_one_active_version_idx
+    ON finance_rule_versions(tenant_id,rule_id) WHERE status='active';
 CREATE INDEX finance_rule_versions_market_status_idx
     ON finance_rule_versions(tenant_id,market_id,currency,status,effective_from DESC);
 CREATE INDEX finance_rule_versions_due_idx
