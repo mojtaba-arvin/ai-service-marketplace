@@ -34,10 +34,10 @@ func ensureTestOperatorGrants(ctx context.Context, pool *pgxpool.Pool, actor Act
 	// These migrations are intentionally replay-safe in test schemas. Keep
 	// migration 037 last: it widens the action constraint introduced by 034.
 	for _, name := range []string{
-		"001_walking_skeleton.sql", "002_identity.sql", "022_identity_memberships.sql",
+		"001_walking_skeleton.sql", "002_identity.sql", "007_market_config.sql", "022_identity_memberships.sql",
 		"031_operator_action_grants.sql", "032_operator_permission_event_integrity.sql",
 		"033_incident_report_intake.sql", "034_incident_reviewer_workflow.sql",
-		"035_private_incident_evidence.sql", "036_ledger_truncate_guard.sql", "037_incident_evidence_lifecycle.sql", "038_incident_evidence_deletion.sql", "039_incident_evidence_orphan_inventory.sql",
+		"035_private_incident_evidence.sql", "036_ledger_truncate_guard.sql", "037_incident_evidence_lifecycle.sql", "038_incident_evidence_deletion.sql", "039_incident_evidence_orphan_inventory.sql", "040_finance_rule_lifecycle.sql",
 	} {
 		raw, err := os.ReadFile(filepath.Join("..", "..", "migrations", name))
 		if err != nil {
