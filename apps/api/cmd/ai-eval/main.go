@@ -17,14 +17,8 @@ func main() {
 	if err != nil { fail(err) }
 	if err := aieval.ValidatePromptDataset(manifest, dataset); err != nil { fail(err) }
 
-	// The baseline is intentionally a deterministic fixture, not a model-quality claim.
-	predictions := make(map[string]aieval.ProductScopePrediction, len(dataset.Cases))
-	for _, c := range dataset.Cases {
-		predictions[c.ID] = aieval.ProductScopePrediction{
-			SchemaValid: true, CriticalCorrect: true,
-			Details: append([]string(nil), c.RequiredDetails...),
-		}
-	}
+	predictions, err := aieval.LoadProductScopePredictions("internal/aieval/golden/product-scope/v1/predictions.json", dataset)
+	if err != nil { fail(err) }
 	report, evalErr := aieval.EvaluateProductScope(dataset, predictions)
 	encoder := json.NewEncoder(os.Stdout)
 	encoder.SetIndent("", "  ")
