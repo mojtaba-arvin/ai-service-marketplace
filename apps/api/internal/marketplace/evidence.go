@@ -18,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sort"
 	"strings"
 	"time"
 
@@ -26,11 +27,24 @@ import (
 
 var ErrEvidenceUnavailable = errors.New("incident evidence service unavailable")
 
+// PrivateEvidenceStorage adapters must make Delete idempotent. os.ErrNotExist means
+// the object is definitively absent; nil means deletion is durably acknowledged.
 type PrivateEvidenceStorage interface {
 	Put(context.Context, string, []byte) error
 	Get(context.Context, string, int64) ([]byte, error)
 	Delete(context.Context, string) error
 }
+
+// PrivateEvidenceInventory exposes only opaque storage fingerprints, never paths.
+type PrivateEvidenceInventory interface {
+	ListObjectFingerprints(context.Context, string, int) ([]string, string, error)
+}
+
+// PrivateEvidenceAtomicReplacer replaces an existing encrypted object atomically.
+type PrivateEvidenceAtomicReplacer interface {
+	Replace(context.Context, string, []byte) error
+}
+
 
 type FilesystemEvidenceStorage struct {
 	Root string
@@ -57,6 +71,7 @@ type EvidenceService struct {
 
 type incidentEvidenceMetadata struct {
 	ID             string     `json:"evidence_id"`
+	DeletionState  string     `json:"deletion_state"`
 	MediaType      string     `json:"media_type"`
 	SizeBytes      int64      `json:"size_bytes"`
 	CreatedAt      time.Time  `json:"created_at"`
@@ -173,6 +188,8 @@ func (s *FilesystemEvidenceStorage) objectPath(id string) (string, error) {
 }
 
 func (s *FilesystemEvidenceStorage) Put(ctx context.Context, id string, data []byte) error {
+	if err := ctx.Err(); err != nil { return err }
+	if err := s.ensurePrivateRoot(); err != nil { return err }
 	path, err := s.objectPath(id)
 	if err != nil {
 		return err
@@ -213,12 +230,146 @@ func (s *FilesystemEvidenceStorage) Get(ctx context.Context, id string, maxBytes
 }
 
 func (s *FilesystemEvidenceStorage) Delete(ctx context.Context, id string) error {
+	if err := ctx.Err(); err != nil { return err }
+	if err := s.ensurePrivateRoot(); err != nil { return err }
+	path, err := s.objectPath(id)
+	if err != nil { return err }
+	removeErr := os.Remove(path)
+	if removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) { return removeErr }
+	directory, err := os.Open(s.Root)
+	if err != nil { return err }
+	syncErr := directory.Sync()
+	closeErr := directory.Close()
+	if syncErr != nil { return syncErr }
+	if closeErr != nil { return closeErr }
+	return removeErr
+}
+
+func (s *FilesystemEvidenceStorage) Replace(ctx context.Context, id string, data []byte) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := s.ensurePrivateRoot(); err != nil { return err }
 	path, err := s.objectPath(id)
 	if err != nil {
 		return err
 	}
-	return os.Remove(path)
+	info, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
+		return errors.New("private evidence object is not a regular file")
+	}
+	temporary, err := os.CreateTemp(s.Root, ".evidence-rotation-*")
+	if err != nil {
+		return err
+	}
+	temporaryPath := temporary.Name()
+	defer os.Remove(temporaryPath)
+	if err = temporary.Chmod(0600); err == nil {
+		var written int
+		written, err = temporary.Write(data)
+		if err == nil && written != len(data) {
+			err = io.ErrShortWrite
+		}
+	}
+	if err == nil {
+		err = temporary.Sync()
+	}
+	closeErr := temporary.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	if err = ctx.Err(); err != nil {
+		return err
+	}
+	if err = os.Rename(temporaryPath, path); err != nil {
+		return err
+	}
+	directory, err := os.Open(s.Root)
+	if err != nil {
+		return err
+	}
+	syncErr := directory.Sync()
+	closeErr = directory.Close()
+	if syncErr != nil {
+		return syncErr
+	}
+	return closeErr
 }
+
+// ListObjectFingerprints returns a bounded, ordered page of opaque SHA-256 object
+// fingerprints. Unexpected entries fail closed and are never deleted.
+func (s *FilesystemEvidenceStorage) ListObjectFingerprints(ctx context.Context, after string, limit int) ([]string, string, error) {
+	if limit < 1 || limit > 10000 {
+		return nil, "", errors.New("invalid evidence inventory limit")
+	}
+	if after != "" {
+		if len(after) != 64 {
+			return nil, "", errors.New("invalid evidence inventory cursor")
+		}
+		if _, err := hex.DecodeString(after); err != nil {
+			return nil, "", errors.New("invalid evidence inventory cursor")
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, "", err
+	}
+	if err := s.ensurePrivateRoot(); err != nil {
+		return nil, "", err
+	}
+	entries, err := os.ReadDir(s.Root)
+	if err != nil {
+		return nil, "", err
+	}
+	fingerprints := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		if err := ctx.Err(); err != nil {
+			return nil, "", err
+		}
+		if !entry.Type().IsRegular() || entry.Type()&os.ModeSymlink != 0 {
+			return nil, "", errors.New("unexpected entry in private evidence storage")
+		}
+		name := entry.Name()
+		if len(name) != 68 || !strings.HasSuffix(name, ".enc") {
+			return nil, "", errors.New("unexpected entry in private evidence storage")
+		}
+		fingerprint := strings.TrimSuffix(name, ".enc")
+		if len(fingerprint) != 64 {
+			return nil, "", errors.New("invalid private evidence object name")
+		}
+		if _, err := hex.DecodeString(fingerprint); err != nil {
+			return nil, "", errors.New("invalid private evidence object name")
+		}
+		if fingerprint > after {
+			fingerprints = append(fingerprints, fingerprint)
+		}
+	}
+	sort.Strings(fingerprints)
+	if len(fingerprints) > limit {
+		return fingerprints[:limit], fingerprints[limit-1], nil
+	}
+	return fingerprints, "", nil
+}
+
+
+// evidenceStorageFingerprint mirrors the filesystem adapter's opaque object name.
+func evidenceStorageFingerprint(id string) (string, error) {
+	if len(id) != 32 {
+		return "", errors.New("invalid evidence identifier")
+	}
+	rawID, err := hex.DecodeString(id)
+	if err != nil {
+		return "", errors.New("invalid evidence identifier")
+	}
+	digest := sha256.Sum256(rawID)
+	return hex.EncodeToString(digest[:]), nil
+}
+
 
 func (s *EvidenceService) put(ctx context.Context, id string, data []byte) error {
 	if s == nil || s.Storage == nil {
@@ -239,6 +390,89 @@ func (s *EvidenceService) remove(ctx context.Context, id string) {
 		_ = s.Storage.Delete(ctx, id)
 	}
 }
+
+func (s *EvidenceService) StoredKeyID(ctx context.Context, id string) (string, error) {
+	if s == nil || s.Storage == nil || s.MaxBytes < 1 {
+		return "", ErrEvidenceUnavailable
+	}
+	ciphertext, err := s.Storage.Get(ctx, id, s.MaxBytes+256)
+	if err != nil {
+		return "", err
+	}
+	return evidenceEnvelopeKeyID(ciphertext)
+}
+
+func (s *EvidenceService) ReencryptObject(ctx context.Context, id, mediaType string) (bool, error) {
+	if s == nil || s.Storage == nil || s.MaxBytes < 1 {
+		return false, ErrEvidenceUnavailable
+	}
+	replacer, ok := s.Storage.(PrivateEvidenceAtomicReplacer)
+	if !ok {
+		return false, errors.New("private evidence storage does not support atomic replacement")
+	}
+	ciphertext, err := s.Storage.Get(ctx, id, s.MaxBytes+256)
+	if err != nil {
+		return false, err
+	}
+	keyID, err := evidenceEnvelopeKeyID(ciphertext)
+	if err != nil {
+		return false, err
+	}
+	plaintext, err := s.decrypt(id, mediaType, ciphertext)
+	if err != nil {
+		return false, err
+	}
+	defer zeroEvidenceBytes(plaintext)
+	if keyID == s.ActiveKeyID {
+		return false, nil
+	}
+	replacement, err := s.encrypt(id, mediaType, plaintext)
+	if err != nil {
+		return false, err
+	}
+	if err = replacer.Replace(ctx, id, replacement); err != nil {
+		return false, err
+	}
+	verifiedCiphertext, err := s.Storage.Get(ctx, id, s.MaxBytes+256)
+	if err != nil {
+		return false, err
+	}
+	verifiedKeyID, err := evidenceEnvelopeKeyID(verifiedCiphertext)
+	if err != nil || verifiedKeyID != s.ActiveKeyID {
+		return false, errors.New("re-encrypted evidence key identifier verification failed")
+	}
+	verifiedPlaintext, err := s.decrypt(id, mediaType, verifiedCiphertext)
+	if err != nil {
+		return false, err
+	}
+	defer zeroEvidenceBytes(verifiedPlaintext)
+	if !bytes.Equal(plaintext, verifiedPlaintext) {
+		return false, errors.New("re-encrypted evidence plaintext verification failed")
+	}
+	return true, nil
+}
+
+func evidenceEnvelopeKeyID(ciphertext []byte) (string, error) {
+	if len(ciphertext) < 5 || string(ciphertext[:4]) != "EVD1" {
+		return "", errors.New("invalid evidence envelope")
+	}
+	length := int(ciphertext[4])
+	if length == 0 || length > 64 || len(ciphertext) < 5+length {
+		return "", errors.New("invalid evidence key identifier")
+	}
+	keyID := string(ciphertext[5 : 5+length])
+	if strings.TrimSpace(keyID) != keyID {
+		return "", errors.New("invalid evidence key identifier")
+	}
+	return keyID, nil
+}
+
+func zeroEvidenceBytes(data []byte) {
+	for i := range data {
+		data[i] = 0
+	}
+}
+
 
 func (s *EvidenceService) encrypt(id, mediaType string, plaintext []byte) ([]byte, error) {
 	key, ok := s.Keys[s.ActiveKeyID]
@@ -472,7 +706,7 @@ func (h *Handler) listIncidentEvidence(w http.ResponseWriter, r *http.Request, r
 		return
 	}
 	rows, err := tx.Query(r.Context(), `
-		SELECT id,media_type,size_bytes,created_at,retention_expires_at,legal_hold
+		SELECT id,media_type,size_bytes,created_at,retention_expires_at,legal_hold,deletion_state
 		FROM incident_evidence WHERE report_id=$1 AND tenant_id=$2
 		ORDER BY created_at,id
 	`, reportID, tenantID)
@@ -483,7 +717,7 @@ func (h *Handler) listIncidentEvidence(w http.ResponseWriter, r *http.Request, r
 	items := make([]incidentEvidenceMetadata, 0)
 	for rows.Next() {
 		var item incidentEvidenceMetadata
-		if err = rows.Scan(&item.ID, &item.MediaType, &item.SizeBytes, &item.CreatedAt, &item.RetentionUntil, &item.LegalHold); err != nil {
+		if err = rows.Scan(&item.ID, &item.MediaType, &item.SizeBytes, &item.CreatedAt, &item.RetentionUntil, &item.LegalHold, &item.DeletionState); err != nil {
 			rows.Close()
 			writeError(w, http.StatusInternalServerError, "could not list private evidence")
 			return
@@ -708,7 +942,7 @@ func (h *Handler) downloadIncidentEvidence(w http.ResponseWriter, r *http.Reques
 		SELECT e.tenant_id,e.media_type,e.retention_expires_at,e.legal_hold
 		FROM incident_evidence e
 		JOIN incident_reports r ON r.id=e.report_id AND r.tenant_id=e.tenant_id
-		WHERE e.id=$1 AND e.report_id=$2 AND e.tenant_id=$3
+		WHERE e.id=$1 AND e.report_id=$2 AND e.tenant_id=$3 AND e.deletion_state='active'
 		FOR SHARE OF e,r
 	`, evidenceID, reportID, tenantID).Scan(&tenantID, &mediaType, &expiry, &legalHold)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -904,7 +1138,7 @@ func (h *Handler) updateIncidentEvidenceLifecycle(w http.ResponseWriter, r *http
 		SELECT e.retention_expires_at,e.legal_hold
 		FROM incident_evidence e
 		JOIN incident_reports r ON r.id=e.report_id AND r.tenant_id=e.tenant_id
-		WHERE e.id=$1 AND e.report_id=$2 AND e.tenant_id=$3
+		WHERE e.id=$1 AND e.report_id=$2 AND e.tenant_id=$3 AND e.deletion_state='active'
 		FOR UPDATE OF e
 	`, evidenceID, reportID, actor.TenantID).Scan(&beforeExpiry, &beforeLegalHold)
 	if errors.Is(err, pgx.ErrNoRows) {
