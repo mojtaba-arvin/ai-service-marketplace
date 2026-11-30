@@ -237,38 +237,29 @@ func TestApplyPaymentWebhookRollbackOnAuditFailurePostgres(t *testing.T) {
 	}
 	payload, signature := signedPaymentWebhook(t, provider, event)
 	eventHash := sha256.Sum256([]byte(event.EventID))
-	prefix := "provider_event_id_sha256=" + hex.EncodeToString(eventHash[:])
+	payloadHash := sha256.Sum256(payload)
+	details := fmt.Sprintf(
+		"provider_event_id_sha256=%s;payload_sha256=%s",
+		hex.EncodeToString(eventHash[:]),
+		hex.EncodeToString(payloadHash[:]),
+	)
 
+	// A NOT VALID check constraint still applies to new rows. Reject only this
+	// exact audit detail so the test proves the receipt and operation update
+	// roll back when the final append-only audit insert fails.
 	_, err := pool.Exec(ctx, fmt.Sprintf(`
-		CREATE OR REPLACE FUNCTION payment_webhook_atomicity_test_fail_audit() RETURNS trigger
-		LANGUAGE plpgsql AS $
-		BEGIN
-			IF NEW.event_type='provider_webhook' AND left(NEW.details, length('%s')) = '%s' THEN
-				RAISE EXCEPTION 'injected payment webhook audit failure';
-			END IF;
-			RETURN NEW;
-		END $;
-	`, prefix, prefix))
+		ALTER TABLE payment_operation_events
+		ADD CONSTRAINT payment_webhook_atomicity_test_reject_details
+		CHECK (details <> '%s') NOT VALID
+	`, details))
 	if err != nil {
-		t.Fatalf("install scoped audit failure function: %v", err)
-	}
-	_, err = pool.Exec(ctx, `
-		DROP TRIGGER IF EXISTS payment_webhook_atomicity_test_fail_audit ON payment_operation_events
-	`)
-	if err != nil {
-		t.Fatalf("drop stale audit failure trigger: %v", err)
-	}
-	_, err = pool.Exec(ctx, `
-		CREATE TRIGGER payment_webhook_atomicity_test_fail_audit
-		BEFORE INSERT ON payment_operation_events
-		FOR EACH ROW EXECUTE FUNCTION payment_webhook_atomicity_test_fail_audit()
-	`)
-	if err != nil {
-		t.Fatalf("install scoped audit failure trigger: %v", err)
+		t.Fatalf("install scoped audit failure constraint: %v", err)
 	}
 	defer func() {
-		_, _ = pool.Exec(context.Background(), `DROP TRIGGER IF EXISTS payment_webhook_atomicity_test_fail_audit ON payment_operation_events`)
-		_, _ = pool.Exec(context.Background(), `DROP FUNCTION IF EXISTS payment_webhook_atomicity_test_fail_audit()`)
+		_, _ = pool.Exec(context.Background(), `
+			ALTER TABLE payment_operation_events
+			DROP CONSTRAINT IF EXISTS payment_webhook_atomicity_test_reject_details
+		`)
 	}()
 
 	if _, _, err = store.ApplyPaymentWebhook(ctx, "fake", provider, payload, signature); err == nil {
@@ -282,10 +273,10 @@ func TestApplyPaymentWebhookRollbackOnAuditFailurePostgres(t *testing.T) {
 		t.Fatalf("audit failure left partial state: status=%s", status)
 	}
 
-	if _, err = pool.Exec(ctx, `DROP TRIGGER IF EXISTS payment_webhook_atomicity_test_fail_audit ON payment_operation_events`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = pool.Exec(ctx, `DROP FUNCTION IF EXISTS payment_webhook_atomicity_test_fail_audit()`); err != nil {
+	if _, err = pool.Exec(ctx, `
+		ALTER TABLE payment_operation_events
+		DROP CONSTRAINT IF EXISTS payment_webhook_atomicity_test_reject_details
+	`); err != nil {
 		t.Fatal(err)
 	}
 	applied, duplicate, err := store.ApplyPaymentWebhook(ctx, "fake", provider, payload, signature)
