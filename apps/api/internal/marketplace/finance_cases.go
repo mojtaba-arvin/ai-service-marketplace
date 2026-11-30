@@ -361,6 +361,10 @@ func (s *Store) ReconcileFinanceCase(ctx context.Context, actor Actor, caseID, j
 			if err = tx.Commit(ctx); err != nil { return FinanceCase{},err }
 			return FinanceCase{},ErrFinanceCaseConflict
 		}
+	} else if reversalOf != nil {
+		if recErr := recordFinanceCaseReconciliation(ctx,tx,c,actor,journalID,"reversal_mismatch",debits,credits,currency,reason); recErr != nil { return FinanceCase{},recErr }
+		if err = tx.Commit(ctx); err != nil { return FinanceCase{},err }
+		return FinanceCase{},ErrFinanceCaseConflict
 	}
 	linkID,err := newID()
 	if err != nil { return FinanceCase{},err }
