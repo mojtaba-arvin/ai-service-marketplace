@@ -294,13 +294,17 @@ func calculateInvoiceTaxes(inputs []InvoiceTaxInput, rules []InvoiceTaxRule) ([]
 }
 
 func uniqueInvoiceReferences(values []string, required bool) ([]string, error) {
-	if required && len(values) == 0 { return nil, ErrInvoiceSourceMismatch }
+	if required && len(values) == 0 {
+		return nil, ErrInvoiceSourceMismatch
+	}
 	result := append([]string(nil), values...)
 	seen := make(map[string]bool, len(result))
 	for _, value := range result {
-		value = strings.TrimSpace(value)
-		if value == "" || value != strings.TrimSpace(value) || len(value) > 200 || seen[value] { return nil, ErrInvoiceSourceMismatch }
-		seen[value] = true
+		trimmed := strings.TrimSpace(value)
+		if trimmed == "" || value != trimmed || len(trimmed) > 200 || seen[trimmed] {
+			return nil, ErrInvoiceSourceMismatch
+		}
+		seen[trimmed] = true
 	}
 	return result, nil
 }
