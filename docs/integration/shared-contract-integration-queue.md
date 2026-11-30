@@ -368,3 +368,10 @@ Current replacement PRs based on this main snapshot:
 | #542 | #232 | This coordinator queue refresh | Exact-head checks queued |
 
 Older PRs #530–#535 (except #535) and #538 may be historical/superseded; use the replacement links above and exact head SHA only. Child issues #536/#537 split durable B2B credential authorization and webhook delivery. #522/#523 split Growth persistence and web rendering. No shared migration allocation or feature acceptance status changes.
+
+
+### Final current-main worklist refresh — 2026-11-30
+
+The active replacement PRs at this point are #539 (AI safety evaluation), #540 (finance rule evaluator), #541 (advisory fraud signals), #543 (offline sync protocol), #544 (B2B credential/webhook primitives), #545 (release verification evidence), and #542 (this queue document). Previous PRs #530–#535, #538 are superseded/closed unmerged; do not treat their checks as current. Exact-head checks must be verified on each replacement immediately before merge.
+
+New B2B decomposition: #536 owns durable credential issuance/revocation and trusted property authorization; #537 owns durable signed webhook delivery/retry/rotation/replay. Both depend on #232 and #87/#88 foundations. Growth decomposition remains #522 persistence lifecycle and #523 web rendering. No branch for #522/#523 has been started pending shared schema/API allocation. #57 remains open for external deployment/OTP/public smoke/off-host restore evidence.
