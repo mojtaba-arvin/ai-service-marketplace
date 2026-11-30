@@ -57,6 +57,7 @@ var migrationFiles = []string{
 	"039_incident_evidence_orphan_inventory.sql",
 	"040_finance_rule_lifecycle.sql",
 	"041_operator_audit_read_grant.sql",
+	"042_order_payment_attribution.sql",
 }
 
 const advisoryLockID int64 = 824713921734
