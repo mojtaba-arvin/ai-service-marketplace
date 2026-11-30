@@ -31,7 +31,7 @@ type Repository interface {
 	// ClaimDue must atomically re-check due expiry, legal hold and the currently
 	// approved adopter policy while locking rows. It persists deletion_pending,
 	// lease token/expiry and the claim audit before returning any row.
-	ClaimDue(context.Context, time.Time, time.Time, int) ([]Evidence, error)
+	ClaimDue(context.Context, time.Time, time.Time, int, int) ([]Evidence, error)
 	// MarkDeleted conditionally finalizes only the row held by LeaseToken and
 	// appends a success audit event in the same transaction.
 	MarkDeleted(context.Context, Evidence, time.Time) error
@@ -53,6 +53,7 @@ type Clock func() time.Time
 
 type Config struct {
 	BatchSize    int
+	MaxAttempts int
 	LeaseDuration time.Duration
 	Now          Clock
 }
@@ -75,7 +76,7 @@ func (w Worker) RunOnce(ctx context.Context) (Result, error) {
 	if w.Repository == nil || w.Storage == nil {
 		return result, errors.New("evidence cleanup dependencies are not configured")
 	}
-	if w.Config.BatchSize < 1 || w.Config.BatchSize > 500 || w.Config.LeaseDuration <= 0 {
+	if w.Config.BatchSize < 1 || w.Config.BatchSize > 500 || w.Config.MaxAttempts < 1 || w.Config.MaxAttempts > 25 || w.Config.LeaseDuration <= 0 {
 		return result, errors.New("evidence cleanup worker configuration is invalid")
 	}
 	now := time.Now
@@ -84,7 +85,7 @@ func (w Worker) RunOnce(ctx context.Context) (Result, error) {
 	}
 	started := now().UTC()
 	leaseUntil := started.Add(w.Config.LeaseDuration)
-	rows, err := w.Repository.ClaimDue(ctx, started, leaseUntil, w.Config.BatchSize)
+	rows, err := w.Repository.ClaimDue(ctx, started, leaseUntil, w.Config.BatchSize, w.Config.MaxAttempts)
 	if err != nil {
 		return result, fmt.Errorf("claim eligible evidence: %w", err)
 	}
