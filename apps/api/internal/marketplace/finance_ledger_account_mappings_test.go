@@ -235,7 +235,10 @@ func TestFinanceLedgerAccountMappingLifecycleAndTenantScopePostgres(t *testing.T
 	if _, err = pool.Exec(ctx, "DELETE FROM finance_ledger_account_mapping_events WHERE tenant_id=$1", tenantID); err == nil {
 		t.Fatal("mapping audit deletion must be rejected")
 	}
-	if _, err = pool.Exec(ctx, "TRUNCATE finance_ledger_account_mappings"); err == nil {
+	if _, err = pool.Exec(ctx, "TRUNCATE finance_ledger_account_mapping_events"); err == nil {
+		t.Fatal("mapping audit truncate must be rejected")
+	}
+	if _, err = pool.Exec(ctx, "TRUNCATE finance_ledger_account_mapping_events, finance_ledger_account_mappings"); err == nil {
 		t.Fatal("mapping history truncate must be rejected")
 	}
 	_ = admin
