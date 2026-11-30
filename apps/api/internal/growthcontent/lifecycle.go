@@ -1,0 +1,245 @@
+package growthcontent
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+)
+
+var (
+	ErrUnauthorized = errors.New("growth content action is not authorized")
+	ErrConflict = errors.New("growth content lifecycle conflict")
+	ErrIneligible = errors.New("growth content is not currently eligible")
+)
+
+type Action string
+const (
+	ActionAuthor Action = "growth:content:author"
+	ActionReview Action = "growth:content:review"
+	ActionPublish Action = "growth:content:publish"
+)
+
+type Actor struct {
+	TenantID string
+	IdentityID string
+}
+
+type AIProvenance struct {
+	Origin string
+	Provider string
+	Model string
+	PromptVersion string
+	GeneratedAt time.Time
+	SourceReferences []string
+}
+
+type Version struct {
+	ID string
+	TenantID string
+	Page Page
+	AuthorIdentityID string
+	ReviewerIdentityID string
+	PublisherIdentityID string
+	ApprovalReference string
+	AIProvenance AIProvenance
+	CreatedAt time.Time
+	SubmittedAt time.Time
+	ApprovedAt time.Time
+	PublishedAt time.Time
+}
+
+type TransitionCommand struct {
+	TenantID string
+	VersionID string
+	ExpectedStatus Status
+	NextStatus Status
+	ActorIdentityID string
+	Reason string
+	At time.Time
+	ScheduledFor time.Time
+	ReviewerIdentityID string
+	PublisherIdentityID string
+	ApprovalReference string
+}
+
+type Repository interface {
+	// CreateDraft must allocate the next version atomically and insert immutable
+	// content plus its first lifecycle event in one transaction.
+	CreateDraft(context.Context, Version) (Version, error)
+	GetVersion(context.Context, string, string) (Version, error)
+	// Transition must compare the expected status under row lock, update only
+	// lifecycle metadata (never content), and append the event in one transaction.
+	Transition(context.Context, TransitionCommand) (Version, error)
+	// ListDueScheduled returns a bounded tenant-safe set of due scheduled versions.
+	ListDueScheduled(context.Context, time.Time, int) ([]Version, error)
+}
+
+type GrantChecker interface {
+	HasGrant(context.Context, string, string, Action) (bool, error)
+}
+
+type EligibilityResolver interface {
+	Eligible(context.Context, Page) (bool, error)
+}
+
+type Service struct {
+	Repository Repository
+	Grants GrantChecker
+	Eligibility EligibilityResolver
+	Now func() time.Time
+}
+
+func (s Service) now() time.Time {
+	if s.Now != nil { return s.Now().UTC() }
+	return time.Now().UTC()
+}
+
+func (s Service) authorize(ctx context.Context, actor Actor, action Action) error {
+	if s.Grants == nil || strings.TrimSpace(actor.TenantID) == "" || strings.TrimSpace(actor.IdentityID) == "" {
+		return ErrUnauthorized
+	}
+	allowed, err := s.Grants.HasGrant(ctx, actor.TenantID, actor.IdentityID, action)
+	if err != nil || !allowed { return ErrUnauthorized }
+	return nil
+}
+
+func validActor(actor Actor) bool {
+	return strings.TrimSpace(actor.TenantID) != "" && strings.TrimSpace(actor.IdentityID) != ""
+}
+
+func (s Service) CreateDraft(ctx context.Context, actor Actor, page Page, provenance AIProvenance) (Version, error) {
+	if err := s.authorize(ctx, actor, ActionAuthor); err != nil { return Version{}, err }
+	if s.Repository == nil { return Version{}, ErrInvalid }
+	if err := Validate(page); err != nil { return Version{}, err }
+	if provenance.Origin == "ai" && (strings.TrimSpace(provenance.Provider) == "" ||
+		strings.TrimSpace(provenance.Model) == "" || strings.TrimSpace(provenance.PromptVersion) == "" ||
+		provenance.GeneratedAt.IsZero()) {
+		return Version{}, fmt.Errorf("%w: AI draft provenance is incomplete", ErrInvalid)
+	}
+	if provenance.Origin != "" && provenance.Origin != "human" && provenance.Origin != "ai" {
+		return Version{}, fmt.Errorf("%w: unknown content origin", ErrInvalid)
+	}
+	page.Status = StatusDraft
+	page.PublishedAt = time.Time{}
+	page.ScheduledFor = time.Time{}
+	return s.Repository.CreateDraft(ctx, Version{
+		TenantID: actor.TenantID, Page: page, AuthorIdentityID: actor.IdentityID,
+		AIProvenance: provenance, CreatedAt: s.now(),
+	})
+}
+
+func (s Service) Submit(ctx context.Context, actor Actor, versionID string) (Version, error) {
+	if err := s.authorize(ctx, actor, ActionAuthor); err != nil { return Version{}, err }
+	current, err := s.get(ctx, actor, versionID)
+	if err != nil { return Version{}, err }
+	if current.AuthorIdentityID != actor.IdentityID || current.Page.Status != StatusDraft {
+		return Version{}, ErrConflict
+	}
+	return s.Repository.Transition(ctx, TransitionCommand{
+		TenantID: actor.TenantID, VersionID: versionID, ExpectedStatus: StatusDraft,
+		NextStatus: StatusSubmitted, ActorIdentityID: actor.IdentityID, Reason: "author_submitted",
+		At: s.now(),
+	})
+}
+
+func (s Service) Review(ctx context.Context, actor Actor, versionID string, approve bool, reason, approvalReference string) (Version, error) {
+	if err := s.authorize(ctx, actor, ActionReview); err != nil { return Version{}, err }
+	current, err := s.get(ctx, actor, versionID)
+	if err != nil { return Version{}, err }
+	if current.Page.Status != StatusSubmitted || current.AuthorIdentityID == actor.IdentityID {
+		return Version{}, ErrConflict
+	}
+	reason = strings.TrimSpace(reason)
+	if reason == "" || len(reason) > 500 { return Version{}, ErrInvalid }
+	next := StatusRejected
+	if approve {
+		next = StatusApproved
+		if strings.TrimSpace(approvalReference) == "" || len(approvalReference) > 200 { return Version{}, ErrInvalid }
+	}
+	return s.Repository.Transition(ctx, TransitionCommand{
+		TenantID: actor.TenantID, VersionID: versionID, ExpectedStatus: StatusSubmitted,
+		NextStatus: next, ActorIdentityID: actor.IdentityID, ReviewerIdentityID: actor.IdentityID,
+		Reason: reason, ApprovalReference: approvalReference, At: s.now(),
+	})
+}
+
+func (s Service) Publish(ctx context.Context, actor Actor, versionID string, scheduleFor time.Time, reason string) (Version, error) {
+	if err := s.authorize(ctx, actor, ActionPublish); err != nil { return Version{}, err }
+	current, err := s.get(ctx, actor, versionID)
+	if err != nil { return Version{}, err }
+	if current.Page.Status != StatusApproved || current.AuthorIdentityID == actor.IdentityID {
+		return Version{}, ErrConflict
+	}
+	reason = strings.TrimSpace(reason)
+	if reason == "" || len(reason) > 500 { return Version{}, ErrInvalid }
+	if s.Eligibility == nil { return Version{}, ErrIneligible }
+	eligible, err := s.Eligibility.Eligible(ctx, current.Page)
+	if err != nil || !eligible { return Version{}, ErrIneligible }
+	next := StatusPublished
+	at := s.now()
+	if !scheduleFor.IsZero() {
+		if !scheduleFor.After(at) { return Version{}, ErrInvalid }
+		next = StatusScheduled
+	}
+	return s.Repository.Transition(ctx, TransitionCommand{
+		TenantID: actor.TenantID, VersionID: versionID, ExpectedStatus: StatusApproved,
+		NextStatus: next, ActorIdentityID: actor.IdentityID, PublisherIdentityID: actor.IdentityID,
+		Reason: reason, ScheduledFor: scheduleFor.UTC(), At: at,
+	})
+}
+
+func (s Service) Unpublish(ctx context.Context, actor Actor, versionID, reason string) (Version, error) {
+	if err := s.authorize(ctx, actor, ActionPublish); err != nil { return Version{}, err }
+	current, err := s.get(ctx, actor, versionID)
+	if err != nil { return Version{}, err }
+	if current.Page.Status != StatusPublished { return Version{}, ErrConflict }
+	reason = strings.TrimSpace(reason)
+	if reason == "" || len(reason) > 500 { return Version{}, ErrInvalid }
+	return s.Repository.Transition(ctx, TransitionCommand{
+		TenantID: actor.TenantID, VersionID: versionID, ExpectedStatus: StatusPublished,
+		NextStatus: StatusUnpublished, ActorIdentityID: actor.IdentityID,
+		PublisherIdentityID: actor.IdentityID, Reason: reason, At: s.now(),
+	})
+}
+
+// ActivateDue rechecks current market/locale/service/region eligibility at the
+// activation boundary. The original publisher remains the accountable actor;
+// the scheduler is recorded as the transition actor.
+func (s Service) ActivateDue(ctx context.Context, limit int) (int, error) {
+	if limit < 1 || limit > 500 || s.Repository == nil || s.Eligibility == nil {
+		return 0, ErrInvalid
+	}
+	now := s.now()
+	rows, err := s.Repository.ListDueScheduled(ctx, now, limit)
+	if err != nil { return 0, err }
+	activated := 0
+	for _, row := range rows {
+		if row.Page.Status != StatusScheduled || row.PublisherIdentityID == "" || row.Page.ScheduledFor.After(now) {
+			continue
+		}
+		eligible, checkErr := s.Eligibility.Eligible(ctx, row.Page)
+		next := StatusPublished
+		reason := "scheduled_publication_activated"
+		if checkErr != nil || !eligible {
+			next = StatusCancelled
+			reason = "scheduled_publication_cancelled_ineligible"
+		}
+		_, transitionErr := s.Repository.Transition(ctx, TransitionCommand{
+			TenantID: row.TenantID, VersionID: row.ID, ExpectedStatus: StatusScheduled,
+			NextStatus: next, ActorIdentityID: "system:growth-scheduler",
+			PublisherIdentityID: row.PublisherIdentityID, Reason: reason, At: now,
+		})
+		if transitionErr != nil { return activated, transitionErr }
+		if next == StatusPublished { activated++ }
+	}
+	return activated, nil
+}
+
+func (s Service) get(ctx context.Context, actor Actor, versionID string) (Version, error) {
+	if !validActor(actor) || strings.TrimSpace(versionID) == "" || s.Repository == nil {
+		return Version{}, ErrInvalid
+	}
+	return s.Repository.GetVersion(ctx, actor.TenantID, versionID)
+}
