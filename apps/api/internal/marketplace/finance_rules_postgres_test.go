@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -27,6 +28,11 @@ func financeRuleTestPool(t *testing.T) (*pgxpool.Pool, context.Context) {
 	config.ConnConfig.RuntimeParams["search_path"]=schema
 	pool,err:=pgxpool.NewWithConfig(ctx,config);if err!=nil{t.Fatal(err)}
 	t.Cleanup(pool.Close)
+	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","007_market_config.sql","022_identity_memberships.sql"} {
+		raw,readErr:=os.ReadFile(filepath.Join("..","..","migrations",name))
+		if readErr!=nil{t.Fatal(readErr)}
+		if _,applyErr:=execMigrationScript(ctx,pool,raw);applyErr!=nil{t.Fatalf("apply %s: %v",name,applyErr)}
+	}
 	return pool,ctx
 }
 
