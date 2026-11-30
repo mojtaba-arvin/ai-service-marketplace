@@ -14,6 +14,8 @@ fi
 
 echo "==> Testing production deployment configuration validator"
 python3 scripts/validate-deployment-config.py --self-test
+echo "==> Testing commit identity policy validator"
+python3 scripts/check_commit_identity.py --self-test
 
 echo "==> Checking whitespace errors"
 git diff --check
