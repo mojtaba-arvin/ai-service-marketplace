@@ -202,7 +202,13 @@ func (s *Store) BeginPaymentOperation(ctx context.Context,providerCode,operation
 			FROM payment_operations WHERE provider_code=$1 AND idempotency_key=$2
 		`,providerCode,key))
 		if err!=nil { return PaymentOperation{},false,err }
-		if op.OperationType!=operationType || op.AmountMinor!=amount || op.Currency!=currency {
+		var existingTenantID, existingOrderID *string
+		if err=tx.QueryRow(ctx, `SELECT tenant_id,order_id FROM payment_operations WHERE id=$1`, op.ID).
+			Scan(&existingTenantID,&existingOrderID); err!=nil {
+			return PaymentOperation{},false,err
+		}
+		if op.OperationType!=operationType || op.AmountMinor!=amount || op.Currency!=currency ||
+			existingTenantID!=nil || existingOrderID!=nil {
 			return PaymentOperation{},false,ErrPaymentIdempotencyConflict
 		}
 		if err=tx.Commit(ctx); err!=nil { return PaymentOperation{},false,err }
