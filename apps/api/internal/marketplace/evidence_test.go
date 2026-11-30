@@ -5,9 +5,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"errors"
 	"io"
 	"net"
 	"os"
+	"strings"
 	"path/filepath"
 	"testing"
 )
@@ -59,6 +61,38 @@ func TestEvidenceEncryptionAndKeyRotation(t *testing.T) {
 	if _, err = service.decrypt("0123456789abcdef0123456789abcdef", "image/png", encrypted); err == nil {
 		t.Fatal("media type must be authenticated as associated data")
 	}
+}
+
+func TestEvidenceReencryptObjectUsesActiveKeyAndVerifiesPlaintext(t *testing.T) {
+	service := testEvidenceService(t)
+	oldService := *service
+	oldService.ActiveKeyID = "key-v1"
+	id := "1123456789abcdef0123456789abcdef"
+	plaintext := []byte("evidence survives key rotation")
+	ciphertext, err := oldService.encrypt(id, "application/pdf", plaintext)
+	if err != nil { t.Fatal(err) }
+	if err = oldService.Storage.Put(context.Background(), id, ciphertext); err != nil { t.Fatal(err) }
+
+	rotated := *service
+	rotated.ActiveKeyID = "key-v2"
+	changed, err := rotated.ReencryptObject(context.Background(), id, "application/pdf")
+	if err != nil { t.Fatal(err) }
+	if !changed { t.Fatal("historical-key evidence was not re-encrypted") }
+	stored, err := rotated.Storage.Get(context.Background(), id, rotated.MaxBytes+256)
+	if err != nil { t.Fatal(err) }
+	keyID, err := evidenceEnvelopeKeyID(stored)
+	if err != nil { t.Fatal(err) }
+	if keyID != "key-v2" { t.Fatalf("stored key ID=%q, want key-v2", keyID) }
+
+	newKeyOnly := *service
+	newKeyOnly.Keys = map[string][]byte{"key-v2": service.Keys["key-v2"]}
+	newKeyOnly.ActiveKeyID = "key-v2"
+	decrypted, err := newKeyOnly.decrypt(id, "application/pdf", stored)
+	if err != nil { t.Fatal(err) }
+	if !bytes.Equal(decrypted, plaintext) { t.Fatal("re-encrypted evidence changed plaintext") }
+	changed, err = rotated.ReencryptObject(context.Background(), id, "application/pdf")
+	if err != nil { t.Fatal(err) }
+	if changed { t.Fatal("active-key evidence should be an idempotent no-op") }
 }
 
 func TestEvidenceFilesystemUsesPrivatePermissionsAndOpaqueNames(t *testing.T) {
@@ -217,5 +251,50 @@ func TestClamAVScannerRejectsMalformedAndInfectedResponses(t *testing.T) {
 			t.Fatalf("scanner response server: %v", err)
 		}
 		listener.Close()
+	}
+}
+
+
+func TestFilesystemEvidenceInventoryReturnsOnlyOpaqueFingerprints(t *testing.T) {
+	service := testEvidenceService(t)
+	id := "0123456789abcdef0123456789abcdef"
+	if err := service.put(context.Background(), id, []byte("ciphertext")); err != nil {
+		t.Fatal(err)
+	}
+	inventory := service.Storage.(PrivateEvidenceInventory)
+	fingerprints, next, err := inventory.ListObjectFingerprints(context.Background(), "", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := evidenceStorageFingerprint(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fingerprints) != 1 || fingerprints[0] != want || next != "" {
+		t.Fatalf("inventory = %v next=%q, want only opaque fingerprint %q", fingerprints, next, want)
+	}
+	if fingerprints[0] == id || strings.Contains(fingerprints[0], string(filepath.Separator)) {
+		t.Fatal("inventory must not expose evidence identifiers or paths")
+	}
+	if err = os.WriteFile(filepath.Join(service.Storage.(*FilesystemEvidenceStorage).Root, "unexpected.txt"), []byte("x"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err = inventory.ListObjectFingerprints(context.Background(), "", 10); err == nil {
+		t.Fatal("unexpected storage entries must fail closed")
+	}
+}
+
+func TestFilesystemEvidenceDeleteIsIdempotentAndDurable(t *testing.T) {
+	service := testEvidenceService(t)
+	id := "0123456789abcdef0123456789abcdef"
+	if err := service.put(context.Background(), id, []byte("ciphertext")); err != nil {
+		t.Fatal(err)
+	}
+	storage := service.Storage.(*FilesystemEvidenceStorage)
+	if err := storage.Delete(context.Background(), id); err != nil {
+		t.Fatalf("delete private evidence: %v", err)
+	}
+	if err := storage.Delete(context.Background(), id); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("repeat delete = %v, want os.ErrNotExist for confirmed absence", err)
 	}
 }
