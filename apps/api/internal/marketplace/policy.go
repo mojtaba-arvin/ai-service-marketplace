@@ -44,6 +44,7 @@ const (
 	ActionFinanceRulesApprove Action = "finance:rules:approve"
 	ActionFinanceRulesPublish Action = "finance:rules:publish"
 	ActionFinanceRulesRetire Action = "finance:rules:retire"
+	ActionFinanceAccountsManage Action = "finance:accounts:manage"
 )
 
 var ErrForbidden = errors.New("access denied")
