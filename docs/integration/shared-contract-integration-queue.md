@@ -565,3 +565,49 @@ PR #575's commit-identity check and other checks pass on its latest head, but th
 ### Evidence and acceptance discipline
 
 Exact-head checks only. Queued/in-progress workflows are not passes; checks on superseded heads are historical. Module-private merges do not close parent issues or set feature acceptance. The current issue/PR and branch statuses above are a snapshot; re-check the exact head and required contexts immediately before each merge. This document-only PR allocates no migration and changes no feature acceptance.
+
+
+## Final current-main workstream update — 2026-11-30
+
+The following updates supersede earlier tables in this ledger. Main remains e2f29f13dd4b92cf4f0fd1bedfa98f9f96cce709 at this snapshot.
+
+### Active current-main PR wave
+
+| Issue | PR | Head | Status at snapshot |
+|---|---:|---|---|
+| #522 / GROW-003 | #585 | 782b69c7bd2a016e921c89d8c7889acf977d9fcf | Repository verification, detect, dependency-review and guard passed; E2E, image and CodeQL pending |
+| #57 / release verification | #586 | 2c932e7533e2c72e89689de38816b5d663446dd9 | Repository verification, detect, dependency-review and guard passed; E2E, image and CodeQL in progress/queued |
+| #232 / coordinator | #587 | eb82be3e49ccabeb96afaaab8a0394c5b0c38793 | Documentation-only; verify in progress, detect/dependency-review/guard passed; E2E and image correctly skipped |
+| #343 / offline protocol | #588 | 4da3a92ca24e6e67b4fac2bd423ef3d19be63fea | Repository verification/detect queued; dependency-review and guard passed |
+| #282 / commit identity policy | #589 | f6826bd3ae98cdefd943855a68210f5410e9328d | Exact-head checks queued |
+| #562 / workflow enforcement | #575 | 943b3fa3c4fa58cca51ba9fbacf86182a3b2805d | Commit identity check passes; base Work Item Guard protected-path bootstrap remains unresolved |
+
+All five current-main PRs #585–#589 were created from e2f29f13dd4b92cf4f0fd1bedfa98f9f96cce709 and are independent at the code level. Merge them sequentially only after each exact-head check set passes; each merge makes the remaining PR heads stale under the strict up-to-date rule.
+
+### Newly split integration issues
+
+- #590 — Finance rule lifecycle/application durable persistence, atomic journal or entitlement, reversal/audit, grants and routes. Module-private #546/#547 already merged.
+- #591 — Support escalation policy/candidate persistence and atomic case+audit+outbox approval, grants and routes. Module-private #307 / PR #582 already merged; provider delivery remains #245.
+- #592 — Growth immutable publication persistence, lifecycle audit, grants, eligibility transaction and routes. Wait for #522 / PR #585 to merge; Web rendering remains #523.
+- #593 — Professional offline-sync journal, idempotent replay, authoritative session/order revalidation and routes. Wait for #343 / PR #588; Flutter local queue remains #339.
+
+These issues have reserved branch names and Base=main, but no branches have been created. They share migration/route/OpenAPI coordination, so #232 must serialize their implementation and allocate migration numbers only after inspecting the current registry. No migration number has been assigned.
+
+### Offline protocol status
+
+PR #543 was closed because its branch was 83 commits behind. PR #588 is the current-main replacement for the module-private offline command, bounded encrypted queue and replay orchestration contract. The stale #249 reference was corrected: PR #249 is closed unmerged and migration 036 is already allocated to the ledger TRUNCATE guard. #593 owns the separate persistence/replay integration.
+
+### Closed intermediate PRs and branch hygiene
+
+PRs #570/#578/#583 (Growth), #572/#579/#584 (release evidence), #574/#580 (coordinator docs), #543 (offline protocol), #563/#573 (commit identity policy) and #577 (Support escalation) were closed without merge after replacement or merge. Preserve their histories; their exact old branches can be deleted after confirming the replacement/merge, but no force-push or history rewrite is needed. PR #576 and #582 were merged with rebase and their merged branches were automatically deleted.
+
+### Remaining product waves
+
+- **Shared integration queue:** #590–#593, plus ADMIN-003/#386 and B2B #296/#536/#537. Serialize changes to migrations, grant allowlists, route registries and OpenAPI.
+- **Canonical event compatibility:** #87 gates #262/#263/#275. No producer merge until actual consumer inventory and compatibility tests or a versioned migration window with rollback and named owners.
+- **Support knowledge:** #305 remains blocked on actual maintainer review of SUP-001/SUP-002 authorization/audit boundaries. SUP-003 is registered but not accepted.
+- **Finance/disputes:** #308/#310/#558 remain blocked on shared ledger/outbox integration and adopter-approved financial policy/evidence.
+- **Retention/restore:** #318/#502 and #454 remain owner/adopter policy gates; no deletion, key retirement or retention default is inferred.
+- **Workflow governance:** #581 tracks the maintainer-authorized protected-workflow bootstrap. No guard bypass or synthetic status check.
+
+No feature acceptance flags have changed. A merged module-private PR is not parent-issue acceptance; external deployment, consumer evidence, adopter policy and maintainer acceptance remain explicit gates.
