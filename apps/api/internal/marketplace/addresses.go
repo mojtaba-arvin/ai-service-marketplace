@@ -168,12 +168,12 @@ func (s *Store) SetDefaultSavedAddress(ctx context.Context, actor Actor, registr
 	if err:=validateAddressActor(actor);err!=nil{return err}
 	if err:=validateAddressScope(registry,marketID,locale);err!=nil{return err}
 	tx,err:=s.DB.BeginTx(ctx,pgx.TxOptions{});if err!=nil{return err};defer tx.Rollback(ctx)
-	lockKey:=actor.SubjectID+":"+actor.TenantID+":"+marketID
+	lockKey:=actor.SubjectID+":"+actor.TenantID+":"+marketID+":"+locale
 	if _,err=tx.Exec(ctx,`SELECT pg_advisory_xact_lock(hashtextextended($1,0))`,lockKey);err!=nil{return err}
 	var found string
 	err=tx.QueryRow(ctx,`SELECT id FROM customer_addresses WHERE id=$1 AND identity_id=$2 AND tenant_id=$3 AND market_code=$4 AND locale=$5 FOR UPDATE`,addressID,actor.SubjectID,actor.TenantID,marketID,locale).Scan(&found)
 	if errors.Is(err,pgx.ErrNoRows){return ErrAddressNotFound};if err!=nil{return err}
-	if _,err=tx.Exec(ctx,`UPDATE customer_addresses SET is_default=false,updated_at=now() WHERE identity_id=$1 AND tenant_id=$2 AND market_code=$3 AND is_default=true`,actor.SubjectID,actor.TenantID,marketID);err!=nil{return err}
+	if _,err=tx.Exec(ctx,`UPDATE customer_addresses SET is_default=false,updated_at=now() WHERE identity_id=$1 AND tenant_id=$2 AND market_code=$3 AND locale=$4 AND is_default=true`,actor.SubjectID,actor.TenantID,marketID,locale);err!=nil{return err}
 	if _,err=tx.Exec(ctx,`UPDATE customer_addresses SET is_default=true,updated_at=now() WHERE id=$1`,addressID);err!=nil{return err}
 	return tx.Commit(ctx)
 }
