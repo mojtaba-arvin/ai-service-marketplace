@@ -104,6 +104,23 @@ func (s Service) CreateDraft(ctx context.Context, actor Actor, rule Rule, reason
 	return s.Repository.CreateDraft(ctx,Record{TenantID:actor.TenantID,Rule:rule,CreatedBy:actor.IdentityID,CreatedAt:s.now(),LastReason:reason})
 }
 
+func (s Service) GetVersion(ctx context.Context, actor Actor, ruleID string, version int) (Record,error) {
+	if err:=s.authorize(ctx,actor,ActionRead);err!=nil{return Record{},err}
+	return s.get(ctx,actor,ruleID,version)
+}
+
+func (s Service) ListVersions(ctx context.Context, actor Actor, ruleID string) ([]Record,error) {
+	if err:=s.authorize(ctx,actor,ActionRead);err!=nil{return nil,err}
+	if s.Repository==nil || strings.TrimSpace(ruleID)=="" { return nil,ErrInvalidInput }
+	versions,err:=s.Repository.ListVersions(ctx,actor.TenantID,ruleID)
+	if err!=nil{return nil,err}
+	if len(versions)==0{return nil,ErrRuleNotFound}
+	for _,record:=range versions {
+		if record.TenantID!=actor.TenantID || record.Rule.ID!=ruleID { return nil,ErrRuleNotFound }
+	}
+	return versions,nil
+}
+
 func (s Service) Preview(ctx context.Context, actor Actor, ruleID string, version int, input Input) (Result,error) {
 	if err:=s.authorize(ctx,actor,ActionRead);err!=nil{return Result{},err}
 	if s.Repository==nil { return Result{},ErrInvalidInput }
