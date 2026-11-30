@@ -9,3 +9,5 @@ Storage deletion is idempotent. A missing object is treated as success. A storag
 The policy version and source reference are mandatory. Missing, expired, ambiguous or unapproved policy must never produce a claim. Legal-held and not-yet-expired rows are released defensively and never sent to storage.
 
 Shared state columns, migration allocation, migration runner, durable repository implementation, worker scheduling and backup/key-ring integration remain #232/#502 coordinator work. No universal retention duration or cryptographic-erasure claim is made.
+
+Automatic attempts are capped by an explicit worker configuration (1–25). The durable repository must stop automatic claims at the cap and leave the tombstone pending for an explicitly authorized recovery/replay procedure; it must never silently mark the object deleted.
