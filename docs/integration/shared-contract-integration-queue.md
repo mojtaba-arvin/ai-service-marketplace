@@ -319,3 +319,18 @@ Current main at this snapshot: `49cd5425ef7dbd7b02b90b723ee9c5720852e151`. This 
 - External consumer compatibility #480, authorized tenant context #484, TRUST-002 evidence/retention #217/#318/#502, TRUST-003 policy #454/#320, FIN-006 #308 and FIN-007 #310 remain separate gates. Internal CI is not external-consumer evidence.
 
 This is a coordinator status update only; it changes no shared implementation, migration allocation, feature acceptance flag or production behavior.
+
+
+### Exact-head refresh (2026-11-30)
+
+The following supersedes the earlier check snapshot in the table above. All SHAs below are the current PR heads after the latest review fixes; queued/in-progress checks are not passes.
+
+| PR | Exact head | CI | Security | Work Item Guard |
+|---|---|---|---|---|
+| #525 / #89 | `f3bab093a8ed331054654f6880aa58030b389dcf` | pending | queued | queued |
+| #526 / #288 | `87cd593b9f6edd6aebe6d97884967f9e2c75e26c` | queued | completed success | completed success |
+| #527 / #386 | `d37f41e7bdeee160d46a2887975814854575e828` | queued | queued | completed success |
+| #528 / #374 | `667b06150df8950eb28a3b77f3953741011f0d5a` | pending | queued | queued |
+| #529 / #232 | `13b8053234844e796bd500d922c1a47589b3351` | newly triggered by queue refresh | newly triggered | newly triggered |
+
+PR #525 now loads an independent, complete, versioned synthetic prediction fixture rather than generating predictions from expected details at runtime. PR #528 sanitizes verifier/redactor/provider errors and applies the optional inference timeout to redaction plus model invocation. PR #526 aligns market/locale validators with upstream marketconfig. Exact-head checks must be re-read immediately before any merge.
