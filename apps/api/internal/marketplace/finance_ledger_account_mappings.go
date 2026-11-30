@@ -78,7 +78,7 @@ func validateFinanceLedgerMappingInput(input FinanceLedgerAccountMappingInput) (
 	input.ValueClass = strings.ToLower(strings.TrimSpace(input.ValueClass))
 	input.DebitAccountCode = strings.TrimSpace(input.DebitAccountCode)
 	input.CreditAccountCode = strings.TrimSpace(input.CreditAccountCode)
-	if len(input.MarketID) < 2 || len(input.MarketID) > 8 ||
+	if !validFinanceMarketCode(input.MarketID) ||
 		!validCurrencyCode(input.Currency) || !validFinanceLedgerMappingKind(input.Kind) ||
 		input.ValueClass != "cash" || !ledgerAccountCodePattern.MatchString(input.DebitAccountCode) ||
 		!ledgerAccountCodePattern.MatchString(input.CreditAccountCode) ||
@@ -86,6 +86,18 @@ func validateFinanceLedgerMappingInput(input FinanceLedgerAccountMappingInput) (
 		return FinanceLedgerAccountMappingInput{}, ErrFinanceLedgerAccountMappingInput
 	}
 	return input, nil
+}
+
+func validFinanceMarketCode(code string) bool {
+	if len(code) < 2 || len(code) > 8 {
+		return false
+	}
+	for _, c := range code {
+		if c < 'A' || c > 'Z' {
+			return false
+		}
+	}
+	return true
 }
 
 func validCurrencyCode(currency string) bool {
