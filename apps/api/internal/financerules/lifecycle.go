@@ -10,6 +10,7 @@ import (
 )
 
 var (
+	ErrRuleNotFound = errors.New("finance rule not found")
 	ErrLifecycleConflict = errors.New("finance rule lifecycle conflict")
 	ErrLifecycleDenied = errors.New("finance rule lifecycle action denied")
 )
@@ -163,6 +164,7 @@ func (s Service) ActivateDue(ctx context.Context,limit int)(int,error){
 		enabled,checkErr:=s.Markets.Enabled(ctx,row.TenantID,row.Rule.MarketID)
 		if checkErr!=nil || !enabled {continue}
 		_,err=s.Repository.Transition(ctx,Transition{TenantID:row.TenantID,RuleID:row.Rule.ID,Version:row.Rule.Version,Expected:StatusScheduled,Next:StatusActive,ActorID:"system:finance-rule-scheduler",Reason:"approved_rule_activated",At:now})
+		if errors.Is(err,ErrLifecycleConflict) { continue }
 		if err!=nil{return activated,err};activated++
 	}
 	return activated,nil
