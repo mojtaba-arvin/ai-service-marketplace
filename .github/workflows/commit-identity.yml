@@ -1,0 +1,44 @@
+name: Commit identity
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: commit-identity-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  commit-identity:
+    name: commit-identity
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      # For this one authorized bootstrap PR only, the validator is introduced
+      # alongside the workflow. Every subsequent PR executes the validator
+      # from the trusted base commit, never from untrusted PR code.
+      - name: Check out trusted validator
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.number == 562 && github.event.pull_request.head.sha || github.event.pull_request.base.sha }}
+          persist-credentials: false
+
+      - name: Test commit identity validator
+        env:
+          GITHUB_REPOSITORY: ""
+          PR_NUMBER: "0"
+          GITHUB_TOKEN: ""
+        run: python3 scripts/check_commit_identity.py --self-test
+
+      - name: Validate all pull request commits
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: python3 scripts/check_commit_identity.py
