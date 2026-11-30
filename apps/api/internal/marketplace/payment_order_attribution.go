@@ -59,17 +59,17 @@ func (s *Store) BeginOrderPaymentCapture(
 	}
 	defer tx.Rollback(ctx)
 
-	var member bool
-	if err = tx.QueryRow(ctx, `
-		SELECT EXISTS (
-			SELECT 1 FROM identity_memberships
-			WHERE identity_id=$1 AND tenant_id=$2 AND role='customer'
-		)
-	`, actor.SubjectID, actor.TenantID).Scan(&member); err != nil {
-		return PaymentOperation{}, false, err
-	}
-	if !member {
+	var membershipID string
+	err = tx.QueryRow(ctx, `
+		SELECT id FROM identity_memberships
+		WHERE identity_id=$1 AND tenant_id=$2 AND role='customer'
+		FOR SHARE
+	`, actor.SubjectID, actor.TenantID).Scan(&membershipID)
+	if errors.Is(err, pgx.ErrNoRows) {
 		return PaymentOperation{}, false, ErrForbidden
+	}
+	if err != nil {
+		return PaymentOperation{}, false, err
 	}
 
 	var customerID, tenantID, countryCode, currency, orderStatus string
