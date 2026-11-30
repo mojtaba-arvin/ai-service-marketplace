@@ -134,6 +134,6 @@ func TestDeliveryWorkerRejectsUnboundedConfigurationAndNonJSONPayload(t *testing
 	repo:=&fakeDeliveryRepo{rows:[]Delivery{deliveryFixture("https://receiver.example/hook")},sub:Subscription{ID:"sub-1",TenantID:"tenant-1",Endpoint:"https://receiver.example/hook",Active:true}}
 	w:=workerFixture(repo,secret,&http.Client{},now);w.Config.MaxAttempts=0
 	if _,err:=w.RunOnce(context.Background());err==nil{t.Fatal("zero max attempts accepted")}
-	d:=deliveryFixture("https://receiver.example/hook");d.Payload=[]byte("not-json")
+	d:=deliveryFixture("https://receiver.example/hook");d.State="leased";d.Payload=[]byte("not-json")
 	if validDelivery(d){t.Fatal("non-JSON payload accepted")}
 }
