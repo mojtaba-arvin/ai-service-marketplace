@@ -264,6 +264,9 @@ func TestOrderPaymentAttributionFailsClosedForInvalidSourcesPostgres(t *testing.
 	if _, err = store.AttributeSuccessfulOrderCapture(ctx, unknown.ID); !errors.Is(err, ErrOrderPaymentSourceIneligible) {
 		t.Fatalf("unknown provider outcome must not be attributed: %v", err)
 	}
+	if _, created, err = store.BeginOrderPaymentCapture(ctx, actor, unknownOrder, "fake", "unknown-retry-"+newTestID(t)); !errors.Is(err, ErrOrderPaymentAttributionConflict) || created {
+		t.Fatalf("unknown outcome must block a second capture until reconciled: created=%v err=%v", created, err)
+	}
 	withoutLedgerOrder := seedOrderPaymentAttributionOrder(t, ctx, pool, tenantID, actor.SubjectID, "accepted", "OM", "OMR", 5000)
 	withoutLedger, created, err := store.BeginOrderPaymentCapture(ctx, actor, withoutLedgerOrder, "fake", "no-ledger-"+newTestID(t))
 	if err != nil || !created {
@@ -328,9 +331,7 @@ func TestOrderPaymentAttributionConcurrencyAndCompetingCapturePostgres(t *testin
 		}
 	}
 
-	competing, competingJournal := createSucceededOrderCapture(t, ctx, pool, store, actor, orderID, "competing-"+newTestID(t), newTestID(t), 5000, "OMR")
-	_ = competingJournal
-	if _, err := store.AttributeSuccessfulOrderCapture(ctx, competing.ID); !errors.Is(err, ErrOrderPaymentAttributionConflict) {
-		t.Fatalf("a second capture must not replace the authoritative source: %v", err)
+	if _, created, err := store.BeginOrderPaymentCapture(ctx, actor, orderID, "fake", "competing-"+newTestID(t)); !errors.Is(err, ErrOrderPaymentAttributionConflict) || created {
+		t.Fatalf("a second live capture must not replace the authoritative source: created=%v err=%v", created, err)
 	}
 }
