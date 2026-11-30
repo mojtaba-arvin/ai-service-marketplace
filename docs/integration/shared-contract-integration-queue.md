@@ -1,8 +1,8 @@
 # Shared-contract integration queue (Issue #232)
 
-**Inventory timestamp:** 2026-11-30  
-**Inspected main:** `87006e261d808dcd0422cf503855534e1d13d873`  
-**Coordinator branch:** `docs/issue-232-integration-queue-linear`
+**Inventory timestamp:** 2026-11-30 15:52 +0400  
+**Inspected main:** `3eb5ece1a5801024be64e9c74621782cc3aa0378`  
+**Coordinator branch:** `docs/issue-232-integration-queue-current-main-v4`
 
 This is a serialized proposal and ownership ledger. It does not declare any feature accepted, migration applied, PR mergeable, or external consumer compatible. Reconcile every PR against current main immediately before integration; branch heads and check results are mutable.
 
@@ -468,3 +468,48 @@ Current main snapshot: `71040cafb8f75eb59888815b83eaa17b9cd38b32`. This section 
 ### Operational boundaries
 
 No feature acceptance flags are changed by these merges. Module-private code, repository CI and passing synthetic fixtures do not prove external-consumer compatibility, live provider behavior, public deployment or human acceptance. No payment, payout, refund, account penalty or production fraud action is enabled by the AI advisory slice. No automatic retention default, backup deletion or historical key retirement is enabled by the evidence worker.
+
+
+## Current-main reconciliation — 2026-11-30 15:52 +0400
+
+This section supersedes earlier PR/head snapshots above. Current main is `3eb5ece1a5801024be64e9c74621782cc3aa0378`. No shared migration number, shared schema, route, OpenAPI registration, production grant or feature acceptance flag is allocated by this update.
+
+### Newly merged module-private foundation
+
+- **FIN-008 / #546:** PR #571 merged the immutable finance-rule lifecycle service. Issue #546 remains open for coordinator-owned durable persistence and integration.
+- Existing migrations 037–039 remain evidence lifecycle/deletion/orphan inventory; migration 036 remains the ledger truncate guard. No new migration is allocated for Finance, Growth or Support escalation.
+
+### Active implementation PRs on current main
+
+| Issue | PR | Exact head | Scope | Exact-head checks at snapshot |
+|---|---:|---|---|---|
+| #562 | #575 | `943b3fa3c4fa58cca51ba9fbacf86182a3b2805d` | PR commit-identity workflow bootstrap and narrowly scoped guard exception | Commit identity passed; CI/Security pending; Work Item Guard bootstrap remains blocked by base-branch protected-path policy |
+| #547 | #576 | `1e3ed89eafb68357d6f28f3f02f727864e5c89d8` | Finance idempotent application, entitlement lifecycle and compensating-reversal contracts | Security and Guard passed; repository verification and API image passed; PostgreSQL/browser E2E was still in progress |
+| #307 | #577 | `4e05bf21ab09a1e1a09a59061060af117a8ac889` | Operator-approved Support escalation policy/candidate/approval service | CI/Security/Guard queued |
+| #522 | #578 | `b5bd001cc1c96c670910fa609bf40e48e5434229` | Growth immutable publication lifecycle service; current-main replacement of stale PR #570 | CI/Security/Guard queued |
+| #57 | #579 | `80a9aae70781eabf45688e20e9772ce4ca96c9ad` | Release verification evidence refresh and missing-OTP-adapter regression; current-main replacement of stale PR #572 | CI/Security/Guard queued |
+| #232 | #574 (superseded) | `bc7cd477aeff5951a7e2adf39a1541ce8199c81d` | Prior coordinator queue snapshot | Two commits behind main; do not merge its stale head |
+
+PR #570 and #572 are superseded by #578 and #579 respectively because their branches were two commits behind current main. Preserve their histories; do not force-push or reuse their old check evidence. This coordinator refresh itself is on a new current-main branch and will have its own exact-head checks.
+
+### Integration ownership after the latest work
+
+- **Finance #547:** module-private application/entitlement/reversal interfaces are in PR #576. #232 must supply atomic application + balanced immutable journal or entitlement + audit transaction adapter, grant persistence/allowlist and route/OpenAPI wiring. No ledger account mapping, commission, tax, expiry or coupon default is inferred.
+- **Growth #522:** PR #578 is the module-private lifecycle service slice. #232 still owns immutable version tables, transition audit, grant schema, migration runner, route and OpenAPI. #523 remains the separate Web rendering/editorial task.
+- **Support #307 / SUP-004:** PR #577 defines tenant-scoped policies, SLA candidate generation, operator approval and an optional approved-template outbox intent. #232 owns grant persistence, PostgreSQL locking/version checks, immutable escalation audit, transactional outbox and HTTP/OpenAPI integration. Candidate generation is non-consequential; no automatic assignment or customer contact.
+- **Support #305 / SUP-003:** the feature record and trust/support specification are already present on current main with `passes=false` and `verified_by=null`. Implementation remains gated on maintainer review of SUP-001/SUP-002 authorization/audit boundaries. PR #334 was closed unmerged; its state is not treated as merge evidence.
+- **Release #57:** PR #579 keeps real OTP provider delivery, deployed SHA, public smoke, and off-host production restore explicitly not run. Repository CI does not satisfy those owner-only release gates.
+- **Commit identity #282/#562:** PR #573's validator/policy is not live enforcement. PR #575 adds the workflow, but the current base Work Item Guard rejects the protected workflow path before the PR's branch-local exception can execute. No required check is bypassed. The guard bootstrap needs a valid pre-authorized governance path; keep #562 open.
+
+### Current external compatibility and migration gates
+
+- #87/#262/#263/#275 remain a hard gate for canonical event producers: no producer merge without actual consumer inventory, consumer contract tests, or an approved versioned migration/rollback window with named owners.
+- #480 external-consumer evidence remains separate from internal CI.
+- #386's operator audit-read action remains module-private; the coordinator-owned database grant migration (previously proposed as 041) and OpenAPI/bootstrapping are still pending.
+- No migration is allocated here for #547, #522, #307, B2B credentials/webhooks or fraud-signal persistence. The current migration registry and SQL/runner/fixtures/rollback/PostgreSQL evidence must be inspected before each allocation.
+- #318/#502 backup expiry, adopter retention policy and coordinated restore remain open. No key retirement or byte deletion is authorized.
+- #308/#310 finance cases/invoices and #558 authoritative fraud integration remain separate from the module-private service slices above.
+
+### Evidence discipline
+
+Only exact-head checks qualify. A queued or in-progress workflow is not a pass; a green check on a superseded branch is historical only. Merged module-private code does not close an issue whose persistence, integration, external-consumer, deployment or maintainer-acceptance gates remain outstanding. This queue update changes documentation only.
