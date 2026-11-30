@@ -125,7 +125,7 @@ func Validate(r Rule) error {
 		(r.Rounding != HalfUp && r.Rounding != Down && r.Rounding != Up) {
 		return ErrInvalidRule
 	}
-	if requiresApproval && (strings.TrimSpace(r.ApprovalID) == "" || r.ApprovedAt == nil || r.ApprovedAt.IsZero()) {
+	if requiresApproval && (strings.TrimSpace(r.ApprovalID) == "" || r.ApprovedAt == nil || r.ApprovedAt.IsZero() || r.ApprovedAt.After(r.EffectiveFrom)) {
 		return ErrInvalidRule
 	}
 	if !requiresApproval && (r.ApprovalID != "" || r.ApprovedAt != nil) {
