@@ -276,6 +276,9 @@ func (s *Store) ResolveUnknownPayment(ctx context.Context,operationID,status,ext
 	return op,nil
 }
 
+// RecordPaymentWebhook stores a receipt without applying an operation outcome.
+// New provider webhook handlers must call ApplyPaymentWebhook so receipt,
+// state transition and audit event commit atomically.
 func (s *Store) RecordPaymentWebhook(ctx context.Context,providerCode,eventID string,payload []byte) (bool,error) {
 	providerCode=strings.ToLower(strings.TrimSpace(providerCode))
 	eventID=strings.TrimSpace(eventID)
