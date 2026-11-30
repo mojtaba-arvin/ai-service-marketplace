@@ -75,7 +75,7 @@ func (s CredentialService) now()time.Time{
 }
 
 func (s CredentialService) authorizeManagement(ctx context.Context,tenantID,actorID string)error{
-	if s.Repository==nil||s.Grants==nil||len(s.Pepper)<minimumPepperBytes||
+	if s.Repository==nil||s.Grants==nil||
 		strings.TrimSpace(tenantID)==""||strings.TrimSpace(actorID)==""{
 		return ErrCredentialManagementDenied
 	}
@@ -88,6 +88,7 @@ func (s CredentialService) Issue(ctx context.Context,actorID string,input IssueC
 	input.TenantID=strings.TrimSpace(input.TenantID)
 	actorID=strings.TrimSpace(actorID)
 	if err:=s.authorizeManagement(ctx,input.TenantID,actorID);err!=nil{return IssuedCredential{},err}
+	if len(s.Pepper)<minimumPepperBytes{return IssuedCredential{},ErrInvalidCredential}
 	input.OrganizationID=strings.TrimSpace(input.OrganizationID)
 	input.Reason=strings.TrimSpace(input.Reason)
 	if input.OrganizationID==""||input.Reason==""||len(input.Reason)>500||
