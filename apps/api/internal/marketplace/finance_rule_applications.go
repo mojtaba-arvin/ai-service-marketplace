@@ -148,11 +148,31 @@ func financeStableEffectKey(tenantID,idempotencyKey string) string {
 	return "finance-rule-"+hex.EncodeToString(sum[:])
 }
 
+func financeApplicationReversalFingerprint(original financerules.ApplicationRecord, reversal financerules.ApplicationReversal) (string,error) {
+	payload,err:=json.Marshal(struct {
+		TenantID string `json:"tenant_id"`
+		ActorID string `json:"actor_id"`
+		ApplicationID string `json:"application_id"`
+		OriginalHash string `json:"original_hash"`
+		IdempotencyKey string `json:"idempotency_key"`
+		Reason string `json:"reason"`
+	}{reversal.TenantID,reversal.ActorID,original.ID,original.Fingerprint,reversal.IdempotencyKey,reversal.Reason})
+	if err!=nil{return "",err}
+	sum:=sha256.Sum256(payload)
+	return hex.EncodeToString(sum[:]),nil
+}
+
+func financeApplicationReversalID(tenantID,idempotencyKey string) string {
+	sum:=sha256.Sum256([]byte(tenantID+"\x00"+idempotencyKey))
+	return "finance-reversal-"+hex.EncodeToString(sum[:])
+}
+
 func (s *Store) Apply(ctx context.Context, application financerules.ApplicationRecord, effect financerules.ApplicationEffect) (financerules.ApplicationRecord,bool,error) {
 	if s==nil || s.DB==nil || application.TenantID=="" || application.ActorID=="" ||
 		application.IdempotencyKey=="" || application.Fingerprint=="" || application.SourceOrderID=="" ||
 		application.SourceAttributionID=="" || application.RuleID=="" || application.RuleVersion<1 ||
-		application.AppliedAt.IsZero() || application.Reason=="" || len(application.Reason)>500 {
+		application.AppliedAt.IsZero() || application.ID!="" || application.JournalID!="" ||
+		application.EntitlementID!="" || application.Reason=="" || len(application.Reason)>500 {
 		return financerules.ApplicationRecord{},false,financerules.ErrInvalidInput
 	}
 	tx,err:=s.DB.BeginTx(ctx,pgx.TxOptions{});if err!=nil{return financerules.ApplicationRecord{},false,err}
@@ -316,8 +336,17 @@ func (s *Store) GetApplication(ctx context.Context,tenantID,applicationID string
 
 func (s *Store) Reverse(ctx context.Context,original financerules.ApplicationRecord,reversal financerules.ApplicationReversal)(financerules.ApplicationReversal,bool,error) {
 	if s==nil || s.DB==nil || original.ID=="" || reversal.ID=="" || reversal.TenantID!=original.TenantID ||
-		reversal.ApplicationID!=original.ID || reversal.ActorID=="" || reversal.Fingerprint=="" {
+		reversal.ApplicationID!=original.ID || reversal.ActorID=="" || reversal.Fingerprint=="" ||
+		reversal.IdempotencyKey=="" || strings.TrimSpace(reversal.IdempotencyKey)!=reversal.IdempotencyKey ||
+		len(reversal.IdempotencyKey)>200 || strings.TrimSpace(reversal.Reason)=="" ||
+		len(reversal.Reason)>500 || reversal.CreatedAt.IsZero() {
 		return financerules.ApplicationReversal{},false,financerules.ErrInvalidInput
+	}
+	expectedID:=financeApplicationReversalID(reversal.TenantID,reversal.IdempotencyKey)
+	expectedFingerprint,fpErr:=financeApplicationReversalFingerprint(original,reversal)
+	if fpErr!=nil{return financerules.ApplicationReversal{},false,fpErr}
+	if reversal.ID!=expectedID || reversal.Fingerprint!=expectedFingerprint {
+		return financerules.ApplicationReversal{},false,financerules.ErrApplicationConflict
 	}
 	tx,err:=s.DB.BeginTx(ctx,pgx.TxOptions{});if err!=nil{return financerules.ApplicationReversal{},false,err}
 	defer tx.Rollback(ctx)
