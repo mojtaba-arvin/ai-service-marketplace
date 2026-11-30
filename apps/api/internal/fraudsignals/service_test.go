@@ -124,11 +124,13 @@ func TestAssessRedactsBeforeExplicitModelInvocation(t *testing.T) {
 func TestAssessRedactionFailurePreventsModelInvocation(t *testing.T) {
 	model := &fakeModel{output: ModelOutput{JSON: []byte(`{"confidence":0.9}`), Provider: "local-fake", Model: "fraud-review-fixture", Version: "v1"}}
 	service := Service{
-		Config: enabledConfig(), Verifier: &fakeVerifier{}, Redactor: &fakeRedactor{err: errors.New("redactor unavailable")},
+		Config: enabledConfig(), Verifier: &fakeVerifier{}, Redactor: &fakeRedactor{err: errors.New("redactor failed for 555-0100")},
 		Model: model, Timeout: time.Second, Now: func() time.Time { return testNow },
 	}
-	if _, err := service.Assess(context.Background(), validRequest()); err == nil {
-		t.Fatal("redaction failure must fail closed")
+	if _, err := service.Assess(context.Background(), validRequest()); !errors.Is(err, ErrRedactionUnavailable) {
+		t.Fatalf("redaction failure must fail closed without leaking provider input: %v", err)
+	} else if strings.Contains(err.Error(), "555-0100") {
+		t.Fatalf("redaction error leaked private input: %v", err)
 	}
 	if model.calls != 0 {
 		t.Fatalf("model invoked after redaction failure: %d", model.calls)
@@ -244,5 +246,27 @@ func TestValidateSignalRequiresHumanReviewAndRejectsUnknownSource(t *testing.T) 
 	signal.Evidence[0].SourceType = "unverified_external_claim"
 	if err := ValidateSignal(signal, testNow); !errors.Is(err, ErrInvalidSignal) {
 		t.Fatalf("unknown evidence source accepted: %v", err)
+	}
+}
+
+
+func TestAssessSanitizesVerifierAndProviderErrors(t *testing.T) {
+	secret := "private-customer-555-0100"
+	request := validRequest()
+	verifierService := Service{
+		Verifier: &fakeVerifier{err: errors.New("database detail " + secret)},
+		Now: func() time.Time { return testNow },
+	}
+	if _, err := verifierService.Assess(context.Background(), request); !errors.Is(err, ErrInvalidSignal) || strings.Contains(err.Error(), secret) {
+		t.Fatalf("verifier error was not safely sanitized: %v", err)
+	}
+
+	model := &fakeModel{err: errors.New("provider response included " + secret)}
+	providerService := Service{
+		Config: enabledConfig(), Verifier: &fakeVerifier{}, Redactor: &fakeRedactor{},
+		Model: model, Timeout: time.Second, Now: func() time.Time { return testNow },
+	}
+	if _, err := providerService.Assess(context.Background(), request); !errors.Is(err, ErrProviderUnavailable) || strings.Contains(err.Error(), secret) {
+		t.Fatalf("provider error was not safely sanitized: %v", err)
 	}
 }
