@@ -146,3 +146,11 @@ maintainer acceptance remains `0/93`. No feature pass flag is changed by these m
 ## Project acceptance policy
 
 No separate independent QA operator, acceptance worker, or external sign-off is required. The project maintainer accepts work after reviewing implementation, automated tests/evaluations, exact-head required CI/security checks, and recorded evidence. Technical gates remain mandatory; merge alone is not acceptance.
+
+
+## Latest delivery — 2026-11-29 (TRUST-002 evidence lifecycle administration)
+
+- PR #249 adds a separate tenant-scoped `incident:evidence:manage` grant and a reason-required API for explicit evidence expiry/legal-hold changes. Lifecycle mutation and before/after audit snapshots share one transaction; reviewer and Support permissions do not imply management authority.
+- Migration 037 extends permission and evidence-audit contracts. No default retention period or byte deletion is introduced by this slice.
+- PR #249 was refreshed onto current `main` without rewriting its original branch history. Exact-head CI, Security and Work Item Guard must pass on the refreshed merge commit before merge.
+- Issue #318 remains responsible for retryable byte deletion, tombstones, orphan inventory, key re-encryption and coordinated restore evidence. No feature acceptance flag is changed.
