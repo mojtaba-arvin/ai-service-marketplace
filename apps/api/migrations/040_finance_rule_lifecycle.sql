@@ -145,6 +145,54 @@ CREATE TRIGGER finance_rule_versions_guard
 BEFORE UPDATE OR DELETE ON finance_rule_versions
 FOR EACH ROW EXECUTE FUNCTION guard_finance_rule_version_mutation();
 
+
+CREATE OR REPLACE FUNCTION ensure_finance_rule_lifecycle_event_matches() RETURNS trigger LANGUAGE plpgsql AS $
+DECLARE
+    event_record finance_rule_lifecycle_events%ROWTYPE;
+    expected_event text;
+BEGIN
+    SELECT * INTO event_record
+    FROM finance_rule_lifecycle_events
+    WHERE id=NEW.last_event_id
+      AND tenant_id=NEW.tenant_id
+      AND rule_id=NEW.rule_id
+      AND version=NEW.version;
+    IF NOT FOUND OR event_record.to_status<>NEW.status THEN
+        RAISE EXCEPTION 'finance rule state must reference its matching lifecycle event';
+    END IF;
+    IF TG_OP='INSERT' THEN
+        IF event_record.event_type<>'created' OR event_record.from_status IS NOT NULL THEN
+            RAISE EXCEPTION 'new finance rule version requires a created event';
+        END IF;
+    ELSE
+        expected_event := CASE NEW.status
+            WHEN 'approved' THEN 'approved'
+            WHEN 'scheduled' THEN 'scheduled'
+            WHEN 'active' THEN 'activated'
+            WHEN 'retired' THEN 'retired'
+            ELSE ''
+        END;
+        IF event_record.event_type<>expected_event OR event_record.from_status<>OLD.status THEN
+            RAISE EXCEPTION 'finance rule transition requires a matching lifecycle event';
+        END IF;
+    END IF;
+    RETURN NULL;
+END $;
+
+CREATE CONSTRAINT TRIGGER finance_rule_lifecycle_event_matches
+AFTER INSERT OR UPDATE ON finance_rule_versions
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION ensure_finance_rule_lifecycle_event_matches();
+
+CREATE OR REPLACE FUNCTION reject_finance_rule_truncate() RETURNS trigger LANGUAGE plpgsql AS $
+BEGIN
+    RAISE EXCEPTION 'finance rule versions and lifecycle events cannot be truncated';
+END $;
+
+CREATE TRIGGER finance_rule_versions_no_truncate
+BEFORE TRUNCATE ON finance_rule_versions
+FOR EACH STATEMENT EXECUTE FUNCTION reject_finance_rule_truncate();
+
 CREATE OR REPLACE FUNCTION reject_finance_rule_lifecycle_event_mutation() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     RAISE EXCEPTION 'finance rule lifecycle events are append-only';
