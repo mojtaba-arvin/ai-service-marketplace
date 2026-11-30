@@ -57,12 +57,16 @@ func validFinanceLedgerMappingKind(kind string) bool {
 
 func scanFinanceLedgerAccountMapping(row pgx.Row) (FinanceLedgerAccountMapping, error) {
 	var result FinanceLedgerAccountMapping
+	var disabledReason *string
 	err := row.Scan(&result.ID, &result.TenantID, &result.MarketID, &result.Currency,
 		&result.Kind, &result.ValueClass, &result.DebitAccountCode, &result.CreditAccountCode,
 		&result.Status, &result.Reason, &result.CreatedBy, &result.CreatedAt,
-		&result.DisabledAt, &result.DisabledBy, &result.DisableReason)
+		&result.DisabledAt, &result.DisabledBy, &disabledReason)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return FinanceLedgerAccountMapping{}, ErrFinanceLedgerAccountMappingNotFound
+	}
+	if disabledReason != nil {
+		result.DisableReason = *disabledReason
 	}
 	return result, err
 }
@@ -313,6 +317,7 @@ func ResolveFinanceLedgerAccountMappingTx(
 	count := 0
 	var debitEnabled, creditEnabled bool
 	var debitNormalBalance, creditNormalBalance string
+	var disabledReason *string
 	for rows.Next() {
 		count++
 		if count > 1 {
@@ -321,13 +326,16 @@ func ResolveFinanceLedgerAccountMappingTx(
 		if err = rows.Scan(&result.ID, &result.TenantID, &result.MarketID, &result.Currency,
 			&result.Kind, &result.ValueClass, &result.DebitAccountCode, &result.CreditAccountCode,
 			&result.Status, &result.Reason, &result.CreatedBy, &result.CreatedAt,
-			&result.DisabledAt, &result.DisabledBy, &result.DisableReason,
+			&result.DisabledAt, &result.DisabledBy, &disabledReason,
 			&debitEnabled, &debitNormalBalance, &creditEnabled, &creditNormalBalance); err != nil {
 			return FinanceLedgerAccountMapping{}, err
 		}
 	}
 	if err = rows.Err(); err != nil {
 		return FinanceLedgerAccountMapping{}, err
+	}
+	if disabledReason != nil {
+		result.DisableReason = *disabledReason
 	}
 	if count != 1 || !debitEnabled || !creditEnabled ||
 		debitNormalBalance != "debit" || creditNormalBalance != "credit" ||
