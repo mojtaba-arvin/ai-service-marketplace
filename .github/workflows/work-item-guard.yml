@@ -3,7 +3,7 @@ name: Work Item Guard
 on:
   push:
     branches:
-      - chore/issue-562-pr-commit-identity-workflow-current-main-v2
+      - chore/issue-562-pr-commit-identity-workflow-current-main-v3
   pull_request:
     branches: [main]
   merge_group:
@@ -91,7 +91,7 @@ jobs:
               echo "The additive feature-registration policy may change only this guard under protected paths."
               exit 1
             fi
-          elif [[ "$HEAD_REF" == "chore/issue-562-pr-commit-identity-workflow-current-main-v2" ]]; then
+          elif [[ "$HEAD_REF" == "chore/issue-562-pr-commit-identity-workflow-current-main-v3" ]]; then
             protected_changes="$(printf '%s\n' "$changed" | grep -E '^(\.github/|tests/spec/)' | grep -Ev '^\.github/workflows/(work-item-guard|commit-identity)\.yml$' || true)"
             if [[ -n "$protected_changes" ]]; then
               printf '%s\n' "$protected_changes"
