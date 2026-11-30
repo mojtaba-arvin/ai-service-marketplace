@@ -140,6 +140,7 @@ func (s CredentialService) Authenticate(ctx context.Context,token,propertyID str
 }
 
 func (s CredentialService) Revoke(ctx context.Context,actorID,tenantID,credentialID,reason string)error{
+	actorID=strings.TrimSpace(actorID);tenantID=strings.TrimSpace(tenantID);credentialID=strings.TrimSpace(credentialID)
 	if err:=s.authorizeManagement(ctx,tenantID,actorID);err!=nil{return err}
 	reason=strings.TrimSpace(reason)
 	if strings.TrimSpace(credentialID)==""||reason==""||len(reason)>500{return ErrInvalidCredential}
