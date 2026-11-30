@@ -80,7 +80,7 @@ CREATE INDEX IF NOT EXISTS finance_ledger_account_mapping_events_tenant_idx
 
 -- Audit evidence is emitted by the database in the same transaction as the
 -- mapping mutation; callers cannot create or disable a mapping without evidence.
-CREATE OR REPLACE FUNCTION append_finance_ledger_account_mapping_event() RETURNS trigger LANGUAGE plpgsql AS $
+CREATE OR REPLACE FUNCTION append_finance_ledger_account_mapping_event() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
     event_id text := gen_random_uuid()::text;
     actor_id text;
@@ -106,7 +106,7 @@ BEGIN
         (id,mapping_id,tenant_id,actor_identity_id,event_type,reason,before_state,after_state)
     VALUES(event_id,NEW.id,NEW.tenant_id,actor_id,event_kind,event_reason,before_snapshot,after_snapshot);
     RETURN NEW;
-END $;
+END $$;
 DROP TRIGGER IF EXISTS finance_ledger_account_mapping_audit ON finance_ledger_account_mappings;
 CREATE TRIGGER finance_ledger_account_mapping_audit
 AFTER INSERT OR UPDATE ON finance_ledger_account_mappings
@@ -178,15 +178,15 @@ CREATE TRIGGER finance_ledger_account_mapping_immutable
 BEFORE UPDATE OR DELETE ON finance_ledger_account_mappings
 FOR EACH ROW EXECUTE FUNCTION guard_finance_ledger_account_mapping_mutation();
 
-CREATE OR REPLACE FUNCTION reject_finance_ledger_mapping_event_mutation() RETURNS trigger LANGUAGE plpgsql AS $
+CREATE OR REPLACE FUNCTION reject_finance_ledger_mapping_event_mutation() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     RAISE EXCEPTION 'finance ledger mapping events are append-only';
-END $;
+END $$;
 
-CREATE OR REPLACE FUNCTION reject_finance_ledger_mapping_truncate() RETURNS trigger LANGUAGE plpgsql AS $
+CREATE OR REPLACE FUNCTION reject_finance_ledger_mapping_truncate() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     RAISE EXCEPTION 'finance ledger mapping history cannot be truncated';
-END $;
+END $$;
 DROP TRIGGER IF EXISTS finance_ledger_account_mapping_events_immutable ON finance_ledger_account_mapping_events;
 CREATE TRIGGER finance_ledger_account_mapping_events_immutable
 BEFORE UPDATE OR DELETE ON finance_ledger_account_mapping_events
