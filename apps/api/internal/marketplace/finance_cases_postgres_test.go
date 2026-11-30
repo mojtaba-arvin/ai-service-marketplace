@@ -70,6 +70,13 @@ func TestFinanceCaseWorkflowPostgres(t *testing.T) {
 		ProviderIdempotencyKey:"payout-"+orderID,AmountMinor:1000,Currency:"OMR",Reason:"Approved payout request"}
 	caseRecord,created,err := store.CreateFinanceCase(ctx,requester,base)
 	if err != nil || !created || caseRecord.Status != FinanceCaseRequested || caseRecord.SourceAttributionID != attribution.ID { t.Fatalf("create case: %+v %v %v",caseRecord,created,err) }
+	if _,err = pool.Exec(ctx,`INSERT INTO finance_cases
+		(id,tenant_id,case_type,order_id,source_payment_operation_id,source_attribution_id,source_journal_id,
+		 provider_code,provider_idempotency_key,amount_minor,currency,requested_by_identity_id,request_reason)
+		VALUES($1,$2,'refund',$3,$4,$5,$6,'fake',$7,1001,'OMR',$8,'over source capture')`,
+		newTestID(t),tenant,orderID,op.ID,attribution.ID,journalID,"direct-overage-"+orderID,requesterID); err == nil {
+		t.Fatal("database must reject finance cases exceeding canonical capture attribution")
+	}
 	replay,created,err := store.CreateFinanceCase(ctx,requester,base)
 	if err != nil || created || replay.ID != caseRecord.ID { t.Fatalf("idempotent replay: %+v %v %v",replay,created,err) }
 	changed := base
@@ -158,6 +165,11 @@ func TestFinanceCaseWorkflowPostgres(t *testing.T) {
 	wrongJournalPayload,wrongJournalSignature := signedFinanceCaseWebhook(t,fakeProvider,wrongJournalEvent)
 	wrongJournalCase,_,err = store.ApplyFinanceCaseWebhook(ctx,verifier,wrongJournalPayload,wrongJournalSignature)
 	if err != nil { t.Fatal(err) }
+	if _,err = pool.Exec(ctx,`INSERT INTO finance_case_ledger_links
+		(id,case_id,tenant_id,journal_id,amount_minor,currency)
+		VALUES($1,$2,$3,$4,1000,'OMR')`,newTestID(t),wrongJournalCase.ID,tenant,compensation.ID); err == nil {
+		t.Fatal("database must reject compensating journal links for ordinary cases")
+	}
 	if _,err = store.ReconcileFinanceCase(ctx,approver,wrongJournalCase.ID,compensation.ID,
 		"Reject unrelated compensating journal"); !errors.Is(err,ErrFinanceCaseConflict) {
 		t.Fatalf("ordinary refund must not reconcile to a reversal journal: %v",err)
