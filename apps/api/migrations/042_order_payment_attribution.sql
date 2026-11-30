@@ -31,9 +31,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS payment_operations_one_live_capture_per_order_
     WHERE order_id IS NOT NULL AND operation_type='capture'
       AND status IN ('pending','unknown','succeeded');
 
-ALTER TABLE payment_ledger_links
-    ADD CONSTRAINT payment_ledger_links_operation_journal_unique
-    UNIQUE (operation_id,journal_id);
+-- Migration 012 already enforces UNIQUE(operation_id,journal_id).
 
 -- Once assigned, order/tenant attribution is immutable along with the original
 -- payment request fields. Status/outcome transitions remain governed by 011.
