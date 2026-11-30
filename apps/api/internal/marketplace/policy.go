@@ -28,6 +28,8 @@ const (
 	ActionProviderVerify    Action = "provider:verify"
 	ActionCaseRead          Action = "case:read"
 	ActionIncidentReview    Action = "incident:review"
+	ActionIncidentEvidenceManage Action = "incident:evidence:manage"
+	ActionOperatorAuditRead Action = "operator:audit:read"
 	ActionSupportCaseRead   Action = "support:case:read"
 	ActionSupportCaseComment Action = "support:case:comment"
 	ActionLedgerPost        Action = "ledger:post"
@@ -37,7 +39,6 @@ const (
 	ActionPolicyManage Action = "policy:manage"
 	ActionAnalyticsRead Action = "analytics:read"
 	ActionOperatorPermissionsManage Action = "operator:permissions:manage"
-	ActionOperatorAuditRead            Action = "operator:audit:read"
 )
 
 var ErrForbidden = errors.New("access denied")
