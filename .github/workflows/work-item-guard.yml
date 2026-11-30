@@ -92,7 +92,13 @@ jobs:
               exit 1
             fi
           elif [[ "$HEAD_REF" == "chore/issue-562-pr-commit-identity-workflow-current-main-v2" ]]; then
-            protected_changes="$(printf '%s\n' "$changed" | grep -E '^(\.github/|tests/spec/)' | grep -Ev '^\.github/workflows/(work-item-guard|commit-identity)\.yml
+            protected_changes="$(printf '%s\n' "$changed" | grep -E '^(\.github/|tests/spec/)' | grep -Ev '^\.github/workflows/(work-item-guard|commit-identity)\.yml$' || true)"
+            if [[ -n "$protected_changes" ]]; then
+              printf '%s\n' "$protected_changes"
+              echo "The commit-identity bootstrap may change only its workflow and this narrow guard exception under protected paths."
+              exit 1
+            fi
+          elif [[ "$HEAD_REF" == "ci/issue-357-parallelize-validation-and-remove-redundant-ci" ]]; then
             protected_changes="$(printf '%s\n' "$changed" | grep -E '^(\.github/|tests/spec/)' | grep -Ev '^\.github/workflows/(ci|security|work-item-guard|branch-maintenance)\.yml$' || true)"
             if [[ -n "$protected_changes" ]]; then
               printf '%s\n' "$protected_changes"
