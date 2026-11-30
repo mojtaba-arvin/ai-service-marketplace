@@ -66,7 +66,29 @@ Content-Type: application/json
 {"retention_expires_at":"<adopter-approved RFC3339 timestamp>","legal_hold":true,"reason":"Adopter-approved preservation instruction"}
 ```
 
-Send `retention_expires_at: null` to explicitly clear an expiry. No retention default is inferred. The current implementation does not automatically delete bytes, does not purge backups, and does not provide a retryable deletion worker; expired evidence is denied retrieval unless held, while the encrypted object remains stored. Until an adopter-approved deletion and backup policy is implemented and operationally verified, preserve evidence and backups according to the adopter's approved policy.
+Send `retention_expires_at: null` to explicitly clear an expiry. No retention default is inferred. The API does not delete bytes inline. The separate worker is opt-in and acts only on a non-null, due `retention_expires_at` with `legal_hold=false`; null expiry means no deletion. It commits `deletion_pending` and a claim audit before storage I/O, uses row locks/leases/claim tokens, retries failures, and permanently retains a `deleted` metadata tombstone plus outcome audit. Missing objects are treated as already absent only after the storage adapter confirms durable absence. The worker periodically inventories storage using opaque SHA-256 fingerprints, records append-only orphan detection/link events and never deletes unknown objects.
+
+Build and start the worker only after the adopter's explicit retention/deletion policy has been approved and configured:
+
+```sh
+docker compose --env-file .env.production -f infra/compose.production.yml build api
+docker compose --env-file .env.production -f infra/compose.production.yml --profile evidence-retention up -d evidence-retention-worker
+docker compose --env-file .env.production -f infra/compose.production.yml logs --tail=100 evidence-retention-worker
+```
+
+Worker controls are not retention policy: `EVIDENCE_RETENTION_POLL_SECONDS` (default 30; allowed 1–3600), `EVIDENCE_RETENTION_BATCH_SIZE` (default 25; allowed 1–500), `EVIDENCE_RETENTION_LEASE_SECONDS` (default 60; allowed 1–900), and `EVIDENCE_ORPHAN_INVENTORY_INTERVAL_SECONDS` (default 3600; allowed 60–86400). The worker uses the same database, encrypted evidence volume and key ring as the API. It does not purge backups or perform arbitrary orphan cleanup. Adopters must configure backup expiry separately under their approved policy.
+
+For a one-shot key rotation, first stop API and retention-worker writes, keep every historical key, and resolve pending orphan inventory. Then run the built utility against the same volume and key ring:
+
+```sh
+docker compose --env-file .env.production -f infra/compose.production.yml stop api
+docker compose --env-file .env.production -f infra/compose.production.yml --profile evidence-retention stop evidence-retention-worker
+docker compose --env-file .env.production -f infra/compose.production.yml run --rm --no-deps \
+  -e EVIDENCE_KEY_ROTATION_CONFIRM_OFFLINE=true \
+  --entrypoint /app/evidence-key-rotation api
+```
+
+The utility atomically re-encrypts active/pending objects, rereads and verifies plaintext, and appends start/result audit events. It refuses to proceed while orphan inventory is pending. It does not retire historical keys and does not replace the required coordinated database + evidence-volume + key-ring restore rehearsal. Do not retire a historical key until that rehearsal and the exact operational rotation evidence have been reviewed.
 
 ## Seed the initial market catalog and professional
 
