@@ -24,7 +24,7 @@ ALTER TABLE operator_permission_events
         'finance:rules:approve','finance:rules:publish','finance:rules:retire'
     ));
 
-CREATE TABLE finance_rule_lifecycle_events (
+CREATE TABLE IF NOT EXISTS finance_rule_lifecycle_events (
     id text PRIMARY KEY,
     tenant_id text NOT NULL CHECK (length(btrim(tenant_id)) BETWEEN 1 AND 120),
     rule_id text NOT NULL CHECK (length(btrim(rule_id)) BETWEEN 1 AND 120),
@@ -44,7 +44,7 @@ CREATE TABLE finance_rule_lifecycle_events (
     )
 );
 
-CREATE TABLE finance_rule_versions (
+CREATE TABLE IF NOT EXISTS finance_rule_versions (
     tenant_id text NOT NULL CHECK (length(btrim(tenant_id)) BETWEEN 1 AND 120),
     rule_id text NOT NULL CHECK (length(btrim(rule_id)) BETWEEN 1 AND 120),
     version integer NOT NULL CHECK (version > 0),
@@ -107,19 +107,21 @@ CREATE TABLE finance_rule_versions (
 );
 
 ALTER TABLE finance_rule_lifecycle_events
+    DROP CONSTRAINT IF EXISTS finance_rule_lifecycle_events_version_fk;
+ALTER TABLE finance_rule_lifecycle_events
     ADD CONSTRAINT finance_rule_lifecycle_events_version_fk
     FOREIGN KEY (tenant_id,rule_id,version)
     REFERENCES finance_rule_versions(tenant_id,rule_id,version)
     ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
 
-CREATE UNIQUE INDEX finance_rule_one_active_version_idx
+CREATE UNIQUE INDEX IF NOT EXISTS finance_rule_one_active_version_idx
     ON finance_rule_versions(tenant_id,rule_id) WHERE status='active';
-CREATE INDEX finance_rule_versions_market_status_idx
+CREATE INDEX IF NOT EXISTS finance_rule_versions_market_status_idx
     ON finance_rule_versions(tenant_id,market_id,currency,status,effective_from DESC);
-CREATE INDEX finance_rule_versions_due_idx
+CREATE INDEX IF NOT EXISTS finance_rule_versions_due_idx
     ON finance_rule_versions(scheduled_for,tenant_id,market_id,rule_id,version)
     WHERE status='scheduled';
-CREATE INDEX finance_rule_lifecycle_events_tenant_idx
+CREATE INDEX IF NOT EXISTS finance_rule_lifecycle_events_tenant_idx
     ON finance_rule_lifecycle_events(tenant_id,rule_id,version,created_at DESC);
 
 CREATE OR REPLACE FUNCTION guard_finance_rule_version_mutation() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -178,6 +180,7 @@ BEGIN
     RAISE EXCEPTION 'invalid finance rule lifecycle transition: % -> %',OLD.status,NEW.status;
 END $$;
 
+DROP TRIGGER IF EXISTS finance_rule_versions_guard ON finance_rule_versions;
 CREATE TRIGGER finance_rule_versions_guard
 BEFORE UPDATE OR DELETE ON finance_rule_versions
 FOR EACH ROW EXECUTE FUNCTION guard_finance_rule_version_mutation();
@@ -216,6 +219,7 @@ BEGIN
     RETURN NULL;
 END $finance$;
 
+DROP TRIGGER IF EXISTS finance_rule_lifecycle_event_matches ON finance_rule_versions;
 CREATE CONSTRAINT TRIGGER finance_rule_lifecycle_event_matches
 AFTER INSERT OR UPDATE ON finance_rule_versions
 DEFERRABLE INITIALLY DEFERRED
@@ -226,6 +230,7 @@ BEGIN
     RAISE EXCEPTION 'finance rule versions and lifecycle events cannot be truncated';
 END $finance$;
 
+DROP TRIGGER IF EXISTS finance_rule_versions_no_truncate ON finance_rule_versions;
 CREATE TRIGGER finance_rule_versions_no_truncate
 BEFORE TRUNCATE ON finance_rule_versions
 FOR EACH STATEMENT EXECUTE FUNCTION reject_finance_rule_truncate();
@@ -235,10 +240,12 @@ BEGIN
     RAISE EXCEPTION 'finance rule lifecycle events are append-only';
 END $$;
 
+DROP TRIGGER IF EXISTS finance_rule_lifecycle_events_immutable ON finance_rule_lifecycle_events;
 CREATE TRIGGER finance_rule_lifecycle_events_immutable
 BEFORE UPDATE OR DELETE ON finance_rule_lifecycle_events
 FOR EACH ROW EXECUTE FUNCTION reject_finance_rule_lifecycle_event_mutation();
 
+DROP TRIGGER IF EXISTS finance_rule_lifecycle_events_no_truncate ON finance_rule_lifecycle_events;
 CREATE TRIGGER finance_rule_lifecycle_events_no_truncate
 BEFORE TRUNCATE ON finance_rule_lifecycle_events
 FOR EACH STATEMENT EXECUTE FUNCTION reject_finance_rule_lifecycle_event_mutation();
