@@ -87,6 +87,7 @@ CREATE TABLE IF NOT EXISTS payment_order_attribution_events (
     event_type text NOT NULL CHECK (event_type='attributed'),
     reason text NOT NULL CHECK (reason='successful_capture_verified'),
     created_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (attribution_id,event_type),
     FOREIGN KEY (attribution_id,tenant_id,order_id,operation_id,journal_id)
         REFERENCES payment_order_attributions(id,tenant_id,order_id,operation_id,journal_id) ON DELETE RESTRICT
 );
