@@ -167,6 +167,13 @@ func TestOrderPaymentAttributionPostgres(t *testing.T) {
 	if err != nil || created || replay.ID != op.ID {
 		t.Fatalf("identical order capture must replay: %#v created=%v err=%v", replay, created, err)
 	}
+	otherOrder := seedOrderPaymentAttributionOrder(t, ctx, pool, tenantID, actor.SubjectID, "requested", "OM", "OMR", 5000)
+	if _, _, err = store.BeginOrderPaymentCapture(ctx, actor, otherOrder, "fake", op.IdempotencyKey); !errors.Is(err, ErrPaymentIdempotencyConflict) {
+		t.Fatalf("same idempotency key cannot be rebound to another order: %v", err)
+	}
+	if _, err = pool.Exec(ctx, "UPDATE payment_operations SET order_id=$2 WHERE id=$1", op.ID, otherOrder); err == nil {
+		t.Fatal("payment operation order attribution must be immutable")
+	}
 	if _, _, err = store.BeginPaymentOperation(ctx, "fake", "capture", op.IdempotencyKey, 5000, "OMR"); !errors.Is(err, ErrPaymentIdempotencyConflict) {
 		t.Fatalf("generic payment path must not replay an order-bound operation: %v", err)
 	}
