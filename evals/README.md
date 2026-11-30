@@ -27,3 +27,8 @@ manifest fails tests until the matching dataset is updated in the same change.
 Service tests separately assert redaction-before-invocation, fail-closed
 redaction, and provenance hashes over redacted request input. All model output
 remains advisory; deterministic policy and authorized humans retain authority.
+
+
+## Verification runner behavior
+
+`scripts/verify.sh` invokes `go run ./cmd/ai-eval` whenever the API Go module exists, independently of `VERIFY_SKIP_GO_TESTS`. CI may set that variable to avoid running Go unit tests twice, but the deterministic M14 evaluation report must still be emitted and its critical/prohibited-action failures must still fail verification.
