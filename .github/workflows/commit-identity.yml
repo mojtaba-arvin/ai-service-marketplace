@@ -26,7 +26,7 @@ jobs:
       - name: Check out trusted validator
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.ref == 'chore/issue-562-pr-commit-identity-workflow-current-main-v2' && github.event.pull_request.head.sha || github.event.pull_request.base.sha }}
+          ref: ${{ github.event.pull_request.head.ref == 'chore/issue-562-pr-commit-identity-workflow-current-main-v3' && github.event.pull_request.head.sha || github.event.pull_request.base.sha }}
           persist-credentials: false
 
       - name: Test commit identity validator
@@ -45,7 +45,7 @@ jobs:
 
   guard:
     name: guard
-    if: github.event.pull_request.head.ref == 'chore/issue-562-pr-commit-identity-workflow-current-main-v2'
+    if: github.event.pull_request.head.ref == 'chore/issue-562-pr-commit-identity-workflow-current-main-v3'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -61,7 +61,7 @@ jobs:
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: |
           set -euo pipefail
-          test "$HEAD_REF" = "chore/issue-562-pr-commit-identity-workflow-current-main-v2"
+          test "$HEAD_REF" = "chore/issue-562-pr-commit-identity-workflow-current-main-v3"
           git fetch origin "$BASE_REF"
           changed="$(git diff --name-only "origin/$BASE_REF...HEAD")"
           protected_changes=""
