@@ -49,6 +49,7 @@ func TestOperatorPermissionGrantLifecycleAndRevocationLockPostgres(t *testing.T)
 		"001_walking_skeleton.sql", "002_identity.sql",
 		"022_identity_memberships.sql", "031_operator_action_grants.sql",
 		"032_operator_permission_event_integrity.sql",
+		"041_operator_audit_read_grant.sql",
 	} {
 		raw, readErr := os.ReadFile(filepath.Join("..", "..", "migrations", name))
 		if readErr != nil {
@@ -219,6 +220,41 @@ func TestOperatorPermissionGrantLifecycleAndRevocationLockPostgres(t *testing.T)
 	}
 	if _, err = pool.Exec(ctx, "UPDATE operator_permission_events SET reason='tampered' WHERE grant_id=$1", grant.ID); err == nil {
 		t.Fatal("permission event mutation unexpectedly succeeded")
+	}
+
+	// ADMIN-003 receives only the explicit read-only action; grant/revoke still
+	// uses the existing permission-manager authority and appends exact tuple evidence.
+	auditGrant, err := store.GrantOperatorAction(ctx, administrator, tenantID, targetID, ActionOperatorAuditRead, "Read operational audit")
+	if err != nil {
+		t.Fatalf("grant audit-read action: %v", err)
+	}
+	auditTx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = authorizeOperatorTx(ctx, auditTx, target, Resource{TenantID: tenantID}, ActionOperatorAuditRead); err != nil {
+		t.Fatalf("explicit same-tenant audit-read grant should authorize: %v", err)
+	}
+	if err = authorizeOperatorTx(ctx, auditTx, target, Resource{TenantID: "other-tenant"}, ActionOperatorAuditRead); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("audit-read must not cross tenant boundary: %v", err)
+	}
+	if err = auditTx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = store.RevokeOperatorAction(ctx, administrator, tenantID, auditGrant.ID, "Audit access no longer required"); err != nil {
+		t.Fatalf("revoke audit-read action: %v", err)
+	}
+	if err = checkAuthorization(target, Resource{TenantID: tenantID}, ActionOperatorAuditRead); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("revoked audit-read grant must deny: %v", err)
+	}
+	var auditEvents int
+	if err = pool.QueryRow(ctx, `SELECT count(*) FROM operator_permission_events
+		WHERE grant_id=$1 AND tenant_id=$2 AND identity_id=$3 AND action='operator:audit:read'`,
+		auditGrant.ID, tenantID, targetID).Scan(&auditEvents); err != nil {
+		t.Fatal(err)
+	}
+	if auditEvents != 2 {
+		t.Fatalf("audit-read grant/revoke must append two exact-tuple events; got %d", auditEvents)
 	}
 }
 
