@@ -58,10 +58,10 @@ Every result sets `requires_human_adjudication=true`. AI cannot determine liabil
 
 ## Open gaps
 
-- Complete retryable/idempotent evidence-byte deletion, backup-expiry coordination, key re-encryption and restore rehearsal. The #217 storage/retrieval and separately authorized retention/legal-hold management slices are implemented; do not invent a universal duration or enable automatic deletion without an explicit adopter policy.
+- Complete exact-head verification of the current-main #318 deletion/recovery replacement, backup-expiry coordination and coordinated restore rehearsal; execute and verify the offline-gated key re-encryption utility before retiring historical keys. Live-object deletion and fingerprint-only orphan inventory are implemented in code; orphan detection is not orphan cleanup. Do not infer backup erasure or invent a universal retention duration.
 - Define dispute states, roles, evidence access, appeal and resolution authority before implementing TRUST-003.
 - Define contact relay, disclosure controls, abuse reporting and retention before implementing TRUST-004.
-- Complete audited retention/legal-hold administration, deletion and backup-expiry coordination; prove encryption-key rotation/restore and scanner/storage failure recovery. Do not infer that expiry deleted bytes or that legal hold is operational.
+- Complete backup-expiry coordination; prove operational encryption-key rotation/restore and scanner/storage failure recovery. Live-object deletion remains distinct from backup erasure. Do not infer that expiry deleted bytes or that legal hold is operational.
 
 
 ## Project acceptance policy
