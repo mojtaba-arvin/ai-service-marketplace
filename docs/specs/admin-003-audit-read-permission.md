@@ -31,8 +31,8 @@ search or create a new audit source.
 
 ## Persistence and audit
 
-Add the action to the existing database allowlists using a forward-only
-migration. Do not rewrite migrations 031/032 or existing audit rows. Preserve
+Add the action to the existing database allowlists using forward-only
+migration 041 (`041_operator_audit_read_grant.sql`). Do not rewrite migrations 031/032 or existing audit rows. Preserve
 the composite grant-to-audit tuple integrity, immutable permission events,
 one-way revocation and database rejection of UPDATE/DELETE/TRUNCATE on audit.
 
