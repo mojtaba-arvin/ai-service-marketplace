@@ -6,8 +6,16 @@ Thank you for helping improve this open-source marketplace platform. Contributio
 
 1. Read [AGENTS.md](AGENTS.md), the relevant [module specification](docs/specs/README.md), applicable [ADRs](docs/adr/), and the linked issue.
 2. For non-trivial work, open or select a focused issue with acceptance criteria before implementation.
-3. Work on a short-lived issue-based branch using `<type>/issue-<number>-<slug>`, where the type is one of `feature`, `fix`, `docs`, `refactor`, `test`, `build`, `ci`, `chore`, `perf`, or `revert`; the slug is lowercase kebab-case.
+3. Before implementation, confirm the Issue body reserves the exact `Branch` and `Base` values. Use the reserved branch; do not choose a substitute.
 4. Keep changes focused. Avoid unrelated formatting, dependency churn and premature service/infrastructure extraction.
+
+## Issue and branch contract
+
+- Canonical branch format: `<type>/issue-<number>-<slug>`.
+- Allowed type prefixes: `feature`, `fix`, `docs`, `refactor`, `test`, `build`, `ci`, `chore`, `perf`, and `revert`; the slug is lowercase kebab-case.
+- Every implementation Issue must contain `Branch: <type>/issue-<number>-<slug>` and `Base: main` before work starts; the branch number must match the Issue number.
+- Keep one implementation Issue per worker branch. Parent/epic Issues are tracking-only and delegate work to child task Issues with their own Branch/Base pair.
+- If the reservation is missing, already belongs to another Issue, or does not match the Issue, stop and request supervisor reconciliation; never invent or rename a branch.
 
 ## Issue title convention
 

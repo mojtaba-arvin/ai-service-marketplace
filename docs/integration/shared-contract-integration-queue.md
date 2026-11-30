@@ -23,7 +23,7 @@ Root `AGENTS.md` governs all paths. The current repository has no nested `AGENTS
 
 ## 2. Current baseline and active PR inventory
 
-Main is protected at `efd320e45da6438eca91dae0ccd408324979f079`. Main currently contains migrations 001–035; latest is `035_private_incident_evidence.sql`. There is no migration 036 on main.
+Main is at `ae156a1259a4a6df2a7bafbbd36817e11c1f6d73`. Main contains migrations 001–036; migration 036 is `036_ledger_truncate_guard.sql` and is registered in `apps/api/cmd/migrate/main.go`. Therefore any proposal naming migration 036 is stale/conflicting even if it was valid against an earlier base.
 
 Open PRs at inventory time:
 
@@ -95,8 +95,9 @@ No later row may be integrated ahead of an unmet predecessor. Independent module
 ### Q5 — Other shared proposals and conflicts
 
 - #252/#235 TRUST-008: private trust policy proposal only. No migration or shared route until exact market policy, consent provenance and dispatch fail-closed behavior are specified. No invented provider/retention/legal criteria.
-- #285/#224: market-code docs only; reconcile exact market identifier contract with current marketconfig before changing schemas.
-- #249 is the only active PR with a new migration file at inventory time; do not allocate 037+ until Q0/Q1/Q2 proposal review proves schema necessity.
+- #417/#224: market-code docs only; PRs #285 and #363 are closed exact-diff duplicates. Reconcile #417 against current main before merge.
+- #283/#365 commit identity policy and attribution tests: review separately; they do not allocate migration or shared contract paths.
+- #354 Analytics event-time finality: coordinator-owned migration/OpenAPI/analytics integration. Its migration 036 conflicts with the already-merged main migration 036 and its base is stale. Allocate migration 040 only after Q0 and Q0b; do not merge its old branch as-is.
 - #283/#258 change root agent/commit policy; review separately and do not let their branch changes overwrite this queue.
 - No active PR is authorized to change `feature_list.json` acceptance fields through this coordinator.
 
@@ -135,3 +136,12 @@ No later row may be integrated ahead of an unmet predecessor. Independent module
 - [ ] No `feature_list.json` acceptance mutation by module workers or this queue.
 
 **Inventory result:** queue established; shared implementation is not yet integrated. The only safe immediate work is module-private development within existing PR ownership and the explicit Q0 reconciliation. No dependent issue is unblocked by this document alone.
+
+## 7. Current-main reconciliation checkpoint (2026-11-30)
+
+- Main SHA: `ae156a1259a4a6df2a7bafbbd36817e11c1f6d73`; migration 036 is occupied by the merged ledger TRUNCATE guard and migration runner registration.
+- #249: head `0a7080ded95162e9298cf1f417e536cca6c59699`, stale by 33 commits, GitHub mergeable=false. Its claimed green CI/Security/Guard evidence belongs to that old SHA only. The migration filename must be renumbered to 037 in a replacement/reconciled change.
+- #351: head `5b86f58aa9706a5f97efaf23104fe4a10b0c8dcc`, based on #249 rather than main. It has two migrations currently numbered 037/038 and must become 038/039 after #249. Its exact-head CI/Security evidence is old and Work Item Guard has not run.
+- #354: head `014af4915784334888b1ee1fcf4d260d7cdec041`, stale by 132 commits, mergeable=false. Its migration 036 must become 040. Its own description says exact-head checks remain required.
+- Shared ownership overlaps among these PRs include migration registry, OpenAPI, migration runner, permission/bootstrap wiring, analytics contracts and progress/ADR documentation. Integrate in serialized replacement PRs; do not merge the old PRs in arbitrary order.
+- This checkpoint is a coordination decision, not a claim that migrations have been applied, PRs merged, tests run, or features accepted. The exact-head PostgreSQL migration rehearsal, `make verify-full`, required CI/security checks and backward-compatibility review remain gates.
