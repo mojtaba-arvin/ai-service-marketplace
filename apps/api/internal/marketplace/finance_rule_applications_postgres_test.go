@@ -171,6 +171,11 @@ func TestFinanceRuleApplicationPostgresCashEffectIsAtomicIdempotentAndReversible
 	if _, _, err = service.Apply(ctx, duplicate); !errors.Is(err, financerules.ErrApplicationConflict) {
 		t.Fatalf("same order/rule version must not be applied twice: %v", err)
 	}
+	if _, err = pool.Exec(ctx, "UPDATE markets SET enabled=false WHERE code='OM'"); err != nil { t.Fatal(err) }
+	replayedAfterDisable, replayed, err := service.Apply(ctx, command)
+	if err != nil || !replayed || replayedAfterDisable.ID != application.ID {
+		t.Fatalf("committed idempotent replay must survive market disablement: %+v replayed=%v err=%v", replayedAfterDisable, replayed, err)
+	}
 
 	reversalService := financerules.ApplicationReversalService{
 		Applications: store, Repository: store, Grants: store, Now: func() time.Time { return clock.Add(time.Minute) },
