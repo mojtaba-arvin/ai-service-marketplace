@@ -8,7 +8,7 @@ ALTER TABLE operator_action_grants
         'order:read','order:assign','provider:verify','case:read',
         'market:configure','catalog:manage','policy:manage','analytics:read',
         'operator:permissions:manage','incident:review','incident:evidence:manage',
-        'operator:audit:read','finance:rules:read','finance:rules:author',
+        'finance:rules:read','finance:rules:author',
         'finance:rules:approve','finance:rules:publish','finance:rules:retire'
     ));
 
