@@ -16,6 +16,7 @@ var (
 
 type Action string
 const (
+	ActionRead Action = "finance:rules:read"
 	ActionAuthor Action = "finance:rules:author"
 	ActionApprove Action = "finance:rules:approve"
 	ActionPublish Action = "finance:rules:publish"
@@ -103,7 +104,8 @@ func (s Service) CreateDraft(ctx context.Context, actor Actor, rule Rule, reason
 }
 
 func (s Service) Preview(ctx context.Context, actor Actor, ruleID string, version int, input Input) (Result,error) {
-	if s.Repository==nil || strings.TrimSpace(actor.TenantID)=="" || strings.TrimSpace(actor.IdentityID)=="" { return Result{},ErrInvalidInput }
+	if err:=s.authorize(ctx,actor,ActionRead);err!=nil{return Result{},err}
+	if s.Repository==nil { return Result{},ErrInvalidInput }
 	record,err:=s.Repository.Get(ctx,actor.TenantID,ruleID,version)
 	if err!=nil { return Result{},err }
 	return Calculate(record.Rule,input)
@@ -112,7 +114,8 @@ func (s Service) Preview(ctx context.Context, actor Actor, ruleID string, versio
 type FieldChange struct { Field string; Before any; After any }
 
 func (s Service) Diff(ctx context.Context, actor Actor, ruleID string, fromVersion,toVersion int) ([]FieldChange,error) {
-	if s.Repository==nil || strings.TrimSpace(actor.TenantID)=="" || strings.TrimSpace(actor.IdentityID)=="" { return nil,ErrInvalidInput }
+	if err:=s.authorize(ctx,actor,ActionRead);err!=nil{return nil,err}
+	if s.Repository==nil { return nil,ErrInvalidInput }
 	from,err:=s.Repository.Get(ctx,actor.TenantID,ruleID,fromVersion); if err!=nil{return nil,err}
 	to,err:=s.Repository.Get(ctx,actor.TenantID,ruleID,toVersion); if err!=nil{return nil,err}
 	a,b:=from.Rule,to.Rule
