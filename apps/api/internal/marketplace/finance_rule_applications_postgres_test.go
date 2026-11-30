@@ -3,7 +3,6 @@ package marketplace
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
@@ -36,7 +35,7 @@ func newFinanceApplicationPool(t *testing.T) (*pgxpool.Pool, context.Context) {
 	} {
 		raw, err := os.ReadFile(filepath.Join("..", "..", "migrations", name))
 		if err != nil { t.Fatal(err) }
-		if _, err = execMigrationScript(ctx, pool, raw); err != nil {
+		if err = execMigrationScript(ctx, pool, raw); err != nil {
 			t.Fatalf("apply %s: %v", name, err)
 		}
 	}
@@ -289,4 +288,3 @@ func TestFinanceRuleApplicationPostgresMissingMappingFailsWithoutPartialEffect(t
 	if applications != 0 || applicationEvents != 0 { t.Fatalf("partial application escaped transaction: apps=%d events=%d", applications, applicationEvents) }
 }
 
-var _ = fmt.Sprintf
