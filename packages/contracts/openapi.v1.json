@@ -7032,6 +7032,184 @@
           }
         ]
       }
+    },
+    "/v1/operator/b2b-credentials": {
+      "post": {
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Issue a tenant-scoped B2B integration credential for explicitly delegated properties",
+        "description": "The tenant is derived from the authenticated identity's active operator membership in the selected organization. Caller-supplied tenant IDs are rejected. The plaintext token is returned once and must not be cached or logged. A separate b2b:integrations:credentials:manage grant is required.",
+        "operationId": "issueB2BIntegrationCredential",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/B2BCredentialIssueRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Credential issued; plaintext token is returned once.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/B2BCredentialIssueResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "413": {
+            "description": "Request body exceeds 16 KiB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Credential management is not configured.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/operator/b2b-credentials/{credential_id}": {
+      "delete": {
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Irreversibly revoke a B2B integration credential",
+        "operationId": "revokeB2BIntegrationCredential",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "credential_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/B2BCredentialRevokeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Credential revoked and audit event appended.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/B2BCredentialRevokeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "description": "Request body exceeds 16 KiB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Credential management is not configured.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -8324,7 +8502,8 @@
               "finance:case:manage",
               "growth:content:author",
               "growth:content:review",
-              "growth:content:publish"
+              "growth:content:publish",
+              "b2b:integrations:credentials:manage"
             ]
           },
           "reason": {
@@ -9799,6 +9978,142 @@
             "items": {
               "$ref": "#/components/schemas/IdentityMembership"
             }
+          }
+        }
+      },
+      "B2BCredentialIssueRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "organization_id",
+          "property_ids",
+          "scopes",
+          "reason"
+        ],
+        "properties": {
+          "organization_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "property_ids": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          "scopes": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 7,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "enum": [
+                "properties:read",
+                "orders:read",
+                "orders:create",
+                "financial_reports:read",
+                "billing:read",
+                "webhooks:manage",
+                "webhooks:deliver"
+              ]
+            }
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Optional expiry; must be later than issuance time."
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "Required audit reason."
+          }
+        }
+      },
+      "B2BCredentialIssueResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "credential_id",
+          "token",
+          "created_at",
+          "expires_at",
+          "property_ids",
+          "scopes"
+        ],
+        "properties": {
+          "credential_id": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string",
+            "writeOnly": true,
+            "description": "Plaintext credential token returned once. Never log or persist it."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "property_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "B2BCredentialRevokeRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "Required audit reason."
+          }
+        }
+      },
+      "B2BCredentialRevokeResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "credential_id",
+          "status"
+        ],
+        "properties": {
+          "credential_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "revoked"
+            ]
           }
         }
       }
