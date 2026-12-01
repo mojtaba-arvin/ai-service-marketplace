@@ -103,6 +103,34 @@ func TestFinanceCaseWorkflowPostgres(t *testing.T) {
 
 	fakeProvider := NewFakePaymentProvider(FakeProviderSuccess,[]byte("offline-fake-webhook-secret-at-least-32-bytes"))
 	verifier := PaymentProviderFinanceCaseWebhookVerifier{Provider:fakeProvider,ProviderCode:"fake"}
+
+	// A market/currency without an exact settlement mapping must not fall back
+	// to the OM mapping or create a ledger link.
+	seedOrderPaymentAttributionMarket(t,ctx,pool,"US","USD",true)
+	unmappedOrderID:=seedOrderPaymentAttributionOrder(t,ctx,pool,tenant,customer.SubjectID,"requested","US","USD",1000)
+	unmappedOperation,unmappedSourceJournal:=createSucceededOrderCapture(t,ctx,pool,store,customer,unmappedOrderID,
+		"capture-"+unmappedOrderID,"finance-case-"+newTestID(t),1000,"USD")
+	if _,err=store.AttributeSuccessfulOrderCapture(ctx,unmappedOperation.ID);err!=nil{t.Fatal(err)}
+	unmappedInput:=FinanceCaseInput{CaseType:FinanceCasePayout,OrderID:unmappedOrderID,
+		SourcePaymentOperationID:unmappedOperation.ID,SourceJournalID:unmappedSourceJournal,ProviderCode:"fake",
+		ProviderIdempotencyKey:"payout-no-mapping-"+unmappedOrderID,AmountMinor:1000,Currency:"USD",Reason:"Reject missing market mapping"}
+	unmappedCase,_,err:=store.CreateFinanceCase(ctx,requester,unmappedInput)
+	if err!=nil{t.Fatal(err)}
+	unmappedCase,err=store.AcceptFinanceCase(ctx,approver,unmappedCase.ID,"Approve mapping fail-closed test")
+	if err!=nil{t.Fatal(err)}
+	unmappedEvent:=PaymentWebhook{EventID:"evt-no-mapping-"+unmappedOrderID,OperationKey:unmappedInput.ProviderIdempotencyKey,
+		Status:"succeeded",ExternalReference:"fake-unmapped-payout",AmountMinor:1000,Currency:"USD"}
+	unmappedPayload,unmappedSignature:=signedFinanceCaseWebhook(t,fakeProvider,unmappedEvent)
+	unmappedCase,_,err=store.ApplyFinanceCaseWebhook(ctx,verifier,unmappedPayload,unmappedSignature)
+	if err!=nil{t.Fatal(err)}
+	if _,err=store.ReconcileFinanceCase(ctx,approver,unmappedCase.ID,"unmapped-journal-"+unmappedOrderID,"No exact mapping exists");!errors.Is(err,ErrFinanceCaseConflict){
+		t.Fatalf("missing settlement mapping must block reconciliation: %v",err)
+	}
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM finance_case_reconciliation_checks WHERE case_id=$1 AND outcome='mapping_unavailable'`,unmappedCase.ID).Scan(&links);err!=nil{t.Fatal(err)}
+	if links!=1{t.Fatalf("expected durable missing-mapping evidence, got %d",links)}
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM finance_case_ledger_links WHERE case_id=$1`,unmappedCase.ID).Scan(&links);err!=nil{t.Fatal(err)}
+	if links!=0{t.Fatal("missing mapping must not create a ledger link")}
+
 	event := PaymentWebhook{EventID:"evt-"+orderID,OperationKey:base.ProviderIdempotencyKey,Status:"succeeded",
 		ExternalReference:"fake-payout-ref",AmountMinor:1000,Currency:"OMR"}
 	payload,signature := signedFinanceCaseWebhook(t,fakeProvider,event)
