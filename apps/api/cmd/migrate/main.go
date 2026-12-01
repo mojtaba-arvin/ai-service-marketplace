@@ -70,6 +70,7 @@ var migrationFiles = []string{
 	"052_identity_membership_lifecycle.sql",
 	"053_operator_permission_recovery.sql",
 	"054_finance_case_source_exposure_index.sql",
+	"055_b2b_integration_credentials.sql",
 }
 
 const advisoryLockID int64 = 824713921734
