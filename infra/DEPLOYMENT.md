@@ -303,7 +303,7 @@ The key-ring environment variable is a JSON object mapping stable key IDs to bas
 
 ```dotenv
 OFFLINE_SYNC_ACTIVE_KEY_ID=2026-12-a
-OFFLINE_SYNC_ENCRYPTION_KEYS={"legacy":"<base64-legacy-32-byte-key>","2026-12-a":"<base64-new-32-byte-key>"}
+OFFLINE_SYNC_ENCRYPTION_KEYS='{"legacy":"<base64-legacy-32-byte-key>","2026-12-a":"<base64-new-32-byte-key>"}'
 ```
 
 During a key transition, retain every old key in the ring so rows written with that key remain decryptable. The old single-key variable may be supplied as a compatibility source for the legacy key; if both the ring and single-key setting contain legacy, they must match exactly. Key IDs are bounded identifiers, not secret values. Never log the JSON or decoded key bytes. Do not reuse OTP/session peppers or evidence-encryption keys.
