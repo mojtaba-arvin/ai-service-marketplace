@@ -247,7 +247,7 @@ func authorizeGrowthContentTx(ctx context.Context,tx pgx.Tx,actor Actor,action g
 		(action!=growthcontent.ActionAuthor&&action!=growthcontent.ActionReview&&action!=growthcontent.ActionPublish){return growthcontent.ErrUnauthorized}
 	var membership string
 	err:=tx.QueryRow(ctx,`SELECT identity_id FROM identity_memberships
-		WHERE tenant_id=$1 AND identity_id=$2 AND role='operator' FOR SHARE`,actor.TenantID,actor.SubjectID).Scan(&membership)
+		WHERE tenant_id=$1 AND identity_id=$2 AND role='operator' AND status='active' FOR SHARE`,actor.TenantID,actor.SubjectID).Scan(&membership)
 	if errors.Is(err,pgx.ErrNoRows){return growthcontent.ErrUnauthorized};if err!=nil{return err}
 	var grant string
 	err=tx.QueryRow(ctx,`SELECT id FROM operator_action_grants
