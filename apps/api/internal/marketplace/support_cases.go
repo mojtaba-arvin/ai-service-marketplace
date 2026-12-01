@@ -49,9 +49,9 @@ func (s *Store) CreateSupportCase(ctx context.Context,actor Actor,category,prior
  if !marketEnabled{return SupportCase{},ErrSupportCaseInput}
  var result SupportCase
  err=tx.QueryRow(ctx,`
- INSERT INTO support_cases(id,tenant_id,requester_identity_id,market_code,locale,category,priority,status,title,description,sla_due_at)
+ INSERT INTO support_cases(id,tenant_id,requester_identity_id,COALESCE(market_code,''),COALESCE(locale,''),category,priority,status,title,description,sla_due_at)
  VALUES($1,$2,$3,$4,$5,$6,$7,'open',$8,$9,$10)
- RETURNING id,tenant_id,requester_identity_id,market_code,locale,category,priority,status,title,description,sla_due_at,created_at,updated_at
+ RETURNING id,tenant_id,requester_identity_id,COALESCE(market_code,''),COALESCE(locale,''),category,priority,status,title,description,sla_due_at,created_at,updated_at
  `,id,actor.TenantID,actor.SubjectID,marketCode,locale,category,priority,title,description,slaDueAt.UTC()).Scan(
   &result.ID,&result.TenantID,&result.RequesterIdentityID,&result.MarketCode,&result.Locale,&result.Category,&result.Priority,&result.Status,&result.Title,&result.Description,&result.SLADueAt,&result.CreatedAt,&result.UpdatedAt)
  if err!=nil{return SupportCase{},err}
@@ -64,7 +64,7 @@ func (s *Store) CreateSupportCase(ctx context.Context,actor Actor,category,prior
 func (s *Store) GetSupportCase(ctx context.Context,actor Actor,caseID string)(SupportCase,error){
  var result SupportCase
  err:=s.DB.QueryRow(ctx,`
- SELECT id,tenant_id,requester_identity_id,market_code,locale,category,priority,status,title,description,
+ SELECT id,tenant_id,requester_identity_id,COALESCE(market_code,''),COALESCE(locale,''),category,priority,status,title,description,
  assigned_support_identity_id,sla_due_at,created_at,updated_at,closed_at
  FROM support_cases WHERE id=$1 AND tenant_id=$2
  `,caseID,actor.TenantID).Scan(&result.ID,&result.TenantID,&result.RequesterIdentityID,&result.MarketCode,&result.Locale,&result.Category,&result.Priority,&result.Status,&result.Title,&result.Description,
@@ -86,7 +86,7 @@ func (s *Store) AssignSupportCase(ctx context.Context,actor Actor,caseID,assigne
  tx,err:=s.DB.BeginTx(ctx,pgx.TxOptions{});if err!=nil{return SupportCase{},err};defer tx.Rollback(ctx)
  var result SupportCase
  err=tx.QueryRow(ctx,`
- SELECT id,tenant_id,requester_identity_id,market_code,locale,category,priority,status,title,description,assigned_support_identity_id,sla_due_at,created_at,updated_at,closed_at
+ SELECT id,tenant_id,requester_identity_id,COALESCE(market_code,''),COALESCE(locale,''),category,priority,status,title,description,assigned_support_identity_id,sla_due_at,created_at,updated_at,closed_at
  FROM support_cases WHERE id=$1 AND tenant_id=$2 FOR UPDATE
  `,caseID,actor.TenantID).Scan(&result.ID,&result.TenantID,&result.RequesterIdentityID,&result.MarketCode,&result.Locale,&result.Category,&result.Priority,&result.Status,&result.Title,&result.Description,&result.AssignedSupportIdentityID,&result.SLADueAt,&result.CreatedAt,&result.UpdatedAt,&result.ClosedAt)
  if errors.Is(err,pgx.ErrNoRows){return SupportCase{},ErrSupportCaseNotFound};if err!=nil{return SupportCase{},err}
