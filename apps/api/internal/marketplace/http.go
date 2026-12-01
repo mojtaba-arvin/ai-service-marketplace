@@ -177,7 +177,7 @@ func (h *Handler) refreshSession(w http.ResponseWriter,r *http.Request){
  if refreshToken==""{h.recordSecurityEvent("session_refresh","invalid");writeError(w,http.StatusBadRequest,"refresh token is required");return}
  accessTTL,refreshTTL:=h.sessionTTLs()
  tokens,err:=h.Store.RotateSession(r.Context(),refreshToken,h.SessionPepper,accessTTL,refreshTTL)
- if err!=nil{ outcome:="denied";if errors.Is(err,ErrSessionReplay){outcome="replay"};h.recordSecurityEvent("session_refresh",outcome);h.clearSessionCookies(w);writeError(w,http.StatusUnauthorized,"refresh token is invalid or has been replayed");return}
+ if err!=nil{ outcome:="error";if errors.Is(err,ErrSessionReplay){outcome="replay"}else if errors.Is(err,ErrSessionInvalid){outcome="denied"};h.recordSecurityEvent("session_refresh",outcome);h.clearSessionCookies(w);writeError(w,http.StatusUnauthorized,"refresh token is invalid or has been replayed");return}
  if r.Header.Get("X-Session-Transport")=="cookie" || cookieValue(r,refreshCookieName)!="" {
   if err=h.setSessionCookies(w,tokens);err!=nil{h.recordSecurityEvent("session_refresh","error");writeError(w,http.StatusInternalServerError,"could not rotate session cookies");return}
   h.recordSecurityEvent("session_refresh","success")
