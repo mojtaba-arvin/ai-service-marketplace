@@ -126,10 +126,11 @@ func TestFinanceCaseWorkflowPostgres(t *testing.T) {
 	if _,err=store.ReconcileFinanceCase(ctx,approver,unmappedCase.ID,"unmapped-journal-"+unmappedOrderID,"No exact mapping exists");!errors.Is(err,ErrFinanceCaseConflict){
 		t.Fatalf("missing settlement mapping must block reconciliation: %v",err)
 	}
-	if err=pool.QueryRow(ctx,`SELECT count(*) FROM finance_case_reconciliation_checks WHERE case_id=$1 AND outcome='mapping_unavailable'`,unmappedCase.ID).Scan(&links);err!=nil{t.Fatal(err)}
-	if links!=1{t.Fatalf("expected durable missing-mapping evidence, got %d",links)}
-	if err=pool.QueryRow(ctx,`SELECT count(*) FROM finance_case_ledger_links WHERE case_id=$1`,unmappedCase.ID).Scan(&links);err!=nil{t.Fatal(err)}
-	if links!=0{t.Fatal("missing mapping must not create a ledger link")}
+	var mappingChecks int
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM finance_case_reconciliation_checks WHERE case_id=$1 AND outcome='mapping_unavailable'`,unmappedCase.ID).Scan(&mappingChecks);err!=nil{t.Fatal(err)}
+	if mappingChecks!=1{t.Fatalf("expected durable missing-mapping evidence, got %d",mappingChecks)}
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM finance_case_ledger_links WHERE case_id=$1`,unmappedCase.ID).Scan(&mappingChecks);err!=nil{t.Fatal(err)}
+	if mappingChecks!=0{t.Fatal("missing mapping must not create a ledger link")}
 
 	event := PaymentWebhook{EventID:"evt-"+orderID,OperationKey:base.ProviderIdempotencyKey,Status:"succeeded",
 		ExternalReference:"fake-payout-ref",AmountMinor:1000,Currency:"OMR"}
