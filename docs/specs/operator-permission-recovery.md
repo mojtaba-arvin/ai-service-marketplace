@@ -17,10 +17,10 @@ The versioned manifest binds all of the following:
 - exact tenant ID and target operator identity ID;
 - the sole permitted action, `operator:permissions:manage`;
 - the identity of the independent approver, distinct from the target operator;
-- issue and expiry timestamps with a short maximum validity window;
+- issue and expiry timestamps with a maximum validity window of 15 minutes; timestamps are canonical UTC RFC3339;
 - the reason and manifest version.
 
-Verify the detached signature over a canonical serialization, reject unknown fields and unsupported versions, compare the manifest tenant/target/action against explicit command arguments, and reject expired, future-dated, reused, or malformed approval. Never accept approval supplied through the target operator's session or request body.
+Verify the detached Ed25519 signature encoded as unpadded base64url over canonical UTC JSON, reject unknown/duplicate fields and unsupported versions, compare the manifest tenant/target/action against explicit command arguments, and reject expired, future-dated, reused, or malformed approval. The manifest itself is bounded to 16 KiB; the nonce is exactly 32 random bytes encoded as unpadded base64url. Never accept approval supplied through the target operator's session or request body.
 
 The public key is deployment configuration, not a secret. The private key, signature material and manifest must not be copied into Git, logs, CI artifacts, or issue comments. Record only the public-key fingerprint and manifest digest in audit evidence.
 
