@@ -125,27 +125,27 @@ func (w DeliveryWorker) RunOnce(ctx context.Context)(DeliveryResult,error){
 			result.DeadLettered++;continue
 		}
 		if err:=w.Payloads.Validate(ctx,delivery.EventType,delivery.SchemaVersion,delivery.Payload);err!=nil{
-			attempt:=Attempt{Number:delivery.Attempts+1,StartedAt:started,FinishedAt:now().UTC(),Category:"invalid_payload"}
+			attempt:=Attempt{Number:delivery.TotalAttempts+1,StartedAt:started,FinishedAt:now().UTC(),Category:"invalid_payload"}
 			if err:=w.Repository.MarkDeadLetter(ctx,delivery,attempt);err!=nil{return result,err}
 			result.DeadLettered++;continue
 		}
 		subscription,err:=w.Repository.GetSubscription(ctx,delivery.TenantID,delivery.SubscriptionID)
 		if err!=nil || !subscription.Active || subscription.RevokedAt!=nil || subscription.TenantID!=delivery.TenantID {
-			attempt:=Attempt{Number:delivery.Attempts+1,StartedAt:started,FinishedAt:now().UTC(),Category:"subscription_revoked"}
+			attempt:=Attempt{Number:delivery.TotalAttempts+1,StartedAt:started,FinishedAt:now().UTC(),Category:"subscription_revoked"}
 			if markErr:=w.Repository.MarkStopped(ctx,delivery,attempt);markErr!=nil{return result,markErr}
 			result.Stopped++;continue
 		}
 		secret,err:=w.Secrets.Current(ctx,subscription.ID)
 		if err!=nil || len(secret.Value)<minimumPepperBytes || strings.TrimSpace(secret.Version)=="" {
 			zeroSecret(secret.Value)
-			attempt:=Attempt{Number:delivery.Attempts+1,StartedAt:started,FinishedAt:now().UTC(),Category:"secret_unavailable"}
+			attempt:=Attempt{Number:delivery.TotalAttempts+1,StartedAt:started,FinishedAt:now().UTC(),Category:"secret_unavailable"}
 			if err:=w.recordFailure(ctx,delivery,attempt,now,&result);err!=nil{return result,err}
 			continue
 		}
 		subscription,err=w.Repository.GetSubscription(ctx,delivery.TenantID,delivery.SubscriptionID)
 		if err!=nil || !subscription.Active || subscription.RevokedAt!=nil || subscription.TenantID!=delivery.TenantID {
 			zeroSecret(secret.Value)
-			attempt:=Attempt{Number:delivery.Attempts+1,StartedAt:started,FinishedAt:now().UTC(),Category:"subscription_revoked"}
+			attempt:=Attempt{Number:delivery.TotalAttempts+1,StartedAt:started,FinishedAt:now().UTC(),Category:"subscription_revoked"}
 			if markErr:=w.Repository.MarkStopped(ctx,delivery,attempt);markErr!=nil{return result,markErr}
 			result.Stopped++;continue
 		}
