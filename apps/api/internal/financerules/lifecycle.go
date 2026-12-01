@@ -149,7 +149,7 @@ func (s Service) Schedule(ctx context.Context,actor Actor,ruleID string,version 
 	if current.Rule.Status!=StatusApproved || current.CreatedBy==actor.IdentityID{return Record{},ErrLifecycleConflict}
 	if err:=Validate(current.Rule);err!=nil{return Record{},ErrInvalidRule}
 	now:=s.now();reason=strings.TrimSpace(reason)
-	if !scheduledFor.After(now) || scheduledFor.Before(current.Rule.EffectiveFrom) || reason=="" || len(reason)>500{return Record{},ErrInvalidRule}
+	if !scheduledFor.After(now) || scheduledFor.Before(current.Rule.EffectiveFrom) || (current.Rule.EffectiveUntil != nil && !scheduledFor.Before(*current.Rule.EffectiveUntil)) || reason=="" || len(reason)>500{return Record{},ErrInvalidRule}
 	return s.Repository.Transition(ctx,Transition{TenantID:actor.TenantID,RuleID:ruleID,Version:version,Expected:StatusApproved,Next:StatusScheduled,ActorID:actor.IdentityID,Reason:reason,At:now,ScheduledFor:scheduledFor.UTC()})
 }
 
@@ -160,7 +160,7 @@ func (s Service) ActivateDue(ctx context.Context,limit int)(int,error){
 	activated:=0
 	for _,row:=range rows{
 		if row.Rule.Status!=StatusScheduled || row.ApprovedBy=="" || row.ApprovedAt.IsZero() ||
-			row.Rule.EffectiveFrom.After(now) || row.ScheduledFor.After(now) || Validate(row.Rule)!=nil {continue}
+			row.Rule.EffectiveFrom.After(now) || row.ScheduledFor.After(now) || (row.Rule.EffectiveUntil != nil && !now.Before(*row.Rule.EffectiveUntil)) || Validate(row.Rule)!=nil {continue}
 		enabled,checkErr:=s.Markets.Enabled(ctx,row.TenantID,row.Rule.MarketID)
 		if checkErr!=nil || !enabled {continue}
 		_,err=s.Repository.Transition(ctx,Transition{TenantID:row.TenantID,RuleID:row.Rule.ID,Version:row.Rule.Version,Expected:StatusScheduled,Next:StatusActive,ActorID:"system:finance-rule-scheduler",Reason:"approved_rule_activated",At:now})
