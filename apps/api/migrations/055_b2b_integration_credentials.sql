@@ -140,6 +140,11 @@ BEGIN
     RAISE EXCEPTION ''integration credential bindings and evidence are append-only'';
 END;
 ';
+DROP TRIGGER IF EXISTS b2b_integration_credentials_no_truncate ON b2b_integration_credentials;
+CREATE TRIGGER b2b_integration_credentials_no_truncate
+BEFORE TRUNCATE ON b2b_integration_credentials
+FOR EACH STATEMENT EXECUTE FUNCTION reject_b2b_integration_credential_evidence_mutation();
+
 DROP TRIGGER IF EXISTS b2b_integration_credential_properties_no_mutation ON b2b_integration_credential_properties;
 CREATE TRIGGER b2b_integration_credential_properties_no_mutation
 BEFORE UPDATE OR DELETE ON b2b_integration_credential_properties
