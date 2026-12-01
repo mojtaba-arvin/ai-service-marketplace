@@ -23,3 +23,28 @@ The identity must already have an `operator` row in `identity_memberships` for e
 Start with the smallest action set needed by the initial operator. Do not include `operator:permissions:manage` unless a separately approved permission administrator is intentionally being provisioned. Do not include `incident:evidence:manage` unless a separately approved evidence lifecycle manager is intentionally being provisioned. Never run this command from a web request, OTP flow, CI job, or with a developer's routine application credential.
 
 This command only provisions grants. Runtime enforcement at every operator Store boundary and the human grant/revoke workflow are separate ADMIN-001 implementation gates; do not treat this bootstrap foundation as completion of ADMIN-001.
+
+## Bootstrap the first support permission manager
+
+Support-agent action grants have a separate, default-deny table. No existing support agent receives an implicit action grant. The first operator allowed to administer support-agent grants must be deliberately provisioned with the existing operator:permissions:manage action in the tenant's one-time bootstrap manifest.
+
+For a tenant that has not yet been bootstrapped, include the manager action in the initial least-privilege manifest (combine it with any other explicitly approved operator actions in the same one-time run):
+
+```sh
+cd apps/api
+DATABASE_URL='postgres://…' \
+BOOTSTRAP_TENANT_ID='market-om' \
+BOOTSTRAP_OPERATOR_IDENTITY_ID='verified-existing-operator-identity-id' \
+BOOTSTRAP_OPERATOR_ACTIONS='operator:permissions:manage' \
+BOOTSTRAP_REASON='Initial support permission manager approved by deployment owner' \
+go run ./cmd/operator-permissions-bootstrap
+```
+
+The target must already have an operator membership in the exact tenant. Verify the identity out of band and use the privileged deployment database credential in a one-off deployment task; never run bootstrap from HTTP, OTP login, CI or routine application startup. The bootstrap marker is one-time per tenant, so include this action during the initial manifest rather than expecting to rerun the command later.
+
+After bootstrap, use the authenticated operator endpoints:
+- GET /v1/operator/support-agent-permissions to list grant history.
+- POST /v1/operator/support-agent-permissions/grants to grant one exact support action.
+- POST /v1/operator/support-agent-permissions/grants/{grant_id}/revoke to revoke an active grant.
+
+Runtime changes require the manager's current same-tenant operator membership and explicit operator:permissions:manage grant. The manager cannot grant or revoke their own support-agent permissions. Grant/revocation evidence is committed atomically with the permission change. If a tenant's one-time bootstrap has already run without a permission manager, do not edit the database manually or rerun bootstrap; use a separately reviewed recovery procedure.
