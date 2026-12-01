@@ -66,6 +66,7 @@ var migrationFiles = []string{
 	"048_growth_content_lifecycle.sql",
 	"049_professional_offline_commands.sql",
 	"050_support_teams.sql",
+	"051_professional_offline_command_key_ring.sql",
 }
 
 const advisoryLockID int64 = 824713921734
