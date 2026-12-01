@@ -8,7 +8,7 @@ This is a serialized proposal and ownership ledger. It does not declare any feat
 
 ## Authoritative current-main reconciliation — 2026-12-01
 
-This section supersedes every older inventory, migration allocation and PR-status snapshot below. Inspected main: `9db3841a1a69bca3a6d251e87390baa8d4a4e0c7`. The migration runner registers 001–045; **046 is the next unallocated number**, not an assignment.
+This section supersedes every older inventory, migration allocation and PR-status snapshot below. Inspected main: `9db3841a1a69bca3a6d251e87390baa8d4a4e0c7`. The migration runner registers 001–045; **046 is reserved for #631 after #598 merges**. Migration 047+ remains unallocated.
 
 ### Completed shared migrations
 
@@ -26,17 +26,18 @@ The earlier sections that show #595, #596 or #597 as pending are historical. The
 ### Current shared integration order
 
 1. **#598 / PR #636 — Finance rule lifecycle HTTP/OpenAPI.** Route-only; no migration. The branch also carries #635's effective-until scheduling/activation guard because the routes expose these transitions. PR #636 is open and exact-head checks have not yet been confirmed here; no acceptance or merge is claimed.
-2. **#591 — Support escalation persistence/routes.** Module-private #307 is merged. This is the next shared integration slice after #598.
-3. **#615 — Professional CRM export audit.** Privacy/audit-critical. Persist metadata and hashes only; never persist CSV bodies or unnecessary PII. No migration number assigned yet.
-4. **#592 — Growth publication persistence/routes.** Module-private #522 is merged; publication and scheduled activation must recheck current eligibility transactionally.
-5. **#593 — Professional offline-sync journal/replay.** Module-private #343 is merged; Orders, Identity/device/session, offer and client dependencies must be verified before allocation.
+2. **#631 — FIN-008 cumulative source-capture exposure.** Product decision recorded; migration 046 reserved after #598. Aggregate payout/refund/chargeback exposure transactionally; unknown outcomes stay reserved; reconciled payout reversal offsets only its original payout. No provider submission.
+3. **#591 — Support escalation persistence/routes.** Module-private #307 is merged; next shared integration after #631.
+4. **#615 — Professional CRM export audit.** Privacy/audit-critical. Persist metadata and hashes only; never persist CSV bodies or unnecessary PII.
+5. **#592 — Growth publication persistence/routes.** Module-private #522 is merged; publication and scheduled activation must recheck current eligibility transactionally.
+6. **#593 — Professional offline-sync journal/replay.** Module-private #343 is merged; Orders, Identity/device/session, offer and client dependencies must be verified before allocation.
 
 Only one shared migration/HTTP registration/OpenAPI integration may be active at a time. Module-private work may proceed in parallel only on non-coordinator-owned paths. Allocate 046 only when the next proposal is reviewed against the live registry and exact current-main diff.
 
 ### Finance case follow-ups — separate product decisions
 
-- **#631:** define cumulative payout/refund/chargeback exposure per immutable source capture. This decision is required before provider submission or treating case records as available-balance accounting.
-- **#633:** define settlement mapping taxonomy and debit/credit direction for payout, refund, chargeback and payout reversal. Reuse #596's tenant/market/currency/cash invariants; do not map case types to existing rule kinds by guess.
+- **#631:** exposure policy decision recorded; implementation is queued on migration 046 after #598. This is required before provider submission or treating case records as available-balance accounting.
+- **#633:** separate case-settlement mapping contract and semantic debit/credit direction recorded; keep it separate from #596 rule mappings. Queue after #631 and allocate the next migration only after a fresh registry review.
 - #308 / migration 045 does not enable provider submission or real-money movement.
 
 ### Governance, release and compatibility gates
