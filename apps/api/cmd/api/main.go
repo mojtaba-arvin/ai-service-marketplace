@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/marketplace"
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/marketplace/b2bintegration"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/observability"
 )
 
@@ -97,8 +98,21 @@ func main() {
 		if _, phoneErr := marketplace.NormalizeE164Phone(operatorPhone); phoneErr != nil {
 			log.Fatalf("BOOTSTRAP_OPERATOR_PHONE is invalid: %v", phoneErr)
 		}
+		var b2bCredentials *b2bintegration.CredentialService
+		if strings.EqualFold(strings.TrimSpace(os.Getenv("B2B_CREDENTIALS_ENABLED")), "true") {
+			pepper := optional32ByteSecret("B2B_CREDENTIAL_PEPPER")
+			if len(pepper) != 32 {
+				log.Fatal("B2B_CREDENTIAL_PEPPER must be configured when B2B_CREDENTIALS_ENABLED=true")
+			}
+			repository := b2bintegration.PostgresCredentialRepository{DB: pool}
+			b2bCredentials = &b2bintegration.CredentialService{
+				Repository: repository, Grants: repository, Tenants: repository,
+				Resolver: b2bintegration.PostgresAuthorizationResolver{DB: pool},
+				Gates: b2bintegration.ClosedFeatureGateResolver{}, Pepper: pepper,
+			}
+		}
 		handler = &marketplace.Handler{
-			Store: store, Evidence: evidence, OTPPepper: requiredSecret("OTP_PEPPER"), SessionPepper: requiredSecret("SESSION_PEPPER"),
+			Store: store, Evidence: evidence, B2BCredentials: b2bCredentials, OTPPepper: requiredSecret("OTP_PEPPER"), SessionPepper: requiredSecret("SESSION_PEPPER"),
 			OfflineSyncEncryptionKey: optional32ByteSecret("OFFLINE_SYNC_ENCRYPTION_KEY"), OfflineSyncKeyRing: optionalOfflineSyncKeyRing(), SecurityTelemetry: observability.NewSecurityMetrics(),
 			OTPDelivery: delivery, AccessTTL: 15 * time.Minute, RefreshTTL: 30 * 24 * time.Hour,
 			DefaultTenantID: tenantID, DefaultMarketCode: marketCode,
