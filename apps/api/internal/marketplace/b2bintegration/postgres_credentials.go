@@ -61,14 +61,15 @@ func (r PostgresCredentialRepository) Create(ctx context.Context, record Credent
     `, record.OrganizationID, record.TenantID, record.CreatedBy).Scan(&membershipRole)
     if errors.Is(err, pgx.ErrNoRows) { return ErrCredentialManagementDenied }
     if err != nil { return ErrCredentialRepository }
-    var hasManageGrant bool
-    if err = tx.QueryRow(ctx, `
-        SELECT EXISTS(SELECT 1 FROM operator_action_grants
-            WHERE tenant_id=$1 AND identity_id=$2
-              AND action='b2b:integrations:credentials:manage' AND revoked_at IS NULL)
-    `, record.TenantID, record.CreatedBy).Scan(&hasManageGrant); err != nil || !hasManageGrant {
-        return ErrCredentialManagementDenied
-    }
+    var grantID string
+    err=tx.QueryRow(ctx,`
+        SELECT id FROM operator_action_grants
+        WHERE tenant_id=$1 AND identity_id=$2
+          AND action='b2b:integrations:credentials:manage' AND revoked_at IS NULL
+        FOR SHARE
+    `,record.TenantID,record.CreatedBy).Scan(&grantID)
+    if errors.Is(err,pgx.ErrNoRows){return ErrCredentialManagementDenied}
+    if err!=nil{return ErrCredentialRepository}
 
     visible := make(map[string]struct{}, len(record.PropertyIDs))
     rows, err := tx.Query(ctx, `
@@ -99,6 +100,20 @@ func (r PostgresCredentialRepository) Create(ctx context.Context, record Credent
     rowsErr := rows.Err()
     rows.Close()
     if rowsErr != nil || len(visible) != len(record.PropertyIDs) { return ErrCredentialManagementDenied }
+    if membershipRole!="owner"&&membershipRole!="admin"&&membershipRole!="manager" {
+        locked:=make(map[string]struct{},len(record.PropertyIDs))
+        lockRows,lockErr:=tx.Query(ctx,`
+            SELECT property_id FROM property_memberships
+            WHERE tenant_id=$1 AND organization_id=$2 AND identity_id=$3
+              AND identity_role='operator' AND status='active'
+              AND property_id=ANY($4::text[])
+            FOR SHARE
+        `,record.TenantID,record.OrganizationID,record.CreatedBy,record.PropertyIDs)
+        if lockErr!=nil{return ErrCredentialRepository}
+        for lockRows.Next(){var propertyID string;if lockErr=lockRows.Scan(&propertyID);lockErr!=nil{lockRows.Close();return ErrCredentialRepository};locked[propertyID]=struct{}{}}
+        lockErr=lockRows.Err();lockRows.Close()
+        if lockErr!=nil||len(locked)!=len(record.PropertyIDs){return ErrCredentialManagementDenied}
+    }
 
     _, err = tx.Exec(ctx, `
         INSERT INTO b2b_integration_credentials
@@ -172,21 +187,25 @@ func (r PostgresCredentialRepository) Revoke(ctx context.Context, tenantID, id, 
     err=tx.QueryRow(ctx,"SELECT revoked_at,organization_id FROM b2b_integration_credentials WHERE tenant_id=$1 AND id=$2 FOR UPDATE",tenantID,id).Scan(&revokedAt,&organizationID)
     if errors.Is(err,pgx.ErrNoRows){return ErrInvalidCredential}
     if err!=nil{return ErrCredentialRepository}
-    var hasManageGrant bool
-    if err=tx.QueryRow(ctx, `
-        SELECT EXISTS(SELECT 1 FROM operator_action_grants
-            WHERE tenant_id=$1 AND identity_id=$2
-              AND action='b2b:integrations:credentials:manage' AND revoked_at IS NULL)
-    `,tenantID,actorID).Scan(&hasManageGrant);err!=nil||!hasManageGrant{return ErrCredentialManagementDenied}
-    var activeMembership bool
-    if err=tx.QueryRow(ctx,`
-        SELECT EXISTS(
-            SELECT 1 FROM organization_memberships om
-            JOIN identity_memberships im ON im.identity_id=om.identity_id AND im.tenant_id=om.tenant_id AND im.role=om.identity_role
-            WHERE om.tenant_id=$1 AND om.organization_id=$2 AND om.identity_id=$3
-              AND om.status='active' AND im.status='active' AND im.role='operator'
-        )
-    `,tenantID,organizationID,actorID).Scan(&activeMembership);err!=nil||!activeMembership{return ErrCredentialManagementDenied}
+    var grantID string
+    err=tx.QueryRow(ctx,`
+        SELECT id FROM operator_action_grants
+        WHERE tenant_id=$1 AND identity_id=$2
+          AND action='b2b:integrations:credentials:manage' AND revoked_at IS NULL
+        FOR SHARE
+    `,tenantID,actorID).Scan(&grantID)
+    if errors.Is(err,pgx.ErrNoRows){return ErrCredentialManagementDenied}
+    if err!=nil{return ErrCredentialRepository}
+    var membershipID string
+    err=tx.QueryRow(ctx,`
+        SELECT om.id FROM organization_memberships om
+        JOIN identity_memberships im ON im.identity_id=om.identity_id AND im.tenant_id=om.tenant_id AND im.role=om.identity_role
+        WHERE om.tenant_id=$1 AND om.organization_id=$2 AND om.identity_id=$3
+          AND om.status='active' AND im.status='active' AND im.role='operator'
+        FOR SHARE OF om,im
+    `,tenantID,organizationID,actorID).Scan(&membershipID)
+    if errors.Is(err,pgx.ErrNoRows){return ErrCredentialManagementDenied}
+    if err!=nil{return ErrCredentialRepository}
     if revokedAt!=nil { return tx.Commit(ctx) }
     tag,err:=tx.Exec(ctx,`
         UPDATE b2b_integration_credentials
@@ -228,25 +247,36 @@ func (r PostgresAuthorizationResolver) ResolveCurrent(ctx context.Context, ident
     tx,err:=r.DB.BeginTx(ctx,pgx.TxOptions{IsoLevel:pgx.Serializable})
     if err!=nil{return result,ErrAccessDenied}
     defer tx.Rollback(ctx)
-    var active,visible bool
+    var orgRole,identityRole,orgMembershipStatus,identityMembershipStatus,organizationStatus,propertyStatus string
     err=tx.QueryRow(ctx,`
-        SELECT (om.status='active' AND im.status='active'),
-               (o.status='active' AND p.status='active' AND (om.role IN ('owner','admin','manager') OR pm.id IS NOT NULL))
+        SELECT om.role,om.identity_role,om.status,im.status,o.status,p.status
         FROM organizations o
         JOIN organization_memberships om ON om.organization_id=o.id AND om.tenant_id=o.tenant_id
         JOIN identity_memberships im ON im.identity_id=om.identity_id AND im.tenant_id=om.tenant_id AND im.role=om.identity_role
         JOIN properties p ON p.organization_id=o.id AND p.tenant_id=o.tenant_id
-        LEFT JOIN property_memberships pm ON pm.property_id=p.id AND pm.organization_id=p.organization_id
-          AND pm.tenant_id=p.tenant_id AND pm.identity_id=om.identity_id
-          AND pm.identity_role=om.identity_role AND pm.status='active'
         WHERE im.identity_id=$1 AND o.tenant_id=$2 AND o.id=$3 AND p.id=$4
         FOR SHARE OF o,om,im,p
-    `,identityID,tenantID,organizationID,propertyID).Scan(&active,&visible)
+    `,identityID,tenantID,organizationID,propertyID).Scan(&orgRole,&identityRole,&orgMembershipStatus,&identityMembershipStatus,&organizationStatus,&propertyStatus)
     if errors.Is(err,pgx.ErrNoRows){return result,ErrAccessDenied}
-    if err!=nil{return result,ErrAccessDenied}
+    if err!=nil||orgMembershipStatus!="active"||identityMembershipStatus!="active"||organizationStatus!="active"||propertyStatus!="active"{
+        return result,ErrAccessDenied
+    }
+    visible:=orgRole=="owner"||orgRole=="admin"||orgRole=="manager"
+    if !visible {
+        var propertyMembershipID string
+        err=tx.QueryRow(ctx,`
+            SELECT id FROM property_memberships
+            WHERE property_id=$1 AND organization_id=$2 AND tenant_id=$3
+              AND identity_id=$4 AND identity_role=$5 AND status='active'
+            FOR SHARE
+        `,propertyID,organizationID,tenantID,identityID,identityRole).Scan(&propertyMembershipID)
+        if errors.Is(err,pgx.ErrNoRows){return result,ErrAccessDenied}
+        if err!=nil{return result,ErrAccessDenied}
+        visible=true
+    }
     if err=tx.Commit(ctx);err!=nil{return result,ErrAccessDenied}
-    result=AuthorizationContext{TenantID:tenantID,OrganizationID:organizationID,PropertyID:propertyID,ActiveMembership:active,PropertyVisible:visible,OrderCreateCapability:false}
-    if !active||!visible{return AuthorizationContext{},ErrAccessDenied}
+    result=AuthorizationContext{TenantID:tenantID,OrganizationID:organizationID,PropertyID:propertyID,ActiveMembership:true,PropertyVisible:visible,OrderCreateCapability:false}
+    if !visible{return AuthorizationContext{},ErrAccessDenied}
     return result,nil
 }
 
