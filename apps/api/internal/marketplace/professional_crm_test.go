@@ -282,7 +282,7 @@ func TestProfessionalCRMIsolationReportsAndExportAuditContractPostgres(t *testin
 	if _, err = store.ExportProfessionalCRM(ctx, actor, changedRequest, auditor); !errors.Is(err, ErrProfessionalExportIdempotencyConflict) {
 		t.Fatalf("same key with changed request must conflict: %v", err)
 	}
-	if _,err=pool.Exec(ctx,`UPDATE orders SET status='cancelled',updated_at=now() WHERE id=$1`,orderOMR);err!=nil{t.Fatal(err)}
+	if _,err=pool.Exec(ctx,`UPDATE orders SET area_code='changed-area',updated_at=now() WHERE id=$1`,orderOMR);err!=nil{t.Fatal(err)}
 	if _,err=store.ExportProfessionalCRM(ctx,actor,exportRequest,auditor);!errors.Is(err,ErrProfessionalExportIdempotencyConflict) {
 		t.Fatalf("same key with changed export content must conflict: %v",err)
 	}
