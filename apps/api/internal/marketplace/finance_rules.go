@@ -64,7 +64,7 @@ func authorizeFinanceRuleTx(ctx context.Context, tx pgx.Tx, tenantID, identityID
 	err:=tx.QueryRow(ctx,`SELECT m.identity_id
 		FROM identity_memberships m
 		JOIN operator_action_grants g ON g.tenant_id=m.tenant_id AND g.identity_id=m.identity_id
-		WHERE m.tenant_id=$1 AND m.identity_id=$2 AND m.role='operator'
+		WHERE m.tenant_id=$1 AND m.identity_id=$2 AND m.role='operator' AND m.status='active'
 		  AND g.action=$3 AND g.revoked_at IS NULL
 		FOR SHARE OF m,g`,tenantID,identityID,string(action)).Scan(&found)
 	if errors.Is(err,pgx.ErrNoRows) { return financerules.ErrLifecycleDenied }
@@ -77,7 +77,7 @@ func (s *Store) HasGrant(ctx context.Context, tenantID, identityID string, actio
 	err:=s.DB.QueryRow(ctx,`SELECT EXISTS (
 		SELECT 1 FROM identity_memberships m
 		JOIN operator_action_grants g ON g.tenant_id=m.tenant_id AND g.identity_id=m.identity_id
-		WHERE m.tenant_id=$1 AND m.identity_id=$2 AND m.role='operator'
+		WHERE m.tenant_id=$1 AND m.identity_id=$2 AND m.role='operator' AND m.status='active'
 		  AND g.action=$3 AND g.revoked_at IS NULL
 	)`,tenantID,identityID,string(action)).Scan(&allowed)
 	return allowed,err
