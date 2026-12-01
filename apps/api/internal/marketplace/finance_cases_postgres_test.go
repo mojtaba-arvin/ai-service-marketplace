@@ -151,7 +151,7 @@ func TestFinanceCaseWorkflowPostgres(t *testing.T) {
 		DebitAccountRole:FinanceSettlementRoleChargebackExpense,CreditAccountRole:FinanceSettlementRoleCashClearing,
 	},"Approved chargeback settlement mapping")
 	if err!=nil{t.Fatalf("create chargeback mapping: %v",err)}
-	_,err=store.CreateFinanceCaseSettlementMapping(ctx,approver,FinanceCaseSettlementMappingInput{
+	reversalMapping,err:=store.CreateFinanceCaseSettlementMapping(ctx,approver,FinanceCaseSettlementMappingInput{
 		MarketID:"OM",Currency:"OMR",CaseType:FinanceCasePayoutReversal,
 		DebitAccountID:cashAccount.ID,CreditAccountID:payableAccount.ID,
 		DebitAccountRole:FinanceSettlementRoleCashClearing,CreditAccountRole:FinanceSettlementRoleProfessionalPayable,
@@ -165,6 +165,9 @@ func TestFinanceCaseWorkflowPostgres(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	caseRecord,err = store.ReconcileFinanceCase(ctx,approver,caseRecord.ID,payoutJournal.ID,"Provider statement and journal match")
 	if err != nil || caseRecord.Status != FinanceCaseReconciled { t.Fatalf("reconcile payout: %+v %v",caseRecord,err) }
+	var linkedMappingID string
+	if err=pool.QueryRow(ctx,`SELECT settlement_mapping_id FROM finance_case_ledger_links WHERE case_id=$1`,caseRecord.ID).Scan(&linkedMappingID);err!=nil{t.Fatal(err)}
+	if linkedMappingID!=payoutMapping.ID{t.Fatalf("payout link used mapping %q, want %q",linkedMappingID,payoutMapping.ID)}
 
 	// A payout reversal is a separate approved case and must point to a
 	// compensating journal that reverses the payout journal, not the capture.
@@ -192,6 +195,8 @@ func TestFinanceCaseWorkflowPostgres(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	reversal,err = store.ReconcileFinanceCase(ctx,approver,reversal.ID,compensation.ID,"Compensating journal confirmed")
 	if err != nil || reversal.Status != FinanceCaseReconciled { t.Fatalf("reconcile reversal: %+v %v",reversal,err) }
+	if err=pool.QueryRow(ctx,`SELECT settlement_mapping_id FROM finance_case_ledger_links WHERE case_id=$1`,reversal.ID).Scan(&linkedMappingID);err!=nil{t.Fatal(err)}
+	if linkedMappingID!=reversalMapping.ID{t.Fatalf("payout reversal link used mapping %q, want %q",linkedMappingID,reversalMapping.ID)}
 
 	// A compensating journal cannot be reused to reconcile an unrelated refund.
 	wrongJournalInput := FinanceCaseInput{CaseType:FinanceCaseRefund,OrderID:orderID,
