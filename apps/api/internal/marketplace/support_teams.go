@@ -22,30 +22,30 @@ const (
 )
 
 type SupportTeam struct {
-	ID string
-	TenantID string
-	Name string
-	Status SupportTeamStatus
-	CreatedByIdentityID string
-	UpdatedByIdentityID string
-	ArchivedByIdentityID *string
-	ArchiveReason string
-	Version int64
-	CreatedAt time.Time
-	UpdatedAt time.Time
-	ArchivedAt *time.Time
+	ID string `json:"id"`
+	TenantID string `json:"tenant_id"`
+	Name string `json:"name"`
+	Status SupportTeamStatus `json:"status"`
+	CreatedByIdentityID string `json:"created_by_identity_id"`
+	UpdatedByIdentityID string `json:"updated_by_identity_id"`
+	ArchivedByIdentityID *string `json:"archived_by_identity_id,omitempty"`
+	ArchiveReason string `json:"archive_reason,omitempty"`
+	Version int64 `json:"version"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+	ArchivedAt *time.Time `json:"archived_at,omitempty"`
 }
 
 type SupportTeamMembership struct {
-	ID string
-	TeamID string
-	TenantID string
-	IdentityID string
-	AddedAt time.Time
-	AddedByIdentityID string
-	RemovedAt *time.Time
-	RemovedByIdentityID *string
-	RemoveReason string
+	ID string `json:"id"`
+	TeamID string `json:"team_id"`
+	TenantID string `json:"tenant_id"`
+	IdentityID string `json:"identity_id"`
+	AddedAt time.Time `json:"added_at"`
+	AddedByIdentityID string `json:"added_by_identity_id"`
+	RemovedAt *time.Time `json:"removed_at,omitempty"`
+	RemovedByIdentityID *string `json:"removed_by_identity_id,omitempty"`
+	RemoveReason string `json:"remove_reason,omitempty"`
 }
 
 type SupportTeamAgent struct {
@@ -55,9 +55,9 @@ type SupportTeamAgent struct {
 }
 
 type ResolvedSupportTeamMember struct {
-	MembershipID string
-	IdentityID string
-	TenantID string
+	MembershipID string `json:"membership_id"`
+	IdentityID string `json:"identity_id"`
+	TenantID string `json:"tenant_id"`
 }
 
 type SupportTeamResolution struct {
