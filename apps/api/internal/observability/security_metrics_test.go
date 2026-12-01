@@ -64,3 +64,26 @@ func TestHTTPWithSecurityMetricsCountsAuthorizationDenials(t *testing.T) {
 		t.Fatal("resource identifiers must not become metric labels")
 	}
 }
+
+func TestObserveAuthResponseClassifiesBoundedFailureCategories(t *testing.T) {
+	metrics := NewSecurityMetrics()
+	observeAuthResponse(metrics, httptest.NewRequest(http.MethodPost, "/v1/auth/otp/request", nil), http.StatusTooManyRequests)
+	observeAuthResponse(metrics, httptest.NewRequest(http.MethodPost, "/v1/auth/otp/request", nil), http.StatusBadGateway)
+	observeAuthResponse(metrics, httptest.NewRequest(http.MethodPost, "/v1/auth/otp/verify", nil), http.StatusUnauthorized)
+
+	response := httptest.NewRecorder()
+	metrics.ServeHTTP(response, &http.Request{
+		Method:     http.MethodGet,
+		RemoteAddr: "127.0.0.1:1234",
+	})
+	body := response.Body.String()
+	for _, expected := range []string{
+		`category="otp_issuance",outcome="rate_limited"} 1`,
+		`category="otp_issuance",outcome="delivery_failed"} 1`,
+		`category="otp_verification",outcome="invalid"} 1`,
+	} {
+		if !strings.Contains(body, expected) {
+			t.Fatalf("missing bounded auth outcome %q: %s", expected, body)
+		}
+	}
+}
