@@ -25,9 +25,10 @@ func supportEscalationPostgresFixture(t *testing.T) (*pgxpool.Pool, *Store, Acto
 	pool,err:=pgxpool.NewWithConfig(ctx,config);if err!=nil{t.Fatal(err)}
 	t.Cleanup(func(){pool.Close();_,_=admin.Exec(context.Background(),"DROP SCHEMA "+schema+" CASCADE");admin.Close()})
 	for _,name:=range []string{
-		"001_walking_skeleton.sql","002_identity.sql","004_catalog.sql","007_market_config.sql",
-		"008_catalog_localization.sql","019_outbox_delivery.sql","021_support_cases.sql",
-		"046_support_escalation_workflow.sql",
+		"001_walking_skeleton.sql","002_identity.sql","004_catalog.sql","006_provider_eligibility.sql",
+		"007_market_config.sql","008_catalog_localization.sql","019_outbox_delivery.sql","021_support_cases.sql",
+		"022_identity_memberships.sql","031_operator_action_grants.sql","032_operator_permission_event_integrity.sql",
+		"046_support_escalation_workflow.sql","047_professional_export_audits.sql","048_growth_content_lifecycle.sql",
 	}{
 		raw,readErr:=os.ReadFile(filepath.Join("..","..","migrations",name));if readErr!=nil{t.Fatal(readErr)}
 		if _,err=execMigrationScript(ctx,pool,raw);err!=nil{t.Fatalf("apply %s: %v",name,err)}

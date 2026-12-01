@@ -34,6 +34,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request) {
  if !h.enforceCookieCSRF(w,r) { return }
  if h.serveIncidentEvidence(w,r) { return }
  if h.serveFinanceRules(w,r) { return }
+ if h.serveGrowthContent(w,r) { return }
  if h.serveSupportEscalation(w,r) { return }
  if h.serveMVP(w,r) { return }
  switch {

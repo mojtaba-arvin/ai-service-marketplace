@@ -38,28 +38,29 @@ var (
 )
 
 type Key struct {
-	Market  string
-	Locale  string
-	Service string
-	Region  string
+	Market string `json:"market"`
+	Locale string `json:"locale"`
+	Service string `json:"service"`
+	Region string `json:"region"`
 }
 
 type Page struct {
+	TenantID string `json:"-"`
 	Key
-	Version        int
-	ServiceSlug    string
-	RegionSlug     string
-	Title          string
-	Description    string
-	StructuredData json.RawMessage
-	Body           string
-	Status         Status
-	PublishedAt    time.Time
-	ScheduledFor   time.Time
-	MarketEnabled  bool
-	LocaleEnabled  bool
-	ServiceVisible bool
-	RegionEnabled  bool
+	Version int `json:"version"`
+	ServiceSlug string `json:"service_slug"`
+	RegionSlug string `json:"region_slug"`
+	Title string `json:"title"`
+	Description string `json:"description"`
+	StructuredData json.RawMessage `json:"structured_data,omitempty"`
+	Body string `json:"body"`
+	Status Status `json:"status"`
+	PublishedAt time.Time `json:"published_at,omitempty"`
+	ScheduledFor time.Time `json:"scheduled_for,omitempty"`
+	MarketEnabled bool `json:"-"`
+	LocaleEnabled bool `json:"-"`
+	ServiceVisible bool `json:"-"`
+	RegionEnabled bool `json:"-"`
 }
 
 // Eligible is deliberately strict: public visibility requires the exact
