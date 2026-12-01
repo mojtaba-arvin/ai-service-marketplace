@@ -4418,7 +4418,8 @@
               }
             }
           }
-        }
+        },
+        "description": "Requires finance:rules:author. Tenant and actor identity are resolved from the authenticated active operator session; tenant_id and actor_id are not accepted from the request."
       }
     },
     "/v1/operator/finance-rules/{rule_id}/versions": {
@@ -4491,7 +4492,8 @@
               }
             }
           }
-        }
+        },
+        "description": "Requires finance:rules:read."
       },
       "post": {
         "tags": [
@@ -4571,7 +4573,8 @@
               }
             }
           }
-        }
+        },
+        "description": "Requires both finance:rules:read (to resolve the current version) and finance:rules:author (to create the next immutable draft). Tenant scope comes only from the authenticated session."
       }
     },
     "/v1/operator/finance-rules/{rule_id}/versions/{version}": {
@@ -4649,7 +4652,8 @@
               }
             }
           }
-        }
+        },
+        "description": "Requires finance:rules:read. The requested version is immutable and tenant-scoped."
       }
     },
     "/v1/operator/finance-rules/{rule_id}/diff": {
@@ -4739,7 +4743,8 @@
               }
             }
           }
-        }
+        },
+        "description": "Requires finance:rules:read. Returns field-level differences between two immutable versions in the same tenant."
       }
     },
     "/v1/operator/finance-rules/{rule_id}/versions/{version}/preview": {
@@ -4830,7 +4835,8 @@
               }
             }
           }
-        }
+        },
+        "description": "Requires finance:rules:read. This operation is always read-only, including for active rules; it never creates ledger or entitlement effects."
       }
     },
     "/v1/operator/finance-rules/{rule_id}/versions/{version}/approve": {
@@ -4921,7 +4927,8 @@
               }
             }
           }
-        }
+        },
+        "description": "Requires finance:rules:approve. The draft creator cannot approve their own version; an independent operator is required."
       }
     },
     "/v1/operator/finance-rules/{rule_id}/versions/{version}/schedule": {
@@ -5012,7 +5019,8 @@
               }
             }
           }
-        }
+        },
+        "description": "Requires finance:rules:publish. scheduled_for must be in the future and strictly before effective_until when an end bound is present."
       }
     },
     "/v1/operator/finance-rules/{rule_id}/versions/{version}/retire": {
@@ -5103,7 +5111,8 @@
               }
             }
           }
-        }
+        },
+        "description": "Requires finance:rules:retire. Retirement records an immutable lifecycle event."
       }
     }
   },
