@@ -59,7 +59,8 @@ type Attempt struct {
 
 type DeliveryRepository interface {
 	// ClaimDue must use a transaction and SKIP LOCKED, persist a lease token and
-	// return only due, non-terminal deliveries for currently active subscriptions.
+	// return due, non-terminal deliveries; the worker rechecks subscription state
+	// and marks revoked subscriptions stopped rather than leaving them queued.
 	ClaimDue(context.Context,time.Time,time.Time,int)([]Delivery,error)
 	GetSubscription(context.Context,string,string)(Subscription,error)
 	MarkDelivered(context.Context,Delivery,Attempt) error
