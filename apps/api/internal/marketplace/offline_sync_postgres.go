@@ -87,6 +87,13 @@ func (a postgresProfessionalOfflineApplier) Apply(ctx context.Context, principal
 	tx, err := a.store.DB.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil { return nil, err }
 	defer tx.Rollback(ctx)
+	var retiredKeyID bool
+	if err = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM professional_offline_command_key_rotations WHERE old_key_id=$1)", keyID).Scan(&retiredKeyID); err != nil {
+		return nil, err
+	}
+	if retiredKeyID {
+		return nil, errors.New("offline sync active key ID was previously rotated away")
+	}
 	if err = a.validateSessionTx(ctx, tx, principal); err != nil { return nil, err }
 
 	var rowID string
