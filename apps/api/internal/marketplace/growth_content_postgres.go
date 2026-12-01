@@ -294,7 +294,7 @@ func growthContentEligibleQuery(ctx context.Context,q growthContentQueryer,p gro
 				  AND regexp_replace(lower(sa.region_code),'[^a-z0-9]+','-','g')=$6
 			)
 		)
-	`,p.Market,p.Locale,p.Service,p.Region,p.ServiceSlug,p.RegionSlug).Scan(&eligible)
+	`,p.Market,p.Locale,p.Service,p.Region,p.ServiceSlug,p.RegionSlug,p.TenantID).Scan(&eligible)
 	if err!=nil{return false,fmt.Errorf("growth content eligibility lookup: %w",err)}
 	return eligible,nil
 }
