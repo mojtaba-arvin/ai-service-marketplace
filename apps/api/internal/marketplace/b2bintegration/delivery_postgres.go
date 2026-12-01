@@ -33,7 +33,7 @@ func (r PostgresDeliveryRepository) ClaimDue(ctx context.Context, now, leaseUnti
                d.payload,d.attempts_since_replay,d.total_attempts,d.state
         FROM b2b_webhook_deliveries d
         WHERE ((d.state IN ('pending','retry') AND d.next_attempt_at<=$1)
-            OR (d.state='leased' AND d.lease_expires_at<=$1))
+            OR (d.state='leased' AND d.lease_expires_at<=clock_timestamp()))
         ORDER BY d.next_attempt_at,d.created_at,d.id
         LIMIT $2
         FOR UPDATE OF d SKIP LOCKED
@@ -98,7 +98,7 @@ func (r PostgresDeliveryRepository) transition(ctx context.Context,d Delivery,a 
     defer tx.Rollback(ctx)
     var currentLease string
     var attemptsSinceReplay,totalAttempts int
-    err=tx.QueryRow(ctx,"SELECT lease_token,attempts_since_replay,total_attempts FROM b2b_webhook_deliveries WHERE tenant_id=$1 AND id=$2 AND state='leased' AND lease_expires_at>$3 FOR UPDATE",d.TenantID,d.ID,a.FinishedAt).Scan(&currentLease,&attemptsSinceReplay,&totalAttempts)
+    err=tx.QueryRow(ctx,"SELECT lease_token,attempts_since_replay,total_attempts FROM b2b_webhook_deliveries WHERE tenant_id=$1 AND id=$2 AND state='leased' AND lease_expires_at>clock_timestamp() FOR UPDATE",d.TenantID,d.ID).Scan(&currentLease,&attemptsSinceReplay,&totalAttempts)
     if err!=nil||currentLease==""||currentLease!=d.LeaseToken||a.Number!=totalAttempts+1{return ErrDeliveryInvalid}
     attemptID,idErr:=newDeliveryID()
     if idErr!=nil{return ErrDeliveryRepository}
