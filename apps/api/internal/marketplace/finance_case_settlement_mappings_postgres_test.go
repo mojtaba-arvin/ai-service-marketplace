@@ -1,0 +1,241 @@
+package marketplace
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"testing"
+)
+
+func applyFinanceCaseSettlementMigrations(t *testing.T, ctx context.Context, pool interface {
+	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+}) {
+	t.Helper()
+	for _, name := range []string{"045_finance_case_workflows.sql", "056_finance_case_settlement_mappings.sql"} {
+		raw, err := os.ReadFile(filepath.Join("..", "..", "migrations", name))
+		if err != nil {
+			t.Fatalf("read %s: %v", name, err)
+		}
+		if _, err = execMigrationScript(ctx, pool, raw); err != nil {
+			t.Fatalf("apply %s: %v", name, err)
+		}
+	}
+}
+
+func TestFinanceCaseSettlementMappingLifecyclePostgres(t *testing.T) {
+	pool, ctx := newFinanceApplicationPool(t)
+	raw, err := os.ReadFile(filepath.Join("..", "..", "migrations", "045_finance_case_workflows.sql"))
+	if err != nil {
+		t.Fatalf("read finance case migration: %v", err)
+	}
+	if _, err = execMigrationScript(ctx, pool, raw); err != nil {
+		t.Fatalf("apply finance case migration: %v", err)
+	}
+	raw, err = os.ReadFile(filepath.Join("..", "..", "migrations", "056_finance_case_settlement_mappings.sql"))
+	if err != nil {
+		t.Fatalf("read settlement mapping migration: %v", err)
+	}
+	if _, err = execMigrationScript(ctx, pool, raw); err != nil {
+		t.Fatalf("apply settlement mapping migration: %v", err)
+	}
+
+	tenant := "settlement-tenant-" + newTestID(t)
+	operator := seedFinanceApplicationOperator(t, ctx, pool, tenant, ActionFinanceCaseSettlementMappingsManage)
+	store := &Store{DB: pool}
+	seedOrderPaymentAttributionMarket(t, ctx, pool, "OM", "OMR", true)
+	suffix := newTestID(t)[:8]
+	payable, err := store.CreateLedgerAccount(ctx, "settlement_payable_"+suffix, "OMR", "credit")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cash, err := store.CreateLedgerAccount(ctx, "settlement_cash_"+suffix, "OMR", "debit")
+	if err != nil {
+		t.Fatal(err)
+	}
+	refund, err := store.CreateLedgerAccount(ctx, "settlement_refund_"+suffix, "OMR", "debit")
+	if err != nil {
+		t.Fatal(err)
+	}
+	chargeback, err := store.CreateLedgerAccount(ctx, "settlement_chargeback_"+suffix, "OMR", "debit")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrongNormal, err := store.CreateLedgerAccount(ctx, "settlement_wrong_"+suffix, "OMR", "debit")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	payoutInput := FinanceCaseSettlementMappingInput{
+		MarketID: "OM", Currency: "OMR", CaseType: FinanceCasePayout,
+		DebitAccountID: payable.ID, CreditAccountID: cash.ID,
+		DebitAccountRole: FinanceSettlementRoleProfessionalPayable,
+		CreditAccountRole: FinanceSettlementRoleCashClearing,
+	}
+	payout, err := store.CreateFinanceCaseSettlementMapping(ctx, operator, payoutInput, "approved payout mapping")
+	if err != nil {
+		t.Fatalf("create payout mapping: %v", err)
+	}
+	if _, err = store.CreateFinanceCaseSettlementMapping(ctx, operator, payoutInput, "duplicate payout mapping"); !errors.Is(err, ErrFinanceCaseSettlementMappingExists) {
+		t.Fatalf("duplicate active mapping must conflict: %v", err)
+	}
+
+	reversalInput := FinanceCaseSettlementMappingInput{
+		MarketID: "OM", Currency: "OMR", CaseType: FinanceCasePayoutReversal,
+		DebitAccountID: cash.ID, CreditAccountID: payable.ID,
+		DebitAccountRole: FinanceSettlementRoleCashClearing,
+		CreditAccountRole: FinanceSettlementRoleProfessionalPayable,
+		ReversesMappingID: payout.ID,
+	}
+	reversal, err := store.CreateFinanceCaseSettlementMapping(ctx, operator, reversalInput, "exact inverse of payout mapping")
+	if err != nil {
+		t.Fatalf("create exact payout reversal mapping: %v", err)
+	}
+	wrongReversal := reversalInput
+	wrongReversal.ReversesMappingID = "missing-original"
+	if _, err = store.CreateFinanceCaseSettlementMapping(ctx, operator, wrongReversal, "must reject unknown original"); !errors.Is(err, ErrFinanceCaseSettlementMappingInput) {
+		t.Fatalf("reversal without exact original mapping must fail: %v", err)
+	}
+	wrongReversal = reversalInput
+	wrongReversal.DebitAccountID = wrongNormal.ID
+	if _, err = store.CreateFinanceCaseSettlementMapping(ctx, operator, wrongReversal, "must reject wrong inverse"); !errors.Is(err, ErrFinanceCaseSettlementMappingInput) {
+		t.Fatalf("reversal with non-inverse accounts must fail: %v", err)
+	}
+
+	refundInput := FinanceCaseSettlementMappingInput{
+		MarketID: "OM", Currency: "OMR", CaseType: FinanceCaseRefund,
+		DebitAccountID: refund.ID, CreditAccountID: cash.ID,
+		DebitAccountRole: FinanceSettlementRoleSalesReturns,
+		CreditAccountRole: FinanceSettlementRoleCashClearing,
+	}
+	var wg sync.WaitGroup
+	results := make(chan error, 2)
+	for range 2 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, createErr := store.CreateFinanceCaseSettlementMapping(ctx, operator, refundInput, "concurrent refund mapping")
+			results <- createErr
+		}()
+	}
+	wg.Wait()
+	close(results)
+	successes, conflicts := 0, 0
+	for createErr := range results {
+		switch {
+		case createErr == nil:
+			successes++
+		case errors.Is(createErr, ErrFinanceCaseSettlementMappingExists):
+			conflicts++
+		default:
+			t.Fatalf("unexpected concurrent mapping result: %v", createErr)
+		}
+	}
+	if successes != 1 || conflicts != 1 {
+		t.Fatalf("concurrent mapping creation must have one winner, successes=%d conflicts=%d", successes, conflicts)
+	}
+
+	chargebackMapping, err := store.CreateFinanceCaseSettlementMapping(ctx, operator, FinanceCaseSettlementMappingInput{
+		MarketID: "OM", Currency: "OMR", CaseType: FinanceCaseChargeback,
+		DebitAccountID: chargeback.ID, CreditAccountID: cash.ID,
+		DebitAccountRole: FinanceSettlementRoleChargebackExpense,
+		CreditAccountRole: FinanceSettlementRoleCashClearing,
+	}, "approved chargeback mapping")
+	if err != nil {
+		t.Fatalf("create chargeback mapping: %v", err)
+	}
+
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolved, err := ResolveFinanceCaseSettlementMappingTx(ctx, tx, tenant, "OM", "OMR", FinanceCasePayout, "")
+	if err != nil || resolved.ID != payout.ID || resolved.DebitAccountCode != payable.Code || resolved.CreditAccountCode != cash.Code {
+		t.Fatalf("resolve exact payout mapping: %+v %v", resolved, err)
+	}
+	if err = tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	// A reversal mapping remains tied to the exact original payout mapping even
+	// after that original mapping is disabled; it never falls back to a new one.
+	if _, err = store.DisableFinanceCaseSettlementMapping(ctx, operator, payout.ID, "retired payout mapping"); err != nil {
+		t.Fatalf("disable original payout mapping: %v", err)
+	}
+	tx, err = pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolved, err = ResolveFinanceCaseSettlementMappingTx(ctx, tx, tenant, "OM", "OMR", FinanceCasePayoutReversal, payout.ID)
+	if err != nil || resolved.ID != reversal.ID {
+		t.Fatalf("resolve reversal against disabled original mapping: %+v %v", resolved, err)
+	}
+	if err = tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err = store.DisableFinanceCaseSettlementMapping(ctx, operator, payout.ID, "second disable"); !errors.Is(err, ErrFinanceCaseSettlementMappingDisabled) {
+		t.Fatalf("mapping disable must be one-way: %v", err)
+	}
+	tx, err = pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = ResolveFinanceCaseSettlementMappingTx(ctx, tx, tenant, "OM", "OMR", FinanceCasePayout, ""); !errors.Is(err, ErrFinanceCaseSettlementMappingUnavailable) {
+		t.Fatalf("disabled mapping must not resolve: %v", err)
+	}
+	if err = tx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	// A new active payout mapping may replace a disabled mapping without
+	// mutating the historical mapping referenced by its reversal.
+	replacement, err := store.CreateFinanceCaseSettlementMapping(ctx, operator, payoutInput, "replacement payout mapping")
+	if err != nil {
+		t.Fatalf("create replacement payout mapping: %v", err)
+	}
+	if replacement.ID == payout.ID {
+		t.Fatal("replacement mapping must have a new immutable identity")
+	}
+
+	// Disabling a referenced ledger account makes the active mapping fail
+	// closed at resolution time, even though its creation-time checks passed.
+	if _, err = pool.Exec(ctx, "UPDATE ledger_accounts SET enabled=false WHERE id=$1", cash.ID); err != nil {
+		t.Fatal(err)
+	}
+	tx, err = pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = ResolveFinanceCaseSettlementMappingTx(ctx, tx, tenant, "OM", "OMR", FinanceCaseChargeback, ""); !errors.Is(err, ErrFinanceCaseSettlementMappingUnavailable) {
+		t.Fatalf("mapping with disabled account must not resolve: %v", err)
+	}
+	if err = tx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	otherTenant := "settlement-other-" + newTestID(t)
+	otherOperator := seedFinanceApplicationOperator(t, ctx, pool, otherTenant, ActionFinanceCaseSettlementMappingsManage)
+	if _, err = store.DisableFinanceCaseSettlementMapping(ctx, otherOperator, replacement.ID, "cross-tenant disable"); !errors.Is(err, ErrFinanceCaseSettlementMappingNotFound) {
+		t.Fatalf("cross-tenant mapping access must be hidden: %v", err)
+	}
+
+	var createdEvents, disabledEvents int
+	if err = pool.QueryRow(ctx, "SELECT count(*) FROM finance_case_settlement_mapping_events WHERE tenant_id=$1 AND event_type='created'", tenant).Scan(&createdEvents); err != nil {
+		t.Fatal(err)
+	}
+	if err = pool.QueryRow(ctx, "SELECT count(*) FROM finance_case_settlement_mapping_events WHERE tenant_id=$1 AND event_type='disabled'", tenant).Scan(&disabledEvents); err != nil {
+		t.Fatal(err)
+	}
+	if createdEvents < 5 || disabledEvents != 1 {
+		t.Fatalf("mapping lifecycle evidence incomplete: created=%d disabled=%d", createdEvents, disabledEvents)
+	}
+	if _, err = pool.Exec(ctx, "UPDATE finance_case_settlement_mapping_events SET reason='tampered' WHERE tenant_id=$1", tenant); err == nil {
+		t.Fatal("settlement mapping audit evidence must be append-only")
+	}
+	if _, err = pool.Exec(ctx, "UPDATE finance_case_settlement_mappings SET debit_account_id=$2 WHERE id=$1", replacement.ID, wrongNormal.ID); err == nil {
+		t.Fatal("settlement mapping definition must be immutable")
+	}
+	if _, err = pool.Exec(ctx, "DELETE FROM finance_case_settlement_mappings WHERE id=$1", replacement.ID); err == nil {
+		t.Fatal("settlement mappings must not be deleted")
+	}
+}
