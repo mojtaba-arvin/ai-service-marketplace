@@ -323,7 +323,7 @@ func (r postgresEscalationRepository) ApproveCandidate(ctx context.Context,a Esc
 	}
 
 	selectedIdentityID:=c.TargetSupportIdentityID
-	var resolvedIdentity any
+	resolvedIdentityID:=""
 	var resolvedTeamVersion any
 	var teamSnapshot any
 	var snapshotJSON []byte
@@ -356,7 +356,7 @@ func (r postgresEscalationRepository) ApproveCandidate(ctx context.Context,a Esc
 			"selection_algorithm":"sha256-case-id-modulo-sorted-members-v1",
 		})
 		if err!=nil{return EscalationCandidate{},err}
-		resolvedIdentity=selected.IdentityID
+		resolvedIdentityID=selected.IdentityID
 		resolvedTeamVersion=resolution.TeamVersion
 		teamSnapshot=snapshotJSON
 		c.ResolvedSupportIdentityID=selected.IdentityID
@@ -392,7 +392,7 @@ func (r postgresEscalationRepository) ApproveCandidate(ctx context.Context,a Esc
 		SET status='approved',resolved_support_identity_id=NULLIF($3,''),
 			resolved_team_version=$4,team_resolution_snapshot=$5::jsonb
 		WHERE tenant_id=$1 AND id=$2 AND status='pending'
-	`,a.TenantID,c.ID,func()string{if resolvedIdentity==nil{return ""};return resolvedIdentity.(string)}(),resolvedTeamVersion,teamSnapshot);err!=nil{return EscalationCandidate{},err}
+	`,a.TenantID,c.ID,resolvedIdentityID,resolvedTeamVersion,teamSnapshot);err!=nil{return EscalationCandidate{},err}
 	if _,err=tx.Exec(ctx,`INSERT INTO support_escalation_events(tenant_id,candidate_id,case_id,actor_identity_id,event_type,actor_kind,reason,before_state,after_state) VALUES($1,$2,$3,$4,'approved','operator',$5,$6::jsonb,$7::jsonb)`,a.TenantID,c.ID,c.CaseID,a.ActorID,a.Reason,before,after);err!=nil{return EscalationCandidate{},err}
 	if a.Notify{
 		data,_:=json.Marshal(map[string]any{"candidate_id":c.ID,"case_id":c.CaseID,"template_id":a.Template.ID,"template_revision":a.Template.Revision,"market_code":c.MarketID,"locale":c.Locale,"target_team_id":c.TargetTeamID,"assigned_support_identity_id":selectedIdentityID})
