@@ -8418,9 +8418,9 @@
               "policy:manage",
               "analytics:read",
               "operator:permissions:manage",
-              "operator:audit:read",
-              "incident:evidence:manage",
               "incident:review",
+              "incident:evidence:manage",
+              "operator:audit:read",
               "finance:rules:read",
               "finance:rules:author",
               "finance:rules:approve",
@@ -8432,7 +8432,13 @@
               "finance:entitlements:redeem",
               "finance:entitlements:expire",
               "finance:entitlements:revoke",
-              "finance:case:manage"
+              "finance:case:manage",
+              "finance:case:settlement-mappings:manage",
+              "growth:content:author",
+              "growth:content:review",
+              "growth:content:publish",
+              "identity:membership:manage",
+              "b2b:integrations:credentials:manage"
             ]
           },
           "granted_by_identity_id": {
@@ -8485,9 +8491,9 @@
               "policy:manage",
               "analytics:read",
               "operator:permissions:manage",
-              "operator:audit:read",
-              "incident:evidence:manage",
               "incident:review",
+              "incident:evidence:manage",
+              "operator:audit:read",
               "finance:rules:read",
               "finance:rules:author",
               "finance:rules:approve",
@@ -8500,9 +8506,11 @@
               "finance:entitlements:expire",
               "finance:entitlements:revoke",
               "finance:case:manage",
+              "finance:case:settlement-mappings:manage",
               "growth:content:author",
               "growth:content:review",
               "growth:content:publish",
+              "identity:membership:manage",
               "b2b:integrations:credentials:manage"
             ]
           },
