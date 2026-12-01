@@ -34,6 +34,7 @@ OTP_DELIVERY_URL=https://sms-provider.example.com/v1/messages
 OTP_DELIVERY_TOKEN=replace-with-provider-token
 OTP_PEPPER=replace-with-at-least-32-random-bytes
 SESSION_PEPPER=replace-with-a-different-32-random-bytes
+OFFLINE_SYNC_ACTIVE_KEY_ID=legacy
 OFFLINE_SYNC_ENCRYPTION_KEY=replace-with-base64-32-random-bytes
 DEFAULT_TENANT_ID=market-om
 DEFAULT_MARKET_CODE=OM
@@ -68,7 +69,7 @@ Generate a dedicated 32-byte random key on the deployment host and store its bas
 openssl rand -base64 32
 ```
 
-Set the result as OFFLINE_SYNC_ENCRYPTION_KEY. Do not reuse OTP_PEPPER, SESSION_PEPPER or any EVIDENCE_ENCRYPTION_KEYS value. The production Compose API service passes this secret to the API; the deployment validator requires strict base64 that decodes to exactly 32 bytes. The offline-sync endpoint returns 503 and fails closed if the key is absent or invalid.
+For legacy single-key mode, set the result as OFFLINE_SYNC_ENCRYPTION_KEY with OFFLINE_SYNC_ACTIVE_KEY_ID=legacy. For versioned rotation, use OFFLINE_SYNC_ENCRYPTION_KEYS and set OFFLINE_SYNC_ACTIVE_KEY_ID to an entry in that JSON key ring. Do not reuse OTP_PEPPER, SESSION_PEPPER or any EVIDENCE_ENCRYPTION_KEYS value. The production Compose API service passes these secrets to the API; the deployment validator requires every configured key to be strict base64 decoding to exactly 32 bytes. The offline-sync endpoint returns 503 and fails closed if the key ring is absent or invalid.
 
 The current journal stores ciphertext without a key identifier. **Do not rotate or replace this key in place.** Losing or replacing it makes existing encrypted offline command payloads unrecoverable. Store a separately protected recovery copy alongside the database backup set, but keep the key outside the database and off-host backup archive. Versioned key IDs, staged rotation and re-encryption are tracked separately in #657; until that work is complete, treat this key as immutable for the lifetime of the journal data.
 
@@ -220,7 +221,7 @@ docker compose --env-file .env.production -f infra/compose.production.yml exec -
 
 Validate application reads and expected migration history against the restored database before scheduling a controlled cutover. For an actual recovery, stop API and worker writes, preserve the failed database, switch the deployment's `DATABASE_URL` to the verified restored database, then recreate the API and workers. Do not drop the failed database until recovery is accepted.
 
-The PostgreSQL dump does not contain encrypted incident-evidence files. Back up the named `evidence_data` volume separately using a Docker volume backup procedure, and store the evidence AES key ring and immutable OFFLINE_SYNC_ENCRYPTION_KEY independently in the approved secret manager. Verify that both the evidence archive and every key needed by its objects can be recovered. Keep encrypted backups off-host.
+The PostgreSQL dump does not contain encrypted incident-evidence files. Back up the named `evidence_data` volume separately using a Docker volume backup procedure, and store the evidence AES key ring and every required offline-sync key-ring entry independently in the approved secret manager. Verify that both the evidence archive and every key needed by its objects can be recovered. Keep encrypted backups off-host.
 
 ## Analytics projection operations
 
@@ -292,3 +293,38 @@ Once these owner-only prerequisites exist, create `.env.production` from the con
 ## Project acceptance policy
 
 No separate independent QA operator, acceptance worker, or external sign-off is required. The project maintainer accepts work after reviewing implementation, automated tests/evaluations, exact-head required CI/security checks, and recorded evidence. Technical gates remain mandatory; merge alone is not acceptance.
+
+
+## Offline-sync versioned encryption keys and rotation (Issue #657)
+
+The legacy OFFLINE_SYNC_ENCRYPTION_KEY remains supported as the key ID legacy. Existing journal rows are migrated with key_id=legacy without rewriting their ciphertext. New rows use OFFLINE_SYNC_ACTIVE_KEY_ID from OFFLINE_SYNC_ENCRYPTION_KEYS when a key ring is configured.
+
+The key-ring environment variable is a JSON object mapping stable key IDs to base64-encoded independent 32-byte AES keys. Example shape (replace every value with independently generated secret material):
+
+```dotenv
+OFFLINE_SYNC_ACTIVE_KEY_ID=2026-12-a
+OFFLINE_SYNC_ENCRYPTION_KEYS='{"legacy":"<base64-legacy-32-byte-key>","2026-12-a":"<base64-new-32-byte-key>"}'
+```
+
+During a key transition, retain every old key in the ring so rows written with that key remain decryptable. The old single-key variable may be supplied as a compatibility source for the legacy key; if both the ring and single-key setting contain legacy, they must match exactly. Key IDs are bounded identifiers, not secret values. Never log the JSON or decoded key bytes. Do not reuse OTP/session peppers or evidence-encryption keys.
+
+Migration 051 adds key IDs and an append-only per-command rotation audit. The bounded maintenance utility re-encrypts journal rows in independently committed batches, using row locks and SKIP LOCKED. It decrypts each row with its stored key ID, encrypts with the active key ID, records old/new ciphertext SHA-256 digests and key IDs, then updates only the ciphertext/key ID. It does not change command identity, payload hash, sequence, state, result or audit history. A crash rolls back the current batch; committed batches are safe to resume.
+
+The rotation utility is not started by the API or normal Compose startup. After a maintenance window and a verified backup, explicitly run it with the confirmation token and a stable rotation ID:
+
+```sh
+OFFLINE_SYNC_ROTATION_CONFIRM=REENCRYPT_OFFLINE_SYNC_COMMANDS \
+OFFLINE_SYNC_ROTATION_ID=offline-sync-rotation-2026-12-a \
+OFFLINE_SYNC_ROTATION_BATCH_SIZE=100 \
+docker compose --profile offline-sync-key-rotation run --rm offline-sync-key-rotation
+```
+
+The command prints only batch counts, the rotation ID, active key ID and remaining live key IDs. It never prints payloads or key material. Re-run with the same rotation ID after an interrupted run; already committed rows have the active key ID and are skipped. The utility never removes a key or claims that backups are re-encrypted.
+
+Before removing an old key from the secret manager, verify independently that:
+- no live journal row uses the old key ID (the utility reports live key IDs);
+- every database backup, WAL/archive, off-host snapshot and restore point that may contain old-key ciphertext is either expired under the adopter-approved backup policy or has a verified key-retention plan;
+- a restore rehearsal can load the required key ring and decrypt representative journal rows;
+- the immutable rotation audit remains present and readable.
+
+Do not retire an old key solely because the live database reports zero rows. Backup inventory is external evidence. If an old key is lost or unavailable, the rotation batch fails closed and leaves the affected rows unchanged. Never overwrite an existing key ID with new bytes.
