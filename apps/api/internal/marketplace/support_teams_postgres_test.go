@@ -69,10 +69,7 @@ func TestSupportTeamLifecycleIsTenantScopedAuditedAndOneWay(t *testing.T) {
 	}
 }
 
-func createTeamEscalationCandidate(t *testing.T,ctx context.Context,pool interface{
-	Exec(context.Context,string,...any)(pgconn.CommandTag,error)
-	QueryRow(context.Context,string,...any) pgx.Row
-},store *Store,actor Actor,teamID string)(SupportEscalationService,EscalationCandidate,string,time.Time){
+func createTeamEscalationCandidate(t *testing.T,ctx context.Context,pool *pgxpool.Pool,store *Store,actor Actor,teamID string)(SupportEscalationService,EscalationCandidate,string,time.Time){
 	t.Helper()
 	now:=time.Now().UTC().Truncate(time.Microsecond)
 	due:=now.Add(time.Hour)
