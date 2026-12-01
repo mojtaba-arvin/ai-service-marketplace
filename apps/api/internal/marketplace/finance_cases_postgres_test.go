@@ -20,6 +20,7 @@ func signedFinanceCaseWebhook(t *testing.T, provider *FakePaymentProvider, event
 
 func TestFinanceCaseWorkflowPostgres(t *testing.T) {
 	pool,ctx := newFinanceApplicationPool(t)
+	var err error
 	for _,name:=range []string{"045_finance_case_workflows.sql","056_finance_case_settlement_mappings.sql"}{
 		raw,readErr:=os.ReadFile(filepath.Join("..","..","migrations",name))
 		if readErr!=nil{t.Fatalf("read %s: %v",name,readErr)}
