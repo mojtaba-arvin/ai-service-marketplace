@@ -9,6 +9,10 @@ import (
  "time"
 )
 
+type SecurityTelemetry interface {
+	RecordSecurityEvent(category, outcome string)
+}
+
 type OTPDelivery interface { SendOTP(ctx context.Context,phone,code,idempotencyKey string) error }
 
 type Handler struct {
