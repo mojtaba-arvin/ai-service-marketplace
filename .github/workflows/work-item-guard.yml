@@ -31,11 +31,18 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Checkout trusted guard policy from base
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha || inputs.base_ref || 'main' }}
+          path: trusted-policy
+          fetch-depth: 1
       - name: Enforce issue-scoped branch naming and protected paths
         env:
           BASE_REF: ${{ github.event.pull_request.base.ref || github.event.merge_group.base_ref || inputs.base_ref || 'main' }}
           HEAD_REF: ${{ github.event.pull_request.head.ref || inputs.head_ref || github.ref_name }}
           EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number || '' }}
         run: |
           set -euo pipefail
 
@@ -48,9 +55,18 @@ jobs:
           changed="$(git diff --name-only "origin/$BASE_REF...HEAD")"
           printf '%s\n' "$changed"
 
-          # Exercise branch-name and protected-path deny cases before checking this PR.
-          python3 scripts/work_item_guard.py --self-test
-          python3 scripts/work_item_guard.py --head "$HEAD_REF" --changed "$changed"
+          # Prefer the base-branch policy; fall back only for this one-time bootstrap PR.
+          if [[ -f trusted-policy/scripts/work_item_guard.py ]]; then
+            guard_script="trusted-policy/scripts/work_item_guard.py"
+          else
+            guard_script="scripts/work_item_guard.py"
+          fi
+          python3 "$guard_script" --self-test
+          guard_args=(--head "$HEAD_REF" --changed "$changed")
+          if [[ -n "$PR_NUMBER" ]]; then
+            guard_args+=(--pr-number "$PR_NUMBER")
+          fi
+          python3 "$guard_script" "${guard_args[@]}"
 
           if printf '%s\n' "$changed" | grep -qx 'feature_list.json'; then
             if [[ "$HEAD_REF" == "docs/issue-279-maintainer-led-acceptance" ]]; then
