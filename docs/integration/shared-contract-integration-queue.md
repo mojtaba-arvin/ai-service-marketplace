@@ -25,7 +25,7 @@ Issue #232 owns migration numbering and runner registration, shared HTTP route r
 
 PR #683 (`feature/issue-639-identity-membership-lifecycle-current-main-v2`) replayed the 53-commit implementation linearly onto the then-current main. It was 0 commits behind, passed exact-head CI, Security, Work Item Guard and Commit identity, and merged by rebase at `e587c4a5d37066a1a0669dced20965a35e827951`. Issue #639 is closed completed. The original PR #679/history was preserved; no force-push, reset, squash or history rewrite was used.
 
-The migration runner now registers migration 052. The next migration number is **not allocated yet**.
+The migration runner now registers migration 052. After revalidating the migration runner, migration 052, the bootstrap schema and the recovery contract, **migration 053 is allocated exclusively to #654 / PR #685**. No 054+ number is allocated.
 
 ## Next shared integration candidates — revalidate before allocation
 
@@ -35,7 +35,7 @@ The migration runner now registers migration 052. The next migration number is *
 4. **#314 — analytics event-time finality.** PR #354 remains Draft/non-mergeable and its branch is stale. Its proposed migration 036 is already occupied by ledger truncate guard. Rebuild on current main only after #87 provenance and #297/#299/#301 metric-family contracts are reconciled; do not reuse migration 036.
 5. **#662 — adopter-governed retention/cleanup.** Design contract merged in PR #678. Bounded worker remains blocked on adopter-approved retention/deletion policy #502. No default retention period or destructive cleanup.
 
-These are priority candidates, not migration assignments. Do not reserve 053+ until the first candidate is revalidated and the integration slot is explicitly recorded.
+These are priority candidates, not migration assignments. Do not reserve 054+ until #654 is merged and the live registry is revalidated.
 
 ## Independent work that may proceed in parallel
 
