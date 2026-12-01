@@ -60,7 +60,7 @@ func financeRuleState(r financerules.Record) map[string]any {
 		"approved_by":r.ApprovedBy,"published_by":r.PublishedBy,"created_by":r.CreatedBy,
 		"created_at":r.CreatedAt,"approved_at":r.ApprovedAt,"scheduled_for":r.ScheduledFor,
 		"activated_at":r.ActivatedAt,"retired_at":r.RetiredAt,"last_reason":r.LastReason,
-		"entitlement_expiry_policy":r.Rule.EntitlementExpiryPolicy,
+		"entitlement_expiry_policy":nullableFinanceString(string(r.Rule.EntitlementExpiryPolicy)),
 		"entitlement_expiry_duration_seconds":r.Rule.EntitlementExpiryDurationSeconds}
 }
 
