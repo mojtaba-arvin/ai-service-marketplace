@@ -405,18 +405,35 @@ func (s *Store) ReconcileFinanceCase(ctx context.Context, actor Actor, caseID, j
 	originalJournalID:=""
 	originalMappingID:=""
 	if c.CaseType==FinanceCasePayoutReversal{
-		err=tx.QueryRow(ctx,`SELECT fc.reconciled_journal_id,l.settlement_mapping_id
+		var originalJournal,originalMapping *string
+		var originalAmount int64
+		var originalCurrency string
+		err=tx.QueryRow(ctx,`SELECT fc.reconciled_journal_id,l.settlement_mapping_id,fc.amount_minor,fc.currency
 			FROM finance_cases fc
 			JOIN finance_case_ledger_links l ON l.case_id=fc.id AND l.tenant_id=fc.tenant_id
 				AND l.journal_id=fc.reconciled_journal_id
-			WHERE fc.id=$1 AND fc.tenant_id=$2 AND fc.case_type='payout' AND fc.status='reconciled'
-			FOR SHARE OF fc,l`,c.ReversalOfCaseIDValue(),c.TenantID).Scan(&originalJournalID,&originalMappingID)
-		if errors.Is(err,pgx.ErrNoRows)||err==nil&&originalMappingID==""{
-			if recErr:=recordFinanceCaseReconciliation(ctx,tx,c,actor,journalID,"mapping_unavailable",nil,0,0,"","","",reason);recErr!=nil{return FinanceCase{},recErr}
+			WHERE fc.id=$1 AND fc.tenant_id=$2 AND fc.order_id=$3
+				AND fc.source_payment_operation_id=$4 AND fc.case_type='payout' AND fc.status='reconciled'
+			FOR SHARE OF fc,l`,c.ReversalOfCaseIDValue(),c.TenantID,c.OrderID,c.SourcePaymentOperationID).
+			Scan(&originalJournal,&originalMapping,&originalAmount,&originalCurrency)
+		if errors.Is(err,pgx.ErrNoRows){
+			if recErr:=recordFinanceCaseReconciliation(ctx,tx,c,actor,journalID,"reversal_mismatch",nil,0,0,"","","",reason);recErr!=nil{return FinanceCase{},recErr}
 			if err=tx.Commit(ctx);err!=nil{return FinanceCase{},err}
 			return FinanceCase{},ErrFinanceCaseConflict
 		}
 		if err!=nil{return FinanceCase{},err}
+		if originalJournal==nil||*originalJournal==""||originalAmount!=c.AmountMinor||originalCurrency!=c.Currency{
+			if recErr:=recordFinanceCaseReconciliation(ctx,tx,c,actor,journalID,"reversal_mismatch",nil,0,0,"","","",reason);recErr!=nil{return FinanceCase{},recErr}
+			if err=tx.Commit(ctx);err!=nil{return FinanceCase{},err}
+			return FinanceCase{},ErrFinanceCaseConflict
+		}
+		if originalMapping==nil||*originalMapping==""{
+			if recErr:=recordFinanceCaseReconciliation(ctx,tx,c,actor,journalID,"mapping_unavailable",nil,0,0,"","","",reason);recErr!=nil{return FinanceCase{},recErr}
+			if err=tx.Commit(ctx);err!=nil{return FinanceCase{},err}
+			return FinanceCase{},ErrFinanceCaseConflict
+		}
+		originalJournalID=*originalJournal
+		originalMappingID=*originalMapping
 	}
 
 	mapping,err:=ResolveFinanceCaseSettlementMappingTx(ctx,tx,c.TenantID,marketID,c.Currency,c.CaseType,originalMappingID)
