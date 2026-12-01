@@ -117,6 +117,7 @@ func (s Service) CreateDraft(ctx context.Context, actor Actor, page Page, proven
 	if s.Repository == nil { return Version{}, ErrInvalid }
 	if err := Validate(page); err != nil { return Version{}, err }
 	if provenance.Origin == "" { provenance.Origin = "human" }
+	if provenance.SourceReferences == nil { provenance.SourceReferences = []string{} }
 	if len(provenance.Provider)>120 || len(provenance.Model)>120 || len(provenance.PromptVersion)>120 || len(provenance.SourceReferences)>20 {
 		return Version{}, fmt.Errorf("%w: provenance exceeds bounds",ErrInvalid)
 	}
