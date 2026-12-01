@@ -325,7 +325,7 @@ BEGIN
     RETURN NEW;
 END $$;
 
-DO $
+DO $$
 BEGIN
     IF to_regclass('incident_reports') IS NOT NULL
        AND EXISTS (
@@ -346,7 +346,7 @@ BEGIN
         BEFORE UPDATE OF assigned_reviewer_identity_id ON incident_reports
         FOR EACH ROW EXECUTE FUNCTION guard_active_incident_reviewer_membership();
     END IF;
-END $;
+END $$;
 
 -- Membership-management capability is deliberately grantable only through
 -- the existing scoped operator-permission administration boundary.
