@@ -136,7 +136,7 @@ func (s Service) CreateDraft(ctx context.Context, actor Actor, page Page, proven
 	page.ScheduledFor = time.Time{}
 	return s.Repository.CreateDraft(ctx, Version{
 		TenantID: actor.TenantID, Page: page, AuthorIdentityID: actor.IdentityID,
-		AIProvenance: provenance, CreatedAt: s.now(), RequiredGrant:ActionAuthor,
+		AIProvenance: provenance, CreatedAt: s.now(),
 	})
 }
 
