@@ -65,34 +65,44 @@ func seedFinanceApplicationOperator(t *testing.T, ctx context.Context, pool *pgx
 }
 
 func createActiveFinanceApplicationRule(t *testing.T, ctx context.Context, store *Store, tenant, market string, valueClass financerules.ValueClass, now time.Time) string {
+	policy:=financerules.EntitlementExpiryPolicy("")
+	if valueClass==financerules.NonCashEntitlement{policy=financerules.EntitlementExpiryNone}
+	return createActiveFinanceApplicationRuleWithExpiry(t,ctx,store,tenant,market,valueClass,policy,nil,now)
+}
+
+func createActiveFinanceApplicationRuleWithExpiry(
+	t *testing.T,ctx context.Context,store *Store,tenant,market string,valueClass financerules.ValueClass,
+	policy financerules.EntitlementExpiryPolicy,durationSeconds *int64,now time.Time,
+) string {
 	t.Helper()
-	author := seedFinanceApplicationOperator(t, ctx, store.DB, tenant, ActionFinanceRulesAuthor)
-	reviewer := seedFinanceApplicationOperator(t, ctx, store.DB, tenant, ActionFinanceRulesApprove)
-	publisher := seedFinanceApplicationOperator(t, ctx, store.DB, tenant, ActionFinanceRulesPublish)
-	clock := now
-	service := financerules.Service{Repository: store, Grants: store, Markets: store, Now: func() time.Time { return clock }}
-	ruleID, err := newID()
-	if err != nil { t.Fatal(err) }
-	rule := financerules.Rule{
-		ID: ruleID, Version: 1, MarketID: market, Currency: "OMR",
-		Kind: financerules.Commission, ValueClass: valueClass, Status: financerules.StatusDraft,
-		Basis: financerules.FixedMinor, Rate: 125, Rounding: financerules.HalfUp,
-		EffectiveFrom: now.Add(time.Hour), Provenance: "adopter-policy:FIN-008/application-test-v1",
+	author:=seedFinanceApplicationOperator(t,ctx,store.DB,tenant,ActionFinanceRulesAuthor)
+	reviewer:=seedFinanceApplicationOperator(t,ctx,store.DB,tenant,ActionFinanceRulesApprove)
+	publisher:=seedFinanceApplicationOperator(t,ctx,store.DB,tenant,ActionFinanceRulesPublish)
+	clock:=now
+	service:=financerules.Service{Repository:store,Grants:store,Markets:store,Now:func()time.Time{return clock}}
+	ruleID,err:=newID()
+	if err!=nil{t.Fatal(err)}
+	rule:=financerules.Rule{
+		ID:ruleID,Version:1,MarketID:market,Currency:"OMR",
+		Kind:financerules.Commission,ValueClass:valueClass,Status:financerules.StatusDraft,
+		EntitlementExpiryPolicy:policy,EntitlementExpiryDurationSeconds:durationSeconds,
+		Basis:financerules.FixedMinor,Rate:125,Rounding:financerules.HalfUp,
+		EffectiveFrom:now.Add(time.Hour),Provenance:"adopter-policy:FIN-008/application-test-v1",
 	}
-	if _, err = service.CreateDraft(ctx, financerules.Actor{TenantID: tenant, IdentityID: author.SubjectID}, rule, "test policy reference"); err != nil {
-		t.Fatalf("create rule draft: %v", err)
+	if _,err=service.CreateDraft(ctx,financerules.Actor{TenantID:tenant,IdentityID:author.SubjectID},rule,"test policy reference");err!=nil{
+		t.Fatalf("create rule draft: %v",err)
 	}
-	if _, err = service.Approve(ctx, financerules.Actor{TenantID: tenant, IdentityID: reviewer.SubjectID}, ruleID, 1, "approval-"+ruleID, "reviewed test policy"); err != nil {
-		t.Fatalf("approve rule: %v", err)
+	if _,err=service.Approve(ctx,financerules.Actor{TenantID:tenant,IdentityID:reviewer.SubjectID},ruleID,1,"approval-"+ruleID,"reviewed test policy");err!=nil{
+		t.Fatalf("approve rule: %v",err)
 	}
-	if _, err = service.Schedule(ctx, financerules.Actor{TenantID: tenant, IdentityID: publisher.SubjectID}, ruleID, 1, now.Add(2 * time.Hour), "scheduled test rule"); err != nil {
-		t.Fatalf("schedule rule: %v", err)
+	if _,err=service.Schedule(ctx,financerules.Actor{TenantID:tenant,IdentityID:publisher.SubjectID},ruleID,1,now.Add(2*time.Hour),"scheduled test rule");err!=nil{
+		t.Fatalf("schedule rule: %v",err)
 	}
-	clock = now.Add(3 * time.Hour)
-	activated, err := service.ActivateDue(ctx, 10)
-	if err != nil || activated != 1 { t.Fatalf("activate rule: count=%d err=%v", activated, err) }
-	record, err := store.Get(ctx, tenant, ruleID, 1)
-	if err != nil || record.Rule.Status != financerules.StatusActive { t.Fatalf("rule not active: %+v err=%v", record, err) }
+	clock=now.Add(3*time.Hour)
+	activated,err:=service.ActivateDue(ctx,10)
+	if err!=nil||activated!=1{t.Fatalf("activate rule: count=%d err=%v",activated,err)}
+	record,err:=store.Get(ctx,tenant,ruleID,1)
+	if err!=nil||record.Rule.Status!=financerules.StatusActive{t.Fatalf("rule not active: %+v err=%v",record,err)}
 	return ruleID
 }
 
