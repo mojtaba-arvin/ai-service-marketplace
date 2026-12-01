@@ -6601,7 +6601,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SupportTeamArchiveRequest"
+                "$ref": "#/components/schemas/SupportTeamMemberRemovalRequest"
               }
             }
           }
@@ -9225,6 +9225,20 @@
             "minLength": 1,
             "maxLength": 200
           },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      },
+      "SupportTeamMemberRemovalRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reason"
+        ],
+        "properties": {
           "reason": {
             "type": "string",
             "minLength": 1,
