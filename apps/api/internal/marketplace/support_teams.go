@@ -98,9 +98,7 @@ func ResolveSupportTeamMembers(team SupportTeam, expectedTenantID string, member
 		seenMemberships[membership.ID] = struct{}{}
 		agent, exists := agents[membership.IdentityID]
 		if !exists || !agent.Active {
-			// Inactive or deleted agents are never selected. Other active
-			// members may still receive the assignment deterministically.
-			continue
+			return SupportTeamResolution{}, ErrSupportTeamUnavailable
 		}
 		if agent.IdentityID != membership.IdentityID || agent.TenantID != team.TenantID {
 			return SupportTeamResolution{}, ErrSupportTeamAmbiguous
