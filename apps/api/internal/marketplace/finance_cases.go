@@ -490,17 +490,20 @@ func (s *Store) ReconcileFinanceCase(ctx context.Context, actor Actor, caseID, j
 		return FinanceCase{},ErrFinanceCaseConflict
 	}
 
-	exactLines:=len(lines)==2
-	if exactLines{
-		debitFound,creditFound:=false,false
-		for _,line:=range lines{
-			if line.side=="debit"&&line.accountCode==mapping.DebitAccountCode&&line.amount==c.AmountMinor&&!debitFound{debitFound=true;continue}
-			if line.side=="credit"&&line.accountCode==mapping.CreditAccountCode&&line.amount==c.AmountMinor&&!creditFound{creditFound=true;continue}
-			exactLines=false
-			break
-		}
-		exactLines=exactLines&&debitFound&&creditFound
+	if len(lines)!=2{
+		if recErr:=recordFinanceCaseReconciliation(ctx,tx,c,actor,journalID,"journal_line_mismatch",&mapping,debitTotal,creditTotal,currency,actualDebitAccounts,actualCreditAccounts,reason);recErr!=nil{return FinanceCase{},recErr}
+		if err=tx.Commit(ctx);err!=nil{return FinanceCase{},err}
+		return FinanceCase{},ErrFinanceCaseConflict
 	}
+	debitFound,creditFound:=false,false
+	exactLines:=true
+	for _,line:=range lines{
+		if line.side=="debit"&&line.accountCode==mapping.DebitAccountCode&&line.amount==c.AmountMinor&&!debitFound{debitFound=true;continue}
+		if line.side=="credit"&&line.accountCode==mapping.CreditAccountCode&&line.amount==c.AmountMinor&&!creditFound{creditFound=true;continue}
+		exactLines=false
+		break
+	}
+	exactLines=exactLines&&debitFound&&creditFound
 	if !exactLines{
 		if recErr:=recordFinanceCaseReconciliation(ctx,tx,c,actor,journalID,"account_mismatch",&mapping,debitTotal,creditTotal,currency,actualDebitAccounts,actualCreditAccounts,reason);recErr!=nil{return FinanceCase{},recErr}
 		if err=tx.Commit(ctx);err!=nil{return FinanceCase{},err}
