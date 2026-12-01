@@ -53,6 +53,7 @@ const (
 	ActionFinanceEntitlementsExpire Action = "finance:entitlements:expire"
 	ActionFinanceEntitlementsRevoke Action = "finance:entitlements:revoke"
 	ActionFinanceCaseManage Action = "finance:case:manage"
+	ActionB2BIntegrationCredentialsManage Action = "b2b:integrations:credentials:manage"
 	ActionGrowthContentAuthor Action = "growth:content:author"
 	ActionGrowthContentReview Action = "growth:content:review"
 	ActionGrowthContentPublish Action = "growth:content:publish"
