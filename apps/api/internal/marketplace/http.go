@@ -32,6 +32,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request) {
  if strings.HasPrefix(r.URL.Path,"/v1/auth/") { w.Header().Set("Cache-Control","no-store") }
  if !h.enforceCookieCSRF(w,r) { return }
  if h.serveIncidentEvidence(w,r) { return }
+ if h.serveFinanceRules(w,r) { return }
  if h.serveMVP(w,r) { return }
  switch {
  case r.Method==http.MethodGet&&r.URL.Path=="/healthz":
