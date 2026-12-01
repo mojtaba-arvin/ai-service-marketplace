@@ -74,6 +74,7 @@ func main() {
 		}
 		handler = &marketplace.Handler{
 			Store: store, Evidence: evidence, OTPPepper: requiredSecret("OTP_PEPPER"), SessionPepper: requiredSecret("SESSION_PEPPER"),
+			OfflineSyncEncryptionKey: []byte(os.Getenv("OFFLINE_SYNC_ENCRYPTION_KEY")),
 			OTPDelivery: delivery, AccessTTL: 15 * time.Minute, RefreshTTL: 30 * 24 * time.Hour,
 			DefaultTenantID: tenantID, DefaultMarketCode: marketCode,
 			BootstrapOperatorPhone: operatorPhone, CookieSecure: true,
