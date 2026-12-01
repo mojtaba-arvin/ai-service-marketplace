@@ -29,12 +29,12 @@ func TestFinanceRuleLifecyclePostgresRejectsScheduleAndActivationAfterEffectiveU
 	if err != nil {
 		t.Fatal(err)
 	}
-	effectiveUntil := now.Add(time.Hour)
+	effectiveUntil := now.Add(2 * time.Hour)
 	rule := financerules.Rule{
 		ID: ruleID, Version: 1, MarketID: "OM", Currency: "OMR",
 		Kind: financerules.Commission, ValueClass: financerules.Cash, Status: financerules.StatusDraft,
 		Basis: financerules.FixedMinor, Rate: 125, Rounding: financerules.HalfUp,
-		EffectiveFrom: now.Add(-time.Hour), EffectiveUntil: &effectiveUntil,
+		EffectiveFrom: now.Add(10 * time.Minute), EffectiveUntil: &effectiveUntil,
 		Priority: 1, Provenance: "adopter-policy:FIN-008/effective-window-test",
 	}
 	created, err := service.CreateDraft(ctx, financerules.Actor{TenantID: tenant, IdentityID: author.SubjectID}, rule, "bounded rule interval")
@@ -54,7 +54,7 @@ func TestFinanceRuleLifecyclePostgresRejectsScheduleAndActivationAfterEffectiveU
 			t.Fatalf("schedule at/after effective_until was accepted (%s): %v", scheduledFor, err)
 		}
 	}
-	validSchedule := effectiveUntil.Add(-time.Minute)
+	validSchedule := now.Add(time.Hour)
 	if _, err := service.Schedule(ctx, financerules.Actor{TenantID: tenant, IdentityID: publisher.SubjectID}, ruleID, 1, validSchedule, "within effective interval"); err != nil {
 		t.Fatalf("valid schedule rejected: %v", err)
 	}
