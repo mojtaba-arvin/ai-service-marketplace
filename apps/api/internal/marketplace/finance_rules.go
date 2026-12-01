@@ -188,7 +188,7 @@ func (s *Store) Transition(ctx context.Context, t financerules.Transition) (fina
 		err=tx.QueryRow(ctx,`SELECT enabled,currency FROM markets WHERE code=$1 FOR SHARE`,current.Rule.MarketID).Scan(&enabled,&currency)
 		if errors.Is(err,pgx.ErrNoRows) || (err==nil && (!enabled || currency!=current.Rule.Currency)){return financerules.Record{},financerules.ErrLifecycleConflict}
 		if err!=nil{return financerules.Record{},err}
-		if current.ScheduledFor.IsZero() || current.ScheduledFor.After(t.At) || current.Rule.EffectiveFrom.After(t.At){return financerules.Record{},financerules.ErrLifecycleConflict}
+		if current.ScheduledFor.IsZero() || current.ScheduledFor.After(t.At) || current.Rule.EffectiveFrom.After(t.At) || (current.Rule.EffectiveUntil != nil && !t.At.Before(*current.Rule.EffectiveUntil)){return financerules.Record{},financerules.ErrLifecycleConflict}
 	} else if err=authorizeFinanceRuleTx(ctx,tx,t.TenantID,t.ActorID,action);err!=nil{return financerules.Record{},err}
 	before,err:=json.Marshal(financeRuleState(current));if err!=nil{return financerules.Record{},err}
 	updated:=current; updated.Rule.Status=t.Next; updated.LastReason=strings.TrimSpace(t.Reason)
@@ -198,7 +198,7 @@ func (s *Store) Transition(ctx context.Context, t financerules.Transition) (fina
 		updated.Rule.ApprovalID=t.ApprovalID
 		approvedAt:=t.At.UTC();updated.Rule.ApprovedAt=&approvedAt;updated.ApprovedAt=approvedAt;updated.ApprovedBy=t.ActorID
 	case financerules.StatusScheduled:
-		if t.ScheduledFor.IsZero() || !t.ScheduledFor.After(t.At) || t.ScheduledFor.Before(updated.Rule.EffectiveFrom){return financerules.Record{},financerules.ErrInvalidRule}
+		if t.ScheduledFor.IsZero() || !t.ScheduledFor.After(t.At) || t.ScheduledFor.Before(updated.Rule.EffectiveFrom) || (updated.Rule.EffectiveUntil != nil && !t.ScheduledFor.Before(*updated.Rule.EffectiveUntil)){return financerules.Record{},financerules.ErrInvalidRule}
 		updated.ScheduledFor=t.ScheduledFor.UTC()
 	case financerules.StatusActive:
 		updated.ActivatedAt=t.At.UTC();updated.PublishedBy=t.ActorID
