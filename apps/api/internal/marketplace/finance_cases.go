@@ -344,87 +344,182 @@ func (s *Store) ApplyFinanceCaseWebhook(ctx context.Context, verifier FinanceCas
 	return c,false,nil
 }
 
-func recordFinanceCaseReconciliation(ctx context.Context, tx pgx.Tx, c FinanceCase, actor Actor, journalID, outcome string, actualDebit, actualCredit int64, actualCurrency, reason string) error {
-	id,err := newID()
-	if err != nil { return err }
-	_,err = tx.Exec(ctx,`INSERT INTO finance_case_reconciliation_checks
+func recordFinanceCaseReconciliation(
+	ctx context.Context,
+	tx pgx.Tx,
+	c FinanceCase,
+	actor Actor,
+	journalID, outcome string,
+	mapping *FinanceCaseSettlementMapping,
+	actualDebit, actualCredit int64,
+	actualCurrency, actualDebitAccounts, actualCreditAccounts, reason string,
+) error {
+	id,err:=newID()
+	if err!=nil{return err}
+	mappingID,expectedDebitID,expectedCreditID:="","",""
+	if mapping!=nil{
+		mappingID=mapping.ID
+		expectedDebitID=mapping.DebitAccountID
+		expectedCreditID=mapping.CreditAccountID
+	}
+	_,err=tx.Exec(ctx,`INSERT INTO finance_case_reconciliation_checks
 		(id,case_id,tenant_id,journal_id,outcome,expected_amount_minor,expected_currency,
-		 actual_debit_minor,actual_credit_minor,actual_currency,actor_identity_id,reason)
-		VALUES($1,$2,$3,NULLIF($4,''),$5,$6,$7,$8,$9,NULLIF($10,''),$11,$12)`,
-		id,c.ID,c.TenantID,journalID,outcome,c.AmountMinor,c.Currency,actualDebit,actualCredit,actualCurrency,actor.SubjectID,reason)
+		 actual_debit_minor,actual_credit_minor,actual_currency,actor_identity_id,reason,
+		 settlement_mapping_id,expected_debit_account_id,expected_credit_account_id,
+		 actual_debit_account_code,actual_credit_account_code)
+		VALUES($1,$2,$3,NULLIF($4,''),$5,$6,$7,$8,$9,NULLIF($10,''),$11,$12,
+		 NULLIF($13,''),$14,$15,$16,$17)`,
+		id,c.ID,c.TenantID,journalID,outcome,c.AmountMinor,c.Currency,
+		actualDebit,actualCredit,actualCurrency,actor.SubjectID,reason,
+		mappingID,expectedDebitID,expectedCreditID,actualDebitAccounts,actualCreditAccounts)
 	return err
 }
 
 func (s *Store) ReconcileFinanceCase(ctx context.Context, actor Actor, caseID, journalID, reason string) (FinanceCase,error) {
-	caseID = strings.TrimSpace(caseID)
-	journalID = strings.TrimSpace(journalID)
-	reason = strings.TrimSpace(reason)
-	if actor.Role != RoleOperator || actor.SubjectID == "" || actor.TenantID == "" || caseID == "" || journalID == "" || reason == "" || len(reason) > 500 {
+	caseID=strings.TrimSpace(caseID)
+	journalID=strings.TrimSpace(journalID)
+	reason=strings.TrimSpace(reason)
+	if actor.Role!=RoleOperator||actor.SubjectID==""||actor.TenantID==""||caseID==""||journalID==""||reason==""||len(reason)>500{
 		return FinanceCase{},ErrFinanceCaseInput
 	}
-	tx,err := s.DB.BeginTx(ctx,pgx.TxOptions{})
-	if err != nil { return FinanceCase{},err }
+	tx,err:=s.DB.BeginTx(ctx,pgx.TxOptions{})
+	if err!=nil{return FinanceCase{},err}
 	defer tx.Rollback(ctx)
-	if err = authorizeOperatorTx(ctx,tx,actor,Resource{TenantID:actor.TenantID},ActionFinanceCaseManage); err != nil { return FinanceCase{},err }
-	c,err := scanFinanceCase(tx.QueryRow(ctx,`SELECT `+financeCaseColumns+`
+	if err=authorizeOperatorTx(ctx,tx,actor,Resource{TenantID:actor.TenantID},ActionFinanceCaseManage);err!=nil{return FinanceCase{},err}
+	c,err:=scanFinanceCase(tx.QueryRow(ctx,`SELECT `+financeCaseColumns+`
 		FROM finance_cases WHERE id=$1 AND tenant_id=$2 FOR UPDATE`,caseID,actor.TenantID))
-	if errors.Is(err,pgx.ErrNoRows) { return FinanceCase{},ErrFinanceCaseNotFound }
-	if err != nil { return FinanceCase{},err }
-	if c.Status != FinanceCaseProviderConfirmed { return FinanceCase{},ErrFinanceCaseConflict }
-	var currency string
-	var reversalOf *string
-	var debits,credits int64
-	err = tx.QueryRow(ctx,`SELECT j.currency,j.reversal_of_id,
-		COALESCE(sum(e.amount_minor) FILTER (WHERE e.side='debit'),0),
-		COALESCE(sum(e.amount_minor) FILTER (WHERE e.side='credit'),0)
-		FROM ledger_journals j JOIN ledger_entries e ON e.journal_id=j.id
-		WHERE j.id=$1 GROUP BY j.id,j.currency,j.reversal_of_id`,journalID).Scan(&currency,&reversalOf,&debits,&credits)
-	if errors.Is(err,pgx.ErrNoRows) {
-		if recErr := recordFinanceCaseReconciliation(ctx,tx,c,actor,journalID,"missing_journal",0,0,"",reason); recErr != nil { return FinanceCase{},recErr }
-		if err = tx.Commit(ctx); err != nil { return FinanceCase{},err }
+	if errors.Is(err,pgx.ErrNoRows){return FinanceCase{},ErrFinanceCaseNotFound}
+	if err!=nil{return FinanceCase{},err}
+	if c.Status!=FinanceCaseProviderConfirmed{return FinanceCase{},ErrFinanceCaseConflict}
+
+	var marketID string
+	err=tx.QueryRow(ctx,`SELECT country_code FROM orders WHERE id=$1 AND tenant_id=$2 FOR SHARE`,
+		c.OrderID,c.TenantID).Scan(&marketID)
+	if errors.Is(err,pgx.ErrNoRows){
+		if recErr:=recordFinanceCaseReconciliation(ctx,tx,c,actor,journalID,"mapping_unavailable",nil,0,0,"","","",reason);recErr!=nil{return FinanceCase{},recErr}
+		if err=tx.Commit(ctx);err!=nil{return FinanceCase{},err}
 		return FinanceCase{},ErrFinanceCaseConflict
 	}
-	if err != nil { return FinanceCase{},err }
-	if currency != c.Currency || debits != c.AmountMinor || credits != c.AmountMinor {
-		outcome := "amount_mismatch"
-		if currency != c.Currency { outcome = "currency_mismatch" }
-		if recErr := recordFinanceCaseReconciliation(ctx,tx,c,actor,journalID,outcome,debits,credits,currency,reason); recErr != nil { return FinanceCase{},recErr }
-		if err = tx.Commit(ctx); err != nil { return FinanceCase{},err }
-		return FinanceCase{},ErrFinanceCaseConflict
-	}
-	if c.CaseType == FinanceCasePayoutReversal {
-		var originalJournal string
-		err = tx.QueryRow(ctx,`SELECT reconciled_journal_id FROM finance_cases
-			WHERE id=$1 AND tenant_id=$2 AND case_type='payout' AND status='reconciled'`,
-			c.ReversalOfCaseIDValue(),c.TenantID).Scan(&originalJournal)
-		if err != nil || reversalOf == nil || *reversalOf != originalJournal {
-			if recErr := recordFinanceCaseReconciliation(ctx,tx,c,actor,journalID,"reversal_mismatch",debits,credits,currency,reason); recErr != nil { return FinanceCase{},recErr }
-			if err = tx.Commit(ctx); err != nil { return FinanceCase{},err }
+	if err!=nil{return FinanceCase{},err}
+
+	originalJournalID:=""
+	originalMappingID:=""
+	if c.CaseType==FinanceCasePayoutReversal{
+		err=tx.QueryRow(ctx,`SELECT fc.reconciled_journal_id,l.settlement_mapping_id
+			FROM finance_cases fc
+			JOIN finance_case_ledger_links l ON l.case_id=fc.id AND l.tenant_id=fc.tenant_id
+			WHERE fc.id=$1 AND fc.tenant_id=$2 AND fc.case_type='payout' AND fc.status='reconciled'
+			FOR SHARE OF fc,l`,c.ReversalOfCaseIDValue(),c.TenantID).Scan(&originalJournalID,&originalMappingID)
+		if errors.Is(err,pgx.ErrNoRows)||err==nil&&originalMappingID==""{
+			if recErr:=recordFinanceCaseReconciliation(ctx,tx,c,actor,journalID,"mapping_unavailable",nil,0,0,"","","",reason);recErr!=nil{return FinanceCase{},recErr}
+			if err=tx.Commit(ctx);err!=nil{return FinanceCase{},err}
 			return FinanceCase{},ErrFinanceCaseConflict
 		}
-	} else if reversalOf != nil {
-		if recErr := recordFinanceCaseReconciliation(ctx,tx,c,actor,journalID,"reversal_mismatch",debits,credits,currency,reason); recErr != nil { return FinanceCase{},recErr }
-		if err = tx.Commit(ctx); err != nil { return FinanceCase{},err }
+		if err!=nil{return FinanceCase{},err}
+	}
+
+	mapping,err:=ResolveFinanceCaseSettlementMappingTx(ctx,tx,c.TenantID,marketID,c.Currency,c.CaseType,originalMappingID)
+	if errors.Is(err,ErrFinanceCaseSettlementMappingUnavailable){
+		if recErr:=recordFinanceCaseReconciliation(ctx,tx,c,actor,journalID,"mapping_unavailable",nil,0,0,"","","",reason);recErr!=nil{return FinanceCase{},recErr}
+		if err=tx.Commit(ctx);err!=nil{return FinanceCase{},err}
 		return FinanceCase{},ErrFinanceCaseConflict
 	}
-	linkID,err := newID()
-	if err != nil { return FinanceCase{},err }
-	if _,err = tx.Exec(ctx,`INSERT INTO finance_case_ledger_links
-		(id,case_id,journal_id,tenant_id,amount_minor,currency) VALUES($1,$2,$3,$4,$5,$6)`,
-		linkID,c.ID,journalID,c.TenantID,c.AmountMinor,c.Currency); err != nil { return FinanceCase{},err }
-	if err = recordFinanceCaseReconciliation(ctx,tx,c,actor,journalID,"matched",debits,credits,currency,reason); err != nil { return FinanceCase{},err }
-	_,err = tx.Exec(ctx,`UPDATE finance_cases SET status='reconciled',reconciled_journal_id=$2,updated_at=now()
+	if err!=nil{return FinanceCase{},err}
+
+	rows,err:=tx.Query(ctx,`SELECT j.currency,j.reversal_of_id,e.account_code,e.side,e.amount_minor
+		FROM ledger_journals j
+		JOIN ledger_entries e ON e.journal_id=j.id
+		WHERE j.id=$1
+		ORDER BY e.id`,journalID)
+	if err!=nil{return FinanceCase{},err}
+	type journalLine struct{accountCode,side string;amount int64}
+	lines:=make([]journalLine,0,3)
+	var currency string
+	var reversalOf *string
+	var debitTotal,creditTotal int64
+	debitAccounts,creditAccounts:=make([]string,0,2),make([]string,0,2)
+	for rows.Next(){
+		var rowCurrency,accountCode,side string
+		var rowReversal *string
+		var amount int64
+		if scanErr:=rows.Scan(&rowCurrency,&rowReversal,&accountCode,&side,&amount);scanErr!=nil{
+			rows.Close()
+			return FinanceCase{},scanErr
+		}
+		if len(lines)==0{currency=rowCurrency;reversalOf=rowReversal}
+		lines=append(lines,journalLine{accountCode:accountCode,side:side,amount:amount})
+		if side=="debit"{debitTotal+=amount;debitAccounts=append(debitAccounts,accountCode)}
+		if side=="credit"{creditTotal+=amount;creditAccounts=append(creditAccounts,accountCode)}
+	}
+	if err=rows.Err();err!=nil{rows.Close();return FinanceCase{},err}
+	rows.Close()
+	if len(lines)==0{
+		if recErr:=recordFinanceCaseReconciliation(ctx,tx,c,actor,journalID,"missing_journal",&mapping,0,0,"","","",reason);recErr!=nil{return FinanceCase{},recErr}
+		if err=tx.Commit(ctx);err!=nil{return FinanceCase{},err}
+		return FinanceCase{},ErrFinanceCaseConflict
+	}
+
+	actualDebitAccounts:=strings.Join(debitAccounts,",")
+	actualCreditAccounts:=strings.Join(creditAccounts,",")
+	if currency!=c.Currency{
+		if recErr:=recordFinanceCaseReconciliation(ctx,tx,c,actor,journalID,"currency_mismatch",&mapping,debitTotal,creditTotal,currency,actualDebitAccounts,actualCreditAccounts,reason);recErr!=nil{return FinanceCase{},recErr}
+		if err=tx.Commit(ctx);err!=nil{return FinanceCase{},err}
+		return FinanceCase{},ErrFinanceCaseConflict
+	}
+	if debitTotal!=c.AmountMinor||creditTotal!=c.AmountMinor{
+		if recErr:=recordFinanceCaseReconciliation(ctx,tx,c,actor,journalID,"amount_mismatch",&mapping,debitTotal,creditTotal,currency,actualDebitAccounts,actualCreditAccounts,reason);recErr!=nil{return FinanceCase{},recErr}
+		if err=tx.Commit(ctx);err!=nil{return FinanceCase{},err}
+		return FinanceCase{},ErrFinanceCaseConflict
+	}
+
+	exactLines:=len(lines)==2
+	if exactLines{
+		debitFound,creditFound:=false,false
+		for _,line:=range lines{
+			if line.side=="debit"&&line.accountCode==mapping.DebitAccountCode&&line.amount==c.AmountMinor&&!debitFound{debitFound=true;continue}
+			if line.side=="credit"&&line.accountCode==mapping.CreditAccountCode&&line.amount==c.AmountMinor&&!creditFound{creditFound=true;continue}
+			exactLines=false
+			break
+		}
+		exactLines=exactLines&&debitFound&&creditFound
+	}
+	if !exactLines{
+		if recErr:=recordFinanceCaseReconciliation(ctx,tx,c,actor,journalID,"account_mismatch",&mapping,debitTotal,creditTotal,currency,actualDebitAccounts,actualCreditAccounts,reason);recErr!=nil{return FinanceCase{},recErr}
+		if err=tx.Commit(ctx);err!=nil{return FinanceCase{},err}
+		return FinanceCase{},ErrFinanceCaseConflict
+	}
+
+	if c.CaseType==FinanceCasePayoutReversal{
+		if reversalOf==nil||*reversalOf!=originalJournalID{
+			if recErr:=recordFinanceCaseReconciliation(ctx,tx,c,actor,journalID,"reversal_mismatch",&mapping,debitTotal,creditTotal,currency,actualDebitAccounts,actualCreditAccounts,reason);recErr!=nil{return FinanceCase{},recErr}
+			if err=tx.Commit(ctx);err!=nil{return FinanceCase{},err}
+			return FinanceCase{},ErrFinanceCaseConflict
+		}
+	}else if reversalOf!=nil{
+		if recErr:=recordFinanceCaseReconciliation(ctx,tx,c,actor,journalID,"reversal_mismatch",&mapping,debitTotal,creditTotal,currency,actualDebitAccounts,actualCreditAccounts,reason);recErr!=nil{return FinanceCase{},recErr}
+		if err=tx.Commit(ctx);err!=nil{return FinanceCase{},err}
+		return FinanceCase{},ErrFinanceCaseConflict
+	}
+
+	linkID,err:=newID()
+	if err!=nil{return FinanceCase{},err}
+	if _,err=tx.Exec(ctx,`INSERT INTO finance_case_ledger_links
+		(id,case_id,journal_id,tenant_id,amount_minor,currency,settlement_mapping_id)
+		VALUES($1,$2,$3,$4,$5,$6,$7)`,
+		linkID,c.ID,journalID,c.TenantID,c.AmountMinor,c.Currency,mapping.ID);err!=nil{return FinanceCase{},err}
+	if err=recordFinanceCaseReconciliation(ctx,tx,c,actor,journalID,"matched",&mapping,debitTotal,creditTotal,currency,actualDebitAccounts,actualCreditAccounts,reason);err!=nil{return FinanceCase{},err}
+	_,err=tx.Exec(ctx,`UPDATE finance_cases SET status='reconciled',reconciled_journal_id=$2,updated_at=now()
 		WHERE id=$1`,c.ID,journalID)
-	if err != nil { return FinanceCase{},err }
-	eventID,err := newID()
-	if err != nil { return FinanceCase{},err }
-	if _,err = tx.Exec(ctx,`INSERT INTO finance_case_events
+	if err!=nil{return FinanceCase{},err}
+	eventID,err:=newID()
+	if err!=nil{return FinanceCase{},err}
+	if _,err=tx.Exec(ctx,`INSERT INTO finance_case_events
 		(id,case_id,tenant_id,event_type,from_status,to_status,actor_identity_id,reason)
 		VALUES($1,$2,$3,'reconciled','provider_confirmed','reconciled',$4,$5)`,
-		eventID,c.ID,c.TenantID,actor.SubjectID,reason); err != nil { return FinanceCase{},err }
-	if err = tx.Commit(ctx); err != nil { return FinanceCase{},err }
-	c.Status = FinanceCaseReconciled
-	c.ReconciledJournalID = &journalID
+		eventID,c.ID,c.TenantID,actor.SubjectID,reason);err!=nil{return FinanceCase{},err}
+	if err=tx.Commit(ctx);err!=nil{return FinanceCase{},err}
+	c.Status=FinanceCaseReconciled
+	c.ReconciledJournalID=&journalID
 	return c,nil
 }
 
