@@ -97,7 +97,7 @@ func (r PostgresDeliveryRepository) transition(ctx context.Context,d Delivery,a 
     if err!=nil{return ErrDeliveryRepository}
     defer tx.Rollback(ctx)
     var currentLease string
-    err=tx.QueryRow(ctx,"SELECT lease_token FROM b2b_webhook_deliveries WHERE tenant_id=$1 AND id=$2 AND state='leased' FOR UPDATE",d.TenantID,d.ID).Scan(&currentLease)
+    err=tx.QueryRow(ctx,"SELECT lease_token FROM b2b_webhook_deliveries WHERE tenant_id=$1 AND id=$2 AND state='leased' AND lease_expires_at>$3 FOR UPDATE",d.TenantID,d.ID,a.FinishedAt).Scan(&currentLease)
     if err!=nil||currentLease==""||currentLease!=d.LeaseToken{return ErrDeliveryInvalid}
     attemptID,idErr:=newDeliveryID()
     if idErr!=nil{return ErrDeliveryRepository}
@@ -165,9 +165,28 @@ func (r PostgresDeliveryRepository) Replay(ctx context.Context,tenantID,actorID,
     if err!=nil{return ErrDeliveryRepository}
     defer tx.Rollback(ctx)
     var state string
-    err=tx.QueryRow(ctx,"SELECT state FROM b2b_webhook_deliveries WHERE tenant_id=$1 AND id=$2 FOR UPDATE",tenantID,id).Scan(&state)
+    var subscriptionActive bool
+    var subscriptionRevokedAt *time.Time
+    err=tx.QueryRow(ctx,`
+        SELECT d.state,s.active,s.revoked_at
+        FROM b2b_webhook_deliveries d
+        JOIN b2b_webhook_subscriptions s ON s.id=d.subscription_id AND s.tenant_id=d.tenant_id
+        WHERE d.tenant_id=$1 AND d.id=$2
+        FOR UPDATE OF d,s
+    `,tenantID,id).Scan(&state,&subscriptionActive,&subscriptionRevokedAt)
     if errors.Is(err,pgx.ErrNoRows){return ErrDeliveryInvalid}
-    if err!=nil||state!="dead_letter"{return ErrDeliveryInvalid}
+    if err!=nil||state!="dead_letter"||!subscriptionActive||subscriptionRevokedAt!=nil{return ErrDeliveryInvalid}
+    var canManage bool
+    err=tx.QueryRow(ctx,`
+        SELECT EXISTS(
+            SELECT 1 FROM operator_action_grants g
+            JOIN identity_memberships im ON im.identity_id=g.identity_id AND im.tenant_id=g.tenant_id
+            WHERE g.tenant_id=$1 AND g.identity_id=$2
+              AND g.action='b2b:webhooks:manage' AND g.revoked_at IS NULL
+              AND im.role='operator' AND im.status='active'
+        )
+    `,tenantID,actorID).Scan(&canManage)
+    if err!=nil||!canManage{return ErrAccessDenied}
     tag,err:=tx.Exec(ctx,`
         UPDATE b2b_webhook_deliveries
         SET state='pending',next_attempt_at=$1,lease_token=NULL,lease_expires_at=NULL,updated_at=$1
