@@ -22,6 +22,7 @@ type CredentialRecord struct {
 	Scopes []Scope
 	Digest string
 	CreatedBy string
+	Reason string
 	CreatedAt time.Time
 	ExpiresAt *time.Time
 	RevokedAt *time.Time
@@ -119,7 +120,7 @@ func (s CredentialService) Issue(ctx context.Context,actorID string,input IssueC
 	var expiresAt *time.Time
 	if input.ExpiresAt!=nil { value:=input.ExpiresAt.UTC(); expiresAt=&value }
 	record:=CredentialRecord{ID:id,TenantID:input.TenantID,OrganizationID:input.OrganizationID,
-		PropertyIDs:properties,Scopes:scopes,Digest:digest,CreatedBy:actorID,CreatedAt:now,ExpiresAt:expiresAt}
+		PropertyIDs:properties,Scopes:scopes,Digest:digest,CreatedBy:actorID,Reason:input.Reason,CreatedAt:now,ExpiresAt:expiresAt}
 	if err:=s.Repository.Create(ctx,record);err!=nil{return IssuedCredential{},errors.New("persist integration credential")}
 	return IssuedCredential{ID:record.ID,Token:token,CreatedAt:now,ExpiresAt:expiresAt,
 		PropertyIDs:append([]string(nil),properties...),Scopes:append([]Scope(nil),scopes...)},nil
