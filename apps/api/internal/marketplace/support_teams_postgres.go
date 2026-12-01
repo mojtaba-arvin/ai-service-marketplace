@@ -238,7 +238,7 @@ func (s *Store) ListSupportTeamMembers(ctx context.Context, actor Actor, teamID 
 	if !exists{return nil,ErrSupportTeamNotFound}
 	rows,err:=tx.Query(ctx,`
 		SELECT id,tenant_id,team_id,identity_id,added_by_identity_id,added_at,removed_at,removed_by_identity_id,remove_reason
-		FROM support_team_memberships WHERE tenant_id=$1 AND team_id=$2 ORDER BY added_at,id LIMIT 500
+		FROM support_team_memberships WHERE tenant_id=$1 AND team_id=$2 ORDER BY added_at DESC,id DESC LIMIT 500
 	`,actor.TenantID,teamID)
 	if err!=nil{return nil,err};defer rows.Close()
 	members:=make([]SupportTeamMembership,0)
