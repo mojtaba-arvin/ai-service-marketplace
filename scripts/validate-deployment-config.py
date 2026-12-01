@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Validate production Compose inputs without sourcing or printing secret values."""
+import base64
 import json
 import re
 import sys
@@ -9,7 +10,7 @@ from urllib.parse import unquote, urlsplit
 REQUIRED = (
     "SITE_ADDRESS", "POSTGRES_DB", "POSTGRES_USER", "POSTGRES_PASSWORD",
     "DATABASE_URL", "OTP_DELIVERY_URL", "OTP_DELIVERY_TOKEN", "OTP_PEPPER",
-    "SESSION_PEPPER", "DEFAULT_TENANT_ID", "DEFAULT_MARKET_CODE",
+    "SESSION_PEPPER", "OFFLINE_SYNC_ENCRYPTION_KEY", "DEFAULT_TENANT_ID", "DEFAULT_MARKET_CODE",
     "BOOTSTRAP_OPERATOR_PHONE", "EVIDENCE_ACTIVE_KEY_ID",
     "EVIDENCE_ENCRYPTION_KEYS", "EVIDENCE_ALLOWED_MEDIA_TYPES",
     "EVIDENCE_CLAMD_ADDRESS",
@@ -67,6 +68,19 @@ def validate(values):
     if values.get("OTP_PEPPER") and values.get("OTP_PEPPER") == values.get("SESSION_PEPPER"):
         errors.append("OTP_PEPPER and SESSION_PEPPER must be different")
 
+    offline_key = None
+    encoded_offline_key = values.get("OFFLINE_SYNC_ENCRYPTION_KEY", "").strip()
+    if encoded_offline_key:
+        try:
+            offline_key = base64.b64decode(encoded_offline_key, validate=True)
+            if len(offline_key) != 32:
+                errors.append("OFFLINE_SYNC_ENCRYPTION_KEY must decode to exactly 32 bytes")
+        except (ValueError, TypeError):
+            errors.append("OFFLINE_SYNC_ENCRYPTION_KEY must be valid base64 for exactly 32 random bytes")
+    if offline_key is not None:
+        if offline_key in (values.get("OTP_PEPPER", "").encode("utf-8"), values.get("SESSION_PEPPER", "").encode("utf-8")):
+            errors.append("OFFLINE_SYNC_ENCRYPTION_KEY must be distinct from OTP_PEPPER and SESSION_PEPPER")
+
     market = values.get("DEFAULT_MARKET_CODE", "")
     if market and not re.fullmatch(r"[A-Za-z]{2}", market):
         errors.append("DEFAULT_MARKET_CODE must be a two-letter ISO country code")
@@ -98,6 +112,8 @@ def validate(values):
                     raise ValueError()
             if key_id not in keys:
                 errors.append("EVIDENCE_ACTIVE_KEY_ID must exist in EVIDENCE_ENCRYPTION_KEYS")
+            if offline_key is not None and any(offline_key == bytes.fromhex(key) for key in keys.values()):
+                errors.append("OFFLINE_SYNC_ENCRYPTION_KEY must be distinct from every evidence encryption key")
         except (ValueError, TypeError):
             errors.append("EVIDENCE_ENCRYPTION_KEYS must be a JSON object of key IDs to 32-byte hex keys")
 
@@ -117,7 +133,7 @@ def self_test():
         "DATABASE_URL": "postgres://marketplace:a-strong-password-with-sufficient-length@postgres:5432/marketplace?sslmode=disable",
         "OTP_DELIVERY_URL": "https://sms.vendor.org/v1/messages",
         "OTP_DELIVERY_TOKEN": "provider-token-with-enough-entropy",
-        "OTP_PEPPER": "a" * 64, "SESSION_PEPPER": "b" * 64,
+        "OTP_PEPPER": "a" * 64, "SESSION_PEPPER": "b" * 64,\n        "OFFLINE_SYNC_ENCRYPTION_KEY": base64.b64encode(b"d" * 32).decode("ascii"),
         "DEFAULT_TENANT_ID": "market-om", "DEFAULT_MARKET_CODE": "OM",
         "BOOTSTRAP_OPERATOR_PHONE": "+96890000000", "EVIDENCE_ACTIVE_KEY_ID": "2026-11",
         "EVIDENCE_ENCRYPTION_KEYS": json.dumps({"2026-11": "c" * 64}),
@@ -126,6 +142,8 @@ def self_test():
     }
     assert not validate(sample), validate(sample)
     assert any("OTP_PEPPER" in e for e in validate({**sample, "OTP_PEPPER": "short"}))
+    assert any("OFFLINE_SYNC_ENCRYPTION_KEY" in e for e in validate({**sample, "OFFLINE_SYNC_ENCRYPTION_KEY": "not-base64"}))
+    assert any("OFFLINE_SYNC_ENCRYPTION_KEY" in e for e in validate({**sample, "OFFLINE_SYNC_ENCRYPTION_KEY": base64.b64encode(b"c" * 32).decode("ascii")}))
     assert any("DATABASE_URL" in e for e in validate({**sample, "DATABASE_URL": "postgres://user:pass@public.example.org/db"}))
     assert any("EVIDENCE_ACTIVE_KEY_ID" in e for e in validate({**sample, "EVIDENCE_ACTIVE_KEY_ID": "missing"}))
     assert any("placeholder" in e for e in validate({**sample, "OTP_DELIVERY_TOKEN": "replace-with-token"}))
