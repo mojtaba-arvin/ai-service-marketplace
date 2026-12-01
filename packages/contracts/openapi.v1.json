@@ -5888,6 +5888,66 @@
           }
         }
       }
+    },
+    "/v1/professional/offline-sync": {
+      "post": {
+        "summary": "Synchronize encrypted offline professional work commands",
+        "operationId": "sync_professional_offline_commands",
+        "tags": [
+          "Marketplace"
+        ],
+        "description": "Processes at most 50 independent commands in stable per-order sequence. Each command is committed separately; outcomes are pending, synced, conflict or rejected. The server revalidates the live session, professional membership, accepted offer, assignment and order state. Sensitive command payloads are encrypted at rest; this endpoint is unavailable until OFFLINE_SYNC_ENCRYPTION_KEY is configured.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfflineSyncRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Per-command synchronization outcomes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfflineSyncResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -7995,6 +8055,146 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 500
+          }
+        }
+      },
+      "OfflineSyncCommand": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "idempotency_key",
+          "order_id",
+          "assignment_id",
+          "offer_id",
+          "kind",
+          "created_at",
+          "sequence"
+        ],
+        "description": "Closed offline intent. Assignment and offer IDs are stale-state preconditions, never authorization. Exactly the fields required by kind must be present.",
+        "properties": {
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 40,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]{40,64}$"
+          },
+          "order_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "assignment_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "offer_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "checklist",
+              "note",
+              "status_intent"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sequence": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "depends_on": {
+            "type": "string",
+            "minLength": 40,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]{40,64}$"
+          },
+          "checklist_item": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "checked": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "target_status": {
+            "type": "string",
+            "enum": [
+              "in_progress"
+            ]
+          }
+        }
+      },
+      "OfflineSyncRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "commands"
+        ],
+        "properties": {
+          "commands": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/OfflineSyncCommand"
+            }
+          }
+        }
+      },
+      "OfflineSyncResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "idempotency_key",
+          "state"
+        ],
+        "properties": {
+          "idempotency_key": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "synced",
+              "conflict",
+              "rejected"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "result": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      },
+      "OfflineSyncResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "results"
+        ],
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfflineSyncResult"
+            }
           }
         }
       }
