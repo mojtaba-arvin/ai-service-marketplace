@@ -54,12 +54,26 @@ func (h *Handler) serveSupportEscalation(w http.ResponseWriter,r *http.Request) 
 
 	case r.Method==http.MethodPost && strings.HasPrefix(path,"/v1/support/escalation/candidates/"):
 		parts:=strings.Split(strings.Trim(path,"/"),"/")
-		if len(parts)!=5 || parts[0]!="v1" || parts[1]!="support" || parts[2]!="escalation" || parts[3]!="candidates" || parts[4]=="" {
+		if len(parts)!=6 || parts[0]!="v1" || parts[1]!="support" || parts[2]!="escalation" || parts[3]!="candidates" || parts[4]=="" || (parts[5]!="approve" && parts[5]!="reject") {
 			writeError(w,http.StatusNotFound,"not found");return true
 		}
-		// Action is the final path segment; candidate ID is the preceding one.
-		_ = parts
-		writeError(w,http.StatusNotFound,"not found")
+		if parts[5]=="approve" {
+			var in struct {
+				Reason string `json:"reason"`
+				Notify bool `json:"notify,omitempty"`
+				TemplateID string `json:"template_id,omitempty"`
+			}
+			if err=decodeSupportEscalationJSON(w,r,&in);err!=nil { writeError(w,http.StatusBadRequest,"invalid escalation approval request");return true }
+			candidate,approveErr:=service.Approve(r.Context(),actor,parts[4],in.Reason,in.Notify,in.TemplateID)
+			if writeSupportEscalationError(w,approveErr) { return true }
+			writeJSON(w,http.StatusOK,map[string]any{"candidate":candidate})
+			return true
+		}
+		var in struct { Reason string `json:"reason"` }
+		if err=decodeSupportEscalationJSON(w,r,&in);err!=nil { writeError(w,http.StatusBadRequest,"invalid escalation rejection request");return true }
+		candidate,rejectErr:=service.Reject(r.Context(),actor,parts[4],in.Reason)
+		if writeSupportEscalationError(w,rejectErr) { return true }
+		writeJSON(w,http.StatusOK,map[string]any{"candidate":candidate})
 		return true
 	}
 	writeError(w,http.StatusNotFound,"not found")
