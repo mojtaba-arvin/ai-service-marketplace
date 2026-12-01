@@ -34,6 +34,7 @@ OTP_DELIVERY_URL=https://sms-provider.example.com/v1/messages
 OTP_DELIVERY_TOKEN=replace-with-provider-token
 OTP_PEPPER=replace-with-at-least-32-random-bytes
 SESSION_PEPPER=replace-with-a-different-32-random-bytes
+OFFLINE_SYNC_ACTIVE_KEY_ID=legacy
 OFFLINE_SYNC_ENCRYPTION_KEY=replace-with-base64-32-random-bytes
 DEFAULT_TENANT_ID=market-om
 DEFAULT_MARKET_CODE=OM
@@ -68,7 +69,7 @@ Generate a dedicated 32-byte random key on the deployment host and store its bas
 openssl rand -base64 32
 ```
 
-Set the result as OFFLINE_SYNC_ENCRYPTION_KEY. Do not reuse OTP_PEPPER, SESSION_PEPPER or any EVIDENCE_ENCRYPTION_KEYS value. The production Compose API service passes this secret to the API; the deployment validator requires strict base64 that decodes to exactly 32 bytes. The offline-sync endpoint returns 503 and fails closed if the key is absent or invalid.
+For legacy single-key mode, set the result as OFFLINE_SYNC_ENCRYPTION_KEY with OFFLINE_SYNC_ACTIVE_KEY_ID=legacy. For versioned rotation, use OFFLINE_SYNC_ENCRYPTION_KEYS and set OFFLINE_SYNC_ACTIVE_KEY_ID to an entry in that JSON key ring. Do not reuse OTP_PEPPER, SESSION_PEPPER or any EVIDENCE_ENCRYPTION_KEYS value. The production Compose API service passes these secrets to the API; the deployment validator requires every configured key to be strict base64 decoding to exactly 32 bytes. The offline-sync endpoint returns 503 and fails closed if the key ring is absent or invalid.
 
 The current journal stores ciphertext without a key identifier. **Do not rotate or replace this key in place.** Losing or replacing it makes existing encrypted offline command payloads unrecoverable. Store a separately protected recovery copy alongside the database backup set, but keep the key outside the database and off-host backup archive. Versioned key IDs, staged rotation and re-encryption are tracked separately in #657; until that work is complete, treat this key as immutable for the lifetime of the journal data.
 
@@ -220,7 +221,7 @@ docker compose --env-file .env.production -f infra/compose.production.yml exec -
 
 Validate application reads and expected migration history against the restored database before scheduling a controlled cutover. For an actual recovery, stop API and worker writes, preserve the failed database, switch the deployment's `DATABASE_URL` to the verified restored database, then recreate the API and workers. Do not drop the failed database until recovery is accepted.
 
-The PostgreSQL dump does not contain encrypted incident-evidence files. Back up the named `evidence_data` volume separately using a Docker volume backup procedure, and store the evidence AES key ring and immutable OFFLINE_SYNC_ENCRYPTION_KEY independently in the approved secret manager. Verify that both the evidence archive and every key needed by its objects can be recovered. Keep encrypted backups off-host.
+The PostgreSQL dump does not contain encrypted incident-evidence files. Back up the named `evidence_data` volume separately using a Docker volume backup procedure, and store the evidence AES key ring and every required offline-sync key-ring entry independently in the approved secret manager. Verify that both the evidence archive and every key needed by its objects can be recovered. Keep encrypted backups off-host.
 
 ## Analytics projection operations
 
