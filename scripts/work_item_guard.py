@@ -27,6 +27,7 @@ CANONICAL_BRANCH = re.compile(
     + r")/issue-[1-9][0-9]*-[a-z0-9]+(?:-[a-z0-9]+)*$"
 )
 PROTECTED_PREFIXES = (".github/", "tests/spec/")
+PROTECTED_FILES = frozenset({"scripts/work_item_guard.py"})
 PROTECTED_PATH_EXCEPTIONS = {
     "feature/issue-246-conventional-branch-naming": frozenset(
         {".github/workflows/work-item-guard.yml"}
@@ -61,6 +62,7 @@ PROTECTED_PATH_EXCEPTIONS = {
         {
             ".github/workflows/work-item-guard.yml",
             ".github/workflows/commit-identity.yml",
+            "scripts/work_item_guard.py",
         }
     ),
 }
@@ -89,7 +91,7 @@ def validate_protected_paths(head_ref: str, changed_paths: Iterable[str]) -> lis
     protected = [
         path
         for path in changed_paths
-        if path.startswith(PROTECTED_PREFIXES)
+        if path.startswith(PROTECTED_PREFIXES) or path in PROTECTED_FILES
     ]
     allowed = PROTECTED_PATH_EXCEPTIONS.get(head_ref, frozenset())
     denied = [path for path in protected if path not in allowed]
@@ -132,10 +134,17 @@ class WorkItemGuardTests(unittest.TestCase):
                 ["tests/spec/finance_rules.json"],
             )
 
-    def test_guard_repair_exception_allows_only_its_two_workflows(self) -> None:
+        with self.assertRaisesRegex(ValueError, "protected policy"):
+            validate_protected_paths(
+                "feature/issue-123-provider-supply",
+                ["scripts/work_item_guard.py"],
+            )
+
+    def test_guard_repair_exception_allows_only_its_two_workflows_and_guard_script(self) -> None:
         allowed = [
             ".github/workflows/work-item-guard.yml",
             ".github/workflows/commit-identity.yml",
+            "scripts/work_item_guard.py",
         ]
         self.assertEqual(
             validate_protected_paths(
