@@ -123,7 +123,7 @@ func TestFinanceCaseWorkflowPostgres(t *testing.T) {
 	unmappedPayload,unmappedSignature:=signedFinanceCaseWebhook(t,fakeProvider,unmappedEvent)
 	unmappedCase,_,err=store.ApplyFinanceCaseWebhook(ctx,verifier,unmappedPayload,unmappedSignature)
 	if err!=nil{t.Fatal(err)}
-	if _,err=store.ReconcileFinanceCase(ctx,approver,unmappedCase.ID,"unmapped-journal-"+unmappedOrderID,"No exact mapping exists");!errors.Is(err,ErrFinanceCaseConflict){
+	if _,err=store.ReconcileFinanceCase(ctx,approver,unmappedCase.ID,unmappedSourceJournal,"No exact mapping exists");!errors.Is(err,ErrFinanceCaseConflict){
 		t.Fatalf("missing settlement mapping must block reconciliation: %v",err)
 	}
 	var mappingChecks int
