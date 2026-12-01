@@ -125,7 +125,7 @@ func (s CredentialService) Issue(ctx context.Context,actorID string,input IssueC
 		PropertyIDs:append([]string(nil),properties...),Scopes:append([]Scope(nil),scopes...)},nil
 }
 
-func (s CredentialService) Authenticate(ctx context.Context,token,propertyID string,scope Scope)(Credential,error){
+func (s CredentialService) Authenticate(ctx context.Context,identityID,token,propertyID string,scope Scope)(Credential,error){
 	if s.Repository==nil||len(s.Pepper)<minimumPepperBytes||
 		!strings.HasPrefix(token,tokenPrefix)||len(token)!=len(tokenPrefix)+43{return Credential{},ErrInvalidCredential}
 	digest:=tokenDigest(token,s.Pepper)
@@ -136,7 +136,7 @@ func (s CredentialService) Authenticate(ctx context.Context,token,propertyID str
 	credential:=Credential{TenantID:record.TenantID,OrganizationID:record.OrganizationID,
 		PropertyIDs:append([]string(nil),record.PropertyIDs...),Scopes:append([]Scope(nil),record.Scopes...),
 		ExpiresAt:record.ExpiresAt,RevokedAt:record.RevokedAt}
-	if err:=Authorize(ctx,credential,propertyID,scope,s.Resolver,s.Gates,now);err!=nil{return Credential{},err}
+	if err:=Authorize(ctx,credential,identityID,propertyID,scope,s.Resolver,s.Gates,now);err!=nil{return Credential{},err}
 	if err:=s.Repository.MarkUsed(ctx,record.TenantID,record.ID,now);err!=nil{return Credential{},ErrAccessDenied}
 	return credential,nil
 }
