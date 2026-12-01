@@ -408,6 +408,7 @@ func (s *Store) ReconcileFinanceCase(ctx context.Context, actor Actor, caseID, j
 		err=tx.QueryRow(ctx,`SELECT fc.reconciled_journal_id,l.settlement_mapping_id
 			FROM finance_cases fc
 			JOIN finance_case_ledger_links l ON l.case_id=fc.id AND l.tenant_id=fc.tenant_id
+				AND l.journal_id=fc.reconciled_journal_id
 			WHERE fc.id=$1 AND fc.tenant_id=$2 AND fc.case_type='payout' AND fc.status='reconciled'
 			FOR SHARE OF fc,l`,c.ReversalOfCaseIDValue(),c.TenantID).Scan(&originalJournalID,&originalMappingID)
 		if errors.Is(err,pgx.ErrNoRows)||err==nil&&originalMappingID==""{
