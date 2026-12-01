@@ -1,0 +1,79 @@
+# Identity retention and cleanup contract
+
+**Status:** design contract for Issue #662. This document does not enable deletion or claim that a cleanup worker is implemented.
+
+## Policy ownership
+
+Identity data retention is adopter-governed. The platform must not invent a universal duration, infer a jurisdiction, or silently apply a default. Each deletable record class requires an explicit policy identifier/version and a positive retention rule supplied by the deployment owner. Missing, malformed, contradictory or unsupported policy disables destructive cleanup and is surfaced as an unconfigured operational state.
+
+A policy change is prospective unless the adopter explicitly approves a separate backfill/reclassification operation. Changing a duration must not silently make existing records eligible for deletion.
+
+## Record-class boundaries
+
+| Record class | Cleanup boundary |
+|---|---|
+| OTP challenges | Eligible only after terminal/expired state and the explicitly configured challenge retention interval. Preserve unresolved challenge state and rate-limit evidence until policy says eligible. |
+| Auth sessions | Eligible only when expired or revoked, outside any active refresh/replay window, and after the configured session evidence interval. Never delete an active or unexpired session. |
+| Device registrations | Not eligible while any session references the device. User-visible device inventory is not deleted merely because a session expires; it requires its own explicit policy and safe reference check. |
+| Phone identities | Never auto-delete in this cleanup slice. Membership, order, audit and other business references may depend on the identity. Privacy erasure/anonymization belongs to #233 and requires a separate module-owned reference-resolution plan. |
+| Tenant memberships | Never auto-delete. Membership state and historical authorization provenance belong to #639. |
+| Immutable security/audit events | Never delete through the identity cleanup worker. Their own retention/legal-hold policy must be separately approved and coordinated with audit/backup ownership. |
+
+The initial implementation should prefer OTP challenges and terminal sessions only. Device rows, phone identities, memberships and immutable audit remain excluded until a separate dependency and policy review explicitly authorizes them.
+
+## Eligibility and dependency checks
+
+A cleanup candidate must satisfy all of the following in the same database transaction:
+- the record is in an allowed terminal state;
+- the explicit policy ID/version exists and is active for that record class;
+- the configured retention boundary has elapsed according to the database clock;
+- the record is not referenced by an active session, unresolved replay family, pending workflow, audit foreign key or other protected dependency;
+- the policy version used for eligibility is recorded with the cleanup outcome.
+
+Do not infer eligibility from creation time alone when the authoritative terminal/expiry timestamp exists. Do not treat a missing timestamp as old. Do not use client clocks.
+
+## Bounded, resumable execution
+
+The worker must:
+- refuse destructive mode when any required policy is absent or invalid;
+- support a read-only preview/dry-run that reports counts by fixed record class and outcome, never identity or phone values;
+- claim a bounded batch with row locks and SKIP LOCKED;
+- persist a claim/attempt and append-only cleanup audit before destructive I/O;
+- use a stable claim token/lease so a crashed worker can be resumed safely;
+- commit each bounded batch independently, retry transient failures, and make repeated execution idempotent;
+- expose counts for eligible, skipped, deleted, retried and failed records using finite labels;
+- never hold a transaction open across remote calls or wait on external services.
+
+No bulk unbounded DELETE, cascade into business records, truncate, or silent ignore-on-error is allowed. A failed audit write prevents deletion. A failed delete remains retryable and visible.
+
+## Immutable cleanup evidence
+
+Use an append-only identity cleanup event table for policy version, record class, opaque record reference/digest, eligibility outcome, action, bounded reason code, claim/attempt ID, worker version and database timestamp. Avoid phone numbers, OTP values, token digests, raw provider errors, request bodies and other PII. The event table must reject UPDATE, DELETE and TRUNCATE. Preserve enough evidence to explain why a record was considered eligible without retaining the deleted secret or personal payload.
+
+Cleanup audit retention is not defined by this worker. It remains immutable until an explicit, separately approved audit-retention policy is supplied.
+
+## Backup and restore
+
+A cleanup policy is not a backup policy. The worker must not purge database backups, WAL archives, evidence volumes, key rings or off-host snapshots. Document the backup set and restore point used by the adopter; require a restore rehearsal before enabling destructive cleanup in production. A restore must preserve cleanup audit and policy version provenance. Do not claim that deleting a live row removes every backup copy.
+
+## Shared integration ownership
+
+Issue #232 owns migration numbering, migration-runner registration, shared route/OpenAPI and shared persistence wiring. Issue #662 owns the policy semantics, eligibility rules, worker behavior, bounded execution, audit and PostgreSQL evidence. No migration number is assigned by this document branch.
+
+Coordinate #639 membership lifecycle and #233 privacy export/deletion. Do not delete phone identities or memberships as a shortcut for privacy erasure; do not duplicate export artifact or trusted-device workflows.
+
+## Required verification
+
+- Missing/invalid policy causes destructive mode to fail closed.
+- Explicit policy version selection and prospective policy-change behavior.
+- Exact retention boundary immediately before/at/after the database-clock cutoff.
+- Active, unexpired, replay-window and referenced-session protection.
+- OTP challenge terminal/expiry eligibility and rate-limit evidence preservation.
+- Device/identity/membership/audit exclusion negatives.
+- Concurrent workers, SKIP LOCKED, lease expiry, crash/resume, retry and idempotent repeated runs.
+- Audit insert failure rolls back deletion; append-only triggers reject UPDATE/DELETE/TRUNCATE.
+- Bounded batch size and finite telemetry labels; no PII in logs or metrics.
+- Backup/restore preserves policy and cleanup provenance.
+- Exact-head PostgreSQL integration, CI, Security and Work Item Guard checks.
+
+A merged design document or implementation PR is not feature acceptance. Do not edit feature_list.json acceptance fields.
