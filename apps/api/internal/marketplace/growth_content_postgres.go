@@ -275,7 +275,7 @@ func (e postgresGrowthContentEligibility) Eligible(ctx context.Context,p growthc
 	return growthContentEligibleQuery(ctx,e.store.DB,p)
 }
 func growthContentEligibleQuery(ctx context.Context,q growthContentQueryer,p growthcontent.Page)(bool,error){
-	if p.Market==``||p.Locale==``||p.Service==``||p.Region==``||p.ServiceSlug==``||p.RegionSlug==``{return false,nil}
+	if p.TenantID==``||p.Market==``||p.Locale==``||p.Service==``||p.Region==``||p.ServiceSlug==``||p.RegionSlug==``{return false,nil}
 	var eligible bool
 	err:=q.QueryRow(ctx,`
 		SELECT EXISTS(
