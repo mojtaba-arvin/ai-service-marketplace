@@ -45,6 +45,8 @@ services:
       OTP_PEPPER: ${OTP_PEPPER:?set OTP_PEPPER}
       SESSION_PEPPER: ${SESSION_PEPPER:?set SESSION_PEPPER}
       OFFLINE_SYNC_ENCRYPTION_KEY: ${OFFLINE_SYNC_ENCRYPTION_KEY:-}
+      OFFLINE_SYNC_ACTIVE_KEY_ID: ${OFFLINE_SYNC_ACTIVE_KEY_ID:-legacy}
+      OFFLINE_SYNC_ENCRYPTION_KEYS: ${OFFLINE_SYNC_ENCRYPTION_KEYS:-}
       DEFAULT_TENANT_ID: ${DEFAULT_TENANT_ID:?set DEFAULT_TENANT_ID}
       DEFAULT_MARKET_CODE: ${DEFAULT_MARKET_CODE:?set DEFAULT_MARKET_CODE to a two-letter ISO country code}
       BOOTSTRAP_OPERATOR_PHONE: ${BOOTSTRAP_OPERATOR_PHONE:?set BOOTSTRAP_OPERATOR_PHONE in E.164 format}
@@ -163,6 +165,27 @@ services:
       ANALYTICS_WORKER_ID: ${ANALYTICS_WORKER_ID:-marketplace-analytics-1}
       ANALYTICS_REBUILD_CONFIRM: ${ANALYTICS_REBUILD_CONFIRM:-}
       ANALYTICS_REBUILD_MODE: ${ANALYTICS_REBUILD_MODE:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    networks: [private]
+
+
+  offline-sync-key-rotation:
+    profiles: ["offline-sync-key-rotation"]
+    image: ai-service-marketplace-api:release
+    entrypoint: ["/app/offline-key-rotation"]
+    restart: "no"
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL}
+      OFFLINE_SYNC_ENCRYPTION_KEY: ${OFFLINE_SYNC_ENCRYPTION_KEY:-}
+      OFFLINE_SYNC_ACTIVE_KEY_ID: ${OFFLINE_SYNC_ACTIVE_KEY_ID:-legacy}
+      OFFLINE_SYNC_ENCRYPTION_KEYS: ${OFFLINE_SYNC_ENCRYPTION_KEYS:-}
+      OFFLINE_SYNC_ROTATION_CONFIRM: ${OFFLINE_SYNC_ROTATION_CONFIRM:-}
+      OFFLINE_SYNC_ROTATION_ID: ${OFFLINE_SYNC_ROTATION_ID:-}
+      OFFLINE_SYNC_ROTATION_BATCH_SIZE: ${OFFLINE_SYNC_ROTATION_BATCH_SIZE:-100}
     depends_on:
       postgres:
         condition: service_healthy
