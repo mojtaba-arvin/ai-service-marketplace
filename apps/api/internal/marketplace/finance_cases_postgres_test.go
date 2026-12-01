@@ -139,6 +139,13 @@ func TestFinanceCaseWorkflowPostgres(t *testing.T) {
 	reversalPayload,reversalSignature := signedFinanceCaseWebhook(t,fakeProvider,reversalEvent)
 	reversal,_,err = store.ApplyFinanceCaseWebhook(ctx,verifier,reversalPayload,reversalSignature)
 	if err != nil { t.Fatal(err) }
+	pendingReversalAttempt := FinanceCaseInput{CaseType:FinanceCaseRefund,OrderID:orderID,
+		SourcePaymentOperationID:op.ID,SourceJournalID:journalID,ProviderCode:"fake",
+		ProviderIdempotencyKey:"refund-before-reversal-reconcile-"+orderID,AmountMinor:1,Currency:"OMR",
+		Reason:"Pending reversal must not release exposure"}
+	if _,_,err = store.CreateFinanceCase(ctx,requester,pendingReversalAttempt); !errors.Is(err,ErrFinanceCaseExposureExceeded) {
+		t.Fatalf("pending payout reversal must not offset original exposure: %v",err)
+	}
 	compensation,err := store.ReverseJournal(ctx,"reverse-payout-"+orderID,payoutJournal.ID,"Payout reversal")
 	if err != nil { t.Fatal(err) }
 	reversal,err = store.ReconcileFinanceCase(ctx,approver,reversal.ID,compensation.ID,"Compensating journal confirmed")
