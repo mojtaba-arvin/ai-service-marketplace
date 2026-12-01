@@ -18,6 +18,7 @@ func (h *Handler) serveSupportEscalation(w http.ResponseWriter,r *http.Request) 
 	actor,err:=h.Store.ResolveActor(r.Context(),principal.IdentityID,h.DefaultTenantID,RoleSupport)
 	if err!=nil { writeError(w,http.StatusForbidden,"active support membership is required");return true }
 	service:=h.Store.SupportEscalationServiceForStore()
+	service.Templates=h.SupportEscalationTemplates
 	path:=strings.TrimRight(r.URL.Path,"/")
 
 	switch {
