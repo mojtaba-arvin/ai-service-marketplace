@@ -122,9 +122,9 @@ BEGIN
         OR OLD.revoke_reason IS DISTINCT FROM NEW.revoke_reason) THEN
         RAISE EXCEPTION ''integration credential revocation is irreversible'';
     END IF;
-    IF OLD.last_used_at IS NOT NULL AND NEW.last_used_at IS NOT NULL
-       AND NEW.last_used_at < OLD.last_used_at THEN
-        RAISE EXCEPTION ''integration credential last-used timestamp cannot move backwards'';
+    IF OLD.last_used_at IS NOT NULL
+       AND (NEW.last_used_at IS NULL OR NEW.last_used_at < OLD.last_used_at) THEN
+        RAISE EXCEPTION ''integration credential last-used timestamp cannot move backwards or be cleared'';
     END IF;
     RETURN NEW;
 END;
