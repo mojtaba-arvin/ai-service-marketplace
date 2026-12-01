@@ -8,7 +8,7 @@ import (
  "strings"
  "time"
 
-	"marketplace/apps/api/internal/marketplace/b2bintegration"
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/marketplace/b2bintegration"
 )
 
 type SecurityTelemetry interface {
