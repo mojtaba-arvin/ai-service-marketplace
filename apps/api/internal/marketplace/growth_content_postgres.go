@@ -37,6 +37,7 @@ func scanGrowthContentVersion(row growthContentRow) (growthcontent.Version,error
 	)
 	if errors.Is(err,pgx.ErrNoRows) { return growthcontent.Version{},growthcontent.ErrNotFound }
 	if err!=nil { return growthcontent.Version{},err }
+	v.Page.TenantID=v.TenantID
 	v.Page.Status=growthcontent.Status(status)
 	v.Page.StructuredData=append(json.RawMessage(nil),structuredData...)
 	if reviewer.Valid { v.ReviewerIdentityID=reviewer.String }
@@ -289,7 +290,7 @@ func growthContentEligibleQuery(ctx context.Context,q growthContentQueryer,p gro
 				JOIN provider_profiles pp ON pp.id=ps.provider_id AND pp.active=true AND pp.verified_at IS NOT NULL
 				JOIN provider_service_areas sa ON sa.provider_id=pp.id AND sa.active=true
 				WHERE ps.category_id=c.id AND ps.verified_at IS NOT NULL
-				  AND sa.country_code=m.code AND lower(sa.region_code)=lower($4)
+				  AND pp.tenant_id=$7 AND sa.country_code=m.code AND lower(sa.region_code)=lower($4)
 				  AND regexp_replace(lower(sa.region_code),'[^a-z0-9]+','-','g')=$6
 			)
 		)
