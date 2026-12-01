@@ -14,7 +14,6 @@ func TestResolveSupportTeamMembersUsesCurrentActiveSameTenantMembers(t *testing.
 		{ID:"m-z",TeamID:"team-1",TenantID:"tenant-a",IdentityID:"identity-z"},
 		{ID:"m-a",TeamID:"team-1",TenantID:"tenant-a",IdentityID:"identity-a"},
 		{ID:"m-removed",TeamID:"team-1",TenantID:"tenant-a",IdentityID:"identity-removed",RemovedAt:&removed},
-		{ID:"m-inactive",TeamID:"team-1",TenantID:"tenant-a",IdentityID:"identity-inactive"},
 		{ID:"m-other-team",TeamID:"team-2",TenantID:"tenant-a",IdentityID:"identity-other"},
 	}
 	agents := map[string]SupportTeamAgent{
@@ -49,6 +48,18 @@ func TestResolveSupportTeamMembersFailsClosedForArchivedEmptyOrCrossTenantState(
 	}
 	if _,err:=ResolveSupportTeamMembers(active,"tenant-b",nil,nil);!errors.Is(err,ErrSupportTeamUnavailable) {
 		t.Fatalf("cross-tenant team must fail closed: %v",err)
+	}
+}
+
+
+func TestResolveSupportTeamMembersFailsClosedForInactiveOrMissingAgent(t *testing.T) {
+	team:=SupportTeam{ID:"team-1",TenantID:"tenant-a",Name:"Escalations",Status:SupportTeamActive,Version:1}
+	members:=[]SupportTeamMembership{{ID:"m-1",TeamID:"team-1",TenantID:"tenant-a",IdentityID:"identity-a"}}
+	if _,err:=ResolveSupportTeamMembers(team,"tenant-a",members,map[string]SupportTeamAgent{"identity-a":{IdentityID:"identity-a",TenantID:"tenant-a",Active:false}});!errors.Is(err,ErrSupportTeamUnavailable) {
+		t.Fatalf("inactive agent must fail closed: %v",err)
+	}
+	if _,err:=ResolveSupportTeamMembers(team,"tenant-a",members,nil);!errors.Is(err,ErrSupportTeamUnavailable) {
+		t.Fatalf("missing agent record must fail closed: %v",err)
 	}
 }
 
