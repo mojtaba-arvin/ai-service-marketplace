@@ -179,6 +179,11 @@ ALTER TABLE support_escalation_candidates
     ADD COLUMN IF NOT EXISTS resolved_team_version bigint,
     ADD COLUMN IF NOT EXISTS team_resolution_snapshot jsonb;
 ALTER TABLE support_escalation_candidates
+    ADD CONSTRAINT support_escalation_candidates_target_team_fk
+    FOREIGN KEY (tenant_id,target_team_id)
+    REFERENCES support_teams(tenant_id,id) ON DELETE RESTRICT;
+
+ALTER TABLE support_escalation_candidates
     ADD CONSTRAINT support_escalation_candidates_resolved_agent_fk
     FOREIGN KEY (tenant_id,resolved_support_identity_id)
     REFERENCES support_agents(tenant_id,identity_id) ON DELETE RESTRICT;
