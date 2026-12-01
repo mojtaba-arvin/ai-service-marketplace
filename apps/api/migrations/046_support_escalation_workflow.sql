@@ -3,16 +3,30 @@ ALTER TABLE support_cases
     ADD COLUMN IF NOT EXISTS market_code text,
     ADD COLUMN IF NOT EXISTS locale text;
 
-ALTER TABLE support_cases
-    ADD CONSTRAINT support_cases_market_locale_pair_check
-    CHECK ((market_code IS NULL AND locale IS NULL) OR
-           (market_code IS NOT NULL AND locale IS NOT NULL));
-
-ALTER TABLE support_cases
-    ADD CONSTRAINT support_cases_market_locale_fk
-    FOREIGN KEY (market_code, locale)
-    REFERENCES market_locales(market_code, locale)
-    ON DELETE RESTRICT;
+DO $
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname='support_cases_market_locale_pair_check'
+          AND conrelid='support_cases'::regclass
+    ) THEN
+        ALTER TABLE support_cases
+            ADD CONSTRAINT support_cases_market_locale_pair_check
+            CHECK ((market_code IS NULL AND locale IS NULL) OR
+                   (market_code IS NOT NULL AND locale IS NOT NULL));
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname='support_cases_market_locale_fk'
+          AND conrelid='support_cases'::regclass
+    ) THEN
+        ALTER TABLE support_cases
+            ADD CONSTRAINT support_cases_market_locale_fk
+            FOREIGN KEY (market_code, locale)
+            REFERENCES market_locales(market_code, locale)
+            ON DELETE RESTRICT;
+    END IF;
+END $;
 
 CREATE UNIQUE INDEX IF NOT EXISTS support_cases_tenant_id_unique
     ON support_cases(tenant_id, id);
