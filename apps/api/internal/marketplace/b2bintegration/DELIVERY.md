@@ -35,8 +35,8 @@ The claim query intentionally includes due deliveries whose subscription has sin
 Issue #232 owns migration numbering, canonical outbox linkage and worker registration. The proposed schema is:
 
 - `b2b_webhook_subscriptions`: tenant-scoped subscription ID, HTTPS endpoint, active/revoked state, externally managed secret reference/version metadata and timestamps. Never store secret bytes.
-- `b2b_webhook_deliveries`: tenant/subscription/event IDs, stable event type/schema version, exact minimized payload bytes, state (`pending`, `leased`, `retry`, `delivered`, `dead_letter`, `stopped`), attempts, next-attempt time, lease token/expiry and timestamps. Unique (tenant, subscription, event ID); composite tenant/subscription foreign key.
-- `b2b_webhook_delivery_attempts`: append-only attempt number, start/finish time, HTTP status, failure category and secret version. Never persist response bodies or secret material. Unique (delivery, attempt number).
+- `b2b_webhook_deliveries`: tenant/subscription/event IDs, stable event type/schema version, exact minimized payload bytes, state (`pending`, `leased`, `retry`, `delivered`, `dead_letter`, `stopped`), `attempts_since_replay`, monotonic `total_attempts`, next-attempt time, lease token/expiry and timestamps. Unique (tenant, subscription, event ID); composite tenant/subscription foreign key.
+- `b2b_webhook_delivery_attempts`: append-only attempt number, start/finish time, HTTP status, failure category and secret version. Never persist response bodies or secret material. Unique (delivery, lifetime attempt number). Replay resets only `attempts_since_replay`; it never resets or deletes attempt history.
 - `b2b_webhook_delivery_replay_events`: append-only operator identity, bounded reason and timestamp; replay never mutates event ID/payload/subscription.
 - `b2b_webhook_receiver_event_claims`: unique (tenant, event ID), expiry and created time; durable claim is committed before receiver side effects.
 
