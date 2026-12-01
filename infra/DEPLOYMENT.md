@@ -52,6 +52,14 @@ Use URL encoding for reserved characters in the PostgreSQL password embedded in 
 
 Before every production Compose deployment, run `python3 scripts/validate-deployment-config.py .env.production`. The validator requires the offline-sync key to be valid base64 for exactly 32 bytes and distinct from the OTP/session peppers and evidence key ring. Compose deliberately permits an empty value so CI can validate the topology without a production secret; the offline-sync API still fails closed with 503 when the key is absent. Do not bypass the deployment validator.
 
+### Offline-sync key backup and recovery
+
+- Generate the 32-byte key once per environment with a cryptographically secure generator and store it only in the deployment secret manager / root-readable production environment file. Keep the file owner-only (for example, mode `0600`); never commit it, attach it to tickets, include it in CI artifacts, or print it in diagnostics.
+- Back up the key separately from PostgreSQL snapshots in an encrypted, access-controlled secret escrow. Require two-person approval for recovery access and record the secret version/owner in the deployment inventory without recording the value.
+- A database restore is not complete until the matching `OFFLINE_SYNC_ENCRYPTION_KEY` is restored into the API environment, validated, and the API starts with offline sync enabled. Restore the key before replaying or reading encrypted journal rows.
+- If the key is lost, existing encrypted offline-command payloads cannot be decrypted. Keep offline sync disabled and preserve the database/backup; do not replace the key with a new value and pretend historical rows are recoverable.
+- Do not rotate this single-key setting in place. Versioned key IDs, mixed-key reads and safe re-encryption/retirement are tracked separately in #657.
+
 ### Professional offline-sync encryption
 
 Generate a dedicated 32-byte random key on the deployment host and store its base64 output in the untracked environment file or approved secret manager:
