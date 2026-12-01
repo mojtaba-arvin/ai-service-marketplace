@@ -51,3 +51,22 @@ After bootstrap, use the authenticated operator endpoints:
 Support team managers use the authenticated /v1/support/teams endpoints to create/rename/archive teams and add/remove active same-tenant support agents. Membership changes are versioned and audited. Team managers cannot add or remove themselves; a different authorized manager must perform the change.
 
 Runtime changes require the manager's current same-tenant operator membership and explicit operator:permissions:manage grant. The manager cannot grant or revoke their own support-agent permissions. Grant/revocation evidence is committed atomically with the permission change. If a tenant's one-time bootstrap has already run without a permission manager, do not edit the database manually or rerun bootstrap; use a separately reviewed recovery procedure.
+
+
+## Bootstrap the first identity membership manager
+
+Tenant membership administration is a separate capability from operator action administration. To enable the authenticated `/v1/operator/identity-memberships` endpoints, include `identity:membership:manage` in the initial one-time bootstrap manifest only after the deployment owner explicitly approves the operator:
+
+```sh
+cd apps/api
+DATABASE_URL='postgres://…' \
+BOOTSTRAP_TENANT_ID='market-om' \
+BOOTSTRAP_OPERATOR_IDENTITY_ID='verified-existing-operator-identity-id' \
+BOOTSTRAP_OPERATOR_ACTIONS='identity:membership:manage' \
+BOOTSTRAP_REASON='Identity membership manager approved by deployment owner' \
+go run ./cmd/operator-permissions-bootstrap
+```
+
+This action is not implied by an operator role or by `operator:permissions:manage`. It allows listing memberships and granting, suspending, reactivating, revoking or changing the role of customer, professional and support memberships in that exact tenant. It never allows a tenant membership manager to create, reactivate or target an operator membership, and managers cannot target their own identity. Every transition requires an expected version, unique idempotency key and bounded reason, and writes append-only audit evidence.
+
+Use `GET /v1/operator/identity-memberships`, `POST /v1/operator/identity-memberships/grants`, and the membership-specific `/suspend`, `/reactivate`, `/revoke` and `/change-role` POST routes. A tenant that has already consumed its one-time bootstrap marker must not rerun or edit bootstrap; use the separately approved recovery path tracked by #654.
