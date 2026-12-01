@@ -213,12 +213,15 @@ CREATE TABLE IF NOT EXISTS support_escalation_events (
     tenant_id text NOT NULL,
     candidate_id text NOT NULL REFERENCES support_escalation_candidates(id) ON DELETE RESTRICT,
     case_id text NOT NULL REFERENCES support_cases(id) ON DELETE RESTRICT,
-    actor_identity_id text NOT NULL REFERENCES phone_identities(id) ON DELETE RESTRICT,
-    event_type text NOT NULL CHECK (event_type IN ('approved','rejected','stale')),
+    actor_identity_id text REFERENCES phone_identities(id) ON DELETE RESTRICT,
+    event_type text NOT NULL CHECK (event_type IN ('candidate_created','approved','rejected','stale')),
+    actor_kind text NOT NULL CHECK (actor_kind IN ('system','operator')),
     reason text NOT NULL CHECK (length(btrim(reason)) BETWEEN 1 AND 500),
     before_state jsonb NOT NULL,
     after_state jsonb NOT NULL,
-    created_at timestamptz NOT NULL DEFAULT now()
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CHECK ((actor_kind='system' AND actor_identity_id IS NULL) OR
+           (actor_kind='operator' AND actor_identity_id IS NOT NULL))
 );
 CREATE INDEX IF NOT EXISTS support_escalation_events_tenant_idx
     ON support_escalation_events(tenant_id, candidate_id, id);
