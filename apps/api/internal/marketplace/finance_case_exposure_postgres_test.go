@@ -1,7 +1,6 @@
 package marketplace
 
 import (
-    "context"
     "errors"
     "os"
     "path/filepath"
