@@ -147,7 +147,7 @@ func TestVerifyOperatorPermissionRecoveryManifestBindsExplicitCommandArguments(t
 	if _, err := VerifyOperatorPermissionRecoveryManifest(raw, signature, publicKey, expected, now); !errors.Is(err, ErrOperatorPermissionRecoveryManifest) {
 		t.Fatalf("wrong tenant argument must fail: %v", err)
 	}
-	_, signature, publicKey, expected, now = signedOperatorPermissionRecoveryFixture(t, nil)
+	raw, signature, publicKey, expected, now = signedOperatorPermissionRecoveryFixture(t, nil)
 	expected.TargetOperatorIdentityID = "another-operator"
 	if _, err := VerifyOperatorPermissionRecoveryManifest(raw, signature, publicKey, expected, now); !errors.Is(err, ErrOperatorPermissionRecoveryManifest) {
 		t.Fatalf("wrong target argument must fail: %v", err)
