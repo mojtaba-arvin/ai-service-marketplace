@@ -255,8 +255,15 @@ func TestFinanceRulesHTTPUsesSessionGrantsAndKeepsPreviewReadOnly(t *testing.T) 
 	if err := json.Unmarshal(scheduled.Body.Bytes(), &scheduledRecord); err != nil {
 		t.Fatal(err)
 	}
-	if scheduledRecord.Rule.Status != financerules.StatusScheduled || scheduledRecord.PublishedBy != publisher.SubjectID {
-		t.Fatalf("schedule actor/status not persisted: %+v", scheduledRecord)
+	if scheduledRecord.Rule.Status != financerules.StatusScheduled || scheduledRecord.ScheduledFor == nil {
+		t.Fatalf("scheduled state/time not persisted: %+v", scheduledRecord)
+	}
+	var scheduledActor string
+	if err := pool.QueryRow(ctx, \`SELECT actor_id FROM finance_rule_lifecycle_events WHERE tenant_id=$1 AND rule_id=$2 AND version=2 AND event_type='scheduled'\`, platformTenantID, record.Rule.ID).Scan(&scheduledActor); err != nil {
+		t.Fatal(err)
+	}
+	if scheduledActor != publisher.SubjectID {
+		t.Fatalf("schedule event actor=%q want publisher %q", scheduledActor, publisher.SubjectID)
 	}
 
 	_, retirerToken := newOperatorToken(ActionFinanceRulesRetire)
