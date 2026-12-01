@@ -111,7 +111,7 @@ func TestProfessionalCRMIsolationReportsAndExportAuditContractPostgres(t *testin
 		"008_catalog_localization.sql", "015_order_schedule.sql",
 		"018_dispatch_offers.sql", "022_identity_memberships.sql", "023_order_tenant_scope.sql",
 		"009_ledger_accounts.sql", "010_ledger_idempotency_reversal.sql",
-		"011_payment_adapter_contract.sql", "012_settlement_reconciliation.sql",
+		"011_payment_adapter_contract.sql", "012_settlement_reconciliation.sql", "047_professional_export_audits.sql",
 	} {
 		raw, readErr := os.ReadFile(filepath.Join("..", "..", "migrations", name))
 		if readErr != nil {
@@ -250,19 +250,16 @@ func TestProfessionalCRMIsolationReportsAndExportAuditContractPostgres(t *testin
 	exportRequest := ProfessionalCRMExportRequest{
 		IdempotencyKey: "crm-export-"+id(), From: from, To: to, Limit: 10,
 	}
-	auditor := &testProfessionalExportAuditor{records: map[string]ProfessionalExportAuditRecord{}, createdAt: map[string]time.Time{}}
+	auditor := store.ProfessionalExportAuditor()
 	exported, err := store.ExportProfessionalCRM(ctx, actor, exportRequest, auditor)
-	if err != nil {
-		t.Fatal(err)
-	}
+	if err != nil { t.Fatal(err) }
 	if exported.Rows != 2 || len(exported.CSV) == 0 || bytes.Contains(exported.CSV, []byte(customerPhone)) {
 		t.Fatalf("export must be bounded and redact contact data: %#v", exported)
 	}
 	replayed, err := store.ExportProfessionalCRM(ctx, actor, exportRequest, auditor)
-	if err != nil {
-		t.Fatalf("same export request should replay idempotently: %v", err)
-	}
-	if replayed.ID != exported.ID || replayed.SHA256 != exported.SHA256 || !bytes.Equal(replayed.CSV, exported.CSV) {
+	if err != nil { t.Fatalf("same export request should replay idempotently: %v", err) }
+	if replayed.ID != exported.ID || replayed.SHA256 != exported.SHA256 ||
+		!bytes.Equal(replayed.CSV, exported.CSV) || !replayed.CreatedAt.Equal(exported.CreatedAt) {
 		t.Fatalf("export replay changed its result: first=%#v replay=%#v", exported, replayed)
 	}
 	changedRequest := exportRequest
@@ -270,14 +267,56 @@ func TestProfessionalCRMIsolationReportsAndExportAuditContractPostgres(t *testin
 	if _, err = store.ExportProfessionalCRM(ctx, actor, changedRequest, auditor); !errors.Is(err, ErrProfessionalExportIdempotencyConflict) {
 		t.Fatalf("same key with changed request must conflict: %v", err)
 	}
-	if len(auditor.records) != 1 {
-		t.Fatalf("idempotent replay must create exactly one audit record, got %d", len(auditor.records))
+	var audit ProfessionalExportAuditRecord
+	var auditCreatedAt time.Time
+	if err = pool.QueryRow(ctx,`
+		SELECT export_id,tenant_id,actor_identity_id,request_sha256,content_sha256,
+			row_count,format,period_start,period_end,created_at
+		FROM professional_export_audits WHERE export_id=$1
+	`,exported.ID).Scan(&audit.ExportID,&audit.TenantID,&audit.ActorIdentityID,&audit.RequestSHA256,
+		&audit.ContentSHA256,&audit.Rows,&audit.Format,&audit.PeriodStart,&audit.PeriodEnd,&auditCreatedAt);err!=nil{t.Fatal(err)}
+	if !auditCreatedAt.Equal(exported.CreatedAt) || audit.TenantID!=tenantA ||
+		audit.ActorIdentityID!=professionalA || audit.ContentSHA256!=exported.SHA256 ||
+		audit.Rows!=2 || audit.Format!="csv" {
+		t.Fatalf("audit record must contain scoped metadata and hashes only: %#v",audit)
 	}
-	audit := auditor.records[exported.ID]
-	if audit.TenantID != tenantA || audit.ActorIdentityID != professionalA ||
-		audit.ContentSHA256 != exported.SHA256 || audit.Rows != 2 || audit.Format != "csv" {
-		t.Fatalf("audit record must contain scoped metadata and hashes only: %#v", audit)
+	if _,err=pool.Exec(ctx,`UPDATE professional_export_audits SET row_count=row_count+1 WHERE export_id=$1`,exported.ID);err==nil {
+		t.Fatal("professional export audit update unexpectedly succeeded")
 	}
+	if _,err=pool.Exec(ctx,`DELETE FROM professional_export_audits WHERE export_id=$1`,exported.ID);err==nil {
+		t.Fatal("professional export audit delete unexpectedly succeeded")
+	}
+	if _,err=pool.Exec(ctx,`TRUNCATE professional_export_audits`);err==nil {
+		t.Fatal("professional export audit truncate unexpectedly succeeded")
+	}
+	crossActorRecord:=audit
+	crossActorRecord.ActorIdentityID=professionalOther
+	crossActorTx,beginErr:=pool.Begin(ctx);if beginErr!=nil{t.Fatal(beginErr)}
+	if _,auditErr:=auditor.RecordOrReplay(ctx,crossActorTx,crossActorRecord);!errors.Is(auditErr,ErrProfessionalExportIdempotencyConflict) {
+		_ = crossActorTx.Rollback(ctx)
+		t.Fatalf("cross-actor replay must conflict: %v",auditErr)
+	}
+	_ = crossActorTx.Rollback(ctx)
+	crossTenantRecord:=audit
+	crossTenantRecord.TenantID=tenantB
+	crossTenantTx,beginErr:=pool.Begin(ctx);if beginErr!=nil{t.Fatal(beginErr)}
+	if _,auditErr:=auditor.RecordOrReplay(ctx,crossTenantTx,crossTenantRecord);!errors.Is(auditErr,ErrProfessionalExportIdempotencyConflict) {
+		_ = crossTenantTx.Rollback(ctx)
+		t.Fatalf("cross-tenant replay must conflict: %v",auditErr)
+	}
+	_ = crossTenantTx.Rollback(ctx)
+	rollbackRecord:=audit
+	rollbackRecord.ExportID=professionalExportID(actor,"rollback-"+id())
+	rollbackTx,beginErr:=pool.Begin(ctx);if beginErr!=nil{t.Fatal(beginErr)}
+	if _,auditErr:=auditor.RecordOrReplay(ctx,rollbackTx,rollbackRecord);auditErr!=nil {
+		_ = rollbackTx.Rollback(ctx)
+		t.Fatal(auditErr)
+	}
+	if err=rollbackTx.Rollback(ctx);err!=nil{t.Fatal(err)}
+	var rolledBackCount int
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM professional_export_audits WHERE export_id=$1`,rollbackRecord.ExportID).Scan(&rolledBackCount);err!=nil{t.Fatal(err)}
+	if rolledBackCount!=0{t.Fatalf("caller transaction rollback left %d export audit rows",rolledBackCount)}
+
 	if _, err = store.ExportProfessionalCRM(ctx, actor, exportRequest, nil); !errors.Is(err, ErrProfessionalExportAuditUnavailable) {
 		t.Fatalf("exports must fail closed without an audit adapter: %v", err)
 	}
