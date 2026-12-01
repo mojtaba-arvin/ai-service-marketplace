@@ -3901,7 +3901,11 @@
                           },
                           "deletion_state": {
                             "type": "string",
-                            "enum": ["active", "deletion_pending", "deleted"]
+                            "enum": [
+                              "active",
+                              "deletion_pending",
+                              "deleted"
+                            ]
                           }
                         }
                       }
@@ -4151,7 +4155,11 @@
                           },
                           "deletion_state": {
                             "type": "string",
-                            "enum": ["active", "deletion_pending", "deleted"]
+                            "enum": [
+                              "active",
+                              "deletion_pending",
+                              "deleted"
+                            ]
                           }
                         }
                       }
@@ -4337,6 +4345,763 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/v1/operator/finance-rules": {
+      "post": {
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Create a tenant-scoped immutable finance rule draft",
+        "operationId": "createOperatorFinanceRuleDraft",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinanceRuleDraftRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Finance rule draft created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceRuleRecordResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Finance rule storage or market configuration is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/operator/finance-rules/{rule_id}/versions": {
+      "get": {
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "List immutable versions of a finance rule",
+        "operationId": "listOperatorFinanceRuleVersions",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "rule_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Versions ordered newest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "maxItems": 500,
+                  "items": {
+                    "$ref": "#/components/schemas/FinanceRuleRecordResponse"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Finance rule storage or market configuration is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Create the next immutable draft version of a finance rule",
+        "operationId": "createOperatorFinanceRuleVersion",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "rule_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinanceRuleDraftRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "New draft version created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceRuleRecordResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Finance rule storage or market configuration is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/operator/finance-rules/{rule_id}/versions/{version}": {
+      "get": {
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Read one immutable finance rule version",
+        "operationId": "getOperatorFinanceRuleVersion",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "rule_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tenant-scoped immutable finance rule version.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceRuleRecordResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Finance rule storage or market configuration is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/operator/finance-rules/{rule_id}/diff": {
+      "get": {
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Compare two immutable finance rule versions",
+        "operationId": "diffOperatorFinanceRuleVersions",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "rule_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          },
+          {
+            "name": "from_version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "to_version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Changed fields only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FinanceRuleFieldChange"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Finance rule storage or market configuration is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/operator/finance-rules/{rule_id}/versions/{version}/preview": {
+      "post": {
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Calculate a read-only finance rule preview without applying value",
+        "operationId": "previewOperatorFinanceRule",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "rule_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinanceRulePreviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Read-only preview result; no ledger or entitlement effect is created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceRulePreviewResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Finance rule storage or market configuration is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/operator/finance-rules/{rule_id}/versions/{version}/approve": {
+      "post": {
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Approve a draft finance rule version as a different operator",
+        "operationId": "approveOperatorFinanceRule",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "rule_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinanceRuleApprovalRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Finance rule version approved with reviewer provenance.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceRuleRecordResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Finance rule storage or market configuration is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/operator/finance-rules/{rule_id}/versions/{version}/schedule": {
+      "post": {
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Schedule an approved finance rule version for publication",
+        "operationId": "scheduleOperatorFinanceRule",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "rule_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinanceRuleScheduleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Finance rule version scheduled for activation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceRuleRecordResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Finance rule storage or market configuration is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/operator/finance-rules/{rule_id}/versions/{version}/retire": {
+      "post": {
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Retire a scheduled or active finance rule version",
+        "operationId": "retireOperatorFinanceRule",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "rule_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinanceRuleRetireRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Finance rule version retired with an immutable audit event.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceRuleRecordResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Finance rule storage or market configuration is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -5550,7 +6315,19 @@
               "operator:permissions:manage",
               "operator:audit:read",
               "incident:evidence:manage",
-              "incident:review"
+              "incident:review",
+              "finance:rules:read",
+              "finance:rules:author",
+              "finance:rules:approve",
+              "finance:rules:publish",
+              "finance:rules:retire",
+              "finance:accounts:manage",
+              "finance:rules:apply",
+              "finance:rules:reverse",
+              "finance:entitlements:redeem",
+              "finance:entitlements:expire",
+              "finance:entitlements:revoke",
+              "finance:case:manage"
             ]
           },
           "granted_by_identity_id": {
@@ -5605,7 +6382,19 @@
               "operator:permissions:manage",
               "operator:audit:read",
               "incident:evidence:manage",
-              "incident:review"
+              "incident:review",
+              "finance:rules:read",
+              "finance:rules:author",
+              "finance:rules:approve",
+              "finance:rules:publish",
+              "finance:rules:retire",
+              "finance:accounts:manage",
+              "finance:rules:apply",
+              "finance:rules:reverse",
+              "finance:entitlements:redeem",
+              "finance:entitlements:expire",
+              "finance:entitlements:revoke",
+              "finance:case:manage"
             ]
           },
           "reason": {
@@ -5816,6 +6605,451 @@
               "$ref": "#/components/schemas/OrderHistoryEvent"
             }
           }
+        }
+      },
+      "FinanceRule": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "version",
+          "market_id",
+          "currency",
+          "kind",
+          "value_class",
+          "status",
+          "basis",
+          "rate",
+          "rounding",
+          "effective_from",
+          "priority",
+          "provenance"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "market_id": {
+            "type": "string",
+            "pattern": "^[A-Z]{2,8}$"
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "commission",
+              "reward",
+              "penalty",
+              "coupon",
+              "credit"
+            ]
+          },
+          "value_class": {
+            "type": "string",
+            "enum": [
+              "cash",
+              "non_cash_entitlement"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "preview",
+              "approved",
+              "scheduled",
+              "active",
+              "retired"
+            ]
+          },
+          "basis": {
+            "type": "string",
+            "enum": [
+              "fixed_minor",
+              "percentage"
+            ]
+          },
+          "rate": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "rounding": {
+            "type": "string",
+            "enum": [
+              "half_up",
+              "down",
+              "up"
+            ]
+          },
+          "effective_from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "effective_until": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "priority": {
+            "type": "integer"
+          },
+          "minimum_minor": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "maximum_minor": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "provenance": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "approval_id": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "approved_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "FinanceRuleDraftRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "market_id",
+          "currency",
+          "kind",
+          "value_class",
+          "basis",
+          "rate",
+          "rounding",
+          "effective_from",
+          "priority",
+          "provenance",
+          "reason"
+        ],
+        "properties": {
+          "market_id": {
+            "type": "string",
+            "pattern": "^[A-Z]{2,8}$"
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "commission",
+              "reward",
+              "penalty",
+              "coupon",
+              "credit"
+            ]
+          },
+          "value_class": {
+            "type": "string",
+            "enum": [
+              "cash",
+              "non_cash_entitlement"
+            ]
+          },
+          "basis": {
+            "type": "string",
+            "enum": [
+              "fixed_minor",
+              "percentage"
+            ]
+          },
+          "rate": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "rounding": {
+            "type": "string",
+            "enum": [
+              "half_up",
+              "down",
+              "up"
+            ]
+          },
+          "effective_from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "effective_until": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "priority": {
+            "type": "integer"
+          },
+          "minimum_minor": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "maximum_minor": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "provenance": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      },
+      "FinanceRuleRecordResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "tenant_id",
+          "rule",
+          "created_by",
+          "created_at"
+        ],
+        "properties": {
+          "tenant_id": {
+            "type": "string"
+          },
+          "rule": {
+            "$ref": "#/components/schemas/FinanceRule"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "approved_by": {
+            "type": "string"
+          },
+          "published_by": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "approved_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "scheduled_for": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "activated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "retired_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_reason": {
+            "type": "string"
+          }
+        }
+      },
+      "FinanceRuleApprovalRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "approval_id",
+          "reason"
+        ],
+        "properties": {
+          "approval_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      },
+      "FinanceRuleScheduleRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "scheduled_for",
+          "reason"
+        ],
+        "properties": {
+          "scheduled_for": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      },
+      "FinanceRuleRetireRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      },
+      "FinanceRulePreviewRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "market_id",
+          "currency",
+          "at",
+          "basis_minor",
+          "source_id"
+        ],
+        "properties": {
+          "market_id": {
+            "type": "string",
+            "pattern": "^[A-Z]{2,8}$"
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "basis_minor": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "source_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        }
+      },
+      "FinanceRulePreviewResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "rule_id",
+          "rule_version",
+          "market_id",
+          "currency",
+          "kind",
+          "value_class",
+          "basis_minor",
+          "amount_minor",
+          "preview_only",
+          "input_hash",
+          "application_hash",
+          "rule_snapshot"
+        ],
+        "properties": {
+          "rule_id": {
+            "type": "string"
+          },
+          "rule_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "market_id": {
+            "type": "string",
+            "pattern": "^[A-Z]{2,8}$"
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "commission",
+              "reward",
+              "penalty",
+              "coupon",
+              "credit"
+            ]
+          },
+          "value_class": {
+            "type": "string",
+            "enum": [
+              "cash",
+              "non_cash_entitlement"
+            ]
+          },
+          "basis_minor": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "preview_only": {
+            "type": "boolean"
+          },
+          "input_hash": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "application_hash": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "rule_snapshot": {
+            "$ref": "#/components/schemas/FinanceRule"
+          }
+        }
+      },
+      "FinanceRuleFieldChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "field",
+          "before",
+          "after"
+        ],
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "before": {},
+          "after": {}
         }
       }
     },
