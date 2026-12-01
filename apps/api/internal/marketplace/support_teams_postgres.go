@@ -27,7 +27,7 @@ func authorizeSupportTeamManageTx(ctx context.Context, tx pgx.Tx, actor Actor) e
 		SELECT agent.identity_id
 		FROM support_agents agent
 		JOIN identity_memberships role_membership
-		  ON role_membership.tenant_id=agent.tenant_id AND role_membership.identity_id=agent.identity_id AND role_membership.role='support'
+		  ON role_membership.tenant_id=agent.tenant_id AND role_membership.identity_id=agent.identity_id AND role_membership.role='support' AND role_membership.status='active'
 		JOIN support_agent_action_grants grant_row
 		  ON grant_row.tenant_id=agent.tenant_id AND grant_row.identity_id=agent.identity_id
 		WHERE agent.tenant_id=$1 AND agent.identity_id=$2 AND agent.active=true
@@ -182,7 +182,7 @@ func (s *Store) AddSupportTeamMember(ctx context.Context, actor Actor, teamID,id
 	err=tx.QueryRow(ctx,`
 		SELECT agent.identity_id FROM support_agents agent
 		JOIN identity_memberships role_membership
-		  ON role_membership.tenant_id=agent.tenant_id AND role_membership.identity_id=agent.identity_id AND role_membership.role='support'
+		  ON role_membership.tenant_id=agent.tenant_id AND role_membership.identity_id=agent.identity_id AND role_membership.role='support' AND role_membership.status='active'
 		WHERE agent.tenant_id=$1 AND agent.identity_id=$2 AND agent.active=true
 		FOR SHARE OF agent,role_membership
 	`,actor.TenantID,identityID).Scan(&activeAgent)
