@@ -150,7 +150,7 @@ func (s *Store) CreateIncidentReport(ctx context.Context, actor Actor, input Inc
 	var membershipID string
 	err = tx.QueryRow(ctx, `
 		SELECT id FROM identity_memberships
-		WHERE identity_id=$1 AND tenant_id=$2 AND role=$3
+		WHERE identity_id=$1 AND tenant_id=$2 AND role=$3 AND status='active'
 		FOR SHARE
 	`, actor.SubjectID, *orderTenantID, string(actor.Role)).Scan(&membershipID)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -422,7 +422,7 @@ func (s *Store) TransitionIncidentReport(ctx context.Context, actor Actor, repor
 		var membershipID, grantID string
 		err = tx.QueryRow(ctx, `
 			SELECT id FROM identity_memberships
-			WHERE identity_id=$1 AND tenant_id=$2 AND role='operator'
+			WHERE identity_id=$1 AND tenant_id=$2 AND role='operator' AND status='active'
 			FOR SHARE
 		`, input.AssignedReviewerIdentityID, actor.TenantID).Scan(&membershipID)
 		if errors.Is(err, pgx.ErrNoRows) { return IncidentReport{}, ErrForbidden }
