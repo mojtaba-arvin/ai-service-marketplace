@@ -80,6 +80,7 @@ func observeAuthResponse(m *SecurityMetrics, r *http.Request, status int) {
 	switch {
 	case status >= 200 && status < 300: outcome = "success"
 	case status == http.StatusTooManyRequests: outcome = "rate_limited"
+	case category == "otp_verification" && status == http.StatusUnauthorized: outcome = "invalid"
 	case status == http.StatusUnauthorized || status == http.StatusForbidden: outcome = "denied"
 	case status >= 400 && status < 500: outcome = "invalid"
 	}
