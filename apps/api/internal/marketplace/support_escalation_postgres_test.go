@@ -1,0 +1,118 @@
+package marketplace
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+func supportEscalationPostgresFixture(t *testing.T) (*pgxpool.Pool, *Store, Actor, string, string) {
+	t.Helper()
+	dsn:=os.Getenv("TEST_DATABASE_URL")
+	if dsn=="" { t.Skip("TEST_DATABASE_URL is not configured") }
+	ctx,cancel:=context.WithTimeout(context.Background(),45*time.Second); defer cancel()
+	admin,err:=pgxpool.New(ctx,dsn);if err!=nil{t.Fatal(err)}
+	schema:="support_escalation_"+fmt.Sprint(time.Now().UnixNano())
+	if _,err=admin.Exec(ctx,"CREATE SCHEMA "+schema);err!=nil{admin.Close();t.Fatal(err)}
+	config,err:=pgxpool.ParseConfig(dsn);if err!=nil{t.Fatal(err)}
+	config.ConnConfig.RuntimeParams["search_path"]=schema
+	pool,err:=pgxpool.NewWithConfig(ctx,config);if err!=nil{t.Fatal(err)}
+	t.Cleanup(func(){pool.Close();_,_=admin.Exec(context.Background(),"DROP SCHEMA "+schema+" CASCADE");admin.Close()})
+	for _,name:=range []string{
+		"001_walking_skeleton.sql","002_identity.sql","007_market_config.sql",
+		"008_catalog_localization.sql","019_outbox_delivery.sql","021_support_cases.sql",
+		"046_support_escalation_workflow.sql",
+	}{
+		raw,readErr:=os.ReadFile(filepath.Join("..","..","migrations",name));if readErr!=nil{t.Fatal(readErr)}
+		if _,err=execMigrationScript(ctx,pool,raw);err!=nil{t.Fatalf("apply %s: %v",name,err)}
+	}
+	actorID:=newTestIdentity(t,ctx,pool)
+	targetID:=newTestIdentity(t,ctx,pool)
+	requesterID:=newTestIdentity(t,ctx,pool)
+	tenant:="support-tenant-"+newTestID(t)
+	if _,err=pool.Exec(ctx,`INSERT INTO support_agents(tenant_id,identity_id,active) VALUES($1,$2,true),($1,$3,true)`,tenant,actorID,targetID);err!=nil{t.Fatal(err)}
+	for _,action:=range []string{"support:case:read","support:escalation:manage","support:escalation:approve"}{
+		if _,err=pool.Exec(ctx,`INSERT INTO support_agent_action_grants(id,tenant_id,identity_id,action,granted_by_identity_id,grant_reason) VALUES($1,$2,$3,$4,$3,'integration fixture')`,"grant-"+action+"-"+newTestID(t),tenant,actorID,action);err!=nil{t.Fatal(err)}
+	}
+	if _,err=pool.Exec(ctx,`
+		INSERT INTO markets(code,default_locale,currency,timezone,policy_version,enabled)
+		VALUES('OM','en','OMR','Asia/Muscat','test-v1',true)
+		ON CONFLICT(code) DO NOTHING
+	`);err!=nil{t.Fatal(err)}
+	if _,err=pool.Exec(ctx,`INSERT INTO market_locales(market_code,locale,is_default) VALUES('OM','en',true) ON CONFLICT DO NOTHING`);err!=nil{t.Fatal(err)}
+	return pool,&Store{DB:pool},Actor{SubjectID:actorID,TenantID:tenant,Role:RoleSupport},targetID,requesterID
+}
+
+func TestPostgresEscalationApprovalIsAtomicAndIdempotent(t *testing.T) {
+	pool,store,actor,targetID,requesterID:=supportEscalationPostgresFixture(t)
+	ctx,cancel:=context.WithTimeout(context.Background(),30*time.Second);defer cancel()
+	now:=time.Now().UTC().Truncate(time.Microsecond)
+	due:=now.Add(time.Hour)
+	caseID:="case-"+newTestID(t)
+	if _,err:=pool.Exec(ctx,`
+		INSERT INTO support_cases(id,tenant_id,requester_identity_id,market_code,locale,category,priority,status,title,description,sla_due_at)
+		VALUES($1,$2,$3,'OM','en','billing','normal','open','Escalation test case','fixture',$4)
+	`,caseID,actor.TenantID,requesterID,due);err!=nil{t.Fatal(err)}
+	var caseUpdated time.Time
+	if err:=pool.QueryRow(ctx,`SELECT updated_at FROM support_cases WHERE id=$1`,caseID).Scan(&caseUpdated);err!=nil{t.Fatal(err)}
+	service:=store.SupportEscalationServiceForStore()
+	service.Now=func()time.Time{return now}
+	policy,err:=service.CreatePolicy(ctx,actor,EscalationPolicy{
+		ID:"policy-"+newTestID(t),EffectiveFrom:now.Add(-time.Hour),
+		Steps:[]EscalationStep{{Level:1,OffsetFromDueSeconds:7200,TargetSupportIdentityID:targetID,TargetPriority:"high"}},
+	})
+	if err!=nil{t.Fatalf("create policy: %v",err)}
+	if policy.Version!=1{t.Fatalf("first policy version=%d, want 1",policy.Version)}
+	created,err:=service.GenerateCandidates(ctx,10)
+	if err!=nil||created!=1{t.Fatalf("generate candidate: created=%d err=%v",created,err)}
+	candidates,err:=service.ListQueue(ctx,actor,EscalationQueueFilter{Status:"pending"},10)
+	if err!=nil||len(candidates)!=1{t.Fatalf("list queue: candidates=%d err=%v",len(candidates),err)}
+	candidate:=candidates[0]
+	template:=NotificationTemplateRef{ID:"approved-template",Revision:1,TenantID:actor.TenantID,MarketID:"OM",Locale:"en",Approved:true}
+	service.Templates=escalationTemplateFixture{template:template}
+	approved,err:=service.Approve(ctx,actor,candidate.ID,"operator approved escalation",true,template.ID)
+	if err!=nil{t.Fatalf("approve candidate: %v",err)}
+	if approved.Status!="approved"{t.Fatalf("candidate status=%s",approved.Status)}
+	var assignee,priority string
+	if err=pool.QueryRow(ctx,`SELECT assigned_support_identity_id,priority FROM support_cases WHERE id=$1`,caseID).Scan(&assignee,&priority);err!=nil{t.Fatal(err)}
+	if assignee!=targetID||priority!="high"{t.Fatalf("case update assignee=%s priority=%s",assignee,priority)}
+	var audits,outboxCount,caseEvents int
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM support_escalation_events WHERE candidate_id=$1 AND event_type='approved'`,candidate.ID).Scan(&audits);err!=nil{t.Fatal(err)}
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE aggregate_id=$1 AND event_type='support.escalation.approved'`,candidate.ID).Scan(&outboxCount);err!=nil{t.Fatal(err)}
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM support_case_events WHERE case_id=$1 AND action='assigned'`,caseID).Scan(&caseEvents);err!=nil{t.Fatal(err)}
+	if audits!=1||outboxCount!=1||caseEvents!=1{t.Fatalf("expected one atomic audit/outbox/case event; got audit=%d outbox=%d case_events=%d",audits,outboxCount,caseEvents)}
+	if _,err=service.Approve(ctx,actor,candidate.ID,"duplicate approval",false,"");!errors.Is(err,ErrEscalationConflict){t.Fatalf("duplicate approval error=%v, want conflict",err)}
+	var after int
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM support_escalation_events WHERE candidate_id=$1 AND event_type='approved'`,candidate.ID).Scan(&after);err!=nil{t.Fatal(err)}
+	if after!=1{t.Fatalf("duplicate approval appended %d approval audits",after)}
+	_ = caseUpdated
+}
+
+func TestPostgresEscalationApprovalFailsClosedForTeamTargetAndRevokedGrant(t *testing.T) {
+	pool,store,actor,_,requesterID:=supportEscalationPostgresFixture(t)
+	ctx,cancel:=context.WithTimeout(context.Background(),30*time.Second);defer cancel()
+	now:=time.Now().UTC().Truncate(time.Microsecond)
+	due:=now.Add(time.Hour)
+	caseID:="case-"+newTestID(t)
+	if _,err:=pool.Exec(ctx,`
+		INSERT INTO support_cases(id,tenant_id,requester_identity_id,market_code,locale,category,priority,status,title,description,sla_due_at)
+		VALUES($1,$2,$3,'OM','en','billing','normal','open','Escalation test case','fixture',$4)
+	`,caseID,actor.TenantID,requesterID,due);err!=nil{t.Fatal(err)}
+	service:=store.SupportEscalationServiceForStore();service.Now=func()time.Time{return now}
+	policy,err:=service.CreatePolicy(ctx,actor,EscalationPolicy{ID:"team-policy-"+newTestID(t),EffectiveFrom:now.Add(-time.Hour),Steps:[]EscalationStep{{Level:1,OffsetFromDueSeconds:7200,TargetTeamID:"not-yet-managed-team"}}})
+	if err!=nil{t.Fatal(err)}
+	if n,err:=service.GenerateCandidates(ctx,10);err!=nil||n!=1{t.Fatalf("candidate generation n=%d err=%v",n,err)}
+	queue,err:=service.ListQueue(ctx,actor,EscalationQueueFilter{Status:"pending"},10);if err!=nil||len(queue)!=1{t.Fatalf("queue=%d err=%v",len(queue),err)}
+	if _,err=service.Approve(ctx,actor,queue[0].ID,"team target is not yet supported",false,"");!errors.Is(err,ErrEscalationConflict){t.Fatalf("team target should fail closed, got %v",err)}
+	if _,err=pool.Exec(ctx,`UPDATE support_agent_action_grants SET revoked_at=now(),revoked_by_identity_id=$3,revoke_reason='revoked in fixture' WHERE tenant_id=$1 AND identity_id=$2 AND action='support:escalation:approve'`,actor.TenantID,actor.SubjectID,requesterID);err!=nil{t.Fatal(err)}
+	if _,err=service.Approve(ctx,actor,queue[0].ID,"revoked grant",false,"");!errors.Is(err,ErrForbidden){t.Fatalf("revoked approval grant should deny, got %v",err)}
+	var status string
+	if err=pool.QueryRow(ctx,`SELECT status FROM support_escalation_candidates WHERE id=$1`,queue[0].ID).Scan(&status);err!=nil{t.Fatal(err)}
+	if status!="pending"{t.Fatalf("denied approvals must not mutate candidate, status=%s",status)}
+}
