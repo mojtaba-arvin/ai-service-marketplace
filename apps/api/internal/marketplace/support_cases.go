@@ -49,7 +49,7 @@ func (s *Store) CreateSupportCase(ctx context.Context,actor Actor,category,prior
  if !marketEnabled{return SupportCase{},ErrSupportCaseInput}
  var result SupportCase
  err=tx.QueryRow(ctx,`
- INSERT INTO support_cases(id,tenant_id,requester_identity_id,COALESCE(market_code,''),COALESCE(locale,''),category,priority,status,title,description,sla_due_at)
+ INSERT INTO support_cases(id,tenant_id,requester_identity_id,market_code,locale,category,priority,status,title,description,sla_due_at)
  VALUES($1,$2,$3,$4,$5,$6,$7,'open',$8,$9,$10)
  RETURNING id,tenant_id,requester_identity_id,COALESCE(market_code,''),COALESCE(locale,''),category,priority,status,title,description,sla_due_at,created_at,updated_at
  `,id,actor.TenantID,actor.SubjectID,marketCode,locale,category,priority,title,description,slaDueAt.UTC()).Scan(
