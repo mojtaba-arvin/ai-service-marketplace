@@ -121,6 +121,11 @@ func TestFinanceRuleLifecyclePostgresSerializesConcurrentApproval(t *testing.T) 
 		Status:financerules.StatusDraft,Basis:financerules.FixedMinor,
 		Rate:0,Rounding:financerules.HalfUp,EffectiveFrom:now.Add(time.Hour),Provenance:"adopter-policy:FIN-008/race"}
 	if _,err=service.CreateDraft(ctx,financerules.Actor{TenantID:tenant,IdentityID:author.SubjectID},rule,"draft for concurrency test");err!=nil{t.Fatal(err)}
+	if _,err=pool.Exec(ctx,`UPDATE finance_rule_versions
+		SET entitlement_expiry_policy='after_duration',entitlement_expiry_duration_seconds=3600
+		WHERE tenant_id=$1 AND rule_id=$2 AND version=1`,tenant,ruleID);err==nil{
+		t.Fatal("immutable entitlement expiry policy update unexpectedly succeeded")
+	}
 
 	start:=make(chan struct{})
 	errs:=make(chan error,2)
