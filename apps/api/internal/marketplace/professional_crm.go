@@ -337,8 +337,8 @@ func normalizeProfessionalExportRequest(request ProfessionalCRMExportRequest) (P
 	if request.Limit < 1 || request.Limit > professionalExportMaxRows {
 		return ProfessionalCRMExportRequest{}, ErrProfessionalCRMInput
 	}
-	request.From = request.From.UTC()
-	request.To = request.To.UTC()
+	request.From = request.From.UTC().Truncate(time.Microsecond)
+	request.To = request.To.UTC().Truncate(time.Microsecond)
 	return request, nil
 }
 
