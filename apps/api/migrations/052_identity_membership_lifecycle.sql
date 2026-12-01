@@ -325,11 +325,16 @@ BEGIN
     RETURN NEW;
 END $;
 
-DROP TRIGGER IF EXISTS incident_reports_active_reviewer_membership_guard
-    ON incident_reports;
-CREATE TRIGGER incident_reports_active_reviewer_membership_guard
-BEFORE UPDATE OF assigned_reviewer_identity_id ON incident_reports
-FOR EACH ROW EXECUTE FUNCTION guard_active_incident_reviewer_membership();
+DO $
+BEGIN
+    IF to_regclass('incident_reports') IS NOT NULL THEN
+        DROP TRIGGER IF EXISTS incident_reports_active_reviewer_membership_guard
+            ON incident_reports;
+        CREATE TRIGGER incident_reports_active_reviewer_membership_guard
+        BEFORE UPDATE OF assigned_reviewer_identity_id ON incident_reports
+        FOR EACH ROW EXECUTE FUNCTION guard_active_incident_reviewer_membership();
+    END IF;
+END $;
 
 -- Membership-management capability is deliberately grantable only through
 -- the existing scoped operator-permission administration boundary.
