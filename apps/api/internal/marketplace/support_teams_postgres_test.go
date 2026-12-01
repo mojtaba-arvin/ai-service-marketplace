@@ -155,22 +155,25 @@ func TestTeamEscalationResolvesCurrentMembershipAtApprovalAndPersistsSnapshot(t 
 	}
 }
 
-func TestTeamEscalationFailsClosedWhenTeamIsEmptyOrInactiveAtApproval(t *testing.T) {
-	for _,deactivate:=range []bool{false,true}{
-		t.Run(map[bool]string{false:"empty",true:"inactive"}[deactivate],func(t *testing.T){
+func TestTeamEscalationFailsClosedWhenTeamIsEmptyInactiveOrArchivedAtApproval(t *testing.T) {
+	for _,state:=range []string{"empty","inactive","archived"}{
+		t.Run(state,func(t *testing.T){
 			pool,store,actor,targetID,_:=supportEscalationPostgresFixture(t)
 			ctx,cancel:=context.WithTimeout(context.Background(),30*time.Second);defer cancel()
 			team,err:=store.CreateSupportTeam(ctx,actor,"Tier Two","create team")
 			if err!=nil{t.Fatal(err)}
 			if _,err=store.AddSupportTeamMember(ctx,actor,team.ID,targetID,"add first agent");err!=nil{t.Fatal(err)}
 			service,candidate,caseID,_:=createTeamEscalationCandidate(t,ctx,pool,store,actor,team.ID)
-			if deactivate{
+			switch state{
+			case "inactive":
 				if _,err=pool.Exec(ctx,`UPDATE support_agents SET active=false WHERE tenant_id=$1 AND identity_id=$2`,actor.TenantID,targetID);err!=nil{t.Fatal(err)}
-			}else{
+			case "empty":
 				if _,err=store.RemoveSupportTeamMember(ctx,actor,team.ID,targetID,"remove only member before approval");err!=nil{t.Fatal(err)}
+			case "archived":
+				if _,err=store.ArchiveSupportTeam(ctx,actor,team.ID,"archive before approval");err!=nil{t.Fatal(err)}
 			}
 			if _,err=service.Approve(ctx,actor,candidate.ID,"approval should fail closed",false,"");!errors.Is(err,ErrEscalationConflict){
-				t.Fatalf("empty/inactive team target must conflict, got %v",err)
+				t.Fatalf("%s team target must conflict, got %v",state,err)
 			}
 			var status string
 			if err=pool.QueryRow(ctx,`SELECT status FROM support_escalation_candidates WHERE id=$1`,candidate.ID).Scan(&status);err!=nil||status!="stale"{
