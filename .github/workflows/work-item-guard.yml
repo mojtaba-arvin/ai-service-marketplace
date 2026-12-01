@@ -106,10 +106,12 @@ jobs:
               exit 1
             fi
           elif [[ "$HEAD_REF" == "fix/issue-627-work-item-guard-execution" ]]; then
-            protected_changes="$(printf '%s\n' "$changed" | grep -E '^(\.github/|tests/spec/)' | grep -Ev '^\.github/workflows/(work-item-guard|commit-identity)\.yml
-            echo "Implementation branches may not modify protected policy or spec-test paths."
-            exit 1
-          fi
+            protected_changes="$(printf '%s\n' "$changed" | grep -E '^(\.github/|tests/spec/)' | grep -Ev '^\.github/workflows/(work-item-guard|commit-identity)\.yml$' || true)"
+            if [[ -n "$protected_changes" ]]; then
+              printf '%s\n' "$protected_changes"
+              echo "The Work Item Guard repair may change only the guard and its bootstrap-check naming under protected paths."
+              exit 1
+            fi
 
           if printf '%s\n' "$changed" | grep -qx 'feature_list.json'; then
             if [[ "$HEAD_REF" == "docs/issue-279-maintainer-led-acceptance" ]]; then
