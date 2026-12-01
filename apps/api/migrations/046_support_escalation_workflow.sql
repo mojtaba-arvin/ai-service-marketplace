@@ -99,6 +99,9 @@ FOR EACH STATEMENT EXECUTE FUNCTION reject_support_agent_permission_event_mutati
 CREATE OR REPLACE FUNCTION guard_support_agent_action_grant_mutation()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
+    IF TG_OP = 'TRUNCATE' THEN
+        RAISE EXCEPTION 'support agent grants cannot be truncated';
+    END IF;
     IF TG_OP = 'DELETE' THEN
         RAISE EXCEPTION 'support agent grants cannot be deleted; revoke them';
     END IF;
@@ -227,6 +230,9 @@ CREATE INDEX IF NOT EXISTS support_escalation_candidates_queue_idx
 CREATE OR REPLACE FUNCTION guard_support_escalation_candidate_mutation()
 RETURNS trigger LANGUAGE plpgsql AS $
 BEGIN
+    IF TG_OP='TRUNCATE' THEN
+        RAISE EXCEPTION 'support escalation candidates cannot be truncated';
+    END IF;
     IF TG_OP='DELETE' THEN
         RAISE EXCEPTION 'support escalation candidates cannot be deleted';
     END IF;
