@@ -45,6 +45,7 @@ type Key struct {
 }
 
 type Page struct {
+	TenantID string `json:"-"`
 	Key
 	Version        int
 	ServiceSlug    string
