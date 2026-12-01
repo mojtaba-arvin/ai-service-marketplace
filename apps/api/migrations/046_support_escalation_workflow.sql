@@ -3,7 +3,8 @@ ALTER TABLE support_cases
     ADD COLUMN IF NOT EXISTS market_code text,
     ADD COLUMN IF NOT EXISTS locale text;
 
-DO $
+DO $$
+
 BEGIN
     IF NOT EXISTS (
         SELECT 1 FROM pg_constraint
@@ -26,7 +27,7 @@ BEGIN
             REFERENCES market_locales(market_code, locale)
             ON DELETE RESTRICT;
     END IF;
-END $;
+END $$;
 
 CREATE UNIQUE INDEX IF NOT EXISTS support_cases_tenant_id_unique
     ON support_cases(tenant_id, id);
@@ -228,7 +229,8 @@ CREATE INDEX IF NOT EXISTS support_escalation_candidates_queue_idx
     ON support_escalation_candidates(tenant_id, market_code, status, sla_due_at, case_priority, created_at);
 
 CREATE OR REPLACE FUNCTION guard_support_escalation_candidate_mutation()
-RETURNS trigger LANGUAGE plpgsql AS $
+RETURNS trigger LANGUAGE plpgsql AS $$
+
 BEGIN
     IF TG_OP='TRUNCATE' THEN
         RAISE EXCEPTION 'support escalation candidates cannot be truncated';
@@ -262,7 +264,7 @@ BEGIN
         RAISE EXCEPTION 'support escalation candidate facts are immutable; only a pending terminal decision is allowed';
     END IF;
     RETURN NEW;
-END $;
+END $$;
 DROP TRIGGER IF EXISTS support_escalation_candidates_guard ON support_escalation_candidates;
 CREATE TRIGGER support_escalation_candidates_guard
 BEFORE UPDATE OR DELETE ON support_escalation_candidates
