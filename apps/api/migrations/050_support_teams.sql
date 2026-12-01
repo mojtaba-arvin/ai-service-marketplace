@@ -182,9 +182,13 @@ ALTER TABLE support_escalation_candidates
 -- pre-registry candidates may exist; approval resolves it tenant-scoped and fails closed if absent.
 
 ALTER TABLE support_escalation_candidates
+    DROP CONSTRAINT IF EXISTS support_escalation_candidates_resolved_agent_fk;
+ALTER TABLE support_escalation_candidates
     ADD CONSTRAINT support_escalation_candidates_resolved_agent_fk
     FOREIGN KEY (tenant_id,resolved_support_identity_id)
     REFERENCES support_agents(tenant_id,identity_id) ON DELETE RESTRICT;
+ALTER TABLE support_escalation_candidates
+    DROP CONSTRAINT IF EXISTS support_escalation_candidates_team_resolution_check;
 ALTER TABLE support_escalation_candidates
     ADD CONSTRAINT support_escalation_candidates_team_resolution_check
     CHECK (
@@ -208,10 +212,9 @@ BEGIN
         EXECUTE format('ALTER TABLE support_escalation_candidates DROP CONSTRAINT %I',item.conname);
         found_approved_target_check := true;
     END LOOP;
-    IF NOT found_approved_target_check THEN
-        RAISE EXCEPTION 'expected support escalation approved-target check was not found';
-    END IF;
 END $migration$;
+ALTER TABLE support_escalation_candidates
+    DROP CONSTRAINT IF EXISTS support_escalation_candidates_approved_target_check;
 ALTER TABLE support_escalation_candidates
     ADD CONSTRAINT support_escalation_candidates_approved_target_check
     CHECK (status <> 'approved' OR COALESCE(target_support_identity_id,resolved_support_identity_id) IS NOT NULL);
