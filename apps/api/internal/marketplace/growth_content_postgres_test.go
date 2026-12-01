@@ -47,6 +47,7 @@ func newGrowthContentFixture(t *testing.T) growthContentFixture {
 		if err=tx.Commit(ctx);err!=nil{t.Fatal(err)}
 	}
 	grant(author,string(growthcontent.ActionAuthor))
+	grant(author,string(growthcontent.ActionReview))
 	grant(author,string(growthcontent.ActionPublish))
 	grant(reviewer,string(growthcontent.ActionReview))
 	grant(publisher,string(growthcontent.ActionPublish))
@@ -91,6 +92,7 @@ func (f growthContentFixture) createApproved(t *testing.T)growthcontent.Version{
 	if err!=nil{t.Fatalf("create draft: %v",err)}
 	if draft.Page.Version!=1||draft.Page.TenantID!=f.tenant{t.Fatalf("unexpected tenant/version allocation: %#v",draft.Page)}
 	submitted,err:=f.service.Submit(ctx,f.actor(f.author),draft.ID);if err!=nil{t.Fatalf("submit: %v",err)}
+	if _,selfErr:=f.service.Review(ctx,f.actor(f.author),submitted.ID,true,"self review","approval-self");!errors.Is(selfErr,growthcontent.ErrConflict){t.Fatalf("author self-review error=%v",selfErr)}
 	approved,err:=f.service.Review(ctx,f.actor(f.reviewer),submitted.ID,true,"reviewed against source material","approval-growth-1")
 	if err!=nil{t.Fatalf("review: %v",err)}
 	return approved
@@ -107,7 +109,6 @@ func (m growthEligibilityMutator) Eligible(ctx context.Context,p growthcontent.P
 func TestPostgresGrowthContentEnforcesSeparateAuthorReviewerPublisherAndImmutableEvidence(t *testing.T){
 	f:=newGrowthContentFixture(t);ctx:=context.Background()
 	approved:=f.createApproved(t)
-	if _,err:=f.service.Review(ctx,f.actor(f.author),approved.ID,true,"self review","approval-self");!errors.Is(err,growthcontent.ErrConflict){t.Fatalf("author self-review error=%v",err)}
 	if _,err:=f.service.Publish(ctx,f.actor(f.reviewer),approved.ID,time.Time{},"publish");!errors.Is(err,growthcontent.ErrUnauthorized){t.Fatalf("reviewer without publisher grant error=%v",err)}
 	if _,err:=f.service.Publish(ctx,f.actor(f.author),approved.ID,time.Time{},"publish");!errors.Is(err,growthcontent.ErrConflict){t.Fatalf("author with publisher grant self-published: %v",err)}
 	published,err:=f.service.Publish(ctx,f.actor(f.publisher),approved.ID,time.Time{},"publish after independent review")
