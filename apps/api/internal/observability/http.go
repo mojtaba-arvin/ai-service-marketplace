@@ -120,6 +120,10 @@ func httpWithSecurityMetrics(next http.Handler, logger *slog.Logger, metrics *Se
 				slog.Int("response_bytes", recorder.bytes),
 				slog.Bool("panicked", panicked),
 			)
+			if metrics != nil && recorder.status == http.StatusForbidden && routeClass(r.URL.Path) == "api" {
+				metrics.RecordSecurityEvent("authorization_denial", "denied")
+			}
+			if metrics != nil { observeAuthResponse(metrics, r, recorder.status) }
 			if panicked {
 				panic(recovered)
 			}
