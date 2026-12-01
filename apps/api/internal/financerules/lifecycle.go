@@ -104,12 +104,32 @@ func (s Service) CreateDraft(ctx context.Context, actor Actor, rule Rule, reason
 	return s.Repository.CreateDraft(ctx,Record{TenantID:actor.TenantID,Rule:rule,CreatedBy:actor.IdentityID,CreatedAt:s.now(),LastReason:reason})
 }
 
+func (s Service) GetVersion(ctx context.Context, actor Actor, ruleID string, version int) (Record,error) {
+	if err:=s.authorize(ctx,actor,ActionRead);err!=nil{return Record{},err}
+	return s.get(ctx,actor,ruleID,version)
+}
+
+func (s Service) ListVersions(ctx context.Context, actor Actor, ruleID string) ([]Record,error) {
+	if err:=s.authorize(ctx,actor,ActionRead);err!=nil{return nil,err}
+	if s.Repository==nil || strings.TrimSpace(ruleID)=="" { return nil,ErrInvalidInput }
+	versions,err:=s.Repository.ListVersions(ctx,actor.TenantID,ruleID)
+	if err!=nil{return nil,err}
+	if len(versions)==0{return nil,ErrRuleNotFound}
+	for _,record:=range versions {
+		if record.TenantID!=actor.TenantID || record.Rule.ID!=ruleID { return nil,ErrRuleNotFound }
+	}
+	return versions,nil
+}
+
 func (s Service) Preview(ctx context.Context, actor Actor, ruleID string, version int, input Input) (Result,error) {
 	if err:=s.authorize(ctx,actor,ActionRead);err!=nil{return Result{},err}
 	if s.Repository==nil { return Result{},ErrInvalidInput }
-	record,err:=s.Repository.Get(ctx,actor.TenantID,ruleID,version)
+	record,err:=s.get(ctx,actor,ruleID,version)
 	if err!=nil { return Result{},err }
-	return Calculate(record.Rule,input)
+	result,calculateErr:=Calculate(record.Rule,input)
+	if calculateErr!=nil{return Result{},calculateErr}
+	result.PreviewOnly=true
+	return result,nil
 }
 
 type FieldChange struct { Field string; Before any; After any }
@@ -117,8 +137,8 @@ type FieldChange struct { Field string; Before any; After any }
 func (s Service) Diff(ctx context.Context, actor Actor, ruleID string, fromVersion,toVersion int) ([]FieldChange,error) {
 	if err:=s.authorize(ctx,actor,ActionRead);err!=nil{return nil,err}
 	if s.Repository==nil { return nil,ErrInvalidInput }
-	from,err:=s.Repository.Get(ctx,actor.TenantID,ruleID,fromVersion); if err!=nil{return nil,err}
-	to,err:=s.Repository.Get(ctx,actor.TenantID,ruleID,toVersion); if err!=nil{return nil,err}
+	from,err:=s.get(ctx,actor,ruleID,fromVersion); if err!=nil{return nil,err}
+	to,err:=s.get(ctx,actor,ruleID,toVersion); if err!=nil{return nil,err}
 	a,b:=from.Rule,to.Rule
 	changes:=make([]FieldChange,0)
 	add:=func(name string,x,y any){if !reflect.DeepEqual(x,y){changes=append(changes,FieldChange{Field:name,Before:x,After:y})}}
