@@ -61,7 +61,7 @@ func (a postgresProfessionalOfflineApplier) validateSessionTx(ctx context.Contex
 	var membershipID string
 	err = tx.QueryRow(ctx, `
 		SELECT id FROM identity_memberships
-		WHERE identity_id=$1 AND tenant_id=$2 AND role='professional'
+		WHERE identity_id=$1 AND tenant_id=$2 AND role='professional' AND status='active'
 		FOR SHARE
 	`, principal.IdentityID, principal.TenantID).Scan(&membershipID)
 	if errors.Is(err, pgx.ErrNoRows) { return professionaloffline.ErrUnauthorized }
