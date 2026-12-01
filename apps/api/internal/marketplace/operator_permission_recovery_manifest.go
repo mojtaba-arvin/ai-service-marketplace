@@ -144,7 +144,7 @@ func validateOperatorPermissionRecoveryManifest(
 		return invalid("nonce must be 32 bytes encoded with unpadded base64url")
 	}
 	reason := strings.TrimSpace(manifest.Reason)
-	if reason == "" || len([]rune(reason)) > operatorPermissionRecoveryMaxReasonRunes ||
+	if reason == "" || reason != manifest.Reason || len([]rune(reason)) > operatorPermissionRecoveryMaxReasonRunes ||
 		strings.IndexFunc(reason, unicode.IsControl) >= 0 {
 		return invalid("reason must be non-empty, bounded and contain no control characters")
 	}
@@ -163,8 +163,7 @@ func validateOperatorPermissionRecoveryManifest(
 }
 
 func isRecoveryOpaqueID(value string) bool {
-	value = strings.TrimSpace(value)
-	if value == "" || len(value) > 200 {
+	if value == "" || value != strings.TrimSpace(value) || len(value) > 200 {
 		return false
 	}
 	return strings.IndexFunc(value, func(r rune) bool {
