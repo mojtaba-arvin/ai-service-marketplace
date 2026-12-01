@@ -3,6 +3,7 @@ package marketplace
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -105,6 +106,11 @@ func TestFinanceRulesHTTPUsesSessionGrantsAndKeepsPreviewReadOnly(t *testing.T) 
 	unassignedTokens, err := store.IssueSession(ctx, VerifiedIdentity{phone: unassignedPhone}, pepper, 15*time.Minute, time.Hour)
 	if err != nil {
 		t.Fatal(err)
+	}
+	unassignedRequest := httptest.NewRequest(http.MethodGet, financeRuleAPIBase+"/missing/versions", nil)
+	unassignedRequest.Header.Set("Authorization", "Bearer "+unassignedTokens.AccessToken)
+	if _, resolveErr := handler.financeRuleActor(unassignedRequest); !errors.Is(resolveErr, ErrMembershipNotFound) {
+		t.Fatalf("session without operator membership resolved unexpectedly: %T %v", resolveErr, resolveErr)
 	}
 	unassigned := call(http.MethodGet, financeRuleAPIBase+"/missing/versions", unassignedTokens.AccessToken, nil)
 	if unassigned.Code != http.StatusForbidden {
