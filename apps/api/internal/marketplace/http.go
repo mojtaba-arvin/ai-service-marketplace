@@ -14,6 +14,7 @@ type OTPDelivery interface { SendOTP(ctx context.Context,phone,code,idempotencyK
 type Handler struct {
  Store *Store
  Evidence *EvidenceService
+ SupportEscalationTemplates ApprovedTemplateResolver
  OTPCode string
  TestMode bool
  OTPPepper []byte
