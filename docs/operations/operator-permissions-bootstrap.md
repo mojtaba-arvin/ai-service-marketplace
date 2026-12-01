@@ -70,3 +70,34 @@ go run ./cmd/operator-permissions-bootstrap
 This action is not implied by an operator role or by `operator:permissions:manage`. It allows listing memberships and granting, suspending, reactivating, revoking or changing the role of customer, professional and support memberships in that exact tenant. It never allows a tenant membership manager to create, reactivate or target an operator membership, and managers cannot target their own identity. Every transition requires an expected version, unique idempotency key and bounded reason, and writes append-only audit evidence.
 
 Use `GET /v1/operator/identity-memberships`, `POST /v1/operator/identity-memberships/grants`, and the membership-specific `/suspend`, `/reactivate`, `/revoke` and `/change-role` POST routes. A tenant that has already consumed its one-time bootstrap marker must not rerun or edit bootstrap; use the separately approved recovery path tracked by #654.
+
+
+## Recover a permission manager after bootstrap
+
+For the narrow lockout state described in [the recovery contract](../specs/operator-permission-recovery.md), use the separate deployment-only recovery command. This is not a second bootstrap and does not change the original bootstrap marker or historical permission events.
+
+The deployment must receive the trusted Ed25519 public key from controlled deployment configuration and a short-lived signed manifest through a protected file. The private signing key remains out of band. Do not put the private key, manifest, detached signature, database credential or recovery material in Git, logs, CI artifacts or issue comments.
+
+First run a read-only preview (omit `RECOVERY_CONFIRM`):
+
+```sh
+cd apps/api
+DATABASE_URL='postgres://…' \
+RECOVERY_TENANT_ID='market-om' \
+RECOVERY_TARGET_OPERATOR_ID='verified-existing-operator-identity-id' \
+RECOVERY_MANIFEST_PATH='/run/secrets/operator-permission-recovery.json' \
+RECOVERY_SIGNATURE='base64url-detached-signature' \
+OPERATOR_PERMISSION_RECOVERY_PUBLIC_KEY='base64url-ed25519-public-key' \
+go run ./cmd/operator-permissions-recovery
+```
+
+Review the tenant, target and action out of band. To perform the one-time write, repeat with the exact confirmation value:
+
+```sh
+RECOVERY_CONFIRM='market-om/verified-existing-operator-identity-id/operator:permissions:manage' \
+go run ./cmd/operator-permissions-recovery
+```
+
+The command rechecks the existing bootstrap marker, active same-tenant operator membership, absence of any active manager and unused recovery ID/nonce under a tenant-scoped serializable transaction and advisory lock. It inserts exactly one `operator:permissions:manage` grant with `deployment_recovery` provenance and one separate append-only recovery event. Any failure rolls back both. Repeated approvals, concurrent attempts, cross-tenant scope, self-approval and an already-managed tenant fail closed.
+
+This command requires migration 053 or later as registered by the shared coordinator. It is not part of API/worker startup and has no HTTP endpoint. Do not run manual SQL or modify the bootstrap marker. If the grant later needs revocation, use the ordinary audited permission lifecycle; never delete recovery evidence.
