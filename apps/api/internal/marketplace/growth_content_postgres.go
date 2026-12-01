@@ -237,7 +237,8 @@ func growthContentRequiredGrant(from,to growthcontent.Status)growthcontent.Actio
 	case from==growthcontent.StatusDraft&&to==growthcontent.StatusSubmitted:return growthcontent.ActionAuthor
 	case from==growthcontent.StatusSubmitted&&(to==growthcontent.StatusApproved||to==growthcontent.StatusRejected):return growthcontent.ActionReview
 	case (from==growthcontent.StatusApproved&&(to==growthcontent.StatusScheduled||to==growthcontent.StatusPublished))||
-		(from==growthcontent.StatusPublished&&to==growthcontent.StatusUnpublished):return growthcontent.ActionPublish
+		(from==growthcontent.StatusPublished&&(to==growthcontent.StatusUnpublished||to==growthcontent.StatusRetired))||
+		(from==growthcontent.StatusUnpublished&&to==growthcontent.StatusRetired):return growthcontent.ActionPublish
 	default:return ``
 	}
 }
