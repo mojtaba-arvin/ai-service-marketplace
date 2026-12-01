@@ -27,6 +27,13 @@ func (a postgresProfessionalOfflineApplier) ReencryptBatch(ctx context.Context, 
 	if keyRing == nil || keyRing.ActiveKeyID() == "" {
 		return 0, errors.New("offline sync active key is not configured")
 	}
+	var previouslyRetired bool
+	if err = a.store.DB.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM professional_offline_command_key_rotations WHERE old_key_id=$1)", keyRing.ActiveKeyID()).Scan(&previouslyRetired); err != nil {
+		return 0, err
+	}
+	if previouslyRetired {
+		return 0, errors.New("offline sync active key ID was previously rotated away and cannot be reactivated")
+	}
 
 	tx, err := a.store.DB.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
