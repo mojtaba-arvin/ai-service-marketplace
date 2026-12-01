@@ -37,6 +37,9 @@ func supportEscalationPostgresFixture(t *testing.T) (*pgxpool.Pool, *Store, Acto
 	requesterID:=newTestIdentity(t,ctx,pool)
 	tenant:="support-tenant-"+newTestID(t)
 	if _,err=pool.Exec(ctx,`INSERT INTO support_agents(tenant_id,identity_id,active) VALUES($1,$2,true),($1,$3,true)`,tenant,actorID,targetID);err!=nil{t.Fatal(err)}
+	var defaultGrantCount int
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM support_agent_action_grants WHERE tenant_id=$1 AND identity_id=$2`,tenant,targetID).Scan(&defaultGrantCount);err!=nil{t.Fatal(err)}
+	if defaultGrantCount!=0{t.Fatalf("new support agent received %d implicit grants",defaultGrantCount)}
 	for _,action:=range []string{"support:case:read","support:escalation:manage","support:escalation:approve"}{
 		if _,err=pool.Exec(ctx,`INSERT INTO support_agent_action_grants(id,tenant_id,identity_id,action,granted_by_identity_id,grant_reason) VALUES($1,$2,$3,$4,$3,'integration fixture')`,"grant-"+action+"-"+newTestID(t),tenant,actorID,action);err!=nil{t.Fatal(err)}
 	}
