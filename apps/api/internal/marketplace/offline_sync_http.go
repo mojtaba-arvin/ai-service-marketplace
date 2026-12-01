@@ -22,7 +22,15 @@ func (h *Handler) serveProfessionalOfflineSync(w http.ResponseWriter, r *http.Re
 		writeError(w, http.StatusServiceUnavailable, "offline sync is unavailable")
 		return true
 	}
-	if len(h.OfflineSyncEncryptionKey) != 32 {
+	keyRing := h.OfflineSyncKeyRing
+	if keyRing == nil {
+		keyRing, err = ParseOfflineSyncKeyRing("", "", h.OfflineSyncEncryptionKey)
+		if err != nil {
+			writeError(w, http.StatusServiceUnavailable, "offline sync encryption is not configured")
+			return true
+		}
+	}
+	if keyRing == nil || keyRing.ActiveKeyID() == "" {
 		writeError(w, http.StatusServiceUnavailable, "offline sync encryption is not configured")
 		return true
 	}
@@ -49,7 +57,7 @@ func (h *Handler) serveProfessionalOfflineSync(w http.ResponseWriter, r *http.Re
 		writeError(w, http.StatusBadRequest, "request must contain one JSON object")
 		return true
 	}
-	applier := postgresProfessionalOfflineApplier{store:h.Store,encryptionKey:h.OfflineSyncEncryptionKey}
+	applier := postgresProfessionalOfflineApplier{store:h.Store,keyRing:keyRing}
 	results, err := professionaloffline.SyncBatch(r.Context(), professionaloffline.Principal{
 		IdentityID:principal.IdentityID,TenantID:actor.TenantID,SessionID:principal.SessionID,
 	}, input.Commands, applier)
