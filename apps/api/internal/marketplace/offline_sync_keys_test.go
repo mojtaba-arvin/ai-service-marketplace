@@ -73,6 +73,7 @@ func TestParseOfflineSyncKeyRingFailsClosed(t *testing.T) {
 		{name: "unknown active ID", encoded: `{"k1":"` + valid + `"}`, active: "k2"},
 		{name: "invalid key ID", encoded: `{"bad key":"` + valid + `"}`, active: "bad key"},
 		{name: "short key", encoded: `{"k1":"AQID"}`, active: "k1"},
+		{name: "duplicate key material", encoded: `{"k1":"` + valid + `","k2":"` + valid + `"}`, active: "k1"},
 		{name: "legacy conflict", encoded: `{"legacy":"` + valid + `"}`, active: "legacy", legacy: bytes.Repeat([]byte{4}, 32)},
 	}
 	for _, tc := range cases {
