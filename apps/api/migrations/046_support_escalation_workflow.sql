@@ -91,6 +91,10 @@ DROP TRIGGER IF EXISTS support_agent_permission_events_immutable
 CREATE TRIGGER support_agent_permission_events_immutable
 BEFORE UPDATE OR DELETE ON support_agent_permission_events
 FOR EACH ROW EXECUTE FUNCTION reject_support_agent_permission_event_mutation();
+DROP TRIGGER IF EXISTS support_agent_permission_events_no_truncate ON support_agent_permission_events;
+CREATE TRIGGER support_agent_permission_events_no_truncate
+BEFORE TRUNCATE ON support_agent_permission_events
+FOR EACH STATEMENT EXECUTE FUNCTION reject_support_agent_permission_event_mutation();
 
 CREATE OR REPLACE FUNCTION guard_support_agent_action_grant_mutation()
 RETURNS trigger LANGUAGE plpgsql AS $$
@@ -118,6 +122,10 @@ DROP TRIGGER IF EXISTS support_agent_action_grants_guard
 CREATE TRIGGER support_agent_action_grants_guard
 BEFORE UPDATE OR DELETE ON support_agent_action_grants
 FOR EACH ROW EXECUTE FUNCTION guard_support_agent_action_grant_mutation();
+DROP TRIGGER IF EXISTS support_agent_action_grants_no_truncate ON support_agent_action_grants;
+CREATE TRIGGER support_agent_action_grants_no_truncate
+BEFORE TRUNCATE ON support_agent_action_grants
+FOR EACH STATEMENT EXECUTE FUNCTION guard_support_agent_action_grant_mutation();
 
 CREATE TABLE IF NOT EXISTS support_escalation_policy_versions (
     id text NOT NULL,
@@ -161,6 +169,10 @@ DROP TRIGGER IF EXISTS support_escalation_policy_versions_immutable
 CREATE TRIGGER support_escalation_policy_versions_immutable
 BEFORE UPDATE OR DELETE ON support_escalation_policy_versions
 FOR EACH ROW EXECUTE FUNCTION reject_support_escalation_policy_mutation();
+DROP TRIGGER IF EXISTS support_escalation_policy_versions_no_truncate ON support_escalation_policy_versions;
+CREATE TRIGGER support_escalation_policy_versions_no_truncate
+BEFORE TRUNCATE ON support_escalation_policy_versions
+FOR EACH STATEMENT EXECUTE FUNCTION reject_support_escalation_policy_mutation();
 
 CREATE OR REPLACE FUNCTION reject_support_escalation_policy_event_mutation()
 RETURNS trigger LANGUAGE plpgsql AS $$
@@ -172,6 +184,10 @@ DROP TRIGGER IF EXISTS support_escalation_policy_events_immutable
 CREATE TRIGGER support_escalation_policy_events_immutable
 BEFORE UPDATE OR DELETE ON support_escalation_policy_events
 FOR EACH ROW EXECUTE FUNCTION reject_support_escalation_policy_event_mutation();
+DROP TRIGGER IF EXISTS support_escalation_policy_events_no_truncate ON support_escalation_policy_events;
+CREATE TRIGGER support_escalation_policy_events_no_truncate
+BEFORE TRUNCATE ON support_escalation_policy_events
+FOR EACH STATEMENT EXECUTE FUNCTION reject_support_escalation_policy_event_mutation();
 
 CREATE TABLE IF NOT EXISTS support_escalation_candidates (
     id text PRIMARY KEY,
@@ -208,6 +224,48 @@ CREATE TABLE IF NOT EXISTS support_escalation_candidates (
 CREATE INDEX IF NOT EXISTS support_escalation_candidates_queue_idx
     ON support_escalation_candidates(tenant_id, market_code, status, sla_due_at, case_priority, created_at);
 
+CREATE OR REPLACE FUNCTION guard_support_escalation_candidate_mutation()
+RETURNS trigger LANGUAGE plpgsql AS $
+BEGIN
+    IF TG_OP='DELETE' THEN
+        RAISE EXCEPTION 'support escalation candidates cannot be deleted';
+    END IF;
+    IF OLD.id IS DISTINCT FROM NEW.id
+       OR OLD.idempotency_key IS DISTINCT FROM NEW.idempotency_key
+       OR OLD.tenant_id IS DISTINCT FROM NEW.tenant_id
+       OR OLD.case_id IS DISTINCT FROM NEW.case_id
+       OR OLD.market_code IS DISTINCT FROM NEW.market_code
+       OR OLD.locale IS DISTINCT FROM NEW.locale
+       OR OLD.policy_id IS DISTINCT FROM NEW.policy_id
+       OR OLD.policy_version IS DISTINCT FROM NEW.policy_version
+       OR OLD.level IS DISTINCT FROM NEW.level
+       OR OLD.offset_from_due_seconds IS DISTINCT FROM NEW.offset_from_due_seconds
+       OR OLD.trigger_at IS DISTINCT FROM NEW.trigger_at
+       OR OLD.sla_due_at IS DISTINCT FROM NEW.sla_due_at
+       OR OLD.observed_at IS DISTINCT FROM NEW.observed_at
+       OR OLD.case_updated_at IS DISTINCT FROM NEW.case_updated_at
+       OR OLD.case_status IS DISTINCT FROM NEW.case_status
+       OR OLD.case_priority IS DISTINCT FROM NEW.case_priority
+       OR OLD.current_assignee_id IS DISTINCT FROM NEW.current_assignee_id
+       OR OLD.target_team_id IS DISTINCT FROM NEW.target_team_id
+       OR OLD.target_support_identity_id IS DISTINCT FROM NEW.target_support_identity_id
+       OR OLD.target_priority IS DISTINCT FROM NEW.target_priority
+       OR OLD.created_at IS DISTINCT FROM NEW.created_at
+       OR OLD.status <> 'pending'
+       OR NEW.status NOT IN ('approved','rejected','stale') THEN
+        RAISE EXCEPTION 'support escalation candidate facts are immutable; only a pending terminal decision is allowed';
+    END IF;
+    RETURN NEW;
+END $;
+DROP TRIGGER IF EXISTS support_escalation_candidates_guard ON support_escalation_candidates;
+CREATE TRIGGER support_escalation_candidates_guard
+BEFORE UPDATE OR DELETE ON support_escalation_candidates
+FOR EACH ROW EXECUTE FUNCTION guard_support_escalation_candidate_mutation();
+DROP TRIGGER IF EXISTS support_escalation_candidates_no_truncate ON support_escalation_candidates;
+CREATE TRIGGER support_escalation_candidates_no_truncate
+BEFORE TRUNCATE ON support_escalation_candidates
+FOR EACH STATEMENT EXECUTE FUNCTION guard_support_escalation_candidate_mutation();
+
 CREATE TABLE IF NOT EXISTS support_escalation_events (
     id bigserial PRIMARY KEY,
     tenant_id text NOT NULL,
@@ -236,3 +294,7 @@ DROP TRIGGER IF EXISTS support_escalation_events_immutable
 CREATE TRIGGER support_escalation_events_immutable
 BEFORE UPDATE OR DELETE ON support_escalation_events
 FOR EACH ROW EXECUTE FUNCTION reject_support_escalation_event_mutation();
+DROP TRIGGER IF EXISTS support_escalation_events_no_truncate ON support_escalation_events;
+CREATE TRIGGER support_escalation_events_no_truncate
+BEFORE TRUNCATE ON support_escalation_events
+FOR EACH STATEMENT EXECUTE FUNCTION reject_support_escalation_event_mutation();
