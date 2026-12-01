@@ -117,7 +117,7 @@ func (r postgresEscalationRepository) ListEligibleCases(ctx context.Context,p Es
 	latestDueAt:=at.UTC()
 	for _,step:=range p.Steps { candidateDue:=at.UTC().Add(time.Duration(step.OffsetFromDueSeconds)*time.Second); if candidateDue.After(latestDueAt) { latestDueAt=candidateDue } }
 	rows,err:=r.store.DB.Query(ctx,`
-		SELECT id,tenant_id,market_code,locale,priority,status,assigned_support_identity_id,sla_due_at,updated_at
+		SELECT id,tenant_id,market_code,locale,priority,status,COALESCE(assigned_support_identity_id,''),sla_due_at,updated_at
 		FROM support_cases
 		WHERE tenant_id=$1 AND market_code IS NOT NULL AND locale IS NOT NULL
 		  AND status IN ('open','in_progress','waiting_customer')
