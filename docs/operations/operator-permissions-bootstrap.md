@@ -46,5 +46,8 @@ After bootstrap, use the authenticated operator endpoints:
 - GET /v1/operator/support-agent-permissions to list grant history.
 - POST /v1/operator/support-agent-permissions/grants to grant one exact support action.
 - POST /v1/operator/support-agent-permissions/grants/{grant_id}/revoke to revoke an active grant.
+- Use the exact action support:team:manage to provision a support team manager; this action is not granted by default.
+
+Support team managers use the authenticated /v1/support/teams endpoints to create/rename/archive teams and add/remove active same-tenant support agents. Membership changes are versioned and audited. Team managers cannot add or remove themselves; a different authorized manager must perform the change.
 
 Runtime changes require the manager's current same-tenant operator membership and explicit operator:permissions:manage grant. The manager cannot grant or revoke their own support-agent permissions. Grant/revocation evidence is committed atomically with the permission change. If a tenant's one-time bootstrap has already run without a permission manager, do not edit the database manually or rerun bootstrap; use a separately reviewed recovery procedure.
