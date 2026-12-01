@@ -158,6 +158,7 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	if err = pool.QueryRow(ctx, `SELECT id,offer_id FROM dispatch_assignments WHERE order_id=$1`, order.ID).Scan(&assignmentID,&acceptedOfferID); err != nil { t.Fatal(err) }
 	proIdentityID := proA.SubjectID
 	if assignedProvider == providerB.ID { proIdentityID = proB.SubjectID }
+	if err = store.EnsureIdentityMembership(ctx,proIdentityID,operator.TenantID,RoleProfessional); err != nil { t.Fatal(err) }
 	sessionID, err := newID()
 	if err != nil { t.Fatal(err) }
 	accessHash := bytes.Repeat([]byte{0x31},32)
