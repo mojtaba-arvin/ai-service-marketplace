@@ -40,6 +40,7 @@ const (
 	ActionPolicyManage Action = "policy:manage"
 	ActionAnalyticsRead Action = "analytics:read"
 	ActionOperatorPermissionsManage Action = "operator:permissions:manage"
+	ActionIdentityMembershipManage Action = "identity:membership:manage"
 	ActionFinanceRulesRead Action = "finance:rules:read"
 	ActionFinanceRulesAuthor Action = "finance:rules:author"
 	ActionFinanceRulesApprove Action = "finance:rules:approve"
