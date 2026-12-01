@@ -61,6 +61,7 @@ var migrationFiles = []string{
 	"043_finance_ledger_account_mappings.sql",
 	"044_finance_rule_applications.sql",
 	"045_finance_case_workflows.sql",
+	"046_support_escalation_workflow.sql",
 }
 
 const advisoryLockID int64 = 824713921734
