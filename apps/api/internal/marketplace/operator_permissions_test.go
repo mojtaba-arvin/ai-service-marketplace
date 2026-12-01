@@ -259,6 +259,16 @@ func TestOperatorPermissionGrantLifecycleAndRevocationLockPostgres(t *testing.T)
 }
 
 
+func TestGrowthContentActionsAreSeparateExplicitGrantablePermissions(t *testing.T) {
+	for _,action:=range []Action{ActionGrowthContentAuthor,ActionGrowthContentReview,ActionGrowthContentPublish} {
+		if !validOperatorGrantAction(action) { t.Fatalf("%s must be explicitly grantable",action) }
+	}
+	if validOperatorGrantAction(Action("growth:content:*")) { t.Fatal("wildcard growth permissions must not be grantable") }
+	if ActionGrowthContentAuthor==ActionGrowthContentReview || ActionGrowthContentReview==ActionGrowthContentPublish || ActionGrowthContentAuthor==ActionGrowthContentPublish {
+		t.Fatal("author, reviewer and publisher permissions must remain distinct")
+	}
+}
+
 func TestOperatorAuditReadGrantIsExplicitAndPurePolicyRemainsDenyByDefault(t *testing.T) {
 	if !validOperatorGrantAction(ActionOperatorAuditRead) {
 		t.Fatal("operator:audit:read must be an explicit grantable action")
