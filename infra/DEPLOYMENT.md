@@ -16,7 +16,7 @@ The web application and API must remain on the same public origin. Caddy routes 
 - A DNS name whose A/AAAA records point to the host.
 - Inbound TCP ports 80 and 443 (and UDP 443 if HTTP/3 is desired).
 - A working HTTPS OTP delivery endpoint implementing the adapter contract.
-- A strong, unique PostgreSQL password and two independent random peppers (at least 32 bytes each).
+- A strong, unique PostgreSQL password; separate OTP and session peppers (at least 32 bytes each); and independent AES-256 keys for incident evidence and offline-sync command payloads.
 
 PostgreSQL is not published on the host network. Only Caddy publishes HTTP/HTTPS ports.
 
@@ -34,6 +34,7 @@ OTP_DELIVERY_URL=https://sms-provider.example.com/v1/messages
 OTP_DELIVERY_TOKEN=replace-with-provider-token
 OTP_PEPPER=replace-with-at-least-32-random-bytes
 SESSION_PEPPER=replace-with-a-different-32-random-bytes
+OFFLINE_SYNC_ENCRYPTION_KEY=replace-with-base64-32-random-bytes
 DEFAULT_TENANT_ID=market-om
 DEFAULT_MARKET_CODE=OM
 BOOTSTRAP_OPERATOR_PHONE=+96890000000
@@ -48,6 +49,28 @@ EVIDENCE_RETENTION_DAYS=
 ```
 
 Use URL encoding for reserved characters in the PostgreSQL password embedded in DATABASE_URL. Generate peppers on the host, for example with openssl rand -hex 32. Never commit .env.production.
+
+Before every production Compose deployment, run `python3 scripts/validate-deployment-config.py .env.production`. The validator requires the offline-sync key to be valid base64 for exactly 32 bytes and distinct from the OTP/session peppers and evidence key ring. Compose deliberately permits an empty value so CI can validate the topology without a production secret; the offline-sync API still fails closed with 503 when the key is absent. Do not bypass the deployment validator.
+
+### Offline-sync key backup and recovery
+
+- Generate the 32-byte key once per environment with a cryptographically secure generator and store it only in the deployment secret manager / root-readable production environment file. Keep the file owner-only (for example, mode `0600`); never commit it, attach it to tickets, include it in CI artifacts, or print it in diagnostics.
+- Back up the key separately from PostgreSQL snapshots in an encrypted, access-controlled secret escrow. Require two-person approval for recovery access and record the secret version/owner in the deployment inventory without recording the value.
+- A database restore is not complete until the matching `OFFLINE_SYNC_ENCRYPTION_KEY` is restored into the API environment, validated, and the API starts with offline sync enabled. Restore the key before replaying or reading encrypted journal rows.
+- If the key is lost, existing encrypted offline-command payloads cannot be decrypted. Keep offline sync disabled and preserve the database/backup; do not replace the key with a new value and pretend historical rows are recoverable.
+- Do not rotate this single-key setting in place. Versioned key IDs, mixed-key reads and safe re-encryption/retirement are tracked separately in #657.
+
+### Professional offline-sync encryption
+
+Generate a dedicated 32-byte random key on the deployment host and store its base64 output in the untracked environment file or approved secret manager:
+
+```sh
+openssl rand -base64 32
+```
+
+Set the result as OFFLINE_SYNC_ENCRYPTION_KEY. Do not reuse OTP_PEPPER, SESSION_PEPPER or any EVIDENCE_ENCRYPTION_KEYS value. The production Compose API service passes this secret to the API; the deployment validator requires strict base64 that decodes to exactly 32 bytes. The offline-sync endpoint returns 503 and fails closed if the key is absent or invalid.
+
+The current journal stores ciphertext without a key identifier. **Do not rotate or replace this key in place.** Losing or replacing it makes existing encrypted offline command payloads unrecoverable. Store a separately protected recovery copy alongside the database backup set, but keep the key outside the database and off-host backup archive. Versioned key IDs, staged rotation and re-encryption are tracked separately in #657; until that work is complete, treat this key as immutable for the lifetime of the journal data.
 
 ### Private incident evidence
 
@@ -197,7 +220,7 @@ docker compose --env-file .env.production -f infra/compose.production.yml exec -
 
 Validate application reads and expected migration history against the restored database before scheduling a controlled cutover. For an actual recovery, stop API and worker writes, preserve the failed database, switch the deployment's `DATABASE_URL` to the verified restored database, then recreate the API and workers. Do not drop the failed database until recovery is accepted.
 
-The PostgreSQL dump does not contain encrypted incident-evidence files. Back up the named `evidence_data` volume separately using a Docker volume backup procedure, and store the AES key ring independently in the approved secret manager. Verify that both the evidence archive and every key needed by its objects can be recovered. Keep encrypted backups off-host.
+The PostgreSQL dump does not contain encrypted incident-evidence files. Back up the named `evidence_data` volume separately using a Docker volume backup procedure, and store the evidence AES key ring and immutable OFFLINE_SYNC_ENCRYPTION_KEY independently in the approved secret manager. Verify that both the evidence archive and every key needed by its objects can be recovered. Keep encrypted backups off-host.
 
 ## Analytics projection operations
 
@@ -245,7 +268,7 @@ Repository changes cannot provision a host, control DNS, create a provider accou
 
 1. **Host and DNS:** Linux host with Docker Engine and Compose v2; a chosen hostname; A/AAAA records pointing to the host; inbound TCP 80/443 (UDP 443 optional). Confirm DNS propagation from outside the host.
 2. **OTP delivery:** a non-production HTTPS provider endpoint and bearer token implementing the documented idempotent delivery contract. Do not use the loopback E2E OTP capture server or any test OTP adapter.
-3. **Secrets:** independently generated PostgreSQL password, OTP pepper, session pepper, and evidence AES-256 key ring. Keep `.env.production` outside Git with restrictive permissions (for example `chmod 600`); never paste values into an Issue or PR.
+3. **Secrets:** independently generated PostgreSQL password, OTP pepper, session pepper, offline-sync AES-256 key, and evidence AES-256 key ring. Keep `.env.production` outside Git with restrictive permissions (for example `chmod 600`); never paste values into an Issue or PR.
 4. **Private evidence scanning:** a reachable private ClamAV `clamd` host:port on a network inaccessible from the public Internet, plus persistent encrypted evidence volume storage.
 5. **Backup destination:** approved off-host encrypted backup storage, access policy, retention owner, and a tested retrieval path for both PostgreSQL dumps and evidence-volume archives. Keep evidence keys in a separately recoverable secret store.
 6. **Optional integrations:** an HTTPS outbox sink and token only if event delivery is required. Leave the outbox profile disabled otherwise.
