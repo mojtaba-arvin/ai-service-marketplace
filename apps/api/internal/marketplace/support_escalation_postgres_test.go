@@ -118,3 +118,32 @@ func TestPostgresEscalationApprovalFailsClosedForTeamTargetAndRevokedGrant(t *te
 	if err=pool.QueryRow(ctx,`SELECT status FROM support_escalation_candidates WHERE id=$1`,queue[0].ID).Scan(&status);err!=nil{t.Fatal(err)}
 	if status!="pending"{t.Fatalf("denied approvals must not mutate candidate, status=%s",status)}
 }
+
+func TestPostgresEscalationApprovalMarksChangedCaseCandidateStale(t *testing.T) {
+	pool,store,actor,targetID,requesterID:=supportEscalationPostgresFixture(t)
+	ctx,cancel:=context.WithTimeout(context.Background(),30*time.Second);defer cancel()
+	now:=time.Now().UTC().Truncate(time.Microsecond)
+	caseID:="case-"+newTestID(t)
+	if _,err:=pool.Exec(ctx,`
+		INSERT INTO support_cases(id,tenant_id,requester_identity_id,market_code,locale,category,priority,status,title,description,sla_due_at)
+		VALUES($1,$2,$3,'OM','en','billing','normal','open','Stale candidate test','fixture',$4)
+	`,caseID,actor.TenantID,requesterID,now.Add(time.Hour));err!=nil{t.Fatal(err)}
+	service:=store.SupportEscalationServiceForStore();service.Now=func()time.Time{return now}
+	_,err:=service.CreatePolicy(ctx,actor,EscalationPolicy{
+		ID:"stale-policy-"+newTestID(t),EffectiveFrom:now.Add(-time.Hour),
+		Steps:[]EscalationStep{{Level:1,OffsetFromDueSeconds:7200,TargetSupportIdentityID:targetID}},
+	})
+	if err!=nil{t.Fatal(err)}
+	if n,genErr:=service.GenerateCandidates(ctx,10);genErr!=nil||n!=1{t.Fatalf("generate candidate n=%d err=%v",n,genErr)}
+	queue,err:=service.ListQueue(ctx,actor,EscalationQueueFilter{Status:"pending"},10)
+	if err!=nil||len(queue)!=1{t.Fatalf("queue candidates=%d err=%v",len(queue),err)}
+	if _,err=pool.Exec(ctx,`UPDATE support_cases SET priority='high',updated_at=updated_at+interval '1 second' WHERE id=$1`,caseID);err!=nil{t.Fatal(err)}
+	if _,err=service.Approve(ctx,actor,queue[0].ID,"case changed before approval",false,"");!errors.Is(err,ErrEscalationConflict){t.Fatalf("stale approval error=%v",err)}
+	var status string
+	if err=pool.QueryRow(ctx,`SELECT status FROM support_escalation_candidates WHERE id=$1`,queue[0].ID).Scan(&status);err!=nil{t.Fatal(err)}
+	if status!="stale"{t.Fatalf("candidate status=%s, want stale",status)}
+	var staleEvents,assignments int
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM support_escalation_events WHERE candidate_id=$1 AND event_type='stale'`,queue[0].ID).Scan(&staleEvents);err!=nil{t.Fatal(err)}
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM support_case_events WHERE case_id=$1 AND action='assigned'`,caseID).Scan(&assignments);err!=nil{t.Fatal(err)}
+	if staleEvents!=1||assignments!=0{t.Fatalf("stale decision audit=%d assignment events=%d",staleEvents,assignments)}
+}
