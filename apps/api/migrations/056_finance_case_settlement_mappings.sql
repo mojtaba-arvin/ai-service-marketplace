@@ -158,6 +158,10 @@ DECLARE
     expected_debit_normal text;
     expected_credit_normal text;
 BEGIN
+    IF NEW.status<>'active' OR NEW.disabled_at IS NOT NULL
+       OR NEW.disabled_by IS NOT NULL OR NEW.disable_reason IS NOT NULL THEN
+        RAISE EXCEPTION 'finance case settlement mappings must be created active';
+    END IF;
     SELECT currency INTO market_currency FROM markets WHERE code=NEW.market_id FOR SHARE;
     IF NOT FOUND OR market_currency<>NEW.currency THEN
         RAISE EXCEPTION 'finance case settlement mapping market currency mismatch';
@@ -242,6 +246,7 @@ BEGIN
     IF OLD.status='disabled'
        OR NEW.status<>'disabled'
        OR NEW.disabled_at IS NULL
+       OR NEW.disabled_at<OLD.created_at
        OR NEW.disabled_by IS NULL
        OR length(btrim(COALESCE(NEW.disable_reason,''))) NOT BETWEEN 1 AND 500
        OR OLD.disabled_at IS NOT NULL
