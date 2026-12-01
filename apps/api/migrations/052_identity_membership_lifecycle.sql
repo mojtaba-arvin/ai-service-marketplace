@@ -9,14 +9,23 @@ ALTER TABLE identity_memberships
     ADD COLUMN IF NOT EXISTS revoked_at timestamptz,
     ADD COLUMN IF NOT EXISTS created_by_identity_id text REFERENCES phone_identities(id) ON DELETE RESTRICT,
     ADD COLUMN IF NOT EXISTS updated_by_identity_id text REFERENCES phone_identities(id) ON DELETE RESTRICT,
-    ADD CONSTRAINT identity_memberships_lifecycle_timestamps_check CHECK (
-        (status = 'active' AND suspended_at IS NULL AND revoked_at IS NULL)
-        OR (status = 'suspended' AND suspended_at IS NOT NULL AND revoked_at IS NULL)
-        OR (status = 'revoked' AND suspended_at IS NULL AND revoked_at IS NOT NULL)
-    );
+    ADD COLUMN IF NOT EXISTS updated_by_identity_id text REFERENCES phone_identities(id) ON DELETE RESTRICT;
 
-UPDATE identity_memberships SET updated_at = created_at
-WHERE updated_at IS DISTINCT FROM created_at;
+DO $
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'identity_memberships_lifecycle_timestamps_check'
+          AND conrelid = 'identity_memberships'::regclass
+    ) THEN
+        ALTER TABLE identity_memberships
+            ADD CONSTRAINT identity_memberships_lifecycle_timestamps_check CHECK (
+                (status = 'active' AND suspended_at IS NULL AND revoked_at IS NULL)
+                OR (status = 'suspended' AND suspended_at IS NOT NULL AND revoked_at IS NULL)
+                OR (status = 'revoked' AND suspended_at IS NULL AND revoked_at IS NOT NULL)
+            );
+    END IF;
+END $;
 
 DO $$
 BEGIN
