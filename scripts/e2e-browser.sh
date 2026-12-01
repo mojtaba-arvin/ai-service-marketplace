@@ -96,6 +96,8 @@ echo "==> Installing pinned Playwright and building the production Next.js app"
   cd "$WEB_DIR"
   npm install --no-save --no-package-lock @playwright/test@1.64.1
   npm run test:conditions
+  # Isolate browser binaries per run so CI proves a fresh install without apt --with-deps.
+  export PLAYWRIGHT_BROWSERS_PATH="$TMP_DIR/playwright-browsers"
   npx playwright install chromium
   NEXT_TELEMETRY_DISABLED=1 npm run build
   mkdir -p .next/standalone/.next
