@@ -3,6 +3,7 @@ package marketplace
 import (
 	"context"
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,7 +26,7 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	pool,err:=pgxpool.New(ctx,dsn)
 	if err!=nil { t.Fatal(err) }
 	defer pool.Close()
-	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","003_sessions.sql","004_catalog.sql","005_pricing.sql","006_provider_eligibility.sql","007_market_config.sql","026_market_config_audit.sql","008_catalog_localization.sql","015_order_schedule.sql","022_identity_memberships.sql","023_order_tenant_scope.sql","025_auth_devices.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","016_cancellation_policy.sql","017_provider_availability.sql","018_dispatch_offers.sql","049_professional_offline_commands.sql"} {
+	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","003_sessions.sql","004_catalog.sql","005_pricing.sql","006_provider_eligibility.sql","007_market_config.sql","026_market_config_audit.sql","008_catalog_localization.sql","015_order_schedule.sql","022_identity_memberships.sql","023_order_tenant_scope.sql","025_auth_devices.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","016_cancellation_policy.sql","017_provider_availability.sql","018_dispatch_offers.sql","049_professional_offline_commands.sql","051_professional_offline_command_key_ring.sql"} {
 		migration,readErr:=os.ReadFile(filepath.Join("..","..","migrations",name))
 		if readErr!=nil { t.Fatal(readErr) }
 		if _,err=execMigrationScript(ctx, pool, migration); err!=nil { t.Fatalf("apply %s: %v",name,err) }
@@ -201,6 +202,57 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	if err != nil || len(conflict)!=1 || conflict[0].State!=professionaloffline.StateConflict || conflict[0].Code!="idempotency_payload_conflict" {
 		t.Fatalf("changed-payload key reuse must conflict: %#v %v",conflict,err)
 	}
+
+	legacyKey := bytes.Repeat([]byte{7}, 32)
+	activeKey := bytes.Repeat([]byte{8}, 32)
+	encodedRing, err := json.Marshal(map[string]string{
+		"legacy": base64.StdEncoding.EncodeToString(legacyKey),
+		"2026-12-a": base64.StdEncoding.EncodeToString(activeKey),
+	})
+	if err != nil { t.Fatal(err) }
+	keyRing, err := ParseOfflineSyncKeyRing(string(encodedRing), "2026-12-a", legacyKey)
+	if err != nil { t.Fatal(err) }
+	rotationApplier := postgresProfessionalOfflineApplier{store:store,keyRing:keyRing}
+	rotationID := "rotation-" + sessionID
+	rotated, err := rotationApplier.ReencryptBatch(ctx, rotationID, 1)
+	if err != nil || rotated != 1 { t.Fatalf("first bounded key rotation batch: rows=%d err=%v",rotated,err) }
+	rotated, err = rotationApplier.ReencryptBatch(ctx, rotationID, 1)
+	if err != nil || rotated != 1 { t.Fatalf("resumed key rotation batch: rows=%d err=%v",rotated,err) }
+	rotated, err = rotationApplier.ReencryptBatch(ctx, rotationID, 1)
+	if err != nil || rotated != 0 { t.Fatalf("completed key rotation should be empty: rows=%d err=%v",rotated,err) }
+	liveKeyIDs, err := OfflineSyncKeyIDsInUse(ctx, store)
+	if err != nil || len(liveKeyIDs) != 1 || liveKeyIDs[0] != "2026-12-a" {
+		t.Fatalf("live journal key IDs after rotation = %#v err=%v",liveKeyIDs,err)
+	}
+	var rotationAuditCount int
+	if err = pool.QueryRow(ctx, "SELECT count(*) FROM professional_offline_command_key_rotations WHERE rotation_id=$1", rotationID).Scan(&rotationAuditCount); err != nil || rotationAuditCount != 2 {
+		t.Fatalf("key rotation audit rows=%d err=%v",rotationAuditCount,err)
+	}
+	var rotatedKeyID string
+	var rotatedCiphertext []byte
+	if err = pool.QueryRow(ctx, `SELECT key_id,payload_ciphertext FROM professional_offline_commands WHERE tenant_id=$1 AND identity_id=$2 AND idempotency_key=$3`, operator.TenantID, proIdentityID, noteKey).Scan(&rotatedKeyID,&rotatedCiphertext); err != nil {
+		t.Fatal(err)
+	}
+	decodedCommand, err := keyRing.DecryptCommand(rotatedKeyID, rotatedCiphertext)
+	if err != nil || decodedCommand.Note != noteCommand.Note {
+		t.Fatalf("rotated ciphertext did not decrypt with its key ID: %#v err=%v",decodedCommand,err)
+	}
+	postRotationKey, err := professionaloffline.NewIdempotencyKey()
+	if err != nil { t.Fatal(err) }
+	postRotationCommand := professionaloffline.Command{
+		IdempotencyKey:postRotationKey,OrderID:order.ID,AssignmentID:assignmentID,OfferID:acceptedOfferID,
+		Kind:professionaloffline.CommandNote,CreatedAt:time.Now().UTC(),Sequence:3,
+		Note:"Recorded after active key rotation",
+	}
+	postRotationResults, err := professionaloffline.SyncBatch(ctx,principal,[]professionaloffline.Command{postRotationCommand},rotationApplier)
+	if err != nil || len(postRotationResults)!=1 || postRotationResults[0].State!=professionaloffline.StateSynced {
+		t.Fatalf("new command did not use active key ring: %#v err=%v",postRotationResults,err)
+	}
+	var postRotationKeyID string
+	if err = pool.QueryRow(ctx, `SELECT key_id FROM professional_offline_commands WHERE tenant_id=$1 AND identity_id=$2 AND idempotency_key=$3`, operator.TenantID, proIdentityID, postRotationKey).Scan(&postRotationKeyID); err != nil || postRotationKeyID != "2026-12-a" {
+		t.Fatalf("new command key ID=%q err=%v",postRotationKeyID,err)
+	}
+	applier = rotationApplier
 	var status string
 	if err=pool.QueryRow(ctx,`SELECT status FROM orders WHERE id=$1`,order.ID).Scan(&status);err!=nil || status!="in_progress" {
 		t.Fatalf("status intent was not committed: status=%q err=%v",status,err)
@@ -214,7 +266,7 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	revokedCommand := professionaloffline.Command{
 		IdempotencyKey:revokedKey,OrderID:order.ID,AssignmentID:assignmentID,OfferID:acceptedOfferID,
-		Kind:professionaloffline.CommandChecklist,CreatedAt:time.Now().UTC(),Sequence:3,
+		Kind:professionaloffline.CommandChecklist,CreatedAt:time.Now().UTC(),Sequence:4,
 		ChecklistItem:"arrival_check",
 	}
 	checked := true
