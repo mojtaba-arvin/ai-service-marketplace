@@ -6315,7 +6315,19 @@
               "operator:permissions:manage",
               "operator:audit:read",
               "incident:evidence:manage",
-              "incident:review"
+              "incident:review",
+              "finance:rules:read",
+              "finance:rules:author",
+              "finance:rules:approve",
+              "finance:rules:publish",
+              "finance:rules:retire",
+              "finance:accounts:manage",
+              "finance:rules:apply",
+              "finance:rules:reverse",
+              "finance:entitlements:redeem",
+              "finance:entitlements:expire",
+              "finance:entitlements:revoke",
+              "finance:case:manage"
             ]
           },
           "granted_by_identity_id": {
@@ -6370,7 +6382,19 @@
               "operator:permissions:manage",
               "operator:audit:read",
               "incident:evidence:manage",
-              "incident:review"
+              "incident:review",
+              "finance:rules:read",
+              "finance:rules:author",
+              "finance:rules:approve",
+              "finance:rules:publish",
+              "finance:rules:retire",
+              "finance:accounts:manage",
+              "finance:rules:apply",
+              "finance:rules:reverse",
+              "finance:entitlements:redeem",
+              "finance:entitlements:expire",
+              "finance:entitlements:revoke",
+              "finance:case:manage"
             ]
           },
           "reason": {
