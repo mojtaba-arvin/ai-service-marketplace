@@ -82,11 +82,13 @@ func TestPostgresEscalationApprovalIsAtomicAndIdempotent(t *testing.T) {
 	var assignee,priority string
 	if err=pool.QueryRow(ctx,`SELECT assigned_support_identity_id,priority FROM support_cases WHERE id=$1`,caseID).Scan(&assignee,&priority);err!=nil{t.Fatal(err)}
 	if assignee!=targetID||priority!="high"{t.Fatalf("case update assignee=%s priority=%s",assignee,priority)}
-	var audits,outboxCount,caseEvents int
+	var audits,outboxCount,caseEvents,candidateEvents int
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM support_escalation_events WHERE candidate_id=$1 AND event_type='approved'`,candidate.ID).Scan(&audits);err!=nil{t.Fatal(err)}
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM support_escalation_events WHERE candidate_id=$1 AND event_type='candidate_created' AND actor_kind='system' AND actor_identity_id IS NULL`,candidate.ID).Scan(&candidateEvents);err!=nil{t.Fatal(err)}
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE aggregate_id=$1 AND event_type='support.escalation.approved'`,candidate.ID).Scan(&outboxCount);err!=nil{t.Fatal(err)}
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM support_case_events WHERE case_id=$1 AND action='assigned'`,caseID).Scan(&caseEvents);err!=nil{t.Fatal(err)}
-	if audits!=1||outboxCount!=1||caseEvents!=1{t.Fatalf("expected one atomic audit/outbox/case event; got audit=%d outbox=%d case_events=%d",audits,outboxCount,caseEvents)}
+	if audits!=1||candidateEvents!=1||outboxCount!=1||caseEvents!=1{t.Fatalf("expected one candidate audit and one atomic approval/outbox/case event; candidate=%d approval=%d outbox=%d case_events=%d",candidateEvents,audits,outboxCount,caseEvents)}
+	if _,err=pool.Exec(ctx,`UPDATE support_escalation_events SET reason='tampered' WHERE candidate_id=$1`,candidate.ID);err==nil{t.Fatal("escalation audit mutation unexpectedly succeeded")}
 	if _,err=service.Approve(ctx,actor,candidate.ID,"duplicate approval",false,"");!errors.Is(err,ErrEscalationConflict){t.Fatalf("duplicate approval error=%v, want conflict",err)}
 	var after int
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM support_escalation_events WHERE candidate_id=$1 AND event_type='approved'`,candidate.ID).Scan(&after);err!=nil{t.Fatal(err)}
