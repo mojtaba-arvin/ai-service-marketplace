@@ -36,18 +36,20 @@ func encryptOfflineCommand(command professionaloffline.Command, key []byte) ([]b
 }
 
 func (a postgresProfessionalOfflineApplier) validateSessionTx(ctx context.Context, tx pgx.Tx, principal professionaloffline.Principal) error {
-	var sessionID string
+	var deviceID *string
 	err := tx.QueryRow(ctx, `
-		SELECT s.id
-		FROM auth_sessions s
-		LEFT JOIN auth_devices d ON d.id=s.device_id
-		WHERE s.id=$1 AND s.phone_identity_id=$2
-		  AND s.revoked_at IS NULL AND s.access_expires_at>now()
-		  AND (s.device_id IS NULL OR d.revoked_at IS NULL)
-		FOR SHARE OF s
-	`, principal.SessionID, principal.IdentityID).Scan(&sessionID)
+		SELECT device_id FROM auth_sessions
+		WHERE id=$1 AND phone_identity_id=$2 AND revoked_at IS NULL AND access_expires_at>now()
+		FOR SHARE
+	`, principal.SessionID, principal.IdentityID).Scan(&deviceID)
 	if errors.Is(err, pgx.ErrNoRows) { return professionaloffline.ErrSessionRevoked }
 	if err != nil { return err }
+	if deviceID != nil {
+		var activeDevice string
+		err = tx.QueryRow(ctx, `SELECT id FROM auth_devices WHERE id=$1 AND revoked_at IS NULL FOR SHARE`, *deviceID).Scan(&activeDevice)
+		if errors.Is(err, pgx.ErrNoRows) { return professionaloffline.ErrSessionRevoked }
+		if err != nil { return err }
+	}
 	var membershipID string
 	err = tx.QueryRow(ctx, `
 		SELECT id FROM identity_memberships
@@ -74,6 +76,8 @@ func (a postgresProfessionalOfflineApplier) Apply(ctx context.Context, principal
 	if err = a.validateSessionTx(ctx, tx, principal); err != nil { return nil, err }
 
 	var rowID string
+	commandID, err := newID()
+	if err != nil { return nil, err }
 	err = tx.QueryRow(ctx, `
 		INSERT INTO professional_offline_commands
 			(id,tenant_id,identity_id,session_id,order_id,assignment_id,offer_id,
@@ -82,7 +86,7 @@ func (a postgresProfessionalOfflineApplier) Apply(ctx context.Context, principal
 		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'pending',$14)
 		ON CONFLICT (tenant_id,identity_id,idempotency_key) DO NOTHING
 		RETURNING id
-	`, mustNewID(), principal.TenantID, principal.IdentityID, principal.SessionID,
+	`, commandID, principal.TenantID, principal.IdentityID, principal.SessionID,
 		command.OrderID, command.AssignmentID, command.OfferID, command.IdempotencyKey,
 		payloadHash, int64(command.Sequence), nullIfEmpty(command.DependsOn), string(command.Kind),
 		ciphertext, command.CreatedAt.UTC()).Scan(&rowID)
@@ -222,7 +226,7 @@ func offlineErrorForCode(code string) error {
 
 func (a postgresProfessionalOfflineApplier) IsSynced(ctx context.Context, principal professionaloffline.Principal, key string) (bool, error) {
 	if a.store == nil || a.store.DB == nil { return false, errors.New("offline sync database unavailable") }
-	tx, err := a.store.DB.BeginTx(ctx, pgx.TxOptions{AccessMode:pgx.ReadOnly})
+	tx, err := a.store.DB.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil { return false, err }
 	defer tx.Rollback(ctx)
 	if err = a.validateSessionTx(ctx, tx, principal); err != nil { return false, err }
@@ -235,12 +239,6 @@ func (a postgresProfessionalOfflineApplier) IsSynced(ctx context.Context, princi
 	if err != nil { return false, err }
 	if err = tx.Commit(ctx); err != nil { return false, err }
 	return state == "synced", nil
-}
-
-func mustNewID() string {
-	id, err := newID()
-	if err != nil { panic(fmt.Sprintf("generate offline command id: %v", err)) }
-	return id
 }
 
 func offlineSyncErrorStatus(err error) int {
