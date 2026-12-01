@@ -56,6 +56,27 @@ func TestFinanceCaseSettlementMappingLifecyclePostgres(t *testing.T) {
 		DebitAccountRole: FinanceSettlementRoleProfessionalPayable,
 		CreditAccountRole: FinanceSettlementRoleCashClearing,
 	}
+
+	wrongNormalInput := payoutInput
+	wrongNormalInput.DebitAccountID = wrongNormal.ID
+	if _, err = store.CreateFinanceCaseSettlementMapping(ctx, operator, wrongNormalInput, "wrong normal balance"); !errors.Is(err, ErrFinanceCaseSettlementMappingInput) {
+		t.Fatalf("payout mapping with debit-normal payable account must fail: %v", err)
+	}
+	noGrant := seedFinanceApplicationOperator(t, ctx, pool, tenant)
+	if _, err = store.CreateFinanceCaseSettlementMapping(ctx, noGrant, payoutInput, "missing explicit grant"); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("settlement mapping requires dedicated explicit grant: %v", err)
+	}
+	seedOrderPaymentAttributionMarket(t, ctx, pool, "US", "USD", true)
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = ResolveFinanceCaseSettlementMappingTx(ctx, tx, tenant, "US", "USD", FinanceCasePayout, ""); !errors.Is(err, ErrFinanceCaseSettlementMappingUnavailable) {
+		t.Fatalf("missing market/currency mapping must fail closed: %v", err)
+	}
+	if err = tx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
 	payout, err := store.CreateFinanceCaseSettlementMapping(ctx, operator, payoutInput, "approved payout mapping")
 	if err != nil {
 		t.Fatalf("create payout mapping: %v", err)
