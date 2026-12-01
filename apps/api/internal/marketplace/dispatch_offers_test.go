@@ -236,6 +236,19 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	if err = pool.QueryRow(ctx, "SELECT count(*) FROM professional_offline_command_key_rotations WHERE rotation_id=$1", rotationID).Scan(&rotationAuditCount); err != nil || rotationAuditCount != totalRotated {
 		t.Fatalf("key rotation audit rows=%d rotated=%d err=%v",rotationAuditCount,totalRotated,err)
 	}
+
+	if _, err = pool.Exec(ctx, "UPDATE professional_offline_command_key_rotations SET reason='tampered' WHERE rotation_id=$1", rotationID); err == nil {
+		t.Fatal("offline sync key rotation audit must reject UPDATE")
+	}
+	if _, err = pool.Exec(ctx, "DELETE FROM professional_offline_command_key_rotations WHERE rotation_id=$1", rotationID); err == nil {
+		t.Fatal("offline sync key rotation audit must reject DELETE")
+	}
+	if _, err = pool.Exec(ctx, "TRUNCATE professional_offline_command_key_rotations"); err == nil {
+		t.Fatal("offline sync key rotation audit must reject TRUNCATE")
+	}
+	if _, err = pool.Exec(ctx, `UPDATE professional_offline_commands SET payload_ciphertext=$1 WHERE tenant_id=$2 AND identity_id=$3 AND idempotency_key=$4`, []byte("tampered"), operator.TenantID, proIdentityID, noteKey); err == nil {
+		t.Fatal("offline sync command ciphertext must reject unaudited mutation")
+	}
 	var rotatedKeyID string
 	var rotatedCiphertext []byte
 	if err = pool.QueryRow(ctx, `SELECT key_id,payload_ciphertext FROM professional_offline_commands WHERE tenant_id=$1 AND identity_id=$2 AND idempotency_key=$3`, operator.TenantID, proIdentityID, noteKey).Scan(&rotatedKeyID,&rotatedCiphertext); err != nil {
