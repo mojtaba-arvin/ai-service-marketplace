@@ -56,6 +56,9 @@ func newCredentialPostgresFixture(t *testing.T) *credentialPostgresFixture {
     migration,err:=os.ReadFile(filepath.Join("..","..","..","migrations","055_b2b_integration_credentials.sql"))
     if err!=nil{t.Fatal(err)}
     if _,err=pool.Exec(ctx,string(migration),pgx.QueryExecModeSimpleProtocol);err!=nil{t.Fatalf("apply migration 055: %v",err)}
+    var automaticGrants int
+    if err=pool.QueryRow(ctx,"SELECT count(*) FROM operator_action_grants WHERE action='b2b:integrations:credentials:manage'").Scan(&automaticGrants);err!=nil{t.Fatal(err)}
+    if automaticGrants!=0{t.Fatalf("migration must not auto-grant B2B credential management: %d",automaticGrants)}
     tenantID,organizationID,propertyID:="tenant-"+schemaID,"org-"+schemaID,"property-"+schemaID
     if _,err=pool.Exec(ctx,"INSERT INTO organizations(id,tenant_id,status) VALUES($1,$2,'active')",organizationID,tenantID);err!=nil{t.Fatal(err)}
     if _,err=pool.Exec(ctx,"INSERT INTO properties(id,tenant_id,organization_id,status) VALUES($1,$2,$3,'active')",propertyID,tenantID,organizationID);err!=nil{t.Fatal(err)}
