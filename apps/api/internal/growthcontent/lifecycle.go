@@ -27,27 +27,27 @@ type Actor struct {
 }
 
 type AIProvenance struct {
-	Origin string
-	Provider string
-	Model string
-	PromptVersion string
-	GeneratedAt time.Time
-	SourceReferences []string
+	Origin string `json:"origin"`
+	Provider string `json:"provider,omitempty"`
+	Model string `json:"model,omitempty"`
+	PromptVersion string `json:"prompt_version,omitempty"`
+	GeneratedAt time.Time `json:"generated_at,omitempty"`
+	SourceReferences []string `json:"source_references,omitempty"`
 }
 
 type Version struct {
-	ID string
-	TenantID string
-	Page Page
-	AuthorIdentityID string
-	ReviewerIdentityID string
-	PublisherIdentityID string
-	ApprovalReference string
-	AIProvenance AIProvenance
-	CreatedAt time.Time
-	SubmittedAt time.Time
-	ApprovedAt time.Time
-	PublishedAt time.Time
+	ID string `json:"id"`
+	TenantID string `json:"tenant_id"`
+	Page Page `json:"page"`
+	AuthorIdentityID string `json:"author_identity_id"`
+	ReviewerIdentityID string `json:"reviewer_identity_id,omitempty"`
+	PublisherIdentityID string `json:"publisher_identity_id,omitempty"`
+	ApprovalReference string `json:"approval_reference,omitempty"`
+	AIProvenance AIProvenance `json:"ai_provenance"`
+	CreatedAt time.Time `json:"created_at"`
+	SubmittedAt time.Time `json:"submitted_at,omitempty"`
+	ApprovedAt time.Time `json:"approved_at,omitempty"`
+	PublishedAt time.Time `json:"published_at,omitempty"`
 }
 
 type TransitionCommand struct {
