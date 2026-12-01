@@ -32,6 +32,7 @@ func newFinanceApplicationPool(t *testing.T) (*pgxpool.Pool, context.Context) {
 		"041_operator_audit_read_grant.sql",
 		"043_finance_ledger_account_mappings.sql",
 		"044_finance_rule_applications.sql",
+		"057_finance_non_cash_entitlement_expiry_policy.sql",
 	} {
 		raw, err := os.ReadFile(filepath.Join("..", "..", "migrations", name))
 		if err != nil { t.Fatal(err) }
