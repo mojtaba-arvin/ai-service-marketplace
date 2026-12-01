@@ -126,7 +126,10 @@ func (s Service) Preview(ctx context.Context, actor Actor, ruleID string, versio
 	if s.Repository==nil { return Result{},ErrInvalidInput }
 	record,err:=s.Repository.Get(ctx,actor.TenantID,ruleID,version)
 	if err!=nil { return Result{},err }
-	return Calculate(record.Rule,input)
+	result,calculateErr:=Calculate(record.Rule,input)
+	if calculateErr!=nil{return Result{},calculateErr}
+	result.PreviewOnly=true
+	return result,nil
 }
 
 type FieldChange struct { Field string; Before any; After any }
