@@ -98,7 +98,7 @@ func (s Service) CreateDraft(ctx context.Context, actor Actor, rule Rule, reason
 	if s.Repository==nil || rule.Status!=StatusDraft || rule.ApprovalID!="" || rule.ApprovedAt!=nil {
 		return Record{},ErrInvalidRule
 	}
-	if err:=Validate(rule); err!=nil { return Record{},err }
+	if err:=ValidateForAuthoring(rule); err!=nil { return Record{},err }
 	reason=strings.TrimSpace(reason)
 	if reason=="" || len(reason)>500 { return Record{},ErrInvalidRule }
 	return s.Repository.CreateDraft(ctx,Record{TenantID:actor.TenantID,Rule:rule,CreatedBy:actor.IdentityID,CreatedAt:s.now(),LastReason:reason})
@@ -144,6 +144,8 @@ func (s Service) Diff(ctx context.Context, actor Actor, ruleID string, fromVersi
 	add:=func(name string,x,y any){if !reflect.DeepEqual(x,y){changes=append(changes,FieldChange{Field:name,Before:x,After:y})}}
 	add("market_id",a.MarketID,b.MarketID); add("currency",a.Currency,b.Currency)
 	add("kind",a.Kind,b.Kind); add("value_class",a.ValueClass,b.ValueClass)
+	add("entitlement_expiry_policy",a.EntitlementExpiryPolicy,b.EntitlementExpiryPolicy)
+	add("entitlement_expiry_duration_seconds",a.EntitlementExpiryDurationSeconds,b.EntitlementExpiryDurationSeconds)
 	add("basis",a.Basis,b.Basis); add("rate",a.Rate,b.Rate); add("rounding",a.Rounding,b.Rounding)
 	add("effective_from",a.EffectiveFrom,b.EffectiveFrom); add("effective_until",a.EffectiveUntil,b.EffectiveUntil)
 	add("priority",a.Priority,b.Priority); add("minimum_minor",a.MinimumMinor,b.MinimumMinor)
