@@ -13,13 +13,16 @@ import (
 
 func identityMembershipHTTPFixture(t *testing.T, managerHasGrant bool) (*Handler, string, string, string) {
 	t.Helper()
-	pool, store, _, _, _ := supportEscalationPostgresFixture(t)
+	pool, store, _, supportTargetID, _ := supportEscalationPostgresFixture(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
 	managerID := newTestIdentity(t, ctx, pool)
 	targetID := newTestIdentity(t, ctx, pool)
 	var tenant string
-	if err := pool.QueryRow(ctx, "SELECT tenant_id FROM identity_memberships WHERE identity_id=$1 AND role='operator' AND status='active' LIMIT 1", managerID).Scan(&tenant); err != nil {
+	if err := pool.QueryRow(ctx, "SELECT tenant_id FROM support_agents WHERE identity_id=$1", supportTargetID).Scan(&tenant); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, "INSERT INTO identity_memberships(id,identity_id,tenant_id,role) VALUES($1,$2,$3,'operator')", newTestID(t), managerID, tenant); err != nil {
 		t.Fatal(err)
 	}
 	manager := Actor{SubjectID: managerID, TenantID: tenant, Role: RoleOperator}
