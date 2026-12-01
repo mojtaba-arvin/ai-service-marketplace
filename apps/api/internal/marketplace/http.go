@@ -39,6 +39,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request) {
  if h.serveSupportEscalation(w,r) { return }
  if h.serveProfessionalOfflineSync(w,r) { return }
  if h.serveSupportAgentPermissions(w,r) { return }
+ if h.serveSupportTeams(w,r) { return }
  if h.serveMVP(w,r) { return }
  switch {
  case r.Method==http.MethodGet&&r.URL.Path=="/healthz":
