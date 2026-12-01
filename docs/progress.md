@@ -163,3 +163,14 @@ No separate independent QA operator, acceptance worker, or external sign-off is 
 - The replacement includes retryable deletion, row locks/leases/claim tokens, permanent tombstones, append-only outcomes, fingerprint-only orphan inventory, atomic offline key re-encryption, and tests. It has not yet passed exact-head checks.
 - No automatic deletion may be enabled without explicit expiry and legal-hold state. Backup expiry and coordinated restore remain adopter-operated; historical keys must remain available until the coordinated restore rehearsal is recorded.
 - #502 remains open for adopter-approved retention/deletion/backup/key policy evidence. #318 remains open; no feature acceptance fields changed.
+
+
+## Current-main integration status — 2026-12-01
+
+- Main inspected at `9db3841a1a69bca3a6d251e87390baa8d4a4e0c7`; migrations 040–045 are registered and merged (#590, #386, #595, #596, #597, #308). Migration 046 is unallocated.
+- PR #634 merged the Work Item Guard execution repair. The real `guard` check is distinct from Commit identity's bootstrap-only `bootstrap-guard`; issue #627 is closed.
+- PR #636 is the current Finance rule lifecycle HTTP/OpenAPI integration for #598. It includes #635's guard against scheduling or activating a rule at/after `effective_until`. Exact-head CI and security evidence must be checked before merge; no acceptance is claimed here.
+- Next shared integration queue: #591 Support escalation, #615 CRM export audit (metadata/hashes only), #592 Growth publication, then #593 offline-sync journal/replay. #232 owns migration allocation, shared HTTP registration and OpenAPI; only one shared integration may be active at a time.
+- Finance follow-ups #631 (cumulative source-capture exposure policy) and #633 (settlement mapping taxonomy/direction) remain explicit product/engineering decisions. #308 case tracking does not enable provider submission or real-money movement.
+- Governance gates remain: #562's live ruleset still does not require `commit-identity`; #623 waits for that owner-side change. #581 remains open for a reusable maintainer-authorized protected-workflow path. #87 external-consumer compatibility, #57 public release/restore evidence, and #318 retention/restore/key retirement remain separate gates.
+- A merged module-private PR or passing internal CI is not maintainer acceptance, external-consumer compatibility, or production deployment evidence.
