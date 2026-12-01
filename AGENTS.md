@@ -79,3 +79,9 @@ Use the applicable guides in `docs/playbooks/`: endpoint, migration, adapter, sp
 ## Project acceptance policy
 
 There is no separate or independent QA role in this project. Acceptance is performed by the project maintainer using implementation review, automated tests, exact-head required CI/security checks, and recorded evidence. Do not leave completed work blocked waiting for an independent operator, independent QA run, or external sign-off. Do not claim acceptance when required evidence is missing or failing. `feature_list.json` status fields may be updated by the authorized maintainer after this evidence review.
+
+## Commit identity and attribution
+
+Read `COMMIT_IDENTITY.md` before maintainer-directed AI-assisted commits. Preserve genuine human authorship and never rewrite historical contributor commits. Use the verified maintainer identity only for explicitly owner-authorized work; include the documented machine-readable PR marker and disclose AI assistance. Do not add bot/AI co-author trailers.
+
+The `commit-identity` workflow runs automatically for pull requests and validates all PR commits using the trusted base-branch validator (with only its narrowly scoped bootstrap exception). `scripts/verify.sh` runs the validator's offline self-tests. The current `protect main` ruleset does not yet require the `commit-identity` context; Issue #562 tracks that separate owner-side ruleset change. Do not describe this check as merge-blocking until the ruleset is updated and verified.
