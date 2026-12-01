@@ -153,7 +153,7 @@ func (a postgresProfessionalOfflineApplier) Apply(ctx context.Context, principal
 	if assignedProviderID == "" || providerIdentity != principal.IdentityID || providerTenant != principal.TenantID {
 		return a.finishOfflineCommand(ctx, tx, rowID, "conflict", "reassigned", professionaloffline.ErrReassigned)
 	}
-	if offerStatus != "accepted" || offerDecidedAt == nil || offerDecidedAt.After(offerExpiry) {
+	if offerStatus != "accepted" || offerDecidedAt == nil || !offerDecidedAt.Before(offerExpiry) {
 		return a.finishOfflineCommand(ctx, tx, rowID, "conflict", "offer_expired", professionaloffline.ErrOfferExpired)
 	}
 	if orderStatus != "accepted" && orderStatus != "in_progress" {
