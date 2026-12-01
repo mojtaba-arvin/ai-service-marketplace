@@ -234,3 +234,60 @@ func TestTeamMembershipRemovalSerializesWithApproval(t *testing.T) {
 	var assigned *string
 	if err=pool.QueryRow(ctx,`SELECT assigned_support_identity_id FROM support_cases WHERE id=$1`,caseID).Scan(&assigned);err!=nil||assigned!=nil{t.Fatalf("approval raced through removed membership: assigned=%v err=%v",assigned,err)}
 }
+
+
+func TestSupportTeamRegistryIsTenantScoped(t *testing.T) {
+	pool,store,actor,targetID,_:=supportEscalationPostgresFixture(t)
+	ctx,cancel:=context.WithTimeout(context.Background(),30*time.Second);defer cancel()
+	otherTenant:="support-tenant-other-"+newTestID(t)
+	otherIdentity:=newTestIdentity(t,ctx,pool)
+	if _,err:=pool.Exec(ctx,`INSERT INTO support_agents(tenant_id,identity_id,active) VALUES($1,$2,true)`,otherTenant,otherIdentity);err!=nil{t.Fatal(err)}
+	if _,err:=pool.Exec(ctx,`INSERT INTO identity_memberships(id,identity_id,tenant_id,role) VALUES($1,$2,$3,'support')`,newTestID(t),otherIdentity,otherTenant);err!=nil{t.Fatal(err)}
+	if _,err:=pool.Exec(ctx,`INSERT INTO support_agent_action_grants(id,tenant_id,identity_id,action,granted_by_identity_id,grant_reason) VALUES($1,$2,$3,'support:team:manage',$3,'isolated tenant test manager')`,newTestID(t),otherTenant,otherIdentity);err!=nil{t.Fatal(err)}
+	otherActor:=Actor{TenantID:otherTenant,SubjectID:otherIdentity,Role:RoleSupport}
+	team,err:=store.CreateSupportTeam(ctx,actor,"Shared Name","tenant one team")
+	if err!=nil{t.Fatal(err)}
+	otherTeam,err:=store.CreateSupportTeam(ctx,otherActor,"Shared Name","tenant two team")
+	if err!=nil{t.Fatal(err)}
+	teamsOne,err:=store.ListSupportTeams(ctx,actor)
+	if err!=nil||len(teamsOne)!=1||teamsOne[0].ID!=team.ID{t.Fatalf("tenant one saw another tenant's team: %#v err=%v",teamsOne,err)}
+	teamsTwo,err:=store.ListSupportTeams(ctx,otherActor)
+	if err!=nil||len(teamsTwo)!=1||teamsTwo[0].ID!=otherTeam.ID{t.Fatalf("tenant two saw another tenant's team: %#v err=%v",teamsTwo,err)}
+	if _,err=store.ListSupportTeamMembers(ctx,actor,otherTeam.ID);!errors.Is(err,ErrSupportTeamNotFound){
+		t.Fatalf("cross-tenant membership history must be hidden: %v",err)
+	}
+	if _,err=store.RenameSupportTeam(ctx,actor,otherTeam.ID,"Hijacked","cross-tenant rename");!errors.Is(err,ErrSupportTeamNotFound){
+		t.Fatalf("cross-tenant team mutation must be hidden: %v",err)
+	}
+	if _,err=store.AddSupportTeamMember(ctx,actor,team.ID,otherIdentity,"cross-tenant member");!errors.Is(err,ErrSupportTeamUnavailable){
+		t.Fatalf("cross-tenant support agent must not be added: %v",err)
+	}
+	if _,err=store.AddSupportTeamMember(ctx,otherActor,otherTeam.ID,targetID,"cross-tenant member");!errors.Is(err,ErrSupportTeamUnavailable){
+		t.Fatalf("tenant two must not add tenant one's support agent: %v",err)
+	}
+}
+
+func TestTeamEscalationRejectsCrossTenantTeamAtApproval(t *testing.T) {
+	pool,store,actor,_,_:=supportEscalationPostgresFixture(t)
+	ctx,cancel:=context.WithTimeout(context.Background(),30*time.Second);defer cancel()
+	otherTenant:="support-tenant-other-"+newTestID(t)
+	otherIdentity:=newTestIdentity(t,ctx,pool)
+	if _,err:=pool.Exec(ctx,`INSERT INTO support_agents(tenant_id,identity_id,active) VALUES($1,$2,true)`,otherTenant,otherIdentity);err!=nil{t.Fatal(err)}
+	if _,err:=pool.Exec(ctx,`INSERT INTO identity_memberships(id,identity_id,tenant_id,role) VALUES($1,$2,$3,'support')`,newTestID(t),otherIdentity,otherTenant);err!=nil{t.Fatal(err)}
+	if _,err:=pool.Exec(ctx,`INSERT INTO support_agent_action_grants(id,tenant_id,identity_id,action,granted_by_identity_id,grant_reason) VALUES($1,$2,$3,'support:team:manage',$3,'isolated tenant test manager')`,newTestID(t),otherTenant,otherIdentity);err!=nil{t.Fatal(err)}
+	otherActor:=Actor{TenantID:otherTenant,SubjectID:otherIdentity,Role:RoleSupport}
+	otherTeam,err:=store.CreateSupportTeam(ctx,otherActor,"Foreign Team","foreign tenant team")
+	if err!=nil{t.Fatal(err)}
+	service,candidate,caseID,_:=createTeamEscalationCandidate(t,ctx,pool,store,actor,otherTeam.ID)
+	if _,err=service.Approve(ctx,actor,candidate.ID,"cross-tenant team target",false,"");!errors.Is(err,ErrEscalationConflict){
+		t.Fatalf("cross-tenant team target must fail closed: %v",err)
+	}
+	var status string
+	if err=pool.QueryRow(ctx,`SELECT status FROM support_escalation_candidates WHERE id=$1`,candidate.ID).Scan(&status);err!=nil||status!="stale"{
+		t.Fatalf("cross-tenant candidate status=%q err=%v",status,err)
+	}
+	var assigned *string
+	if err=pool.QueryRow(ctx,`SELECT assigned_support_identity_id FROM support_cases WHERE id=$1`,caseID).Scan(&assigned);err!=nil||assigned!=nil{
+		t.Fatalf("cross-tenant team target assigned an agent: %v err=%v",assigned,err)
+	}
+}
