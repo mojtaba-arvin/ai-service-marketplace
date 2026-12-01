@@ -35,6 +35,18 @@ func optional32ByteSecret(name string) []byte {
 	return decoded
 }
 
+func optionalOfflineSyncKeyRing() *marketplace.OfflineSyncKeyRing {
+	ring, err := marketplace.ParseOfflineSyncKeyRing(
+		strings.TrimSpace(os.Getenv("OFFLINE_SYNC_ENCRYPTION_KEYS")),
+		strings.TrimSpace(os.Getenv("OFFLINE_SYNC_ACTIVE_KEY_ID")),
+		optional32ByteSecret("OFFLINE_SYNC_ENCRYPTION_KEY"),
+	)
+	if err != nil {
+		log.Fatalf("offline sync key ring is invalid: %v", err)
+	}
+	return ring
+}
+
 func requiredValue(name string) string {
 	value := strings.TrimSpace(os.Getenv(name))
 	if value == "" {
@@ -87,7 +99,7 @@ func main() {
 		}
 		handler = &marketplace.Handler{
 			Store: store, Evidence: evidence, OTPPepper: requiredSecret("OTP_PEPPER"), SessionPepper: requiredSecret("SESSION_PEPPER"),
-			OfflineSyncEncryptionKey: optional32ByteSecret("OFFLINE_SYNC_ENCRYPTION_KEY"),
+			OfflineSyncEncryptionKey: optional32ByteSecret("OFFLINE_SYNC_ENCRYPTION_KEY"), OfflineSyncKeyRing: optionalOfflineSyncKeyRing(),
 			OTPDelivery: delivery, AccessTTL: 15 * time.Minute, RefreshTTL: 30 * 24 * time.Hour,
 			DefaultTenantID: tenantID, DefaultMarketCode: marketCode,
 			BootstrapOperatorPhone: operatorPhone, CookieSecure: true,
