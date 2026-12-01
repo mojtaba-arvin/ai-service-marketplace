@@ -83,7 +83,8 @@ func TestRecoveryPreviewCommitAndReplayProtection(t *testing.T) {
     if err != nil || preview { t.Fatalf("expected committed recovery, got preview=%v err=%v", preview, err) }
     if err = f.pool.QueryRow(ctx, "SELECT count(*) FROM operator_action_grants WHERE tenant_id=$1 AND action=$2 AND revoked_at IS NULL", f.input.TenantID, recoveryAction).Scan(&count); err != nil || count != 1 { t.Fatalf("expected exactly one active manager grant: count=%d err=%v", count, err) }
     if err = f.pool.QueryRow(ctx, "SELECT count(*) FROM operator_permission_recovery_events WHERE tenant_id=$1", f.input.TenantID).Scan(&count); err != nil || count != 1 { t.Fatalf("expected exactly one recovery event: count=%d err=%v", count, err) }
-    if _, err = recoverPermissionManager(ctx, f.pool, f.input, time.Now().UTC()); err == nil { t.Fatal("replayed signed approval unexpectedly succeeded") }
+    if _, err = f.pool.Exec(ctx, "UPDATE operator_action_grants SET revoked_at=now(),revoked_by_identity_id='recovery-approver',revoke_reason='test revoke' WHERE tenant_id=$1 AND action=$2 AND revoked_at IS NULL", f.input.TenantID, recoveryAction); err != nil { t.Fatal(err) }
+    if _, err = recoverPermissionManager(ctx, f.pool, f.input, time.Now().UTC()); err == nil { t.Fatal("replayed signed approval unexpectedly succeeded after manager revocation") }
 }
 
 func TestRecoveryAuditFailureRollsBackManagerGrant(t *testing.T) {
