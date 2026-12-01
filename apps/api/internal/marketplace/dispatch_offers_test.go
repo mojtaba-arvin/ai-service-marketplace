@@ -277,6 +277,12 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	if err = pool.QueryRow(ctx, `SELECT key_id FROM professional_offline_commands WHERE tenant_id=$1 AND identity_id=$2 AND idempotency_key=$3`, operator.TenantID, proIdentityID, postRotationKey).Scan(&postRotationKeyID); err != nil || postRotationKeyID != "2026-12-a" {
 		t.Fatalf("new command key ID=%q err=%v",postRotationKeyID,err)
 	}
+	rollbackWriteKey, err := professionaloffline.NewIdempotencyKey()
+	if err != nil { t.Fatal(err) }
+	rollbackWrite := professionaloffline.Command{IdempotencyKey:rollbackWriteKey,OrderID:order.ID,AssignmentID:assignmentID,OfferID:acceptedOfferID,Kind:professionaloffline.CommandNote,CreatedAt:time.Now().UTC(),Sequence:4,Note:"must not be written with retired key"}
+	if _, err = (postgresProfessionalOfflineApplier{store:store,keyRing:rollbackRing}).Apply(ctx,principal,rollbackWrite); err == nil {
+		t.Fatal("API writes must reject a key ID that was previously rotated away")
+	}
 	applier = rotationApplier
 	var status string
 	if err=pool.QueryRow(ctx,`SELECT status FROM orders WHERE id=$1`,order.ID).Scan(&status);err!=nil || status!="in_progress" {
@@ -291,7 +297,7 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	revokedCommand := professionaloffline.Command{
 		IdempotencyKey:revokedKey,OrderID:order.ID,AssignmentID:assignmentID,OfferID:acceptedOfferID,
-		Kind:professionaloffline.CommandChecklist,CreatedAt:time.Now().UTC(),Sequence:4,
+		Kind:professionaloffline.CommandChecklist,CreatedAt:time.Now().UTC(),Sequence:5,
 		ChecklistItem:"arrival_check",
 	}
 	checked := true
