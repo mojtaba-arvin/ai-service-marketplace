@@ -112,7 +112,7 @@ func TestPostgresEscalationApprovalFailsClosedForTeamTargetAndRevokedGrant(t *te
 		VALUES($1,$2,$3,'OM','en','billing','normal','open','Escalation test case','fixture',$4)
 	`,caseID,actor.TenantID,requesterID,due);err!=nil{t.Fatal(err)}
 	service:=store.SupportEscalationServiceForStore();service.Now=func()time.Time{return now}
-	policy,err:=service.CreatePolicy(ctx,actor,EscalationPolicy{ID:"team-policy-"+newTestID(t),EffectiveFrom:now.Add(-time.Hour),Steps:[]EscalationStep{{Level:1,OffsetFromDueSeconds:7200,TargetTeamID:"not-yet-managed-team"}}})
+	_,err:=service.CreatePolicy(ctx,actor,EscalationPolicy{ID:"team-policy-"+newTestID(t),EffectiveFrom:now.Add(-time.Hour),Steps:[]EscalationStep{{Level:1,OffsetFromDueSeconds:7200,TargetTeamID:"not-yet-managed-team"}}})
 	if err!=nil{t.Fatal(err)}
 	if n,err:=service.GenerateCandidates(ctx,10);err!=nil||n!=1{t.Fatalf("candidate generation n=%d err=%v",n,err)}
 	queue,err:=service.ListQueue(ctx,actor,EscalationQueueFilter{Status:"pending"},10);if err!=nil||len(queue)!=1{t.Fatalf("queue=%d err=%v",len(queue),err)}
