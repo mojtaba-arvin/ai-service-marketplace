@@ -77,12 +77,14 @@ func recoverPermissionManager(ctx context.Context, pool *pgxpool.Pool, input rec
     var bootstrapExists bool
     if err = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM operator_permission_bootstraps WHERE tenant_id=$1)", tenantID).Scan(&bootstrapExists); err != nil { return false, err }
     if !bootstrapExists { return false, errors.New("tenant has no existing one-time bootstrap marker") }
-    var targetEligible bool
-    if err = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM identity_memberships WHERE tenant_id=$1 AND identity_id=$2 AND role='operator' AND status='active' FOR SHARE)", tenantID, targetID).Scan(&targetEligible); err != nil { return false, err }
-    if !targetEligible { return false, errors.New("target must have an active operator membership in the exact tenant") }
-    var managerExists bool
-    if err = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM operator_action_grants WHERE tenant_id=$1 AND action=$2 AND revoked_at IS NULL FOR SHARE)", tenantID, recoveryAction).Scan(&managerExists); err != nil { return false, err }
-    if managerExists { return false, errors.New("tenant already has an active permission manager") }
+    var targetMembershipID string
+    err = tx.QueryRow(ctx, "SELECT id FROM identity_memberships WHERE tenant_id=$1 AND identity_id=$2 AND role='operator' AND status='active' FOR SHARE", tenantID, targetID).Scan(&targetMembershipID)
+    if errors.Is(err, pgx.ErrNoRows) { return false, errors.New("target must have an active operator membership in the exact tenant") }
+    if err != nil { return false, err }
+    var activeManagerGrantID string
+    err = tx.QueryRow(ctx, "SELECT id FROM operator_action_grants WHERE tenant_id=$1 AND action=$2 AND revoked_at IS NULL FOR SHARE", tenantID, recoveryAction).Scan(&activeManagerGrantID)
+    if err == nil { return false, errors.New("tenant already has an active permission manager") }
+    if !errors.Is(err, pgx.ErrNoRows) { return false, err }
 
     recoveryID, err := newRecoveryID()
     if err != nil { return false, err }
