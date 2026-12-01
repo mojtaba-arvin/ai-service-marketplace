@@ -14,8 +14,8 @@ import (
 
 func ensureSupportCaseMarketFixture(t *testing.T,ctx context.Context,pool *pgxpool.Pool) {
 	t.Helper()
-	if _,err:=pool.Exec(ctx,`INSERT INTO markets(code,default_locale,currency,timezone,policy_version,enabled) VALUES('OM','en','OMR','Asia/Muscat','test-v1',true) ON CONFLICT(code) DO NOTHING`);err!=nil{t.Fatal(err)}
-	if _,err:=pool.Exec(ctx,`INSERT INTO market_locales(market_code,locale,is_default) VALUES('OM','en',true) ON CONFLICT DO NOTHING`);err!=nil{t.Fatal(err)}
+	if _,err:=pool.Exec(ctx,`INSERT INTO markets(code,default_locale,currency,timezone,policy_version,enabled) VALUES('QA','en','OMR','Asia/Muscat','test-v1',true) ON CONFLICT(code) DO NOTHING`);err!=nil{t.Fatal(err)}
+	if _,err:=pool.Exec(ctx,`INSERT INTO market_locales(market_code,locale,is_default) VALUES('QA','en',true) ON CONFLICT DO NOTHING`);err!=nil{t.Fatal(err)}
 }
 
 func TestSupportCaseLifecycleAndTenantPrivacyPostgres(t *testing.T){
@@ -34,7 +34,7 @@ func TestSupportCaseLifecycleAndTenantPrivacyPostgres(t *testing.T){
  if _,err=pool.Exec(ctx,`INSERT INTO support_agents(tenant_id,identity_id,active) VALUES($1,$2,false)`,tenant,outsider);err!=nil{t.Fatal(err)}
  customer:=Actor{SubjectID:requester,TenantID:tenant,Role:RoleCustomer}
  support:=Actor{SubjectID:agent,TenantID:tenant,Role:RoleSupport}
- created,err:=store.CreateSupportCase(ctx,customer,"billing","high","Refund status","Please review the refund timeline.",time.Now().Add(4*time.Hour),"OM","en")
+ created,err:=store.CreateSupportCase(ctx,customer,"billing","high","Refund status","Please review the refund timeline.",time.Now().Add(4*time.Hour),"QA","en")
  if err!=nil{t.Fatal(err)}
  if created.Status!="open"||created.SLADueAt.IsZero(){t.Fatalf("unexpected case: %+v",created)}
  inactiveSupport:=Actor{SubjectID:outsider,TenantID:tenant,Role:RoleSupport}
@@ -102,7 +102,7 @@ func TestSupportCaseAuditIsolationAndConcurrentTransitionsPostgres(t *testing.T)
 	customer := Actor{SubjectID: requester, TenantID: tenant, Role: RoleCustomer}
 	support := Actor{SubjectID: agent, TenantID: tenant, Role: RoleSupport}
 	foreignSupport := Actor{SubjectID: otherTenantAgent, TenantID: otherTenant, Role: RoleSupport}
-	created, err := store.CreateSupportCase(ctx, customer, "billing", "high", "Audit verification", "Verify immutable audit evidence.", time.Now().Add(4*time.Hour),"OM","en")
+	created, err := store.CreateSupportCase(ctx, customer, "billing", "high", "Audit verification", "Verify immutable audit evidence.", time.Now().Add(4*time.Hour),"QA","en")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +189,7 @@ func TestSupportCaseAuditIsolationAndConcurrentTransitionsPostgres(t *testing.T)
 		t.Fatalf("audit rows changed after rejected mutation: %d", preserved)
 	}
 
-	concurrentCase, err := store.CreateSupportCase(ctx, customer, "billing", "normal", "Concurrent transition", "Only one transition may win.", time.Now().Add(4*time.Hour),"OM","en")
+	concurrentCase, err := store.CreateSupportCase(ctx, customer, "billing", "normal", "Concurrent transition", "Only one transition may win.", time.Now().Add(4*time.Hour),"QA","en")
 	if err != nil {
 		t.Fatal(err)
 	}
