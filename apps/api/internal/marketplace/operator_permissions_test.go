@@ -308,3 +308,10 @@ func TestFinanceRuleGrantActionsAreExplicit(t *testing.T) {
 		}
 	}
 }
+
+
+func TestB2BCredentialManagementActionIsExplicitlyGrantable(t *testing.T) {
+    if _,ok:=operatorGrantableActions[ActionB2BIntegrationCredentialsManage];!ok {
+        t.Fatal("B2B credential management action must be explicitly grantable")
+    }
+}
