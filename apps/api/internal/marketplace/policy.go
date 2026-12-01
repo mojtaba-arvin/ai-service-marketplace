@@ -51,6 +51,9 @@ const (
 	ActionFinanceEntitlementsExpire Action = "finance:entitlements:expire"
 	ActionFinanceEntitlementsRevoke Action = "finance:entitlements:revoke"
 	ActionFinanceCaseManage Action = "finance:case:manage"
+	ActionGrowthContentAuthor Action = "growth:content:author"
+	ActionGrowthContentReview Action = "growth:content:review"
+	ActionGrowthContentPublish Action = "growth:content:publish"
 )
 
 var ErrForbidden = errors.New("access denied")
