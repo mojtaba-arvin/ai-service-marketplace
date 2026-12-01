@@ -262,10 +262,29 @@ func TestProfessionalCRMIsolationReportsAndExportAuditContractPostgres(t *testin
 		!bytes.Equal(replayed.CSV, exported.CSV) || !replayed.CreatedAt.Equal(exported.CreatedAt) {
 		t.Fatalf("export replay changed its result: first=%#v replay=%#v", exported, replayed)
 	}
+	var concurrent sync.WaitGroup
+	concurrentErrs:=make(chan error,4)
+	for range 4 {
+		concurrent.Add(1)
+		go func(){
+			defer concurrent.Done()
+			got,exportErr:=store.ExportProfessionalCRM(ctx,actor,exportRequest,auditor)
+			if exportErr!=nil { concurrentErrs<-exportErr;return }
+			if got.ID!=exported.ID || got.SHA256!=exported.SHA256 || !got.CreatedAt.Equal(exported.CreatedAt) {
+				concurrentErrs<-fmt.Errorf("concurrent replay returned different audit metadata")
+			}
+		}()
+	}
+	concurrent.Wait();close(concurrentErrs)
+	for concurrentErr:=range concurrentErrs { t.Fatal(concurrentErr) }
 	changedRequest := exportRequest
 	changedRequest.Limit = 9
 	if _, err = store.ExportProfessionalCRM(ctx, actor, changedRequest, auditor); !errors.Is(err, ErrProfessionalExportIdempotencyConflict) {
 		t.Fatalf("same key with changed request must conflict: %v", err)
+	}
+	if _,err=pool.Exec(ctx,`UPDATE orders SET status='cancelled',updated_at=now() WHERE id=$1`,orderOMR);err!=nil{t.Fatal(err)}
+	if _,err=store.ExportProfessionalCRM(ctx,actor,exportRequest,auditor);!errors.Is(err,ErrProfessionalExportIdempotencyConflict) {
+		t.Fatalf("same key with changed export content must conflict: %v",err)
 	}
 	var audit ProfessionalExportAuditRecord
 	var auditCreatedAt time.Time
@@ -316,6 +335,9 @@ func TestProfessionalCRMIsolationReportsAndExportAuditContractPostgres(t *testin
 	var rolledBackCount int
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM professional_export_audits WHERE export_id=$1`,rollbackRecord.ExportID).Scan(&rolledBackCount);err!=nil{t.Fatal(err)}
 	if rolledBackCount!=0{t.Fatalf("caller transaction rollback left %d export audit rows",rolledBackCount)}
+	var bodyColumns int
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='professional_export_audits' AND column_name IN ('csv','csv_body','payload','customer_phone','payment_data')`).Scan(&bodyColumns);err!=nil{t.Fatal(err)}
+	if bodyColumns!=0{t.Fatalf("export audit table contains %d forbidden body/PII columns",bodyColumns)}
 
 	if _, err = store.ExportProfessionalCRM(ctx, actor, exportRequest, nil); !errors.Is(err, ErrProfessionalExportAuditUnavailable) {
 		t.Fatalf("exports must fail closed without an audit adapter: %v", err)
