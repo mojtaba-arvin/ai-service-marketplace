@@ -163,3 +163,12 @@ No separate independent QA operator, acceptance worker, or external sign-off is 
 - The replacement includes retryable deletion, row locks/leases/claim tokens, permanent tombstones, append-only outcomes, fingerprint-only orphan inventory, atomic offline key re-encryption, and tests. It has not yet passed exact-head checks.
 - No automatic deletion may be enabled without explicit expiry and legal-hold state. Backup expiry and coordinated restore remain adopter-operated; historical keys must remain available until the coordinated restore rehearsal is recorded.
 - #502 remains open for adopter-approved retention/deletion/backup/key policy evidence. #318 remains open; no feature acceptance fields changed.
+
+
+## Coordinator refresh — 2026-12-01
+
+- Main is `f2213b81808c35fa495e02c224f2eebc89b829f4`; migrations 001–051 are registered. Migrations 046–051 cover Support escalation, professional export audit, Growth publication, professional offline commands, Support teams and offline-sync key ring rotation.
+- Migration 052 is exclusively allocated to #639 / PR #679. Exact-head CI, Security, CodeQL, dependency review, Work Item Guard and Commit identity passed. Merge is currently blocked because the 52-commit PR branch is two commits behind main after docs merges #678 and #680; no force-push, reset, squash or history rewrite was used.
+- #654 recovery and #536 B2B credentials are the next security-oriented integration candidates; #537 webhooks follows with #87/#626 compatibility gates. #314 event-time finality requires a fresh branch and new migration allocation because PR #354's migration 036 conflicts with the existing ledger guard. #662 cleanup waits for adopter policy #502.
+- PRs #266/#276 remain blocked on adopter-owned consumer compatibility evidence #626. #562's active ruleset does not require `commit-identity`; #623 waits for the owner-side change. #653 has no identified deployment target/secret owner. #57 still lacks public deployment/restore evidence.
+- No production configuration, credentials, feature acceptance flags or real user data were changed.
