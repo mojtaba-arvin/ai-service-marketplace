@@ -163,3 +163,12 @@ No separate independent QA operator, acceptance worker, or external sign-off is 
 - The replacement includes retryable deletion, row locks/leases/claim tokens, permanent tombstones, append-only outcomes, fingerprint-only orphan inventory, atomic offline key re-encryption, and tests. It has not yet passed exact-head checks.
 - No automatic deletion may be enabled without explicit expiry and legal-hold state. Backup expiry and coordinated restore remain adopter-operated; historical keys must remain available until the coordinated restore rehearsal is recorded.
 - #502 remains open for adopter-approved retention/deletion/backup/key policy evidence. #318 remains open; no feature acceptance fields changed.
+
+
+## Coordinator refresh — 2026-12-01 (post #639)
+
+- PR #683 merged the 53-commit current-main replay for tenant membership lifecycle at `e587c4a5d37066a1a0669dced20965a35e827951`; exact-head CI, Security, Work Item Guard and Commit identity passed. Issue #639 is closed completed. Migration 052 is registered.
+- #654 is the next security-oriented integration candidate. Its signed recovery design is merged; Draft PR #682 contains only the pure verifier. Runtime command, persistent replay protection, append-only recovery audit and PostgreSQL concurrency/replay tests remain. No migration number is assigned until #232 revalidates the live integration paths.
+- PR #681's previous queue snapshot predates #639's merge and must not be merged unchanged. The refreshed queue is recorded in `docs/integration/shared-contract-integration-queue.md` on the current-main coordinator branch.
+- PRs #266/#276 remain blocked on adopter-owned consumer compatibility evidence #626. Internal CI is not external consumer proof.
+- No production configuration, credentials, feature acceptance flags or real user data were changed.
