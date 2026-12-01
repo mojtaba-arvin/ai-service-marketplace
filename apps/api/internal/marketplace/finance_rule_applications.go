@@ -193,11 +193,6 @@ func (s *Store) Apply(ctx context.Context, application financerules.ApplicationR
 	}
 	if !errors.Is(err,financerules.ErrApplicationUnavailable) { return financerules.ApplicationRecord{},false,err }
 
-	// The database transaction timestamp is the authoritative issuance time.
-	// The caller's clock is not trusted to set entitlement expiry.
-	if err=tx.QueryRow(ctx,`SELECT now()`).Scan(&application.AppliedAt);err!=nil{return financerules.ApplicationRecord{},false,err}
-	application.AppliedAt=application.AppliedAt.UTC()
-
 	source,err:=resolveFinanceRuleSourceTx(ctx,tx,application.TenantID,application.SourceOrderID)
 	if err!=nil{return financerules.ApplicationRecord{},false,err}
 	if !source.Verified || source.AttributionID!=application.SourceAttributionID { return financerules.ApplicationRecord{},false,financerules.ErrApplicationUnavailable }
@@ -282,6 +277,10 @@ func (s *Store) Apply(ctx context.Context, application financerules.ApplicationR
 	default:
 		return financerules.ApplicationRecord{},false,financerules.ErrApplicationConflict
 	}
+	// Capture the issuance timestamp immediately before the atomic application
+	// and entitlement inserts. The caller's clock is never used for expiry.
+	if err=tx.QueryRow(ctx,`SELECT clock_timestamp()`).Scan(&application.AppliedAt);err!=nil{return financerules.ApplicationRecord{},false,err}
+	application.AppliedAt=application.AppliedAt.UTC()
 	id,err:=newID();if err!=nil{return financerules.ApplicationRecord{},false,err}
 	_,err=tx.Exec(ctx,`INSERT INTO finance_rule_applications(
 		id,tenant_id,idempotency_key,fingerprint,actor_id,source_order_id,source_attribution_id,
