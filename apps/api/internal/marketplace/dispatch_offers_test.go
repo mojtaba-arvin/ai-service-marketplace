@@ -236,6 +236,11 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	if err = pool.QueryRow(ctx, "SELECT count(*) FROM professional_offline_command_key_rotations WHERE rotation_id=$1", rotationID).Scan(&rotationAuditCount); err != nil || rotationAuditCount != totalRotated {
 		t.Fatalf("key rotation audit rows=%d rotated=%d err=%v",rotationAuditCount,totalRotated,err)
 	}
+	rollbackRing, err := ParseOfflineSyncKeyRing(string(encodedRing), "legacy", legacyKey)
+	if err != nil { t.Fatal(err) }
+	if _, err = (postgresProfessionalOfflineApplier{store:store,keyRing:rollbackRing}).ReencryptBatch(ctx, "rollback-"+sessionID, 1); err == nil {
+		t.Fatal("a key ID already rotated away must not be reactivated")
+	}
 
 	if _, err = pool.Exec(ctx, "UPDATE professional_offline_command_key_rotations SET reason='tampered' WHERE rotation_id=$1", rotationID); err == nil {
 		t.Fatal("offline sync key rotation audit must reject UPDATE")
