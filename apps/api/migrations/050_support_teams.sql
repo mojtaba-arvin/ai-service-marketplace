@@ -60,6 +60,8 @@ CREATE TABLE IF NOT EXISTS support_team_memberships (
     remove_reason text NOT NULL DEFAULT '',
     FOREIGN KEY (tenant_id,team_id) REFERENCES support_teams(tenant_id,id) ON DELETE RESTRICT,
     FOREIGN KEY (tenant_id,identity_id) REFERENCES support_agents(tenant_id,identity_id) ON DELETE RESTRICT,
+    CHECK (added_by_identity_id <> identity_id),
+    CHECK (removed_by_identity_id IS NULL OR removed_by_identity_id <> identity_id),
     CHECK (
         (removed_at IS NULL AND removed_by_identity_id IS NULL AND remove_reason='')
         OR (removed_at IS NOT NULL AND removed_by_identity_id IS NOT NULL
