@@ -22,6 +22,8 @@ func TestSupportAgentGrantLifecycleRequiresManagerAndAudits(t *testing.T) {
 
 	grant, err := store.GrantSupportAgentAction(ctx, manager, targetID, ActionSupportEscalationManage, "authorize escalation policy management")
 	if err != nil { t.Fatalf("grant: %v", err) }
+	teamGrant, err := store.GrantSupportAgentAction(ctx, manager, targetID, ActionSupportTeamManage, "authorize support team administration")
+	if err != nil || teamGrant.Action != ActionSupportTeamManage { t.Fatalf("team manager action grant: %#v err=%v", teamGrant, err) }
 	if grant.TenantID != tenant || grant.IdentityID != targetID || grant.Action != ActionSupportEscalationManage || grant.GrantedByIdentityID != managerID {
 		t.Fatalf("unexpected grant: %#v", grant)
 	}
