@@ -13,10 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-const ActionIdentityMembershipManage = "identity:membership:manage"
-
 var (
-	ErrMembershipNotFound = errors.New("identity membership not found")
 	ErrMembershipVersionConflict = errors.New("identity membership version conflict")
 	ErrMembershipIdempotencyConflict = errors.New("identity membership idempotency key payload conflict")
 	ErrMembershipStateConflict = errors.New("identity membership state conflict")
