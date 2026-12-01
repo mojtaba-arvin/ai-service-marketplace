@@ -144,7 +144,7 @@ def self_test():
     assert not validate(sample), validate(sample)
     assert any("OTP_PEPPER" in e for e in validate({**sample, "OTP_PEPPER": "short"}))
     assert any("OFFLINE_SYNC_ENCRYPTION_KEY" in e for e in validate({**sample, "OFFLINE_SYNC_ENCRYPTION_KEY": "not-base64"}))
-    assert any("OFFLINE_SYNC_ENCRYPTION_KEY" in e for e in validate({**sample, "OFFLINE_SYNC_ENCRYPTION_KEY": base64.b64encode(b"c" * 32).decode("ascii")}))
+    assert any("OFFLINE_SYNC_ENCRYPTION_KEY" in e for e in validate({**sample, "OFFLINE_SYNC_ENCRYPTION_KEY": base64.b64encode(bytes.fromhex("c" * 64)).decode("ascii")}))
     assert any("DATABASE_URL" in e for e in validate({**sample, "DATABASE_URL": "postgres://user:pass@public.example.org/db"}))
     assert any("EVIDENCE_ACTIVE_KEY_ID" in e for e in validate({**sample, "EVIDENCE_ACTIVE_KEY_ID": "missing"}))
     assert any("placeholder" in e for e in validate({**sample, "OTP_DELIVERY_TOKEN": "replace-with-token"}))
