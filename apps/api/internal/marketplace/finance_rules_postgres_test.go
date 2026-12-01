@@ -117,7 +117,8 @@ func TestFinanceRuleLifecyclePostgresSerializesConcurrentApproval(t *testing.T) 
 	service:=financerules.Service{Repository:store,Grants:store,Markets:store,Now:func()time.Time{return now}}
 	ruleID,err:=newID();if err!=nil{t.Fatal(err)}
 	rule:=financerules.Rule{ID:ruleID,Version:1,MarketID:"OM",Currency:"OMR",Kind:financerules.Reward,
-		ValueClass:financerules.NonCashEntitlement,Status:financerules.StatusDraft,Basis:financerules.FixedMinor,
+		ValueClass:financerules.NonCashEntitlement,EntitlementExpiryPolicy:financerules.EntitlementExpiryNone,
+		Status:financerules.StatusDraft,Basis:financerules.FixedMinor,
 		Rate:0,Rounding:financerules.HalfUp,EffectiveFrom:now.Add(time.Hour),Provenance:"adopter-policy:FIN-008/race"}
 	if _,err=service.CreateDraft(ctx,financerules.Actor{TenantID:tenant,IdentityID:author.SubjectID},rule,"draft for concurrency test");err!=nil{t.Fatal(err)}
 
