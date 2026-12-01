@@ -30,6 +30,7 @@ var allowedActions = map[string]struct{}{
 	"incident:review": {},
 	"incident:evidence:manage": {},
 	"identity:membership:manage": {},
+	"b2b:integrations:credentials:manage": {},
 }
 
 func parseActions(raw string) ([]string, error) {
