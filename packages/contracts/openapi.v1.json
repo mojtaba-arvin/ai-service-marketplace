@@ -10055,8 +10055,8 @@
           },
           "token": {
             "type": "string",
-            "writeOnly": true,
-            "description": "Plaintext credential token returned once. Never log or persist it."
+            "description": "Plaintext credential token returned once. Never log or persist it.",
+            "readOnly": true
           },
           "created_at": {
             "type": "string",
