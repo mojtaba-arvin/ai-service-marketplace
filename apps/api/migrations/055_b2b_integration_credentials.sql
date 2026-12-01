@@ -12,7 +12,7 @@ ALTER TABLE operator_action_grants
         'finance:rules:publish','finance:rules:retire','finance:accounts:manage',
         'finance:rules:apply','finance:rules:reverse',
         'finance:entitlements:redeem','finance:entitlements:expire','finance:entitlements:revoke',
-        'growth:content:author','growth:content:review','growth:content:publish',
+        'finance:case:manage','growth:content:author','growth:content:review','growth:content:publish',
         'identity:membership:manage','b2b:integrations:credentials:manage'
     ));
 
