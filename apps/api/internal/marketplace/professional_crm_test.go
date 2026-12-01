@@ -111,7 +111,7 @@ func TestProfessionalCRMIsolationReportsAndExportAuditContractPostgres(t *testin
 		"008_catalog_localization.sql", "015_order_schedule.sql",
 		"018_dispatch_offers.sql", "022_identity_memberships.sql", "023_order_tenant_scope.sql",
 		"009_ledger_accounts.sql", "010_ledger_idempotency_reversal.sql",
-		"011_payment_adapter_contract.sql", "012_settlement_reconciliation.sql", "047_professional_export_audits.sql",
+		"011_payment_adapter_contract.sql", "012_settlement_reconciliation.sql", "047_professional_export_audits.sql","052_identity_membership_lifecycle.sql",
 	} {
 		raw, readErr := os.ReadFile(filepath.Join("..", "..", "migrations", name))
 		if readErr != nil {
