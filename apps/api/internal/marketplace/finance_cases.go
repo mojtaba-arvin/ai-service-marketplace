@@ -448,7 +448,8 @@ func (s *Store) ReconcileFinanceCase(ctx context.Context, actor Actor, caseID, j
 		FROM ledger_journals j
 		JOIN ledger_entries e ON e.journal_id=j.id
 		WHERE j.id=$1
-		ORDER BY e.id`,journalID)
+		ORDER BY e.id
+		FOR SHARE OF j,e`,journalID)
 	if err!=nil{return FinanceCase{},err}
 	type journalLine struct{accountCode,side string;amount int64}
 	lines:=make([]journalLine,0,3)
