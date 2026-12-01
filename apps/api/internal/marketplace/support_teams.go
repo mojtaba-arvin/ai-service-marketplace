@@ -26,6 +26,10 @@ type SupportTeam struct {
 	TenantID string
 	Name string
 	Status SupportTeamStatus
+	CreatedByIdentityID string
+	UpdatedByIdentityID string
+	ArchivedByIdentityID *string
+	ArchiveReason string
 	Version int64
 	CreatedAt time.Time
 	UpdatedAt time.Time
@@ -38,7 +42,10 @@ type SupportTeamMembership struct {
 	TenantID string
 	IdentityID string
 	AddedAt time.Time
+	AddedByIdentityID string
 	RemovedAt *time.Time
+	RemovedByIdentityID *string
+	RemoveReason string
 }
 
 type SupportTeamAgent struct {
