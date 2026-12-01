@@ -194,7 +194,7 @@ ALTER TABLE support_escalation_candidates
             AND team_resolution_snapshot IS NOT NULL AND jsonb_typeof(team_resolution_snapshot)='object')
     );
 
-DO $
+DO $migration$
 DECLARE
     item record;
     found_approved_target_check boolean := false;
@@ -211,7 +211,7 @@ BEGIN
     IF NOT found_approved_target_check THEN
         RAISE EXCEPTION 'expected support escalation approved-target check was not found';
     END IF;
-END $;
+END $migration$;
 ALTER TABLE support_escalation_candidates
     ADD CONSTRAINT support_escalation_candidates_approved_target_check
     CHECK (status <> 'approved' OR COALESCE(target_support_identity_id,resolved_support_identity_id) IS NOT NULL);
