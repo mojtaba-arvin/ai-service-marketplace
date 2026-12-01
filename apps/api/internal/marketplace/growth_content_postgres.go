@@ -65,7 +65,7 @@ func (s *Store) GrowthContentService() growthcontent.Service {
 
 func (r postgresGrowthContentRepository) CreateDraft(ctx context.Context,v growthcontent.Version) (growthcontent.Version,error) {
 	if r.store==nil||r.store.DB==nil{return growthcontent.Version{},growthcontent.ErrInvalid}
-	if strings.TrimSpace(v.TenantID)==``||strings.TrimSpace(v.AuthorIdentityID)==``||v.CreatedAt.IsZero(){return growthcontent.Version{},growthcontent.ErrInvalid}
+	if strings.TrimSpace(v.TenantID)==""||strings.TrimSpace(v.AuthorIdentityID)==""||v.CreatedAt.IsZero(){return growthcontent.Version{},growthcontent.ErrInvalid}
 	tx,err:=r.store.DB.BeginTx(ctx,pgx.TxOptions{});if err!=nil{return growthcontent.Version{},err};defer tx.Rollback(ctx)
 	actor:=Actor{SubjectID:v.AuthorIdentityID,TenantID:v.TenantID,Role:RoleOperator}
 	if err=authorizeGrowthContentTx(ctx,tx,actor,growthcontent.ActionAuthor);err!=nil{return growthcontent.Version{},err}
@@ -77,7 +77,7 @@ func (r postgresGrowthContentRepository) CreateDraft(ctx context.Context,v growt
 	id,err:=newID();if err!=nil{return growthcontent.Version{},err};v.ID=id
 	v.Page.Status=growthcontent.StatusDraft
 	v.Page.PublishedAt=time.Time{};v.Page.ScheduledFor=time.Time{}
-	if v.AIProvenance.Origin==``{v.AIProvenance.Origin=`human`}
+	if v.AIProvenance.Origin==""{v.AIProvenance.Origin=`human`}
 	sourceReferences,err:=json.Marshal(v.AIProvenance.SourceReferences);if err!=nil{return growthcontent.Version{},err}
 	var generatedAt any
 	if !v.AIProvenance.GeneratedAt.IsZero(){generatedAt=v.AIProvenance.GeneratedAt.UTC()}
@@ -111,14 +111,14 @@ func (r postgresGrowthContentRepository) CreateDraft(ctx context.Context,v growt
 }
 
 func (r postgresGrowthContentRepository) GetVersion(ctx context.Context,tenantID,id string)(growthcontent.Version,error){
-	if r.store==nil||r.store.DB==nil||strings.TrimSpace(tenantID)==``||strings.TrimSpace(id)==``{return growthcontent.Version{},growthcontent.ErrInvalid}
+	if r.store==nil||r.store.DB==nil||strings.TrimSpace(tenantID)==""||strings.TrimSpace(id)==""{return growthcontent.Version{},growthcontent.ErrInvalid}
 	return scanGrowthContentVersion(r.store.DB.QueryRow(ctx,`SELECT `+growthContentVersionColumns+`
 		FROM growth_content_versions WHERE tenant_id=$1 AND id=$2`,tenantID,id))
 }
 
 func (r postgresGrowthContentRepository) Transition(ctx context.Context,c growthcontent.TransitionCommand)(growthcontent.Version,error){
-	if r.store==nil||r.store.DB==nil||strings.TrimSpace(c.TenantID)==``||strings.TrimSpace(c.VersionID)==``||
-		strings.TrimSpace(c.ActorIdentityID)==``||strings.TrimSpace(c.Reason)==``||len(c.Reason)>500||c.At.IsZero(){
+	if r.store==nil||r.store.DB==nil||strings.TrimSpace(c.TenantID)==""||strings.TrimSpace(c.VersionID)==""||
+		strings.TrimSpace(c.ActorIdentityID)==""||strings.TrimSpace(c.Reason)==""||len(c.Reason)>500||c.At.IsZero(){
 		return growthcontent.Version{},growthcontent.ErrInvalid
 	}
 	tx,err:=r.store.DB.BeginTx(ctx,pgx.TxOptions{});if err!=nil{return growthcontent.Version{},err};defer tx.Rollback(ctx)
@@ -126,7 +126,7 @@ func (r postgresGrowthContentRepository) Transition(ctx context.Context,c growth
 		FROM growth_content_versions WHERE tenant_id=$1 AND id=$2 FOR UPDATE`,c.TenantID,c.VersionID))
 	if err!=nil{return growthcontent.Version{},err}
 	if current.Page.Status!=c.ExpectedStatus||!growthContentTransitionAllowed(c.ExpectedStatus,c.NextStatus){return growthcontent.Version{},growthcontent.ErrConflict}
-	systemScheduler:=c.ActorIdentityID==`system:growth-scheduler`&&c.RequiredGrant==``
+	systemScheduler:=c.ActorIdentityID==`system:growth-scheduler`&&c.RequiredGrant==""
 	if systemScheduler {
 		if c.ExpectedStatus!=growthcontent.StatusScheduled||
 			(c.NextStatus!=growthcontent.StatusPublished&&c.NextStatus!=growthcontent.StatusCancelled)||
@@ -155,18 +155,18 @@ func (r postgresGrowthContentRepository) Transition(ctx context.Context,c growth
 	approvalReference:=current.ApprovalReference
 	if next==growthcontent.StatusApproved||next==growthcontent.StatusRejected {
 		reviewerID=c.ReviewerIdentityID
-		if reviewerID==``{reviewerID=c.ActorIdentityID}
+		if reviewerID==""{reviewerID=c.ActorIdentityID}
 		approvalReference=c.ApprovalReference
 	}
 	if next==growthcontent.StatusScheduled||next==growthcontent.StatusPublished {
-		if c.PublisherIdentityID!=``{publisherID=c.PublisherIdentityID}
+		if c.PublisherIdentityID!=""{publisherID=c.PublisherIdentityID}
 	}
-	if next==growthcontent.StatusRejected{approvalReference=``}
+	if next==growthcontent.StatusRejected{approvalReference=""}
 	if next==growthcontent.StatusPublished{approvalReference=current.ApprovalReference}
 	var reviewer any
-	if reviewerID!=``{reviewer=reviewerID}
+	if reviewerID!=""{reviewer=reviewerID}
 	var publisher any
-	if publisherID!=``{publisher=publisherID}
+	if publisherID!=""{publisher=publisherID}
 	var approvedAt any
 	if next==growthcontent.StatusApproved{approvedAt=c.At.UTC()} else if !current.ApprovedAt.IsZero(){approvedAt=current.ApprovedAt.UTC()}
 	var submittedAt any
@@ -239,11 +239,11 @@ func growthContentRequiredGrant(from,to growthcontent.Status)growthcontent.Actio
 	case (from==growthcontent.StatusApproved&&(to==growthcontent.StatusScheduled||to==growthcontent.StatusPublished))||
 		(from==growthcontent.StatusPublished&&(to==growthcontent.StatusUnpublished||to==growthcontent.StatusRetired))||
 		(from==growthcontent.StatusUnpublished&&to==growthcontent.StatusRetired):return growthcontent.ActionPublish
-	default:return ``
+	default:return ""
 	}
 }
 func authorizeGrowthContentTx(ctx context.Context,tx pgx.Tx,actor Actor,action growthcontent.Action)error{
-	if actor.Role!=RoleOperator||actor.TenantID==``||actor.SubjectID==``||
+	if actor.Role!=RoleOperator||actor.TenantID==""||actor.SubjectID==""||
 		(action!=growthcontent.ActionAuthor&&action!=growthcontent.ActionReview&&action!=growthcontent.ActionPublish){return growthcontent.ErrUnauthorized}
 	var membership string
 	err:=tx.QueryRow(ctx,`SELECT identity_id FROM identity_memberships
@@ -275,7 +275,7 @@ func (e postgresGrowthContentEligibility) Eligible(ctx context.Context,p growthc
 	return growthContentEligibleQuery(ctx,e.store.DB,p)
 }
 func growthContentEligibleQuery(ctx context.Context,q growthContentQueryer,p growthcontent.Page)(bool,error){
-	if p.TenantID==``||p.Market==``||p.Locale==``||p.Service==``||p.Region==``||p.ServiceSlug==``||p.RegionSlug==``{return false,nil}
+	if p.TenantID==""||p.Market==""||p.Locale==""||p.Service==""||p.Region==""||p.ServiceSlug==""||p.RegionSlug==""{return false,nil}
 	var eligible bool
 	err:=q.QueryRow(ctx,`
 		SELECT EXISTS(
