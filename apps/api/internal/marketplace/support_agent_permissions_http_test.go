@@ -6,8 +6,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -18,11 +16,6 @@ func supportPermissionHTTPFixture(t *testing.T, managerHasGrant bool) (*Handler,
 	pool, store, _, targetID, _ := supportEscalationPostgresFixture(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
-	for _, name := range []string{"003_sessions.sql","025_auth_devices.sql"} {
-		raw, err := os.ReadFile(filepath.Join("..","..","migrations",name))
-		if err != nil { t.Fatal(err) }
-		if _, err = execMigrationScript(ctx,pool,raw); err != nil { t.Fatalf("apply %s: %v",name,err) }
-	}
 	var tenant string
 	if err := pool.QueryRow(ctx,`SELECT tenant_id FROM support_agents WHERE identity_id=$1`,targetID).Scan(&tenant); err != nil { t.Fatal(err) }
 	managerID := newTestIdentity(t,ctx,pool)
