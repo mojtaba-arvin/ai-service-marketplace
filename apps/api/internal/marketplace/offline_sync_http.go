@@ -24,8 +24,9 @@ func (h *Handler) serveProfessionalOfflineSync(w http.ResponseWriter, r *http.Re
 	}
 	keyRing := h.OfflineSyncKeyRing
 	if keyRing == nil {
-		keyRing, err = ParseOfflineSyncKeyRing("", "", h.OfflineSyncEncryptionKey)
-		if err != nil {
+		var parseErr error
+		keyRing, parseErr = ParseOfflineSyncKeyRing("", "", h.OfflineSyncEncryptionKey)
+		if parseErr != nil {
 			writeError(w, http.StatusServiceUnavailable, "offline sync encryption is not configured")
 			return true
 		}
