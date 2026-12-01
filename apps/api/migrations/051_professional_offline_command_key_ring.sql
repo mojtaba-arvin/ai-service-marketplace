@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS professional_offline_command_key_rotations (
     reason text NOT NULL DEFAULT 'key_rotation' CHECK (reason = 'key_rotation'),
     created_at timestamptz NOT NULL DEFAULT now(),
     CHECK (old_key_id <> new_key_id),
+    CHECK (old_ciphertext_sha256 <> new_ciphertext_sha256),
     UNIQUE (command_id, new_key_id, new_ciphertext_sha256)
 );
 
@@ -62,6 +63,7 @@ BEGIN
         IF current_setting('app.offline_sync_reencrypt', true) IS DISTINCT FROM 'on'
            OR current_setting('app.offline_sync_rotation_id', true) IS NULL
            OR OLD.key_id = NEW.key_id
+           OR OLD.payload_ciphertext IS NOT DISTINCT FROM NEW.payload_ciphertext
            OR (to_jsonb(OLD) - 'payload_ciphertext' - 'key_id' - 'updated_at')
               IS DISTINCT FROM
               (to_jsonb(NEW) - 'payload_ciphertext' - 'key_id' - 'updated_at')
