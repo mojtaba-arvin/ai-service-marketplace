@@ -222,20 +222,6 @@ func (s *Store) Apply(ctx context.Context, application financerules.ApplicationR
 		return financerules.ApplicationRecord{},false,financerules.ErrApplicationConflict
 	}
 	if effect.Cash!=nil && effect.Entitlement!=nil { return financerules.ApplicationRecord{},false,financerules.ErrApplicationConflict }
-	var entitlementExpiresAt *time.Time
-	if expectedKind==financerules.EffectEntitlement {
-		switch rule.Rule.EntitlementExpiryPolicy {
-		case "",financerules.EntitlementExpiryNone:
-			// Legacy versions without a policy preserve their historical no-expiry behavior.
-		case financerules.EntitlementExpiryAfterDuration:
-			if rule.Rule.EntitlementExpiryDurationSeconds==nil{return financerules.ApplicationRecord{},false,financerules.ErrInvalidRule}
-			expiresAt:=application.AppliedAt.Add(time.Duration(*rule.Rule.EntitlementExpiryDurationSeconds)*time.Second)
-			if !expiresAt.After(application.AppliedAt){return financerules.ApplicationRecord{},false,financerules.ErrInvalidRule}
-			entitlementExpiresAt=&expiresAt
-		default:
-			return financerules.ApplicationRecord{},false,financerules.ErrInvalidRule
-		}
-	}
 	var journalID,entitlementID string
 	switch expectedKind {
 	case financerules.EffectCash:
@@ -281,6 +267,20 @@ func (s *Store) Apply(ctx context.Context, application financerules.ApplicationR
 	// and entitlement inserts. The caller's clock is never used for expiry.
 	if err=tx.QueryRow(ctx,`SELECT clock_timestamp()`).Scan(&application.AppliedAt);err!=nil{return financerules.ApplicationRecord{},false,err}
 	application.AppliedAt=application.AppliedAt.UTC()
+	var entitlementExpiresAt *time.Time
+	if expectedKind==financerules.EffectEntitlement {
+		switch rule.Rule.EntitlementExpiryPolicy {
+		case "",financerules.EntitlementExpiryNone:
+			// Legacy versions without a policy preserve their historical no-expiry behavior.
+		case financerules.EntitlementExpiryAfterDuration:
+			if rule.Rule.EntitlementExpiryDurationSeconds==nil{return financerules.ApplicationRecord{},false,financerules.ErrInvalidRule}
+			expiresAt:=application.AppliedAt.Add(time.Duration(*rule.Rule.EntitlementExpiryDurationSeconds)*time.Second)
+			if !expiresAt.After(application.AppliedAt){return financerules.ApplicationRecord{},false,financerules.ErrInvalidRule}
+			entitlementExpiresAt=&expiresAt
+		default:
+			return financerules.ApplicationRecord{},false,financerules.ErrInvalidRule
+		}
+	}
 	id,err:=newID();if err!=nil{return financerules.ApplicationRecord{},false,err}
 	_,err=tx.Exec(ctx,`INSERT INTO finance_rule_applications(
 		id,tenant_id,idempotency_key,fingerprint,actor_id,source_order_id,source_attribution_id,
