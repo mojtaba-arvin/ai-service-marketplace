@@ -48,6 +48,7 @@ CREATE TABLE IF NOT EXISTS b2b_integration_credentials (
     FOREIGN KEY (organization_id,tenant_id)
         REFERENCES organizations(id,tenant_id) ON DELETE RESTRICT,
     CHECK (expires_at IS NULL OR expires_at>created_at),
+    CHECK (revoked_at IS NULL OR revoked_at>=created_at),
     CHECK (last_used_at IS NULL OR last_used_at>=created_at),
     CHECK (
         (revoked_at IS NULL AND revoked_by_identity_id IS NULL AND revoke_reason='')
