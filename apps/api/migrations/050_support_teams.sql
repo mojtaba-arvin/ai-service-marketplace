@@ -194,8 +194,10 @@ ALTER TABLE support_escalation_candidates
             AND team_resolution_snapshot IS NOT NULL AND jsonb_typeof(team_resolution_snapshot)='object')
     );
 
-DO $$
-DECLARE item record;
+DO $
+DECLARE
+    item record;
+    found_approved_target_check boolean := false;
 BEGIN
     FOR item IN
         SELECT conname FROM pg_constraint
@@ -204,8 +206,12 @@ BEGIN
           AND pg_get_constraintdef(oid) LIKE '%target_support_identity_id IS NOT NULL%'
     LOOP
         EXECUTE format('ALTER TABLE support_escalation_candidates DROP CONSTRAINT %I',item.conname);
+        found_approved_target_check := true;
     END LOOP;
-END $$;
+    IF NOT found_approved_target_check THEN
+        RAISE EXCEPTION 'expected support escalation approved-target check was not found';
+    END IF;
+END $;
 ALTER TABLE support_escalation_candidates
     ADD CONSTRAINT support_escalation_candidates_approved_target_check
     CHECK (status <> 'approved' OR COALESCE(target_support_identity_id,resolved_support_identity_id) IS NOT NULL);
