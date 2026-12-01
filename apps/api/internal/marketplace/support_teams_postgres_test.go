@@ -56,9 +56,12 @@ func TestSupportTeamLifecycleIsTenantScopedAuditedAndOneWay(t *testing.T) {
 		t.Fatalf("archived team must reject new membership: %v",err)
 	}
 	history,err:=store.ListSupportTeamMembers(ctx,actor,team.ID)
-	if err!=nil||len(history)!=2||history[0].RemovedAt==nil||history[1].RemovedAt!=nil{
+	if err!=nil||len(history)!=2{
 		t.Fatalf("membership history must be retained: %#v err=%v",history,err)
 	}
+	removedCount,activeCount:=0,0
+	for _,entry:=range history{if entry.RemovedAt==nil{activeCount++}else{removedCount++}}
+	if removedCount!=1||activeCount!=1{t.Fatalf("expected one removed and one active historical membership: %#v",history)}
 	var events int
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM support_team_events WHERE tenant_id=$1 AND team_id=$2`,actor.TenantID,team.ID).Scan(&events);err!=nil||events!=6{
 		t.Fatalf("expected 6 append-only lifecycle events, count=%d err=%v",events,err)
