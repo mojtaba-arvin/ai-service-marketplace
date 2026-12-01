@@ -83,7 +83,14 @@ func requestID() string {
 
 // HTTP records bounded, privacy-safe request telemetry. It deliberately omits
 // raw paths, query strings, headers, request bodies, and identity data.
-func HTTP(next http.Handler, logger *slog.Logger) http.Handler {
+func HTTP(next http.Handler, logger *slog.Logger) http.Handler { return httpWithSecurityMetrics(next, logger, nil) }
+
+// HTTPWithSecurityMetrics adds bounded authentication/authorization counters to the privacy-safe request logger.
+func HTTPWithSecurityMetrics(next http.Handler, logger *slog.Logger, metrics *SecurityMetrics) http.Handler {
+	return httpWithSecurityMetrics(next, logger, metrics)
+}
+
+func httpWithSecurityMetrics(next http.Handler, logger *slog.Logger, metrics *SecurityMetrics) http.Handler {
 	if logger == nil {
 		logger = slog.Default()
 	}
@@ -96,7 +103,11 @@ func HTTP(next http.Handler, logger *slog.Logger) http.Handler {
 			recovered := recover()
 			panicked := recovered != nil
 			if recorder.status == 0 {
-				if panicked {
+				if metrics != nil && recorder.status == http.StatusForbidden && routeClass(r.URL.Path) == "api" { metrics.RecordSecurityEvent("authorization_denial", "denied") }
+			if metrics != nil {
+				observeAuthResponse(metrics, r, recorder.status)
+			}
+			if panicked {
 					recorder.status = http.StatusInternalServerError
 				} else {
 					recorder.status = http.StatusOK
@@ -111,6 +122,10 @@ func HTTP(next http.Handler, logger *slog.Logger) http.Handler {
 				slog.Int("response_bytes", recorder.bytes),
 				slog.Bool("panicked", panicked),
 			)
+			if metrics != nil && recorder.status == http.StatusForbidden && routeClass(r.URL.Path) == "api" {
+				metrics.RecordSecurityEvent("authorization_denial", "denied")
+			}
+			if metrics != nil { observeAuthResponse(metrics, r, recorder.status) }
 			if panicked {
 				panic(recovered)
 			}
