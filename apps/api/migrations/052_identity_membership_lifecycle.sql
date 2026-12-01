@@ -309,7 +309,7 @@ FOR EACH STATEMENT EXECUTE FUNCTION guard_identity_membership_mutation();
 
 
 CREATE OR REPLACE FUNCTION guard_active_incident_reviewer_membership()
-RETURNS trigger LANGUAGE plpgsql AS $
+RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF NEW.assigned_reviewer_identity_id IS NOT NULL
        AND NEW.assigned_reviewer_identity_id IS DISTINCT FROM OLD.assigned_reviewer_identity_id
@@ -323,9 +323,9 @@ BEGIN
         RAISE EXCEPTION 'incident reviewer must have an active operator membership in the same tenant';
     END IF;
     RETURN NEW;
-END $;
+END $$;
 
-DO $
+DO $$
 BEGIN
     IF to_regclass('incident_reports') IS NOT NULL THEN
         DROP TRIGGER IF EXISTS incident_reports_active_reviewer_membership_guard
@@ -334,7 +334,7 @@ BEGIN
         BEFORE UPDATE OF assigned_reviewer_identity_id ON incident_reports
         FOR EACH ROW EXECUTE FUNCTION guard_active_incident_reviewer_membership();
     END IF;
-END $;
+END $$;
 
 -- Membership-management capability is deliberately grantable only through
 -- the existing scoped operator-permission administration boundary.
