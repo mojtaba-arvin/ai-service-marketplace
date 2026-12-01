@@ -164,6 +164,15 @@ func TestFinanceCaseWorkflowPostgres(t *testing.T) {
 	}
 
 	// Partial provider failure is a terminal failed case and never links a journal.
+	// Continue the timeout, chargeback and discrepancy cases against a
+	// fresh capture so the fully reserved wrong-journal case above remains
+	// isolated at its original source-capture ceiling.
+	orderID2 := seedOrderPaymentAttributionOrder(t,ctx,pool,tenant,customer.SubjectID,"requested","OM","OMR",1000)
+	op2,journalID2 := createSucceededOrderCapture(t,ctx,pool,store,customer,orderID2,
+		"capture-"+orderID2,"finance-case-"+newTestID(t),1000,"OMR")
+	if _,err = store.AttributeSuccessfulOrderCapture(ctx,op2.ID); err != nil { t.Fatal(err) }
+	orderID,op,journalID = orderID2,op2,journalID2
+
 	refundInput := FinanceCaseInput{CaseType:FinanceCaseRefund,OrderID:orderID,
 		SourcePaymentOperationID:op.ID,SourceJournalID:journalID,ProviderCode:"fake",
 		ProviderIdempotencyKey:"refund-failed-"+orderID,AmountMinor:250,Currency:"OMR",Reason:"Refund request"}
