@@ -10,7 +10,7 @@ from urllib.parse import unquote, urlsplit
 REQUIRED = (
     "SITE_ADDRESS", "POSTGRES_DB", "POSTGRES_USER", "POSTGRES_PASSWORD",
     "DATABASE_URL", "OTP_DELIVERY_URL", "OTP_DELIVERY_TOKEN", "OTP_PEPPER",
-    "SESSION_PEPPER", "OFFLINE_SYNC_ENCRYPTION_KEY", "DEFAULT_TENANT_ID", "DEFAULT_MARKET_CODE",
+    "SESSION_PEPPER", "DEFAULT_TENANT_ID", "DEFAULT_MARKET_CODE",
     "BOOTSTRAP_OPERATOR_PHONE", "EVIDENCE_ACTIVE_KEY_ID",
     "EVIDENCE_ENCRYPTION_KEYS", "EVIDENCE_ALLOWED_MEDIA_TYPES",
     "EVIDENCE_CLAMD_ADDRESS",
@@ -77,9 +77,45 @@ def validate(values):
                 errors.append("OFFLINE_SYNC_ENCRYPTION_KEY must decode to exactly 32 bytes")
         except (ValueError, TypeError):
             errors.append("OFFLINE_SYNC_ENCRYPTION_KEY must be valid base64 for exactly 32 random bytes")
-    if offline_key is not None:
-        if offline_key in (values.get("OTP_PEPPER", "").encode("utf-8"), values.get("SESSION_PEPPER", "").encode("utf-8")):
-            errors.append("OFFLINE_SYNC_ENCRYPTION_KEY must be distinct from OTP_PEPPER and SESSION_PEPPER")
+
+    offline_keys = {}
+    encoded_ring = values.get("OFFLINE_SYNC_ENCRYPTION_KEYS", "").strip()
+    active_key_id = values.get("OFFLINE_SYNC_ACTIVE_KEY_ID", "").strip()
+    if encoded_ring:
+        try:
+            ring_values = json.loads(encoded_ring)
+            if not isinstance(ring_values, dict) or not ring_values:
+                raise ValueError()
+            for item_id, encoded in ring_values.items():
+                if not isinstance(item_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", item_id):
+                    raise ValueError()
+                if not isinstance(encoded, str):
+                    raise ValueError()
+                decoded = base64.b64decode(encoded, validate=True)
+                if len(decoded) != 32:
+                    raise ValueError()
+                offline_keys[item_id] = decoded
+            if not active_key_id or active_key_id not in offline_keys:
+                errors.append("OFFLINE_SYNC_ACTIVE_KEY_ID must exist in OFFLINE_SYNC_ENCRYPTION_KEYS")
+            if offline_key is not None:
+                if "legacy" in offline_keys and offline_keys["legacy"] != offline_key:
+                    errors.append("OFFLINE_SYNC_ENCRYPTION_KEY conflicts with the legacy key-ring entry")
+                else:
+                    offline_keys.setdefault("legacy", offline_key)
+        except (ValueError, TypeError):
+            errors.append("OFFLINE_SYNC_ENCRYPTION_KEYS must be a JSON object of key IDs to base64-encoded 32-byte keys")
+    else:
+        if offline_key is None:
+            errors.append("OFFLINE_SYNC_ENCRYPTION_KEY or OFFLINE_SYNC_ENCRYPTION_KEYS is required")
+        elif active_key_id and active_key_id != "legacy":
+            errors.append("OFFLINE_SYNC_ACTIVE_KEY_ID requires OFFLINE_SYNC_ENCRYPTION_KEYS")
+        if offline_key is not None:
+            offline_keys["legacy"] = offline_key
+
+    for key in offline_keys.values():
+        if key in (values.get("OTP_PEPPER", "").encode("utf-8"), values.get("SESSION_PEPPER", "").encode("utf-8")):
+            errors.append("offline sync encryption keys must be distinct from OTP_PEPPER and SESSION_PEPPER")
+            break
 
     market = values.get("DEFAULT_MARKET_CODE", "")
     if market and not re.fullmatch(r"[A-Za-z]{2}", market):
@@ -112,8 +148,8 @@ def validate(values):
                     raise ValueError()
             if key_id not in keys:
                 errors.append("EVIDENCE_ACTIVE_KEY_ID must exist in EVIDENCE_ENCRYPTION_KEYS")
-            if offline_key is not None and any(offline_key == bytes.fromhex(key) for key in keys.values()):
-                errors.append("OFFLINE_SYNC_ENCRYPTION_KEY must be distinct from every evidence encryption key")
+            if any(offline_key_value == bytes.fromhex(key) for offline_key_value in offline_keys.values() for key in keys.values()):
+                errors.append("offline sync encryption keys must be distinct from every evidence encryption key")
         except (ValueError, TypeError):
             errors.append("EVIDENCE_ENCRYPTION_KEYS must be a JSON object of key IDs to 32-byte hex keys")
 
@@ -145,6 +181,11 @@ def self_test():
     assert any("OTP_PEPPER" in e for e in validate({**sample, "OTP_PEPPER": "short"}))
     assert any("OFFLINE_SYNC_ENCRYPTION_KEY" in e for e in validate({**sample, "OFFLINE_SYNC_ENCRYPTION_KEY": "not-base64"}))
     assert any("OFFLINE_SYNC_ENCRYPTION_KEY" in e for e in validate({**sample, "OFFLINE_SYNC_ENCRYPTION_KEY": base64.b64encode(bytes.fromhex("c" * 64)).decode("ascii")}))
+    ring = json.dumps({"legacy": base64.b64encode(b"d" * 32).decode("ascii"), "next": base64.b64encode(b"e" * 32).decode("ascii")})
+    assert not validate({**sample, "OFFLINE_SYNC_ENCRYPTION_KEY": "", "OFFLINE_SYNC_ACTIVE_KEY_ID": "next", "OFFLINE_SYNC_ENCRYPTION_KEYS": ring})
+    assert any("OFFLINE_SYNC_ACTIVE_KEY_ID" in e for e in validate({**sample, "OFFLINE_SYNC_ENCRYPTION_KEY": "", "OFFLINE_SYNC_ACTIVE_KEY_ID": "missing", "OFFLINE_SYNC_ENCRYPTION_KEYS": ring}))
+    assert any("OFFLINE_SYNC_ENCRYPTION_KEYS" in e for e in validate({**sample, "OFFLINE_SYNC_ENCRYPTION_KEY": "", "OFFLINE_SYNC_ACTIVE_KEY_ID": "next", "OFFLINE_SYNC_ENCRYPTION_KEYS": json.dumps({"next": "bad"})}))
+    assert any("OFFLINE_SYNC_ENCRYPTION_KEY" in e for e in validate({**sample, "OFFLINE_SYNC_ENCRYPTION_KEY": "", "OFFLINE_SYNC_ENCRYPTION_KEYS": ""}))
     assert any("DATABASE_URL" in e for e in validate({**sample, "DATABASE_URL": "postgres://user:pass@public.example.org/db"}))
     assert any("EVIDENCE_ACTIVE_KEY_ID" in e for e in validate({**sample, "EVIDENCE_ACTIVE_KEY_ID": "missing"}))
     assert any("placeholder" in e for e in validate({**sample, "OTP_DELIVERY_TOKEN": "replace-with-token"}))
