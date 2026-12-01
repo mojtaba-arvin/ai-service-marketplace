@@ -34,8 +34,8 @@ func ParseOfflineSyncKeyRing(encodedKeys, activeKeyID string, legacyKey []byte) 
 	keys := make(map[string][]byte)
 	if encodedKeys != "" {
 		var encoded map[string]string
-		if err := json.Unmarshal([]byte(encodedKeys), &encoded); err != nil || len(encoded) == 0 {
-			return nil, errors.New("offline sync key ring must be a non-empty JSON object")
+		if err := json.Unmarshal([]byte(encodedKeys), &encoded); err != nil || len(encoded) == 0 || len(encoded) > 16 {
+			return nil, errors.New("offline sync key ring must be a JSON object with 1 to 16 entries")
 		}
 		for id, value := range encoded {
 			if !offlineSyncKeyIDPattern.MatchString(id) {
@@ -45,6 +45,11 @@ func ParseOfflineSyncKeyRing(encodedKeys, activeKeyID string, legacyKey []byte) 
 			if err != nil || len(key) != 32 {
 				return nil, fmt.Errorf("offline sync key %q must be base64 for exactly 32 bytes", id)
 			}
+			for existingID, existingKey := range keys {
+				if existingID != id && bytes.Equal(existingKey, key) {
+					return nil, errors.New("offline sync key ring must not reuse key material across IDs")
+				}
+			}
 			keys[id] = append([]byte(nil), key...)
 		}
 	}
@@ -53,6 +58,11 @@ func ParseOfflineSyncKeyRing(encodedKeys, activeKeyID string, legacyKey []byte) 
 			return nil, errors.New("legacy offline sync key conflicts with the legacy key-ring entry")
 		}
 		if _, ok := keys["legacy"]; !ok {
+			for existingID, existingKey := range keys {
+				if existingID != "legacy" && bytes.Equal(existingKey, legacyKey) {
+					return nil, errors.New("legacy offline sync key must not reuse another key-ring entry")
+				}
+			}
 			keys["legacy"] = append([]byte(nil), legacyKey...)
 		}
 	}
