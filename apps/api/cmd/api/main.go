@@ -87,7 +87,7 @@ func main() {
 		}
 		handler = &marketplace.Handler{
 			Store: store, Evidence: evidence, OTPPepper: requiredSecret("OTP_PEPPER"), SessionPepper: requiredSecret("SESSION_PEPPER"),
-			OfflineSyncEncryptionKey: optional32ByteSecret("OFFLINE_SYNC_ENCRYPTION_KEY"),
+			OfflineSyncEncryptionKey: optional32ByteSecret("OFFLINE_SYNC_ENCRYPTION_KEY"), SecurityTelemetry: observability.NewSecurityMetrics(),
 			OTPDelivery: delivery, AccessTTL: 15 * time.Minute, RefreshTTL: 30 * 24 * time.Hour,
 			DefaultTenantID: tenantID, DefaultMarketCode: marketCode,
 			BootstrapOperatorPhone: operatorPhone, CookieSecure: true,
@@ -118,8 +118,22 @@ func main() {
 	if addr == "" {
 		addr = ":8080"
 	}
+	var securityMetrics *observability.SecurityMetrics
+	if handler.SecurityTelemetry != nil {
+		securityMetrics, _ = handler.SecurityTelemetry.(*observability.SecurityMetrics)
+	}
+	apiHandler := http.Handler(handler)
+	if securityMetrics != nil {
+		apiHandler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/internal/metrics" {
+				securityMetrics.ServeHTTP(w, r)
+				return
+			}
+			handler.ServeHTTP(w, r)
+		})
+	}
 	server := &http.Server{
-		Addr: addr, Handler: observability.HTTP(handler, slog.New(slog.NewJSONHandler(os.Stdout, nil))), ReadHeaderTimeout: 5 * time.Second,
+		Addr: addr, Handler: observability.HTTPWithSecurityMetrics(apiHandler, slog.New(slog.NewJSONHandler(os.Stdout, nil)), securityMetrics), ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second,
 	}
 	log.Printf("marketplace API listening on %s (environment=%s)", addr, appEnv)
