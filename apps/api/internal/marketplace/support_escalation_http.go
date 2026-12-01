@@ -3,7 +3,7 @@ package marketplace
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
+	"strconv"
 	"io"
 	"net/http"
 	"strings"
@@ -46,7 +46,7 @@ func (h *Handler) serveSupportEscalation(w http.ResponseWriter,r *http.Request) 
 		if raw:=query.Get("due_from");raw!="" { parsed,parseErr:=time.Parse(time.RFC3339,raw);if parseErr!=nil {writeError(w,http.StatusBadRequest,"due_from must be RFC3339");return true};filter.DueFrom=&parsed }
 		if raw:=query.Get("due_until");raw!="" { parsed,parseErr:=time.Parse(time.RFC3339,raw);if parseErr!=nil {writeError(w,http.StatusBadRequest,"due_until must be RFC3339");return true};filter.DueUntil=&parsed }
 		limit:=50
-		if raw:=query.Get("limit");raw!="" { var parsed int;if _,scanErr:=fmt.Sscan(raw,&parsed);scanErr!=nil {writeError(w,http.StatusBadRequest,"limit must be an integer");return true};limit=parsed }
+		if raw:=query.Get("limit");raw!="" { var parsed int;parsed,scanErr:=strconv.Atoi(raw);if scanErr!=nil {writeError(w,http.StatusBadRequest,"limit must be an integer");return true};limit=parsed }
 		candidates,listErr:=service.ListQueue(r.Context(),actor,filter,limit)
 		if writeSupportEscalationError(w,listErr) { return true }
 		writeJSON(w,http.StatusOK,map[string]any{"candidates":candidates})
