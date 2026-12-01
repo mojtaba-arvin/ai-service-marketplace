@@ -80,7 +80,7 @@ func TestFinanceRulesHTTPUsesSessionGrantsAndKeepsPreviewReadOnly(t *testing.T) 
 		return actor, session.AccessToken
 	}
 
-	effectiveFrom := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
+	effectiveFrom := time.Now().UTC().Add(10 * time.Minute).Truncate(time.Second)
 	draft := map[string]any{
 		"market_id": "OM", "currency": "OMR", "kind": "commission",
 		"value_class": "cash", "basis": "fixed_minor", "rate": int64(125),
