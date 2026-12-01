@@ -104,6 +104,8 @@ def validate(values):
                     errors.append("OFFLINE_SYNC_ENCRYPTION_KEY conflicts with the legacy key-ring entry")
                 else:
                     offline_keys.setdefault("legacy", offline_key)
+            if len(offline_keys) > 16:
+                errors.append("OFFLINE_SYNC_ENCRYPTION_KEYS may contain at most 16 keys including legacy")
         except (ValueError, TypeError):
             errors.append("OFFLINE_SYNC_ENCRYPTION_KEYS must be a JSON object of key IDs to base64-encoded 32-byte keys")
     else:
