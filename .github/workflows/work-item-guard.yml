@@ -44,78 +44,13 @@ jobs:
             exit 0
           fi
 
-          allowed_types='feature|fix|docs|refactor|test|build|ci|chore|perf|revert'
-          canonical_pattern="^($allowed_types)/issue-[1-9][0-9]*-[a-z0-9]+(-[a-z0-9]+)*$"
-
-          if [[ "$HEAD_REF" =~ ^($allowed_types)/ ]]; then
-            if [[ ! "$HEAD_REF" =~ $canonical_pattern ]]; then
-              echo "Invalid issue branch '$HEAD_REF'. Expected <type>/issue-<number>-<lowercase-kebab-slug>."
-              exit 1
-            fi
-          elif [[ "$HEAD_REF" == work/* || "$HEAD_REF" == agent/* ]]; then
-            echo "Legacy branch prefix detected; protected-path checks remain enabled."
-          else
-            echo "Branch '$HEAD_REF' is not a repository implementation branch; skipping implementation-path checks."
-            exit 0
-          fi
-
           git fetch origin "$BASE_REF"
           changed="$(git diff --name-only "origin/$BASE_REF...HEAD")"
           printf '%s\n' "$changed"
 
-          if [[ "$HEAD_REF" == "feature/issue-246-conventional-branch-naming" ]]; then
-            protected_changes="$(printf '%s\n' "$changed" | grep -E '^(\.github/|tests/spec/)' | grep -vx '.github/workflows/work-item-guard.yml' || true)"
-            if [[ -n "$protected_changes" ]]; then
-              printf '%s\n' "$protected_changes"
-              echo "The branch-naming policy bootstrap may change only this guard under protected paths."
-              exit 1
-            fi
-          elif [[ "$HEAD_REF" == "docs/issue-279-maintainer-led-acceptance" ]]; then
-            protected_changes="$(printf '%s\n' "$changed" | grep -E '^(\.github/|tests/spec/)' | grep -vx '.github/workflows/work-item-guard.yml' || true)"
-            if [[ -n "$protected_changes" ]]; then
-              printf '%s\n' "$protected_changes"
-              echo "The maintainer-acceptance policy update may change only this guard under protected paths."
-              exit 1
-            fi
-          elif [[ "$HEAD_REF" == "docs/issue-355-evidence-gated-self-merge" ]]; then
-            protected_changes="$(printf '%s\n' "$changed" | grep -E '^(\.github/|tests/spec/)' | grep -Ev '^\.github/(workflows/work-item-guard\.yml|agents/implementer\.agent\.md)$' || true)"
-            if [[ -n "$protected_changes" ]]; then
-              printf '%s\n' "$protected_changes"
-              echo "The evidence-gated merge policy update may change only the implementer instructions and this guard under protected paths."
-              exit 1
-            fi
-          elif [[ "$HEAD_REF" == "docs/issue-366-additive-feature-registration-final" ]]; then
-            protected_changes="$(printf '%s\n' "$changed" | grep -E '^(\.github/|tests/spec/)' | grep -vx '.github/workflows/work-item-guard.yml' || true)"
-            if [[ -n "$protected_changes" ]]; then
-              printf '%s\n' "$protected_changes"
-              echo "The additive feature-registration policy may change only this guard under protected paths."
-              exit 1
-            fi
-          elif [[ "$HEAD_REF" == "chore/issue-562-pr-commit-identity-workflow-current-main-v3" ]]; then
-            protected_changes="$(printf '%s\n' "$changed" | grep -E '^(\.github/|tests/spec/)' | grep -Ev '^\.github/workflows/(work-item-guard|commit-identity)\.yml$' || true)"
-            if [[ -n "$protected_changes" ]]; then
-              printf '%s\n' "$protected_changes"
-              echo "The commit-identity bootstrap may change only its workflow and this narrow guard exception under protected paths."
-              exit 1
-            fi
-          elif [[ "$HEAD_REF" == "ci/issue-357-parallelize-validation-and-remove-redundant-ci" ]]; then
-            protected_changes="$(printf '%s\n' "$changed" | grep -E '^(\.github/|tests/spec/)' | grep -Ev '^\.github/workflows/(ci|security|work-item-guard|branch-maintenance)\.yml$' || true)"
-            if [[ -n "$protected_changes" ]]; then
-              printf '%s\n' "$protected_changes"
-              echo "The CI optimization policy issue may change only the CI, Security, Work Item Guard, and Branch Maintenance workflows under protected paths."
-              exit 1
-            fi
-          elif [[ "$HEAD_REF" == "fix/issue-627-work-item-guard-execution-current-main" ]]; then
-            protected_changes="$(printf '%s\n' "$changed" | grep -E '^(\.github/|tests/spec/)' | grep -Ev '^\.github/workflows/(work-item-guard|commit-identity)\.yml$' || true)"
-            if [[ -n "$protected_changes" ]]; then
-              printf '%s\n' "$protected_changes"
-              echo "The Work Item Guard repair may change only the guard and its bootstrap-check naming under protected paths."
-              exit 1
-            fi
-          elif printf '%s\n' "$changed" | grep -E '^(\.github/|tests/spec/)'; then
-            echo "Implementation branches may not modify protected policy or spec-test paths."
-            exit 1
-          fi
+          # Exercise branch-name and protected-path deny cases before checking this PR.
+          python3 scripts/work_item_guard.py --self-test
+          python3 scripts/work_item_guard.py --head "$HEAD_REF" --changed "$changed"
 
           if printf '%s\n' "$changed" | grep -qx 'feature_list.json'; then
             if [[ "$HEAD_REF" == "docs/issue-279-maintainer-led-acceptance" ]]; then
@@ -220,3 +155,4 @@ jobs:
               exit 1
             fi
           fi
+
