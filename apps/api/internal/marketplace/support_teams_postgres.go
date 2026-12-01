@@ -168,6 +168,7 @@ func (s *Store) ArchiveSupportTeam(ctx context.Context, actor Actor, teamID,reas
 	return after,nil
 }
 
+// AddSupportTeamMember creates a new history row; eligibility is rechecked again at escalation approval.
 func (s *Store) AddSupportTeamMember(ctx context.Context, actor Actor, teamID,identityID,reason string) (SupportTeamMembership,error) {
 	teamID=strings.TrimSpace(teamID);identityID=strings.TrimSpace(identityID);reason,err:=validateSupportTeamReason(reason)
 	if err!=nil||teamID==""||identityID==""||len(teamID)>200||len(identityID)>200{return SupportTeamMembership{},ErrSupportTeamInvalid}
