@@ -60,17 +60,17 @@ func TestAuthorizePropertyReadRequiresTrustedCurrentMembershipAndVisibility(t *t
 		t.Fatalf("valid property read denied: %v", err)
 	}
 	resolver.result.ActiveMembership = false
-	if err := Authorize(context.Background(), credential, "property-a", ScopePropertiesRead, resolver, nil, now); !errors.Is(err, ErrAccessDenied) {
+	if err := Authorize(context.Background(), credential, "identity-a", "property-a", ScopePropertiesRead, resolver, nil, now); !errors.Is(err, ErrAccessDenied) {
 		t.Fatalf("inactive membership error = %v", err)
 	}
 	resolver.result.ActiveMembership = true
 	resolver.result.PropertyVisible = false
-	if err := Authorize(context.Background(), credential, "property-a", ScopePropertiesRead, resolver, nil, now); !errors.Is(err, ErrAccessDenied) {
+	if err := Authorize(context.Background(), credential, "identity-a", "property-a", ScopePropertiesRead, resolver, nil, now); !errors.Is(err, ErrAccessDenied) {
 		t.Fatalf("invisible property error = %v", err)
 	}
 	resolver.result.PropertyVisible = true
 	resolver.result.TenantID = "tenant-b"
-	if err := Authorize(context.Background(), credential, "property-a", ScopePropertiesRead, resolver, nil, now); !errors.Is(err, ErrAccessDenied) {
+	if err := Authorize(context.Background(), credential, "identity-a", "property-a", ScopePropertiesRead, resolver, nil, now); !errors.Is(err, ErrAccessDenied) {
 		t.Fatalf("cross-tenant error = %v", err)
 	}
 }
@@ -81,18 +81,18 @@ func TestAuthorizeRejectsRevokedExpiredAndUnknownScopes(t *testing.T) {
 	resolver := &fakeAuthorizationResolver{result: testRequest()}
 	revoked := now.Add(-time.Minute)
 	credential.RevokedAt = &revoked
-	if err := Authorize(context.Background(), credential, "property-a", ScopePropertiesRead, resolver, nil, now); !errors.Is(err, ErrInvalidCredential) {
+	if err := Authorize(context.Background(), credential, "identity-a", "property-a", ScopePropertiesRead, resolver, nil, now); !errors.Is(err, ErrInvalidCredential) {
 		t.Fatalf("revoked credential error = %v", err)
 	}
 	credential.RevokedAt = nil
 	expired := now
 	credential.ExpiresAt = &expired
-	if err := Authorize(context.Background(), credential, "property-a", ScopePropertiesRead, resolver, nil, now); !errors.Is(err, ErrInvalidCredential) {
+	if err := Authorize(context.Background(), credential, "identity-a", "property-a", ScopePropertiesRead, resolver, nil, now); !errors.Is(err, ErrInvalidCredential) {
 		t.Fatalf("expired credential error = %v", err)
 	}
 	credential.ExpiresAt = nil
 	credential.Scopes = append(credential.Scopes, Scope("admin:*"))
-	if err := Authorize(context.Background(), credential, "property-a", Scope("admin:*"), resolver, nil, now); !errors.Is(err, ErrAccessDenied) {
+	if err := Authorize(context.Background(), credential, "identity-a", "property-a", Scope("admin:*"), resolver, nil, now); !errors.Is(err, ErrAccessDenied) {
 		t.Fatalf("unknown scope error = %v", err)
 	}
 }
@@ -103,18 +103,18 @@ func TestOrderAndFinancialScopesStayClosedUntilServerGatesPass(t *testing.T) {
 	resolver := &fakeAuthorizationResolver{result: testRequest()}
 	closed, ready := fakeGateResolver{}, fakeGateResolver{enabled: true}
 	for _, scope := range []Scope{ScopeOrdersRead, ScopeOrdersCreate, ScopeFinancialReportsRead, ScopeBillingRead, ScopeWebhooksDeliver} {
-		if err := Authorize(context.Background(), credential, "property-a", scope, resolver, closed, now); !errors.Is(err, ErrFeatureGateClosed) {
+		if err := Authorize(context.Background(), credential, "identity-a", "property-a", scope, resolver, closed, now); !errors.Is(err, ErrFeatureGateClosed) {
 			t.Fatalf("%s error = %v, want gate closed", scope, err)
 		}
-		if err := Authorize(context.Background(), credential, "property-a", scope, resolver, ready, now); err != nil {
+		if err := Authorize(context.Background(), credential, "identity-a", "property-a", scope, resolver, ready, now); err != nil {
 			t.Fatalf("%s denied after gate: %v", scope, err)
 		}
 	}
 	resolver.result.OrderCreateCapability = false
-	if err := Authorize(context.Background(), credential, "property-a", ScopeOrdersCreate, resolver, ready, now); !errors.Is(err, ErrAccessDenied) {
+	if err := Authorize(context.Background(), credential, "identity-a", "property-a", ScopeOrdersCreate, resolver, ready, now); !errors.Is(err, ErrAccessDenied) {
 		t.Fatalf("visibility without command capability error = %v", err)
 	}
-	if err := Authorize(context.Background(), credential, "property-a", ScopeWebhooksDeliver, resolver, fakeGateResolver{err: errors.New("private gate detail")}, now); !errors.Is(err, ErrFeatureGateClosed) {
+	if err := Authorize(context.Background(), credential, "identity-a", "property-a", ScopeWebhooksDeliver, resolver, fakeGateResolver{err: errors.New("private gate detail")}, now); !errors.Is(err, ErrFeatureGateClosed) {
 		t.Fatalf("gate resolver failure did not fail closed: %v", err)
 	}
 }
@@ -122,10 +122,10 @@ func TestOrderAndFinancialScopesStayClosedUntilServerGatesPass(t *testing.T) {
 func TestAuthorizeDoesNotTrustCallerSuppliedMembership(t *testing.T) {
 	credential := testCredential()
 	resolver := &fakeAuthorizationResolver{err: errors.New("private membership lookup failure")}
-	if err := Authorize(context.Background(), credential, "property-a", ScopePropertiesRead, resolver, nil, time.Now()); !errors.Is(err, ErrAccessDenied) {
+	if err := Authorize(context.Background(), credential, "identity-a", "property-a", ScopePropertiesRead, resolver, nil, time.Now()); !errors.Is(err, ErrAccessDenied) {
 		t.Fatalf("resolver failure must deny access: %v", err)
 	}
-	if err := Authorize(context.Background(), credential, "property-a", ScopePropertiesRead, nil, nil, time.Now()); !errors.Is(err, ErrAccessDenied) {
+	if err := Authorize(context.Background(), credential, "identity-a", "property-a", ScopePropertiesRead, nil, nil, time.Now()); !errors.Is(err, ErrAccessDenied) {
 		t.Fatalf("missing trusted resolver must deny access: %v", err)
 	}
 }
