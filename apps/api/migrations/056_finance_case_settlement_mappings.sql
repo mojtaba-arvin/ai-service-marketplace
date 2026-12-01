@@ -118,6 +118,8 @@ CREATE INDEX IF NOT EXISTS finance_case_settlement_mapping_events_tenant_idx
 ALTER TABLE finance_case_ledger_links
     ADD COLUMN IF NOT EXISTS settlement_mapping_id text;
 ALTER TABLE finance_case_ledger_links
+    DROP CONSTRAINT IF EXISTS finance_case_ledger_links_settlement_mapping_fk;
+ALTER TABLE finance_case_ledger_links
     ADD CONSTRAINT finance_case_ledger_links_settlement_mapping_fk
     FOREIGN KEY (settlement_mapping_id,tenant_id)
     REFERENCES finance_case_settlement_mappings(id,tenant_id) ON DELETE RESTRICT;
@@ -132,6 +134,8 @@ ALTER TABLE finance_case_reconciliation_checks
     ADD COLUMN IF NOT EXISTS actual_debit_account_code text NOT NULL DEFAULT '';
 ALTER TABLE finance_case_reconciliation_checks
     ADD COLUMN IF NOT EXISTS actual_credit_account_code text NOT NULL DEFAULT '';
+ALTER TABLE finance_case_reconciliation_checks
+    DROP CONSTRAINT IF EXISTS finance_case_reconciliation_checks_settlement_mapping_fk;
 ALTER TABLE finance_case_reconciliation_checks
     ADD CONSTRAINT finance_case_reconciliation_checks_settlement_mapping_fk
     FOREIGN KEY (settlement_mapping_id,tenant_id)
