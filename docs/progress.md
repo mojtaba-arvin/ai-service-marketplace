@@ -181,3 +181,12 @@ No separate independent QA operator, acceptance worker, or external sign-off is 
 - PR #686 is a Draft module-private #536 credential persistence implementation. It also corrects the identity-less authorization resolver interface; shared migration 054, action grant, routes and OpenAPI remain coordinator-owned and unallocated.
 - #537 durable webhook persistence and #631 finance exposure are candidates for the next serialized integration slot; do not allocate 054 until the live registry and dependencies are revalidated.
 - PR #684 is the current-main coordinator documentation refresh; PR #681 was closed as superseded.
+
+
+## Coordinator refresh — 2026-12-01 (FIN-007 priority)
+
+- Main at refresh: `6bffc6a2fde446b6c80bb98e99134b94ab6a7921`; migrations 001–053 are merged and registered.
+- Product-priority decision: migration 054 is allocated exclusively to #631 because the cumulative source-capture exposure invariant is the highest-priority financial safety gate before any future live provider execution or available-balance use.
+- Draft PR #689 locks the immutable capture attribution row, resolves idempotency before reservation, enforces the aggregate in the same PostgreSQL transaction, and adds a covering index only. Pending/unknown cases stay reserved; failed payout/refund releases require authenticated no-effect evidence; chargebacks remain reserved because the current model cannot represent authoritative withdrawal/win evidence; only a reconciled exact payout reversal offsets its original payout.
+- #536 / Draft PR #686 and #537 / Draft PR #688 module-private repositories can continue in parallel. Their shared schemas/routes/outbox remain later coordinator slots; migration 055+ is unallocated.
+- No provider submission, production credential, available-balance feature, feature acceptance flag or live financial data was changed.
