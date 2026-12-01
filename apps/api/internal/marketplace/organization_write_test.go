@@ -20,7 +20,7 @@ func TestOrganizationAndPropertyWritesAreAtomicAndAuditedPostgres(t *testing.T) 
 	if err != nil { t.Fatal(err) }
 	defer pool.Close()
 
-	for _, name := range []string{"001_walking_skeleton.sql", "002_identity.sql", "022_identity_memberships.sql", "024_organizations_properties.sql"} {
+	for _, name := range []string{"001_walking_skeleton.sql", "002_identity.sql", "022_identity_memberships.sql", "024_organizations_properties.sql", "052_identity_membership_lifecycle.sql"} {
 		raw, readErr := os.ReadFile(filepath.Join("..", "..", "migrations", name))
 		if readErr != nil { t.Fatal(readErr) }
 		if _, err = execMigrationScript(ctx, pool, raw); err != nil { t.Fatalf("apply %s: %v", name, err) }
