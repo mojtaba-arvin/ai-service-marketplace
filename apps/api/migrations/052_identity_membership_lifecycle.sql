@@ -8,10 +8,9 @@ ALTER TABLE identity_memberships
     ADD COLUMN IF NOT EXISTS suspended_at timestamptz,
     ADD COLUMN IF NOT EXISTS revoked_at timestamptz,
     ADD COLUMN IF NOT EXISTS created_by_identity_id text REFERENCES phone_identities(id) ON DELETE RESTRICT,
-    ADD COLUMN IF NOT EXISTS updated_by_identity_id text REFERENCES phone_identities(id) ON DELETE RESTRICT,
     ADD COLUMN IF NOT EXISTS updated_by_identity_id text REFERENCES phone_identities(id) ON DELETE RESTRICT;
 
-DO $
+DO $$
 BEGIN
     IF NOT EXISTS (
         SELECT 1 FROM pg_constraint
@@ -25,7 +24,7 @@ BEGIN
                 OR (status = 'revoked' AND suspended_at IS NULL AND revoked_at IS NOT NULL)
             );
     END IF;
-END $;
+END $$;
 
 DO $$
 BEGIN
