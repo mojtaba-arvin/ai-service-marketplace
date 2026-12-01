@@ -122,3 +122,10 @@ No separate independent QA operator, acceptance worker, or external sign-off is 
 ### Explicit operator audit-read grant (Issue #386)
 
 The module-private action identifier is `operator:audit:read` and is included in the closed grantable-action allowlist. Wildcard audit actions remain invalid, and pure policy authorization remains deny-by-default without a persisted grant. This code constant does not make the action grantable in the database: the shared operator-grant action constraint, migration 041, OpenAPI enum and bootstrap integration remain unimplemented until Issue #232 accepts the complete migration evidence. Do not seed or infer a grant from operator role membership.
+
+
+## Authentication abuse telemetry (Issue #661)
+
+The API records a closed set of aggregate authentication/security outcomes: OTP issuance and verification, session refresh (including refresh-token replay), session revocation, device revocation, and authorization denials. Counters use only fixed category/outcome labels; phone numbers, identities, tenants, IP addresses, tokens, request paths/IDs, provider messages and request bodies are never metric labels.
+
+The in-process counters are exposed at GET /internal/metrics only to loopback callers inside the API container. The endpoint is not a public monitoring API and returns 404 to non-loopback callers. Operators may inspect it through a local container exec/session; an external metrics exporter or monitoring service is not configured by this change. Telemetry is best-effort and must never alter authentication or authorization outcomes. Existing structured HTTP request logs continue to omit raw paths, query strings, headers and bodies.
