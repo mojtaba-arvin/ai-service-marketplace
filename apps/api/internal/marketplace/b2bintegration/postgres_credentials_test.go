@@ -109,6 +109,9 @@ func TestPostgresCredentialServiceLifecycleAndCurrentIdentity(t *testing.T){
     if _,err=service.Authenticate(f.ctx,f.actorID,issued.Token,f.propertyID,ScopePropertiesRead);err!=nil{t.Fatalf("authenticate with current identity: %v",err)}
     record,err=f.repo.GetByID(f.ctx,f.tenantID,issued.ID)
     if err!=nil||record.LastUsedAt==nil{t.Fatalf("last-used metadata missing: %+v %v",record,err)}
+    if _,err=f.pool.Exec(f.ctx,"UPDATE b2b_integration_credentials SET last_used_at=NULL WHERE id=$1",issued.ID);err==nil{
+        t.Fatal("credential last-used evidence was unexpectedly cleared")
+    }
     if _,err=resolver.ResolveCurrent(f.ctx,"different-identity",f.tenantID,f.organizationID,f.propertyID);err==nil{
         t.Fatal("credential use by a different identity unexpectedly resolved")
     }
