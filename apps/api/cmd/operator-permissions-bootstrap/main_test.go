@@ -14,11 +14,11 @@ import (
 )
 
 func TestParseActions(t *testing.T) {
-	actions, err := parseActions("analytics:read, incident:review, incident:evidence:manage, order:assign,order:read")
+	actions, err := parseActions("analytics:read, incident:review, incident:evidence:manage, order:assign,order:read,b2b:integrations:credentials:manage")
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"analytics:read", "incident:evidence:manage", "incident:review", "order:assign", "order:read"}
+	want := []string{"analytics:read", "b2b:integrations:credentials:manage", "incident:evidence:manage", "incident:review", "order:assign", "order:read"}
 	if !reflect.DeepEqual(actions, want) {
 		t.Fatalf("parseActions() = %#v, want %#v", actions, want)
 	}
