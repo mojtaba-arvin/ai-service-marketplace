@@ -177,6 +177,7 @@ CREATE TABLE IF NOT EXISTS support_escalation_candidates (
     case_status text NOT NULL,
     case_priority text NOT NULL CHECK (case_priority IN ('low','normal','high','urgent')),
     current_assignee_id text,
+    target_team_id text,
     target_support_identity_id text,
     target_priority text CHECK (target_priority IS NULL OR target_priority IN ('low','normal','high','urgent')),
     status text NOT NULL CHECK (status IN ('pending','approved','rejected','stale')),
@@ -187,7 +188,7 @@ CREATE TABLE IF NOT EXISTS support_escalation_candidates (
         REFERENCES support_escalation_policy_versions(tenant_id, id, version) ON DELETE RESTRICT,
     FOREIGN KEY (tenant_id, target_support_identity_id)
         REFERENCES support_agents(tenant_id, identity_id) ON DELETE RESTRICT,
-    CHECK (target_support_identity_id IS NOT NULL),
+    CHECK ((target_team_id IS NULL) <> (target_support_identity_id IS NULL)),
     CHECK (status <> 'approved' OR target_support_identity_id IS NOT NULL)
 );
 CREATE INDEX IF NOT EXISTS support_escalation_candidates_queue_idx
