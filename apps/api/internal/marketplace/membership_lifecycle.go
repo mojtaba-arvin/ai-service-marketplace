@@ -435,7 +435,7 @@ func (s *Store) transitionIdentityMembership(ctx context.Context, actor Actor, m
 	if err := validateMembershipCommand(actor, idempotencyKey, reason, expectedVersion); err != nil {
 		return IdentityMembershipRecord{}, err
 	}
-	if membershipID == "" || membershipID == actor.SubjectID {
+	if membershipID == "" {
 		return IdentityMembershipRecord{}, ErrMembershipNotFound
 	}
 	request := membershipCommandRequest{Action: action, MembershipID: membershipID, ExpectedVersion: expectedVersion, Reason: reason}
