@@ -21,7 +21,8 @@ func (r PostgresCredentialRepository) Create(ctx context.Context, record Credent
     if r.DB == nil || record.ID == "" || record.TenantID == "" || record.OrganizationID == "" ||
         record.CreatedBy == "" || record.Digest == "" || len(record.Digest) != 64 ||
         strings.TrimSpace(record.Reason) == "" || len(record.Reason) > 500 ||
-        len(record.PropertyIDs) == 0 || len(record.Scopes) == 0 {
+        len(record.PropertyIDs) == 0 || len(record.Scopes) == 0 || record.CreatedAt.IsZero() ||
+        (record.ExpiresAt != nil && !record.ExpiresAt.After(record.CreatedAt)) {
         return ErrInvalidCredential
     }
     tx, err := r.DB.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.Serializable})
@@ -98,9 +99,9 @@ func (r PostgresCredentialRepository) Create(ctx context.Context, record Credent
     for _, scope := range record.Scopes {
         if !knownScope(scope) { return ErrInvalidCredential }
         if _, err = tx.Exec(ctx, `
-            INSERT INTO b2b_integration_credential_scopes(credential_id,scope)
-            VALUES($1,$2)
-        `, record.ID, string(scope)); err != nil { return ErrCredentialRepository }
+            INSERT INTO b2b_integration_credential_scopes(credential_id,tenant_id,organization_id,scope)
+            VALUES($1,$2,$3,$4)
+        `, record.ID, record.TenantID, record.OrganizationID, string(scope)); err != nil { return ErrCredentialRepository }
     }
     state, _ := json.Marshal(map[string]any{"property_count":len(record.PropertyIDs),"scopes":record.Scopes,"expires_at":record.ExpiresAt})
     if _, err = tx.Exec(ctx, `
@@ -145,7 +146,7 @@ func (r PostgresCredentialRepository) load(ctx context.Context, predicate string
 }
 
 func (r PostgresCredentialRepository) Revoke(ctx context.Context, tenantID, id, actorID, reason string, now time.Time) error {
-    if r.DB==nil{return ErrCredentialRepository}
+    if r.DB==nil||strings.TrimSpace(tenantID)==""||strings.TrimSpace(id)==""||strings.TrimSpace(actorID)==""||strings.TrimSpace(reason)==""||len(reason)>500||now.IsZero(){return ErrInvalidCredential}
     tx,err:=r.DB.BeginTx(ctx,pgx.TxOptions{})
     if err!=nil{return ErrCredentialRepository}
     defer tx.Rollback(ctx)
@@ -154,7 +155,6 @@ func (r PostgresCredentialRepository) Revoke(ctx context.Context, tenantID, id, 
     err=tx.QueryRow(ctx,"SELECT revoked_at,organization_id FROM b2b_integration_credentials WHERE tenant_id=$1 AND id=$2 FOR UPDATE",tenantID,id).Scan(&revokedAt,&organizationID)
     if errors.Is(err,pgx.ErrNoRows){return ErrInvalidCredential}
     if err!=nil{return ErrCredentialRepository}
-    if revokedAt!=nil { return tx.Commit(ctx) }
     var hasManageGrant bool
     if err=tx.QueryRow(ctx, `
         SELECT EXISTS(SELECT 1 FROM operator_action_grants
@@ -170,6 +170,7 @@ func (r PostgresCredentialRepository) Revoke(ctx context.Context, tenantID, id, 
               AND om.status='active' AND im.status='active'
         )
     `,tenantID,organizationID,actorID).Scan(&activeMembership);err!=nil||!activeMembership{return ErrCredentialManagementDenied}
+    if revokedAt!=nil { return tx.Commit(ctx) }
     tag,err:=tx.Exec(ctx,`
         UPDATE b2b_integration_credentials
         SET revoked_at=$1,revoked_by_identity_id=$2,revoke_reason=$3
