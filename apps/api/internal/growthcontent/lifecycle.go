@@ -112,6 +112,7 @@ func validActor(actor Actor) bool {
 
 func (s Service) CreateDraft(ctx context.Context, actor Actor, page Page, provenance AIProvenance) (Version, error) {
 	page.TenantID = actor.TenantID
+	if page.Version==0 { page.Version=1 } // validation placeholder; repository allocates the authoritative version.
 	if err := s.authorize(ctx, actor, ActionAuthor); err != nil { return Version{}, err }
 	if s.Repository == nil { return Version{}, ErrInvalid }
 	if err := Validate(page); err != nil { return Version{}, err }
