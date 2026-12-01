@@ -20,6 +20,7 @@ type Handler struct {
  OTPPepper []byte
  SessionPepper []byte
  OfflineSyncEncryptionKey []byte
+ OfflineSyncKeyRing *OfflineSyncKeyRing
  OTPDelivery OTPDelivery
  AccessTTL time.Duration
  RefreshTTL time.Duration
