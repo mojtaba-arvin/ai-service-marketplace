@@ -7,21 +7,6 @@ import (
 	"testing"
 )
 
-func applyFinanceCaseSettlementMigrations(t *testing.T, ctx context.Context, pool interface {
-	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
-}) {
-	t.Helper()
-	for _, name := range []string{"045_finance_case_workflows.sql", "056_finance_case_settlement_mappings.sql"} {
-		raw, err := os.ReadFile(filepath.Join("..", "..", "migrations", name))
-		if err != nil {
-			t.Fatalf("read %s: %v", name, err)
-		}
-		if _, err = execMigrationScript(ctx, pool, raw); err != nil {
-			t.Fatalf("apply %s: %v", name, err)
-		}
-	}
-}
-
 func TestFinanceCaseSettlementMappingLifecyclePostgres(t *testing.T) {
 	pool, ctx := newFinanceApplicationPool(t)
 	raw, err := os.ReadFile(filepath.Join("..", "..", "migrations", "045_finance_case_workflows.sql"))
@@ -151,6 +136,17 @@ func TestFinanceCaseSettlementMappingLifecyclePostgres(t *testing.T) {
 	resolved, err := ResolveFinanceCaseSettlementMappingTx(ctx, tx, tenant, "OM", "OMR", FinanceCasePayout, "")
 	if err != nil || resolved.ID != payout.ID || resolved.DebitAccountCode != payable.Code || resolved.CreditAccountCode != cash.Code {
 		t.Fatalf("resolve exact payout mapping: %+v %v", resolved, err)
+	}
+	if err = tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	tx, err = pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolved, err = ResolveFinanceCaseSettlementMappingTx(ctx, tx, tenant, "OM", "OMR", FinanceCaseChargeback, "")
+	if err != nil || resolved.ID != chargebackMapping.ID {
+		t.Fatalf("resolve exact chargeback mapping: %+v %v", resolved, err)
 	}
 	if err = tx.Commit(ctx); err != nil {
 		t.Fatal(err)
