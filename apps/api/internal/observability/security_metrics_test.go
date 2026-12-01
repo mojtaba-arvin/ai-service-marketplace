@@ -15,19 +15,31 @@ func TestSecurityMetricsUsesFiniteLabelsAndLoopbackOnlyEndpoint(t *testing.T) {
 	metrics.RecordSecurityEvent("arbitrary-user-label", "success")
 
 	remote := httptest.NewRecorder()
-	metrics.ServeHTTP(remote, &http.Request{Method: http.MethodGet, RemoteAddr: "192.0.2.10:1234"})
-	if remote.Code != http.StatusNotFound { t.Fatalf("non-loopback metrics request status=%d", remote.Code) }
+	metrics.ServeHTTP(remote, &http.Request{
+		Method:     http.MethodGet,
+		RemoteAddr: "192.0.2.10:1234",
+	})
+	if remote.Code != http.StatusNotFound {
+		t.Fatalf("non-loopback metrics request status=%d", remote.Code)
+	}
 
 	local := httptest.NewRecorder()
-	metrics.ServeHTTP(local, &http.Request{Method: http.MethodGet, RemoteAddr: "127.0.0.1:1234"})
-	if local.Code != http.StatusOK { t.Fatalf("loopback metrics request status=%d", local.Code) }
+	metrics.ServeHTTP(local, &http.Request{
+		Method:     http.MethodGet,
+		RemoteAddr: "127.0.0.1:1234",
+	})
+	if local.Code != http.StatusOK {
+		t.Fatalf("loopback metrics request status=%d", local.Code)
+	}
 	body := local.Body.String()
 	if !strings.Contains(body, `category="otp_issuance",outcome="success"} 1`) ||
 		!strings.Contains(body, `category="otp_issuance",outcome="rate_limited"} 1`) {
 		t.Fatalf("expected finite counters: %s", body)
 	}
 	for _, forbidden := range []string{"+96890000000", "arbitrary-user-label", "phone:"} {
-		if strings.Contains(body, forbidden) { t.Fatalf("sensitive/unbounded label leaked: %s", body) }
+		if strings.Contains(body, forbidden) {
+			t.Fatalf("sensitive/unbounded label leaked: %s", body)
+		}
 	}
 }
 
@@ -39,10 +51,16 @@ func TestHTTPWithSecurityMetricsCountsAuthorizationDenials(t *testing.T) {
 	response := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/v1/private/resource-id", nil)
 	handler.ServeHTTP(response, request)
+
 	local := httptest.NewRecorder()
-	metrics.ServeHTTP(local, &http.Request{Method: http.MethodGet, RemoteAddr: "127.0.0.1:1234"})
+	metrics.ServeHTTP(local, &http.Request{
+		Method:     http.MethodGet,
+		RemoteAddr: "127.0.0.1:1234",
+	})
 	if !strings.Contains(local.Body.String(), `category="authorization_denial",outcome="denied"} 1`) {
 		t.Fatalf("authorization denial was not counted: %s", local.Body.String())
 	}
-	if strings.Contains(local.Body.String(), "resource-id") { t.Fatal("resource identifiers must not become metric labels") }
+	if strings.Contains(local.Body.String(), "resource-id") {
+		t.Fatal("resource identifiers must not become metric labels")
+	}
 }
