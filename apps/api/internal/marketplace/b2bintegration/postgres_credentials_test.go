@@ -103,7 +103,7 @@ func TestPostgresCredentialServiceLifecycleAndCurrentIdentity(t *testing.T){
     if err=f.pool.QueryRow(f.ctx,"SELECT count(*) FROM b2b_integration_credentials WHERE digest=$1",digest).Scan(&stored);err!=nil||stored!=1{
         t.Fatalf("only the digest should be persisted: count=%d err=%v",stored,err)
     }
-    if err=service.Authenticate(f.ctx,f.actorID,issued.Token,f.propertyID,ScopePropertiesRead);err!=nil{t.Fatalf("authenticate with current identity: %v",err)}
+    if _,err=service.Authenticate(f.ctx,f.actorID,issued.Token,f.propertyID,ScopePropertiesRead);err!=nil{t.Fatalf("authenticate with current identity: %v",err)}
     record,err=f.repo.GetByID(f.ctx,f.tenantID,issued.ID)
     if err!=nil||record.LastUsedAt==nil{t.Fatalf("last-used metadata missing: %+v %v",record,err)}
     if _,err=resolver.ResolveCurrent(f.ctx,"different-identity",f.tenantID,f.organizationID,f.propertyID);err==nil{
