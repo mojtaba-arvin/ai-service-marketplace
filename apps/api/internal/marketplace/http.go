@@ -7,6 +7,8 @@ import (
  "net/http"
  "strings"
  "time"
+
+	"marketplace/apps/api/internal/marketplace/b2bintegration"
 )
 
 type SecurityTelemetry interface {
@@ -17,6 +19,7 @@ type OTPDelivery interface { SendOTP(ctx context.Context,phone,code,idempotencyK
 
 type Handler struct {
  Store *Store
+ B2BCredentials *b2bintegration.CredentialService
  Evidence *EvidenceService
  SupportEscalationTemplates ApprovedTemplateResolver
  OTPCode string
@@ -39,6 +42,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request) {
  w.Header().Set("Content-Type","application/json")
  if strings.HasPrefix(r.URL.Path,"/v1/auth/") { w.Header().Set("Cache-Control","no-store") }
  if !h.enforceCookieCSRF(w,r) { return }
+ if h.serveB2BCredentials(w,r) { return }
  if h.serveIncidentEvidence(w,r) { return }
  if h.serveFinanceRules(w,r) { return }
  if h.serveGrowthContent(w,r) { return }
