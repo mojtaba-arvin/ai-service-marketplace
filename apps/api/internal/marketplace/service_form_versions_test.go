@@ -22,8 +22,15 @@ func TestServiceFormVersionDraftPublishAndImmutabilityPostgres(t *testing.T){
   if _,e=execMigrationScript(ctx,pool,raw);e!=nil{t.Fatalf("apply %s: %v",name,e)}
  }
  suffix,err:=newID();if err!=nil{t.Fatal(err)}
- marketCode:=strings.NewReplacer("0","A","1","B","2","C","3","D","4","E","5","F","6","G","7","H","8","I","9","J","a","K","b","L","c","M","d","N","e","O","f","P").Replace(strings.ToLower(suffix[:8]))
- if _,err=pool.Exec(ctx,`INSERT INTO markets(code,default_locale,currency,timezone,policy_version,enabled,version) VALUES($1,'en','OMR','Asia/Muscat','v1',true,1)`,marketCode);err!=nil{t.Fatal(err)}
+ marketCode:=""
+ for attempt:=0;attempt<256;attempt++{
+  candidate:=strings.NewReplacer("0","A","1","B","2","C","3","D","4","E","5","F","6","G","7","H","8","I","9","J","a","K","b","L","c","M","d","N","e","O","f","P").Replace(strings.ToLower(suffix[:2]))
+  tag,insertErr:=pool.Exec(ctx,`INSERT INTO markets(code,default_locale,currency,timezone,policy_version,enabled,version) VALUES($1,'en','OMR','Asia/Muscat','v1',true,1) ON CONFLICT(code) DO NOTHING`,candidate)
+  if insertErr!=nil{t.Fatal(insertErr)}
+  if tag.RowsAffected()==1{marketCode=candidate;break}
+  suffix,err=newID();if err!=nil{t.Fatal(err)}
+ }
+ if marketCode==""{t.Fatal("could not allocate a unique two-character market code for the test")}
  if _,err=pool.Exec(ctx,`INSERT INTO market_locales(market_code,locale,is_default) VALUES($1,'en',true)`,marketCode);err!=nil{t.Fatal(err)}
  categoryID,menuID:="form-category-"+suffix,"form-menu-"+suffix
  if _,err=pool.Exec(ctx,`INSERT INTO service_categories(id,slug,display_name) VALUES($1,$2,'Air conditioning')`,categoryID,"form-"+suffix[:8]);err!=nil{t.Fatal(err)}
