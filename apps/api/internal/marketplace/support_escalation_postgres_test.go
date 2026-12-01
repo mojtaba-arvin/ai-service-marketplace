@@ -31,7 +31,7 @@ func supportEscalationPostgresFixture(t *testing.T) (*pgxpool.Pool, *Store, Acto
 		"018_dispatch_offers.sql","019_outbox_delivery.sql","021_support_cases.sql","022_identity_memberships.sql",
 		"023_order_tenant_scope.sql","025_auth_devices.sql","031_operator_action_grants.sql",
 		"032_operator_permission_event_integrity.sql","046_support_escalation_workflow.sql",
-		"047_professional_export_audits.sql","048_growth_content_lifecycle.sql",
+		"047_professional_export_audits.sql","048_growth_content_lifecycle.sql", "052_identity_membership_lifecycle.sql",
 		"049_professional_offline_commands.sql","050_support_teams.sql",
 	}{
 		raw,readErr:=os.ReadFile(filepath.Join("..","..","migrations",name));if readErr!=nil{t.Fatal(readErr)}
