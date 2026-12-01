@@ -20,9 +20,11 @@ func signedFinanceCaseWebhook(t *testing.T, provider *FakePaymentProvider, event
 
 func TestFinanceCaseWorkflowPostgres(t *testing.T) {
 	pool,ctx := newFinanceApplicationPool(t)
-	raw,err := os.ReadFile(filepath.Join("..","..","migrations","045_finance_case_workflows.sql"))
-	if err != nil { t.Fatalf("read finance case migration: %v",err) }
-	if _,err = execMigrationScript(ctx,pool,raw); err != nil { t.Fatalf("apply finance case migration: %v",err) }
+	for _,name:=range []string{"045_finance_case_workflows.sql","056_finance_case_settlement_mappings.sql"}{
+		raw,readErr:=os.ReadFile(filepath.Join("..","..","migrations",name))
+		if readErr!=nil{t.Fatalf("read %s: %v",name,readErr)}
+		if _,applyErr:=execMigrationScript(ctx,pool,raw);applyErr!=nil{t.Fatalf("apply %s: %v",name,applyErr)}
+	}
 
 	store := &Store{DB:pool}
 	requesterID := newTestIdentity(t,ctx,pool)
@@ -45,6 +47,15 @@ func TestFinanceCaseWorkflowPostgres(t *testing.T) {
 			VALUES($1,$2,$3,'finance:case:manage','granted','system_bootstrap',
 			'isolated finance integration fixture','{"active":true}'::jsonb)`,grantID,tenant,identity); err != nil { t.Fatal(err) }
 	}
+	settlementGrantID:="settlement-grant-"+approverID
+	if _,err=pool.Exec(ctx,`INSERT INTO operator_action_grants
+		(id,identity_id,tenant_id,action,granted_by_kind,grant_reason)
+		VALUES($1,$2,$3,'finance:case:settlement-mappings:manage','system_bootstrap','isolated settlement mapping fixture')`,
+		settlementGrantID,approverID,tenant);err!=nil{t.Fatal(err)}
+	if _,err=pool.Exec(ctx,`INSERT INTO operator_permission_events
+		(grant_id,tenant_id,identity_id,action,event_type,actor_kind,reason,after_state)
+		VALUES($1,$2,$3,'finance:case:settlement-mappings:manage','granted','system_bootstrap',
+		'isolated settlement mapping fixture','{"active":true}'::jsonb)`,settlementGrantID,tenant,approverID);err!=nil{t.Fatal(err)}
 	requester := Actor{SubjectID:requesterID,TenantID:tenant,Role:RoleOperator}
 	approver := Actor{SubjectID:approverID,TenantID:tenant,Role:RoleOperator}
 	outsider := Actor{SubjectID:outsiderID,TenantID:tenant,Role:RoleOperator}
@@ -117,6 +128,37 @@ func TestFinanceCaseWorkflowPostgres(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	cashAccount,err := store.CreateLedgerAccount(ctx,"finance_case_cash_"+accountSuffix,"OMR","debit")
 	if err != nil { t.Fatal(err) }
+	refundAccount,err := store.CreateLedgerAccount(ctx,"finance_case_refund_"+accountSuffix,"OMR","debit")
+	if err != nil { t.Fatal(err) }
+	chargebackAccount,err := store.CreateLedgerAccount(ctx,"finance_case_chargeback_"+accountSuffix,"OMR","debit")
+	if err != nil { t.Fatal(err) }
+
+	payoutMapping,err:=store.CreateFinanceCaseSettlementMapping(ctx,approver,FinanceCaseSettlementMappingInput{
+		MarketID:"OM",Currency:"OMR",CaseType:FinanceCasePayout,
+		DebitAccountID:payableAccount.ID,CreditAccountID:cashAccount.ID,
+		DebitAccountRole:FinanceSettlementRoleProfessionalPayable,CreditAccountRole:FinanceSettlementRoleCashClearing,
+	},"Approved payout settlement mapping")
+	if err!=nil{t.Fatalf("create payout mapping: %v",err)}
+	_,err=store.CreateFinanceCaseSettlementMapping(ctx,approver,FinanceCaseSettlementMappingInput{
+		MarketID:"OM",Currency:"OMR",CaseType:FinanceCaseRefund,
+		DebitAccountID:refundAccount.ID,CreditAccountID:cashAccount.ID,
+		DebitAccountRole:FinanceSettlementRoleSalesReturns,CreditAccountRole:FinanceSettlementRoleCashClearing,
+	},"Approved refund settlement mapping")
+	if err!=nil{t.Fatalf("create refund mapping: %v",err)}
+	_,err=store.CreateFinanceCaseSettlementMapping(ctx,approver,FinanceCaseSettlementMappingInput{
+		MarketID:"OM",Currency:"OMR",CaseType:FinanceCaseChargeback,
+		DebitAccountID:chargebackAccount.ID,CreditAccountID:cashAccount.ID,
+		DebitAccountRole:FinanceSettlementRoleChargebackExpense,CreditAccountRole:FinanceSettlementRoleCashClearing,
+	},"Approved chargeback settlement mapping")
+	if err!=nil{t.Fatalf("create chargeback mapping: %v",err)}
+	_,err=store.CreateFinanceCaseSettlementMapping(ctx,approver,FinanceCaseSettlementMappingInput{
+		MarketID:"OM",Currency:"OMR",CaseType:FinanceCasePayoutReversal,
+		DebitAccountID:cashAccount.ID,CreditAccountID:payableAccount.ID,
+		DebitAccountRole:FinanceSettlementRoleCashClearing,CreditAccountRole:FinanceSettlementRoleProfessionalPayable,
+		ReversesMappingID:payoutMapping.ID,
+	},"Exact inverse of approved payout mapping")
+	if err!=nil{t.Fatalf("create payout reversal mapping: %v",err)}
+
 	payoutJournal,err := store.PostJournal(ctx,"payout-journal-"+orderID,"OMR","payout settlement",
 		[]JournalLine{{AccountCode:payableAccount.Code,Side:"debit",AmountMinor:1000,Currency:"OMR"},
 			{AccountCode:cashAccount.Code,Side:"credit",AmountMinor:1000,Currency:"OMR"}})
