@@ -27,11 +27,11 @@ func (a postgresEscalationAuthorizer) Authorize(ctx context.Context, actor Actor
 		SELECT EXISTS (
 			SELECT 1
 			FROM support_agents agent
-			JOIN support_agent_action_grants grant
-			  ON grant.tenant_id=agent.tenant_id
-			 AND grant.identity_id=agent.identity_id
-			 AND grant.action=$3
-			 AND grant.revoked_at IS NULL
+			JOIN support_agent_action_grants g
+			  ON g.tenant_id=agent.tenant_id
+			 AND g.identity_id=agent.identity_id
+			 AND g.action=$3
+			 AND g.revoked_at IS NULL
 			WHERE agent.tenant_id=$1 AND agent.identity_id=$2 AND agent.active=true
 		)
 	`, actor.TenantID, actor.SubjectID, string(action)).Scan(&allowed)
@@ -114,14 +114,16 @@ func (r postgresEscalationRepository) ListEffectivePolicies(ctx context.Context,
 
 func (r postgresEscalationRepository) ListEligibleCases(ctx context.Context,p EscalationPolicy,at time.Time,limit int)([]EscalationCase,error){
 	if limit<1||limit>500{return nil,ErrEscalationInvalid}
+	latestDueAt:=at.UTC()
+	for _,step:=range p.Steps { candidateDue:=at.UTC().Add(time.Duration(step.OffsetFromDueSeconds)*time.Second); if candidateDue.After(latestDueAt) { latestDueAt=candidateDue } }
 	rows,err:=r.store.DB.Query(ctx,`
 		SELECT id,tenant_id,market_code,locale,priority,status,assigned_support_identity_id,sla_due_at,updated_at
 		FROM support_cases
 		WHERE tenant_id=$1 AND market_code IS NOT NULL AND locale IS NOT NULL
 		  AND status IN ('open','in_progress','waiting_customer')
-		  AND sla_due_at<=($2 + interval '365 days')
+		  AND sla_due_at<=$2
 		ORDER BY sla_due_at,updated_at,id LIMIT $3
-	`,p.TenantID,at.UTC(),limit)
+	`,p.TenantID,latestDueAt,limit)
 	if err!=nil{return nil,err};defer rows.Close()
 	result:=make([]EscalationCase,0)
 	for rows.Next(){var c EscalationCase
@@ -184,11 +186,11 @@ func authorizeSupportEscalationTx(ctx context.Context,tx pgx.Tx,tenant,identity 
 	err:=tx.QueryRow(ctx,`
 		SELECT agent.identity_id
 		FROM support_agents agent
-		JOIN support_agent_action_grants grant
-		  ON grant.tenant_id=agent.tenant_id AND grant.identity_id=agent.identity_id
-		 AND grant.action=$3 AND grant.revoked_at IS NULL
+		JOIN support_agent_action_grants g
+		  ON g.tenant_id=agent.tenant_id AND g.identity_id=agent.identity_id
+		 AND g.action=$3 AND g.revoked_at IS NULL
 		WHERE agent.tenant_id=$1 AND agent.identity_id=$2 AND agent.active=true
-		FOR SHARE OF agent,grant
+		FOR SHARE OF agent,g
 	`,tenant,identity,string(action)).Scan(&id)
 	if errors.Is(err,pgx.ErrNoRows){return ErrForbidden}
 	return err
@@ -199,15 +201,16 @@ func (r postgresEscalationRepository) ApproveCandidate(ctx context.Context,a Esc
 	if err=authorizeSupportEscalationTx(ctx,tx,a.TenantID,a.ActorID,ActionSupportEscalationApprove);err!=nil{return EscalationCandidate{},err}
 	c,err:=scanEscalationCandidate(tx.QueryRow(ctx,`SELECT `+escalationCandidateColumns+` FROM support_escalation_candidates WHERE tenant_id=$1 AND id=$2 FOR UPDATE`,a.TenantID,a.CandidateID));if err!=nil{return EscalationCandidate{},err}
 	if c.Status!="pending"||c.CaseUpdatedAt.IsZero()||!c.CaseUpdatedAt.Equal(a.ExpectedCaseUpdatedAt)||c.TargetTeamID!=""||c.TargetSupportIdentityID==""{return EscalationCandidate{},ErrEscalationConflict}
+	if a.Notify && (a.Template==nil || !a.Template.Approved || a.Template.Revision<1 || a.Template.TenantID!=a.TenantID || a.Template.MarketID!=c.MarketID || a.Template.Locale!=c.Locale) { return EscalationCandidate{},ErrEscalationUnavailable }
 	var caseUpdated time.Time
 	var caseStatus,priority string
 	var assignee *string
 	err=tx.QueryRow(ctx,`SELECT updated_at,status,priority,assigned_support_identity_id FROM support_cases WHERE tenant_id=$1 AND id=$2 FOR UPDATE`,a.TenantID,c.CaseID).Scan(&caseUpdated,&caseStatus,&priority,&assignee)
 	if errors.Is(err,pgx.ErrNoRows){return EscalationCandidate{},ErrEscalationConflict};if err!=nil{return EscalationCandidate{},err}
 	if !caseUpdated.Equal(c.CaseUpdatedAt)||caseStatus!=c.CaseStatus||priority!=c.CasePriority{return EscalationCandidate{},ErrEscalationConflict}
-	var active bool
-	err=tx.QueryRow(ctx,`SELECT EXISTS(SELECT 1 FROM support_agents WHERE tenant_id=$1 AND identity_id=$2 AND active=true FOR SHARE)`,a.TenantID,c.TargetSupportIdentityID).Scan(&active)
-	if err!=nil{return EscalationCandidate{},err};if !active{return EscalationCandidate{},ErrForbidden}
+	var activeIdentity string
+	err=tx.QueryRow(ctx,`SELECT identity_id FROM support_agents WHERE tenant_id=$1 AND identity_id=$2 AND active=true FOR SHARE`,a.TenantID,c.TargetSupportIdentityID).Scan(&activeIdentity)
+	if errors.Is(err,pgx.ErrNoRows){return EscalationCandidate{},ErrForbidden};if err!=nil{return EscalationCandidate{},err}
 	before,_:=json.Marshal(map[string]any{"status":caseStatus,"priority":priority,"assigned_support_identity_id":assignee})
 	newPriority:=priority;if c.TargetPriority!=""{newPriority=c.TargetPriority}
 	_,err=tx.Exec(ctx,`UPDATE support_cases SET assigned_support_identity_id=$3,priority=$4,updated_at=now() WHERE tenant_id=$1 AND id=$2`,a.TenantID,c.CaseID,c.TargetSupportIdentityID,newPriority)
