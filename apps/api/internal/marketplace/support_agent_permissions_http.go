@@ -20,6 +20,10 @@ func (h *Handler) serveSupportAgentPermissions(w http.ResponseWriter, r *http.Re
 		return true
 	}
 	w.Header().Set("Cache-Control", "private, no-store")
+	if h.Store == nil || h.Store.DB == nil {
+		writeError(w, http.StatusServiceUnavailable, "support-agent permissions are unavailable")
+		return true
+	}
 	actor, err := h.actorForRole(r, RoleOperator)
 	if err != nil {
 		writeError(w, http.StatusForbidden, "operator membership is required")
