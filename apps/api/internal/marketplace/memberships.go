@@ -45,7 +45,7 @@ func (s *Store) ResolveActor(ctx context.Context, identityID, tenantID string, r
     err := s.DB.QueryRow(ctx, `
         SELECT EXISTS(
             SELECT 1 FROM identity_memberships
-            WHERE identity_id=$1 AND tenant_id=$2 AND role=$3
+            WHERE identity_id=$1 AND tenant_id=$2 AND role=$3 AND status='active'
         )
     `, identityID, strings.TrimSpace(tenantID), string(role)).Scan(&exists)
     if err != nil {
@@ -63,7 +63,7 @@ func (s *Store) ListIdentityRoles(ctx context.Context, identityID, tenantID stri
     }
     rows, err := s.DB.Query(ctx, `
         SELECT role FROM identity_memberships
-        WHERE identity_id=$1 AND tenant_id=$2 ORDER BY role
+        WHERE identity_id=$1 AND tenant_id=$2 AND status='active' ORDER BY role
     `, identityID, strings.TrimSpace(tenantID))
     if err != nil {
         return nil, err
