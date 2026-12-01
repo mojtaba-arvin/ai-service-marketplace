@@ -18,7 +18,7 @@ func(f *fakeCredentialRepo)MarkUsed(context.Context,string,string,time.Time)erro
 type credentialGrants map[string]bool
 func(g credentialGrants)HasGrant(_ context.Context,_,_,action string)(bool,error){return g[action],nil}
 type credentialResolver struct{ request AuthorizationContext; err error }
-func(r credentialResolver)ResolveCurrent(context.Context,string,string,string)(AuthorizationContext,error){return r.request,r.err}
+func(r credentialResolver)ResolveCurrent(context.Context,string,string,string,string)(AuthorizationContext,error){return r.request,r.err}
 type credentialGates map[Scope]bool
 func(g credentialGates)Enabled(_ context.Context,s Scope)(bool,error){return g[s],nil}
 func credentialService() (CredentialService,*fakeCredentialRepo){
@@ -39,11 +39,11 @@ func TestAuthenticateRevalidatesTenantMembershipPropertyAndScope(t *testing.T){
 	s,repo:=credentialService()
 	issued,err:=s.Issue(context.Background(),"operator-1",IssueCredentialInput{TenantID:"tenant-1",OrganizationID:"org-1",PropertyIDs:[]string{"property-1"},Scopes:[]Scope{ScopeOrdersRead},Reason:"approved"})
 	if err!=nil{t.Fatal(err)}
-	if _,err=s.Authenticate(context.Background(),issued.Token,"property-1",ScopeOrdersRead);err!=nil{t.Fatal(err)}
+	if _,err=s.Authenticate(context.Background(),"customer-1",issued.Token,"property-1",ScopeOrdersRead);err!=nil{t.Fatal(err)}
 	if repo.used!=1{t.Fatal("successful auth not recorded")}
-	if _,err=s.Authenticate(context.Background(),issued.Token,"property-2",ScopeOrdersRead);!errors.Is(err,ErrAccessDenied){t.Fatalf("unscoped property accepted: %v",err)}
+	if _,err=s.Authenticate(context.Background(),"customer-1",issued.Token,"property-2",ScopeOrdersRead);!errors.Is(err,ErrAccessDenied){t.Fatalf("unscoped property accepted: %v",err)}
 	s.Resolver=credentialResolver{err:errors.New("membership store unavailable")}
-	if _,err=s.Authenticate(context.Background(),issued.Token,"property-1",ScopeOrdersRead);!errors.Is(err,ErrAccessDenied){t.Fatalf("resolver failure did not fail closed: %v",err)}
+	if _,err=s.Authenticate(context.Background(),"customer-1",issued.Token,"property-1",ScopeOrdersRead);!errors.Is(err,ErrAccessDenied){t.Fatalf("resolver failure did not fail closed: %v",err)}
 }
 func TestRevocationImmediatelyStopsCredentialAuthentication(t *testing.T){
 	s,repo:=credentialService()
@@ -51,7 +51,7 @@ func TestRevocationImmediatelyStopsCredentialAuthentication(t *testing.T){
 	if err!=nil{t.Fatal(err)}
 	if err=s.Revoke(context.Background(),"operator-1","tenant-1",issued.ID,"operator revoked");err!=nil{t.Fatal(err)}
 	if repo.revoked!=1{t.Fatal("revocation not persisted")}
-	if _,err=s.Authenticate(context.Background(),issued.Token,"property-1",ScopePropertiesRead);!errors.Is(err,ErrInvalidCredential){t.Fatalf("revoked credential accepted: %v",err)}
+	if _,err=s.Authenticate(context.Background(),"customer-1",issued.Token,"property-1",ScopePropertiesRead);!errors.Is(err,ErrInvalidCredential){t.Fatalf("revoked credential accepted: %v",err)}
 }
 func TestIssueRejectsDuplicateUnknownScopesAndExpiredCredential(t *testing.T){
 	s,_:=credentialService()
