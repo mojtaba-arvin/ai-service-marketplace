@@ -79,6 +79,9 @@ type EscalationCandidate struct {
 	CurrentAssigneeID string `json:"current_assignee_id,omitempty"`
 	TargetTeamID string `json:"target_team_id,omitempty"`
 	TargetSupportIdentityID string `json:"target_support_identity_id,omitempty"`
+	ResolvedSupportIdentityID string `json:"resolved_support_identity_id,omitempty"`
+	ResolvedTeamVersion int64 `json:"resolved_team_version,omitempty"`
+	TeamResolutionSnapshot json.RawMessage `json:"team_resolution_snapshot,omitempty"`
 	TargetPriority string `json:"target_priority,omitempty"`
 	Status string `json:"status"`
 }
