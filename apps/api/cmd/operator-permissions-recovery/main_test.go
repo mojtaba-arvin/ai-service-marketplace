@@ -88,7 +88,8 @@ func TestRecoveryPreviewCommitAndReplayProtection(t *testing.T) {
 func TestRecoveryAuditFailureRollsBackManagerGrant(t *testing.T) {
     f := newRecoveryTestFixture(t); defer f.cleanup()
     ctx := context.Background()
-    if _, err := f.pool.Exec(ctx, `CREATE FUNCTION reject_recovery_test_event() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected audit failure'; END $$; CREATE TRIGGER reject_recovery_test_event BEFORE INSERT ON operator_permission_recovery_events FOR EACH ROW EXECUTE FUNCTION reject_recovery_test_event()`); err != nil { t.Fatal(err) }
+    if _, err := f.pool.Exec(ctx, `CREATE FUNCTION reject_recovery_test_event() RETURNS trigger LANGUAGE plpgsql AS $ BEGIN RAISE EXCEPTION 'injected audit failure'; END $`); err != nil { t.Fatal(err) }
+    if _, err := f.pool.Exec(ctx, "CREATE TRIGGER reject_recovery_test_event BEFORE INSERT ON operator_permission_recovery_events FOR EACH ROW EXECUTE FUNCTION reject_recovery_test_event()"); err != nil { t.Fatal(err) }
     f.input.Confirm = recoveryConfirmation(f.input.TenantID, f.input.TargetID)
     if _, err := recoverPermissionManager(ctx, f.pool, f.input, time.Now().UTC()); err == nil { t.Fatal("recovery unexpectedly succeeded with failing audit") }
     var count int
