@@ -67,7 +67,8 @@ const escalationCandidateColumns = `
 	id,idempotency_key,tenant_id,case_id,market_code,locale,policy_id,policy_version,
 	level,offset_from_due_seconds,trigger_at,sla_due_at,observed_at,case_updated_at,
 	case_status,case_priority,COALESCE(current_assignee_id,''),COALESCE(target_team_id,''),
-	COALESCE(target_support_identity_id,''),COALESCE(resolved_support_identity_id,''),\n\tCOALESCE(resolved_team_version,0),team_resolution_snapshot,COALESCE(target_priority,''),status
+	COALESCE(target_support_identity_id,''),COALESCE(resolved_support_identity_id,''),
+	COALESCE(resolved_team_version,0),team_resolution_snapshot,COALESCE(target_priority,''),status
 `
 
 func (r postgresEscalationRepository) CreatePolicy(ctx context.Context, policy EscalationPolicy) (EscalationPolicy,error) {
