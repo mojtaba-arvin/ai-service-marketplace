@@ -17,7 +17,6 @@ func (h *Handler) serveB2BCredentials(w http.ResponseWriter,r *http.Request) boo
     if r.URL.Path!=b2bCredentialRoute&&!strings.HasPrefix(r.URL.Path,b2bCredentialRoute+"/"){return false}
     w.Header().Set("Cache-Control","no-store")
     w.Header().Set("Pragma","no-cache")
-    if h.TestMode{writeError(w,http.StatusNotFound,"not found");return true}
     if h.Store==nil{writeError(w,http.StatusServiceUnavailable,"credential management is unavailable");return true}
     principal,err:=h.principal(r)
     if err!=nil{writeError(w,http.StatusUnauthorized,"authentication is required");return true}
