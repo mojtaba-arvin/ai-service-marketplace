@@ -33,3 +33,6 @@ Issue #232 owns the next shared migration after the active #654 / migration 053 
 - Extend the operator action allowlist and grant/event constraints for `b2b:integrations:credentials:manage`; do not infer or bootstrap this grant automatically.
 
 The credential repository intentionally contains no migration or shared runner changes. Until the coordinator migration and HTTP/OpenAPI integration are merged, this repository is not deployable and no real credential should be issued. The `TEST_DATABASE_URL` integration fixture must apply the coordinator migration when it becomes available; unit/fake-repository tests alone are not production acceptance.
+
+
+Migration 055 extends both operator grant/event action constraints and the bootstrap allowlist with `b2b:integrations:credentials:manage`. This is an allowlist addition only: no grant is created or activated automatically. Credential identity, digest, property bindings, scopes and evidence are tenant-scoped; credential scope/binding/evidence rows are append-only, and credential revocation is irreversible.
