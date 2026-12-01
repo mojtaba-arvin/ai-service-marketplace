@@ -84,7 +84,7 @@ def validate(values):
     if encoded_ring:
         try:
             ring_values = json.loads(encoded_ring)
-            if not isinstance(ring_values, dict) or not ring_values:
+            if not isinstance(ring_values, dict) or not ring_values or len(ring_values) > 16:
                 raise ValueError()
             for item_id, encoded in ring_values.items():
                 if not isinstance(item_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", item_id):
@@ -94,6 +94,8 @@ def validate(values):
                 decoded = base64.b64decode(encoded, validate=True)
                 if len(decoded) != 32:
                     raise ValueError()
+                if decoded in offline_keys.values():
+                    errors.append("OFFLINE_SYNC_ENCRYPTION_KEYS must not reuse key material across IDs")
                 offline_keys[item_id] = decoded
             if not active_key_id or active_key_id not in offline_keys:
                 errors.append("OFFLINE_SYNC_ACTIVE_KEY_ID must exist in OFFLINE_SYNC_ENCRYPTION_KEYS")
