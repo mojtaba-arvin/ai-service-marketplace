@@ -85,6 +85,10 @@ func (h *Handler) serveGrowthContent(w http.ResponseWriter,r *http.Request) bool
 			var in struct{Reason string `json:"reason"`}
 			if err=decodeGrowthContentJSON(w,r,&in);err!=nil{writeError(w,http.StatusBadRequest,"invalid unpublish request");return true}
 			if _,err=service.Unpublish(r.Context(),growthcontent.Actor{TenantID:actor.TenantID,IdentityID:actor.SubjectID},id,in.Reason);writeGrowthContentError(w,err){return true}
+		case "retire":
+			var in struct{Reason string `json:"reason"`}
+			if err=decodeGrowthContentJSON(w,r,&in);err!=nil{writeError(w,http.StatusBadRequest,"invalid retire request");return true}
+			if _,err=service.Retire(r.Context(),growthcontent.Actor{TenantID:actor.TenantID,IdentityID:actor.SubjectID},id,in.Reason);writeGrowthContentError(w,err){return true}
 		default:
 			writeError(w,http.StatusNotFound,"not found");return true
 		}
