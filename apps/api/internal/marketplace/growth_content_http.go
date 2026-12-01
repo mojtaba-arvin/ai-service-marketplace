@@ -72,9 +72,9 @@ func (h *Handler) serveGrowthContent(w http.ResponseWriter,r *http.Request) bool
 		case "submit":
 			if _,err=service.Submit(r.Context(),growthcontent.Actor{TenantID:actor.TenantID,IdentityID:actor.SubjectID},id);writeGrowthContentError(w,err){return true}
 		case "review":
-			var in struct{Approve bool `json:"approve"`;Reason string `json:"reason"`;ApprovalReference string `json:"approval_reference,omitempty"`}
-			if err=decodeGrowthContentJSON(w,r,&in);err!=nil{writeError(w,http.StatusBadRequest,"invalid review request");return true}
-			if _,err=service.Review(r.Context(),growthcontent.Actor{TenantID:actor.TenantID,IdentityID:actor.SubjectID},id,in.Approve,in.Reason,in.ApprovalReference);writeGrowthContentError(w,err){return true}
+			var in struct{Approve *bool `json:"approve"`;Reason string `json:"reason"`;ApprovalReference string `json:"approval_reference,omitempty"`}
+			if err=decodeGrowthContentJSON(w,r,&in);err!=nil||in.Approve==nil{writeError(w,http.StatusBadRequest,"review request must include approve and reason");return true}
+			if _,err=service.Review(r.Context(),growthcontent.Actor{TenantID:actor.TenantID,IdentityID:actor.SubjectID},id,*in.Approve,in.Reason,in.ApprovalReference);writeGrowthContentError(w,err){return true}
 		case "publish":
 			var in struct{Reason string `json:"reason"`;ScheduledFor string `json:"scheduled_for,omitempty"`}
 			if err=decodeGrowthContentJSON(w,r,&in);err!=nil{writeError(w,http.StatusBadRequest,"invalid publish request");return true}
