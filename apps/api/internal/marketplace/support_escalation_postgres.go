@@ -229,6 +229,8 @@ func markEscalationCandidateStale(ctx context.Context,tx pgx.Tx,c EscalationCand
 	return err
 }
 
+// lockAndResolveSupportTeamTx shares the team-row serialization point with every team mutation.
+// Keep the team, active memberships and support-agent rows locked until assignment and snapshot commit.
 func lockAndResolveSupportTeamTx(ctx context.Context, tx pgx.Tx, tenantID, teamID string) (SupportTeamResolution, error) {
 	team, err := scanSupportTeam(tx.QueryRow(ctx, `
 		SELECT `+supportTeamColumns+`
