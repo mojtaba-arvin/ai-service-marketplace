@@ -74,6 +74,8 @@ func TestPostgresEscalationApprovalIsAtomicAndIdempotent(t *testing.T) {
 	if policy.Version!=1{t.Fatalf("first policy version=%d, want 1",policy.Version)}
 	created,err:=service.GenerateCandidates(ctx,10)
 	if err!=nil||created!=1{t.Fatalf("generate candidate: created=%d err=%v",created,err)}
+	replayed,err:=service.GenerateCandidates(ctx,10)
+	if err!=nil||replayed!=0{t.Fatalf("candidate generation replay: created=%d err=%v",replayed,err)}
 	candidates,err:=service.ListQueue(ctx,actor,EscalationQueueFilter{Status:"pending"},10)
 	if err!=nil||len(candidates)!=1{t.Fatalf("list queue: candidates=%d err=%v",len(candidates),err)}
 	candidate:=candidates[0]
