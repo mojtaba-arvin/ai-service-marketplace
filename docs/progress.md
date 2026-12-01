@@ -172,3 +172,12 @@ No separate independent QA operator, acceptance worker, or external sign-off is 
 - PR #681's previous queue snapshot predates #639's merge and must not be merged unchanged. The refreshed queue is recorded in `docs/integration/shared-contract-integration-queue.md` on the current-main coordinator branch.
 - PRs #266/#276 remain blocked on adopter-owned consumer compatibility evidence #626. Internal CI is not external consumer proof.
 - No production configuration, credentials, feature acceptance flags or real user data were changed.
+
+
+## Coordinator refresh — 2026-12-01 (post #654)
+
+- Main is `2f894a7ccb22754aa8a97ed7ede729fe967d1c6d`; migrations 001–053 are registered.
+- PR #685 completed signed permission-manager recovery and migration 053. No live tenant, grant, private key or production credential was changed.
+- PR #686 is a Draft module-private #536 credential persistence implementation. It also corrects the identity-less authorization resolver interface; shared migration 054, action grant, routes and OpenAPI remain coordinator-owned and unallocated.
+- #537 durable webhook persistence and #631 finance exposure are candidates for the next serialized integration slot; do not allocate 054 until the live registry and dependencies are revalidated.
+- PR #684 is the current-main coordinator documentation refresh; PR #681 was closed as superseded.
