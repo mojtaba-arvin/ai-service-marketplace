@@ -127,6 +127,8 @@ ALTER TABLE finance_case_ledger_links
 ALTER TABLE finance_case_reconciliation_checks
     ADD COLUMN IF NOT EXISTS settlement_mapping_id text;
 ALTER TABLE finance_case_reconciliation_checks
+    ADD COLUMN IF NOT EXISTS requested_journal_id text NOT NULL DEFAULT '';
+ALTER TABLE finance_case_reconciliation_checks
     ADD COLUMN IF NOT EXISTS expected_debit_account_id text NOT NULL DEFAULT '';
 ALTER TABLE finance_case_reconciliation_checks
     ADD COLUMN IF NOT EXISTS expected_credit_account_id text NOT NULL DEFAULT '';
