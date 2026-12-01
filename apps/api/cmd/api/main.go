@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"log"
 	"log/slog"
 	"net/http"
@@ -20,6 +21,18 @@ func requiredSecret(name string) []byte {
 		log.Fatalf("%s must contain at least 32 bytes", name)
 	}
 	return []byte(value)
+}
+
+func optional32ByteSecret(name string) []byte {
+	value := strings.TrimSpace(os.Getenv(name))
+	if value == "" {
+		return nil
+	}
+	decoded, err := base64.StdEncoding.DecodeString(value)
+	if err != nil || len(decoded) != 32 {
+		log.Fatalf("%s must be a base64-encoded 32-byte key", name)
+	}
+	return decoded
 }
 
 func requiredValue(name string) string {
@@ -74,7 +87,7 @@ func main() {
 		}
 		handler = &marketplace.Handler{
 			Store: store, Evidence: evidence, OTPPepper: requiredSecret("OTP_PEPPER"), SessionPepper: requiredSecret("SESSION_PEPPER"),
-			OfflineSyncEncryptionKey: []byte(os.Getenv("OFFLINE_SYNC_ENCRYPTION_KEY")),
+			OfflineSyncEncryptionKey: optional32ByteSecret("OFFLINE_SYNC_ENCRYPTION_KEY"),
 			OTPDelivery: delivery, AccessTTL: 15 * time.Minute, RefreshTTL: 30 * 24 * time.Hour,
 			DefaultTenantID: tenantID, DefaultMarketCode: marketCode,
 			BootstrapOperatorPhone: operatorPhone, CookieSecure: true,
