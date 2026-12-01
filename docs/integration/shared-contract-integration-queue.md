@@ -8,7 +8,7 @@ This is a serialized proposal and ownership ledger. It does not declare any feat
 
 ## Authoritative current-main reconciliation — 2026-12-01
 
-This section supersedes every older inventory, migration allocation and PR-status snapshot below. Inspected main: `9db3841a1a69bca3a6d251e87390baa8d4a4e0c7`. The migration runner registers 001–045; **046 is reserved for #631 after #598 merges**. Migration 047+ remains unallocated.
+This section supersedes every older inventory, migration allocation and PR-status snapshot below. Inspected main: `9db3841a1a69bca3a6d251e87390baa8d4a4e0c7`. The migration runner registers 001–045; **046 is reserved for #631 after #598 merges**. Migration 047 is reserved for #633 after #631 merges; migration 048+ remains unallocated.
 
 ### Completed shared migrations
 
@@ -37,7 +37,7 @@ Only one shared migration/HTTP registration/OpenAPI integration may be active at
 ### Finance case follow-ups — separate product decisions
 
 - **#631:** exposure policy decision recorded; implementation is queued on migration 046 after #598. This is required before provider submission or treating case records as available-balance accounting.
-- **#633:** separate case-settlement mapping contract and semantic debit/credit direction recorded; keep it separate from #596 rule mappings. Queue after #631 and allocate the next migration only after a fresh registry review.
+- **#633:** separate case-settlement mapping contract and semantic debit/credit direction recorded; keep it separate from #596 rule mappings. Migration 047 is reserved after #631, subject to a fresh registry check.
 - #308 / migration 045 does not enable provider submission or real-money movement.
 
 ### Governance, release and compatibility gates
