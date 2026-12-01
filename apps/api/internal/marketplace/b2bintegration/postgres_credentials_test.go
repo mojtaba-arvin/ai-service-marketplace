@@ -109,6 +109,10 @@ func TestPostgresCredentialServiceLifecycleAndCurrentIdentity(t *testing.T){
     if _,err=resolver.ResolveCurrent(f.ctx,"different-identity",f.tenantID,f.organizationID,f.propertyID);err==nil{
         t.Fatal("credential use by a different identity unexpectedly resolved")
     }
+    if _,err=f.pool.Exec(f.ctx,"UPDATE property_memberships SET status='revoked' WHERE identity_id=$1 AND property_id=$2",f.actorID,f.propertyID);err!=nil{t.Fatal(err)}
+    if _,err=service.Authenticate(f.ctx,f.actorID,issued.Token,f.propertyID,ScopePropertiesRead);err==nil{
+        t.Fatal("revoked property delegation unexpectedly authenticated")
+    }
     if err=service.Revoke(f.ctx,f.actorID,f.tenantID,issued.ID,"operator requested revocation");err!=nil{t.Fatalf("revoke: %v",err)}
     if err=service.Revoke(f.ctx,f.actorID,f.tenantID,issued.ID,"idempotent repeat");err!=nil{t.Fatalf("idempotent revoke: %v",err)}
     if _,err=service.Authenticate(f.ctx,f.actorID,issued.Token,f.propertyID,ScopePropertiesRead);err==nil{
