@@ -131,7 +131,8 @@ func TestVerifyOperatorPermissionRecoveryManifestRejectsExpiredFutureAndLongAppr
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			raw, signature, publicKey, expected, now := signedOperatorPermissionRecoveryFixture(t, func(m *OperatorPermissionRecoveryManifest) { tc.mutate(m, now) })
+			now := time.Date(2026, 12, 1, 16, 30, 0, 0, time.UTC)
+			raw, signature, publicKey, expected, _ := signedOperatorPermissionRecoveryFixture(t, func(m *OperatorPermissionRecoveryManifest) { tc.mutate(m, now) })
 			_, err := VerifyOperatorPermissionRecoveryManifest(raw, signature, publicKey, expected, now)
 			if !errors.Is(err, tc.expected) {
 				t.Fatalf("expected %v, got %v", tc.expected, err)
