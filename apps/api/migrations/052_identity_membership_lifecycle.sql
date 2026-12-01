@@ -52,9 +52,10 @@ CREATE TABLE IF NOT EXISTS identity_membership_commands (
     request_sha256 char(64) NOT NULL CHECK (request_sha256 ~ '^[0-9a-f]{64}$'),
     action text NOT NULL CHECK (action IN ('grant', 'suspend', 'reactivate', 'revoke', 'change_role')),
     target_identity_id text NOT NULL REFERENCES phone_identities(id) ON DELETE RESTRICT,
-    target_role text NOT NULL CHECK (target_role IN ('customer', 'professional', 'support')),
+    target_role text NOT NULL CHECK (target_role IN ('customer', 'professional', 'support', 'operator')),
     target_membership_id text NOT NULL REFERENCES identity_memberships(id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED,
     expected_version bigint NOT NULL CHECK (expected_version >= 0),
+    target_expected_version bigint NOT NULL DEFAULT 0 CHECK (target_expected_version >= 0),
     reason text NOT NULL CHECK (length(btrim(reason)) BETWEEN 1 AND 500),
     created_at timestamptz NOT NULL DEFAULT now(),
     UNIQUE (tenant_id, actor_identity_id, idempotency_key)
@@ -202,7 +203,8 @@ BEGIN
             'id', NEW.id, 'identity_id', NEW.identity_id, 'tenant_id', NEW.tenant_id,
             'role', NEW.role, 'status', NEW.status, 'version', NEW.version,
             'created_at', NEW.created_at, 'updated_at', NEW.updated_at,
-            'suspended_at', NEW.suspended_at, 'revoked_at', NEW.revoked_at
+            'suspended_at', NEW.suspended_at, 'revoked_at', NEW.revoked_at,
+            'created_by_identity_id', NEW.created_by_identity_id, 'updated_by_identity_id', NEW.updated_by_identity_id
         ),
         0, NEW.version, NEW.created_at
     );
