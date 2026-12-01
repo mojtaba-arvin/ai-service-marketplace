@@ -17,6 +17,7 @@ var (
 	ErrFinanceCaseInput = errors.New("invalid finance case input")
 	ErrFinanceCaseConflict = errors.New("finance case idempotency or state conflict")
 	ErrFinanceCaseWebhookConflict = errors.New("finance case webhook event ID reused with different payload")
+	ErrFinanceCaseExposureExceeded = errors.New("finance case cumulative exposure exceeds captured amount")
 )
 
 const (
@@ -142,7 +143,7 @@ func (s *Store) CreateFinanceCase(ctx context.Context, actor Actor, in FinanceCa
 		FROM payment_order_attributions a
 		JOIN payment_operations p ON p.id=a.operation_id
 		WHERE a.tenant_id=$1 AND a.order_id=$2 AND a.operation_id=$3 AND a.journal_id=$4
-		FOR SHARE OF a,p`,actor.TenantID,in.OrderID,in.SourcePaymentOperationID,in.SourceJournalID).Scan(
+		FOR UPDATE OF a FOR SHARE OF p`,actor.TenantID,in.OrderID,in.SourcePaymentOperationID,in.SourceJournalID).Scan(
 		&sourceAttributionID,&attrTenant,&attrOrder,&attrOperation,&attrJournal,&attrAmount,
 		&attrCurrency,&opType,&opStatus)
 	if errors.Is(err,pgx.ErrNoRows) { return FinanceCase{},false,ErrFinanceCaseInput }
@@ -152,6 +153,41 @@ func (s *Store) CreateFinanceCase(ctx context.Context, actor Actor, in FinanceCa
 		opType != "capture" || opStatus != "succeeded" ||
 		attrCurrency != in.Currency || in.AmountMinor > attrAmount {
 		return FinanceCase{},false,ErrFinanceCaseInput
+	}
+
+	// Resolve idempotency before reserving exposure: a same-request replay
+	// returns the original case and must never reserve its amount twice.
+	existing, existingErr := scanFinanceCase(tx.QueryRow(ctx,`SELECT `+financeCaseColumns+`
+		FROM finance_cases WHERE provider_code=$1 AND provider_idempotency_key=$2 FOR SHARE`,
+		in.ProviderCode,in.ProviderIdempotencyKey))
+	if existingErr == nil {
+		if existing.TenantID != actor.TenantID || existing.CaseType != in.CaseType ||
+			existing.OrderID != in.OrderID || existing.SourcePaymentOperationID != in.SourcePaymentOperationID ||
+			existing.SourceAttributionID != sourceAttributionID || existing.SourceJournalID != in.SourceJournalID ||
+			existing.AmountMinor != in.AmountMinor || existing.Currency != in.Currency ||
+			existing.RequestReason != in.Reason || existing.ReversalOfCaseIDValue() != in.ReversalOfCaseID {
+			return FinanceCase{},false,ErrPaymentIdempotencyConflict
+		}
+		if err = tx.Commit(ctx); err != nil { return FinanceCase{},false,err }
+		return existing,false,nil
+	}
+	if !errors.Is(existingErr,pgx.ErrNoRows) { return FinanceCase{},false,existingErr }
+
+	if in.CaseType != FinanceCasePayoutReversal {
+		var reserved int64
+		err = tx.QueryRow(ctx,`SELECT COALESCE(SUM(
+			CASE
+				WHEN case_type IN ('payout','refund') AND status<>'failed' THEN amount_minor
+				WHEN case_type='chargeback' THEN amount_minor
+				WHEN case_type='payout_reversal' AND status='reconciled' THEN -amount_minor
+				ELSE 0
+			END
+		)::bigint,0)
+			FROM finance_cases WHERE source_attribution_id=$1`,sourceAttributionID).Scan(&reserved)
+		if err != nil { return FinanceCase{},false,err }
+		if reserved < 0 || reserved > attrAmount || in.AmountMinor > attrAmount-reserved {
+			return FinanceCase{},false,ErrFinanceCaseExposureExceeded
+		}
 	}
 
 	if in.CaseType == FinanceCasePayoutReversal {
