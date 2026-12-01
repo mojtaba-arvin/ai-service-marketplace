@@ -187,7 +187,8 @@ ALTER TABLE support_escalation_candidates
     CHECK (
         (resolved_support_identity_id IS NULL AND resolved_team_version IS NULL AND team_resolution_snapshot IS NULL)
         OR (target_team_id IS NOT NULL AND resolved_support_identity_id IS NOT NULL
-            AND resolved_team_version > 0 AND jsonb_typeof(team_resolution_snapshot)='object')
+            AND resolved_team_version IS NOT NULL AND resolved_team_version > 0
+            AND team_resolution_snapshot IS NOT NULL AND jsonb_typeof(team_resolution_snapshot)='object')
     );
 
 DO $$
