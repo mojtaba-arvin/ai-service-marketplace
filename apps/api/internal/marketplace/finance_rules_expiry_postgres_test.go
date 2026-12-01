@@ -54,6 +54,17 @@ func TestFinanceRuleLifecyclePostgresRejectsScheduleAndActivationAfterEffectiveU
 			t.Fatalf("schedule at/after effective_until was accepted (%s): %v", scheduledFor, err)
 		}
 	}
+	for _, scheduledFor := range []time.Time{effectiveUntil, effectiveUntil.Add(time.Second)} {
+		_, err := store.Transition(ctx, financerules.Transition{
+			TenantID: tenant, RuleID: ruleID, Version: 1,
+			Expected: financerules.StatusApproved, Next: financerules.StatusScheduled,
+			ActorID: publisher.SubjectID, Reason: "direct schedule boundary",
+			At: now, ScheduledFor: scheduledFor,
+		})
+		if !errors.Is(err, financerules.ErrInvalidRule) {
+			t.Fatalf("repository allowed schedule at/after effective_until (%s): %v", scheduledFor, err)
+		}
+	}
 	validSchedule := now.Add(time.Hour)
 	if _, err := service.Schedule(ctx, financerules.Actor{TenantID: tenant, IdentityID: publisher.SubjectID}, ruleID, 1, validSchedule, "within effective interval"); err != nil {
 		t.Fatalf("valid schedule rejected: %v", err)
