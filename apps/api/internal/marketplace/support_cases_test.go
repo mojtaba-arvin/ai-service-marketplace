@@ -189,7 +189,7 @@ func TestSupportCaseAuditIsolationAndConcurrentTransitionsPostgres(t *testing.T)
 		t.Fatalf("audit rows changed after rejected mutation: %d", preserved)
 	}
 
-	concurrentCase, err := store.CreateSupportCase(ctx, customer, "billing", "normal", "Concurrent transition", "Only one transition may win.", time.Now().Add(4*time.Hour))
+	concurrentCase, err := store.CreateSupportCase(ctx, customer, "billing", "normal", "Concurrent transition", "Only one transition may win.", time.Now().Add(4*time.Hour),"OM","en")
 	if err != nil {
 		t.Fatal(err)
 	}
