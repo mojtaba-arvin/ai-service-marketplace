@@ -512,12 +512,12 @@ func (s *Store) ReconcileFinanceCase(ctx context.Context, actor Actor, caseID, j
 
 	if c.CaseType==FinanceCasePayoutReversal{
 		if reversalOf==nil||*reversalOf!=originalJournalID{
-			if recErr:=recordFinanceCaseReconciliation(ctx,tx,c,actor,"",journalID,"reversal_mismatch",&mapping,debitTotal,creditTotal,currency,actualDebitAccounts,actualCreditAccounts,reason);recErr!=nil{return FinanceCase{},recErr}
+			if recErr:=recordFinanceCaseReconciliation(ctx,tx,c,actor,journalID,journalID,"reversal_mismatch",&mapping,debitTotal,creditTotal,currency,actualDebitAccounts,actualCreditAccounts,reason);recErr!=nil{return FinanceCase{},recErr}
 			if err=tx.Commit(ctx);err!=nil{return FinanceCase{},err}
 			return FinanceCase{},ErrFinanceCaseConflict
 		}
 	}else if reversalOf!=nil{
-		if recErr:=recordFinanceCaseReconciliation(ctx,tx,c,actor,"",journalID,"reversal_mismatch",&mapping,debitTotal,creditTotal,currency,actualDebitAccounts,actualCreditAccounts,reason);recErr!=nil{return FinanceCase{},recErr}
+		if recErr:=recordFinanceCaseReconciliation(ctx,tx,c,actor,journalID,journalID,"reversal_mismatch",&mapping,debitTotal,creditTotal,currency,actualDebitAccounts,actualCreditAccounts,reason);recErr!=nil{return FinanceCase{},recErr}
 		if err=tx.Commit(ctx);err!=nil{return FinanceCase{},err}
 		return FinanceCase{},ErrFinanceCaseConflict
 	}
