@@ -27,7 +27,7 @@ type fakeAuthorizationResolver struct {
 	result AuthorizationContext
 	err error
 }
-func (f *fakeAuthorizationResolver) ResolveCurrent(context.Context, string, string, string) (AuthorizationContext, error) {
+func (f *fakeAuthorizationResolver) ResolveCurrent(context.Context, string, string, string, string) (AuthorizationContext, error) {
 	return f.result, f.err
 }
 
@@ -56,7 +56,7 @@ func TestAuthorizePropertyReadRequiresTrustedCurrentMembershipAndVisibility(t *t
 	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
 	credential := testCredential()
 	resolver := &fakeAuthorizationResolver{result: testRequest()}
-	if err := Authorize(context.Background(), credential, "property-a", ScopePropertiesRead, resolver, nil, now); err != nil {
+	if err := Authorize(context.Background(), credential, "identity-a", "property-a", ScopePropertiesRead, resolver, nil, now); err != nil {
 		t.Fatalf("valid property read denied: %v", err)
 	}
 	resolver.result.ActiveMembership = false
