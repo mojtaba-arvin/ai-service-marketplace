@@ -231,6 +231,14 @@ func (r postgresEscalationRepository) ApproveCandidate(ctx context.Context,a Esc
 	if err=authorizeSupportEscalationTx(ctx,tx,a.TenantID,a.ActorID,ActionSupportEscalationApprove);err!=nil{return EscalationCandidate{},err}
 	c,err:=scanEscalationCandidate(tx.QueryRow(ctx,`SELECT `+escalationCandidateColumns+` FROM support_escalation_candidates WHERE tenant_id=$1 AND id=$2 FOR UPDATE`,a.TenantID,a.CandidateID));if err!=nil{return EscalationCandidate{},err}
 	if c.Status!="pending"||c.CaseUpdatedAt.IsZero()||!c.CaseUpdatedAt.Equal(a.ExpectedCaseUpdatedAt)||c.TargetTeamID!=""||c.TargetSupportIdentityID==""{return EscalationCandidate{},ErrEscalationConflict}
+	var policyEffective bool
+	err=tx.QueryRow(ctx,`SELECT EXISTS(SELECT 1 FROM support_escalation_policy_versions WHERE tenant_id=$1 AND id=$2 AND version=$3 AND effective_from<=$4 AND (effective_until IS NULL OR effective_until>$4))`,a.TenantID,c.PolicyID,c.PolicyVersion,a.At.UTC()).Scan(&policyEffective)
+	if err!=nil{return EscalationCandidate{},err}
+	if !policyEffective{
+		if staleErr:=markEscalationCandidateStale(ctx,tx,c,a.ActorID,"escalation policy version is no longer effective");staleErr!=nil{return EscalationCandidate{},staleErr}
+		if commitErr:=tx.Commit(ctx);commitErr!=nil{return EscalationCandidate{},commitErr}
+		return EscalationCandidate{},ErrEscalationConflict
+	}
 	if a.Notify && (a.Template==nil || !a.Template.Approved || a.Template.Revision<1 || a.Template.TenantID!=a.TenantID || a.Template.MarketID!=c.MarketID || a.Template.Locale!=c.Locale) { return EscalationCandidate{},ErrEscalationUnavailable }
 	var caseUpdated time.Time
 	var caseStatus,priority string
