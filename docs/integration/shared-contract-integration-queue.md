@@ -1,7 +1,7 @@
 # Shared integration and migration queue
 
 **Coordinator:** Issue #232  
-**Default branch at refresh:** `main` — `2f894a7ccb22754aa8a97ed7ede729fe967d1c6d`  
+**Default branch at refresh:** `main` — `6bffc6a2fde446b6c80bb98e99134b94ab6a7921`  
 **Migration registry:** 001–053 present and registered  
 **Policy:** one shared migration/HTTP registration/OpenAPI integration at a time; module-private work may proceed in parallel only outside coordinator-owned paths.
 
@@ -21,22 +21,30 @@ Issue #232 owns migration numbering and runner registration, shared HTTP route r
 | 051 | #657 | Offline-sync key ring rotation — merged |
 | 052 | #639 | Tenant membership lifecycle — merged in PR #683 |
 | 053 | #654 | Signed permission-manager recovery — merged in PR #685 |
+| 054 | #631 | Source-capture exposure index — allocated; implementation in PR #689 |
 
 ## Latest integrations: #639 / migration 052 and #654 / migration 053 — complete
 
-PR #683 replayed the 53-commit #639 implementation linearly onto main and merged migration 052 at `e587c4a5d37066a1a0669dced20965a35e827951 `. Exact-head CI, Security, Work Item Guard and Commit identity passed. Issue #639 is closed completed; the original PR #679 history was preserved.
+PR #683 replayed the 53-commit #639 implementation linearly onto main and merged migration 052 at `e587c4a5d37066a1a0669dced20965a35e827951`. Exact-head CI, Security, Work Item Guard and Commit identity passed. Issue #639 is closed completed; the original PR #679 history was preserved.
 
-PR #685 merged #654 and migration 053 at `2f894a7ccb22754aa8a97ed7ede729fe967d1c6d`. It adds the deployment-only signed recovery command, persistent replay protection, separate append-only evidence and PostgreSQL tests for preview, replay-after-revocation, concurrent attempts, cross-tenant denial, audit rollback and immutability. Exact-head repository verification, PostgreSQL/browser integration, production image builds, Security/CodeQL, Work Item Guard and Commit identity passed. Issue #654 is closed completed. The migration runner registers 053. **No 054+ number is allocated.**
+PR #685 merged #654 and migration 053 at `2f894a7ccb22754aa8a97ed7ede729fe967d1c6d`. It adds the deployment-only signed recovery command, persistent replay protection, separate append-only evidence and PostgreSQL tests for preview, replay-after-revocation, concurrent attempts, cross-tenant denial, audit rollback and immutability. Exact-head repository verification, PostgreSQL/browser integration, production image builds, Security/CodeQL, Work Item Guard and Commit identity passed. Issue #654 is closed completed. The migration runner registers 053.
+
+## Current serialized integration: #631 / migration 054 — in progress
+
+Migration 054 is allocated exclusively to #631 because cumulative payout/refund/chargeback exposure is the highest-priority financial safety gate before any future live provider execution or available-balance use. PR #689 is a Draft implementation on the exact branch contract `fix/issue-631-finance-case-exposure-cap-current-main`.
+
+The implementation locks the immutable successful-capture attribution row `FOR UPDATE`, resolves idempotency before reservation, and calculates aggregate exposure in the same PostgreSQL transaction. Requested/accepted/unknown/confirmed/reconciled payout/refund/chargeback amounts remain reserved; authenticated failed payout/refund outcomes release only when no external effect is proven; chargebacks remain reserved because the case model cannot represent authoritative withdrawal/win evidence; only a reconciled exact payout reversal offsets its original payout. Migration 054 adds only a covering index; it adds no case columns or money-movement capability. Exact-head CI, PostgreSQL integration, Security, Work Item Guard and Commit identity are pending.
+
+No migration 055+ is allocated.
 
 ## Next shared integration candidates — revalidate before allocation
 
-1. **#536 — property-scoped B2B integration credentials.** Module-private PR #569 merged; Draft PR #686 adds the PostgreSQL repository and resolver; its CI/Security passed on its recorded head, but it is now behind main after PR #685 and requires a current-main replay before merge. A security gap was corrected: authenticated identity ID is now passed into each current membership/property authorization check. Coordinator work still required: migration 054 (not allocated), credential/property/scope/audit tables, operator grant/action allowlist, shared auth/route integration and OpenAPI. #88's underlying resolver implementation is on main; parent acceptance remains gated by #57/#10/#87.
-2. **#537 — durable B2B webhooks.** Module-private PR #568 merged. Durable subscription/delivery/attempt repositories, receiver replay claims and shared outbox integration remain. Preserve #87/#626 consumer compatibility and idempotency gates; no live sink or credentials.
-3. **#631 — cumulative Finance case exposure.** Product decision is recorded (one gross source-capture cap; pending/unknown outcomes remain reserved; only reconciled payout reversal offsets). Shared migration work must wait until #232 allocates a post-053 slot and #631's dependencies are revalidated.
-4. **#314 — analytics event-time finality.** PR #354 remains Draft/non-mergeable and its branch is stale. Its proposed migration 036 is already occupied by ledger truncate guard. Rebuild on current main only after #87 provenance and #297/#299/#301 metric-family contracts are reconciled; do not reuse migration 036.
-5. **#662 — adopter-governed retention/cleanup.** Design contract merged in PR #678. Bounded worker remains blocked on adopter-approved retention/deletion policy #502. No default retention period or destructive cleanup.
+1. **#536 — property-scoped B2B integration credentials.** Module-private Draft PR #686 adds a PostgreSQL repository and resolver, and corrects the missing authenticated identity parameter in the resolver interface. Its recorded CI/Security passed, but the branch is behind main after PRs #685/#687 and needs a current-main replay before merge. Coordinator work still required later: credential/property/scope/audit tables, operator grant/action allowlist, shared auth/routes and OpenAPI. Migration 055 is not allocated. #88's underlying resolver implementation is on main; parent acceptance remains gated by #57/#10/#87.
+2. **#537 — durable B2B webhooks.** Module-private Draft PR #688 adds the delivery repository and receiver replay-claim store. Its shared subscription/delivery/attempt/replay schema, canonical outbox linkage and worker registration remain coordinator-owned. #87/#626 external consumer compatibility gates remain; no live sink or credentials. Migration 056 is not allocated.
+3. **#314 — analytics event-time finality.** PR #354 remains Draft/non-mergeable and its branch is stale. Its proposed migration 036 is already occupied by ledger truncate guard. Rebuild on current main only after #87 provenance and #297/#299/#301 metric-family contracts are reconciled; do not reuse migration 036.
+4. **#662 — adopter-governed retention/cleanup.** Design contract merged in PR #678. Bounded worker remains blocked on adopter-approved retention/deletion policy #502. No default retention period or destructive cleanup.
 
-These are priority candidates, not migration assignments. Do not reserve 054+ until #232 revalidates the live registry, runner, fixtures, grants, routes and OpenAPI for the chosen candidate.
+These are priority candidates, not migration assignments. Do not reserve 055+ until #232 revalidates the live registry, runner, fixtures, grants, routes and OpenAPI for the chosen candidate.
 
 ## Independent work that may proceed in parallel
 
