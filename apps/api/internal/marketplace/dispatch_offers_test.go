@@ -2,6 +2,7 @@ package marketplace
 
 import (
 	"context"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/outbox"
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/professionaloffline"
 )
 
 func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
@@ -23,7 +25,7 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	pool,err:=pgxpool.New(ctx,dsn)
 	if err!=nil { t.Fatal(err) }
 	defer pool.Close()
-	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","004_catalog.sql","005_pricing.sql","006_provider_eligibility.sql","007_market_config.sql","026_market_config_audit.sql","008_catalog_localization.sql","015_order_schedule.sql","022_identity_memberships.sql","023_order_tenant_scope.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","016_cancellation_policy.sql","017_provider_availability.sql","018_dispatch_offers.sql"} {
+	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","003_sessions.sql","004_catalog.sql","005_pricing.sql","006_provider_eligibility.sql","007_market_config.sql","026_market_config_audit.sql","008_catalog_localization.sql","015_order_schedule.sql","022_identity_memberships.sql","023_order_tenant_scope.sql","025_auth_devices.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","016_cancellation_policy.sql","017_provider_availability.sql","018_dispatch_offers.sql","049_professional_offline_commands.sql"} {
 		migration,readErr:=os.ReadFile(filepath.Join("..","..","migrations",name))
 		if readErr!=nil { t.Fatal(readErr) }
 		if _,err=execMigrationScript(ctx, pool, migration); err!=nil { t.Fatalf("apply %s: %v",name,err) }
@@ -149,6 +151,78 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	if err=pool.QueryRow(ctx,`SELECT status FROM dispatch_offers WHERE id=$1`,expiredOffer).Scan(&expiredStatus); err!=nil || expiredStatus!="expired" {
 		t.Fatalf("expired offer state mismatch: %q %v",expiredStatus,err)
 	}
+	// The same authenticated professional can replay only work against the
+	// currently accepted assignment and offer. The journal stores encrypted
+	// command payloads and status intent commits with the canonical outbox event.
+	var assignmentID, acceptedOfferID string
+	if err = pool.QueryRow(ctx, `SELECT id,offer_id FROM dispatch_assignments WHERE order_id=$1`, order.ID).Scan(&assignmentID,&acceptedOfferID); err != nil { t.Fatal(err) }
+	proIdentityID := proA.SubjectID
+	if assignedProvider == providerB.ID { proIdentityID = proB.SubjectID }
+	sessionID, err := newID()
+	if err != nil { t.Fatal(err) }
+	accessHash := bytes.Repeat([]byte{0x31},32)
+	refreshHash := bytes.Repeat([]byte{0x32},32)
+	if _,err = pool.Exec(ctx,`
+		INSERT INTO auth_sessions(id,family_id,phone_identity_id,access_token_hash,refresh_token_hash,access_expires_at,refresh_expires_at)
+		VALUES($1,$2,$3,$4,$5,now()+interval '1 hour',now()+interval '2 hours')
+	`,sessionID,"offline-family-"+sessionID,proIdentityID,accessHash,refreshHash); err != nil { t.Fatal(err) }
+	applier := postgresProfessionalOfflineApplier{store:store,encryptionKey:bytes.Repeat([]byte{7},32)}
+	principal := professionaloffline.Principal{IdentityID:proIdentityID,TenantID:operator.TenantID,SessionID:sessionID}
+	noteKey,err := professionaloffline.NewIdempotencyKey()
+	if err != nil { t.Fatal(err) }
+	statusKey,err := professionaloffline.NewIdempotencyKey()
+	if err != nil { t.Fatal(err) }
+	noteCommand := professionaloffline.Command{
+		IdempotencyKey:noteKey,OrderID:order.ID,AssignmentID:assignmentID,OfferID:acceptedOfferID,
+		Kind:professionaloffline.CommandNote,CreatedAt:time.Now().UTC(),Sequence:1,
+		Note:"Arrived and started the approved checklist",
+	}
+	statusCommand := professionaloffline.Command{
+		IdempotencyKey:statusKey,OrderID:order.ID,AssignmentID:assignmentID,OfferID:acceptedOfferID,
+		Kind:professionaloffline.CommandStatusIntent,CreatedAt:time.Now().UTC(),Sequence:2,
+		DependsOn:noteKey,TargetStatus:"in_progress",
+	}
+	syncResults,err := professionaloffline.SyncBatch(ctx,principal,[]professionaloffline.Command{noteCommand,statusCommand},applier)
+	if err != nil { t.Fatal(err) }
+	if len(syncResults)!=2 || syncResults[0].State!=professionaloffline.StateSynced || syncResults[1].State!=professionaloffline.StateSynced {
+		t.Fatalf("offline commands were not synced: %#v",syncResults)
+	}
+	var ciphertext []byte
+	if err=pool.QueryRow(ctx,`SELECT payload_ciphertext FROM professional_offline_commands WHERE tenant_id=$1 AND identity_id=$2 AND idempotency_key=$3`,operator.TenantID,proIdentityID,noteKey).Scan(&ciphertext);err!=nil { t.Fatal(err) }
+	if bytes.Contains(ciphertext,[]byte(noteCommand.Note)) { t.Fatal("offline note was persisted in plaintext") }
+	replayed,err := professionaloffline.SyncBatch(ctx,principal,[]professionaloffline.Command{noteCommand,statusCommand},applier)
+	if err != nil || len(replayed)!=2 || replayed[0].State!=professionaloffline.StateSynced || replayed[1].State!=professionaloffline.StateSynced {
+		t.Fatalf("exact replay did not return committed results: %#v %v",replayed,err)
+	}
+	changed := noteCommand
+	changed.Note = "Changed note with same idempotency key"
+	conflict,err := professionaloffline.SyncBatch(ctx,principal,[]professionaloffline.Command{changed},applier)
+	if err != nil || len(conflict)!=1 || conflict[0].State!=professionaloffline.StateConflict || conflict[0].Code!="idempotency_payload_conflict" {
+		t.Fatalf("changed-payload key reuse must conflict: %#v %v",conflict,err)
+	}
+	var status string
+	if err=pool.QueryRow(ctx,`SELECT status FROM orders WHERE id=$1`,order.ID).Scan(&status);err!=nil || status!="in_progress" {
+		t.Fatalf("status intent was not committed: status=%q err=%v",status,err)
+	}
+	var stateEvents int
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE event_type='order.state_changed' AND aggregate_id=$1`,order.ID).Scan(&stateEvents);err!=nil || stateEvents!=1 {
+		t.Fatalf("status intent must emit exactly one canonical event: count=%d err=%v",stateEvents,err)
+	}
+	if _,err=pool.Exec(ctx,`UPDATE auth_sessions SET revoked_at=now() WHERE id=$1`,sessionID);err!=nil { t.Fatal(err) }
+	revokedKey,err := professionaloffline.NewIdempotencyKey()
+	if err != nil { t.Fatal(err) }
+	revokedCommand := professionaloffline.Command{
+		IdempotencyKey:revokedKey,OrderID:order.ID,AssignmentID:assignmentID,OfferID:acceptedOfferID,
+		Kind:professionaloffline.CommandChecklist,CreatedAt:time.Now().UTC(),Sequence:3,
+		ChecklistItem:"arrival_check",
+	}
+	checked := true
+	revokedCommand.Checked = &checked
+	revoked,err := professionaloffline.SyncBatch(ctx,principal,[]professionaloffline.Command{revokedCommand},applier)
+	if err != nil || len(revoked)!=1 || revoked[0].State!=professionaloffline.StateRejected || revoked[0].Code!="session_revoked" {
+		t.Fatalf("revoked session must be rejected: %#v %v",revoked,err)
+	}
+
 	eventScopes:=map[string][]string{
 		"dispatch.offer_created":{offers[0].ID,offers[1].ID},
 		"order.provider_assigned":{order.ID},
