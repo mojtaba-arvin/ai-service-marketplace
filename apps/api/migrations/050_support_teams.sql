@@ -201,7 +201,6 @@ ALTER TABLE support_escalation_candidates
 DO $migration$
 DECLARE
     item record;
-    found_approved_target_check boolean := false;
 BEGIN
     FOR item IN
         SELECT conname FROM pg_constraint
@@ -210,7 +209,6 @@ BEGIN
           AND pg_get_constraintdef(oid) LIKE '%target_support_identity_id IS NOT NULL%'
     LOOP
         EXECUTE format('ALTER TABLE support_escalation_candidates DROP CONSTRAINT %I',item.conname);
-        found_approved_target_check := true;
     END LOOP;
 END $migration$;
 ALTER TABLE support_escalation_candidates
