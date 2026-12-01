@@ -31,10 +31,7 @@ func (r PostgresDeliveryRepository) ClaimDue(ctx context.Context, now, leaseUnti
         SELECT d.id,d.tenant_id,d.subscription_id,d.event_id,d.event_type,d.schema_version,
                d.payload,d.attempts,d.state
         FROM b2b_webhook_deliveries d
-        JOIN b2b_webhook_subscriptions s
-          ON s.id=d.subscription_id AND s.tenant_id=d.tenant_id
-        WHERE s.active=true AND s.revoked_at IS NULL
-          AND ((d.state IN ('pending','retry') AND d.next_attempt_at<=$1)
+        WHERE ((d.state IN ('pending','retry') AND d.next_attempt_at<=$1)
             OR (d.state='leased' AND d.lease_expires_at<=$1))
         ORDER BY d.next_attempt_at,d.created_at,d.id
         LIMIT $2
