@@ -325,16 +325,28 @@ BEGIN
     RETURN NEW;
 END $$;
 
-DO $$
+DO $
 BEGIN
-    IF to_regclass('incident_reports') IS NOT NULL THEN
+    IF to_regclass('incident_reports') IS NOT NULL
+       AND EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = current_schema()
+              AND table_name = 'incident_reports'
+              AND column_name = 'assigned_reviewer_identity_id'
+       )
+       AND EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = current_schema()
+              AND table_name = 'incident_reports'
+              AND column_name = 'tenant_id'
+       ) THEN
         DROP TRIGGER IF EXISTS incident_reports_active_reviewer_membership_guard
             ON incident_reports;
         CREATE TRIGGER incident_reports_active_reviewer_membership_guard
         BEFORE UPDATE OF assigned_reviewer_identity_id ON incident_reports
         FOR EACH ROW EXECUTE FUNCTION guard_active_incident_reviewer_membership();
     END IF;
-END $$;
+END $;
 
 -- Membership-management capability is deliberately grantable only through
 -- the existing scoped operator-permission administration boundary.
