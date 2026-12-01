@@ -168,7 +168,7 @@ func TestFinanceCaseWorkflowPostgres(t *testing.T) {
 		DebitAccountRole:FinanceSettlementRoleProfessionalPayable,CreditAccountRole:FinanceSettlementRoleCashClearing,
 	},"Approved payout settlement mapping")
 	if err!=nil{t.Fatalf("create payout mapping: %v",err)}
-	_,err=store.CreateFinanceCaseSettlementMapping(ctx,approver,FinanceCaseSettlementMappingInput{
+	refundMapping,err:=store.CreateFinanceCaseSettlementMapping(ctx,approver,FinanceCaseSettlementMappingInput{
 		MarketID:"OM",Currency:"OMR",CaseType:FinanceCaseRefund,
 		DebitAccountID:refundAccount.ID,CreditAccountID:cashAccount.ID,
 		DebitAccountRole:FinanceSettlementRoleSalesReturns,CreditAccountRole:FinanceSettlementRoleCashClearing,
@@ -245,6 +245,10 @@ func TestFinanceCaseWorkflowPostgres(t *testing.T) {
 		"Reject unrelated compensating journal"); !errors.Is(err,ErrFinanceCaseConflict) {
 		t.Fatalf("ordinary refund must not reconcile to a reversal journal: %v",err)
 	}
+	var wrongJournalMappingID string
+	if err=pool.QueryRow(ctx,`SELECT settlement_mapping_id FROM finance_case_reconciliation_checks
+		WHERE case_id=$1 AND outcome='account_mismatch'`,wrongJournalCase.ID).Scan(&wrongJournalMappingID);err!=nil{t.Fatal(err)}
+	if wrongJournalMappingID!=refundMapping.ID{t.Fatalf("wrong journal audit mapping %q, want %q",wrongJournalMappingID,refundMapping.ID)}
 
 	// Partial provider failure is a terminal failed case and never links a journal.
 	// Continue the timeout, chargeback and discrepancy cases against a
