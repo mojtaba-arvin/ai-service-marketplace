@@ -2,6 +2,8 @@ package marketplace
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -224,6 +226,67 @@ func markEscalationCandidateStale(ctx context.Context,tx pgx.Tx,c EscalationCand
 		VALUES($1,$2,$3,$4,'stale','operator',$5,$6::jsonb,$7::jsonb)
 	`,c.TenantID,c.ID,c.CaseID,actor,reason,before,after)
 	return err
+}
+
+func lockAndResolveSupportTeamTx(ctx context.Context, tx pgx.Tx, tenantID, teamID string) (SupportTeamResolution, error) {
+	team, err := scanSupportTeam(tx.QueryRow(ctx, `
+		SELECT `+supportTeamColumns+`
+		FROM support_teams
+		WHERE tenant_id=$1 AND id=$2 AND status='active'
+		FOR UPDATE
+	`, tenantID, teamID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return SupportTeamResolution{}, ErrSupportTeamUnavailable
+	}
+	if err != nil {
+		return SupportTeamResolution{}, err
+	}
+	rows, err := tx.Query(ctx, `
+		SELECT membership.id,membership.tenant_id,membership.team_id,membership.identity_id,
+		       membership.added_at,membership.added_by_identity_id,membership.removed_at,
+		       membership.removed_by_identity_id,membership.remove_reason,
+		       agent.identity_id,agent.tenant_id,agent.active
+		FROM support_team_memberships membership
+		JOIN support_agents agent
+		  ON agent.tenant_id=membership.tenant_id AND agent.identity_id=membership.identity_id
+		WHERE membership.tenant_id=$1 AND membership.team_id=$2 AND membership.removed_at IS NULL
+		ORDER BY membership.identity_id,membership.id
+		FOR UPDATE OF membership
+		FOR SHARE OF agent
+	`, tenantID, teamID)
+	if err != nil {
+		return SupportTeamResolution{}, err
+	}
+	defer rows.Close()
+	memberships := make([]SupportTeamMembership, 0)
+	agents := make(map[string]SupportTeamAgent)
+	for rows.Next() {
+		var membership SupportTeamMembership
+		var agent SupportTeamAgent
+		if err = rows.Scan(
+			&membership.ID,&membership.TenantID,&membership.TeamID,&membership.IdentityID,
+			&membership.AddedAt,&membership.AddedByIdentityID,&membership.RemovedAt,
+			&membership.RemovedByIdentityID,&membership.RemoveReason,
+			&agent.IdentityID,&agent.TenantID,&agent.Active,
+		); err != nil {
+			return SupportTeamResolution{}, err
+		}
+		memberships = append(memberships, membership)
+		agents[agent.IdentityID] = agent
+	}
+	if err = rows.Err(); err != nil {
+		return SupportTeamResolution{}, err
+	}
+	return ResolveSupportTeamMembers(team, tenantID, memberships, agents)
+}
+
+func selectSupportTeamMember(caseID string, members []ResolvedSupportTeamMember) (ResolvedSupportTeamMember, error) {
+	if len(members) == 0 {
+		return ResolvedSupportTeamMember{}, ErrSupportTeamEmpty
+	}
+	digest := sha256.Sum256([]byte(caseID))
+	index := binary.BigEndian.Uint64(digest[:8]) % uint64(len(members))
+	return members[index], nil
 }
 
 func (r postgresEscalationRepository) ApproveCandidate(ctx context.Context,a EscalationApproval,expected EscalationCandidate)(EscalationCandidate,error){
