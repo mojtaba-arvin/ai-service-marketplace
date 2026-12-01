@@ -130,6 +130,10 @@ func TestFinanceCaseWorkflowPostgres(t *testing.T) {
 	var mappingChecks int
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM finance_case_reconciliation_checks WHERE case_id=$1 AND outcome='mapping_unavailable'`,unmappedCase.ID).Scan(&mappingChecks);err!=nil{t.Fatal(err)}
 	if mappingChecks!=1{t.Fatalf("expected durable missing-mapping evidence, got %d",mappingChecks)}
+	var requestedJournalID string
+	if err=pool.QueryRow(ctx,`SELECT requested_journal_id FROM finance_case_reconciliation_checks
+		WHERE case_id=$1 AND outcome='mapping_unavailable'`,unmappedCase.ID).Scan(&requestedJournalID);err!=nil{t.Fatal(err)}
+	if requestedJournalID!=unmappedSourceJournal{t.Fatalf("missing mapping audit lost requested journal id: %q",requestedJournalID)}
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM finance_case_ledger_links WHERE case_id=$1`,unmappedCase.ID).Scan(&mappingChecks);err!=nil{t.Fatal(err)}
 	if mappingChecks!=0{t.Fatal("missing mapping must not create a ledger link")}
 
