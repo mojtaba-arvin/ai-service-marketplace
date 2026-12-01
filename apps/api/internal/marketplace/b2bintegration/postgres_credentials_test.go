@@ -90,9 +90,9 @@ func TestPostgresCredentialServiceLifecycleAndCurrentIdentity(t *testing.T){
     now:=time.Now().UTC().Truncate(time.Microsecond)
     pepper:=[]byte("credential-postgres-test-pepper-at-least-32-bytes")
     resolver:=PostgresAuthorizationResolver{DB:f.pool}
-    service:=CredentialService{Repository:f.repo,Grants:f.repo,Resolver:resolver,Gates:credentialPostgresGates{},Pepper:pepper,Now:func()time.Time{return now}}
-    issued,err:=service.Issue(f.ctx,f.actorID,IssueCredentialInput{
-        TenantID:f.tenantID,OrganizationID:f.organizationID,PropertyIDs:[]string{f.propertyID},
+    service:=CredentialService{Repository:f.repo,Grants:f.repo,Tenants:f.repo,Resolver:resolver,Gates:credentialPostgresGates{},Pepper:pepper,Now:func()time.Time{return now}}
+    issued,err:=service.IssueForOrganization(f.ctx,f.actorID,IssueCredentialInput{
+        OrganizationID:f.organizationID,PropertyIDs:[]string{f.propertyID},
         Scopes:[]Scope{ScopePropertiesRead},Reason:"issue integration test credential",
     })
     if err!=nil{t.Fatalf("issue credential: %v",err)}
@@ -116,8 +116,8 @@ func TestPostgresCredentialServiceLifecycleAndCurrentIdentity(t *testing.T){
     if _,err=service.Authenticate(f.ctx,f.actorID,issued.Token,f.propertyID,ScopePropertiesRead);err==nil{
         t.Fatal("revoked property delegation unexpectedly authenticated")
     }
-    if err=service.Revoke(f.ctx,f.actorID,f.tenantID,issued.ID,"operator requested revocation");err!=nil{t.Fatalf("revoke: %v",err)}
-    if err=service.Revoke(f.ctx,f.actorID,f.tenantID,issued.ID,"idempotent repeat");err!=nil{t.Fatalf("idempotent revoke: %v",err)}
+    if err=service.RevokeForIdentity(f.ctx,f.actorID,issued.ID,"operator requested revocation");err!=nil{t.Fatalf("revoke: %v",err)}
+    if err=service.RevokeForIdentity(f.ctx,f.actorID,issued.ID,"idempotent repeat");err!=nil{t.Fatalf("idempotent revoke: %v",err)}
     if _,err=service.Authenticate(f.ctx,f.actorID,issued.Token,f.propertyID,ScopePropertiesRead);err==nil{
         t.Fatal("revoked credential unexpectedly authenticated")
     }
