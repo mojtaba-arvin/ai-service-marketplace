@@ -58,7 +58,13 @@ PROTECTED_PATH_EXCEPTIONS = {
             ".github/workflows/branch-maintenance.yml",
         }
     ),
-    "fix/issue-627-work-item-guard-execution-current-main": frozenset(
+}
+
+PROTECTED_PATH_EXCEPTIONS_BY_PR = {
+    (
+        "fix/issue-627-work-item-guard-execution-current-main",
+        634,
+    ): frozenset(
         {
             ".github/workflows/work-item-guard.yml",
             ".github/workflows/commit-identity.yml",
@@ -82,7 +88,9 @@ def classify_branch(head_ref: str) -> str:
     return "other"
 
 
-def validate_protected_paths(head_ref: str, changed_paths: Iterable[str]) -> list[str]:
+def validate_protected_paths(
+    head_ref: str, changed_paths: Iterable[str], pr_number: int | None = None
+) -> list[str]:
     """Reject protected paths unless the exact branch has a narrow exact-path exception."""
     branch_kind = classify_branch(head_ref)
     if branch_kind == "other":
@@ -93,7 +101,9 @@ def validate_protected_paths(head_ref: str, changed_paths: Iterable[str]) -> lis
         for path in changed_paths
         if path.startswith(PROTECTED_PREFIXES) or path in PROTECTED_FILES
     ]
-    allowed = PROTECTED_PATH_EXCEPTIONS.get(head_ref, frozenset())
+    allowed = PROTECTED_PATH_EXCEPTIONS_BY_PR.get(
+        (head_ref, pr_number), PROTECTED_PATH_EXCEPTIONS.get(head_ref, frozenset())
+    )
     denied = [path for path in protected if path not in allowed]
     if denied:
         raise ValueError(
@@ -148,7 +158,7 @@ class WorkItemGuardTests(unittest.TestCase):
         ]
         self.assertEqual(
             validate_protected_paths(
-                "fix/issue-627-work-item-guard-execution-current-main", allowed
+                "fix/issue-627-work-item-guard-execution-current-main", allowed, pr_number=634
             ),
             allowed,
         )
@@ -156,6 +166,13 @@ class WorkItemGuardTests(unittest.TestCase):
             validate_protected_paths(
                 "fix/issue-627-work-item-guard-execution-current-main",
                 allowed + [".github/workflows/security.yml"],
+                pr_number=634,
+            )
+        with self.assertRaisesRegex(ValueError, "protected policy"):
+            validate_protected_paths(
+                "fix/issue-627-work-item-guard-execution-current-main",
+                allowed,
+                pr_number=635,
             )
 
     def test_historical_exception_is_exact_not_wildcard(self) -> None:
@@ -189,6 +206,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--self-test", action="store_true")
     parser.add_argument("--head")
     parser.add_argument("--changed", default="")
+    parser.add_argument("--pr-number", type=int, default=0)
     args = parser.parse_args(argv)
 
     if args.self_test:
@@ -209,7 +227,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if branch_kind == "legacy":
             print("Legacy branch prefix detected; protected-path checks remain enabled.")
-        protected = validate_protected_paths(args.head, args.changed.splitlines())
+        protected = validate_protected_paths(args.head, args.changed.splitlines(), pr_number=args.pr_number)
         if protected:
             print("Validated narrow protected-path exception: " + ", ".join(protected))
         else:
