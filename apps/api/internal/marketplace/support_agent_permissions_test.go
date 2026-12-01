@@ -7,8 +7,6 @@ import (
 	"time"
 )
 
-func supportGrantManagerFixture(t *testing.T, pool interface{ Exec(context.Context,string,...any) (interface{},error) }) {}
-
 func TestSupportAgentGrantLifecycleRequiresManagerAndAudits(t *testing.T) {
 	pool, store, _, targetID, _ := supportEscalationPostgresFixture(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -81,7 +79,7 @@ func TestSupportAgentGrantManagementFailsClosedForRoleOnlyAndInactiveTargets(t *
 }
 
 func TestSupportAgentGrantRevocationSerializesWithProtectedSupportOperation(t *testing.T) {
-	pool, store, supportActor, targetID, _ := supportEscalationPostgresFixture(t)
+	pool, store, _, targetID, _ := supportEscalationPostgresFixture(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	var tenant string
@@ -112,5 +110,4 @@ func TestSupportAgentGrantRevocationSerializesWithProtectedSupportOperation(t *t
 	case <-time.After(5 * time.Second):
 		t.Fatal("revocation did not finish after protected operation released its lock")
 	}
-	_ = supportActor
 }
