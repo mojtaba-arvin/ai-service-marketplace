@@ -253,7 +253,7 @@ func TestFinanceRulesHTTPUsesSessionGrantsAndKeepsPreviewReadOnly(t *testing.T) 
 		t.Fatalf("schedule actor/status not persisted: %+v", scheduledRecord)
 	}
 
-	retirer, retirerToken := newOperatorToken(ActionFinanceRulesRetire)
+	_, retirerToken := newOperatorToken(ActionFinanceRulesRetire)
 	retired := call(http.MethodPost, financeRuleAPIBase+"/"+record.Rule.ID+"/versions/2/retire", retirerToken, map[string]string{
 		"reason": "scheduled policy superseded",
 	})
