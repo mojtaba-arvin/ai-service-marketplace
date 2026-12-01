@@ -69,6 +69,9 @@ func ParseOfflineSyncKeyRing(encodedKeys, activeKeyID string, legacyKey []byte) 
 	if len(keys) == 0 {
 		return nil, nil
 	}
+	if len(keys) > 16 {
+		return nil, errors.New("offline sync key ring must contain at most 16 keys including legacy")
+	}
 	if activeKeyID == "" {
 		if encodedKeys == "" && len(legacyKey) == 32 {
 			activeKeyID = "legacy"
