@@ -48,7 +48,7 @@ func (s *Store) ListOrganizationsForIdentity(ctx context.Context, identityID, te
 		  ON om.organization_id=o.id AND om.tenant_id=o.tenant_id
 		JOIN identity_memberships im
 		  ON im.identity_id=om.identity_id AND im.tenant_id=om.tenant_id
-		 AND im.role=om.identity_role
+		 AND im.role=om.identity_role AND im.status='active'
 		WHERE om.identity_id=$1 AND om.tenant_id=$2
 		  AND om.status='active' AND o.status='active'
 		ORDER BY o.name,o.id
@@ -77,7 +77,7 @@ func (s *Store) GetOrganizationForIdentity(ctx context.Context, identityID, tena
 		  ON om.organization_id=o.id AND om.tenant_id=o.tenant_id
 		JOIN identity_memberships im
 		  ON im.identity_id=om.identity_id AND im.tenant_id=om.tenant_id
-		 AND im.role=om.identity_role
+		 AND im.role=om.identity_role AND im.status='active'
 		WHERE o.id=$1 AND o.tenant_id=$2 AND om.identity_id=$3
 		  AND om.status='active' AND o.status='active'
 	`,organizationID,tenantID,identityID).Scan(&item.ID,&item.TenantID,&item.Name,&item.Slug,&item.Status,&item.Role)
@@ -107,7 +107,7 @@ func (s *Store) ListPropertiesForIdentity(ctx context.Context, identityID, tenan
 		 AND om.identity_id=$1 AND om.status='active'
 		JOIN identity_memberships im
 		  ON im.identity_id=om.identity_id AND im.tenant_id=om.tenant_id
-		 AND im.role=om.identity_role
+		 AND im.role=om.identity_role AND im.status='active'
 		LEFT JOIN property_memberships pm
 		  ON pm.property_id=p.id AND pm.organization_id=p.organization_id
 		 AND pm.tenant_id=p.tenant_id AND pm.identity_id=om.identity_id
