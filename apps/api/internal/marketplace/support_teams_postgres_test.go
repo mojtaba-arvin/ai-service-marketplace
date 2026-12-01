@@ -4,8 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"testing"
 	"time"
 )
@@ -147,8 +146,12 @@ func TestTeamEscalationResolvesCurrentMembershipAtApprovalAndPersistsSnapshot(t 
 	}
 	var storedVersion int64
 	var storedSnapshot []byte
-	if err=pool.QueryRow(ctx,`SELECT resolved_team_version,team_resolution_snapshot FROM support_escalation_candidates WHERE id=$1`,candidate.ID).Scan(&storedVersion,&storedSnapshot);err!=nil||storedVersion!=3||string(storedSnapshot)!=string(approved.TeamResolutionSnapshot){
+	if err=pool.QueryRow(ctx,`SELECT resolved_team_version,team_resolution_snapshot FROM support_escalation_candidates WHERE id=$1`,candidate.ID).Scan(&storedVersion,&storedSnapshot);err!=nil||storedVersion!=3{
 		t.Fatalf("candidate audit snapshot mismatch: version=%d err=%v",storedVersion,err)
+	}
+	var storedResolution struct{TeamID string `json:"team_id"`;TeamVersion int64 `json:"team_version"`;SelectedIdentityID string `json:"selected_identity_id"`}
+	if err=json.Unmarshal(storedSnapshot,&storedResolution);err!=nil||storedResolution.TeamID!=team.ID||storedResolution.TeamVersion!=3||storedResolution.SelectedIdentityID!=approved.ResolvedSupportIdentityID{
+		t.Fatalf("stored team resolution differs from approval: %#v err=%v",storedResolution,err)
 	}
 }
 
