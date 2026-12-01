@@ -150,7 +150,7 @@ func TestFinanceCaseSettlementMappingLifecyclePostgres(t *testing.T) {
 		t.Fatalf("create chargeback mapping: %v", err)
 	}
 
-	tx, err := pool.Begin(ctx)
+	tx, err = pool.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
