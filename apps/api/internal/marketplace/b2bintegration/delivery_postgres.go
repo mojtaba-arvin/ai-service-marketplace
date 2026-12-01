@@ -10,6 +10,7 @@ import (
 
     "github.com/jackc/pgx/v5"
     "github.com/jackc/pgx/v5/pgxpool"
+    "github.com/jackc/pgx/v5/pgconn"
 )
 
 var ErrDeliveryRepository = errors.New("webhook delivery repository operation failed")
@@ -106,7 +107,7 @@ func (r PostgresDeliveryRepository) transition(ctx context.Context,d Delivery,a 
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
     `,attemptID,d.TenantID,d.ID,a.Number,a.StartedAt,a.FinishedAt,a.HTTPStatus,a.Category,a.SecretVersion)
     if err!=nil{return ErrDeliveryRepository}
-    var tag pgx.CommandTag
+    var tag pgconn.CommandTag
     if state=="retry" {
         tag,err=tx.Exec(ctx,`
             UPDATE b2b_webhook_deliveries
