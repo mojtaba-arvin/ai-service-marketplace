@@ -25,10 +25,14 @@ func supportEscalationPostgresFixture(t *testing.T) (*pgxpool.Pool, *Store, Acto
 	pool,err:=pgxpool.NewWithConfig(ctx,config);if err!=nil{t.Fatal(err)}
 	t.Cleanup(func(){pool.Close();_,_=admin.Exec(context.Background(),"DROP SCHEMA "+schema+" CASCADE");admin.Close()})
 	for _,name:=range []string{
-		"001_walking_skeleton.sql","002_identity.sql","004_catalog.sql","006_provider_eligibility.sql",
-		"007_market_config.sql","008_catalog_localization.sql","019_outbox_delivery.sql","021_support_cases.sql",
-		"022_identity_memberships.sql","031_operator_action_grants.sql","032_operator_permission_event_integrity.sql",
-		"046_support_escalation_workflow.sql","047_professional_export_audits.sql","048_growth_content_lifecycle.sql",
+		"001_walking_skeleton.sql","002_identity.sql","003_sessions.sql","004_catalog.sql","005_pricing.sql",
+		"006_provider_eligibility.sql","007_market_config.sql","008_catalog_localization.sql",
+		"015_order_schedule.sql","016_cancellation_policy.sql","017_provider_availability.sql",
+		"018_dispatch_offers.sql","019_outbox_delivery.sql","021_support_cases.sql","022_identity_memberships.sql",
+		"023_order_tenant_scope.sql","025_auth_devices.sql","031_operator_action_grants.sql",
+		"032_operator_permission_event_integrity.sql","046_support_escalation_workflow.sql",
+		"047_professional_export_audits.sql","048_growth_content_lifecycle.sql",
+		"049_professional_offline_commands.sql","050_support_teams.sql",
 	}{
 		raw,readErr:=os.ReadFile(filepath.Join("..","..","migrations",name));if readErr!=nil{t.Fatal(readErr)}
 		if _,err=execMigrationScript(ctx,pool,raw);err!=nil{t.Fatalf("apply %s: %v",name,err)}
@@ -41,7 +45,7 @@ func supportEscalationPostgresFixture(t *testing.T) (*pgxpool.Pool, *Store, Acto
 	var defaultGrantCount int
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM support_agent_action_grants WHERE tenant_id=$1 AND identity_id=$2`,tenant,targetID).Scan(&defaultGrantCount);err!=nil{t.Fatal(err)}
 	if defaultGrantCount!=0{t.Fatalf("new support agent received %d implicit grants",defaultGrantCount)}
-	for _,action:=range []string{"support:case:read","support:escalation:manage","support:escalation:approve"}{
+	for _,action:=range []string{"support:case:read","support:escalation:manage","support:escalation:approve","support:team:manage"}{
 		if _,err=pool.Exec(ctx,`INSERT INTO support_agent_action_grants(id,tenant_id,identity_id,action,granted_by_identity_id,grant_reason) VALUES($1,$2,$3,$4,$3,'integration fixture')`,"grant-"+action+"-"+newTestID(t),tenant,actorID,action);err!=nil{t.Fatal(err)}
 	}
 	if _,err=pool.Exec(ctx,`
