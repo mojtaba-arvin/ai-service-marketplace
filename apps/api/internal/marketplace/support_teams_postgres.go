@@ -26,11 +26,13 @@ func authorizeSupportTeamManageTx(ctx context.Context, tx pgx.Tx, actor Actor) e
 	err := tx.QueryRow(ctx, `
 		SELECT agent.identity_id
 		FROM support_agents agent
+		JOIN identity_memberships role_membership
+		  ON role_membership.tenant_id=agent.tenant_id AND role_membership.identity_id=agent.identity_id AND role_membership.role='support'
 		JOIN support_agent_action_grants grant_row
 		  ON grant_row.tenant_id=agent.tenant_id AND grant_row.identity_id=agent.identity_id
 		WHERE agent.tenant_id=$1 AND agent.identity_id=$2 AND agent.active=true
 		  AND grant_row.action=$3 AND grant_row.revoked_at IS NULL
-		FOR SHARE OF agent,grant_row
+		FOR SHARE OF agent,role_membership,grant_row
 	`, actor.TenantID, actor.SubjectID, string(ActionSupportTeamManage)).Scan(&identityID)
 	if errors.Is(err, pgx.ErrNoRows) { return ErrForbidden }
 	return err
@@ -176,7 +178,13 @@ func (s *Store) AddSupportTeamMember(ctx context.Context, actor Actor, teamID,id
 	if errors.Is(err,pgx.ErrNoRows){return SupportTeamMembership{},ErrSupportTeamNotFound};if err!=nil{return SupportTeamMembership{},err}
 	if team.Status!=SupportTeamActive{return SupportTeamMembership{},ErrSupportTeamUnavailable}
 	var activeAgent string
-	err=tx.QueryRow(ctx,`SELECT identity_id FROM support_agents WHERE tenant_id=$1 AND identity_id=$2 AND active=true FOR SHARE`,actor.TenantID,identityID).Scan(&activeAgent)
+	err=tx.QueryRow(ctx,`
+		SELECT agent.identity_id FROM support_agents agent
+		JOIN identity_memberships role_membership
+		  ON role_membership.tenant_id=agent.tenant_id AND role_membership.identity_id=agent.identity_id AND role_membership.role='support'
+		WHERE agent.tenant_id=$1 AND agent.identity_id=$2 AND agent.active=true
+		FOR SHARE OF agent,role_membership
+	`,actor.TenantID,identityID).Scan(&activeAgent)
 	if errors.Is(err,pgx.ErrNoRows){return SupportTeamMembership{},ErrSupportTeamUnavailable};if err!=nil{return SupportTeamMembership{},err}
 	id,err:=newID();if err!=nil{return SupportTeamMembership{},err}
 	var member SupportTeamMembership
