@@ -37,7 +37,8 @@ type Delivery struct {
 	EventType string
 	SchemaVersion string
 	Payload []byte
-	Attempts int
+	Attempts int // attempts in the current replay generation
+	TotalAttempts int // lifetime attempt number; never reset by replay
 	State string
 	LeaseToken string
 	CreatedAt time.Time
@@ -119,7 +120,7 @@ func (w DeliveryWorker) RunOnce(ctx context.Context)(DeliveryResult,error){
 	result.Claimed=len(rows)
 	for _,delivery:=range rows {
 		if !validDelivery(delivery) {
-			attempt:=Attempt{Number:delivery.Attempts+1,StartedAt:started,FinishedAt:now().UTC(),Category:"invalid_delivery"}
+			attempt:=Attempt{Number:delivery.TotalAttempts+1,StartedAt:started,FinishedAt:now().UTC(),Category:"invalid_delivery"}
 			if err:=w.Repository.MarkDeadLetter(ctx,delivery,attempt);err!=nil{return result,err}
 			result.DeadLettered++;continue
 		}
@@ -148,7 +149,7 @@ func (w DeliveryWorker) RunOnce(ctx context.Context)(DeliveryResult,error){
 			if markErr:=w.Repository.MarkStopped(ctx,delivery,attempt);markErr!=nil{return result,markErr}
 			result.Stopped++;continue
 		}
-		attempt:=Attempt{Number:delivery.Attempts+1,StartedAt:now().UTC(),SecretVersion:secret.Version}
+		attempt:=Attempt{Number:delivery.TotalAttempts+1,StartedAt:now().UTC(),SecretVersion:secret.Version}
 		status,category,sendErr:=w.send(ctx,subscription,delivery,secret,now().UTC())
 		zeroSecret(secret.Value)
 		attempt.HTTPStatus=status
@@ -199,7 +200,7 @@ func (w DeliveryWorker) send(ctx context.Context,sub Subscription,d Delivery,sec
 }
 
 func (w DeliveryWorker) recordFailure(ctx context.Context,d Delivery,a Attempt,now func()time.Time,result *DeliveryResult)error{
-	if a.Number>=w.Config.MaxAttempts {
+	if d.Attempts+1>=w.Config.MaxAttempts {
 		if err:=w.Repository.MarkDeadLetter(ctx,d,a);err!=nil{return err}
 		result.DeadLettered++;return nil
 	}
@@ -236,7 +237,7 @@ func validDelivery(d Delivery)bool{
 		strings.TrimSpace(d.SubscriptionID)!="" && validEventID(d.EventID) &&
 		strings.TrimSpace(d.EventType)!="" && strings.TrimSpace(d.SchemaVersion)!="" &&
 		len(d.Payload)>0 && len(d.Payload)<=maxDeliveryPayload && json.Valid(d.Payload) &&
-		strings.TrimSpace(d.LeaseToken)!="" && d.State=="leased" && d.Attempts>=0
+		strings.TrimSpace(d.LeaseToken)!="" && d.State=="leased" && d.Attempts>=0 && d.TotalAttempts>=0
 }
 
 func zeroSecret(secret []byte){for i:=range secret{secret[i]=0}}
@@ -255,7 +256,7 @@ func (a DeliveryAdmin) Inspect(ctx context.Context,tenantID,actorID,deliveryID s
 	if err!=nil || !ok{return DeliverySummary{},nil,ErrAccessDenied}
 	d,err:=a.Repository.GetDelivery(ctx,tenantID,deliveryID);if err!=nil{return DeliverySummary{},nil,err}
 	attempts,err:=a.Repository.ListAttempts(ctx,tenantID,deliveryID,100)
-	return DeliverySummary{ID:d.ID,TenantID:d.TenantID,SubscriptionID:d.SubscriptionID,EventID:d.EventID,EventType:d.EventType,SchemaVersion:d.SchemaVersion,Attempts:d.Attempts,State:d.State,CreatedAt:d.CreatedAt},attempts,err
+	return DeliverySummary{ID:d.ID,TenantID:d.TenantID,SubscriptionID:d.SubscriptionID,EventID:d.EventID,EventType:d.EventType,SchemaVersion:d.SchemaVersion,Attempts:d.TotalAttempts,State:d.State,CreatedAt:d.CreatedAt},attempts,err
 }
 
 func (a DeliveryAdmin) Replay(ctx context.Context,tenantID,actorID,deliveryID,reason string,now time.Time)error{
