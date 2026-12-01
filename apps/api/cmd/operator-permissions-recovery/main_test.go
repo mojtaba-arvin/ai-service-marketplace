@@ -9,6 +9,7 @@ import (
     "fmt"
     "os"
     "strings"
+    "sync"
     "path/filepath"
     "testing"
     "time"
@@ -194,4 +195,58 @@ func TestRecoveryEventRejectsMutationAndTruncate(t *testing.T) {
     if _, err := f.pool.Exec(ctx, "UPDATE operator_permission_recovery_events SET reason='rewritten'"); err == nil { t.Fatal("recovery event UPDATE unexpectedly succeeded") }
     if _, err := f.pool.Exec(ctx, "DELETE FROM operator_permission_recovery_events"); err == nil { t.Fatal("recovery event DELETE unexpectedly succeeded") }
     if _, err := f.pool.Exec(ctx, "TRUNCATE operator_permission_recovery_events"); err == nil { t.Fatal("recovery event TRUNCATE unexpectedly succeeded") }
+}
+
+
+func TestRecoverySerializesConcurrentReplayAttempts(t *testing.T) {
+    f := newRecoveryTestFixture(t); defer f.cleanup()
+    f.input.Confirm = recoveryConfirmation(f.input.TenantID, f.input.TargetID)
+    ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second); defer cancel()
+    const attempts = 2
+    var wg sync.WaitGroup
+    errs := make(chan error, attempts)
+    for i := 0; i < attempts; i++ {
+        wg.Add(1)
+        go func() {
+            defer wg.Done()
+            _, err := recoverPermissionManager(ctx, f.pool, f.input, time.Now().UTC())
+            errs <- err
+        }()
+    }
+    wg.Wait()
+    close(errs)
+    successes := 0
+    for err := range errs { if err == nil { successes++ } }
+    if successes != 1 { t.Fatalf("exactly one concurrent recovery must commit, got %d successes", successes) }
+    var grants, events int
+    if err := f.pool.QueryRow(ctx, "SELECT count(*) FROM operator_action_grants WHERE tenant_id=$1 AND action=$2 AND revoked_at IS NULL", f.input.TenantID, recoveryAction).Scan(&grants); err != nil { t.Fatal(err) }
+    if err := f.pool.QueryRow(ctx, "SELECT count(*) FROM operator_permission_recovery_events WHERE tenant_id=$1", f.input.TenantID).Scan(&events); err != nil { t.Fatal(err) }
+    if grants != 1 || events != 1 { t.Fatalf("concurrent recovery duplicated grant/evidence: grants=%d events=%d", grants, events) }
+}
+
+func TestRecoveryRejectsCrossTenantTargetWithoutMembership(t *testing.T) {
+    f := newRecoveryTestFixture(t); defer f.cleanup()
+    ctx := context.Background()
+    otherTenant := "another-recovery-tenant"
+    if _, err := f.pool.Exec(ctx, "INSERT INTO operator_permission_bootstraps(tenant_id,bootstrap_identity_id,manifest_sha256,grants_count,created_by) VALUES($1,$2,$3,1,'system_bootstrap')", otherTenant, f.input.TargetID, strings.Repeat("b",64)); err != nil { t.Fatal(err) }
+    publicKey, privateKey, err := ed25519.GenerateKey(rand.Reader)
+    if err != nil { t.Fatal(err) }
+    now := time.Now().UTC().Truncate(time.Second)
+    manifest := marketplace.OperatorPermissionRecoveryManifest{
+        Version: 1, RecoveryID: "cross-tenant-recovery-approval",
+        Nonce: base64.RawURLEncoding.EncodeToString([]byte("abcdef0123456789abcdef0123456789")),
+        TenantID: otherTenant, TargetOperatorIdentityID: f.input.TargetID, Action: recoveryAction,
+        ApproverIdentityID: "recovery-approver", IssuedAt: now.Add(-time.Minute), ExpiresAt: now.Add(5*time.Minute),
+        Reason: "independent deployment owner approval",
+    }
+    raw, err := json.Marshal(manifest)
+    if err != nil { t.Fatal(err) }
+    f.input.TenantID = otherTenant
+    f.input.Manifest = raw
+    f.input.Signature = base64.RawURLEncoding.EncodeToString(ed25519.Sign(privateKey, raw))
+    f.input.PublicKey = publicKey
+    f.input.Confirm = recoveryConfirmation(otherTenant, f.input.TargetID)
+    if _, err = recoverPermissionManager(ctx, f.pool, f.input, now); err == nil { t.Fatal("cross-tenant target without membership unexpectedly received a grant") }
+    var grants int
+    if err = f.pool.QueryRow(ctx, "SELECT count(*) FROM operator_action_grants WHERE tenant_id=$1 AND action=$2", otherTenant, recoveryAction).Scan(&grants); err != nil || grants != 0 { t.Fatalf("cross-tenant attempt created grant: count=%d err=%v", grants, err) }
 }
