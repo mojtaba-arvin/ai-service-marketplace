@@ -214,6 +214,22 @@ func (s Service) Unpublish(ctx context.Context, actor Actor, versionID, reason s
 	})
 }
 
+
+// Retire permanently removes an editorial version from future publication while
+// preserving its immutable body, provenance and lifecycle history.
+func (s Service) Retire(ctx context.Context, actor Actor, versionID, reason string) (Version,error) {
+	if err:=s.authorize(ctx,actor,ActionPublish);err!=nil{return Version{},err}
+	current,err:=s.get(ctx,actor,versionID);if err!=nil{return Version{},err}
+	if current.AuthorIdentityID==actor.IdentityID{return Version{},ErrConflict}
+	if current.Page.Status!=StatusPublished&&current.Page.Status!=StatusUnpublished{return Version{},ErrConflict}
+	reason=strings.TrimSpace(reason);if reason==""||len(reason)>500{return Version{},ErrInvalid}
+	return s.Repository.Transition(ctx,TransitionCommand{
+		TenantID:actor.TenantID,VersionID:versionID,ExpectedStatus:current.Page.Status,
+		NextStatus:StatusRetired,ActorIdentityID:actor.IdentityID,RequiredGrant:ActionPublish,
+		Reason:reason,At:s.now(),
+	})
+}
+
 // ActivateDue rechecks current market/locale/service/region eligibility at the
 // activation boundary. The original publisher remains the accountable actor;
 // the scheduler is recorded as the transition actor.
