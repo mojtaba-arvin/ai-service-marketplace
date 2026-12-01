@@ -320,7 +320,7 @@ func TestFinanceRuleApplicationPostgresNonCashExpiryUsesDatabaseIssuanceTime(t *
 	service:=financerules.ApplicationService{Rules:store,Applications:store,Sources:store,Grants:store,Markets:store}
 	record,created,err:=service.Apply(ctx,financerules.ApplicationCommand{
 		Actor:financerules.Actor{TenantID:tenant,IdentityID:operator.SubjectID},
-		RuleID:ruleID,RuleVersion:1,SourceID:orderID,AmountMinor:125,Currency:"OMR",
+		RuleID:ruleID,RuleVersion:1,SourceID:orderID,
 		IdempotencyKey:"expiry-duration-"+newTestID(t),Reason:"issue entitlement with explicit expiry",
 	})
 	if err!=nil{t.Fatal(err)}
@@ -343,12 +343,12 @@ func TestFinanceRuleApplicationPostgresNonCashExpiryUsesDatabaseIssuanceTime(t *
 	if ruleSnapshot["entitlement_expiry_duration_seconds"]!=float64(durationSeconds){
 		t.Fatalf("expiry duration missing from immutable rule snapshot: %s",snapshot)
 	}
-	expiryActor:=seedFinanceApplicationOperator(t,ctx,pool,tenant,ActionFinanceRulesExpire)
+	expiryActor:=seedFinanceApplicationOperator(t,ctx,pool,tenant,ActionFinanceEntitlementsExpire)
 	earlyService:=financerules.EntitlementService{Repository:store,Grants:store,Now:func()time.Time{return expiresAt.Add(-time.Nanosecond)}}
 	if _,err=earlyService.Expire(ctx,financerules.Actor{TenantID:tenant,IdentityID:expiryActor.SubjectID},record.EntitlementID,"early expiry must fail");
-		!errors.Is(err,financerules.ErrEntitlementLifecycleConflict){t.Fatalf("entitlement expired before boundary: %v",err)}
+		!errors.Is(err,financerules.ErrLifecycleConflict){t.Fatalf("entitlement expired before boundary: %v",err)}
 	boundaryService:=financerules.EntitlementService{Repository:store,Grants:store,Now:func()time.Time{return expiresAt}}
 	expired,err:=boundaryService.Expire(ctx,financerules.Actor{TenantID:tenant,IdentityID:expiryActor.SubjectID},record.EntitlementID,"expire at configured boundary")
 	if err!=nil{t.Fatal(err)}
-	if expired.State!=financerules.EntitlementExpired{t.Fatalf("entitlement state at expiry boundary: %s",expired.State)}
+	if expired.State!=financerules.EntitlementStateExpired{t.Fatalf("entitlement state at expiry boundary: %s",expired.State)}
 }
