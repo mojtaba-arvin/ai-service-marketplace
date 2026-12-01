@@ -220,7 +220,7 @@ func TestSupportCaseAuditIsolationAndConcurrentTransitionsPostgres(t *testing.T)
 	}
 
 
-	assignCase, err := store.CreateSupportCase(ctx, customer, "billing", "normal", "Concurrent assignment", "Assignments must serialize with audit provenance.", time.Now().Add(4*time.Hour))
+	assignCase, err := store.CreateSupportCase(ctx, customer, "billing", "normal", "Concurrent assignment", "Assignments must serialize with audit provenance.", time.Now().Add(4*time.Hour),"QA","en")
 	if err != nil {
 		t.Fatal(err)
 	}
