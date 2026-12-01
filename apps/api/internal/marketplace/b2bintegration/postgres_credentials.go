@@ -43,6 +43,14 @@ func (r PostgresCredentialRepository) Create(ctx context.Context, record Credent
     `, record.OrganizationID, record.TenantID, record.CreatedBy).Scan(&membershipRole)
     if errors.Is(err, pgx.ErrNoRows) { return ErrCredentialManagementDenied }
     if err != nil { return ErrCredentialRepository }
+    var hasManageGrant bool
+    if err = tx.QueryRow(ctx, `
+        SELECT EXISTS(SELECT 1 FROM operator_action_grants
+            WHERE tenant_id=$1 AND identity_id=$2
+              AND action='b2b:integrations:credentials:manage' AND revoked_at IS NULL)
+    `, record.TenantID, record.CreatedBy).Scan(&hasManageGrant); err != nil || !hasManageGrant {
+        return ErrCredentialManagementDenied
+    }
 
     visible := make(map[string]struct{}, len(record.PropertyIDs))
     rows, err := tx.Query(ctx, `
@@ -147,6 +155,12 @@ func (r PostgresCredentialRepository) Revoke(ctx context.Context, tenantID, id, 
     if errors.Is(err,pgx.ErrNoRows){return ErrInvalidCredential}
     if err!=nil{return ErrCredentialRepository}
     if revokedAt!=nil { return tx.Commit(ctx) }
+    var hasManageGrant bool
+    if err=tx.QueryRow(ctx, `
+        SELECT EXISTS(SELECT 1 FROM operator_action_grants
+            WHERE tenant_id=$1 AND identity_id=$2
+              AND action='b2b:integrations:credentials:manage' AND revoked_at IS NULL)
+    `,tenantID,actorID).Scan(&hasManageGrant);err!=nil||!hasManageGrant{return ErrCredentialManagementDenied}
     var activeMembership bool
     if err=tx.QueryRow(ctx,`
         SELECT EXISTS(
