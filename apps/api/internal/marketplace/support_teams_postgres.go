@@ -111,7 +111,7 @@ func (s *Store) ListSupportTeams(ctx context.Context, actor Actor) ([]SupportTea
 	if err!=nil{return nil,err}
 	defer tx.Rollback(ctx)
 	if err=authorizeSupportTeamManageTx(ctx,tx,actor);err!=nil{return nil,err}
-	rows,err:=tx.Query(ctx,`SELECT `+supportTeamColumns+` FROM support_teams WHERE tenant_id=$1 ORDER BY status,lower(name),id`,actor.TenantID)
+	rows,err:=tx.Query(ctx,`SELECT `+supportTeamColumns+` FROM support_teams WHERE tenant_id=$1 ORDER BY status,lower(name),id LIMIT 500`,actor.TenantID)
 	if err!=nil{return nil,err}
 	defer rows.Close()
 	teams:=make([]SupportTeam,0)
