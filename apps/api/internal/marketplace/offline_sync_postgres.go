@@ -153,6 +153,16 @@ func (a postgresProfessionalOfflineApplier) Apply(ctx context.Context, principal
 	if assignedProviderID == "" || providerIdentity != principal.IdentityID || providerTenant != principal.TenantID {
 		return a.finishOfflineCommand(ctx, tx, rowID, "conflict", "reassigned", professionaloffline.ErrReassigned)
 	}
+	actor := Actor{SubjectID:principal.IdentityID,TenantID:principal.TenantID,Role:RoleProfessional}
+	resource := Resource{TenantID:principal.TenantID,AssignedProfessionalID:providerIdentity}
+	if err = Authorize(actor,resource,ActionOrderRead); err != nil {
+		return a.finishOfflineCommand(ctx,tx,rowID,"rejected","unauthorized",professionaloffline.ErrUnauthorized)
+	}
+	if command.Kind == professionaloffline.CommandStatusIntent {
+		if err = Authorize(actor,resource,ActionOrderStart); err != nil {
+			return a.finishOfflineCommand(ctx,tx,rowID,"rejected","unauthorized",professionaloffline.ErrUnauthorized)
+		}
+	}
 	if offerStatus != "accepted" || offerDecidedAt == nil || !offerDecidedAt.Before(offerExpiry) {
 		return a.finishOfflineCommand(ctx, tx, rowID, "conflict", "offer_expired", professionaloffline.ErrOfferExpired)
 	}
