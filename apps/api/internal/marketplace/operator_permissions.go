@@ -56,6 +56,7 @@ var operatorGrantableActions = map[Action]struct{}{
 	ActionFinanceEntitlementsExpire:    {},
 	ActionFinanceEntitlementsRevoke:    {},
 	ActionFinanceCaseManage:              {},
+	ActionFinanceCaseSettlementMappingsManage: {},
 	ActionB2BIntegrationCredentialsManage: {},
 	ActionGrowthContentAuthor:            {},
 	ActionGrowthContentReview:            {},
