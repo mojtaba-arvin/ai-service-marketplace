@@ -8841,6 +8841,21 @@
           "approved_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "entitlement_expiry_policy": {
+            "type": "string",
+            "enum": [
+              "none",
+              "after_duration"
+            ],
+            "description": "For non-cash entitlements, explicitly choose no expiry or a duration from the issuance timestamp. New non-cash rule versions must provide this field; cash rules must omit it."
+          },
+          "entitlement_expiry_duration_seconds": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 9223372036,
+            "description": "Required only when entitlement_expiry_policy is after_duration. Measured in seconds from the database issuance timestamp."
           }
         }
       },
@@ -8936,6 +8951,21 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 500
+          },
+          "entitlement_expiry_policy": {
+            "type": "string",
+            "enum": [
+              "none",
+              "after_duration"
+            ],
+            "description": "For non-cash entitlements, explicitly choose no expiry or a duration from the issuance timestamp. New non-cash rule versions must provide this field; cash rules must omit it."
+          },
+          "entitlement_expiry_duration_seconds": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 9223372036,
+            "description": "Required only when entitlement_expiry_policy is after_duration. Measured in seconds from the database issuance timestamp."
           }
         }
       },
