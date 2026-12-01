@@ -293,7 +293,10 @@ func (r postgresEscalationRepository) ApproveCandidate(ctx context.Context,a Esc
 	tx,err:=r.store.DB.BeginTx(ctx,pgx.TxOptions{});if err!=nil{return EscalationCandidate{},err};defer tx.Rollback(ctx)
 	if err=authorizeSupportEscalationTx(ctx,tx,a.TenantID,a.ActorID,ActionSupportEscalationApprove);err!=nil{return EscalationCandidate{},err}
 	c,err:=scanEscalationCandidate(tx.QueryRow(ctx,`SELECT `+escalationCandidateColumns+` FROM support_escalation_candidates WHERE tenant_id=$1 AND id=$2 FOR UPDATE`,a.TenantID,a.CandidateID));if err!=nil{return EscalationCandidate{},err}
-	if c.Status!="pending"||c.CaseUpdatedAt.IsZero()||!c.CaseUpdatedAt.Equal(a.ExpectedCaseUpdatedAt)||c.TargetTeamID!=""||c.TargetSupportIdentityID==""{return EscalationCandidate{},ErrEscalationConflict}
+	if c.Status!="pending"||c.CaseUpdatedAt.IsZero()||!c.CaseUpdatedAt.Equal(a.ExpectedCaseUpdatedAt)||
+		(c.TargetTeamID==""&&c.TargetSupportIdentityID=="")||(c.TargetTeamID!=""&&c.TargetSupportIdentityID!=""){
+		return EscalationCandidate{},ErrEscalationConflict
+	}
 	var policyEffective bool
 	err=tx.QueryRow(ctx,`SELECT EXISTS(SELECT 1 FROM support_escalation_policy_versions WHERE tenant_id=$1 AND id=$2 AND version=$3 AND effective_from<=$4 AND (effective_until IS NULL OR effective_until>$4))`,a.TenantID,c.PolicyID,c.PolicyVersion,a.At.UTC()).Scan(&policyEffective)
 	if err!=nil{return EscalationCandidate{},err}
@@ -302,7 +305,7 @@ func (r postgresEscalationRepository) ApproveCandidate(ctx context.Context,a Esc
 		if commitErr:=tx.Commit(ctx);commitErr!=nil{return EscalationCandidate{},commitErr}
 		return EscalationCandidate{},ErrEscalationConflict
 	}
-	if a.Notify && (a.Template==nil || !a.Template.Approved || a.Template.Revision<1 || a.Template.TenantID!=a.TenantID || a.Template.MarketID!=c.MarketID || a.Template.Locale!=c.Locale) { return EscalationCandidate{},ErrEscalationUnavailable }
+	if a.Notify&&(a.Template==nil||!a.Template.Approved||a.Template.Revision<1||a.Template.TenantID!=a.TenantID||a.Template.MarketID!=c.MarketID||a.Template.Locale!=c.Locale){return EscalationCandidate{},ErrEscalationUnavailable}
 	var caseUpdated time.Time
 	var caseStatus,priority string
 	var assignee *string
@@ -311,29 +314,88 @@ func (r postgresEscalationRepository) ApproveCandidate(ctx context.Context,a Esc
 		if staleErr:=markEscalationCandidateStale(ctx,tx,c,a.ActorID,"support case no longer exists");staleErr!=nil{return EscalationCandidate{},staleErr}
 		if commitErr:=tx.Commit(ctx);commitErr!=nil{return EscalationCandidate{},commitErr}
 		return EscalationCandidate{},ErrEscalationConflict
-	};if err!=nil{return EscalationCandidate{},err}
+	}
+	if err!=nil{return EscalationCandidate{},err}
 	if !caseUpdated.Equal(c.CaseUpdatedAt)||caseStatus!=c.CaseStatus||priority!=c.CasePriority{
 		if staleErr:=markEscalationCandidateStale(ctx,tx,c,a.ActorID,"support case changed after candidate generation");staleErr!=nil{return EscalationCandidate{},staleErr}
 		if commitErr:=tx.Commit(ctx);commitErr!=nil{return EscalationCandidate{},commitErr}
 		return EscalationCandidate{},ErrEscalationConflict
 	}
-	var activeIdentity string
-	err=tx.QueryRow(ctx,`SELECT identity_id FROM support_agents WHERE tenant_id=$1 AND identity_id=$2 AND active=true FOR SHARE`,a.TenantID,c.TargetSupportIdentityID).Scan(&activeIdentity)
-	if errors.Is(err,pgx.ErrNoRows){
-		if staleErr:=markEscalationCandidateStale(ctx,tx,c,a.ActorID,"target support agent is no longer active");staleErr!=nil{return EscalationCandidate{},staleErr}
-		if commitErr:=tx.Commit(ctx);commitErr!=nil{return EscalationCandidate{},commitErr}
-		return EscalationCandidate{},ErrEscalationConflict
-	};if err!=nil{return EscalationCandidate{},err}
+
+	selectedIdentityID:=c.TargetSupportIdentityID
+	var resolvedIdentity any
+	var resolvedTeamVersion any
+	var teamSnapshot any
+	var snapshotJSON []byte
+	if c.TargetTeamID!=""{
+		resolution,resolveErr:=lockAndResolveSupportTeamTx(ctx,tx,a.TenantID,c.TargetTeamID)
+		if resolveErr!=nil{
+			if errors.Is(resolveErr,ErrSupportTeamUnavailable)||errors.Is(resolveErr,ErrSupportTeamEmpty)||errors.Is(resolveErr,ErrSupportTeamAmbiguous)||errors.Is(resolveErr,ErrSupportTeamInvalid){
+				reason:="support team or active membership changed before approval"
+				if errors.Is(resolveErr,ErrSupportTeamEmpty){reason="support team has no active members"}
+				if staleErr:=markEscalationCandidateStale(ctx,tx,c,a.ActorID,reason);staleErr!=nil{return EscalationCandidate{},staleErr}
+				if commitErr:=tx.Commit(ctx);commitErr!=nil{return EscalationCandidate{},commitErr}
+				return EscalationCandidate{},ErrEscalationConflict
+			}
+			return EscalationCandidate{},resolveErr
+		}
+		selected,selectErr:=selectSupportTeamMember(c.CaseID,resolution.Members)
+		if selectErr!=nil{
+			if staleErr:=markEscalationCandidateStale(ctx,tx,c,a.ActorID,"support team has no resolvable active members");staleErr!=nil{return EscalationCandidate{},staleErr}
+			if commitErr:=tx.Commit(ctx);commitErr!=nil{return EscalationCandidate{},commitErr}
+			return EscalationCandidate{},ErrEscalationConflict
+		}
+		selectedIdentityID=selected.IdentityID
+		snapshotJSON,err=json.Marshal(map[string]any{
+			"team_id":resolution.TeamID,
+			"tenant_id":resolution.TenantID,
+			"team_version":resolution.TeamVersion,
+			"members":resolution.Members,
+			"selected_identity_id":selected.IdentityID,
+			"selected_membership_id":selected.MembershipID,
+			"selection_algorithm":"sha256-case-id-modulo-sorted-members-v1",
+		})
+		if err!=nil{return EscalationCandidate{},err}
+		resolvedIdentity=selected.IdentityID
+		resolvedTeamVersion=resolution.TeamVersion
+		teamSnapshot=snapshotJSON
+		c.ResolvedSupportIdentityID=selected.IdentityID
+		c.ResolvedTeamVersion=resolution.TeamVersion
+		c.TeamResolutionSnapshot=append(c.TeamResolutionSnapshot[:0],snapshotJSON...)
+	}else{
+		var activeIdentity string
+		err=tx.QueryRow(ctx,`SELECT identity_id FROM support_agents WHERE tenant_id=$1 AND identity_id=$2 AND active=true FOR SHARE`,a.TenantID,c.TargetSupportIdentityID).Scan(&activeIdentity)
+		if errors.Is(err,pgx.ErrNoRows){
+			if staleErr:=markEscalationCandidateStale(ctx,tx,c,a.ActorID,"target support agent is no longer active");staleErr!=nil{return EscalationCandidate{},staleErr}
+			if commitErr:=tx.Commit(ctx);commitErr!=nil{return EscalationCandidate{},commitErr}
+			return EscalationCandidate{},ErrEscalationConflict
+		}
+		if err!=nil{return EscalationCandidate{},err}
+	}
+
 	before,_:=json.Marshal(map[string]any{"status":caseStatus,"priority":priority,"assigned_support_identity_id":assignee})
-	newPriority:=priority;if c.TargetPriority!=""{newPriority=c.TargetPriority}
-	_,err=tx.Exec(ctx,`UPDATE support_cases SET assigned_support_identity_id=$3,priority=$4,updated_at=now() WHERE tenant_id=$1 AND id=$2`,a.TenantID,c.CaseID,c.TargetSupportIdentityID,newPriority)
+	newPriority:=priority
+	if c.TargetPriority!=""{newPriority=c.TargetPriority}
+	_,err=tx.Exec(ctx,`UPDATE support_cases SET assigned_support_identity_id=$3,priority=$4,updated_at=now() WHERE tenant_id=$1 AND id=$2`,a.TenantID,c.CaseID,selectedIdentityID,newPriority)
 	if err!=nil{return EscalationCandidate{},err}
-	after,_:=json.Marshal(map[string]any{"status":caseStatus,"priority":newPriority,"assigned_support_identity_id":c.TargetSupportIdentityID})
+	afterState:=map[string]any{"status":caseStatus,"priority":newPriority,"assigned_support_identity_id":selectedIdentityID}
+	if c.TargetTeamID!=""{
+		afterState["target_team_id"]=c.TargetTeamID
+		afterState["resolved_team_version"]=c.ResolvedTeamVersion
+		afterState["team_resolution_snapshot"]=json.RawMessage(snapshotJSON)
+	}
+	after,err:=json.Marshal(afterState)
+	if err!=nil{return EscalationCandidate{},err}
 	if _,err=tx.Exec(ctx,`INSERT INTO support_case_events(case_id,actor_identity_id,action,reason,before_state,after_state) VALUES($1,$2,'assigned',$3,$4::jsonb,$5::jsonb)`,c.CaseID,a.ActorID,a.Reason,before,after);err!=nil{return EscalationCandidate{},err}
-	if _,err=tx.Exec(ctx,`UPDATE support_escalation_candidates SET status='approved' WHERE tenant_id=$1 AND id=$2 AND status='pending'`,a.TenantID,c.ID);err!=nil{return EscalationCandidate{},err}
+	if _,err=tx.Exec(ctx,`
+		UPDATE support_escalation_candidates
+		SET status='approved',resolved_support_identity_id=NULLIF($3,''),
+			resolved_team_version=$4,team_resolution_snapshot=$5::jsonb
+		WHERE tenant_id=$1 AND id=$2 AND status='pending'
+	`,a.TenantID,c.ID,func()string{if resolvedIdentity==nil{return ""};return resolvedIdentity.(string)}(),resolvedTeamVersion,teamSnapshot);err!=nil{return EscalationCandidate{},err}
 	if _,err=tx.Exec(ctx,`INSERT INTO support_escalation_events(tenant_id,candidate_id,case_id,actor_identity_id,event_type,actor_kind,reason,before_state,after_state) VALUES($1,$2,$3,$4,'approved','operator',$5,$6::jsonb,$7::jsonb)`,a.TenantID,c.ID,c.CaseID,a.ActorID,a.Reason,before,after);err!=nil{return EscalationCandidate{},err}
-	if a.Notify {
-		data,_:=json.Marshal(map[string]any{"candidate_id":c.ID,"case_id":c.CaseID,"template_id":a.Template.ID,"template_revision":a.Template.Revision,"market_code":c.MarketID,"locale":c.Locale})
+	if a.Notify{
+		data,_:=json.Marshal(map[string]any{"candidate_id":c.ID,"case_id":c.CaseID,"template_id":a.Template.ID,"template_revision":a.Template.Revision,"market_code":c.MarketID,"locale":c.Locale,"target_team_id":c.TargetTeamID,"assigned_support_identity_id":selectedIdentityID})
 		eventID,idErr:=newID();if idErr!=nil{return EscalationCandidate{},idErr}
 		if _,err=outbox.AppendDomainEvent(ctx,tx,outbox.DomainEvent{
 			ID:eventID,Type:"support.escalation.approved",Version:1,OccurredAt:a.At.UTC(),
@@ -341,9 +403,10 @@ func (r postgresEscalationRepository) ApproveCandidate(ctx context.Context,a Esc
 		});err!=nil{return EscalationCandidate{},err}
 	}
 	if err=tx.Commit(ctx);err!=nil{return EscalationCandidate{},err}
-	c.Status="approved";c.CaseStatus=caseStatus;c.CasePriority=newPriority;c.CurrentAssigneeID=c.TargetSupportIdentityID
+	c.Status="approved";c.CaseStatus=caseStatus;c.CasePriority=newPriority;c.CurrentAssigneeID=selectedIdentityID
 	return c,nil
 }
+
 
 func (r postgresEscalationRepository) RejectCandidate(ctx context.Context,tenant,id,actor,reason string,at time.Time)(EscalationCandidate,error){
 	tx,err:=r.store.DB.BeginTx(ctx,pgx.TxOptions{});if err!=nil{return EscalationCandidate{},err};defer tx.Rollback(ctx)
