@@ -100,6 +100,12 @@ type FeatureGateResolver interface {
 	Enabled(context.Context, Scope) (bool, error)
 }
 
+// ClosedFeatureGateResolver keeps all feature-gated B2B scopes disabled until
+// their server-side entitlement adapters are explicitly wired.
+type ClosedFeatureGateResolver struct{}
+
+func (ClosedFeatureGateResolver) Enabled(context.Context,Scope)(bool,error){return false,nil}
+
 // AuthorizationContext must be populated from current database state inside
 // the request's authorization transaction. Client-supplied IDs are selectors,
 // never proof of membership, property visibility, or command authority.
