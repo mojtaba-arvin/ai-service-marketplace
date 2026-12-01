@@ -4,7 +4,6 @@ import (
     "context"
     "encoding/json"
     "errors"
-    "fmt"
     "strings"
     "time"
 
@@ -143,11 +142,20 @@ func (r PostgresCredentialRepository) Revoke(ctx context.Context, tenantID, id, 
     if err!=nil{return ErrCredentialRepository}
     defer tx.Rollback(ctx)
     var revokedAt *time.Time
-    var createdBy string
-    err=tx.QueryRow(ctx,"SELECT revoked_at,created_by_identity_id FROM b2b_integration_credentials WHERE tenant_id=$1 AND id=$2 FOR UPDATE",tenantID,id).Scan(&revokedAt,&createdBy)
+    var organizationID string
+    err=tx.QueryRow(ctx,"SELECT revoked_at,organization_id FROM b2b_integration_credentials WHERE tenant_id=$1 AND id=$2 FOR UPDATE",tenantID,id).Scan(&revokedAt,&organizationID)
     if errors.Is(err,pgx.ErrNoRows){return ErrInvalidCredential}
     if err!=nil{return ErrCredentialRepository}
     if revokedAt!=nil { return tx.Commit(ctx) }
+    var activeMembership bool
+    if err=tx.QueryRow(ctx,`
+        SELECT EXISTS(
+            SELECT 1 FROM organization_memberships om
+            JOIN identity_memberships im ON im.identity_id=om.identity_id AND im.tenant_id=om.tenant_id AND im.role=om.identity_role
+            WHERE om.tenant_id=$1 AND om.organization_id=$2 AND om.identity_id=$3
+              AND om.status='active' AND im.status='active'
+        )
+    `,tenantID,organizationID,actorID).Scan(&activeMembership);err!=nil||!activeMembership{return ErrCredentialManagementDenied}
     tag,err:=tx.Exec(ctx,`
         UPDATE b2b_integration_credentials
         SET revoked_at=$1,revoked_by_identity_id=$2,revoke_reason=$3
@@ -185,7 +193,7 @@ type PostgresAuthorizationResolver struct { DB *pgxpool.Pool }
 func (r PostgresAuthorizationResolver) ResolveCurrent(ctx context.Context, identityID, tenantID, organizationID, propertyID string) (AuthorizationContext,error) {
     var result AuthorizationContext
     if r.DB==nil||identityID==""||tenantID==""||organizationID==""||propertyID=="" { return result,ErrAccessDenied }
-    tx,err:=r.DB.BeginTx(ctx,pgx.TxOptions{AccessMode:pgx.ReadOnly})
+    tx,err:=r.DB.BeginTx(ctx,pgx.TxOptions{IsoLevel:pgx.Serializable})
     if err!=nil{return result,ErrAccessDenied}
     defer tx.Rollback(ctx)
     var active,visible bool
@@ -212,4 +220,3 @@ func (r PostgresAuthorizationResolver) ResolveCurrent(ctx context.Context, ident
 
 var _ CredentialRepository = PostgresCredentialRepository{}
 var _ AuthorizationResolver = PostgresAuthorizationResolver{}
-var _ = fmt.Sprintf
