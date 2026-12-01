@@ -316,7 +316,7 @@ The rotation utility is not started by the API or normal Compose startup. After 
 OFFLINE_SYNC_ROTATION_CONFIRM=REENCRYPT_OFFLINE_SYNC_COMMANDS \
 OFFLINE_SYNC_ROTATION_ID=offline-sync-rotation-2026-12-a \
 OFFLINE_SYNC_ROTATION_BATCH_SIZE=100 \
-docker compose --profile offline-sync-key-rotation run --rm offline-sync-key-rotation
+docker compose --env-file .env.production --profile offline-sync-key-rotation run --rm offline-sync-key-rotation
 ```
 
 The command prints only batch counts, the rotation ID, active key ID and remaining live key IDs. It never prints payloads or key material. Re-run with the same rotation ID after an interrupted run; already committed rows have the active key ID and are skipped. The utility never removes a key or claims that backups are re-encrypted.
