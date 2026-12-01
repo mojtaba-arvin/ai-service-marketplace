@@ -1,8 +1,8 @@
 # Finance ledger account mappings
 
-- Status: implementation proposal for Issue #596; merge and maintainer acceptance pending
+- Status: implemented and merged; Issue #596 is closed and migration 043 is registered in the production migration runner
 - Migration: `043_finance_ledger_account_mappings.sql`
-- Related: #232, #009, #031, #032, #040, #041, #042, #596, #597
+- Related: #232, #009, #031, #032, #040, #041, #042, #043, #044, #596, #597
 
 ## Mapping contract
 
