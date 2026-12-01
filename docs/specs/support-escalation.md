@@ -13,6 +13,7 @@ The team manager cannot add or remove their own membership. This prevents a mana
 - Every team mutation increments its version.
 - Membership additions create new immutable membership rows. Removal is a one-way timestamped transition; re-adding the same identity creates a new row.
 - A membership must reference an existing support agent in the same tenant. Inactive agents cannot be added.
+- If a support agent is later deactivated or loses its support-role membership, the historical team membership row is retained; approval-time resolution excludes that identity until eligibility is restored.
 - Team, membership and append-only team-event rows are retained; there is no delete or truncate path.
 - Create, rename, archive, add and remove require a bounded non-empty reason and append before/after audit state in the same transaction.
 
