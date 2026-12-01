@@ -148,7 +148,7 @@ func (s Service) Submit(ctx context.Context, actor Actor, versionID string) (Ver
 	}
 	return s.Repository.Transition(ctx, TransitionCommand{
 		TenantID: actor.TenantID, VersionID: versionID, ExpectedStatus: StatusDraft,
-		NextStatus: StatusSubmitted, ActorIdentityID: actor.IdentityID, Reason: "author_submitted",
+		NextStatus: StatusSubmitted, ActorIdentityID: actor.IdentityID, RequiredGrant:ActionAuthor, Reason: "author_submitted",
 		At: s.now(),
 	})
 }
