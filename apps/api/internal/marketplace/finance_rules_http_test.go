@@ -259,7 +259,7 @@ func TestFinanceRulesHTTPUsesSessionGrantsAndKeepsPreviewReadOnly(t *testing.T) 
 		t.Fatalf("scheduled state/time not persisted: %+v", scheduledRecord)
 	}
 	var scheduledActor string
-	if err := pool.QueryRow(ctx, \`SELECT actor_id FROM finance_rule_lifecycle_events WHERE tenant_id=$1 AND rule_id=$2 AND version=2 AND event_type='scheduled'\`, platformTenantID, record.Rule.ID).Scan(&scheduledActor); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT actor_id FROM finance_rule_lifecycle_events WHERE tenant_id=$1 AND rule_id=$2 AND version=2 AND event_type='scheduled'`, platformTenantID, record.Rule.ID).Scan(&scheduledActor); err != nil {
 		t.Fatal(err)
 	}
 	if scheduledActor != publisher.SubjectID {
