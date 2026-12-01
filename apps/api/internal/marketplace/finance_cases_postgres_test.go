@@ -139,6 +139,13 @@ func TestFinanceCaseWorkflowPostgres(t *testing.T) {
 	reversalPayload,reversalSignature := signedFinanceCaseWebhook(t,fakeProvider,reversalEvent)
 	reversal,_,err = store.ApplyFinanceCaseWebhook(ctx,verifier,reversalPayload,reversalSignature)
 	if err != nil { t.Fatal(err) }
+	pendingReversalAttempt := FinanceCaseInput{CaseType:FinanceCaseRefund,OrderID:orderID,
+		SourcePaymentOperationID:op.ID,SourceJournalID:journalID,ProviderCode:"fake",
+		ProviderIdempotencyKey:"refund-before-reversal-reconcile-"+orderID,AmountMinor:1,Currency:"OMR",
+		Reason:"Pending reversal must not release exposure"}
+	if _,_,err = store.CreateFinanceCase(ctx,requester,pendingReversalAttempt); !errors.Is(err,ErrFinanceCaseExposureExceeded) {
+		t.Fatalf("pending payout reversal must not offset original exposure: %v",err)
+	}
 	compensation,err := store.ReverseJournal(ctx,"reverse-payout-"+orderID,payoutJournal.ID,"Payout reversal")
 	if err != nil { t.Fatal(err) }
 	reversal,err = store.ReconcileFinanceCase(ctx,approver,reversal.ID,compensation.ID,"Compensating journal confirmed")
@@ -164,6 +171,15 @@ func TestFinanceCaseWorkflowPostgres(t *testing.T) {
 	}
 
 	// Partial provider failure is a terminal failed case and never links a journal.
+	// Continue the timeout, chargeback and discrepancy cases against a
+	// fresh capture so the fully reserved wrong-journal case above remains
+	// isolated at its original source-capture ceiling.
+	orderID2 := seedOrderPaymentAttributionOrder(t,ctx,pool,tenant,customer.SubjectID,"requested","OM","OMR",1000)
+	op2,journalID2 := createSucceededOrderCapture(t,ctx,pool,store,customer,orderID2,
+		"capture-"+orderID2,"finance-case-"+newTestID(t),1000,"OMR")
+	if _,err = store.AttributeSuccessfulOrderCapture(ctx,op2.ID); err != nil { t.Fatal(err) }
+	orderID,op,journalID = orderID2,op2,journalID2
+
 	refundInput := FinanceCaseInput{CaseType:FinanceCaseRefund,OrderID:orderID,
 		SourcePaymentOperationID:op.ID,SourceJournalID:journalID,ProviderCode:"fake",
 		ProviderIdempotencyKey:"refund-failed-"+orderID,AmountMinor:250,Currency:"OMR",Reason:"Refund request"}
