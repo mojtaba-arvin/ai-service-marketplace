@@ -13,6 +13,23 @@ import (
 
 var ErrCredentialRepository = errors.New("integration credential repository operation failed")
 
+func (r PostgresCredentialRepository) HasGrant(ctx context.Context, tenantID, identityID, action string) (bool,error) {
+    if r.DB==nil||strings.TrimSpace(tenantID)==""||strings.TrimSpace(identityID)==""||action!=credentialManageGrant {
+        return false,ErrCredentialManagementDenied
+    }
+    var allowed bool
+    err:=r.DB.QueryRow(ctx,`
+        SELECT EXISTS(
+            SELECT 1 FROM operator_action_grants g
+            JOIN identity_memberships im ON im.identity_id=g.identity_id AND im.tenant_id=g.tenant_id
+            WHERE g.tenant_id=$1 AND g.identity_id=$2 AND g.action=$3
+              AND g.revoked_at IS NULL AND im.role='operator' AND im.status='active'
+        )
+    `,tenantID,identityID,action).Scan(&allowed)
+    if err!=nil{return false,ErrCredentialRepository}
+    return allowed,nil
+}
+
 // PostgresCredentialRepository persists only peppered digests. The tables it
 // uses are coordinator-owned and are introduced by the #232 migration.
 type PostgresCredentialRepository struct { DB *pgxpool.Pool }
@@ -37,7 +54,7 @@ func (r PostgresCredentialRepository) Create(ctx context.Context, record Credent
           ON om.organization_id=o.id AND om.tenant_id=o.tenant_id
         JOIN identity_memberships im
           ON im.identity_id=om.identity_id AND im.tenant_id=om.tenant_id
-         AND im.role=om.identity_role
+         AND im.role=om.identity_role AND im.role='operator'
         WHERE o.id=$1 AND o.tenant_id=$2 AND om.identity_id=$3
           AND o.status='active' AND om.status='active' AND im.status='active'
         FOR SHARE OF o,om,im
@@ -167,7 +184,7 @@ func (r PostgresCredentialRepository) Revoke(ctx context.Context, tenantID, id, 
             SELECT 1 FROM organization_memberships om
             JOIN identity_memberships im ON im.identity_id=om.identity_id AND im.tenant_id=om.tenant_id AND im.role=om.identity_role
             WHERE om.tenant_id=$1 AND om.organization_id=$2 AND om.identity_id=$3
-              AND om.status='active' AND im.status='active'
+              AND om.status='active' AND im.status='active' AND im.role='operator'
         )
     `,tenantID,organizationID,actorID).Scan(&activeMembership);err!=nil||!activeMembership{return ErrCredentialManagementDenied}
     if revokedAt!=nil { return tx.Commit(ctx) }
@@ -234,4 +251,5 @@ func (r PostgresAuthorizationResolver) ResolveCurrent(ctx context.Context, ident
 }
 
 var _ CredentialRepository = PostgresCredentialRepository{}
+var _ CredentialGrantChecker = PostgresCredentialRepository{}
 var _ AuthorizationResolver = PostgresAuthorizationResolver{}
