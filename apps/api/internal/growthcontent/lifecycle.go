@@ -111,6 +111,7 @@ func validActor(actor Actor) bool {
 }
 
 func (s Service) CreateDraft(ctx context.Context, actor Actor, page Page, provenance AIProvenance) (Version, error) {
+	page.TenantID = actor.TenantID
 	if err := s.authorize(ctx, actor, ActionAuthor); err != nil { return Version{}, err }
 	if s.Repository == nil { return Version{}, ErrInvalid }
 	if err := Validate(page); err != nil { return Version{}, err }
@@ -240,6 +241,7 @@ func (s Service) ActivateDue(ctx context.Context, limit int) (int, error) {
 			NextStatus: next, ActorIdentityID: "system:growth-scheduler",
 			PublisherIdentityID: row.PublisherIdentityID, Reason: reason, At: now,
 		})
+		if errors.Is(transitionErr,ErrConflict) { continue }
 		if transitionErr != nil { return activated, transitionErr }
 		if transitioned.Page.Status == StatusPublished { activated++ }
 	}
