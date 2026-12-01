@@ -27,10 +27,11 @@ The earlier sections that show #595, #596 or #597 as pending are historical. The
 
 1. **#598 / PR #636 — Finance rule lifecycle HTTP/OpenAPI.** Route-only; no migration. The branch also carries #635's effective-until scheduling/activation guard because the routes expose these transitions. PR #636 is open and exact-head checks have not yet been confirmed here; no acceptance or merge is claimed.
 2. **#631 — FIN-008 cumulative source-capture exposure.** Product decision recorded; migration 046 reserved after #598. Aggregate payout/refund/chargeback exposure transactionally; unknown outcomes stay reserved; reconciled payout reversal offsets only its original payout. No provider submission.
-3. **#591 — Support escalation persistence/routes.** Module-private #307 is merged; next shared integration after #631.
-4. **#615 — Professional CRM export audit.** Privacy/audit-critical. Persist metadata and hashes only; never persist CSV bodies or unnecessary PII.
-5. **#592 — Growth publication persistence/routes.** Module-private #522 is merged; publication and scheduled activation must recheck current eligibility transactionally.
-6. **#593 — Professional offline-sync journal/replay.** Module-private #343 is merged; Orders, Identity/device/session, offer and client dependencies must be verified before allocation.
+3. **#633 — FIN-007 settlement mappings.** Separate case-settlement mapping contract and explicit debit/credit account roles; migration 047 reserved after #631. No defaults and no provider submission.
+4. **#591 — Support escalation persistence/routes.** Module-private #307 is merged; next shared integration after #633.
+5. **#615 — Professional CRM export audit.** Privacy/audit-critical. Persist metadata and hashes only; never persist CSV bodies or unnecessary PII.
+6. **#592 — Growth publication persistence/routes.** Module-private #522 is merged; publication and scheduled activation must recheck current eligibility transactionally.
+7. **#593 — Professional offline-sync journal/replay.** Module-private #343 is merged; Orders, Identity/device/session, offer and client dependencies must be verified before allocation.
 
 Only one shared migration/HTTP registration/OpenAPI integration may be active at a time. Module-private work may proceed in parallel only on non-coordinator-owned paths. Allocate 046 only when the next proposal is reviewed against the live registry and exact current-main diff.
 
