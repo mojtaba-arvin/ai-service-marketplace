@@ -30,7 +30,7 @@ func (r PostgresDeliveryRepository) ClaimDue(ctx context.Context, now, leaseUnti
     defer tx.Rollback(ctx)
     rows,err:=tx.Query(ctx,`
         SELECT d.id,d.tenant_id,d.subscription_id,d.event_id,d.event_type,d.schema_version,
-               d.payload,d.attempts,d.state
+               d.payload,d.attempts_since_replay,d.total_attempts,d.state
         FROM b2b_webhook_deliveries d
         WHERE ((d.state IN ('pending','retry') AND d.next_attempt_at<=$1)
             OR (d.state='leased' AND d.lease_expires_at<=$1))
@@ -42,7 +42,7 @@ func (r PostgresDeliveryRepository) ClaimDue(ctx context.Context, now, leaseUnti
     claimed:=make([]Delivery,0,limit)
     for rows.Next(){
         var d Delivery
-        if err=rows.Scan(&d.ID,&d.TenantID,&d.SubscriptionID,&d.EventID,&d.EventType,&d.SchemaVersion,&d.Payload,&d.Attempts,&d.State);err!=nil{rows.Close();return nil,ErrDeliveryRepository}
+        if err=rows.Scan(&d.ID,&d.TenantID,&d.SubscriptionID,&d.EventID,&d.EventType,&d.SchemaVersion,&d.Payload,&d.Attempts,&d.TotalAttempts,&d.State);err!=nil{rows.Close();return nil,ErrDeliveryRepository}
         claimed=append(claimed,d)
     }
     rowsErr:=rows.Err();rows.Close()
@@ -97,8 +97,9 @@ func (r PostgresDeliveryRepository) transition(ctx context.Context,d Delivery,a 
     if err!=nil{return ErrDeliveryRepository}
     defer tx.Rollback(ctx)
     var currentLease string
-    err=tx.QueryRow(ctx,"SELECT lease_token FROM b2b_webhook_deliveries WHERE tenant_id=$1 AND id=$2 AND state='leased' AND lease_expires_at>$3 FOR UPDATE",d.TenantID,d.ID,a.FinishedAt).Scan(&currentLease)
-    if err!=nil||currentLease==""||currentLease!=d.LeaseToken{return ErrDeliveryInvalid}
+    var attemptsSinceReplay,totalAttempts int
+    err=tx.QueryRow(ctx,"SELECT lease_token,attempts_since_replay,total_attempts FROM b2b_webhook_deliveries WHERE tenant_id=$1 AND id=$2 AND state='leased' AND lease_expires_at>$3 FOR UPDATE",d.TenantID,d.ID,a.FinishedAt).Scan(&currentLease,&attemptsSinceReplay,&totalAttempts)
+    if err!=nil||currentLease==""||currentLease!=d.LeaseToken||a.Number!=totalAttempts+1{return ErrDeliveryInvalid}
     attemptID,idErr:=newDeliveryID()
     if idErr!=nil{return ErrDeliveryRepository}
     _,err=tx.Exec(ctx,`
@@ -111,15 +112,15 @@ func (r PostgresDeliveryRepository) transition(ctx context.Context,d Delivery,a 
     if state=="retry" {
         tag,err=tx.Exec(ctx,`
             UPDATE b2b_webhook_deliveries
-            SET state='retry',attempts=$1,next_attempt_at=$2,lease_token=NULL,lease_expires_at=NULL,updated_at=$3
-            WHERE tenant_id=$4 AND id=$5 AND lease_token=$6
-        `,a.Number,*next,a.FinishedAt,d.TenantID,d.ID,d.LeaseToken)
+            SET state='retry',attempts_since_replay=$1,total_attempts=$2,next_attempt_at=$3,lease_token=NULL,lease_expires_at=NULL,updated_at=$4
+            WHERE tenant_id=$5 AND id=$6 AND lease_token=$7
+        `,attemptsSinceReplay+1,a.Number,*next,a.FinishedAt,d.TenantID,d.ID,d.LeaseToken)
     } else {
         tag,err=tx.Exec(ctx,`
             UPDATE b2b_webhook_deliveries
-            SET state=$1,attempts=$2,lease_token=NULL,lease_expires_at=NULL,updated_at=$3
-            WHERE tenant_id=$4 AND id=$5 AND lease_token=$6
-        `,state,a.Number,a.FinishedAt,d.TenantID,d.ID,d.LeaseToken)
+            SET state=$1,attempts_since_replay=$2,total_attempts=$3,lease_token=NULL,lease_expires_at=NULL,updated_at=$4
+            WHERE tenant_id=$5 AND id=$6 AND lease_token=$7
+        `,state,attemptsSinceReplay+1,a.Number,a.FinishedAt,d.TenantID,d.ID,d.LeaseToken)
     }
     if err!=nil||tag.RowsAffected()!=1{return ErrDeliveryRepository}
     if err=tx.Commit(ctx);err!=nil{return ErrDeliveryRepository}
@@ -130,9 +131,9 @@ func (r PostgresDeliveryRepository) GetDelivery(ctx context.Context,tenantID,id 
     var d Delivery
     if r.DB==nil{return d,ErrDeliveryRepository}
     err:=r.DB.QueryRow(ctx,`
-        SELECT id,tenant_id,subscription_id,event_id,event_type,schema_version,payload,attempts,state,created_at
+        SELECT id,tenant_id,subscription_id,event_id,event_type,schema_version,payload,attempts_since_replay,total_attempts,state,created_at
         FROM b2b_webhook_deliveries WHERE tenant_id=$1 AND id=$2
-    `,tenantID,id).Scan(&d.ID,&d.TenantID,&d.SubscriptionID,&d.EventID,&d.EventType,&d.SchemaVersion,&d.Payload,&d.Attempts,&d.State,&d.CreatedAt)
+    `,tenantID,id).Scan(&d.ID,&d.TenantID,&d.SubscriptionID,&d.EventID,&d.EventType,&d.SchemaVersion,&d.Payload,&d.Attempts,&d.TotalAttempts,&d.State,&d.CreatedAt)
     if errors.Is(err,pgx.ErrNoRows){return Delivery{},ErrDeliveryInvalid}
     if err!=nil{return Delivery{},ErrDeliveryRepository}
     return d,nil
@@ -189,7 +190,7 @@ func (r PostgresDeliveryRepository) Replay(ctx context.Context,tenantID,actorID,
     if err!=nil||!canManage{return ErrAccessDenied}
     tag,err:=tx.Exec(ctx,`
         UPDATE b2b_webhook_deliveries
-        SET state='pending',next_attempt_at=$1,lease_token=NULL,lease_expires_at=NULL,updated_at=$1
+        SET state='pending',attempts_since_replay=0,next_attempt_at=$1,lease_token=NULL,lease_expires_at=NULL,updated_at=$1
         WHERE tenant_id=$2 AND id=$3 AND state='dead_letter'
     `,now,tenantID,id)
     if err!=nil||tag.RowsAffected()!=1{return ErrDeliveryRepository}
