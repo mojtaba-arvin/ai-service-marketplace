@@ -107,7 +107,7 @@ func writeFinanceRuleError(w http.ResponseWriter,err error) {
 	switch {
 	case errors.Is(err,ErrSessionInvalid):
 		writeError(w,http.StatusUnauthorized,"authentication required")
-	case errors.Is(err,ErrForbidden),errors.Is(err,financerules.ErrLifecycleDenied):
+	case errors.Is(err,ErrForbidden),errors.Is(err,ErrMembershipNotFound),errors.Is(err,financerules.ErrLifecycleDenied):
 		writeError(w,http.StatusForbidden,"finance rule action is not authorized")
 	case errors.Is(err,financerules.ErrRuleNotFound):
 		writeError(w,http.StatusNotFound,"finance rule version not found")
