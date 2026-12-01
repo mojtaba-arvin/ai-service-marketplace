@@ -136,7 +136,8 @@ func (r postgresEscalationRepository) ListEligibleCases(ctx context.Context,p Es
 func (r postgresEscalationRepository) CreateCandidate(ctx context.Context,c EscalationCandidate)(EscalationCandidate,bool,error){
 	if r.store==nil||r.store.DB==nil{return EscalationCandidate{},false,ErrEscalationUnavailable}
 	if c.ID==""{id,err:=newID();if err!=nil{return EscalationCandidate{},false,err};c.ID=id}
-	row:=r.store.DB.QueryRow(ctx,`
+	tx,err:=r.store.DB.BeginTx(ctx,pgx.TxOptions{});if err!=nil{return EscalationCandidate{},false,err};defer tx.Rollback(ctx)
+	row:=tx.QueryRow(ctx,`
 		INSERT INTO support_escalation_candidates
 			(id,idempotency_key,tenant_id,case_id,market_code,locale,policy_id,policy_version,
 			 level,offset_from_due_seconds,trigger_at,sla_due_at,observed_at,case_updated_at,
@@ -150,10 +151,27 @@ func (r postgresEscalationRepository) CreateCandidate(ctx context.Context,c Esca
 		c.CaseStatus,c.CasePriority,nullIfEmpty(c.CurrentAssigneeID),nullIfEmpty(c.TargetTeamID),
 		nullIfEmpty(c.TargetSupportIdentityID),nullIfEmpty(c.TargetPriority),c.Status)
 	created,err:=scanEscalationCandidate(row)
-	if err==nil{return created,true,nil}
-	if !errors.Is(err,ErrEscalationConflict){return EscalationCandidate{},false,err}
-	existing,err:=r.GetCandidateByKey(ctx,c.TenantID,c.IdempotencyKey)
-	return existing,false,err
+	if errors.Is(err,ErrEscalationConflict){
+		_ = tx.Rollback(ctx)
+		existing,readErr:=r.GetCandidateByKey(ctx,c.TenantID,c.IdempotencyKey)
+		return existing,false,readErr
+	}
+	if err!=nil{return EscalationCandidate{},false,err}
+	before:=[]byte(`{}`)
+	after,err:=json.Marshal(map[string]any{
+		"status":created.Status,"policy_id":created.PolicyID,"policy_version":created.PolicyVersion,
+		"level":created.Level,"trigger_at":created.TriggerAt.UTC(),"sla_due_at":created.SLADueAt.UTC(),
+		"market_code":created.MarketID,"locale":created.Locale,
+		"target_support_identity_id":created.TargetSupportIdentityID,"target_team_id":created.TargetTeamID,
+	})
+	if err!=nil{return EscalationCandidate{},false,err}
+	if _,err=tx.Exec(ctx,`
+		INSERT INTO support_escalation_events
+			(tenant_id,candidate_id,case_id,actor_identity_id,event_type,actor_kind,reason,before_state,after_state)
+		VALUES($1,$2,$3,NULL,'candidate_created','system','SLA risk candidate generated',$4::jsonb,$5::jsonb)
+	`,created.TenantID,created.ID,created.CaseID,before,after);err!=nil{return EscalationCandidate{},false,err}
+	if err=tx.Commit(ctx);err!=nil{return EscalationCandidate{},false,err}
+	return created,true,nil
 }
 
 func nullIfEmpty(s string) any { if s=="" {return nil}; return s }
@@ -218,10 +236,14 @@ func (r postgresEscalationRepository) ApproveCandidate(ctx context.Context,a Esc
 	after,_:=json.Marshal(map[string]any{"status":caseStatus,"priority":newPriority,"assigned_support_identity_id":c.TargetSupportIdentityID})
 	if _,err=tx.Exec(ctx,`INSERT INTO support_case_events(case_id,actor_identity_id,action,reason,before_state,after_state) VALUES($1,$2,'assigned',$3,$4::jsonb,$5::jsonb)`,c.CaseID,a.ActorID,a.Reason,before,after);err!=nil{return EscalationCandidate{},err}
 	if _,err=tx.Exec(ctx,`UPDATE support_escalation_candidates SET status='approved' WHERE tenant_id=$1 AND id=$2 AND status='pending'`,a.TenantID,c.ID);err!=nil{return EscalationCandidate{},err}
-	if _,err=tx.Exec(ctx,`INSERT INTO support_escalation_events(tenant_id,candidate_id,case_id,actor_identity_id,event_type,reason,before_state,after_state) VALUES($1,$2,$3,$4,'approved',$5,$6::jsonb,$7::jsonb)`,a.TenantID,c.ID,c.CaseID,a.ActorID,a.Reason,before,after);err!=nil{return EscalationCandidate{},err}
+	if _,err=tx.Exec(ctx,`INSERT INTO support_escalation_events(tenant_id,candidate_id,case_id,actor_identity_id,event_type,actor_kind,reason,before_state,after_state) VALUES($1,$2,$3,$4,'approved','operator',$5,$6::jsonb,$7::jsonb)`,a.TenantID,c.ID,c.CaseID,a.ActorID,a.Reason,before,after);err!=nil{return EscalationCandidate{},err}
 	if a.Notify {
-		payload,_:=json.Marshal(map[string]any{"candidate_id":c.ID,"case_id":c.CaseID,"tenant_id":a.TenantID,"template_id":a.Template.ID,"template_revision":a.Template.Revision,"market_code":c.MarketID,"locale":c.Locale})
-		if _,err=outbox.Append(ctx,tx,"support_escalation",c.ID,"support.escalation.approved",payload);err!=nil{return EscalationCandidate{},err}
+		data,_:=json.Marshal(map[string]any{"candidate_id":c.ID,"case_id":c.CaseID,"template_id":a.Template.ID,"template_revision":a.Template.Revision,"market_code":c.MarketID,"locale":c.Locale})
+		eventID,idErr:=newID();if idErr!=nil{return EscalationCandidate{},idErr}
+		if _,err=outbox.AppendDomainEvent(ctx,tx,outbox.DomainEvent{
+			ID:eventID,Type:"support.escalation.approved",Version:1,OccurredAt:a.At.UTC(),
+			TenantID:a.TenantID,Aggregate:outbox.EventAggregate{Type:"support_escalation",ID:c.ID},Data:data,
+		});err!=nil{return EscalationCandidate{},err}
 	}
 	if err=tx.Commit(ctx);err!=nil{return EscalationCandidate{},err}
 	c.Status="approved";c.CaseStatus=caseStatus;c.CasePriority=newPriority;c.CurrentAssigneeID=c.TargetSupportIdentityID
@@ -236,7 +258,7 @@ func (r postgresEscalationRepository) RejectCandidate(ctx context.Context,tenant
 	before,_:=json.Marshal(map[string]any{"status":c.Status})
 	_,err=tx.Exec(ctx,`UPDATE support_escalation_candidates SET status='rejected' WHERE tenant_id=$1 AND id=$2`,tenant,id);if err!=nil{return EscalationCandidate{},err}
 	after,_:=json.Marshal(map[string]any{"status":"rejected"})
-	if _,err=tx.Exec(ctx,`INSERT INTO support_escalation_events(tenant_id,candidate_id,case_id,actor_identity_id,event_type,reason,before_state,after_state) VALUES($1,$2,$3,$4,'rejected',$5,$6::jsonb,$7::jsonb)`,tenant,id,c.CaseID,actor,reason,before,after);err!=nil{return EscalationCandidate{},err}
+	if _,err=tx.Exec(ctx,`INSERT INTO support_escalation_events(tenant_id,candidate_id,case_id,actor_identity_id,event_type,actor_kind,reason,before_state,after_state) VALUES($1,$2,$3,$4,'rejected','operator',$5,$6::jsonb,$7::jsonb)`,tenant,id,c.CaseID,actor,reason,before,after);err!=nil{return EscalationCandidate{},err}
 	if err=tx.Commit(ctx);err!=nil{return EscalationCandidate{},err}
 	c.Status="rejected";return c,nil
 }
