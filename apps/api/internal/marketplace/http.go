@@ -9,6 +9,10 @@ import (
  "time"
 )
 
+type SecurityTelemetry interface {
+	RecordSecurityEvent(category, outcome string)
+}
+
 type OTPDelivery interface { SendOTP(ctx context.Context,phone,code,idempotencyKey string) error }
 
 type Handler struct {
@@ -20,6 +24,7 @@ type Handler struct {
  OTPPepper []byte
  SessionPepper []byte
  OfflineSyncEncryptionKey []byte
+ SecurityTelemetry SecurityTelemetry
  OTPDelivery OTPDelivery
  AccessTTL time.Duration
  RefreshTTL time.Duration
@@ -96,6 +101,12 @@ func (h *Handler) principal(r *http.Request)(SessionPrincipal,error){
  return h.Store.AuthenticateAccessToken(r.Context(),token,h.SessionPepper)
 }
 
+func (h *Handler) recordSecurityEvent(category, outcome string) {
+	if h != nil && h.SecurityTelemetry != nil {
+		h.SecurityTelemetry.RecordSecurityEvent(category, outcome)
+	}
+}
+
 func (h *Handler) requestOTP(w http.ResponseWriter,r *http.Request){
  if h.TestMode{writeError(w,http.StatusNotFound,"not found");return}
  if h.OTPDelivery==nil||len(h.OTPPepper)<otpPepperMinBytes{writeError(w,http.StatusServiceUnavailable,"OTP delivery is not configured");return}
@@ -147,9 +158,11 @@ func (h *Handler) verifyOTP(w http.ResponseWriter,r *http.Request){
  if err!=nil{writeError(w,http.StatusInternalServerError,"could not issue session");return}
  if r.Header.Get("X-Session-Transport")=="cookie" {
   if err=h.setSessionCookies(w,tokens);err!=nil{writeError(w,http.StatusInternalServerError,"could not establish session cookies");return}
+  h.recordSecurityEvent("session_refresh","success")
   writeJSON(w,http.StatusOK,map[string]any{"session_id":tokens.SessionID,"access_expires_at":tokens.AccessExpiresAt,"refresh_expires_at":tokens.RefreshExpiresAt})
   return
  }
+ h.recordSecurityEvent("session_refresh","success")
  writeJSON(w,http.StatusOK,tokens)
 }
 
@@ -158,18 +171,20 @@ func (h *Handler) refreshSession(w http.ResponseWriter,r *http.Request){
  var in struct{RefreshToken string `json:"refresh_token"`}
  refreshToken:=cookieValue(r,refreshCookieName)
  if refreshToken=="" && r.Header.Get("X-Session-Transport")!="cookie" {
-  if json.NewDecoder(r.Body).Decode(&in)!=nil { writeError(w,http.StatusBadRequest,"refresh token is required");return }
+  if json.NewDecoder(r.Body).Decode(&in)!=nil { h.recordSecurityEvent("session_refresh","invalid");writeError(w,http.StatusBadRequest,"refresh token is required");return }
   refreshToken=in.RefreshToken
  }
- if refreshToken==""{writeError(w,http.StatusBadRequest,"refresh token is required");return}
+ if refreshToken==""{h.recordSecurityEvent("session_refresh","invalid");writeError(w,http.StatusBadRequest,"refresh token is required");return}
  accessTTL,refreshTTL:=h.sessionTTLs()
  tokens,err:=h.Store.RotateSession(r.Context(),refreshToken,h.SessionPepper,accessTTL,refreshTTL)
- if err!=nil{h.clearSessionCookies(w);writeError(w,http.StatusUnauthorized,"refresh token is invalid or has been replayed");return}
+ if err!=nil{ outcome:="error";if errors.Is(err,ErrSessionReplay){outcome="replay"}else if errors.Is(err,ErrSessionInvalid){outcome="denied"};h.recordSecurityEvent("session_refresh",outcome);h.clearSessionCookies(w);writeError(w,http.StatusUnauthorized,"refresh token is invalid or has been replayed");return}
  if r.Header.Get("X-Session-Transport")=="cookie" || cookieValue(r,refreshCookieName)!="" {
-  if err=h.setSessionCookies(w,tokens);err!=nil{writeError(w,http.StatusInternalServerError,"could not rotate session cookies");return}
+  if err=h.setSessionCookies(w,tokens);err!=nil{h.recordSecurityEvent("session_refresh","error");writeError(w,http.StatusInternalServerError,"could not rotate session cookies");return}
+  h.recordSecurityEvent("session_refresh","success")
   writeJSON(w,http.StatusOK,map[string]any{"session_id":tokens.SessionID,"access_expires_at":tokens.AccessExpiresAt,"refresh_expires_at":tokens.RefreshExpiresAt})
   return
  }
+ h.recordSecurityEvent("session_refresh","success")
  writeJSON(w,http.StatusOK,tokens)
 }
 
