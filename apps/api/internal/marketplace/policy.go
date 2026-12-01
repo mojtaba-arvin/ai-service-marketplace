@@ -31,6 +31,7 @@ const (
 	ActionIncidentEvidenceManage Action = "incident:evidence:manage"
 	ActionOperatorAuditRead Action = "operator:audit:read"
 	ActionSupportCaseRead   Action = "support:case:read"
+	ActionSupportTeamManage Action = "support:team:manage"
 	ActionSupportCaseComment Action = "support:case:comment"
 	ActionLedgerPost        Action = "ledger:post"
 	ActionIdentityRead      Action = "identity:read_sensitive"
