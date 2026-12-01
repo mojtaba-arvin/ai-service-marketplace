@@ -171,7 +171,7 @@ func (h *Handler) refreshSession(w http.ResponseWriter,r *http.Request){
  var in struct{RefreshToken string `json:"refresh_token"`}
  refreshToken:=cookieValue(r,refreshCookieName)
  if refreshToken=="" && r.Header.Get("X-Session-Transport")!="cookie" {
-  if json.NewDecoder(r.Body).Decode(&in)!=nil { writeError(w,http.StatusBadRequest,"refresh token is required");return }
+  if json.NewDecoder(r.Body).Decode(&in)!=nil { h.recordSecurityEvent("session_refresh","invalid");writeError(w,http.StatusBadRequest,"refresh token is required");return }
   refreshToken=in.RefreshToken
  }
  if refreshToken==""{h.recordSecurityEvent("session_refresh","invalid");writeError(w,http.StatusBadRequest,"refresh token is required");return}
@@ -180,9 +180,11 @@ func (h *Handler) refreshSession(w http.ResponseWriter,r *http.Request){
  if err!=nil{ outcome:="denied";if errors.Is(err,ErrSessionReplay){outcome="replay"};h.recordSecurityEvent("session_refresh",outcome);h.clearSessionCookies(w);writeError(w,http.StatusUnauthorized,"refresh token is invalid or has been replayed");return}
  if r.Header.Get("X-Session-Transport")=="cookie" || cookieValue(r,refreshCookieName)!="" {
   if err=h.setSessionCookies(w,tokens);err!=nil{h.recordSecurityEvent("session_refresh","error");writeError(w,http.StatusInternalServerError,"could not rotate session cookies");return}
+  h.recordSecurityEvent("session_refresh","success")
   writeJSON(w,http.StatusOK,map[string]any{"session_id":tokens.SessionID,"access_expires_at":tokens.AccessExpiresAt,"refresh_expires_at":tokens.RefreshExpiresAt})
   return
  }
+ h.recordSecurityEvent("session_refresh","success")
  writeJSON(w,http.StatusOK,tokens)
 }
 
