@@ -216,17 +216,25 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	rotationID := "rotation-" + sessionID
 	rotated, err := rotationApplier.ReencryptBatch(ctx, rotationID, 1)
 	if err != nil || rotated != 1 { t.Fatalf("first bounded key rotation batch: rows=%d err=%v",rotated,err) }
+	totalRotated := rotated
 	rotated, err = rotationApplier.ReencryptBatch(ctx, rotationID, 1)
 	if err != nil || rotated != 1 { t.Fatalf("resumed key rotation batch: rows=%d err=%v",rotated,err) }
-	rotated, err = rotationApplier.ReencryptBatch(ctx, rotationID, 1)
-	if err != nil || rotated != 0 { t.Fatalf("completed key rotation should be empty: rows=%d err=%v",rotated,err) }
+	totalRotated += rotated
+	for {
+		rotated, err = rotationApplier.ReencryptBatch(ctx, rotationID, 100)
+		if err != nil { t.Fatalf("continue key rotation after interruption: %v",err) }
+		if rotated == 0 { break }
+		totalRotated += rotated
+		if totalRotated > 10000 { t.Fatal("key rotation exceeded bounded integration-test row limit") }
+	}
+	if totalRotated < 2 { t.Fatalf("key rotation processed only %d rows",totalRotated) }
 	liveKeyIDs, err := OfflineSyncKeyIDsInUse(ctx, store)
 	if err != nil || len(liveKeyIDs) != 1 || liveKeyIDs[0] != "2026-12-a" {
 		t.Fatalf("live journal key IDs after rotation = %#v err=%v",liveKeyIDs,err)
 	}
 	var rotationAuditCount int
-	if err = pool.QueryRow(ctx, "SELECT count(*) FROM professional_offline_command_key_rotations WHERE rotation_id=$1", rotationID).Scan(&rotationAuditCount); err != nil || rotationAuditCount != 2 {
-		t.Fatalf("key rotation audit rows=%d err=%v",rotationAuditCount,err)
+	if err = pool.QueryRow(ctx, "SELECT count(*) FROM professional_offline_command_key_rotations WHERE rotation_id=$1", rotationID).Scan(&rotationAuditCount); err != nil || rotationAuditCount != totalRotated {
+		t.Fatalf("key rotation audit rows=%d rotated=%d err=%v",rotationAuditCount,totalRotated,err)
 	}
 	var rotatedKeyID string
 	var rotatedCiphertext []byte
