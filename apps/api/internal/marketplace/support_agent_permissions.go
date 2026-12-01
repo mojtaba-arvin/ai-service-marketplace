@@ -34,6 +34,7 @@ var supportAgentGrantableActions = map[Action]struct{}{
 	ActionSupportCaseRead: {},
 	ActionSupportEscalationManage: {},
 	ActionSupportEscalationApprove: {},
+	ActionSupportTeamManage: {},
 }
 
 func validSupportAgentGrantAction(action Action) bool {
