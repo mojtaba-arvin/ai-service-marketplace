@@ -252,8 +252,7 @@ func lockAndResolveSupportTeamTx(ctx context.Context, tx pgx.Tx, tenantID, teamI
 		  ON agent.tenant_id=membership.tenant_id AND agent.identity_id=membership.identity_id
 		WHERE membership.tenant_id=$1 AND membership.team_id=$2 AND membership.removed_at IS NULL
 		ORDER BY membership.identity_id,membership.id
-		FOR UPDATE OF membership
-		FOR SHARE OF agent
+		FOR SHARE OF membership,agent
 	`, tenantID, teamID)
 	if err != nil {
 		return SupportTeamResolution{}, err
