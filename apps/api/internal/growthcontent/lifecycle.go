@@ -56,6 +56,7 @@ type TransitionCommand struct {
 	ExpectedStatus Status
 	NextStatus Status
 	ActorIdentityID string
+	RequiredGrant Action
 	Reason string
 	At time.Time
 	ScheduledFor time.Time
@@ -113,9 +114,17 @@ func (s Service) CreateDraft(ctx context.Context, actor Actor, page Page, proven
 	if err := s.authorize(ctx, actor, ActionAuthor); err != nil { return Version{}, err }
 	if s.Repository == nil { return Version{}, ErrInvalid }
 	if err := Validate(page); err != nil { return Version{}, err }
+	if provenance.Origin == "" { provenance.Origin = "human" }
+	if len(provenance.Provider)>120 || len(provenance.Model)>120 || len(provenance.PromptVersion)>120 || len(provenance.SourceReferences)>20 {
+		return Version{}, fmt.Errorf("%w: provenance exceeds bounds",ErrInvalid)
+	}
+	for _,reference:=range provenance.SourceReferences { if strings.TrimSpace(reference)=="" || len(reference)>500 { return Version{},fmt.Errorf("%w: invalid source reference",ErrInvalid) } }
+	if provenance.Origin == "human" && (provenance.Provider!="" || provenance.Model!="" || provenance.PromptVersion!="" || !provenance.GeneratedAt.IsZero()) {
+		return Version{},fmt.Errorf("%w: human drafts cannot carry AI generation fields",ErrInvalid)
+	}
 	if provenance.Origin == "ai" && (strings.TrimSpace(provenance.Provider) == "" ||
 		strings.TrimSpace(provenance.Model) == "" || strings.TrimSpace(provenance.PromptVersion) == "" ||
-		provenance.GeneratedAt.IsZero()) {
+		provenance.GeneratedAt.IsZero() || provenance.GeneratedAt.After(s.now().Add(time.Minute))) {
 		return Version{}, fmt.Errorf("%w: AI draft provenance is incomplete", ErrInvalid)
 	}
 	if provenance.Origin != "" && provenance.Origin != "human" && provenance.Origin != "ai" {
@@ -126,7 +135,7 @@ func (s Service) CreateDraft(ctx context.Context, actor Actor, page Page, proven
 	page.ScheduledFor = time.Time{}
 	return s.Repository.CreateDraft(ctx, Version{
 		TenantID: actor.TenantID, Page: page, AuthorIdentityID: actor.IdentityID,
-		AIProvenance: provenance, CreatedAt: s.now(),
+		AIProvenance: provenance, CreatedAt: s.now(), RequiredGrant:ActionAuthor,
 	})
 }
 
@@ -161,7 +170,7 @@ func (s Service) Review(ctx context.Context, actor Actor, versionID string, appr
 	return s.Repository.Transition(ctx, TransitionCommand{
 		TenantID: actor.TenantID, VersionID: versionID, ExpectedStatus: StatusSubmitted,
 		NextStatus: next, ActorIdentityID: actor.IdentityID, ReviewerIdentityID: actor.IdentityID,
-		Reason: reason, ApprovalReference: approvalReference, At: s.now(),
+		Reason: reason, ApprovalReference: approvalReference, At: s.now(), RequiredGrant:ActionReview,
 	})
 }
 
@@ -186,7 +195,7 @@ func (s Service) Publish(ctx context.Context, actor Actor, versionID string, sch
 	return s.Repository.Transition(ctx, TransitionCommand{
 		TenantID: actor.TenantID, VersionID: versionID, ExpectedStatus: StatusApproved,
 		NextStatus: next, ActorIdentityID: actor.IdentityID, PublisherIdentityID: actor.IdentityID,
-		Reason: reason, ScheduledFor: scheduleFor.UTC(), At: at,
+		Reason: reason, ScheduledFor: scheduleFor.UTC(), At: at, RequiredGrant:ActionPublish,
 	})
 }
 
@@ -200,7 +209,7 @@ func (s Service) Unpublish(ctx context.Context, actor Actor, versionID, reason s
 	return s.Repository.Transition(ctx, TransitionCommand{
 		TenantID: actor.TenantID, VersionID: versionID, ExpectedStatus: StatusPublished,
 		NextStatus: StatusUnpublished, ActorIdentityID: actor.IdentityID,
-		PublisherIdentityID: actor.IdentityID, Reason: reason, At: s.now(),
+		PublisherIdentityID: actor.IdentityID, Reason: reason, At: s.now(), RequiredGrant:ActionPublish,
 	})
 }
 
@@ -226,13 +235,13 @@ func (s Service) ActivateDue(ctx context.Context, limit int) (int, error) {
 			next = StatusCancelled
 			reason = "scheduled_publication_cancelled_ineligible"
 		}
-		_, transitionErr := s.Repository.Transition(ctx, TransitionCommand{
+		transitioned, transitionErr := s.Repository.Transition(ctx, TransitionCommand{
 			TenantID: row.TenantID, VersionID: row.ID, ExpectedStatus: StatusScheduled,
 			NextStatus: next, ActorIdentityID: "system:growth-scheduler",
 			PublisherIdentityID: row.PublisherIdentityID, Reason: reason, At: now,
 		})
 		if transitionErr != nil { return activated, transitionErr }
-		if next == StatusPublished { activated++ }
+		if transitioned.Page.Status == StatusPublished { activated++ }
 	}
 	return activated, nil
 }
