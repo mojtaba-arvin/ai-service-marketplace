@@ -21,7 +21,7 @@ Issue #232 owns migration numbering and runner registration, shared HTTP route r
 | 051 | #657 | Offline-sync key ring rotation — merged |
 | 052 | #639 | Tenant membership lifecycle — merged in PR #683 |
 | 053 | #654 | Signed permission-manager recovery — merged in PR #685 |
-| 054 | #631 | Source-capture exposure index — allocated; implementation in PR #689 |
+| 054 | #631 | Source-capture exposure index — allocated; implementation in PR #691 |
 
 ## Latest integrations: #639 / migration 052 and #654 / migration 053 — complete
 
@@ -31,7 +31,7 @@ PR #685 merged #654 and migration 053 at `2f894a7ccb22754aa8a97ed7ede729fe967d1c
 
 ## Current serialized integration: #631 / migration 054 — in progress
 
-Migration 054 is allocated exclusively to #631 because cumulative payout/refund/chargeback exposure is the highest-priority financial safety gate before any future live provider execution or available-balance use. PR #689 is a Draft implementation on the exact branch contract `fix/issue-631-finance-case-exposure-cap-current-main`.
+Migration 054 is allocated exclusively to #631 because cumulative payout/refund/chargeback exposure is the highest-priority financial safety gate before any future live provider execution or available-balance use. PR #691 is a Draft implementation on current-main replay branch `fix/issue-631-finance-case-exposure-cap-current-main-v2` `fix/issue-631-finance-case-exposure-cap-current-main`.
 
 The implementation locks the immutable successful-capture attribution row `FOR UPDATE`, resolves idempotency before reservation, and calculates aggregate exposure in the same PostgreSQL transaction. Requested/accepted/unknown/confirmed/reconciled payout/refund/chargeback amounts remain reserved; authenticated failed payout/refund outcomes release only when no external effect is proven; chargebacks remain reserved because the case model cannot represent authoritative withdrawal/win evidence; only a reconciled exact payout reversal offsets its original payout. Migration 054 adds only a covering index; it adds no case columns or money-movement capability. Exact-head CI, PostgreSQL integration, Security, Work Item Guard and Commit identity are pending.
 
