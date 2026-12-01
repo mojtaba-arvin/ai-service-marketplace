@@ -13,6 +13,40 @@ import (
 
 var ErrCredentialRepository = errors.New("integration credential repository operation failed")
 
+func (r PostgresCredentialRepository) ResolveTenantForOrganization(ctx context.Context,identityID,organizationID string)(string,error){
+    if r.DB==nil||strings.TrimSpace(identityID)==""||strings.TrimSpace(organizationID)==""{return "",ErrCredentialManagementDenied}
+    var tenantID string
+    err:=r.DB.QueryRow(ctx,`
+        SELECT o.tenant_id
+        FROM organizations o
+        JOIN organization_memberships om ON om.organization_id=o.id AND om.tenant_id=o.tenant_id
+        JOIN identity_memberships im ON im.identity_id=om.identity_id AND im.tenant_id=om.tenant_id AND im.role=om.identity_role
+        WHERE o.id=$1 AND o.status='active' AND om.identity_id=$2
+          AND om.status='active' AND im.status='active' AND im.role='operator'
+        FOR SHARE OF o,om,im
+    `,organizationID,identityID).Scan(&tenantID)
+    if errors.Is(err,pgx.ErrNoRows){return "",ErrCredentialManagementDenied}
+    if err!=nil{return "",ErrCredentialRepository}
+    return tenantID,nil
+}
+
+func (r PostgresCredentialRepository) ResolveTenantForCredential(ctx context.Context,identityID,credentialID string)(string,error){
+    if r.DB==nil||strings.TrimSpace(identityID)==""||strings.TrimSpace(credentialID)==""{return "",ErrCredentialManagementDenied}
+    var tenantID string
+    err:=r.DB.QueryRow(ctx,`
+        SELECT c.tenant_id
+        FROM b2b_integration_credentials c
+        JOIN organization_memberships om ON om.organization_id=c.organization_id AND om.tenant_id=c.tenant_id
+        JOIN identity_memberships im ON im.identity_id=om.identity_id AND im.tenant_id=om.tenant_id AND im.role=om.identity_role
+        WHERE c.id=$1 AND om.identity_id=$2 AND om.status='active'
+          AND im.status='active' AND im.role='operator'
+        FOR SHARE OF c,om,im
+    `,credentialID,identityID).Scan(&tenantID)
+    if errors.Is(err,pgx.ErrNoRows){return "",ErrCredentialManagementDenied}
+    if err!=nil{return "",ErrCredentialRepository}
+    return tenantID,nil
+}
+
 func (r PostgresCredentialRepository) HasGrant(ctx context.Context, tenantID, identityID, action string) (bool,error) {
     if r.DB==nil||strings.TrimSpace(tenantID)==""||strings.TrimSpace(identityID)==""||action!=credentialManageGrant {
         return false,ErrCredentialManagementDenied
@@ -282,4 +316,5 @@ func (r PostgresAuthorizationResolver) ResolveCurrent(ctx context.Context, ident
 
 var _ CredentialRepository = PostgresCredentialRepository{}
 var _ CredentialGrantChecker = PostgresCredentialRepository{}
+var _ CredentialTenantResolver = PostgresCredentialRepository{}
 var _ AuthorizationResolver = PostgresAuthorizationResolver{}
