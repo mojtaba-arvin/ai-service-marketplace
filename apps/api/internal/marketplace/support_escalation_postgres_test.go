@@ -152,3 +152,49 @@ func TestPostgresEscalationApprovalMarksChangedCaseCandidateStale(t *testing.T) 
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM support_case_events WHERE case_id=$1 AND action='assigned'`,caseID).Scan(&assignments);err!=nil{t.Fatal(err)}
 	if staleEvents!=1||assignments!=0{t.Fatalf("stale decision audit=%d assignment events=%d",staleEvents,assignments)}
 }
+
+func TestPostgresEscalationConcurrentApprovalsCommitExactlyOnce(t *testing.T) {
+	pool,store,actor,targetID,requesterID:=supportEscalationPostgresFixture(t)
+	ctx,cancel:=context.WithTimeout(context.Background(),30*time.Second);defer cancel()
+	otherID:=newTestIdentity(t,ctx,pool)
+	if _,err:=pool.Exec(ctx,`INSERT INTO support_agents(tenant_id,identity_id,active) VALUES($1,$2,true)`,actor.TenantID,otherID);err!=nil{t.Fatal(err)}
+	for _,action:=range []string{"support:case:read","support:escalation:approve"}{
+		if _,err:=pool.Exec(ctx,`INSERT INTO support_agent_action_grants(id,tenant_id,identity_id,action,granted_by_identity_id,grant_reason) VALUES($1,$2,$3,$4,$5,'concurrent approval fixture')`,"grant-other-"+action+"-"+newTestID(t),actor.TenantID,otherID,action,actor.SubjectID);err!=nil{t.Fatal(err)}
+	}
+	other:=Actor{SubjectID:otherID,TenantID:actor.TenantID,Role:RoleSupport}
+	now:=time.Now().UTC().Truncate(time.Microsecond)
+	caseID:="case-"+newTestID(t)
+	if _,err:=pool.Exec(ctx,`
+		INSERT INTO support_cases(id,tenant_id,requester_identity_id,market_code,locale,category,priority,status,title,description,sla_due_at)
+		VALUES($1,$2,$3,'OM','en','billing','normal','open','Concurrent approval test','fixture',$4)
+	`,caseID,actor.TenantID,requesterID,now.Add(time.Hour));err!=nil{t.Fatal(err)}
+	service:=store.SupportEscalationServiceForStore();service.Now=func()time.Time{return now}
+	if _,err:=service.CreatePolicy(ctx,actor,EscalationPolicy{
+		ID:"concurrent-policy-"+newTestID(t),EffectiveFrom:now.Add(-time.Hour),
+		Steps:[]EscalationStep{{Level:1,OffsetFromDueSeconds:7200,TargetSupportIdentityID:targetID}},
+	});err!=nil{t.Fatal(err)}
+	if n,err:=service.GenerateCandidates(ctx,10);err!=nil||n!=1{t.Fatalf("generate candidate n=%d err=%v",n,err)}
+	queue,err:=service.ListQueue(ctx,actor,EscalationQueueFilter{Status:"pending"},10)
+	if err!=nil||len(queue)!=1{t.Fatalf("queue candidates=%d err=%v",len(queue),err)}
+	start:=make(chan struct{})
+	errs:=make(chan error,2)
+	for _,approver:=range []Actor{actor,other}{
+		approver:=approver
+		go func(){<-start;_,approveErr:=service.Approve(ctx,approver,queue[0].ID,"concurrent approval",false,"");errs<-approveErr}()
+	}
+	close(start)
+	successes,conflicts:=0,0
+	for range 2 {
+		approveErr:=<-errs
+		switch {
+		case approveErr==nil: successes++
+		case errors.Is(approveErr,ErrEscalationConflict): conflicts++
+		default: t.Fatalf("unexpected concurrent approval error: %v",approveErr)
+		}
+	}
+	if successes!=1||conflicts!=1{t.Fatalf("expected exactly one approval and one conflict; success=%d conflict=%d",successes,conflicts)}
+	var auditCount,assignmentCount int
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM support_escalation_events WHERE candidate_id=$1 AND event_type='approved'`,queue[0].ID).Scan(&auditCount);err!=nil{t.Fatal(err)}
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM support_case_events WHERE case_id=$1 AND action='assigned'`,caseID).Scan(&assignmentCount);err!=nil{t.Fatal(err)}
+	if auditCount!=1||assignmentCount!=1{t.Fatalf("duplicate approval side effects: audit=%d assignments=%d",auditCount,assignmentCount)}
+}
