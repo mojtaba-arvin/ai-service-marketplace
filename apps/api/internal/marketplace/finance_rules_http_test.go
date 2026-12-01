@@ -58,6 +58,26 @@ func TestFinanceRulesHTTPUsesSessionGrantsAndKeepsPreviewReadOnly(t *testing.T) 
 		handler.ServeHTTP(rec, req)
 		return rec
 	}
+	newOperatorToken := func(actions ...Action) (Actor, string) {
+		t.Helper()
+		id, err := newID()
+		if err != nil {
+			t.Fatal(err)
+		}
+		phone := fmt.Sprintf("+1994%011d", time.Now().UnixNano()%100000000000)
+		if _, err := pool.Exec(ctx, "INSERT INTO phone_identities(id,phone_e164) VALUES($1,$2)", id, phone); err != nil {
+			t.Fatal(err)
+		}
+		actor := Actor{SubjectID: id, TenantID: platformTenantID, Role: RoleOperator}
+		if err := ensureTestOperatorGrants(ctx, pool, actor, actions...); err != nil {
+			t.Fatal(err)
+		}
+		session, err := store.IssueSession(ctx, VerifiedIdentity{phone: phone}, pepper, 15*time.Minute, time.Hour)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return actor, session.AccessToken
+	}
 
 	effectiveFrom := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
 	draft := map[string]any{
@@ -200,6 +220,52 @@ func TestFinanceRulesHTTPUsesSessionGrantsAndKeepsPreviewReadOnly(t *testing.T) 
 	})
 	if approval.Code != http.StatusConflict {
 		t.Fatalf("self-approval status=%d body=%s", approval.Code, approval.Body.String())
+	}
+
+	reviewer, reviewerToken := newOperatorToken(ActionFinanceRulesApprove)
+	approved := call(http.MethodPost, financeRuleAPIBase+"/"+record.Rule.ID+"/versions/2/approve", reviewerToken, map[string]string{
+		"approval_id": "http-review-approval", "reason": "independent reviewer approval",
+	})
+	if approved.Code != http.StatusOK {
+		t.Fatalf("independent approval status=%d body=%s", approved.Code, approved.Body.String())
+	}
+	var approvedRecord financeRuleRecordResponse
+	if err := json.Unmarshal(approved.Body.Bytes(), &approvedRecord); err != nil {
+		t.Fatal(err)
+	}
+	if approvedRecord.Rule.Status != financerules.StatusApproved || approvedRecord.ApprovedBy != reviewer.SubjectID {
+		t.Fatalf("approval actor/status not persisted: %+v", approvedRecord)
+	}
+
+	publisher, publisherToken := newOperatorToken(ActionFinanceRulesPublish)
+	scheduled := call(http.MethodPost, financeRuleAPIBase+"/"+record.Rule.ID+"/versions/2/schedule", publisherToken, map[string]any{
+		"scheduled_for": time.Now().UTC().Add(2 * time.Hour).Format(time.RFC3339),
+		"reason": "scheduled by an independent publisher",
+	})
+	if scheduled.Code != http.StatusOK {
+		t.Fatalf("schedule status=%d body=%s", scheduled.Code, scheduled.Body.String())
+	}
+	var scheduledRecord financeRuleRecordResponse
+	if err := json.Unmarshal(scheduled.Body.Bytes(), &scheduledRecord); err != nil {
+		t.Fatal(err)
+	}
+	if scheduledRecord.Rule.Status != financerules.StatusScheduled || scheduledRecord.PublishedBy != publisher.SubjectID {
+		t.Fatalf("schedule actor/status not persisted: %+v", scheduledRecord)
+	}
+
+	retirer, retirerToken := newOperatorToken(ActionFinanceRulesRetire)
+	retired := call(http.MethodPost, financeRuleAPIBase+"/"+record.Rule.ID+"/versions/2/retire", retirerToken, map[string]string{
+		"reason": "scheduled policy superseded",
+	})
+	if retired.Code != http.StatusOK {
+		t.Fatalf("retire status=%d body=%s", retired.Code, retired.Body.String())
+	}
+	var retiredRecord financeRuleRecordResponse
+	if err := json.Unmarshal(retired.Body.Bytes(), &retiredRecord); err != nil {
+		t.Fatal(err)
+	}
+	if retiredRecord.Rule.Status != financerules.StatusRetired {
+		t.Fatalf("retire transition not persisted: %+v", retiredRecord.Rule)
 	}
 
 	// A foreign-tenant rule remains invisible even when its identifier is known.
