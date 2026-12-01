@@ -19,6 +19,14 @@ import (
 type postgresProfessionalOfflineApplier struct {
 	store *Store
 	encryptionKey []byte
+	keyRing *OfflineSyncKeyRing
+}
+
+func (a postgresProfessionalOfflineApplier) offlineKeyRing() (*OfflineSyncKeyRing, error) {
+	if a.keyRing != nil {
+		return a.keyRing, nil
+	}
+	return ParseOfflineSyncKeyRing("", "", a.encryptionKey)
 }
 
 func encryptOfflineCommand(command professionaloffline.Command, key []byte) ([]byte, error) {
@@ -62,10 +70,16 @@ func (a postgresProfessionalOfflineApplier) validateSessionTx(ctx context.Contex
 
 func (a postgresProfessionalOfflineApplier) Apply(ctx context.Context, principal professionaloffline.Principal, command professionaloffline.Command) (json.RawMessage, error) {
 	if a.store == nil || a.store.DB == nil { return nil, errors.New("offline sync database unavailable") }
-	if len(a.encryptionKey) != 32 { return nil, errors.New("offline sync encryption key is not configured") }
+	keyRing, err := a.offlineKeyRing()
+	if err != nil {
+		return nil, err
+	}
+	if keyRing == nil {
+		return nil, errors.New("offline sync encryption key is not configured")
+	}
 	if err := professionaloffline.ValidateCommand(command); err != nil { return nil, err }
 	if command.Sequence > uint64(^uint64(0)>>1) { return nil, professionaloffline.ErrInvalidCommand }
-	ciphertext, err := encryptOfflineCommand(command, a.encryptionKey)
+	keyID, ciphertext, err := keyRing.EncryptCommand(command)
 	if err != nil { return nil, err }
 	payloadHash, err := professionaloffline.PayloadHash(command)
 	if err != nil { return nil, err }
@@ -81,15 +95,15 @@ func (a postgresProfessionalOfflineApplier) Apply(ctx context.Context, principal
 	err = tx.QueryRow(ctx, `
 		INSERT INTO professional_offline_commands
 			(id,tenant_id,identity_id,session_id,order_id,assignment_id,offer_id,
-			 idempotency_key,payload_hash,sequence,depends_on,command_kind,payload_ciphertext,
+			 idempotency_key,payload_hash,sequence,depends_on,command_kind,key_id,payload_ciphertext,
 			 state,created_at)
-		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'pending',$14)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'pending',$15)
 		ON CONFLICT (tenant_id,identity_id,idempotency_key) DO NOTHING
 		RETURNING id
 	`, commandID, principal.TenantID, principal.IdentityID, principal.SessionID,
 		command.OrderID, command.AssignmentID, command.OfferID, command.IdempotencyKey,
 		payloadHash, int64(command.Sequence), nullIfEmpty(command.DependsOn), string(command.Kind),
-		ciphertext, command.CreatedAt.UTC()).Scan(&rowID)
+		keyID, ciphertext, command.CreatedAt.UTC()).Scan(&rowID)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "professional_offline_commands_order_sequence_unique" {
