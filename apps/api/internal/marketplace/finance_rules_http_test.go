@@ -17,7 +17,15 @@ import (
 func TestFinanceRulesHTTPUsesSessionGrantsAndKeepsPreviewReadOnly(t *testing.T) {
 	pool, ctx := financeRuleTestPool(t)
 	store := &Store{DB: pool}
-	operator := Actor{SubjectID: "test-customer", TenantID: platformTenantID, Role: RoleOperator}
+	operatorID, err := newID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	operatorPhone := fmt.Sprintf("+1996%011d", time.Now().UnixNano()%100000000000)
+	if _, err := pool.Exec(ctx, "INSERT INTO phone_identities(id,phone_e164) VALUES($1,$2)", operatorID, operatorPhone); err != nil {
+		t.Fatal(err)
+	}
+	operator := Actor{SubjectID: operatorID, TenantID: platformTenantID, Role: RoleOperator}
 	if err := ensureTestOperatorGrants(ctx, pool, operator, ActionFinanceRulesAuthor); err != nil {
 		t.Fatal(err)
 	}
@@ -28,7 +36,12 @@ func TestFinanceRulesHTTPUsesSessionGrantsAndKeepsPreviewReadOnly(t *testing.T) 
 		t.Fatal(err)
 	}
 
-	handler := &Handler{Store: store, TestMode: true}
+	pepper := []byte("finance-rule-http-session-pepper-at-least-32-bytes")
+	tokens, err := store.IssueSession(ctx, VerifiedIdentity{phone: operatorPhone}, pepper, 15*time.Minute, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := &Handler{Store: store, SessionPepper: pepper}
 	call := func(method, path, token string, payload any) *httptest.ResponseRecorder {
 		t.Helper()
 		var body bytes.Buffer
@@ -61,7 +74,25 @@ func TestFinanceRulesHTTPUsesSessionGrantsAndKeepsPreviewReadOnly(t *testing.T) 
 		t.Fatalf("unauthenticated request status=%d body=%s", unauthenticated.Code, unauthenticated.Body.String())
 	}
 
-	created := call(http.MethodPost, financeRuleAPIBase, "test-session", draft)
+	// A valid session without active platform-operator membership is not authority.
+	unassignedID, err := newID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	unassignedPhone := fmt.Sprintf("+1995%011d", time.Now().UnixNano()%100000000000)
+	if _, err := pool.Exec(ctx, "INSERT INTO phone_identities(id,phone_e164) VALUES($1,$2)", unassignedID, unassignedPhone); err != nil {
+		t.Fatal(err)
+	}
+	unassignedTokens, err := store.IssueSession(ctx, VerifiedIdentity{phone: unassignedPhone}, pepper, 15*time.Minute, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unassigned := call(http.MethodGet, financeRuleAPIBase+"/missing/versions", unassignedTokens.AccessToken, nil)
+	if unassigned.Code != http.StatusForbidden {
+		t.Fatalf("session without operator membership status=%d body=%s", unassigned.Code, unassigned.Body.String())
+	}
+
+	created := call(http.MethodPost, financeRuleAPIBase, tokens.AccessToken, draft)
 	if created.Code != http.StatusCreated {
 		t.Fatalf("create draft status=%d body=%s", created.Code, created.Body.String())
 	}
@@ -78,7 +109,7 @@ func TestFinanceRulesHTTPUsesSessionGrantsAndKeepsPreviewReadOnly(t *testing.T) 
 	}
 
 	// Author permission does not imply read permission.
-	deniedRead := call(http.MethodGet, financeRuleAPIBase+"/"+record.Rule.ID+"/versions", "test-session", nil)
+	deniedRead := call(http.MethodGet, financeRuleAPIBase+"/"+record.Rule.ID+"/versions", tokens.AccessToken, nil)
 	if deniedRead.Code != http.StatusForbidden {
 		t.Fatalf("read without exact read grant status=%d body=%s", deniedRead.Code, deniedRead.Body.String())
 	}
@@ -86,7 +117,7 @@ func TestFinanceRulesHTTPUsesSessionGrantsAndKeepsPreviewReadOnly(t *testing.T) 
 		t.Fatal(err)
 	}
 
-	listed := call(http.MethodGet, financeRuleAPIBase+"/"+record.Rule.ID+"/versions", "test-session", nil)
+	listed := call(http.MethodGet, financeRuleAPIBase+"/"+record.Rule.ID+"/versions", tokens.AccessToken, nil)
 	if listed.Code != http.StatusOK {
 		t.Fatalf("list versions status=%d body=%s", listed.Code, listed.Body.String())
 	}
@@ -104,7 +135,7 @@ func TestFinanceRulesHTTPUsesSessionGrantsAndKeepsPreviewReadOnly(t *testing.T) 
 	}
 	updatedDraft["rate"] = int64(250)
 	updatedDraft["reason"] = "explicit amended test policy reference"
-	versionResponse := call(http.MethodPost, financeRuleAPIBase+"/"+record.Rule.ID+"/versions", "test-session", updatedDraft)
+	versionResponse := call(http.MethodPost, financeRuleAPIBase+"/"+record.Rule.ID+"/versions", tokens.AccessToken, updatedDraft)
 	if versionResponse.Code != http.StatusCreated {
 		t.Fatalf("create version status=%d body=%s", versionResponse.Code, versionResponse.Body.String())
 	}
@@ -116,11 +147,11 @@ func TestFinanceRulesHTTPUsesSessionGrantsAndKeepsPreviewReadOnly(t *testing.T) 
 		t.Fatalf("unexpected immutable version: %+v", versionRecord.Rule)
 	}
 
-	readVersion := call(http.MethodGet, financeRuleAPIBase+"/"+record.Rule.ID+"/versions/2", "test-session", nil)
+	readVersion := call(http.MethodGet, financeRuleAPIBase+"/"+record.Rule.ID+"/versions/2", tokens.AccessToken, nil)
 	if readVersion.Code != http.StatusOK {
 		t.Fatalf("read version status=%d body=%s", readVersion.Code, readVersion.Body.String())
 	}
-	diff := call(http.MethodGet, financeRuleAPIBase+"/"+record.Rule.ID+"/diff?from_version=1&to_version=2", "test-session", nil)
+	diff := call(http.MethodGet, financeRuleAPIBase+"/"+record.Rule.ID+"/diff?from_version=1&to_version=2", tokens.AccessToken, nil)
 	if diff.Code != http.StatusOK {
 		t.Fatalf("diff status=%d body=%s", diff.Code, diff.Body.String())
 	}
@@ -142,7 +173,7 @@ func TestFinanceRulesHTTPUsesSessionGrantsAndKeepsPreviewReadOnly(t *testing.T) 
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM finance_rule_lifecycle_events WHERE tenant_id=$1 AND rule_id=$2`, platformTenantID, record.Rule.ID).Scan(&eventsBefore); err != nil {
 		t.Fatal(err)
 	}
-	preview := call(http.MethodPost, financeRuleAPIBase+"/"+record.Rule.ID+"/versions/2/preview", "test-session", map[string]any{
+	preview := call(http.MethodPost, financeRuleAPIBase+"/"+record.Rule.ID+"/versions/2/preview", tokens.AccessToken, map[string]any{
 		"market_id": "OM", "currency": "OMR", "at": time.Now().UTC().Add(time.Hour).Format(time.RFC3339),
 		"basis_minor": int64(1000), "source_id": "preview-only-source",
 	})
@@ -165,7 +196,7 @@ func TestFinanceRulesHTTPUsesSessionGrantsAndKeepsPreviewReadOnly(t *testing.T) 
 	}
 
 	// A creator cannot approve their own version, even with the approve grant.
-	approval := call(http.MethodPost, financeRuleAPIBase+"/"+record.Rule.ID+"/versions/2/approve", "test-session", map[string]string{
+	approval := call(http.MethodPost, financeRuleAPIBase+"/"+record.Rule.ID+"/versions/2/approve", tokens.AccessToken, map[string]string{
 		"approval_id": "self-approval-attempt", "reason": "must be rejected",
 	})
 	if approval.Code != http.StatusConflict {
@@ -188,7 +219,7 @@ func TestFinanceRulesHTTPUsesSessionGrantsAndKeepsPreviewReadOnly(t *testing.T) 
 	if _, err := service.CreateDraft(ctx, financerules.Actor{TenantID: foreign.TenantID, IdentityID: foreign.SubjectID}, foreignRule, "foreign tenant fixture"); err != nil {
 		t.Fatal(err)
 	}
-	foreignRead := call(http.MethodGet, financeRuleAPIBase+"/"+foreignID+"/versions/1", "test-session", nil)
+	foreignRead := call(http.MethodGet, financeRuleAPIBase+"/"+foreignID+"/versions/1", tokens.AccessToken, nil)
 	if foreignRead.Code != http.StatusNotFound {
 		t.Fatalf("cross-tenant rule read status=%d body=%s", foreignRead.Code, foreignRead.Body.String())
 	}
@@ -198,19 +229,19 @@ func TestFinanceRulesHTTPUsesSessionGrantsAndKeepsPreviewReadOnly(t *testing.T) 
 		unknownField[key] = value
 	}
 	unknownField["tenant_id"] = "attacker-controlled"
-	invalid := call(http.MethodPost, financeRuleAPIBase, "test-session", unknownField)
+	invalid := call(http.MethodPost, financeRuleAPIBase, tokens.AccessToken, unknownField)
 	if invalid.Code != http.StatusBadRequest {
 		t.Fatalf("unknown tenant field status=%d body=%s", invalid.Code, invalid.Body.String())
 	}
-	oversized := call(http.MethodPost, financeRuleAPIBase, "test-session", strings.Repeat("x", financeRuleMaxRequestBytes+1))
+	oversized := call(http.MethodPost, financeRuleAPIBase, tokens.AccessToken, strings.Repeat("x", financeRuleMaxRequestBytes+1))
 	if oversized.Code != http.StatusBadRequest {
 		t.Fatalf("oversized request status=%d body=%s", oversized.Code, oversized.Body.String())
 	}
-	method := call(http.MethodGet, financeRuleAPIBase, "test-session", nil)
+	method := call(http.MethodGet, financeRuleAPIBase, tokens.AccessToken, nil)
 	if method.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("unsupported method status=%d body=%s", method.Code, method.Body.String())
 	}
 	if strings.Contains(created.Body.String(), "attacker-controlled") {
-		t.Fatal(fmt.Sprintf("untrusted tenant data leaked in response: %s", created.Body.String()))
+		t.Fatalf("untrusted tenant data leaked in response: %s", created.Body.String())
 	}
 }
