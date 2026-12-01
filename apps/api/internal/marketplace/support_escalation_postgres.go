@@ -5,8 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
-	"time"
+		"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/outbox"
@@ -65,8 +64,8 @@ func scanEscalationCandidate(row pgx.Row) (EscalationCandidate,error) {
 const escalationCandidateColumns = `
 	id,idempotency_key,tenant_id,case_id,market_code,locale,policy_id,policy_version,
 	level,offset_from_due_seconds,trigger_at,sla_due_at,observed_at,case_updated_at,
-	case_status,case_priority,current_assignee_id,target_team_id,target_support_identity_id,
-	target_priority,status
+	case_status,case_priority,COALESCE(current_assignee_id,''),COALESCE(target_team_id,''),
+	COALESCE(target_support_identity_id,''),COALESCE(target_priority,''),status
 `
 
 func (r postgresEscalationRepository) CreatePolicy(ctx context.Context, policy EscalationPolicy) (EscalationPolicy,error) {
@@ -75,7 +74,8 @@ func (r postgresEscalationRepository) CreatePolicy(ctx context.Context, policy E
 	// Authorization is rechecked under the same transaction as policy creation.
 	if err=authorizeSupportEscalationTx(ctx,tx,policy.TenantID,policy.CreatedBy,ActionSupportEscalationManage);err!=nil{return EscalationPolicy{},err}
 	var version int
-	if err=tx.QueryRow(ctx,`SELECT COALESCE(MAX(version),0)+1 FROM support_escalation_policy_versions WHERE tenant_id=$1 AND id=$2 FOR UPDATE`,policy.TenantID,policy.ID).Scan(&version);err!=nil{return EscalationPolicy{},err}
+	if _,err=tx.Exec(ctx,`SELECT pg_advisory_xact_lock(hashtextextended($1,0))`,policy.TenantID+"\\x00"+policy.ID);err!=nil{return EscalationPolicy{},err}
+	if err=tx.QueryRow(ctx,`SELECT COALESCE(MAX(version),0)+1 FROM support_escalation_policy_versions WHERE tenant_id=$1 AND id=$2`,policy.TenantID,policy.ID).Scan(&version);err!=nil{return EscalationPolicy{},err}
 	steps,err:=json.Marshal(policy.Steps);if err!=nil{return EscalationPolicy{},err}
 	err=tx.QueryRow(ctx,`
 		INSERT INTO support_escalation_policy_versions
@@ -238,4 +238,3 @@ func (r postgresEscalationRepository) RejectCandidate(ctx context.Context,tenant
 	c.Status="rejected";return c,nil
 }
 
-var _ = strings.TrimSpace
