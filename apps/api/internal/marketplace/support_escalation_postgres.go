@@ -254,7 +254,7 @@ func lockAndResolveSupportTeamTx(ctx context.Context, tx pgx.Tx, tenantID, teamI
 		  ON agent.tenant_id=membership.tenant_id AND agent.identity_id=membership.identity_id
 		JOIN identity_memberships role_membership
 		  ON role_membership.tenant_id=membership.tenant_id
-		 AND role_membership.identity_id=membership.identity_id AND role_membership.role='support'
+		 AND role_membership.identity_id=membership.identity_id AND role_membership.role='support' AND role_membership.status='active'
 		WHERE membership.tenant_id=$1 AND membership.team_id=$2 AND membership.removed_at IS NULL
 		ORDER BY membership.identity_id,membership.id
 		FOR SHARE OF membership,agent,role_membership
