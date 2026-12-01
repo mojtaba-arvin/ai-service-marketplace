@@ -3,6 +3,7 @@ package marketplace
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -26,6 +27,9 @@ type EscalationStep struct {
 	OffsetFromDueSeconds int64 `json:"offset_from_due_seconds"`
 	TargetTeamID string `json:"target_team_id,omitempty"`
 	TargetSupportIdentityID string `json:"target_support_identity_id,omitempty"`
+	ResolvedSupportIdentityID string `json:"resolved_support_identity_id,omitempty"`
+	ResolvedTeamVersion int64 `json:"resolved_team_version,omitempty"`
+	TeamResolutionSnapshot json.RawMessage `json:"team_resolution_snapshot,omitempty"`
 	TargetPriority string `json:"target_priority,omitempty"`
 }
 
