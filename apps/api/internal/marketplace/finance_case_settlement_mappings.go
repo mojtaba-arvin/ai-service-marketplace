@@ -328,10 +328,16 @@ func ResolveFinanceCaseSettlementMappingTx(
 		return FinanceCaseSettlementMapping{}, err
 	}
 
-	var debitEnabled, creditEnabled bool
-	var debitCurrency, creditCurrency, debitNormalBalance, creditNormalBalance string
-	result, err := scanFinanceCaseSettlementMapping(tx.QueryRow(ctx, `
-		SELECT `+strings.ReplaceAll(financeCaseSettlementMappingColumns, ",", ",m.")+`,
+	var result FinanceCaseSettlementMapping
+	var reversesMappingID, disableReason *string
+	var debitCurrency, debitNormalBalance, debitAccountCode string
+	var debitEnabled bool
+	var creditCurrency, creditNormalBalance, creditAccountCode string
+	var creditEnabled bool
+	err = tx.QueryRow(ctx, `
+		SELECT m.id,m.tenant_id,m.market_id,m.currency,m.case_type,
+			m.debit_account_id,m.credit_account_id,m.debit_account_role,m.credit_account_role,
+			m.reverses_mapping_id,m.status,m.reason,m.created_by,m.created_at,m.disabled_at,m.disabled_by,m.disable_reason,
 			d.account_code,d.currency,d.normal_balance,d.enabled,
 			c.account_code,c.currency,c.normal_balance,c.enabled
 		FROM finance_case_settlement_mappings m
@@ -341,20 +347,70 @@ func ResolveFinanceCaseSettlementMappingTx(
 			AND m.case_type=$4 AND m.status='active'
 			AND (($5='' AND m.reverses_mapping_id IS NULL) OR m.reverses_mapping_id=$5)
 		FOR SHARE OF m,d,c
-	`, tenantID, marketID, currency, caseType, originalPayoutMappingID))
+	`, tenantID, marketID, currency, caseType, originalPayoutMappingID).Scan(
+		&result.ID,&result.TenantID,&result.MarketID,&result.Currency,&result.CaseType,
+		&result.DebitAccountID,&result.CreditAccountID,&result.DebitAccountRole,&result.CreditAccountRole,
+		&reversesMappingID,&result.Status,&result.Reason,&result.CreatedBy,&result.CreatedAt,
+		&result.DisabledAt,&result.DisabledBy,&disableReason,
+		&debitAccountCode,&debitCurrency,&debitNormalBalance,&debitEnabled,
+		&creditAccountCode,&creditCurrency,&creditNormalBalance,&creditEnabled,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return FinanceCaseSettlementMapping{}, ErrFinanceCaseSettlementMappingUnavailable
+	}
 	if err != nil {
-		if errors.Is(err, ErrFinanceCaseSettlementMappingNotFound) {
-			return FinanceCaseSettlementMapping{}, ErrFinanceCaseSettlementMappingUnavailable
-		}
 		return FinanceCaseSettlementMapping{}, err
 	}
-	// The row scan above includes account metadata after the mapping columns.
-	// Re-read with a dedicated projection to keep the mapping scanner stable.
-	_ = debitEnabled
-	_ = creditEnabled
-	_ = debitCurrency
-	_ = creditCurrency
-	_ = debitNormalBalance
-	_ = creditNormalBalance
+	if reversesMappingID != nil {
+		result.ReversesMappingID = reversesMappingID
+	}
+	if disableReason != nil {
+		result.DisableReason = *disableReason
+	}
+	result.DebitAccountCode = debitAccountCode
+	result.CreditAccountCode = creditAccountCode
+
+	if !debitEnabled || !creditEnabled || debitCurrency != currency || creditCurrency != currency ||
+		debitNormalBalance != debitNormal || creditNormalBalance != creditNormal ||
+		result.DebitAccountID == result.CreditAccountID {
+		return FinanceCaseSettlementMapping{}, ErrFinanceCaseSettlementMappingUnavailable
+	}
+	switch caseType {
+	case FinanceCasePayout:
+		if result.DebitAccountRole != FinanceSettlementRoleProfessionalPayable ||
+			result.CreditAccountRole != FinanceSettlementRoleCashClearing || result.ReversesMappingID != nil {
+			return FinanceCaseSettlementMapping{}, ErrFinanceCaseSettlementMappingUnavailable
+		}
+	case FinanceCaseRefund:
+		if (result.DebitAccountRole != FinanceSettlementRoleSalesReturns &&
+			result.DebitAccountRole != FinanceSettlementRoleRefundExpense) ||
+			result.CreditAccountRole != FinanceSettlementRoleCashClearing || result.ReversesMappingID != nil {
+			return FinanceCaseSettlementMapping{}, ErrFinanceCaseSettlementMappingUnavailable
+		}
+	case FinanceCaseChargeback:
+		if result.DebitAccountRole != FinanceSettlementRoleChargebackExpense ||
+			result.CreditAccountRole != FinanceSettlementRoleCashClearing || result.ReversesMappingID != nil {
+			return FinanceCaseSettlementMapping{}, ErrFinanceCaseSettlementMappingUnavailable
+		}
+	case FinanceCasePayoutReversal:
+		if result.DebitAccountRole != FinanceSettlementRoleCashClearing ||
+			result.CreditAccountRole != FinanceSettlementRoleProfessionalPayable ||
+			result.ReversesMappingID == nil || *result.ReversesMappingID != originalPayoutMappingID {
+			return FinanceCaseSettlementMapping{}, ErrFinanceCaseSettlementMappingUnavailable
+		}
+		original, originalErr := scanFinanceCaseSettlementMapping(tx.QueryRow(ctx, `
+			SELECT `+financeCaseSettlementMappingColumns+`
+			FROM finance_case_settlement_mappings
+			WHERE id=$1 AND tenant_id=$2 FOR SHARE
+		`, originalPayoutMappingID, tenantID))
+		if originalErr != nil || original.CaseType != FinanceCasePayout ||
+			original.MarketID != marketID || original.Currency != currency ||
+			result.DebitAccountID != original.CreditAccountID ||
+			result.CreditAccountID != original.DebitAccountID ||
+			result.DebitAccountRole != original.CreditAccountRole ||
+			result.CreditAccountRole != original.DebitAccountRole {
+			return FinanceCaseSettlementMapping{}, ErrFinanceCaseSettlementMappingUnavailable
+		}
+	}
 	return result, nil
 }
