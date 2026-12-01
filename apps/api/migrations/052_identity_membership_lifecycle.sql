@@ -222,6 +222,9 @@ RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
     allowed_actions text[];
 BEGIN
+    IF TG_OP = 'TRUNCATE' THEN
+        RAISE EXCEPTION 'identity membership history cannot be truncated';
+    END IF;
     IF TG_OP = 'DELETE' THEN
         RAISE EXCEPTION 'identity membership history cannot be deleted';
     END IF;
@@ -298,6 +301,11 @@ DROP TRIGGER IF EXISTS identity_memberships_guard_delete
 CREATE TRIGGER identity_memberships_guard_delete
 BEFORE DELETE ON identity_memberships
 FOR EACH ROW EXECUTE FUNCTION guard_identity_membership_mutation();
+DROP TRIGGER IF EXISTS identity_memberships_guard_truncate
+    ON identity_memberships;
+CREATE TRIGGER identity_memberships_guard_truncate
+BEFORE TRUNCATE ON identity_memberships
+FOR EACH STATEMENT EXECUTE FUNCTION guard_identity_membership_mutation();
 
 -- Membership-management capability is deliberately grantable only through
 -- the existing scoped operator-permission administration boundary.
