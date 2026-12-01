@@ -105,7 +105,7 @@ jobs:
               echo "The CI optimization policy issue may change only the CI, Security, Work Item Guard, and Branch Maintenance workflows under protected paths."
               exit 1
             fi
-          elif [[ "$HEAD_REF" == "fix/issue-627-work-item-guard-execution" ]]; then
+          elif [[ "$HEAD_REF" == "fix/issue-627-work-item-guard-execution-current-main" ]]; then
             protected_changes="$(printf '%s\n' "$changed" | grep -E '^(\.github/|tests/spec/)' | grep -Ev '^\.github/workflows/(work-item-guard|commit-identity)\.yml$' || true)"
             if [[ -n "$protected_changes" ]]; then
               printf '%s\n' "$protected_changes"
