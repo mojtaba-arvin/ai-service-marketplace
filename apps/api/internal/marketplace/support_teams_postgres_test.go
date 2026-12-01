@@ -186,3 +186,51 @@ func TestTeamEscalationFailsClosedWhenTeamIsEmptyInactiveOrArchivedAtApproval(t 
 		})
 	}
 }
+
+
+func TestTeamMembershipRemovalSerializesWithApproval(t *testing.T) {
+	pool,store,actor,targetID,_:=supportEscalationPostgresFixture(t)
+	ctx,cancel:=context.WithTimeout(context.Background(),30*time.Second);defer cancel()
+	team,err:=store.CreateSupportTeam(ctx,actor,"Tier Two","create team")
+	if err!=nil{t.Fatal(err)}
+	member,err:=store.AddSupportTeamMember(ctx,actor,team.ID,targetID,"add support agent")
+	if err!=nil{t.Fatal(err)}
+	service,candidate,caseID,_:=createTeamEscalationCandidate(t,ctx,pool,store,actor,team.ID)
+
+	tx,err:=pool.Begin(ctx)
+	if err!=nil{t.Fatal(err)}
+	defer tx.Rollback(ctx)
+	var lockedTeam string
+	if err=tx.QueryRow(ctx,`SELECT id FROM support_teams WHERE tenant_id=$1 AND id=$2 FOR UPDATE`,actor.TenantID,team.ID).Scan(&lockedTeam);err!=nil{t.Fatal(err)}
+
+	started:=make(chan struct{})
+	done:=make(chan error,1)
+	go func(){
+		close(started)
+		_,approveErr:=service.Approve(ctx,actor,candidate.ID,"approval races with member removal",false,"")
+		done<-approveErr
+	}()
+	<-started
+	select{
+	case approveErr:=<-done:
+		t.Fatalf("approval should wait for the team row lock, returned early: %v",approveErr)
+	case <-time.After(100*time.Millisecond):
+	}
+
+	if _,err=tx.Exec(ctx,`UPDATE support_team_memberships SET removed_at=now(),removed_by_identity_id=$2,remove_reason='removed before approval lock released' WHERE id=$1`,member.ID,actor.SubjectID);err!=nil{t.Fatal(err)}
+	var version int64
+	if err=tx.QueryRow(ctx,`UPDATE support_teams SET version=version+1,updated_at=now(),updated_by_identity_id=$3 WHERE tenant_id=$1 AND id=$2 RETURNING version`,actor.TenantID,team.ID,actor.SubjectID).Scan(&version);err!=nil{t.Fatal(err)}
+	if err=appendSupportTeamEvent(ctx,tx,actor.TenantID,team.ID,actor.SubjectID,targetID,member.ID,"member_removed","remove member while approval is waiting",map[string]any{"membership_id":member.ID,"identity_id":targetID},map[string]any{"membership_id":member.ID,"identity_id":targetID,"team_version":version});err!=nil{t.Fatal(err)}
+	if err=tx.Commit(ctx);err!=nil{t.Fatal(err)}
+
+	select{
+	case approveErr:=<-done:
+		if !errors.Is(approveErr,ErrEscalationConflict){t.Fatalf("approval must observe the committed removal and fail closed, got %v",approveErr)}
+	case <-time.After(5*time.Second):
+		t.Fatal("approval did not resume after membership transaction committed")
+	}
+	var status string
+	if err=pool.QueryRow(ctx,`SELECT status FROM support_escalation_candidates WHERE id=$1`,candidate.ID).Scan(&status);err!=nil||status!="stale"{t.Fatalf("candidate status=%q err=%v",status,err)}
+	var assigned *string
+	if err=pool.QueryRow(ctx,`SELECT assigned_support_identity_id FROM support_cases WHERE id=$1`,caseID).Scan(&assigned);err!=nil||assigned!=nil{t.Fatalf("approval raced through removed membership: assigned=%v err=%v",assigned,err)}
+}
