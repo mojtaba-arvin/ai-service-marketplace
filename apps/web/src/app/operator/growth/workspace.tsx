@@ -213,17 +213,12 @@ export default function GrowthEditorialWorkspace() {
       const structuredData = parseJSONObject(draft.structured_data_json, "Structured data");
       const provenance = parseJSONObject(draft.provenance_json, "Provenance") ?? {};
       const payload = {
-        page: {
-          key: {
-            market: draft.market.trim().toUpperCase(), locale: draft.locale.trim().toLowerCase(),
-            service: draft.service.trim(), region: draft.region.trim(),
-          },
-          service_slug: draft.service_slug.trim(), region_slug: draft.region_slug.trim(),
-          title: draft.title.trim(), description: draft.description.trim(),
-          ...(structuredData ? { structured_data: structuredData } : {}),
-          body: draft.body.trim(),
-        },
-        provenance,
+        market: draft.market.trim().toUpperCase(), locale: draft.locale.trim().toLowerCase(),
+        service: draft.service.trim(), region: draft.region.trim(),
+        service_slug: draft.service_slug.trim(), region_slug: draft.region_slug.trim(),
+        title: draft.title.trim(), description: draft.description.trim(),
+        ...(structuredData ? { structured_data: structuredData } : {}),
+        body: draft.body.trim(), provenance,
       };
       const result = await api<{ version: EditorialVersionDetail }>("/operator/growth-content/drafts", undefined, {
         method: "POST", body: JSON.stringify(payload),
