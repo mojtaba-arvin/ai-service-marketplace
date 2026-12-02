@@ -280,9 +280,24 @@ func TestProfessionalInvoiceRequestRequiresCurrentAssignedProvider(t *testing.T)
 				Description: "Approved source order line", Quantity: 1, UnitMinor: 1000, Currency: "OMR",
 			}},
 		},
-		TaxInputs: []InvoiceTaxInput{taxInput}, TaxRules: rules,
+		TaxInputs: []InvoiceTaxInput{taxInput},
 	}
 	professional := Actor{SubjectID: professionalIdentity, TenantID: tenant, Role: RoleProfessional}
+	missingTax := input
+	missingTax.ID = "professional-invoice-missing-tax-" + suffix
+	missingTax.IdempotencyKey = "professional-invoice-missing-tax-key-" + suffix
+	missingTax.TaxInputs = []InvoiceTaxInput{taxInput}
+	missingTax.TaxInputs[0].TaxCategory = "unconfigured"
+	if _, err = store.CreateProfessionalInvoiceRequest(ctx, professional, missingTax, attribution.ID, op.ID, sourceJournalID); !errors.Is(err, ErrInvoiceTaxConfigurationMissing) {
+		t.Fatalf("professional request must fail closed when no approved tax policy exists: %v", err)
+	}
+	ambiguousTax := input
+	ambiguousTax.ID = "professional-invoice-ambiguous-tax-" + suffix
+	ambiguousTax.IdempotencyKey = "professional-invoice-ambiguous-tax-key-" + suffix
+	ambiguousTax.TaxInputs = []InvoiceTaxInput{taxInput, taxInput}
+	if _, err = store.CreateProfessionalInvoiceRequest(ctx, professional, ambiguousTax, attribution.ID, op.ID, sourceJournalID); !errors.Is(err, ErrInvoiceTaxConfigurationAmbiguous) {
+		t.Fatalf("professional request must reject ambiguous duplicate tax components: %v", err)
+	}
 	created, err := store.CreateProfessionalInvoiceRequest(ctx, professional, input, attribution.ID, op.ID, sourceJournalID)
 	if err != nil {
 		t.Fatalf("assigned professional invoice request: %v", err)
