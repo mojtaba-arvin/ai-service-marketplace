@@ -101,7 +101,7 @@ async function mockWorkspace(
         const created = {
           ...version("version-created", String(body.title), "draft", identityID),
           page: {
-            ...version("version-created", String(pageBody.title), "draft", identityID).page,
+            ...version("version-created", String(body.title), "draft", identityID).page,
             key: pageKey,
             service_slug: String(body.service_slug),
             region_slug: String(body.region_slug),
