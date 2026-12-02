@@ -13,8 +13,23 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+func prepareProfessionalCRMSchema(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
+	t.Helper()
+	for _, name := range []string{
+		"004_catalog.sql", "005_pricing.sql", "006_provider_eligibility.sql",
+		"008_catalog_localization.sql", "018_dispatch_offers.sql",
+		"045_finance_case_workflows.sql", "047_professional_export_audits.sql",
+		"056_finance_case_settlement_mappings.sql", "058_chargeback_terminal_reversal_mapping.sql",
+	} {
+		raw, err := os.ReadFile(filepath.Join("..", "..", "migrations", name))
+		if err != nil { t.Fatalf("read %s: %v", name, err) }
+		if _, err = execMigrationScript(ctx, pool, raw); err != nil {
+			t.Fatalf("apply %s: %v", name, err)
+		}
+	}
+}
 
 type testProfessionalExportAuditor struct {
 	mu sync.Mutex
@@ -93,34 +108,8 @@ func TestProfessionalCSVRedactsContactAndMoney(t *testing.T) {
 }
 
 func TestProfessionalCRMIsolationReportsAndExportAuditContractPostgres(t *testing.T) {
-	dsn := os.Getenv("TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("TEST_DATABASE_URL is not configured")
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
-	defer cancel()
-	pool, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer pool.Close()
-
-	for _, name := range []string{
-		"001_walking_skeleton.sql", "002_identity.sql", "004_catalog.sql",
-		"005_pricing.sql", "006_provider_eligibility.sql", "007_market_config.sql",
-		"008_catalog_localization.sql", "015_order_schedule.sql",
-		"018_dispatch_offers.sql", "022_identity_memberships.sql", "023_order_tenant_scope.sql",
-		"009_ledger_accounts.sql", "010_ledger_idempotency_reversal.sql",
-		"011_payment_adapter_contract.sql", "012_settlement_reconciliation.sql", "047_professional_export_audits.sql","052_identity_membership_lifecycle.sql",
-	} {
-		raw, readErr := os.ReadFile(filepath.Join("..", "..", "migrations", name))
-		if readErr != nil {
-			t.Fatal(readErr)
-		}
-		if _, err = execMigrationScript(ctx, pool, raw); err != nil {
-			t.Fatalf("apply %s: %v", name, err)
-		}
-	}
+	pool, ctx := newFinanceApplicationPool(t)
+	prepareProfessionalCRMSchema(t, ctx, pool)
 
 	id := func() string {
 		value, idErr := newID()
