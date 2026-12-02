@@ -127,7 +127,7 @@ def trusted_decisions_file(base: str) -> str:
 
 def result_kind(output: str, returncode: int) -> str:
     """Map Align's documented --ci exit contract, never prose or JSON heuristics."""
-    del output  # --ci emits JSON; the exit code is the stable contract.
+    del output  # --ci exit status is the stable classification contract.
     if returncode == 0:
         return "PASS"
     if returncode == 1:
@@ -135,6 +135,23 @@ def result_kind(output: str, returncode: int) -> str:
     if returncode == 2:
         return "UNKNOWN"
     return "ERROR"
+
+
+def sanitize_diagnostics(output: str, environ: dict[str, str] | None = None) -> str:
+    """Redact credentials and bound provider diagnostics before writing CI logs."""
+    import re
+
+    env = os.environ if environ is None else environ
+    redacted = output
+    for name, value in env.items():
+        if value and (name.endswith(("_KEY", "_TOKEN", "_SECRET", "_PASSWORD")) or name in {"GITHUB_TOKEN"}):
+            redacted = redacted.replace(value, "[REDACTED]")
+    redacted = re.sub(r"(?i)(authorization\\s*[:=]\\s*bearer\\s+)\\S+", r"\\1[REDACTED]", redacted)
+    redacted = re.sub(r"(?i)(api[_-]?key\\s*[:=]\\s*)[^\\s,;]+", r"\\1[REDACTED]", redacted)
+    redacted = re.sub(r"(?i)\\b(?:AIza[0-9A-Za-z_-]{20,}|sk-[0-9A-Za-z_-]{16,})\\b", "[REDACTED]", redacted)
+    lines = [line[:1000] for line in redacted.splitlines()[:30]]
+    rendered = "\\n".join(lines).strip()
+    return rendered[:8000]
 
 
 def run_align(base: str, decisions_file: str, title: str = "", providers: tuple[tuple[str, str], ...] = PROVIDERS,
@@ -157,7 +174,13 @@ def run_align(base: str, decisions_file: str, title: str = "", providers: tuple[
         except OSError as exc:
             result = subprocess.CompletedProcess(command, 2, "", str(exc))
         kind = result_kind("", result.returncode)
-        print(f"Align provider {provider}: {kind} (attempt {index}/{len(available)})")
+        print(f"Align provider {provider}: {kind} (exit {result.returncode}; attempt {index}/{len(available)})")
+        diagnostics = sanitize_diagnostics("\\n".join(part for part in (result.stdout, result.stderr) if part))
+        if diagnostics:
+            print(f"Align provider {provider} diagnostics (redacted, max 8 KiB):")
+            print(diagnostics)
+        else:
+            print(f"Align provider {provider}: CLI returned no diagnostic text")
         if kind == "PASS":
             return 0
         # A genuine semantic conflict is a result, not a provider outage.
@@ -213,6 +236,10 @@ def run_self_tests() -> None:
     assert result_kind('{"status":"conflicting"}', 1) == "CONFLICT"
     assert result_kind('{"status":"unknown"}', 2) == "UNKNOWN"
     assert result_kind("any output", 3) == "ERROR"
+    assert sanitize_diagnostics("safe detail", {}) == "safe detail"
+    assert "test-secret" not in sanitize_diagnostics("provider echoed test-secret", {"GEMINI_API_KEY": "test-secret"})
+    assert "[REDACTED]" in sanitize_diagnostics("Authorization: Bearer abc123", {})
+    assert "[REDACTED]" in sanitize_diagnostics("api_key=abc123", {})
 
     saved = {key: os.environ.get(key) for _, key in PROVIDERS}
     try:
