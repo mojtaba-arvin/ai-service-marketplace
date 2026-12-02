@@ -140,6 +140,23 @@ func TestPostgresDeliveryRepositoryLeaseReplayAndTenantIsolation(t *testing.T) {
 	if _, err = pool.Exec(ctx, "UPDATE b2b_webhook_deliveries SET payload='tampered' WHERE id=$1", deliveryID); err == nil {
 		t.Fatal("delivery payload mutation unexpectedly succeeded")
 	}
+	if _, err = pool.Exec(ctx, "UPDATE b2b_webhook_deliveries SET state='pending' WHERE id=$1", deliveryID); err == nil {
+		t.Fatal("terminal delivery state transition unexpectedly succeeded")
+	}
+	if _, err = pool.Exec(ctx, "UPDATE b2b_webhook_deliveries SET total_attempts=0 WHERE id=$1", deliveryID); err == nil {
+		t.Fatal("lifetime attempt counter rollback unexpectedly succeeded")
+	}
+	attemptID, err := newDeliveryID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = pool.Exec(ctx, `
+		INSERT INTO b2b_webhook_delivery_attempts
+			(id,tenant_id,delivery_id,attempt_number,started_at,finished_at,category)
+		VALUES($1,$2,$3,2,$4,$4,'forged')
+	`, attemptID, tenantID, deliveryID, now); err == nil {
+		t.Fatal("attempt evidence without an active lease unexpectedly succeeded")
+	}
 	if _, err = repo.GetSubscription(ctx, "another-tenant", subscriptionID); err == nil {
 		t.Fatal("cross-tenant subscription lookup unexpectedly succeeded")
 	}
