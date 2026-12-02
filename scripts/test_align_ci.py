@@ -73,15 +73,15 @@ class AlignDiagnosticsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             executable = Path(directory) / "align"
             executable.write_text(
-                "#!/usr/bin/env python3\\n"
-                "import os, sys\\n"
-                "provider = os.environ['ALIGN_LLM_PROVIDER']\\n"
-                "if provider == 'gemini':\\n"
-                "    print('Gemini diagnostic ' + os.environ['GEMINI_API_KEY'])\\n"
-                "    print('Gemini rate limit', file=sys.stderr)\\n"
-                "    raise SystemExit(2)\\n"
-                "print('Mistral diagnostic ' + os.environ['MISTRAL_API_KEY'])\\n"
-                "raise SystemExit(0)\\n",
+                "#!/usr/bin/env python3\n"
+                "import os, sys\n"
+                "provider = os.environ['ALIGN_LLM_PROVIDER']\n"
+                "if provider == 'gemini':\n"
+                "    print('Gemini diagnostic ' + os.environ['GEMINI_API_KEY'])\n"
+                "    print('Gemini rate limit', file=sys.stderr)\n"
+                "    raise SystemExit(2)\n"
+                "print('Mistral diagnostic ' + os.environ['MISTRAL_API_KEY'])\n"
+                "raise SystemExit(0)\n",
                 encoding="utf-8",
             )
             executable.chmod(0o755)
