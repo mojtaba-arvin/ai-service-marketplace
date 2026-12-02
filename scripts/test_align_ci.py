@@ -196,10 +196,10 @@ Consequences are not separate decisions.
                 "provider = os.environ['ALIGN_LLM_PROVIDER']\n"
                 "if provider == 'gemini':\n"
                 "    print('Gemini diagnostic ' + os.environ['GEMINI_API_KEY'], file=sys.stderr)\n"
-                "    print('{\\"status\\":\\"unknown\\"}')\n"
+                "    print('{\"status\":\"unknown\"}')\n"
                 "    raise SystemExit(2)\n"
                 "print('Mistral diagnostic ' + os.environ['MISTRAL_API_KEY'], file=sys.stderr)\n"
-                "print('{\\"status\\":\\"aligned\\"}')\n"
+                "print('{\"status\":\"aligned\"}')\n"
                 "raise SystemExit(0)\n",
                 encoding="utf-8",
             )
