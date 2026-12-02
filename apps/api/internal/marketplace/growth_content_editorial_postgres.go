@@ -87,10 +87,10 @@ func (r postgresGrowthContentRepository) ListEvents(ctx context.Context, tenantI
 	events := make([]growthcontent.LifecycleEvent, 0)
 	for rows.Next() {
 		var event growthcontent.LifecycleEvent
-		var fromStatus, actorIdentityID pgtype.Text
+		var fromStatus, actorIdentityID, approvalReference pgtype.Text
 		if err = rows.Scan(&event.ID, &event.VersionID, &event.EventType, &fromStatus,
 			&event.ToStatus, &event.ActorKind, &actorIdentityID, &event.Reason,
-			&event.ApprovalReference, &event.CreatedAt); err != nil {
+			&approvalReference, &event.CreatedAt); err != nil {
 			return nil, err
 		}
 		if fromStatus.Valid {
@@ -98,6 +98,9 @@ func (r postgresGrowthContentRepository) ListEvents(ctx context.Context, tenantI
 		}
 		if actorIdentityID.Valid {
 			event.ActorIdentityID = actorIdentityID.String
+		}
+		if approvalReference.Valid {
+			event.ApprovalReference = approvalReference.String
 		}
 		event.CreatedAt = event.CreatedAt.UTC()
 		events = append(events, event)
