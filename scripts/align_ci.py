@@ -91,6 +91,7 @@ def classify_paths(paths: list[str], forced: bool = False) -> tuple[str, str]:
             relevant.append(normalized)
             continue
         # Unknown paths, including assets outside explicitly low-risk docs, fail safe.
+        unknown.append(normalized)
     if relevant:
         return "run", "decision-relevant paths changed: " + ", ".join(relevant[:8])
     if unknown:
