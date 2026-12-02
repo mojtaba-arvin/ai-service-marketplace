@@ -6,7 +6,7 @@ import {
   fetchPublicGrowthPage,
   isPublicGrowthRouteParams,
   type PublicGrowthRouteParams,
-} from "../../../../../../public-growth";
+} from "../../../../../../../public-growth";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -47,11 +47,12 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function PublicServiceRegionPage({ params }: PageProps) {
   const { page, route, canonical } = await resolvePage(params);
+  const structuredDataEscapes: Record<string, string> = {
+    "<": "\\u003c", ">": "\\u003e", "&": "\\u0026",
+  };
   const structuredData = page.structured_data === undefined
     ? null
-    : JSON.stringify(page.structured_data).replace(/[<>&]/g, (character) => ({
-        "<": "\\u003c", ">": "\\u003e", "&": "\\u0026",
-      })[character] ?? character);
+    : JSON.stringify(page.structured_data).replace(/[<>&]/g, (character) => structuredDataEscapes[character] ?? character);
 
   return (
     <main className="public-growth-shell" lang={route.locale} dir={directionForLocale(route.locale)}>
@@ -59,7 +60,7 @@ export default async function PublicServiceRegionPage({ params }: PageProps) {
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: structuredData }} />
       )}
       <nav className="public-growth-breadcrumbs" aria-label="Breadcrumb">
-        <a href={canonical}>Home</a>
+        <a href={origin.origin}>Home</a>
         <span aria-hidden="true">/</span>
         <span>{page.title}</span>
       </nav>
@@ -78,7 +79,7 @@ export default async function PublicServiceRegionPage({ params }: PageProps) {
           <p>{page.body}</p>
         </section>
         <footer className="public-growth-footer">
-          <time dateTime={page.published_at}>Published {new Date(page.published_at).toLocaleDateString(route.locale)}</time>
+          <time dateTime={page.published_at}>Published {new Date(page.published_at).toISOString().slice(0, 10)}</time>
           <span>Content version {page.version}</span>
           <span>Verified publication · {page.content_digest.slice(0, 12)}</span>
         </footer>
