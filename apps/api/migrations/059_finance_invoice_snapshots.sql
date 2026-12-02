@@ -223,7 +223,6 @@ CREATE TABLE IF NOT EXISTS finance_invoice_source_journals (
     is_attribution_source boolean NOT NULL DEFAULT false,
     created_at timestamptz NOT NULL DEFAULT now(),
     UNIQUE (invoice_id,journal_id),
-    UNIQUE (journal_id),
     FOREIGN KEY (invoice_id,tenant_id) REFERENCES finance_invoices(id,tenant_id) ON DELETE RESTRICT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS finance_invoice_source_journals_primary_idx
