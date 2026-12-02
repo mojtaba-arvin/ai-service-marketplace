@@ -51,6 +51,13 @@ type FinanceCaseTerminalEvidenceQuery interface {
 	QueryFinanceCaseTerminalEvidence(context.Context, string, string, string, int64, string) (FinanceCaseTerminalEvidence, error)
 }
 
+// newVerifiedFinanceCaseTerminalEvidence is intentionally package-private:
+// only a provider adapter in this package may mark evidence as authenticated.
+func newVerifiedFinanceCaseTerminalEvidence(e FinanceCaseTerminalEvidence) FinanceCaseTerminalEvidence {
+	e.verified = true
+	return e
+}
+
 // FinanceCaseTerminalJournalEvidence represents a separately reconciled
 // journal that reverses the already-reconciled chargeback case. It is not
 // satisfied by the original capture journal or by the chargeback's own journal.
@@ -111,8 +118,8 @@ func validateFinanceCaseTerminalEvidence(
 	if !j.Reconciled || j.TenantID != c.TenantID || j.CaseID != c.ID ||
 		j.SourceAttributionID != c.SourceAttributionID || j.SourceJournalID != c.SourceJournalID ||
 		j.OriginalCaseJournalID != *c.ReconciledJournalID ||
-		j.JournalID == "" || j.JournalID == c.SourceJournalID ||
-		j.JournalID == *c.ReconciledJournalID ||
+		strings.TrimSpace(j.JournalID) == "" || len(j.JournalID) > 120 ||
+		j.JournalID == c.SourceJournalID || j.JournalID == *c.ReconciledJournalID ||
 		j.Outcome != e.Outcome || j.AmountMinor != c.AmountMinor ||
 		j.Currency != c.Currency || j.ReconciledAt.IsZero() {
 		return ErrFinanceCaseTerminalEvidenceInvalid
@@ -127,12 +134,25 @@ func compareFinanceCaseTerminalEvidenceReplay(
 	existing FinanceCaseTerminalEvidence,
 	incoming FinanceCaseTerminalEvidence,
 ) error {
-	if !existing.verified || !incoming.verified ||
-		existing.ProviderCode != incoming.ProviderCode ||
-		existing.ProviderEventID == "" || existing.ProviderEventID != incoming.ProviderEventID {
+	if !existing.verified || !incoming.verified {
+		return ErrFinanceCaseTerminalEvidenceInvalid
+	}
+	existingProvider := strings.ToLower(strings.TrimSpace(existing.ProviderCode))
+	incomingProvider := strings.ToLower(strings.TrimSpace(incoming.ProviderCode))
+	existingEvent := strings.TrimSpace(existing.ProviderEventID)
+	incomingEvent := strings.TrimSpace(incoming.ProviderEventID)
+	if existingProvider == "" || existingProvider != incomingProvider ||
+		existingEvent == "" || existingEvent != incomingEvent {
 		return ErrFinanceCaseConflict
 	}
-	if existing.EvidenceDigest != incoming.EvidenceDigest {
+	existingDigest := strings.ToLower(strings.TrimSpace(existing.EvidenceDigest))
+	incomingDigest := strings.ToLower(strings.TrimSpace(incoming.EvidenceDigest))
+	existingBytes, existingErr := hex.DecodeString(existingDigest)
+	incomingBytes, incomingErr := hex.DecodeString(incomingDigest)
+	if existingErr != nil || incomingErr != nil || len(existingBytes) != 32 || len(incomingBytes) != 32 {
+		return ErrFinanceCaseTerminalEvidenceInvalid
+	}
+	if existingDigest != incomingDigest {
 		return ErrFinanceCaseWebhookConflict
 	}
 	return nil
