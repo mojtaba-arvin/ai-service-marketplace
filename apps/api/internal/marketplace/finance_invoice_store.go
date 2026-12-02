@@ -170,8 +170,7 @@ func (s *Store) resolveProfessionalInvoiceTaxRules(ctx context.Context, actor Ac
 		return nil, err
 	}
 	if customerID != input.Source.CustomerReference || priceVersionID != input.Source.PriceVersionID ||
-		orderAmount != input.Source.OrderAmountMinor || orderCurrency != input.Source.OrderCurrency ||
-		input.Source.MarketID != orderMarket {
+		orderAmount != input.Source.OrderAmountMinor || orderCurrency != input.Source.OrderCurrency {
 		return nil, ErrInvoiceSourceMismatch
 	}
 	for _, taxInput := range input.TaxInputs {
