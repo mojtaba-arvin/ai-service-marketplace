@@ -13,7 +13,7 @@ import (
 
 func applyInvoiceStoreMigrations(t *testing.T, pool *pgxpool.Pool, ctx context.Context) {
 	t.Helper()
-	for _, name := range []string{"004_catalog.sql", "005_pricing.sql", "006_provider_eligibility.sql", "059_b2b_webhook_delivery.sql",
+	for _, name := range []string{"004_catalog.sql", "005_pricing.sql", "006_provider_eligibility.sql", "018_dispatch_offers.sql", "059_b2b_webhook_delivery.sql",
 		"060_finance_invoice_snapshots.sql"} {
 		raw, err := os.ReadFile(filepath.Join("..", "..", "migrations", name))
 		if err != nil {
@@ -233,6 +233,25 @@ func TestProfessionalInvoiceRequestRequiresCurrentAssignedProvider(t *testing.T)
 	`, providerID, professionalIdentity, tenant, now); err != nil {
 		t.Fatal(err)
 	}
+	roundID, offerID, assignmentID := "professional-invoice-round-"+suffix, "professional-invoice-offer-"+suffix, "professional-invoice-assignment-"+suffix
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO dispatch_rounds(id,order_id,round_no,fanout_limit,offer_count,expires_at,created_by_identity_id)
+		VALUES($1,$2,1,1,1,$3,$4)
+	`, roundID, orderID, now.Add(3*time.Hour), customer.SubjectID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO dispatch_offers(id,round_id,order_id,provider_id,start_at,end_at,timezone,expires_at)
+		VALUES($1,$2,$3,$4,$5,$6,'Asia/Muscat',$7)
+	`, offerID, roundID, orderID, providerID, now.Add(time.Hour), now.Add(2*time.Hour), now.Add(3*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE dispatch_offers SET status='accepted',decided_at=$2 WHERE id=$1", offerID, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, "INSERT INTO dispatch_assignments(id,order_id,provider_id,offer_id) VALUES($1,$2,$3,$4)", assignmentID, orderID, providerID, offerID); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := pool.Exec(ctx, "UPDATE orders SET assigned_provider_id=$2 WHERE id=$1", orderID, providerID); err != nil {
 		t.Fatal(err)
 	}
@@ -359,10 +378,13 @@ func TestProfessionalInvoiceRequestRequiresCurrentAssignedProvider(t *testing.T)
 	`, otherProviderID, otherProviderIdentity, tenant, now); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = pool.Exec(ctx, "UPDATE orders SET assigned_provider_id=$2 WHERE id=$1", orderID, otherProviderID); err != nil {
+	if _, err = pool.Exec(ctx, "UPDATE orders SET assigned_provider_id=$2 WHERE id=$1", orderID, otherProviderID); err == nil {
+		t.Fatal("accepted provider assignment must be immutable")
+	}
+	if _, err = pool.Exec(ctx, "UPDATE provider_profiles SET active=false WHERE id=$1", providerID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = store.CreateProfessionalInvoiceRequest(ctx, professional, input, attribution.ID, op.ID, sourceJournalID); !errors.Is(err, ErrForbidden) {
-		t.Fatalf("reassigned professional must not replay or read the invoice through request: %v", err)
+		t.Fatalf("inactive formerly-assigned professional must not replay or read the invoice through request: %v", err)
 	}
 }
