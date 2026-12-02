@@ -567,6 +567,7 @@ type FinanceProfessionalPayableAllocation struct {
 
 const financeProfessionalPayableAllocationMaxLimit = 500
 
+var ErrFinanceProfessionalPayableAllocationForbidden = errors.New("professional payable allocation access denied")
 var ErrFinanceProfessionalPayableAllocationInput = errors.New("invalid professional payable allocation query")
 var ErrFinanceProfessionalPayableAllocationTooLarge = errors.New("professional payable allocation query exceeds its row limit")
 
@@ -583,7 +584,7 @@ func (s *Store) ListFinanceProfessionalPayableAllocations(
 	if actor.Role != RoleProfessional || strings.TrimSpace(actor.SubjectID) == "" ||
 		strings.TrimSpace(actor.TenantID) == "" ||
 		Authorize(actor, Resource{TenantID: actor.TenantID, AssignedProfessionalID: actor.SubjectID}, ActionOrderRead) != nil {
-		return nil, ErrProfessionalCRMForbidden
+		return nil, ErrFinanceProfessionalPayableAllocationForbidden
 	}
 	if from.IsZero() || to.IsZero() || !to.After(from) || to.Sub(from) > 366*24*time.Hour ||
 		limit < 1 || limit > financeProfessionalPayableAllocationMaxLimit {
@@ -599,7 +600,7 @@ func (s *Store) ListFinanceProfessionalPayableAllocations(
 	rows, err := tx.Query(ctx, `
 		SELECT fc.id,fc.case_type,fc.order_id,fc.source_payment_operation_id,
 			fc.source_attribution_id,fc.source_journal_id,fc.reconciled_journal_id,
-			fc.reversal_of_case_id,fc.amount_minor,fc.currency,fc.status,fc.provider_outcome,fc.updated_at,
+			fc.reversal_of_case_id,fc.amount_minor,fc.currency,fc.status,fc.provider_outcome,fc.updated_at,o.country_code,
 			l.journal_id,l.amount_minor,l.currency,l.settlement_mapping_id,
 			rc.outcome,rc.settlement_mapping_id,rc.expected_amount_minor,rc.expected_currency,
 			rc.actual_debit_minor,rc.actual_credit_minor,rc.actual_currency,
@@ -655,7 +656,8 @@ func (s *Store) ListFinanceProfessionalPayableAllocations(
 	allocations := make([]FinanceProfessionalPayableAllocation, 0, limit)
 	for rows.Next() {
 		var item FinanceProfessionalPayableAllocation
-		var status, providerOutcome string
+		var status, providerOutcome, orderMarket string
+		var reconciledJournalID, reversalOfCaseID *string
 		var linkJournal, linkCurrency, linkMapping *string
 		var linkAmount *int64
 		var checkOutcome, checkMapping, checkCurrency, actualCurrency *string
@@ -666,8 +668,8 @@ func (s *Store) ListFinanceProfessionalPayableAllocations(
 		var lineCount, debitCount, creditCount, debitTotal, creditTotal int64
 		if err = rows.Scan(
 			&item.CaseID,&item.CaseType,&item.OrderID,&item.SourcePaymentOperationID,
-			&item.SourceAttributionID,&item.SourceJournalID,&item.ReconciledJournalID,
-			&item.ReversalOfCaseID,&item.AmountMinor,&item.Currency,&status,&providerOutcome,&item.CaseUpdatedAt,
+			&item.SourceAttributionID,&item.SourceJournalID,&reconciledJournalID,
+			&reversalOfCaseID,&item.AmountMinor,&item.Currency,&status,&providerOutcome,&item.CaseUpdatedAt,&orderMarket,
 			&linkJournal,&linkAmount,&linkCurrency,&linkMapping,
 			&checkOutcome,&checkMapping,&expectedAmount,&checkCurrency,&actualDebit,&actualCredit,&actualCurrency,
 			&mappingID,&mappingCaseType,&mappingMarket,&mappingCurrency,&mappingReverses,
@@ -678,6 +680,8 @@ func (s *Store) ListFinanceProfessionalPayableAllocations(
 			rows.Close()
 			return nil, err
 		}
+		if reconciledJournalID != nil { item.ReconciledJournalID = *reconciledJournalID }
+		if reversalOfCaseID != nil { item.ReversalOfCaseID = *reversalOfCaseID }
 		if len(allocations) == limit {
 			rows.Close()
 			return nil, ErrFinanceProfessionalPayableAllocationTooLarge
@@ -706,7 +710,7 @@ func (s *Store) ListFinanceProfessionalPayableAllocations(
 			actualCurrency == nil || *actualCurrency != item.Currency ||
 			mappingID == nil || *mappingID != *linkMapping ||
 			mappingCaseType == nil || *mappingCaseType != item.CaseType ||
-			mappingMarket == nil || mappingCurrency == nil || *mappingCurrency != item.Currency ||
+			mappingMarket == nil || *mappingMarket != orderMarket || mappingCurrency == nil || *mappingCurrency != item.Currency ||
 			journalCurrency == nil || *journalCurrency != item.Currency ||
 			lineCount != 2 || debitCount != 1 || creditCount != 1 ||
 			debitTotal != item.AmountMinor || creditTotal != item.AmountMinor {
