@@ -7478,7 +7478,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Current eligible public page manifest. The JSON representation is capped at 512 KiB; shared caches must not retain it.",
+            "description": "Current eligible public page manifest. The JSON representation is capped at 1 MiB; shared caches must not retain it.",
             "headers": {
               "ETag": {
                 "description": "Strong SHA-256 validator for this manifest page and its next cursor.",
