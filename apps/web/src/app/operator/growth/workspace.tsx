@@ -254,6 +254,8 @@ export default function GrowthEditorialWorkspace() {
   const canPublish = capabilities?.can_publish ?? false;
   const ownVersion = selectedVersion?.author_identity_id === identity?.identity_id;
   const selectedStatus = selectedVersion?.page.status;
+  const submittedAt = selectedVersion?.submitted_at ?? events.find((event) => event.to_status === "submitted")?.created_at;
+  const approvedAt = selectedVersion?.approved_at ?? events.find((event) => event.to_status === "approved")?.created_at;
 
   return (
     <main className="app-shell">
@@ -331,8 +333,8 @@ export default function GrowthEditorialWorkspace() {
                     <p><strong>Reviewer:</strong> {selectedVersion.reviewer_identity_id ?? "—"}</p>
                     <p><strong>Publisher:</strong> {selectedVersion.publisher_identity_id ?? "—"}</p>
                     <p><strong>Created:</strong> {formatDate(selectedVersion.created_at)}</p>
-                    <p><strong>Submitted:</strong> {formatDate(selectedVersion.submitted_at)}</p>
-                    <p><strong>Approved:</strong> {formatDate(selectedVersion.approved_at)}</p>
+                    <p><strong>Submitted:</strong> {formatDate(submittedAt)}</p>
+                    <p><strong>Approved:</strong> {formatDate(approvedAt)}</p>
                     <p><strong>Published:</strong> {formatDate(selectedVersion.published_at ?? selectedVersion.page.published_at)}</p>
                     <p><strong>Approval reference:</strong> {selectedVersion.approval_reference ?? "—"}</p>
                   </div>
