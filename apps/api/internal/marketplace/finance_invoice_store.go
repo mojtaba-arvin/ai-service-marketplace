@@ -146,7 +146,7 @@ func (s *Store) CreateInvoiceSnapshot(
 	if record.Version > int64(1<<31-1) || sourceAttributionID == "" ||
 		paymentOperationID == "" || sourceJournalID == "" ||
 		len(record.PaymentOperationIDs) != 1 || record.PaymentOperationIDs[0] != paymentOperationID ||
-		len(record.LedgerJournalIDs) == 0 || !containsInvoiceReference(record.LedgerJournalIDs, sourceJournalID) ||
+		len(record.LedgerJournalIDs) != 1 || record.LedgerJournalIDs[0] != sourceJournalID ||
 		len(record.TaxComponents) == 0 {
 		return InvoiceRecord{}, ErrInvoiceSourceMismatch
 	}
