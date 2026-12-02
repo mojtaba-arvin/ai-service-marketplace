@@ -36,6 +36,7 @@ RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
     lock_key text;
     market_currency char(3);
+    latest_version integer;
 BEGIN
     SELECT currency INTO market_currency FROM markets WHERE code=NEW.market_code FOR SHARE;
     IF NOT FOUND OR market_currency<>NEW.currency THEN
@@ -44,6 +45,17 @@ BEGIN
     lock_key := concat_ws('|',NEW.tenant_id,NEW.market_code,NEW.jurisdiction_code,
         NEW.tax_category,NEW.component_code,NEW.currency);
     PERFORM pg_advisory_xact_lock(hashtext(lock_key));
+    SELECT COALESCE(MAX(version),0) INTO latest_version
+    FROM finance_invoice_tax_rule_revisions
+    WHERE tenant_id=NEW.tenant_id
+      AND market_code=NEW.market_code
+      AND jurisdiction_code=NEW.jurisdiction_code
+      AND tax_category=NEW.tax_category
+      AND component_code=NEW.component_code
+      AND currency=NEW.currency;
+    IF NEW.version<>latest_version+1 THEN
+        RAISE EXCEPTION 'invoice tax rule revisions must be sequential';
+    END IF;
     IF EXISTS (
         SELECT 1
         FROM finance_invoice_tax_rule_revisions r
@@ -356,6 +368,7 @@ CREATE TABLE IF NOT EXISTS finance_invoice_correction_journals (
     currency char(3) NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
     created_at timestamptz NOT NULL DEFAULT now(),
     UNIQUE (invoice_id,journal_id),
+    UNIQUE (journal_id),
     FOREIGN KEY (invoice_id,tenant_id) REFERENCES finance_invoices(id,tenant_id) ON DELETE RESTRICT
 );
 CREATE OR REPLACE FUNCTION validate_finance_invoice_correction_journal()
