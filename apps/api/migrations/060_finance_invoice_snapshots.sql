@@ -1,7 +1,8 @@
 BEGIN;
 
--- FIN-007 durable invoice/tax snapshots. Only explicitly approved adopter
--- policy revisions may be referenced; this migration creates no tax defaults.
+-- FIN-007 durable invoice/tax snapshots (coordinator allocation: #232 / migration 060).
+-- Runs after B2B webhook persistence 059; preserve all existing operator actions.
+-- Only explicitly approved adopter policy revisions may be referenced; no tax defaults.
 
 CREATE TABLE IF NOT EXISTS finance_invoice_tax_rule_revisions (
     id text PRIMARY KEY,
