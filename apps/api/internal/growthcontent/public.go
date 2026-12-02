@@ -71,7 +71,10 @@ func (r PublicResolver) Resolve(ctx context.Context, key Key, serviceSlug, regio
 	}
 	// Public content is plain text, not trusted HTML. Keep markup out of the
 	// response and canonicalize structured JSON so script terminators are escaped.
-	if strings.ContainsAny(page.Title+page.Description+page.Body, "<>") {
+	plainText := strings.ToLower(page.Title + page.Description + page.Body)
+	if strings.ContainsAny(plainText, "<>") || strings.Contains(plainText, "](") ||
+		strings.Contains(plainText, "![") || strings.Contains(plainText, "javascript:") ||
+		strings.Contains(plainText, "data:") {
 		return PublicPage{}, ErrInvalid
 	}
 	structuredData := append(json.RawMessage(nil), page.StructuredData...)
@@ -82,6 +85,10 @@ func (r PublicResolver) Resolve(ctx context.Context, key Key, serviceSlug, regio
 		}
 		structuredData, err = json.Marshal(value)
 		if err != nil {
+			return PublicPage{}, ErrInvalid
+		}
+		structuredText := strings.ToLower(string(structuredData))
+		if strings.Contains(structuredText, "javascript:") || strings.Contains(structuredText, "data:") {
 			return PublicPage{}, ErrInvalid
 		}
 	}
