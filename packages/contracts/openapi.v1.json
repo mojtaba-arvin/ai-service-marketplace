@@ -7236,7 +7236,7 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^[a-z]{2}(?:-[A-Z]{2})?$",
+              "pattern": "^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$",
               "example": "en"
             }
           },
@@ -7285,7 +7285,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Current exact-key published content after live eligibility checks.",
+            "description": "Current exact-key published content after live eligibility checks. The JSON representation is capped at 72 KiB.",
             "headers": {
               "ETag": {
                 "description": "Strong SHA-256 validator for the immutable public content representation.",
