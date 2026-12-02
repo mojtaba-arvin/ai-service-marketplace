@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -469,6 +470,15 @@ func TestProfessionalIncomeReportUsesFinancePayableAllocationsPostgres(t *testin
 	}
 	payoutOMR, payoutJournalOMR := createReconciledPayout(orderOMR, captureOMR, captureJournalOMR, 8000, "OMR", payableOMR, cashOMR)
 	payoutUSD, payoutJournalUSD := createReconciledPayout(orderUSD, captureUSD, captureJournalUSD, 6000, "USD", payableUSD, cashUSD)
+	replayedPayout, created, err := store.CreateFinanceCase(ctx, requester, FinanceCaseInput{
+		CaseType: FinanceCasePayout, OrderID: orderOMR, SourcePaymentOperationID: captureOMR.ID,
+		SourceJournalID: captureJournalOMR, ProviderCode: "fake",
+		ProviderIdempotencyKey: "crm-professional-payout-" + orderOMR,
+		AmountMinor: 8000, Currency: "OMR", Reason: "Approved professional payable allocation",
+	})
+	if err != nil || created || replayedPayout.ID != payoutOMR.ID {
+		t.Fatalf("identical Finance payout request must replay without creating another allocation: %#v created=%v err=%v", replayedPayout, created, err)
+	}
 
 	reversalKey := "crm-professional-payout-reversal-" + orderOMR
 	reversalInput := FinanceCaseInput{CaseType: FinanceCasePayoutReversal, OrderID: orderOMR,
@@ -597,6 +607,28 @@ func TestProfessionalIncomeReportUsesFinancePayableAllocationsPostgres(t *testin
 	}
 	if !seenMissingAttribution || !seenGrossOnly {
 		t.Fatalf("missing attribution must remain distinct from verified gross capture without payable allocation: %#v", report.ExcludedOrders)
+	}
+	repeatedReport, err := store.GetProfessionalIncomeReport(ctx, professional, from, to, 50)
+	if err != nil || !reflect.DeepEqual(repeatedReport, report) {
+		t.Fatalf("repeated read-only report must be deterministic and idempotent: first=%#v repeated=%#v err=%v", report, repeatedReport, err)
+	}
+	otherProfessionalIdentity := newTestIdentity(t, ctx, pool)
+	otherProviderID := "crm-income-other-provider-" + newTestID(t)
+	if _, err = pool.Exec(ctx, `INSERT INTO provider_profiles(id,identity_id,tenant_id,display_name)
+		VALUES($1,$2,$3,'Unassigned professional')`, otherProviderID, otherProfessionalIdentity, tenant); err != nil {
+		t.Fatal(err)
+	}
+	otherProfessionalReport, err := store.GetProfessionalIncomeReport(ctx,
+		Actor{SubjectID: otherProfessionalIdentity, TenantID: tenant, Role: RoleProfessional}, from, to, 50)
+	if err != nil || len(otherProfessionalReport.Sources) != 0 || len(otherProfessionalReport.ExcludedSources) != 0 ||
+		len(otherProfessionalReport.ExcludedOrders) != 0 || len(otherProfessionalReport.TotalsByCurrency) != 0 {
+		t.Fatalf("same-tenant unassigned professional must not see another provider's income: %#v err=%v", otherProfessionalReport, err)
+	}
+	crossTenantReport, err := store.GetProfessionalIncomeReport(ctx,
+		Actor{SubjectID: professionalIdentity, TenantID: tenant + "-other", Role: RoleProfessional}, from, to, 50)
+	if err != nil || len(crossTenantReport.Sources) != 0 || len(crossTenantReport.ExcludedSources) != 0 ||
+		len(crossTenantReport.ExcludedOrders) != 0 || len(crossTenantReport.TotalsByCurrency) != 0 {
+		t.Fatalf("cross-tenant professional income must be isolated: %#v err=%v", crossTenantReport, err)
 	}
 	var journalsAfter, entriesAfter, paymentsAfter, paymentEventsAfter, linksAfter int
 	for query, destination := range map[string]*int{
