@@ -16,7 +16,7 @@ type PublicContentRepository interface {
 	// ResolvePublic must perform exact-key lookup, recheck current catalog and
 	// market eligibility, and fail closed if more than one tenant can publish
 	// the same public key.
-	ResolvePublic(context.Context, Key, string, string, time.Time) (Page, error)
+	ResolvePublic(context.Context, Key, string, string, time.Time) (Version, error)
 }
 
 type PublicPage struct {
@@ -51,7 +51,8 @@ func (r PublicResolver) Resolve(ctx context.Context, key Key, serviceSlug, regio
 	if r.Now != nil {
 		now = r.Now().UTC()
 	}
-	page, err := r.Repository.ResolvePublic(ctx, key, serviceSlug, regionSlug, now)
+	version, err := r.Repository.ResolvePublic(ctx, key, serviceSlug, regionSlug, now)
+	page := version.Page
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {
 			return PublicPage{}, ErrNotFound
@@ -87,7 +88,7 @@ func (r PublicResolver) Resolve(ctx context.Context, key Key, serviceSlug, regio
 	sum := sha256.Sum256(raw)
 	digest := hex.EncodeToString(sum[:])
 	return PublicPage{
-		VersionID: pageID(page), Key: page.Key, Version: page.Version,
+		VersionID: version.ID, Key: page.Key, Version: page.Version,
 		ServiceSlug: page.ServiceSlug, RegionSlug: page.RegionSlug,
 		Title: page.Title, Description: page.Description,
 		StructuredData: append(json.RawMessage(nil), page.StructuredData...),
@@ -97,12 +98,3 @@ func (r PublicResolver) Resolve(ctx context.Context, key Key, serviceSlug, regio
 	}, nil
 }
 
-// The public representation intentionally omits tenant, author, reviewer,
-// publisher, approval and AI-provenance metadata.
-func pageID(page Page) string {
-	// Page has no public database identifier; the immutable tuple and version
-	// are sufficient as a stable public version identity.
-	sum := sha256.Sum256([]byte(page.Market + "\x00" + page.Locale + "\x00" + page.Service +
-		"\x00" + page.Region + "\x00" + string(rune(page.Version))))
-	return hex.EncodeToString(sum[:])
-}
