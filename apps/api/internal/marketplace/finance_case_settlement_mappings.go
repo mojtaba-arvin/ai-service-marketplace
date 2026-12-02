@@ -52,6 +52,8 @@ type FinanceCaseSettlementMappingInput struct {
 }
 
 const (
+	FinanceCaseChargebackTerminalReversal = "chargeback_terminal_reversal"
+
 	FinanceSettlementRoleProfessionalPayable = "professional_payable_liability"
 	FinanceSettlementRoleCashClearing = "cash_processor_clearing_asset"
 	FinanceSettlementRoleSalesReturns = "sales_returns_contra_revenue"
@@ -92,11 +94,35 @@ func validateFinanceCaseSettlementMappingInput(input FinanceCaseSettlementMappin
 		validRoles = input.DebitAccountRole == FinanceSettlementRoleCashClearing &&
 			input.CreditAccountRole == FinanceSettlementRoleProfessionalPayable &&
 			input.ReversesMappingID != "" && len(input.ReversesMappingID) <= 120
+	case FinanceCaseChargebackTerminalReversal:
+		validRoles = input.DebitAccountRole == FinanceSettlementRoleCashClearing &&
+			input.CreditAccountRole == FinanceSettlementRoleChargebackExpense &&
+			input.ReversesMappingID != "" && len(input.ReversesMappingID) <= 120
 	}
 	if !validRoles {
 		return FinanceCaseSettlementMappingInput{}, ErrFinanceCaseSettlementMappingInput
 	}
 	return input, nil
+}
+
+
+func validateFinanceCaseChargebackTerminalReversalMapping(
+	input FinanceCaseSettlementMappingInput,
+	original FinanceCaseSettlementMapping,
+) error {
+	if input.CaseType != FinanceCaseChargebackTerminalReversal ||
+		original.CaseType != FinanceCaseChargeback ||
+		original.DebitAccountRole != FinanceSettlementRoleChargebackExpense ||
+		original.CreditAccountRole != FinanceSettlementRoleCashClearing ||
+		input.ReversesMappingID == "" || input.ReversesMappingID != original.ID ||
+		input.MarketID != original.MarketID || input.Currency != original.Currency ||
+		input.DebitAccountID != original.CreditAccountID ||
+		input.CreditAccountID != original.DebitAccountID ||
+		input.DebitAccountRole != original.CreditAccountRole ||
+		input.CreditAccountRole != original.DebitAccountRole {
+		return ErrFinanceCaseSettlementMappingInput
+	}
+	return nil
 }
 
 func financeCaseSettlementNormalBalances(caseType string) (string, string, bool) {
@@ -110,6 +136,9 @@ func financeCaseSettlementNormalBalances(caseType string) (string, string, bool)
 	case FinanceCasePayoutReversal:
 		// Exact inverse of payout: debit cash and credit professional payable.
 		return "debit", "credit", true
+	case FinanceCaseChargebackTerminalReversal:
+		// Exact inverse of chargeback: debit cash and credit chargeback expense.
+		return "debit", "debit", true
 	default:
 		return "", "", false
 	}
