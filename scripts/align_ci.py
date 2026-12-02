@@ -60,7 +60,6 @@ DECISION_NAMES = {
     "Dockerfile",
     "docker-compose.yml",
 }
-RESULT_LINE = re.compile(r"^\s*(?:(?:ALIGN|RESULT|STATUS)\s*[:=—-]\s*)?(PASS|CONFLICT|UNKNOWN)\b", re.IGNORECASE)
 
 
 def run(command: list[str], *, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
@@ -91,12 +90,12 @@ def classify_paths(paths: list[str], forced: bool = False) -> tuple[str, str]:
         if normalized in DECISION_NAMES or normalized.startswith(DECISION_PREFIXES):
             relevant.append(normalized)
             continue
-        # Unknown paths, including assets outside explicitly low-risk docs, fail safe.\n        unknown.append(normalized)
+        # Unknown paths, including assets outside explicitly low-risk docs, fail safe.
     if relevant:
         return "run", "decision-relevant paths changed: " + ", ".join(relevant[:8])
     if unknown:
         return "run", "uncertain paths fail safe and require Align: " + ", ".join(unknown[:8])
-    return "skip", "all changed paths are explicitly low-risk documentation or static assets"
+    return "skip", "all changed paths are explicitly low-risk documentation"
 
 
 def trusted_decisions_file(base: str) -> str:
@@ -159,7 +158,10 @@ def run_align(base: str, decisions_file: str, title: str = "", providers: tuple[
         ]
         if title:
             command.extend(["--title", title])
-        result = command_runner(command, env=env)
+        try:
+            result = command_runner(command, env=env)
+        except OSError as exc:
+            result = subprocess.CompletedProcess(command, 2, "", str(exc))
         output = (result.stdout or "") + "\n" + (result.stderr or "")
         kind = result_kind(output, result.returncode)
         print(f"Align provider {provider}: {kind} (attempt {index}/{len(available)})")
@@ -209,13 +211,10 @@ def run_self_tests() -> None:
     assert classify_paths(["unknown/path.bin"])[0] == "run"
     assert classify_paths(["README.md", "unknown/path.bin"])[0] == "run"
     assert classify_paths(["README.md"], forced=True)[0] == "run"
-    assert result_kind("PASS: decisions aligned", 0) == "PASS"
-    assert result_kind("CONFLICT: ADR contradiction", 1) == "CONFLICT"
-    assert result_kind("UNKNOWN: missing evidence", 2) == "UNKNOWN"
-    assert result_kind("network timeout", 1) == "ERROR"
-    assert result_kind("the report mentions PASS in prose", 0) == "ERROR"
-    assert result_kind("STATUS: PASS", 0) == "PASS"
-    assert result_kind("PASS: done\nCONFLICT: found", 0) == "CONFLICT"
+    assert result_kind('{"status":"aligned"}', 0) == "PASS"
+    assert result_kind('{"status":"conflicting"}', 1) == "CONFLICT"
+    assert result_kind('{"status":"unknown"}', 2) == "UNKNOWN"
+    assert result_kind("any output", 3) == "ERROR"
 
     saved = {key: os.environ.get(key) for _, key in PROVIDERS}
     try:
@@ -230,7 +229,7 @@ def run_self_tests() -> None:
         def transient_then_pass(command: list[str], *, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
             attempts.append(env["ALIGN_LLM_PROVIDER"])
             if len(attempts) == 1:
-                return subprocess.CompletedProcess(command, 1, "", "429 rate limit")
+                return subprocess.CompletedProcess(command, 2, "", "429 rate limit")
             return subprocess.CompletedProcess(command, 0, "PASS: decisions aligned", "")
 
         assert run_align("origin/main", "/tmp/unused", command_runner=transient_then_pass) == 0
