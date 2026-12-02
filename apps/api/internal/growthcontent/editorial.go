@@ -9,6 +9,8 @@ import (
 	"time"
 )
 
+const MaxLifecycleEventsPerVersion = 1000
+
 type ListFilter struct {
 	Market  string `json:"market,omitempty"`
 	Locale  string `json:"locale,omitempty"`
