@@ -42,7 +42,7 @@ function version(id: string, title: string, status: string, author: string): Ver
       status,
     },
     author_identity_id: author,
-    ai_provenance: { source: "operator-authored", source_references: [] },
+    ai_provenance: { origin: "human", source_references: [] },
     created_at: "2026-12-02T10:00:00Z",
   };
 }
@@ -161,6 +161,7 @@ test("author can create immutable draft versions and submit only their own draft
     service_slug: "ac-repair",
     region_slug: "muscat",
     title: "New repair content version",
+    provenance: { origin: "human" },
   });
 });
 
