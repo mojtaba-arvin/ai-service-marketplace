@@ -109,8 +109,21 @@ func TestGrowthEditorialHTTPQueueDetailAndHistoryAreScopedAndBounded(t *testing.
 	}
 
 	detail := call(http.MethodGet, "/v1/operator/growth-content/versions/"+arabicDraft.ID)
-	if detail.Code != http.StatusOK || !strings.Contains(detail.Body.String(), arabicPage.Body) {
-		t.Fatalf("own version detail missing immutable body: status=%d body=%s", detail.Code, detail.Body.String())
+	if detail.Code != http.StatusOK {
+		t.Fatalf("own version detail status=%d body=%s", detail.Code, detail.Body.String())
+	}
+	var detailResponse struct {
+		Version struct {
+			Page struct {
+				Body string `json:"body"`
+			} `json:"page"`
+		} `json:"version"`
+	}
+	if err = json.Unmarshal(detail.Body.Bytes(), &detailResponse); err != nil {
+		t.Fatal(err)
+	}
+	if detailResponse.Version.Page.Body != arabicPage.Body {
+		t.Fatal("own version detail did not return the immutable page body")
 	}
 	if strings.Contains(detail.Body.String(), "tenant_id") {
 		t.Fatal("version detail exposed persistence tenant identifiers")
