@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -93,34 +94,151 @@ def classify_paths(paths: list[str], forced: bool = False) -> tuple[str, str]:
     return "skip", "all changed paths are explicitly low-risk documentation"
 
 
+def _h2_section(text: str, heading_pattern: str) -> str:
+    lines = text.splitlines()
+    for index, line in enumerate(lines):
+        match = re.match(r"^##\\s+(.+?)\\s*$", line)
+        if match and re.fullmatch(heading_pattern, match.group(1).strip(), re.IGNORECASE):
+            section: list[str] = []
+            for candidate in lines[index + 1:]:
+                if re.match(r"^##\\s+", candidate):
+                    break
+                section.append(candidate)
+            return "\\n".join(section).strip()
+    return ""
+
+
+def _compact_markdown(text: str, limit: int = 800) -> str:
+    parts: list[str] = []
+    in_fence = False
+    for raw in text.splitlines():
+        if raw.strip().startswith(chr(96) * 3):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        line = raw.strip()
+        if not line:
+            continue
+        line = re.sub(r"^#{1,6}\\s+", "", line)
+        line = re.sub(r"^(?:[-*]\\s+|\\d+\\.\\s+)", "", line)
+        parts.append(line)
+    compact = re.sub(r"\\s+", " ", " ".join(parts)).strip()
+    if len(compact) <= limit:
+        return compact
+    cut = compact.rfind(" ", 0, limit - 3)
+    return compact[:cut if cut > limit // 2 else limit - 3].rstrip() + "..."
+
+
+def _accepted_adr_decision(path: str, text: str) -> tuple[str, str] | None:
+    status = re.search(r"(?im)^-\\s+\\*{0,2}Status:\*{0,2}\\s*(.+?)\\s*$", text)
+    if not status or not status.group(1).strip().lower().startswith("accepted"):
+        return None
+    heading = re.search(r"(?m)^#\\s+(.+?)\\s*$", text)
+    decision = _h2_section(text, r"Decisions?")
+    if not heading or not decision:
+        raise ValueError(f"accepted ADR has no title or Decision section: {path}")
+    return f"{heading.group(1)} ({path})", _compact_markdown(decision, 900)
+
+
+def _section_bullets(text: str, heading: str) -> list[str]:
+    section = _h2_section(text, re.escape(heading))
+    items: list[str] = []
+    current = ""
+    for line in section.splitlines():
+        if line.startswith("- "):
+            if current:
+                items.append(current)
+            current = line[2:].strip()
+        elif current and line.startswith(("  ", "\\t")):
+            current += " " + line.strip()
+        elif current and not line.strip():
+            continue
+        elif current:
+            items.append(current)
+            current = ""
+    if current:
+        items.append(current)
+    return items
+
+
+def _top_level_sections(text: str) -> list[tuple[str, str]]:
+    result: list[tuple[str, str]] = []
+    title: str | None = None
+    body: list[str] = []
+    for line in text.splitlines():
+        match = re.match(r"^##\\s+(.+?)\\s*$", line)
+        if match:
+            if title:
+                result.append((title, "\\n".join(body).strip()))
+            title, body = match.group(1).strip(), []
+        elif title:
+            body.append(line)
+    if title:
+        result.append((title, "\\n".join(body).strip()))
+    return result
+
+
 def trusted_decisions_file(base: str) -> str:
-    """Build deterministic decision input exclusively from the trusted base commit."""
-    result = run(["git", "ls-tree", "-r", "--name-only", base, "--", "AGENTS.md", "docs/adr", "docs/vision", ".github/workflows", "scripts/work_item_guard.py", "scripts/verify.sh", "scripts/check_commit_identity.py", "Makefile"])
+    """Build Align's canonical decisions-file format from accepted, trusted-base policy only."""
+    result = run(["git", "ls-tree", "-r", "--name-only", base, "--", "AGENTS.md", "docs/adr", "docs/vision/tech-plan.md", ".github/workflows/ci.yml", ".github/workflows/work-item-guard.yml"])
     if result.returncode:
         raise RuntimeError("could not enumerate trusted decision sources: " + result.stderr.strip())
     paths = sorted(line for line in result.stdout.splitlines() if line)
-    required = {"AGENTS.md", "docs/vision/tech-plan.md", ".github/workflows/ci.yml", ".github/workflows/work-item-guard.yml", "scripts/work_item_guard.py", "scripts/verify.sh"}
+    required = {"AGENTS.md", "docs/vision/tech-plan.md", ".github/workflows/ci.yml", ".github/workflows/work-item-guard.yml"}
     if not required.issubset(paths):
         raise RuntimeError("trusted decision sources are incomplete: missing " + ", ".join(sorted(required - set(paths))))
-    sections: list[str] = [
-        "# Trusted architecture and policy baseline",
-        "",
-        f"Source commit: {base}",
-        "",
-        "The following documents are read from the PR base commit, not the untrusted PR head.",
-        "Accepted ADRs remain authoritative; proposed ADRs are context, not accepted policy.",
-        "",
-    ]
+
+    contents: dict[str, str] = {}
     for path in paths:
-        if path != "AGENTS.md" and not path.startswith(("docs/adr/", "docs/vision/", ".github/workflows/")) and path not in {"scripts/work_item_guard.py", "scripts/verify.sh", "scripts/check_commit_identity.py", "Makefile"}:
-            continue
         blob = run(["git", "show", f"{base}:{path}"])
         if blob.returncode:
             raise RuntimeError(f"could not read trusted decision source {path}: {blob.stderr.strip()}")
-        sections.extend([f"## Source: {path}", "", blob.stdout.rstrip(), ""])
+        contents[path] = blob.stdout
+
+    entries: list[tuple[str, str]] = []
+    accepted_adrs = 0
+    for path in paths:
+        if not path.startswith("docs/adr/") or not path.endswith(".md"):
+            continue
+        parsed = _accepted_adr_decision(path, contents[path])
+        if parsed:
+            entries.append(parsed)
+            accepted_adrs += 1
+    if accepted_adrs == 0:
+        raise RuntimeError("no accepted ADR decisions were found in the trusted base")
+
+    for rule in _section_bullets(contents["AGENTS.md"], "Non-negotiable engineering rules"):
+        compact = _compact_markdown(rule, 500)
+        if compact:
+            entries.append((f"Agent engineering rule: {compact[:120]}", compact))
+
+    for heading, body in _top_level_sections(contents["docs/vision/tech-plan.md"]):
+        compact = _compact_markdown(body, 650)
+        if compact:
+            entries.append((f"Technical plan: {heading}", compact))
+
+    entries.append((
+        "CI security boundary: privileged pull-request workflows use trusted base policy and never execute PR-head code with provider secrets",
+        "The Work Item Guard checks the PR using scripts checked out from the trusted base commit. The PR head is fetched and materialized only as untrusted data for diff analysis; do not run PR scripts, hooks, build steps or other PR-controlled code in the secret-bearing job.",
+    ))
+
+    # Align's parser accepts the canonical align-up output shape: one decision per
+    # bullet, with an optional indented Why line. Raw ADR/workflow Markdown is not a
+    # valid decisions file because its incidental lists would be treated as decisions.
+    lines = [
+        "# Trusted decisions",
+        "",
+        f"Source commit: {base}",
+        "",
+        "## Rules written in this repo",
+        "",
+    ]
+    for title, why in entries:
+        lines.extend([f"- {title}", f"  Why: {why}", ""])
     handle = tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".md", prefix="align-decisions-", delete=False)
     try:
-        handle.write("\n".join(sections))
+        handle.write("\\n".join(lines))
         return handle.name
     finally:
         handle.close()
