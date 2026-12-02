@@ -73,7 +73,7 @@ class AuthorizationTests(unittest.TestCase):
         )
 
     def test_exact_owner_authorization_allows_only_the_two_paths(self) -> None:
-        self.assertEqual(self.authorize(self.allowed), self.allowed)
+        self.assertEqual(self.authorize(self.allowed), sorted(self.allowed))
 
     def test_ordinary_paths_need_no_authorization_and_make_no_api_call(self) -> None:
         def unexpected(url: str, token: str) -> Any:
