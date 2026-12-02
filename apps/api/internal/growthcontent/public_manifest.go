@@ -180,10 +180,11 @@ func publicPageFromVersion(version Version, now time.Time, expectedKey *Key, ser
 		if err := json.Unmarshal(structuredData, &value); err != nil {
 			return PublicPage{}, ErrInvalid
 		}
-		structuredData, err := json.Marshal(value)
-		if err != nil {
+		canonicalJSON, marshalErr := json.Marshal(value)
+		if marshalErr != nil {
 			return PublicPage{}, ErrInvalid
 		}
+		structuredData = canonicalJSON
 		structuredText := strings.ToLower(string(structuredData))
 		if strings.Contains(structuredText, "javascript:") || strings.Contains(structuredText, "vbscript:") || strings.Contains(structuredText, "data:") {
 			return PublicPage{}, ErrInvalid
