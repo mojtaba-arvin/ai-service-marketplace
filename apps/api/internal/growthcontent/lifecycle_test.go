@@ -151,7 +151,7 @@ func TestEditorialQueueUsesTenantActorCapabilitiesAndBoundCursors(t *testing.T) 
 		"v-foreign": {ID: "v-foreign", TenantID: "tenant-b", AuthorIdentityID: "author-a", CreatedAt: now.Add(-3 * time.Hour), Page: validLifecyclePage()},
 	}}
 	service := Service{Repository: repo, Grants: exactGrowthGrants{string(ActionAuthor): true}}
-	author := Actor{TenantID: "tenant-a", IdentityID: "author-a", Role: RoleOperator}
+	author := Actor{TenantID: "tenant-a", IdentityID: "author-a"}
 
 	first, err := service.ListVersions(context.Background(), author, ListFilter{}, "", 1)
 	if err != nil {
