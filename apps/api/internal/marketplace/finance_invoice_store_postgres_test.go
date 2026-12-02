@@ -150,4 +150,47 @@ func TestFinanceInvoiceStoreAuthorizationReplayAndTenantScope(t *testing.T) {
 	if _, err = store.ListInvoiceSnapshots(ctx, unauthorized, 10); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("export without export grant must fail: %v", err)
 	}
+
+	rule2 := InvoiceTaxRule{
+		ID: "store-tax-rule-" + suffix + "-v2", Version: 2, MarketID: "OM",
+		JurisdictionCode: "OM", TaxCategory: "standard", ComponentCode: "vat", Currency: "OMR",
+		RateNumerator: 25, RateDenominator: 1000, RoundingMode: InvoiceRoundHalfUp,
+		EffectiveFrom: now.Add(time.Hour), ApprovedBy: approverID,
+		ApprovalReference: "adopter-approved-tax-policy-v2-" + suffix,
+		ApprovedAt: now.Add(50 * time.Minute),
+	}
+	if err = store.CreateInvoiceTaxRuleRevision(ctx, manager, tenant, rule2); err != nil {
+		t.Fatalf("create second approved tax rule revision: %v", err)
+	}
+	correctionTaxInput := taxInput
+	correctionTaxInput.CalculatedAt = now.Add(2 * time.Hour)
+	correctionRules, err := store.ResolveInvoiceTaxRules(ctx, issuer, []InvoiceTaxInput{correctionTaxInput}, true)
+	if err != nil || len(correctionRules) != 1 || correctionRules[0].ID != rule2.ID {
+		t.Fatalf("correction must resolve the exact later tax-rule revision: rules=%#v err=%v", correctionRules, err)
+	}
+	compensationJournalID := createOrderPaymentAttributionJournal(t, ctx, pool, store, 25, "OMR", "store-comp-"+suffix)
+	correctionInput := invoiceInput
+	correctionInput.ID = "store-correction-" + suffix
+	correctionInput.IdempotencyKey = "store-correction-key-" + suffix
+	correctionInput.Version = 2
+	correctionInput.IssuedAt = now.Add(2 * time.Hour)
+	correctionInput.TaxInputs = []InvoiceTaxInput{correctionTaxInput}
+	correctionInput.TaxRules = correctionRules
+	correctionInput.CorrectionOfID = created.ID
+	correctionInput.CorrectionReason = "approved partial tax correction"
+	correctionInput.FinancialCorrection = true
+	correctionInput.CompensatingJournalIDs = []string{compensationJournalID}
+	corrected, err := store.CreateInvoiceSnapshot(ctx, issuer, correctionInput, attribution.ID, op.ID, sourceJournalID)
+	if err != nil || corrected.TotalMinor != 1025 || corrected.CorrectionOfID != created.ID {
+		t.Fatalf("authorized financial correction failed: record=%#v err=%v", corrected, err)
+	}
+	loadedCorrection, err := store.GetInvoiceSnapshot(ctx, issuer, corrected.ID)
+	if err != nil || len(loadedCorrection.CompensatingJournalIDs) != 1 ||
+		loadedCorrection.CompensatingJournalIDs[0] != compensationJournalID {
+		t.Fatalf("correction journal evidence was not persisted: record=%#v err=%v", loadedCorrection, err)
+	}
+	exports, err = store.ListInvoiceSnapshots(ctx, issuer, 10)
+	if err != nil || len(exports) != 2 {
+		t.Fatalf("tenant export should include original and correction snapshots: count=%d err=%v", len(exports), err)
+	}
 }
