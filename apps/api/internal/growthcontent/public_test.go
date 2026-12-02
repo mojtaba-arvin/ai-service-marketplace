@@ -163,10 +163,12 @@ func TestPublicResolverRejectsInvalidInputsAndOversizedStructuredData(t *testing
 	if _, err = resolver.Resolve(context.Background(), key, "ac-repair", "muscat"); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("active Markdown links must be rejected at the public boundary: %v", err)
 	}
-	version = validPublicPage(now)
-	version.Page.StructuredData = json.RawMessage(`{"url":"javascript:alert(1)"}`)
-	repository.version = version
-	if _, err = resolver.Resolve(context.Background(), key, "ac-repair", "muscat"); !errors.Is(err, ErrInvalid) {
-		t.Fatalf("active structured-data URLs must be rejected: %v", err)
+	for _, scheme := range []string{"javascript:", "vbscript:", "data:"} {
+		version = validPublicPage(now)
+		version.Page.StructuredData = json.RawMessage(`{"url":"` + scheme + `alert(1)"}`)
+		repository.version = version
+		if _, err = resolver.Resolve(context.Background(), key, "ac-repair", "muscat"); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("active structured-data URL scheme %q must be rejected: %v", scheme, err)
+		}
 	}
 }
