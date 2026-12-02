@@ -7392,7 +7392,8 @@
                       "description": "Bounded JSON object with HTML-sensitive string characters escaped."
                     },
                     "body": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "Bounded plain text; HTML markup and active Markdown links are rejected at the public boundary."
                     },
                     "published_at": {
                       "type": "string",
