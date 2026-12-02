@@ -22,6 +22,7 @@ python3 scripts/align_ci.py --self-test
 
 echo "==> Testing trusted maintainer authorization policy (offline fixtures only)"
 python3 scripts/test_work_item_guard_authorization.py
+echo "==> Align routing and trusted authorization policy tests completed"
 
 echo "==> Checking whitespace errors"
 git diff --check
