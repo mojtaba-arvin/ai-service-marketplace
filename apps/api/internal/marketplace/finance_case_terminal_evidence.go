@@ -67,6 +67,7 @@ type FinanceCaseTerminalJournalEvidence struct {
 	SourceAttributionID   string
 	SourceJournalID       string
 	OriginalCaseJournalID string
+	SettlementMappingID   string
 	JournalID             string
 	Outcome               string
 	AmountMinor           int64
@@ -118,6 +119,7 @@ func validateFinanceCaseTerminalEvidence(
 	if !j.Reconciled || j.TenantID != c.TenantID || j.CaseID != c.ID ||
 		j.SourceAttributionID != c.SourceAttributionID || j.SourceJournalID != c.SourceJournalID ||
 		j.OriginalCaseJournalID != *c.ReconciledJournalID ||
+		j.SettlementMappingID == "" || len(j.SettlementMappingID) > 120 ||
 		j.JournalID == "" || j.JournalID != strings.TrimSpace(j.JournalID) || len(j.JournalID) > 120 ||
 		j.JournalID == c.SourceJournalID || j.JournalID == *c.ReconciledJournalID ||
 		j.Outcome != e.Outcome || j.AmountMinor != c.AmountMinor ||
