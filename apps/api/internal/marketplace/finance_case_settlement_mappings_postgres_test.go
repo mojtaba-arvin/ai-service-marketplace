@@ -213,6 +213,15 @@ func TestFinanceCaseSettlementMappingLifecyclePostgres(t *testing.T) {
 	if _, err = store.CreateFinanceCaseSettlementMapping(ctx, operator, wrongChargebackReversal, "wrong inverse account"); !errors.Is(err, ErrFinanceCaseSettlementMappingInput) {
 		t.Fatalf("chargeback reversal must use exact inverse accounts: %v", err)
 	}
+	if _, err = pool.Exec(ctx, `
+		INSERT INTO finance_case_settlement_mappings
+			(id,tenant_id,market_id,currency,case_type,debit_account_id,credit_account_id,
+			 debit_account_role,credit_account_role,reverses_mapping_id,status,reason,created_by)
+		VALUES($1,$2,'OM','OMR','chargeback_terminal_reversal',$3,$4,
+			'cash_processor_clearing_asset','chargeback_expense',$5,'active','bypass app validator',$6)
+	`, newTestID(t), tenant, wrongNormal.ID, chargeback.ID, chargebackMapping.ID, operator.SubjectID); err == nil {
+		t.Fatal("database trigger must reject a non-inverse chargeback terminal mapping")
+	}
 
 	tx, err = pool.Begin(ctx)
 	if err != nil {
@@ -245,6 +254,16 @@ func TestFinanceCaseSettlementMappingLifecyclePostgres(t *testing.T) {
 		t.Fatalf("resolve exact chargeback terminal reversal mapping: %+v %v", resolved, err)
 	}
 	if err = tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	tx, err = pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = ResolveFinanceCaseSettlementMappingTx(ctx, tx, tenant, "OM", "OMR", FinanceCaseChargebackTerminalReversal, payout.ID); !errors.Is(err, ErrFinanceCaseSettlementMappingUnavailable) {
+		t.Fatalf("terminal reversal resolver must reject a non-chargeback original mapping: %v", err)
+	}
+	if err = tx.Rollback(ctx); err != nil {
 		t.Fatal(err)
 	}
 
