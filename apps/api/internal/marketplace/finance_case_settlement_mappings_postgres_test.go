@@ -24,17 +24,6 @@ func TestFinanceCaseSettlementMappingLifecyclePostgres(t *testing.T) {
 	if _, err = execMigrationScript(ctx, pool, raw); err != nil {
 		t.Fatalf("apply settlement mapping migration: %v", err)
 	}
-	raw, err = os.ReadFile(filepath.Join("..", "..", "migrations", "058_chargeback_terminal_reversal_mapping.sql"))
-	if err != nil {
-		t.Fatalf("read chargeback terminal reversal migration: %v", err)
-	}
-	if _, err = execMigrationScript(ctx, pool, raw); err != nil {
-		t.Fatalf("apply chargeback terminal reversal migration: %v", err)
-	}
-	if _, err = execMigrationScript(ctx, pool, raw); err != nil {
-		t.Fatalf("chargeback terminal reversal migration must be idempotent: %v", err)
-	}
-
 	tenant := "settlement-tenant-" + newTestID(t)
 	operator := seedFinanceApplicationOperator(t, ctx, pool, tenant, ActionFinanceCaseSettlementMappingsManage)
 	store := &Store{DB: pool}
@@ -159,6 +148,18 @@ func TestFinanceCaseSettlementMappingLifecyclePostgres(t *testing.T) {
 	}, "approved chargeback mapping")
 	if err != nil {
 		t.Fatalf("create chargeback mapping: %v", err)
+	}
+
+	// Migration 058 must preserve all existing payout/refund/chargeback mappings.
+	raw, err = os.ReadFile(filepath.Join("..", "..", "migrations", "058_chargeback_terminal_reversal_mapping.sql"))
+	if err != nil {
+		t.Fatalf("read chargeback terminal reversal migration: %v", err)
+	}
+	if _, err = execMigrationScript(ctx, pool, raw); err != nil {
+		t.Fatalf("apply chargeback terminal reversal migration: %v", err)
+	}
+	if _, err = execMigrationScript(ctx, pool, raw); err != nil {
+		t.Fatalf("chargeback terminal reversal migration must be idempotent: %v", err)
 	}
 
 	chargebackReversalInput := FinanceCaseSettlementMappingInput{
