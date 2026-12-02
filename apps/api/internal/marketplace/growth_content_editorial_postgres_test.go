@@ -89,9 +89,33 @@ func TestPostgresEditorialQueueAndLifecycleHistoryAreTenantScoped(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(events) < 3 || events[0].EventType != "created" ||
-		events[len(events)-1].ToStatus != growthcontent.StatusApproved ||
-		events[len(events)-1].ApprovalReference == "" || events[len(events)-1].ActorIdentityID != f.reviewer {
+	if len(events) < 3 {
+		t.Fatalf("lifecycle history omitted transitions: %#v", events)
+	}
+	var createdEvent, submittedEvent, approvedEvent *growthcontent.LifecycleEvent
+	for index := range events {
+		event := &events[index]
+		if event.EventType == "created" {
+			createdEvent = event
+		}
+		if event.EventType == "submitted" {
+			submittedEvent = event
+		}
+		if event.EventType == "approved" {
+			approvedEvent = event
+		}
+		if index > 0 {
+			previous := events[index-1]
+			if event.CreatedAt.Before(previous.CreatedAt) ||
+				(event.CreatedAt.Equal(previous.CreatedAt) && event.ID < previous.ID) {
+				t.Fatalf("lifecycle history is not stably ordered: %#v", events)
+			}
+		}
+	}
+	if createdEvent == nil || submittedEvent == nil || approvedEvent == nil ||
+		approvedEvent.FromStatus != growthcontent.StatusSubmitted ||
+		approvedEvent.ToStatus != growthcontent.StatusApproved ||
+		approvedEvent.ApprovalReference == "" || approvedEvent.ActorIdentityID != f.reviewer {
 		t.Fatalf("lifecycle history omitted immutable transition provenance: %#v", events)
 	}
 	if _, err = f.service.ListEvents(ctx, f.actor(authorOnly), approvedEnglish.ID); !errors.Is(err, growthcontent.ErrNotFound) {
