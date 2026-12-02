@@ -112,6 +112,7 @@ func TestProfessionalCSVRedactsContactAndMoney(t *testing.T) {
 func TestProfessionalCRMIsolationReportsAndExportAuditContractPostgres(t *testing.T) {
 	pool, ctx := newFinanceApplicationPool(t)
 	prepareProfessionalCRMSchema(t, ctx, pool)
+	var err error
 
 	id := func() string {
 		value, idErr := newID()
