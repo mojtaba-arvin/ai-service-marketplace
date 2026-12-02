@@ -77,10 +77,21 @@ async function mockWorkspace(
       if (listStatus !== 200) {
         return route.fulfill({ status: listStatus, contentType: "application/json", body: JSON.stringify({ error: "growth content grant is required" }) });
       }
-      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ versions, capabilities }) });
+      const summaries = versions.map((item) => ({
+        ...item,
+        page: { ...item.page, body: undefined, structured_data: undefined },
+      }));
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ versions: summaries, capabilities }) });
     }
     if (request.method() === "GET" && path.endsWith("/events")) {
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ events }) });
+    }
+    const detailMatch = path.match(/\\/versions\\/([^/]+)$/);
+    if (request.method() === "GET" && detailMatch) {
+      const selected = versions.find((item) => item.id === detailMatch[1]);
+      return selected
+        ? route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ version: selected }) })
+        : route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ error: "not found" }) });
     }
     if (request.method() === "POST") {
       const body = request.postData() ? request.postDataJSON() as Record<string, unknown> : {};
