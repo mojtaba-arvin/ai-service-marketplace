@@ -135,7 +135,8 @@ func (h *Handler) serveGrowthContent(w http.ResponseWriter,r *http.Request) bool
 		}
 		version,createErr:=service.CreateDraft(r.Context(),growthcontent.Actor{TenantID:actor.TenantID,IdentityID:actor.SubjectID},page,in.Provenance)
 		if writeGrowthContentError(w,createErr){return true}
-		writeJSON(w,http.StatusCreated,map[string]any{"version":version})
+		detail:=growthContentVersionDetail(version)
+		writeBoundedGrowthContentJSON(w,http.StatusCreated,map[string]any{"version":detail},maxGrowthContentDetailResponseBytes,"Growth content draft response is unavailable")
 		return true
 
 	case r.Method==http.MethodGet&&path=="/v1/operator/growth-content/versions":
@@ -160,6 +161,9 @@ func (h *Handler) serveGrowthContent(w http.ResponseWriter,r *http.Request) bool
 				ApprovalReference:version.ApprovalReference,
 				AIProvenance:version.AIProvenance,
 				CreatedAt:version.CreatedAt,
+				SubmittedAt:optionalGrowthContentTime(version.SubmittedAt),
+				ApprovedAt:optionalGrowthContentTime(version.ApprovedAt),
+				PublishedAt:optionalGrowthContentTime(version.PublishedAt),
 			})
 		}
 		writeBoundedGrowthContentJSON(w,http.StatusOK,map[string]any{
@@ -179,12 +183,7 @@ func (h *Handler) serveGrowthContent(w http.ResponseWriter,r *http.Request) bool
 		if id==""||strings.Contains(id,"/"){writeError(w,http.StatusNotFound,"not found");return true}
 		version,getErr:=service.GetVersionForActor(r.Context(),growthcontent.Actor{TenantID:actor.TenantID,IdentityID:actor.SubjectID},id)
 		if writeGrowthContentError(w,getErr){return true}
-		detail:=growthContentVersionDetailResponse{
-			ID:version.ID,Page:version.Page,AuthorIdentityID:version.AuthorIdentityID,
-			ReviewerIdentityID:version.ReviewerIdentityID,PublisherIdentityID:version.PublisherIdentityID,
-			ApprovalReference:version.ApprovalReference,AIProvenance:version.AIProvenance,
-			CreatedAt:version.CreatedAt,
-		}
+		detail:=growthContentVersionDetail(version)
 		writeBoundedGrowthContentJSON(w,http.StatusOK,map[string]any{"version":detail},maxGrowthContentDetailResponseBytes,"Growth content detail response is unavailable")
 		return true
 
@@ -246,6 +245,9 @@ type growthContentVersionSummaryResponse struct {
 	ApprovalReference string `json:"approval_reference,omitempty"`
 	AIProvenance growthcontent.AIProvenance `json:"ai_provenance"`
 	CreatedAt time.Time `json:"created_at"`
+	SubmittedAt *time.Time `json:"submitted_at,omitempty"`
+	ApprovedAt *time.Time `json:"approved_at,omitempty"`
+	PublishedAt *time.Time `json:"published_at,omitempty"`
 }
 
 type growthContentVersionDetailResponse struct {
@@ -257,6 +259,29 @@ type growthContentVersionDetailResponse struct {
 	ApprovalReference string `json:"approval_reference,omitempty"`
 	AIProvenance growthcontent.AIProvenance `json:"ai_provenance"`
 	CreatedAt time.Time `json:"created_at"`
+	SubmittedAt *time.Time `json:"submitted_at,omitempty"`
+	ApprovedAt *time.Time `json:"approved_at,omitempty"`
+	PublishedAt *time.Time `json:"published_at,omitempty"`
+}
+
+func growthContentVersionDetail(version growthcontent.Version) growthContentVersionDetailResponse {
+	return growthContentVersionDetailResponse{
+		ID: version.ID, Page: version.Page, AuthorIdentityID: version.AuthorIdentityID,
+		ReviewerIdentityID: version.ReviewerIdentityID, PublisherIdentityID: version.PublisherIdentityID,
+		ApprovalReference: version.ApprovalReference, AIProvenance: version.AIProvenance,
+		CreatedAt: version.CreatedAt,
+		SubmittedAt: optionalGrowthContentTime(version.SubmittedAt),
+		ApprovedAt: optionalGrowthContentTime(version.ApprovedAt),
+		PublishedAt: optionalGrowthContentTime(version.PublishedAt),
+	}
+}
+
+func optionalGrowthContentTime(value time.Time) *time.Time {
+	if value.IsZero() {
+		return nil
+	}
+	normalized := value.UTC()
+	return &normalized
 }
 
 func parseGrowthContentQueueQuery(raw string)(growthcontent.ListFilter,string,int,error){
