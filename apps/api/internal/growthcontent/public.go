@@ -87,7 +87,7 @@ func (r PublicResolver) Resolve(ctx context.Context, key Key, serviceSlug, regio
 			return PublicPage{}, ErrInvalid
 		}
 		structuredText := strings.ToLower(string(structuredData))
-		if strings.Contains(structuredText, "javascript:") || strings.Contains(structuredText, "data:") {
+		if strings.Contains(structuredText, "javascript:") || strings.Contains(structuredText, "vbscript:") || strings.Contains(structuredText, "data:") {
 			return PublicPage{}, ErrInvalid
 		}
 	}
