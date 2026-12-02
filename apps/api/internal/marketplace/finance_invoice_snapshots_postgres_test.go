@@ -12,6 +12,7 @@ func TestFinanceInvoiceSnapshotPersistencePostgres(t *testing.T) {
 	for _, name := range []string{
 		"004_catalog.sql",
 		"005_pricing.sql",
+		"059_b2b_webhook_delivery.sql",
 		"060_finance_invoice_snapshots.sql",
 	} {
 		raw, err := os.ReadFile(filepath.Join("..", "..", "migrations", name))
