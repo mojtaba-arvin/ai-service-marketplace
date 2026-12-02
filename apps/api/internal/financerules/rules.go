@@ -65,6 +65,17 @@ const (
 	NonCashEntitlement ValueClass = "non_cash_entitlement"
 )
 
+type EntitlementExpiryPolicy string
+
+const (
+	EntitlementExpiryNone EntitlementExpiryPolicy = "none"
+	EntitlementExpiryAfterDuration EntitlementExpiryPolicy = "after_duration"
+)
+
+// MaxEntitlementExpiryDurationSeconds is the largest duration representable
+// by time.Duration without nanosecond overflow.
+const MaxEntitlementExpiryDurationSeconds int64 = (1<<63 - 1) / int64(time.Second)
+
 type Rule struct {
 	ID string `json:"id"`
 	Version int `json:"version"`
@@ -72,6 +83,11 @@ type Rule struct {
 	Currency string `json:"currency"`
 	Kind Kind `json:"kind"`
 	ValueClass ValueClass `json:"value_class"`
+	// Legacy non-cash versions may omit expiry policy and retain no-expiry
+	// behavior. New non-cash versions must explicitly choose none or after_duration.
+	// Cash rules must leave both fields empty.
+	EntitlementExpiryPolicy EntitlementExpiryPolicy `json:"entitlement_expiry_policy,omitempty"`
+	EntitlementExpiryDurationSeconds *int64 `json:"entitlement_expiry_duration_seconds,omitempty"`
 	Status RuleStatus `json:"status"`
 	Basis Basis `json:"basis"`
 	// Rate is adopter-supplied basis points for Percentage or minor units for FixedMinor.
@@ -141,6 +157,36 @@ func Validate(r Rule) error {
 		return ErrInvalidRule
 	}
 	if r.MinimumMinor != nil && r.MaximumMinor != nil && *r.MinimumMinor > *r.MaximumMinor {
+		return ErrInvalidRule
+	}
+	if err:=validateEntitlementExpiryPolicy(r,false);err!=nil{return err}
+	return nil
+}
+
+// ValidateForAuthoring rejects legacy-implicit expiry policy on new rule
+// versions. Validate remains compatible with already-persisted legacy versions.
+func ValidateForAuthoring(r Rule) error {
+	if err:=Validate(r);err!=nil{return err}
+	return validateEntitlementExpiryPolicy(r,true)
+}
+
+func validateEntitlementExpiryPolicy(r Rule, requireExplicit bool) error {
+	switch r.ValueClass {
+	case Cash:
+		if r.EntitlementExpiryPolicy!=""||r.EntitlementExpiryDurationSeconds!=nil{return ErrInvalidRule}
+	case NonCashEntitlement:
+		switch r.EntitlementExpiryPolicy {
+		case "":
+			if requireExplicit||r.EntitlementExpiryDurationSeconds!=nil{return ErrInvalidRule}
+		case EntitlementExpiryNone:
+			if r.EntitlementExpiryDurationSeconds!=nil{return ErrInvalidRule}
+		case EntitlementExpiryAfterDuration:
+			if r.EntitlementExpiryDurationSeconds==nil||*r.EntitlementExpiryDurationSeconds<1||
+				*r.EntitlementExpiryDurationSeconds>MaxEntitlementExpiryDurationSeconds{return ErrInvalidRule}
+		default:
+			return ErrInvalidRule
+		}
+	default:
 		return ErrInvalidRule
 	}
 	return nil
