@@ -234,9 +234,12 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number || '' }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || '' }}
+          BASE_BRANCH: ${{ github.event.pull_request.base.ref || inputs.base_ref || 'main' }}
         run: |
           set -euo pipefail
           [[ -n "$PR_NUMBER" ]] || { echo "An open PR number is required for Align dispatch." >&2; exit 1; }
+          git check-ref-format "refs/heads/$BASE_BRANCH"
+          git fetch --no-tags origin "refs/heads/$BASE_BRANCH:refs/remotes/origin/$BASE_BRANCH"
           git fetch --no-tags origin "refs/pull/${PR_NUMBER}/head:refs/remotes/pull/${PR_NUMBER}/head"
           fetched="$(git rev-parse "refs/remotes/pull/${PR_NUMBER}/head")"
           if [[ "$EVENT_NAME" == "pull_request_target" ]]; then
@@ -252,7 +255,7 @@ jobs:
         if: github.event_name == 'pull_request_target' || (github.event_name == 'workflow_dispatch' && inputs.run_align == true && github.actor == github.repository_owner)
         working-directory: ${{ runner.temp }}/align-pr
         env:
-          ALIGN_BASE_REF: ${{ github.event.pull_request.base.sha || inputs.base_ref || 'main' }}
+          ALIGN_BASE_REF: ${{ github.event.pull_request.base.sha || format('origin/{0}', inputs.base_ref || 'main') }}
           ALIGN_PR_TITLE: ${{ github.event.pull_request.title || inputs.pr_title || 'Align workflow bootstrap' }}
           ALIGN_REQUIRED: ${{ contains(github.event.pull_request.labels.*.name, 'align:required') }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
