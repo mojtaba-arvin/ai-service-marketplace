@@ -7281,6 +7281,15 @@
               "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
               "example": "muscat"
             }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "description": "Optional entity tag for conditional retrieval of the current immutable public version.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
