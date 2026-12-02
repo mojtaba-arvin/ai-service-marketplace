@@ -157,4 +157,16 @@ func TestPublicResolverRejectsInvalidInputsAndOversizedStructuredData(t *testing
 	if strings.Contains(string(page.StructuredData), "<script") || !strings.Contains(string(page.StructuredData), "\\u003c") {
 		t.Fatalf("structured JSON was not safely canonicalized: %s", page.StructuredData)
 	}
+	version = validPublicPage(now)
+	version.Page.Body = strings.Replace(version.Page.Body, "Qualified", "[unsafe](javascript:alert(1))", 1)
+	repository.version = version
+	if _, err = resolver.Resolve(context.Background(), key, "ac-repair", "muscat"); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("active Markdown links must be rejected at the public boundary: %v", err)
+	}
+	version = validPublicPage(now)
+	version.Page.StructuredData = json.RawMessage(`{"url":"javascript:alert(1)"}`)
+	repository.version = version
+	if _, err = resolver.Resolve(context.Background(), key, "ac-repair", "muscat"); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("active structured-data URLs must be rejected: %v", err)
+	}
 }
