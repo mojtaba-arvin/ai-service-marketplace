@@ -7388,26 +7388,8 @@
                       "type": "string"
                     },
                     "structured_data": {
-                      "oneOf": [
-                        {
-                          "type": "object"
-                        },
-                        {
-                          "type": "array"
-                        },
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "boolean"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
+                      "type": "object",
+                      "description": "Bounded JSON object with HTML-sensitive string characters escaped."
                     },
                     "body": {
                       "type": "string"
