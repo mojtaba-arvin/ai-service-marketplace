@@ -6,11 +6,14 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"regexp"
 	"strings"
 	"time"
 )
 
 const PublicCacheControl = "public, max-age=0, must-revalidate"
+
+var publicIdentifierPattern = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$")
 
 type PublicContentRepository interface {
 	// ResolvePublic must perform exact-key lookup, recheck current catalog and
@@ -42,8 +45,8 @@ type PublicResolver struct {
 
 func (r PublicResolver) Resolve(ctx context.Context, key Key, serviceSlug, regionSlug string) (PublicPage, error) {
 	if r.Repository == nil || !marketPattern.MatchString(key.Market) ||
-		!localePattern.MatchString(key.Locale) || strings.TrimSpace(key.Service) == "" ||
-		strings.TrimSpace(key.Region) == "" || !slugPattern.MatchString(serviceSlug) ||
+		!localePattern.MatchString(key.Locale) || !publicIdentifierPattern.MatchString(key.Service) ||
+		!publicIdentifierPattern.MatchString(key.Region) || !slugPattern.MatchString(serviceSlug) ||
 		!slugPattern.MatchString(regionSlug) {
 		return PublicPage{}, ErrInvalid
 	}
