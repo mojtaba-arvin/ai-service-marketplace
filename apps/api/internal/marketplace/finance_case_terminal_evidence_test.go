@@ -63,6 +63,10 @@ func TestFinanceCaseTerminalEvidenceFailsClosed(t *testing.T) {
 		{name: "missing provider reference", mutate: func(_ *FinanceCase, e *FinanceCaseTerminalEvidence, _ *FinanceCaseTerminalJournalEvidence) { e.ProviderReference = "" }},
 		{name: "invalid digest", mutate: func(_ *FinanceCase, e *FinanceCaseTerminalEvidence, _ *FinanceCaseTerminalJournalEvidence) { e.EvidenceDigest = "not-a-digest" }},
 		{name: "missing credential version", mutate: func(_ *FinanceCase, e *FinanceCaseTerminalEvidence, _ *FinanceCaseTerminalJournalEvidence) { e.CredentialVersion = "" }},
+		{name: "unsupported evidence source", mutate: func(_ *FinanceCase, e *FinanceCaseTerminalEvidence, _ *FinanceCaseTerminalJournalEvidence) { e.Source = "generic_callback" }},
+		{name: "missing verification time", mutate: func(_ *FinanceCase, e *FinanceCaseTerminalEvidence, _ *FinanceCaseTerminalJournalEvidence) { e.VerifiedAt = time.Time{} }},
+		{name: "wrong provider amount", mutate: func(_ *FinanceCase, e *FinanceCaseTerminalEvidence, _ *FinanceCaseTerminalJournalEvidence) { e.AmountMinor-- }},
+		{name: "wrong provider currency", mutate: func(_ *FinanceCase, e *FinanceCaseTerminalEvidence, _ *FinanceCaseTerminalJournalEvidence) { e.Currency = "USD" }},
 		{name: "missing journal", mutate: func(_ *FinanceCase, _ *FinanceCaseTerminalEvidence, j *FinanceCaseTerminalJournalEvidence) { j.Reconciled = false }},
 		{name: "cross tenant journal", mutate: func(_ *FinanceCase, _ *FinanceCaseTerminalEvidence, j *FinanceCaseTerminalJournalEvidence) { j.TenantID = "tenant-2" }},
 		{name: "wrong case journal link", mutate: func(_ *FinanceCase, _ *FinanceCaseTerminalEvidence, j *FinanceCaseTerminalJournalEvidence) { j.OriginalCaseJournalID = "other-journal" }},
@@ -72,6 +76,8 @@ func TestFinanceCaseTerminalEvidenceFailsClosed(t *testing.T) {
 		{name: "wrong outcome journal", mutate: func(_ *FinanceCase, _ *FinanceCaseTerminalEvidence, j *FinanceCaseTerminalJournalEvidence) { j.Outcome = FinanceCaseTerminalWon }},
 		{name: "missing reconciliation time", mutate: func(_ *FinanceCase, _ *FinanceCaseTerminalEvidence, j *FinanceCaseTerminalJournalEvidence) { j.ReconciledAt = time.Time{} }},
 		{name: "reuse original source journal", mutate: func(_ *FinanceCase, _ *FinanceCaseTerminalEvidence, j *FinanceCaseTerminalJournalEvidence) { j.JournalID = j.SourceJournalID }},
+		{name: "reuse chargeback journal", mutate: func(c *FinanceCase, _ *FinanceCaseTerminalEvidence, j *FinanceCaseTerminalJournalEvidence) { j.JournalID = *c.ReconciledJournalID }},
+		{name: "blank reversal journal ID", mutate: func(_ *FinanceCase, _ *FinanceCaseTerminalEvidence, j *FinanceCaseTerminalJournalEvidence) { j.JournalID = " " }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
