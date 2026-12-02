@@ -155,6 +155,7 @@ func TestPublicGrowthContentHTTPRejectsMalformedAndUnsupportedRequests(t *testin
 		path + "?market=AE",
 		path + "/extra",
 		path + "/",
+		"/" + path,
 	} {
 		response := httptest.NewRecorder()
 		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, malformed, nil))
