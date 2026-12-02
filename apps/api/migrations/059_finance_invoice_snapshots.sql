@@ -215,6 +215,51 @@ CREATE TRIGGER finance_invoices_no_truncate
 BEFORE TRUNCATE ON finance_invoices
 FOR EACH STATEMENT EXECUTE FUNCTION reject_finance_invoice_mutation();
 
+CREATE TABLE IF NOT EXISTS finance_invoice_source_journals (
+    id text PRIMARY KEY,
+    invoice_id text NOT NULL,
+    tenant_id text NOT NULL,
+    journal_id text NOT NULL REFERENCES ledger_journals(id) ON DELETE RESTRICT,
+    is_attribution_source boolean NOT NULL DEFAULT false,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (invoice_id,journal_id),
+    UNIQUE (journal_id),
+    FOREIGN KEY (invoice_id,tenant_id) REFERENCES finance_invoices(id,tenant_id) ON DELETE RESTRICT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS finance_invoice_source_journals_primary_idx
+    ON finance_invoice_source_journals(invoice_id) WHERE is_attribution_source;
+CREATE OR REPLACE FUNCTION validate_finance_invoice_source_journal()
+RETURNS trigger LANGUAGE plpgsql AS $
+DECLARE
+    invoice_record finance_invoices%ROWTYPE;
+    journal_currency char(3);
+BEGIN
+    SELECT * INTO invoice_record
+    FROM finance_invoices
+    WHERE id=NEW.invoice_id AND tenant_id=NEW.tenant_id
+    FOR SHARE;
+    IF NOT FOUND OR NEW.is_attribution_source<>(NEW.journal_id=invoice_record.source_journal_id) THEN
+        RAISE EXCEPTION 'invoice source journal must preserve the exact payment-attribution journal';
+    END IF;
+    SELECT currency INTO journal_currency FROM ledger_journals WHERE id=NEW.journal_id FOR SHARE;
+    IF NOT FOUND OR journal_currency<>invoice_record.currency THEN
+        RAISE EXCEPTION 'invoice source journal currency mismatch';
+    END IF;
+    RETURN NEW;
+END $;
+DROP TRIGGER IF EXISTS finance_invoice_source_journal_validate ON finance_invoice_source_journals;
+CREATE TRIGGER finance_invoice_source_journal_validate
+BEFORE INSERT ON finance_invoice_source_journals
+FOR EACH ROW EXECUTE FUNCTION validate_finance_invoice_source_journal();
+DROP TRIGGER IF EXISTS finance_invoice_source_journals_immutable ON finance_invoice_source_journals;
+CREATE TRIGGER finance_invoice_source_journals_immutable
+BEFORE UPDATE OR DELETE ON finance_invoice_source_journals
+FOR EACH ROW EXECUTE FUNCTION reject_finance_invoice_mutation();
+DROP TRIGGER IF EXISTS finance_invoice_source_journals_no_truncate ON finance_invoice_source_journals;
+CREATE TRIGGER finance_invoice_source_journals_no_truncate
+BEFORE TRUNCATE ON finance_invoice_source_journals
+FOR EACH STATEMENT EXECUTE FUNCTION reject_finance_invoice_mutation();
+
 CREATE TABLE IF NOT EXISTS finance_invoice_lines (
     id text PRIMARY KEY,
     invoice_id text NOT NULL,
@@ -474,6 +519,8 @@ DECLARE
     correction_total numeric;
     original_invoice finance_invoices%ROWTYPE;
     wrong_line_currency_count bigint;
+    source_journal_count bigint;
+    primary_source_journal_count bigint;
 BEGIN
     SELECT * INTO invoice_record FROM finance_invoices WHERE id=target_invoice_id;
     IF NOT FOUND THEN
@@ -489,9 +536,15 @@ BEGIN
     SELECT COUNT(*),COALESCE(SUM(amount_minor),0)
       INTO correction_count,correction_total
       FROM finance_invoice_correction_journals WHERE invoice_id=target_invoice_id;
+    SELECT COUNT(*),COUNT(*) FILTER(WHERE is_attribution_source)
+      INTO source_journal_count,primary_source_journal_count
+      FROM finance_invoice_source_journals WHERE invoice_id=target_invoice_id;
     IF line_count<1 OR line_count>100 OR line_total<>invoice_record.subtotal_minor
        OR wrong_line_currency_count<>0 THEN
         RAISE EXCEPTION 'finance invoice lines do not reconcile to the immutable subtotal';
+    END IF;
+    IF source_journal_count<1 OR source_journal_count>100 OR primary_source_journal_count<>1 THEN
+        RAISE EXCEPTION 'invoice requires bounded source-journal evidence with exactly one payment-attribution journal';
     END IF;
     IF tax_count<1 OR tax_count>100 OR tax_total<>invoice_record.tax_total_minor THEN
         RAISE EXCEPTION 'finance invoice tax components do not reconcile to the immutable tax total';
@@ -553,6 +606,11 @@ FOR EACH ROW EXECUTE FUNCTION check_finance_invoice_child_complete();
 DROP TRIGGER IF EXISTS finance_invoice_correction_journals_complete ON finance_invoice_correction_journals;
 CREATE CONSTRAINT TRIGGER finance_invoice_correction_journals_complete
 AFTER INSERT ON finance_invoice_correction_journals
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION check_finance_invoice_child_complete();
+DROP TRIGGER IF EXISTS finance_invoice_source_journals_complete ON finance_invoice_source_journals;
+CREATE CONSTRAINT TRIGGER finance_invoice_source_journals_complete
+AFTER INSERT ON finance_invoice_source_journals
 DEFERRABLE INITIALLY DEFERRED
 FOR EACH ROW EXECUTE FUNCTION check_finance_invoice_child_complete();
 
