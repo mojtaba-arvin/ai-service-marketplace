@@ -114,8 +114,8 @@ echo "==> Installing pinned Playwright and building the production Next.js app"
   # Isolate browser binaries per run so CI proves a fresh install without apt --with-deps.
   export PLAYWRIGHT_BROWSERS_PATH="$TMP_DIR/playwright-browsers"
   npx playwright install chromium
-  MARKETPLACE_API_INTERNAL_URL=http://127.0.0.1:8082 \\
-    MARKETPLACE_PUBLIC_ORIGIN=https://localhost:8443 \\
+  MARKETPLACE_API_INTERNAL_URL=http://127.0.0.1:8082 \
+    MARKETPLACE_PUBLIC_ORIGIN=https://localhost:8443 \
     NEXT_TELEMETRY_DISABLED=1 npm run build
   mkdir -p .next/standalone/.next
   cp -R .next/static .next/standalone/.next/static
@@ -124,9 +124,9 @@ echo "==> Installing pinned Playwright and building the production Next.js app"
 
 (
   cd "$WEB_DIR"
-  exec env HOSTNAME=127.0.0.1 PORT=3000 \\
-    MARKETPLACE_API_INTERNAL_URL=http://127.0.0.1:8082 \\
-    MARKETPLACE_PUBLIC_ORIGIN=https://localhost:8443 \\
+  exec env HOSTNAME=127.0.0.1 PORT=3000 \
+    MARKETPLACE_API_INTERNAL_URL=http://127.0.0.1:8082 \
+    MARKETPLACE_PUBLIC_ORIGIN=https://localhost:8443 \
     node .next/standalone/server.js
 ) >"$TMP_DIR/web.log" 2>&1 &
 WEB_PID=$!
