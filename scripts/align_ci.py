@@ -15,10 +15,8 @@ from pathlib import Path
 from typing import Callable
 
 PROVIDERS = (
-    ("groq", "GROQ_API_KEY"),
     ("gemini", "GEMINI_API_KEY"),
     ("mistral", "MISTRAL_API_KEY"),
-    ("openai", "OPENAI_API_KEY"),
 )
 LOW_RISK_PREFIXES = (
     "docs/contributing/",
@@ -222,7 +220,6 @@ def run_self_tests() -> None:
             os.environ.pop(key, None)
         assert run_align("origin/main", "/tmp/unused") == 2
 
-        os.environ["GROQ_API_KEY"] = "test-groq"
         os.environ["GEMINI_API_KEY"] = "test-gemini"
         os.environ["MISTRAL_API_KEY"] = "test-mistral"
         attempts: list[str] = []
@@ -231,12 +228,12 @@ def run_self_tests() -> None:
         def transient_then_pass(command: list[str], *, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
             attempts.append(env["ALIGN_LLM_PROVIDER"])
             captured_commands.append(command)
-            if len(attempts) < 3:
+            if len(attempts) < 2:
                 return subprocess.CompletedProcess(command, 2, "", "429 rate limit")
             return subprocess.CompletedProcess(command, 0, "PASS: decisions aligned", "")
 
         assert run_align("origin/main", "/tmp/unused", title="Review architecture", command_runner=transient_then_pass) == 0
-        assert attempts == ["groq", "gemini", "mistral"]
+        assert attempts == ["gemini", "mistral"]
         assert all(command[-2:] == ["--title", "Review architecture"] for command in captured_commands)
 
         attempts.clear()
@@ -248,7 +245,7 @@ def run_self_tests() -> None:
             return subprocess.CompletedProcess(command, 0, "PASS: misleading fallback", "")
 
         assert run_align("origin/main", "/tmp/unused", command_runner=conflict_is_terminal) == 1
-        assert attempts == ["groq"]
+        assert attempts == ["gemini"]
     finally:
         for key, value in saved.items():
             if value is None:
