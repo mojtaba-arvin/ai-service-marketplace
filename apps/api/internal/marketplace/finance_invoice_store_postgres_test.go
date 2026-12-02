@@ -69,6 +69,8 @@ func TestFinanceInvoiceStoreAuthorizationReplayAndTenantScope(t *testing.T) {
 		EffectiveFrom: now.Add(-time.Hour), ApprovedBy: approverID,
 		ApprovalReference: "adopter-approved-tax-policy-" + suffix, ApprovedAt: now.Add(-30 * time.Minute),
 	}
+	rule1Until := now.Add(time.Hour)
+	rule1.EffectiveUntil = &rule1Until
 	if err = store.CreateInvoiceTaxRuleRevision(ctx, manager, tenant, rule1); err != nil {
 		t.Fatalf("create approved tax rule: %v", err)
 	}
