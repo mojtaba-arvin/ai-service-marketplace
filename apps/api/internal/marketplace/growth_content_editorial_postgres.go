@@ -79,7 +79,8 @@ func (r postgresGrowthContentRepository) ListEvents(ctx context.Context, tenantI
 		  ON v.id=e.version_id AND v.tenant_id=e.tenant_id
 		WHERE e.tenant_id=$1 AND e.version_id=$2
 		ORDER BY e.created_at ASC,e.id ASC
-	`, tenantID, versionID)
+		LIMIT $3
+	`, tenantID, versionID, growthcontent.MaxLifecycleEventsPerVersion+1)
 	if err != nil {
 		return nil, err
 	}
@@ -109,6 +110,9 @@ func (r postgresGrowthContentRepository) ListEvents(ctx context.Context, tenantI
 	}
 	if err = rows.Err(); err != nil {
 		return nil, err
+	}
+	if len(events) > growthcontent.MaxLifecycleEventsPerVersion {
+		return nil, growthcontent.ErrInvalid
 	}
 	return events, nil
 }
