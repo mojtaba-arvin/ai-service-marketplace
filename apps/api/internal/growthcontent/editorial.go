@@ -6,7 +6,6 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"time"
 )
 
@@ -203,4 +202,3 @@ func decodeListCursor(raw string) (ListCursor, error) {
 	return cursor, nil
 }
 
-var _ = errors.Is
