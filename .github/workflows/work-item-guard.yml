@@ -258,4 +258,22 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
           DO_NOT_TRACK: "1"
-        run: python3 "$RUNNER_TEMP/align_ci.py" --base "$ALIGN_BASE_REF" --title "$ALIGN_PR_TITLE"
+        run: |
+          set -euo pipefail
+          # Keep the CLI's internal provider chain from silently consuming the
+          # other key. Gemini is attempted first; Mistral runs only on UNKNOWN.
+          if GEMINI_API_KEY="$GEMINI_API_KEY" MISTRAL_API_KEY="" \
+            python3 "$RUNNER_TEMP/align_ci.py" --base "$ALIGN_BASE_REF" --title "$ALIGN_PR_TITLE"; then
+            exit 0
+          else
+            gemini_status=$?
+          fi
+          if [[ "$gemini_status" -ne 2 ]]; then
+            exit "$gemini_status"
+          fi
+          if GEMINI_API_KEY="" MISTRAL_API_KEY="$MISTRAL_API_KEY" \
+            python3 "$RUNNER_TEMP/align_ci.py" --base "$ALIGN_BASE_REF" --title "$ALIGN_PR_TITLE"; then
+            exit 0
+          else
+            exit $?
+          fi
