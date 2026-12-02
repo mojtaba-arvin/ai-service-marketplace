@@ -123,6 +123,8 @@ type InvoiceSourceSnapshot struct {
 	Lines                     []InvoiceLineInput `json:"lines"`
 }
 
+const InvoiceLedgerSemanticsVerifiedOrderCaptureBillable = "verified_order_capture_billable"
+
 type InvoiceBuildInput struct {
 	ID                      string                `json:"id"`
 	IdempotencyKey          string                `json:"idempotency_key"`
@@ -389,7 +391,7 @@ func BuildInvoiceRecord(input InvoiceBuildInput) (InvoiceRecord, error) {
 		strings.TrimSpace(input.Source.CustomerReference) == "" || strings.TrimSpace(input.Source.OrderID) == "" ||
 		strings.TrimSpace(input.Source.PriceVersionID) == "" ||
 		input.Source.OrderAmountMinor <= 0 || input.Source.PriceAmountMinor <= 0 ||
-		input.Source.LedgerBillableAmountMinor <= 0 || strings.TrimSpace(input.Source.LedgerSemantics) == "" {
+		input.Source.LedgerBillableAmountMinor <= 0 || input.Source.LedgerSemantics != InvoiceLedgerSemanticsVerifiedOrderCaptureBillable {
 		return InvoiceRecord{}, ErrInvoiceInvalid
 	}
 	if input.Source.OrderCurrency != currency || input.Source.PriceCurrency != currency ||
