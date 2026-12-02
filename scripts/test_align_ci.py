@@ -31,6 +31,52 @@ class AlignDiagnosticsTests(unittest.TestCase):
         self.assertEqual(align_ci.result_kind('{"status":"conflicting"}', 0), "ERROR")
         self.assertEqual(align_ci.result_kind("anything", 7), "ERROR")
 
+    def test_trusted_decision_extraction_uses_only_accepted_adr_decision_section(self) -> None:
+        accepted = """# ADR 0001: Record Architecture Decisions
+
+- **Status:** Accepted
+
+## Context
+Do not copy this context into the decision.
+
+## Decision
+Record material architecture decisions as numbered ADRs.
+Do not silently rewrite accepted decisions.
+
+## Consequences
+Do not copy consequences as independent decisions.
+"""
+        proposed = accepted.replace("Accepted", "Proposed")
+        parsed = align_ci._accepted_adr_decision("docs/adr/0001.md", accepted)
+        self.assertIsNotNone(parsed)
+        assert parsed is not None
+        self.assertIn("ADR 0001: Record Architecture Decisions", parsed[0])
+        self.assertIn("Record material architecture decisions", parsed[1])
+        self.assertNotIn("Do not copy this context", parsed[1])
+        self.assertNotIn("Do not copy consequences", parsed[1])
+        self.assertIsNone(align_ci._accepted_adr_decision("docs/adr/0002.md", proposed))
+
+    def test_trusted_decision_file_helpers_extract_only_named_policy_sections(self) -> None:
+        agents = """# Agent Guide
+
+## Non-negotiable engineering rules
+- Keep module internals private.
+  Cross-module access must use documented interfaces.
+- Never log secrets or authentication tokens.
+
+## Workflow
+- Create an issue before a branch.
+"""
+        rules = align_ci._section_bullets(agents, "Non-negotiable engineering rules")
+        self.assertEqual(len(rules), 2)
+        self.assertIn("documented interfaces", rules[0])
+        self.assertNotIn("Create an issue", " ".join(rules))
+        sections = align_ci._top_level_sections(
+            "# Technical Plan\n\n## Architecture\nUse a modular monolith.\n\n## Events\nUse versioned events.\n"
+        )
+        self.assertEqual([name for name, _ in sections], ["Architecture", "Events"])
+        self.assertIn("modular monolith", sections[0][1])
+
     def test_diagnostics_redact_secret_values_and_common_tokens(self) -> None:
         output = "provider detail test-gemini-secret; Authorization: Bearer abc123; api_key=xyz789"
         safe = align_ci.sanitize_diagnostics(
