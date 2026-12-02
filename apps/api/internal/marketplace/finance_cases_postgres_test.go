@@ -230,7 +230,9 @@ func TestFinanceCaseWorkflowPostgres(t *testing.T) {
 	allocations,err := store.ListFinanceProfessionalPayableAllocations(ctx,professionalActor,incomeFrom,incomeTo,10)
 	if err!=nil{t.Fatalf("read reconciled professional payout allocation: %v",err)}
 	if len(allocations)!=1 || !allocations[0].Included || allocations[0].IsReversal ||
-		allocations[0].CaseID!=caseRecord.ID || allocations[0].OrderID!=orderID ||
+		allocations[0].CaseID!=caseRecord.ID || allocations[0].TenantID!=tenant ||
+		allocations[0].ProfessionalIdentityID!=professionalIdentity || allocations[0].ProviderID!=professionalProviderID ||
+		allocations[0].ReconciledAt==nil || allocations[0].OrderID!=orderID ||
 		allocations[0].SourcePaymentOperationID!=op.ID || allocations[0].SourceAttributionID!=attribution.ID ||
 		allocations[0].SourceJournalID!=journalID || allocations[0].ReconciledJournalID!=payoutJournal.ID ||
 		allocations[0].SettlementMappingID!=payoutMapping.ID || allocations[0].AmountMinor!=1000 || allocations[0].Currency!="OMR" {
@@ -279,7 +281,8 @@ func TestFinanceCaseWorkflowPostgres(t *testing.T) {
 		if !allocation.Included{t.Fatalf("exact reconciled payout/reversal unexpectedly excluded: %#v",allocation)}
 		if allocation.CaseID==caseRecord.ID && !allocation.IsReversal{seenPayout=true}
 		if allocation.CaseID==reversal.ID && allocation.IsReversal && allocation.ReversalOfCaseID==caseRecord.ID &&
-			allocation.ReconciledJournalID==compensation.ID && allocation.SettlementMappingID==reversalMapping.ID{seenReversal=true}
+			allocation.ReconciledJournalID==compensation.ID && allocation.ReconciledAt!=nil &&
+			allocation.SettlementMappingID==reversalMapping.ID{seenReversal=true}
 	}
 	if !seenPayout||!seenReversal{t.Fatalf("payout reversal provenance missing: %#v",allocations)}
 
