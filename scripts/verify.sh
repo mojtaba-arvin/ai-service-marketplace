@@ -17,6 +17,9 @@ python3 scripts/validate-deployment-config.py --self-test
 echo "==> Testing commit identity policy validator"
 python3 scripts/check_commit_identity.py --self-test --self-test-only
 
+echo "==> Testing selective Align routing and provider fallback (offline fixtures only)"
+python3 scripts/align_ci.py --self-test
+
 echo "==> Checking whitespace errors"
 git diff --check
 
