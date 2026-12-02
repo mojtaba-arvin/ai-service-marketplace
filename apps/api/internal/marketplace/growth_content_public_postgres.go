@@ -30,7 +30,7 @@ func (r postgresGrowthContentRepository) ResolvePublic(ctx context.Context, key 
 			JOIN category_translations ct
 			  ON ct.market_code=m.code AND ct.category_id=sc.id AND ct.locale=ml.locale
 			JOIN provider_profiles pp
-			  ON pp.tenant_id=v.tenant_id AND pp.status='active' AND pp.verified_at IS NOT NULL
+			  ON pp.tenant_id=v.tenant_id AND pp.active=true AND pp.verified_at IS NOT NULL
 			JOIN provider_skills ps
 			  ON ps.tenant_id=pp.tenant_id AND ps.provider_id=pp.id
 			 AND ps.service_id=sc.id AND ps.active=true
