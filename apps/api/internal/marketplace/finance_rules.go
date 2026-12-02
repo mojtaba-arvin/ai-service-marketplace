@@ -16,7 +16,8 @@ import (
 const financeRuleColumns = `tenant_id,rule_id,version,market_id,currency,kind,value_class,status,
 	basis,rate,rounding,effective_from,effective_until,priority,minimum_minor,maximum_minor,
 	provenance,approval_id,approved_at,approved_by,published_by,created_by,created_at,
-	scheduled_for,activated_at,retired_at,last_reason`
+	scheduled_for,activated_at,retired_at,last_reason,
+	entitlement_expiry_policy,entitlement_expiry_duration_seconds`
 
 type financeRuleRow interface{ Scan(...any) error }
 
@@ -24,12 +25,13 @@ func scanFinanceRuleRecord(row financeRuleRow) (financerules.Record, error) {
 	var r financerules.Record
 	var effectiveUntil, approvedAt, scheduledFor, activatedAt, retiredAt pgtype.Timestamptz
 	var minimum, maximum pgtype.Int8
-	var approvalID, approvedBy, publishedBy pgtype.Text
+	var approvalID, approvedBy, publishedBy, expiryPolicy pgtype.Text
+	var expiryDuration pgtype.Int8
 	err := row.Scan(&r.TenantID,&r.Rule.ID,&r.Rule.Version,&r.Rule.MarketID,&r.Rule.Currency,
 		&r.Rule.Kind,&r.Rule.ValueClass,&r.Rule.Status,&r.Rule.Basis,&r.Rule.Rate,&r.Rule.Rounding,
 		&r.Rule.EffectiveFrom,&effectiveUntil,&r.Rule.Priority,&minimum,&maximum,&r.Rule.Provenance,
 		&approvalID,&approvedAt,&approvedBy,&publishedBy,&r.CreatedBy,&r.CreatedAt,
-		&scheduledFor,&activatedAt,&retiredAt,&r.LastReason)
+		&scheduledFor,&activatedAt,&retiredAt,&r.LastReason,&expiryPolicy,&expiryDuration)
 	if errors.Is(err,pgx.ErrNoRows) { return financerules.Record{},financerules.ErrRuleNotFound }
 	if err!=nil { return financerules.Record{},err }
 	if effectiveUntil.Valid { v:=effectiveUntil.Time.UTC(); r.Rule.EffectiveUntil=&v }
@@ -42,6 +44,8 @@ func scanFinanceRuleRecord(row financeRuleRow) (financerules.Record, error) {
 	if scheduledFor.Valid { r.ScheduledFor=scheduledFor.Time.UTC() }
 	if activatedAt.Valid { r.ActivatedAt=activatedAt.Time.UTC() }
 	if retiredAt.Valid { r.RetiredAt=retiredAt.Time.UTC() }
+	if expiryPolicy.Valid { r.Rule.EntitlementExpiryPolicy=financerules.EntitlementExpiryPolicy(expiryPolicy.String) }
+	if expiryDuration.Valid { v:=expiryDuration.Int64; r.Rule.EntitlementExpiryDurationSeconds=&v }
 	return r,nil
 }
 
@@ -55,7 +59,9 @@ func financeRuleState(r financerules.Record) map[string]any {
 		"provenance":r.Rule.Provenance,"approval_id":r.Rule.ApprovalID,
 		"approved_by":r.ApprovedBy,"published_by":r.PublishedBy,"created_by":r.CreatedBy,
 		"created_at":r.CreatedAt,"approved_at":r.ApprovedAt,"scheduled_for":r.ScheduledFor,
-		"activated_at":r.ActivatedAt,"retired_at":r.RetiredAt,"last_reason":r.LastReason}
+		"activated_at":r.ActivatedAt,"retired_at":r.RetiredAt,"last_reason":r.LastReason,
+		"entitlement_expiry_policy":nullableFinanceString(string(r.Rule.EntitlementExpiryPolicy)),
+		"entitlement_expiry_duration_seconds":r.Rule.EntitlementExpiryDurationSeconds}
 }
 
 func authorizeFinanceRuleTx(ctx context.Context, tx pgx.Tx, tenantID, identityID string, action financerules.Action) error {
@@ -97,7 +103,7 @@ func (s *Store) CreateDraft(ctx context.Context, r financerules.Record) (finance
 	if s==nil || s.DB==nil || strings.TrimSpace(r.TenantID)=="" ||
 		strings.TrimSpace(r.Rule.ID)=="" || r.Rule.Status!=financerules.StatusDraft ||
 		strings.TrimSpace(r.CreatedBy)=="" || strings.TrimSpace(r.LastReason)=="" ||
-		len(r.LastReason)>500 || financerules.Validate(r.Rule)!=nil {
+		len(r.LastReason)>500 || financerules.ValidateForAuthoring(r.Rule)!=nil {
 		return financerules.Record{},financerules.ErrInvalidRule
 	}
 	tx,err:=s.DB.BeginTx(ctx,pgx.TxOptions{}); if err!=nil{return financerules.Record{},err}
@@ -119,13 +125,14 @@ func (s *Store) CreateDraft(ctx context.Context, r financerules.Record) (finance
 		tenant_id,rule_id,version,market_id,currency,kind,value_class,status,basis,rate,rounding,
 		effective_from,effective_until,priority,minimum_minor,maximum_minor,provenance,approval_id,
 		approved_at,approved_by,published_by,created_by,created_at,scheduled_for,activated_at,
-		retired_at,updated_at,last_reason,last_event_id
+		retired_at,updated_at,last_reason,last_event_id,entitlement_expiry_policy,entitlement_expiry_duration_seconds
 	) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,
-		NULL,NULL,NULL,NULL,$18,$19,NULL,NULL,NULL,$19,$20,$21)`,
+		NULL,NULL,NULL,NULL,$18,$19,NULL,NULL,NULL,$19,$20,$21,$22,$23)`,
 		r.TenantID,r.Rule.ID,r.Rule.Version,r.Rule.MarketID,r.Rule.Currency,string(r.Rule.Kind),
 		string(r.Rule.ValueClass),string(r.Rule.Status),string(r.Rule.Basis),r.Rule.Rate,
 		string(r.Rule.Rounding),r.Rule.EffectiveFrom,r.Rule.EffectiveUntil,r.Rule.Priority,
-		r.Rule.MinimumMinor,r.Rule.MaximumMinor,r.Rule.Provenance,r.CreatedBy,r.CreatedAt,r.LastReason,eventID)
+		r.Rule.MinimumMinor,r.Rule.MaximumMinor,r.Rule.Provenance,r.CreatedBy,r.CreatedAt,r.LastReason,eventID,
+		nullableFinanceString(string(r.Rule.EntitlementExpiryPolicy)),r.Rule.EntitlementExpiryDurationSeconds)
 	if err!=nil{return financerules.Record{},financeRuleTransitionError(err)}
 	_,err=tx.Exec(ctx,`INSERT INTO finance_rule_lifecycle_events(
 		id,tenant_id,rule_id,version,event_type,actor_id,from_status,to_status,reason,before_state,after_state,created_at

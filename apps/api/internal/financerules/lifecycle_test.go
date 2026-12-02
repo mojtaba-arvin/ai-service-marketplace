@@ -51,3 +51,17 @@ func TestReadVersionsRequireExactReadGrantAndRemainTenantScoped(t *testing.T) {
 	if _,err=s.ListVersions(context.Background(),Actor{"tenant","author"},draft.Rule.ID);!errors.Is(err,ErrLifecycleDenied){t.Fatalf("list without read grant succeeded: %v",err)}
 	if len(repo.records)!=1{t.Fatal("read operations mutated lifecycle state")}
 }
+
+func TestCreateDraftRequiresExplicitExpiryPolicyForNewNonCashRules(t *testing.T) {
+	s,repo:=setupFinanceLifecycle()
+	rule:=baseRule()
+	rule.ValueClass=NonCashEntitlement
+	if _,err:=s.CreateDraft(context.Background(),Actor{"tenant","author"},rule,"missing explicit expiry policy");!errors.Is(err,ErrInvalidRule){
+		t.Fatalf("new non-cash rule accepted implicit expiry policy: %v",err)
+	}
+	if len(repo.records)!=0{t.Fatal("invalid rule created a lifecycle record")}
+	rule.EntitlementExpiryPolicy=EntitlementExpiryNone
+	if _,err:=s.CreateDraft(context.Background(),Actor{"tenant","author"},rule,"explicit no-expiry policy");err!=nil{
+		t.Fatalf("explicit no-expiry policy rejected: %v",err)
+	}
+}
