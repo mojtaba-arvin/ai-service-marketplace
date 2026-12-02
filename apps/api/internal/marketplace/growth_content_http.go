@@ -159,7 +159,7 @@ func (h *Handler) serveGrowthContent(w http.ResponseWriter,r *http.Request) bool
 				ReviewerIdentityID:version.ReviewerIdentityID,
 				PublisherIdentityID:version.PublisherIdentityID,
 				ApprovalReference:version.ApprovalReference,
-				AIProvenance:version.AIProvenance,
+				AIProvenance:growthContentProvenance(version.AIProvenance),
 				CreatedAt:version.CreatedAt,
 				SubmittedAt:optionalGrowthContentTime(version.SubmittedAt),
 				ApprovedAt:optionalGrowthContentTime(version.ApprovedAt),
@@ -236,6 +236,23 @@ type growthContentPageSummaryResponse struct {
 	ScheduledFor *time.Time `json:"scheduled_for,omitempty"`
 }
 
+type growthContentAIProvenanceResponse struct {
+	Origin string `json:"origin"`
+	Provider string `json:"provider,omitempty"`
+	Model string `json:"model,omitempty"`
+	PromptVersion string `json:"prompt_version,omitempty"`
+	GeneratedAt *time.Time `json:"generated_at,omitempty"`
+	SourceReferences []string `json:"source_references,omitempty"`
+}
+
+func growthContentProvenance(value growthcontent.AIProvenance) growthContentAIProvenanceResponse {
+	return growthContentAIProvenanceResponse{
+		Origin: value.Origin, Provider: value.Provider, Model: value.Model,
+		PromptVersion: value.PromptVersion, GeneratedAt: optionalGrowthContentTime(value.GeneratedAt),
+		SourceReferences: value.SourceReferences,
+	}
+}
+
 type growthContentVersionSummaryResponse struct {
 	ID string `json:"id"`
 	Page growthContentPageSummaryResponse `json:"page"`
@@ -243,7 +260,7 @@ type growthContentVersionSummaryResponse struct {
 	ReviewerIdentityID string `json:"reviewer_identity_id,omitempty"`
 	PublisherIdentityID string `json:"publisher_identity_id,omitempty"`
 	ApprovalReference string `json:"approval_reference,omitempty"`
-	AIProvenance growthcontent.AIProvenance `json:"ai_provenance"`
+	AIProvenance growthContentAIProvenanceResponse `json:"ai_provenance"`
 	CreatedAt time.Time `json:"created_at"`
 	SubmittedAt *time.Time `json:"submitted_at,omitempty"`
 	ApprovedAt *time.Time `json:"approved_at,omitempty"`
