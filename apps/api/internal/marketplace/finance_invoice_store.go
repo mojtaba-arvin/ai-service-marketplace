@@ -71,6 +71,20 @@ func (s *Store) ResolveInvoiceTaxRules(ctx context.Context, actor Actor, inputs 
 	if err = authorizeOperatorTx(ctx, tx, actor, Resource{TenantID: actor.TenantID}, action); err != nil {
 		return nil, err
 	}
+	rules, err := resolveInvoiceTaxRulesTx(ctx, tx, actor.TenantID, inputs)
+	if err != nil {
+		return nil, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return rules, nil
+}
+
+func resolveInvoiceTaxRulesTx(ctx context.Context, tx pgx.Tx, tenantID string, inputs []InvoiceTaxInput) ([]InvoiceTaxRule, error) {
+	if len(inputs) == 0 || len(inputs) > 100 {
+		return nil, ErrInvoiceTaxConfigurationInvalid
+	}
 	rules := make([]InvoiceTaxRule, 0, len(inputs))
 	for _, input := range inputs {
 		if strings.TrimSpace(input.MarketID) == "" || strings.TrimSpace(input.JurisdictionCode) == "" ||
@@ -78,7 +92,7 @@ func (s *Store) ResolveInvoiceTaxRules(ctx context.Context, actor Actor, inputs 
 			input.CalculatedAt.IsZero() || ValidateAmount(1, input.Currency) != nil {
 			return nil, ErrInvoiceTaxConfigurationInvalid
 		}
-		rows, queryErr := tx.Query(ctx, `
+		rows, err := tx.Query(ctx, `
 			SELECT id,version,market_code,jurisdiction_code,tax_category,component_code,currency,
 			       rate_numerator,rate_denominator,rounding_mode,effective_from,effective_until,
 			       approved_by,approval_reference,approved_at
@@ -90,29 +104,29 @@ func (s *Store) ResolveInvoiceTaxRules(ctx context.Context, actor Actor, inputs 
 			ORDER BY version DESC
 			LIMIT 2
 			FOR SHARE
-		`, actor.TenantID, input.MarketID, input.JurisdictionCode, input.TaxCategory,
+		`, tenantID, input.MarketID, input.JurisdictionCode, input.TaxCategory,
 			input.ComponentCode, input.Currency, input.CalculatedAt.UTC())
-		if queryErr != nil {
-			return nil, queryErr
+		if err != nil {
+			return nil, err
 		}
 		matches := make([]InvoiceTaxRule, 0, 2)
 		for rows.Next() {
 			var rule InvoiceTaxRule
 			var rounding string
-			if queryErr = rows.Scan(&rule.ID, &rule.Version, &rule.MarketID, &rule.JurisdictionCode,
+			if err = rows.Scan(&rule.ID, &rule.Version, &rule.MarketID, &rule.JurisdictionCode,
 				&rule.TaxCategory, &rule.ComponentCode, &rule.Currency, &rule.RateNumerator,
 				&rule.RateDenominator, &rounding, &rule.EffectiveFrom, &rule.EffectiveUntil,
-				&rule.ApprovedBy, &rule.ApprovalReference, &rule.ApprovedAt); queryErr != nil {
+				&rule.ApprovedBy, &rule.ApprovalReference, &rule.ApprovedAt); err != nil {
 				rows.Close()
-				return nil, queryErr
+				return nil, err
 			}
 			rule.RoundingMode = InvoiceRoundingMode(rounding)
 			matches = append(matches, rule)
 		}
-		queryErr = rows.Err()
+		err = rows.Err()
 		rows.Close()
-		if queryErr != nil {
-			return nil, queryErr
+		if err != nil {
+			return nil, err
 		}
 		if len(matches) == 0 {
 			return nil, ErrInvoiceTaxConfigurationMissing
@@ -121,6 +135,55 @@ func (s *Store) ResolveInvoiceTaxRules(ctx context.Context, actor Actor, inputs 
 			return nil, ErrInvoiceTaxConfigurationAmbiguous
 		}
 		rules = append(rules, matches[0])
+	}
+	return rules, nil
+}
+
+func (s *Store) resolveProfessionalInvoiceTaxRules(ctx context.Context, actor Actor, input InvoiceBuildInput) ([]InvoiceTaxRule, error) {
+	if actor.Role != RoleProfessional || actor.SubjectID == "" || actor.TenantID == "" ||
+		input.Source.TenantID != actor.TenantID {
+		return nil, ErrForbidden
+	}
+	if input.Source.OrderID == "" || len(input.TaxInputs) == 0 || len(input.TaxInputs) > 100 {
+		return nil, ErrInvoiceTaxConfigurationInvalid
+	}
+	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+
+	var customerID, priceVersionID, orderCurrency, orderMarket string
+	var orderAmount int64
+	err = tx.QueryRow(ctx, `
+		SELECT o.customer_id,o.price_version_id,o.amount_minor,o.currency,o.country_code::text
+		FROM orders o
+		JOIN provider_profiles p
+		  ON p.id=o.assigned_provider_id AND p.identity_id=$3 AND p.tenant_id=o.tenant_id
+		WHERE o.id=$1 AND o.tenant_id=$2
+		  AND p.active=true AND p.verified_at IS NOT NULL
+		FOR UPDATE OF o,p
+	`, input.Source.OrderID, actor.TenantID, actor.SubjectID).Scan(
+		&customerID, &priceVersionID, &orderAmount, &orderCurrency, &orderMarket)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrForbidden
+	}
+	if err != nil {
+		return nil, err
+	}
+	if customerID != input.Source.CustomerReference || priceVersionID != input.Source.PriceVersionID ||
+		orderAmount != input.Source.OrderAmountMinor || orderCurrency != input.Source.OrderCurrency {
+		return nil, ErrInvoiceSourceMismatch
+	}
+	for _, taxInput := range input.TaxInputs {
+		if taxInput.MarketID != orderMarket || taxInput.Currency != orderCurrency ||
+			taxInput.TaxableMinor > orderAmount {
+			return nil, ErrInvoiceTaxConfigurationInvalid
+		}
+	}
+	rules, err := resolveInvoiceTaxRulesTx(ctx, tx, actor.TenantID, input.TaxInputs)
+	if err != nil {
+		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
@@ -139,6 +202,57 @@ func (s *Store) CreateInvoiceSnapshot(
 	paymentOperationID string,
 	sourceJournalID string,
 ) (InvoiceRecord, error) {
+	return s.createInvoiceSnapshot(ctx, actor, input, sourceAttributionID, paymentOperationID, sourceJournalID, false)
+}
+
+// CreateProfessionalInvoiceRequest uses the same Finance-owned immutable
+// snapshot and audit path as operator issuance, but authorizes only the
+// professional currently assigned to the exact source order. It never grants
+// tenant-wide invoice permissions and does not permit corrections.
+func (s *Store) CreateProfessionalInvoiceRequest(
+	ctx context.Context,
+	actor Actor,
+	input InvoiceBuildInput,
+	sourceAttributionID string,
+	paymentOperationID string,
+	sourceJournalID string,
+) (InvoiceRecord, error) {
+	if actor.Role != RoleProfessional || strings.TrimSpace(actor.SubjectID) == "" || strings.TrimSpace(actor.TenantID) == "" {
+		return InvoiceRecord{}, ErrForbidden
+	}
+	if input.CorrectionOfID != "" || input.Version != 1 || input.FinancialCorrection {
+		return InvoiceRecord{}, ErrForbidden
+	}
+	if len(input.TaxInputs) == 0 {
+		return InvoiceRecord{}, ErrInvoiceTaxConfigurationMissing
+	}
+	// Professionals cannot choose an effective date to select a historical or
+	// future tax rule. Finance stamps the request and tax calculation itself.
+	issuedAt := time.Now().UTC()
+	input.IssuedAt = issuedAt
+	for i := range input.TaxInputs {
+		input.TaxInputs[i].CalculatedAt = issuedAt
+	}
+	if len(input.TaxRules) != 0 {
+		return InvoiceRecord{}, ErrInvoiceTaxConfigurationInvalid
+	}
+	rules, err := s.resolveProfessionalInvoiceTaxRules(ctx, actor, input)
+	if err != nil {
+		return InvoiceRecord{}, err
+	}
+	input.TaxRules = rules
+	return s.createInvoiceSnapshot(ctx, actor, input, sourceAttributionID, paymentOperationID, sourceJournalID, true)
+}
+
+func (s *Store) createInvoiceSnapshot(
+	ctx context.Context,
+	actor Actor,
+	input InvoiceBuildInput,
+	sourceAttributionID string,
+	paymentOperationID string,
+	sourceJournalID string,
+	professionalRequest bool,
+) (InvoiceRecord, error) {
 	record, err := BuildInvoiceRecord(input)
 	if err != nil {
 		return InvoiceRecord{}, err
@@ -146,8 +260,12 @@ func (s *Store) CreateInvoiceSnapshot(
 	sourceAttributionID = strings.TrimSpace(sourceAttributionID)
 	paymentOperationID = strings.TrimSpace(paymentOperationID)
 	sourceJournalID = strings.TrimSpace(sourceJournalID)
-	if actor.Role != RoleOperator || actor.SubjectID == "" || actor.TenantID == "" ||
-		record.TenantID != actor.TenantID {
+	if (professionalRequest && actor.Role != RoleProfessional) ||
+		(!professionalRequest && actor.Role != RoleOperator) ||
+		actor.SubjectID == "" || actor.TenantID == "" || record.TenantID != actor.TenantID {
+		return InvoiceRecord{}, ErrForbidden
+	}
+	if professionalRequest && (record.CorrectionOfID != "" || record.Version != 1 || record.FinancialCorrection) {
 		return InvoiceRecord{}, ErrForbidden
 	}
 	if record.Version > int64(1<<31-1) || sourceAttributionID == "" ||
@@ -179,7 +297,30 @@ func (s *Store) CreateInvoiceSnapshot(
 		return InvoiceRecord{}, err
 	}
 	defer tx.Rollback(ctx)
-	if err = authorizeOperatorTx(ctx, tx, actor, Resource{TenantID: record.TenantID}, action); err != nil {
+	if professionalRequest {
+		var customerID, priceVersionID, orderCurrency, orderMarket string
+		var orderAmount int64
+		err = tx.QueryRow(ctx, `
+			SELECT o.customer_id,o.price_version_id,o.amount_minor,o.currency,o.country_code::text
+			FROM orders o
+			JOIN provider_profiles p
+			  ON p.id=o.assigned_provider_id AND p.identity_id=$3 AND p.tenant_id=o.tenant_id
+			WHERE o.id=$1 AND o.tenant_id=$2
+			  AND p.active=true AND p.verified_at IS NOT NULL
+			FOR UPDATE OF o,p
+		`, record.SourceOrderID, record.TenantID, actor.SubjectID).Scan(
+			&customerID, &priceVersionID, &orderAmount, &orderCurrency, &orderMarket)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return InvoiceRecord{}, ErrForbidden
+		}
+		if err != nil {
+			return InvoiceRecord{}, err
+		}
+		if customerID != record.CustomerReference || priceVersionID != record.PriceVersionID ||
+			orderAmount != record.SubtotalMinor || orderCurrency != record.Currency || orderMarket != marketCode {
+			return InvoiceRecord{}, ErrInvoiceSourceMismatch
+		}
+	} else if err = authorizeOperatorTx(ctx, tx, actor, Resource{TenantID: record.TenantID}, action); err != nil {
 		return InvoiceRecord{}, err
 	}
 	lockKey := record.TenantID + "|" + record.IssuerReference + "|" + record.IdempotencyKey
