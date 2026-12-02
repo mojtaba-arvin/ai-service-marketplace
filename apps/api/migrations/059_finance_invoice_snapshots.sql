@@ -472,7 +472,7 @@ DECLARE
     tax_total numeric;
     correction_count bigint;
     correction_total numeric;
-    original_total bigint;
+    original_invoice finance_invoices%ROWTYPE;
     wrong_line_currency_count bigint;
 BEGIN
     SELECT * INTO invoice_record FROM finance_invoices WHERE id=target_invoice_id;
@@ -499,12 +499,23 @@ BEGIN
     IF invoice_record.total_minor::numeric<>invoice_record.subtotal_minor::numeric+tax_total THEN
         RAISE EXCEPTION 'finance invoice total does not reconcile to subtotal and tax';
     END IF;
-    IF invoice_record.financial_correction THEN
-        SELECT total_minor INTO original_total
+    IF invoice_record.correction_of_id IS NOT NULL THEN
+        SELECT * INTO original_invoice
         FROM finance_invoices
         WHERE id=invoice_record.correction_of_id AND tenant_id=invoice_record.tenant_id;
-        IF correction_count<1 OR correction_total<>abs(original_total::numeric-invoice_record.total_minor::numeric) THEN
-            RAISE EXCEPTION 'financial invoice correction requires compensating journals equal to the exact invoice total delta';
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'invoice correction source snapshot is missing';
+        END IF;
+        IF invoice_record.financial_correction THEN
+            IF correction_count<1
+               OR correction_total<>abs(original_invoice.total_minor::numeric-invoice_record.total_minor::numeric) THEN
+                RAISE EXCEPTION 'financial invoice correction requires compensating journals equal to the exact invoice total delta';
+            END IF;
+        ELSIF correction_count<>0
+           OR original_invoice.subtotal_minor<>invoice_record.subtotal_minor
+           OR original_invoice.tax_total_minor<>invoice_record.tax_total_minor
+           OR original_invoice.total_minor<>invoice_record.total_minor THEN
+            RAISE EXCEPTION 'non-financial invoice correction cannot change financial amounts or reference compensating journals';
         END IF;
     END IF;
     IF NOT invoice_record.financial_correction AND correction_count<>0 THEN
