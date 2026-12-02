@@ -66,6 +66,22 @@ func (r PublicResolver) Resolve(ctx context.Context, key Key, serviceSlug, regio
 	if err = Validate(page); err != nil {
 		return PublicPage{}, err
 	}
+	// Public content is plain text, not trusted HTML. Keep markup out of the
+	// response and canonicalize structured JSON so script terminators are escaped.
+	if strings.ContainsAny(page.Title+page.Description+page.Body, "<>") {
+		return PublicPage{}, ErrInvalid
+	}
+	structuredData := append(json.RawMessage(nil), page.StructuredData...)
+	if len(structuredData) > 0 {
+		var value any
+		if err = json.Unmarshal(structuredData, &value); err != nil {
+			return PublicPage{}, ErrInvalid
+		}
+		structuredData, err = json.Marshal(value)
+		if err != nil {
+			return PublicPage{}, ErrInvalid
+		}
+	}
 	digestInput := struct {
 		Key            Key             `json:"key"`
 		Version        int             `json:"version"`
@@ -79,7 +95,7 @@ func (r PublicResolver) Resolve(ctx context.Context, key Key, serviceSlug, regio
 	}{
 		Key: page.Key, Version: page.Version, ServiceSlug: page.ServiceSlug,
 		RegionSlug: page.RegionSlug, Title: page.Title, Description: page.Description,
-		StructuredData: page.StructuredData, Body: page.Body, PublishedAt: page.PublishedAt.UTC(),
+		StructuredData: structuredData, Body: page.Body, PublishedAt: page.PublishedAt.UTC(),
 	}
 	raw, err := json.Marshal(digestInput)
 	if err != nil {
@@ -91,7 +107,7 @@ func (r PublicResolver) Resolve(ctx context.Context, key Key, serviceSlug, regio
 		VersionID: version.ID, Key: page.Key, Version: page.Version,
 		ServiceSlug: page.ServiceSlug, RegionSlug: page.RegionSlug,
 		Title: page.Title, Description: page.Description,
-		StructuredData: append(json.RawMessage(nil), page.StructuredData...),
+		StructuredData: structuredData,
 		Body: page.Body, PublishedAt: page.PublishedAt.UTC(),
 		ContentDigest: digest, ETag: "\"" + digest + "\"",
 		CacheControl: PublicCacheControl,
