@@ -159,7 +159,22 @@ export default function GrowthEditorialWorkspace() {
     [versions, selectedId],
   );
 
-  const loadDetail = useCallback(async (versionId: string) => {\n    setDetail(null);\n    setDetailLoading(true);\n    try {\n      const result = await api<{ version: EditorialVersionDetail }>(\n        `/operator/growth-content/versions/${encodeURIComponent(versionId)}`,\n      );\n      setDetail(result.version);\n    } catch (reason) {\n      setError(apiErrorMessage(reason));\n    } finally {\n      setDetailLoading(false);\n    }\n  }, []);\n\n  const loadEvents = useCallback(async (versionId: string) => {
+  const loadDetail = useCallback(async (versionId: string) => {
+    setDetail(null);
+    setDetailLoading(true);
+    try {
+      const result = await api<{ version: EditorialVersionDetail }>(
+        `/operator/growth-content/versions/${encodeURIComponent(versionId)}`,
+      );
+      setDetail(result.version);
+    } catch (reason) {
+      setError(apiErrorMessage(reason));
+    } finally {
+      setDetailLoading(false);
+    }
+  }, []);
+
+  const loadEvents = useCallback(async (versionId: string) => {
     setEventsLoading(true);
     try {
       const result = await api<{ events: LifecycleEvent[] }>(
@@ -175,9 +190,14 @@ export default function GrowthEditorialWorkspace() {
   }, []);
 
   useEffect(() => {
-    if (selectedId) void loadEvents(selectedId);
-    else setEvents([]);
-  }, [selectedId, loadEvents]);
+    if (selectedId) {
+      void loadDetail(selectedId);
+      void loadEvents(selectedId);
+    } else {
+      setDetail(null);
+      setEvents([]);
+    }
+  }, [selectedId, loadDetail, loadEvents]);
 
   function updateDraft<K extends keyof DraftForm>(key: K, value: DraftForm[K]) {
     setDraft((current) => ({ ...current, [key]: value }));
@@ -340,8 +360,9 @@ export default function GrowthEditorialWorkspace() {
                     <p><strong>Published:</strong> {formatDate(selectedVersion.published_at ?? selectedVersion.page.published_at)}</p>
                     <p><strong>Approval reference:</strong> {selectedVersion.approval_reference ?? "—"}</p>
                   </div>
-                  <details className="section-top"><summary>Immutable page body</summary><p className="editorial-body">{selectedVersion.page.body}</p></details>
-                  <details className="section-top"><summary>AI/source provenance</summary><pre className="editorial-json">{JSON.stringify(selectedVersion.ai_provenance ?? {}, null, 2)}</pre></details>
+                  {detailLoading && <p className="muted small-text" role="status">Loading immutable version detail…</p>}
+                  {detail && <details className="section-top"><summary>Immutable page body</summary><p className="editorial-body">{detail.page.body}</p></details>}
+                  <details className="section-top"><summary>AI/source provenance</summary><pre className="editorial-json">{JSON.stringify(detail?.ai_provenance ?? selectedVersion.ai_provenance ?? {}, null, 2)}</pre></details>
 
                   <div className="section-top form-stack">
                     {canAuthor && ownVersion && selectedStatus === "draft" && <button disabled={busy} onClick={() => void mutateVersion(selectedVersion.id, "submit", undefined, "Draft submitted for independent review.")}>Submit for review</button>}
