@@ -500,6 +500,21 @@ func TestProfessionalIncomeReportUsesFinancePayableAllocationsPostgres(t *testin
 	unknownCase, err = store.MarkFinanceCaseProviderUnknown(ctx, approver, unknownCase.ID, "Provider status could not be verified")
 	if err != nil { t.Fatal(err) }
 
+	unreconciledKey := "crm-professional-unreconciled-payout-" + orderUSD
+	unreconciledInput := FinanceCaseInput{CaseType: FinanceCasePayout, OrderID: orderUSD,
+		SourcePaymentOperationID: captureUSD.ID, SourceJournalID: captureJournalUSD, ProviderCode: "fake",
+		ProviderIdempotencyKey: unreconciledKey, AmountMinor: 300, Currency: "USD",
+		Reason: "Confirmed provider outcome without matching ledger reconciliation"}
+	unreconciledCase, _, err := store.CreateFinanceCase(ctx, requester, unreconciledInput)
+	if err != nil { t.Fatal(err) }
+	unreconciledCase, err = store.AcceptFinanceCase(ctx, approver, unreconciledCase.ID, "Approve unreconciled payout test")
+	if err != nil { t.Fatal(err) }
+	unreconciledEvent := PaymentWebhook{EventID: "evt-" + unreconciledKey, OperationKey: unreconciledKey,
+		Status: "succeeded", ExternalReference: "provider-" + unreconciledKey, AmountMinor: 300, Currency: "USD"}
+	unreconciledPayload, unreconciledSignature := signedFinanceCaseWebhook(t, fakeProvider, unreconciledEvent)
+	unreconciledCase, _, err = store.ApplyFinanceCaseWebhook(ctx, verifier, unreconciledPayload, unreconciledSignature)
+	if err != nil { t.Fatal(err) }
+
 	for _, input := range []FinanceCaseInput{
 		{CaseType: FinanceCaseRefund, OrderID: orderUSD, SourcePaymentOperationID: captureUSD.ID,
 			SourceJournalID: captureJournalUSD, ProviderCode: "fake", ProviderIdempotencyKey: "crm-refund-"+orderUSD,
@@ -527,8 +542,8 @@ func TestProfessionalIncomeReportUsesFinancePayableAllocationsPostgres(t *testin
 	report, err := store.GetProfessionalIncomeReport(ctx, professional, from, to, 50)
 	if err != nil { t.Fatal(err) }
 	if !report.IncomeAttributionAvailable || report.IncludedSources != 3 || len(report.Sources) != 3 ||
-		len(report.TotalsByCurrency) != 2 || len(report.ExcludedSources) != 3 ||
-		len(report.ExcludedOrders) != 2 || report.ExcludedCount != 5 {
+		len(report.TotalsByCurrency) != 2 || len(report.ExcludedSources) != 4 ||
+		len(report.ExcludedOrders) != 2 || report.ExcludedCount != 6 {
 		t.Fatalf("unexpected Finance-backed professional income report: %#v", report)
 	}
 	if report.TotalsByCurrency[0].Currency != "OMR" || report.TotalsByCurrency[0].TotalMinor != 0 ||
@@ -557,11 +572,13 @@ func TestProfessionalIncomeReportUsesFinancePayableAllocationsPostgres(t *testin
 	if !seenPayoutOMR || !seenReversalOMR || !seenPayoutUSD {
 		t.Fatalf("report source provenance or reversal sign is incorrect: %#v", report.Sources)
 	}
-	seenUnknown, seenRefund, seenChargeback := false, false, false
+	seenUnknown, seenUnreconciled, seenRefund, seenChargeback := false, false, false, false
 	for _, excluded := range report.ExcludedSources {
 		switch excluded.CaseID {
 		case unknownCase.ID:
 			seenUnknown = excluded.Reason == "provider_outcome_unknown"
+		case unreconciledCase.ID:
+			seenUnreconciled = excluded.Reason == "payout_not_reconciled"
 		case "": 
 		case payoutOMR.ID, reversal.ID, payoutUSD.ID:
 			t.Fatalf("included payout source was also excluded: %#v", excluded)
@@ -570,7 +587,7 @@ func TestProfessionalIncomeReportUsesFinancePayableAllocationsPostgres(t *testin
 			if excluded.CaseType == FinanceCaseChargeback && excluded.Reason == "not_professional_payout" { seenChargeback = true }
 		}
 	}
-	if !seenUnknown || !seenRefund || !seenChargeback {
+	if !seenUnknown || !seenUnreconciled || !seenRefund || !seenChargeback {
 		t.Fatalf("unknown, refund and chargeback sources must be explicitly excluded: %#v", report.ExcludedSources)
 	}
 	seenMissingAttribution, seenGrossOnly := false, false
