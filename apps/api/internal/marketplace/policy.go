@@ -58,6 +58,12 @@ const (
 	ActionGrowthContentAuthor Action = "growth:content:author"
 	ActionGrowthContentReview Action = "growth:content:review"
 	ActionGrowthContentPublish Action = "growth:content:publish"
+	ActionFinanceInvoiceIssue Action = "finance:invoice:issue"
+	ActionFinanceInvoiceRead Action = "finance:invoice:read"
+	ActionFinanceInvoiceCorrect Action = "finance:invoice:correct"
+	ActionFinanceInvoiceExport Action = "finance:invoice:export"
+	ActionFinanceTaxConfigManage Action = "finance:tax-config:manage"
+	ActionFinanceTaxConfigApprove Action = "finance:tax-config:approve"
 )
 
 var ErrForbidden = errors.New("access denied")
