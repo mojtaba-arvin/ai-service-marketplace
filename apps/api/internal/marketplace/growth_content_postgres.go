@@ -264,7 +264,7 @@ func (g postgresGrowthContentGrants) HasGrant(ctx context.Context,tenantID,ident
 		SELECT 1 FROM identity_memberships m JOIN operator_action_grants g
 		ON g.tenant_id=m.tenant_id AND g.identity_id=m.identity_id
 		WHERE m.tenant_id=$1 AND m.identity_id=$2 AND m.role='operator'
-		AND g.action=$3 AND g.revoked_at IS NULL)`,tenantID,identityID,string(action)).Scan(&allowed)
+		AND m.status='active' AND g.action=$3 AND g.revoked_at IS NULL)`,tenantID,identityID,string(action)).Scan(&allowed)
 	return allowed,err
 }
 
