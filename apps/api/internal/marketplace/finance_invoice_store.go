@@ -29,6 +29,13 @@ func (s *Store) CreateInvoiceTaxRuleRevision(ctx context.Context, actor Actor, t
 	if err = authorizeOperatorTx(ctx, tx, actor, Resource{TenantID: tenantID}, ActionFinanceTaxConfigManage); err != nil {
 		return err
 	}
+	if rule.ApprovedBy == actor.SubjectID {
+		return ErrInvoiceTaxConfigurationInvalid
+	}
+	approver := Actor{SubjectID: rule.ApprovedBy, TenantID: tenantID, Role: RoleOperator}
+	if err = authorizeOperatorTx(ctx, tx, approver, Resource{TenantID: tenantID}, ActionFinanceTaxConfigApprove); err != nil {
+		return ErrInvoiceTaxConfigurationInvalid
+	}
 	_, err = tx.Exec(ctx, `
 		INSERT INTO finance_invoice_tax_rule_revisions
 			(id,tenant_id,market_code,jurisdiction_code,tax_category,component_code,currency,
