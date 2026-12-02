@@ -1,16 +1,17 @@
 package marketplace
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func applyInvoiceStoreMigrations(t *testing.T, pool interface {
-	Exec(ctx context.Context, sql string, arguments ...any) (pgconn.CommandTag, error)
-}, ctx context.Context) {
+func applyInvoiceStoreMigrations(t *testing.T, pool *pgxpool.Pool, ctx context.Context) {
 	t.Helper()
 	for _, name := range []string{"004_catalog.sql", "005_pricing.sql", "059_finance_invoice_snapshots.sql"} {
 		raw, err := os.ReadFile(filepath.Join("..", "..", "migrations", name))
