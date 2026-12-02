@@ -451,7 +451,6 @@ func ResolveFinanceCaseSettlementMappingTx(
 			result.CreditAccountRole != original.DebitAccountRole {
 			return FinanceCaseSettlementMapping{}, ErrFinanceCaseSettlementMappingUnavailable
 		}
-	}
 	case FinanceCaseChargebackTerminalReversal:
 		if result.DebitAccountRole != FinanceSettlementRoleCashClearing ||
 			result.CreditAccountRole != FinanceSettlementRoleChargebackExpense ||
