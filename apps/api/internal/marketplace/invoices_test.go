@@ -32,7 +32,7 @@ func invoiceTestInput() InvoiceBuildInput {
 			OrderAmountMinor: 2000, OrderCurrency: "USD",
 			PriceAmountMinor: 2000, PriceCurrency: "USD",
 			LedgerBillableAmountMinor: 2000, LedgerCurrency: "USD",
-			LedgerSemantics: "customer_billable/v1",
+			LedgerSemantics: InvoiceLedgerSemanticsVerifiedOrderCaptureBillable,
 			LedgerJournalIDs: []string{"journal-1"},
 			PaymentOperationIDs: []string{"payment-1"},
 			Lines: []InvoiceLineInput{
