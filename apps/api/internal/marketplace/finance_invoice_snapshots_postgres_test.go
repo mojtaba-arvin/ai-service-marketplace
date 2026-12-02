@@ -130,6 +130,14 @@ func TestFinanceInvoiceSnapshotPersistencePostgres(t *testing.T) {
 			return execErr
 		}
 		_, execErr = tx.Exec(ctx, `
+			INSERT INTO finance_invoice_source_journals
+				(id,invoice_id,tenant_id,journal_id,is_attribution_source)
+			VALUES($1,$2,$3,$4,true)
+		`, "invoice-source-journal-"+invoiceID, invoiceID, tenant, sourceJournalID)
+		if execErr != nil {
+			return execErr
+		}
+		_, execErr = tx.Exec(ctx, `
 			INSERT INTO finance_invoice_lines
 				(id,invoice_id,tenant_id,source_line_id,position,description,quantity,unit_minor,line_minor,currency)
 			VALUES($1,$2,$3,'source-line-1',0,'Approved source order line',1,1000,1000,'OMR')
