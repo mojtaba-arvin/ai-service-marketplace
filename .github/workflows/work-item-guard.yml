@@ -49,7 +49,7 @@ jobs:
           set -euo pipefail
 
           if [[ "$EVENT_NAME" == "merge_group" ]]; then
-            echo "Merge-group source PRs were checked by the pull_request guard; validating the composed commit through CI and Security."
+            echo "Merge-group source PRs were checked by the pull_request_target guard; validating the composed commit through CI and Security."
             exit 0
           fi
 
