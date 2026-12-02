@@ -32,7 +32,7 @@ CREATE INDEX IF NOT EXISTS finance_invoice_tax_rule_resolve_idx
        (tenant_id,market_code,jurisdiction_code,tax_category,component_code,currency,effective_from DESC);
 
 CREATE OR REPLACE FUNCTION guard_finance_invoice_tax_rule_overlap()
-RETURNS trigger LANGUAGE plpgsql AS $$
+RETURNS trigger LANGUAGE plpgsql AS $$$
 DECLARE
     lock_key text;
     market_currency char(3);
@@ -74,7 +74,7 @@ BEGIN
 END $$;
 
 CREATE OR REPLACE FUNCTION reject_finance_invoice_mutation()
-RETURNS trigger LANGUAGE plpgsql AS $$
+RETURNS trigger LANGUAGE plpgsql AS $$$
 BEGIN
     RAISE EXCEPTION 'finance invoice and tax snapshot records are append-only';
 END $$;
@@ -140,7 +140,7 @@ CREATE INDEX IF NOT EXISTS finance_invoices_tenant_created_idx
     ON finance_invoices(tenant_id,created_at DESC,id);
 
 CREATE OR REPLACE FUNCTION validate_finance_invoice_source()
-RETURNS trigger LANGUAGE plpgsql AS $$
+RETURNS trigger LANGUAGE plpgsql AS $$$
 DECLARE
     source_order orders%ROWTYPE;
     source_price service_price_versions%ROWTYPE;
@@ -228,7 +228,7 @@ CREATE TABLE IF NOT EXISTS finance_invoice_source_journals (
 CREATE UNIQUE INDEX IF NOT EXISTS finance_invoice_source_journals_primary_idx
     ON finance_invoice_source_journals(invoice_id) WHERE is_attribution_source;
 CREATE OR REPLACE FUNCTION validate_finance_invoice_source_journal()
-RETURNS trigger LANGUAGE plpgsql AS $
+RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
     invoice_record finance_invoices%ROWTYPE;
     journal_currency char(3);
@@ -313,7 +313,7 @@ CREATE INDEX IF NOT EXISTS finance_invoice_tax_components_tenant_invoice_idx
     ON finance_invoice_tax_components(tenant_id,invoice_id,component_code);
 
 CREATE OR REPLACE FUNCTION validate_finance_invoice_tax_component()
-RETURNS trigger LANGUAGE plpgsql AS $$
+RETURNS trigger LANGUAGE plpgsql AS $$$
 DECLARE
     invoice_record finance_invoices%ROWTYPE;
     rule_record finance_invoice_tax_rule_revisions%ROWTYPE;
@@ -416,7 +416,7 @@ CREATE TABLE IF NOT EXISTS finance_invoice_correction_journals (
     FOREIGN KEY (invoice_id,tenant_id) REFERENCES finance_invoices(id,tenant_id) ON DELETE RESTRICT
 );
 CREATE OR REPLACE FUNCTION validate_finance_invoice_correction_journal()
-RETURNS trigger LANGUAGE plpgsql AS $$
+RETURNS trigger LANGUAGE plpgsql AS $$$
 DECLARE
     invoice_record finance_invoices%ROWTYPE;
     journal_currency char(3);
@@ -475,7 +475,7 @@ CREATE INDEX IF NOT EXISTS finance_invoice_events_tenant_invoice_idx
     ON finance_invoice_events(tenant_id,invoice_id,created_at,id);
 
 CREATE OR REPLACE FUNCTION append_finance_invoice_event()
-RETURNS trigger LANGUAGE plpgsql AS $$
+RETURNS trigger LANGUAGE plpgsql AS $$$
 BEGIN
     INSERT INTO finance_invoice_events
         (id,invoice_id,tenant_id,actor_identity_id,event_type,reason,after_state)
@@ -493,7 +493,7 @@ AFTER INSERT ON finance_invoices
 FOR EACH ROW EXECUTE FUNCTION append_finance_invoice_event();
 
 CREATE OR REPLACE FUNCTION reject_finance_invoice_event_mutation()
-RETURNS trigger LANGUAGE plpgsql AS $$
+RETURNS trigger LANGUAGE plpgsql AS $$$
 BEGIN
     RAISE EXCEPTION 'finance invoice audit events are append-only';
 END $$;
@@ -507,7 +507,7 @@ BEFORE TRUNCATE ON finance_invoice_events
 FOR EACH STATEMENT EXECUTE FUNCTION reject_finance_invoice_event_mutation();
 
 CREATE OR REPLACE FUNCTION assert_finance_invoice_snapshot_complete(target_invoice_id text)
-RETURNS void LANGUAGE plpgsql AS $$
+RETURNS void LANGUAGE plpgsql AS $$$
 DECLARE
     invoice_record finance_invoices%ROWTYPE;
     line_count bigint;
@@ -576,13 +576,13 @@ BEGIN
 END $$;
 
 CREATE OR REPLACE FUNCTION check_finance_invoice_header_complete()
-RETURNS trigger LANGUAGE plpgsql AS $$
+RETURNS trigger LANGUAGE plpgsql AS $$$
 BEGIN
     PERFORM assert_finance_invoice_snapshot_complete(NEW.id);
     RETURN NULL;
 END $$;
 CREATE OR REPLACE FUNCTION check_finance_invoice_child_complete()
-RETURNS trigger LANGUAGE plpgsql AS $$
+RETURNS trigger LANGUAGE plpgsql AS $$$
 BEGIN
     PERFORM assert_finance_invoice_snapshot_complete(NEW.invoice_id);
     RETURN NULL;
