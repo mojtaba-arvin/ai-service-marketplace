@@ -155,13 +155,17 @@ test("author can create immutable draft versions and submit only their own draft
 });
 
 test("reviewer can approve a submitted version with reason and approval reference", async ({ page }) => {
+  const ownSubmitted = version("submitted-own", "My submitted repair page", "submitted", "reviewer-1");
   const submitted = version("submitted-1", "Submitted repair page", "submitted", "author-2");
   const mutations = await mockWorkspace(page, "reviewer-1", {
     can_author: false, can_review: true, can_publish: false,
-  }, [submitted]);
+  }, [ownSubmitted, submitted]);
 
   await page.goto("/operator/growth");
   await expect(page.getByText("Review enabled")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Independent review" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Approve" })).toHaveCount(0);
+  await page.getByRole("button", { name: /Submitted repair page/ }).click();
   await expect(page.getByRole("heading", { name: "Independent review" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Approve" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Publish now" })).toHaveCount(0);
