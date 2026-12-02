@@ -203,6 +203,7 @@ def run_self_tests() -> None:
     assert classify_paths(["LICENSE"])[0] == "run"
     assert classify_paths(["CODE_OF_CONDUCT.md"])[0] == "run"
     assert classify_paths(["docs/contributing/guide.md"])[0] == "skip"
+    assert classify_paths(["docs/community/code-of-conduct.md"])[0] == "skip"
     assert classify_paths(["docs/adr/0001-test.md"])[0] == "run"
     assert classify_paths([".github/workflows/ci.yml"])[0] == "run"
     assert classify_paths(["./.github/workflows/ci.yml"])[0] == "run"
@@ -224,15 +225,18 @@ def run_self_tests() -> None:
         os.environ["GROQ_API_KEY"] = "test-groq"
         os.environ["GEMINI_API_KEY"] = "test-gemini"
         attempts: list[str] = []
+        captured_commands: list[list[str]] = []
 
         def transient_then_pass(command: list[str], *, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
             attempts.append(env["ALIGN_LLM_PROVIDER"])
+            captured_commands.append(command)
             if len(attempts) == 1:
                 return subprocess.CompletedProcess(command, 2, "", "429 rate limit")
             return subprocess.CompletedProcess(command, 0, "PASS: decisions aligned", "")
 
-        assert run_align("origin/main", "/tmp/unused", command_runner=transient_then_pass) == 0
+        assert run_align("origin/main", "/tmp/unused", title="Review architecture", command_runner=transient_then_pass) == 0
         assert attempts == ["groq", "gemini"]
+        assert all(command[-2:] == ["--title", "Review architecture"] for command in captured_commands)
 
         attempts.clear()
 
