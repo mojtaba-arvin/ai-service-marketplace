@@ -164,3 +164,90 @@ func TestPublicGrowthContentHTTPRejectsMalformedAndUnsupportedRequests(t *testin
 		}
 	}
 }
+
+
+func TestPublicGrowthManifestHTTPHostCacheAndUnpublish(t *testing.T) {
+	f := newGrowthContentFixture(t)
+	ctx := context.Background()
+	approved := f.createApproved(t)
+	published, err := f.service.Publish(ctx, f.actor(f.publisher), approved.ID, time.Time{}, "publish public manifest fixture")
+	if err != nil {
+		t.Fatalf("publish fixture: %v", err)
+	}
+	handler := &Handler{Store: f.store}
+	path := "/v1/public/growth-content/OM/sitemap-manifest?limit=10"
+
+	request := httptest.NewRequest(http.MethodGet, path, nil)
+	request.Host = "poisoned.example"
+	request.Header.Set("X-Forwarded-Host", "attacker.example")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("manifest returned %d: %s", response.Code, response.Body.String())
+	}
+	if response.Header().Get("ETag") == "" ||
+		response.Header().Get("Cache-Control") != growthcontent.PublicCacheControl ||
+		response.Header().Get("CDN-Cache-Control") != "no-store" ||
+		response.Header().Get("Surrogate-Control") != "no-store" ||
+		response.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatalf("unsafe public manifest cache/security headers: %#v", response.Header())
+	}
+	var manifest growthcontent.PublicManifest
+	if err = json.Unmarshal(response.Body.Bytes(), &manifest); err != nil {
+		t.Fatal(err)
+	}
+	if manifest.Market != "OM" || len(manifest.Pages) != 1 ||
+		manifest.Pages[0].VersionID != published.ID || manifest.Pages[0].ContentDigest == "" {
+		t.Fatalf("manifest returned wrong public page identity: %#v", manifest)
+	}
+	for _, private := range []string{f.tenant, f.author, f.reviewer, f.publisher, "tenant_id", "ai_provenance", "approval_reference"} {
+		if strings.Contains(response.Body.String(), private) {
+			t.Fatalf("manifest leaked private metadata %q: %s", private, response.Body.String())
+		}
+	}
+	etag := response.Header().Get("ETag")
+
+	conditional := httptest.NewRequest(http.MethodGet, path, nil)
+	conditional.Header.Set("If-None-Match", etag)
+	notModified := httptest.NewRecorder()
+	handler.ServeHTTP(notModified, conditional)
+	if notModified.Code != http.StatusNotModified || notModified.Body.Len() != 0 ||
+		notModified.Header().Get("ETag") != etag {
+		t.Fatalf("manifest conditional request did not return empty 304: status=%d body=%s", notModified.Code, notModified.Body.String())
+	}
+
+	post := httptest.NewRecorder()
+	handler.ServeHTTP(post, httptest.NewRequest(http.MethodPost, path, strings.NewReader("{}")))
+	if post.Code != http.StatusMethodNotAllowed || post.Header().Get("Allow") != http.MethodGet {
+		t.Fatalf("manifest must be GET-only: status=%d headers=%#v", post.Code, post.Header())
+	}
+	for _, malformed := range []string{
+		"/v1/public/growth-content/OM/sitemap-manifest?limit=0",
+		"/v1/public/growth-content/OM/sitemap-manifest?limit=1001",
+		"/v1/public/growth-content/OM/sitemap-manifest?cursor=not-a-cursor",
+		"/v1/public/growth-content/OM/sitemap-manifest?market=AE",
+		"/v1/public/growth-content/OM/sitemap-manifest?limit=1&limit=2",
+	} {
+		invalid := httptest.NewRecorder()
+		handler.ServeHTTP(invalid, httptest.NewRequest(http.MethodGet, malformed, nil))
+		if invalid.Code != http.StatusBadRequest {
+			t.Fatalf("invalid manifest query %q returned %d: %s", malformed, invalid.Code, invalid.Body.String())
+		}
+	}
+
+	if _, err = f.service.Unpublish(ctx, f.actor(f.publisher), published.ID, "remove manifest page"); err != nil {
+		t.Fatalf("unpublish: %v", err)
+	}
+	afterUnpublish := httptest.NewRecorder()
+	handler.ServeHTTP(afterUnpublish, httptest.NewRequest(http.MethodGet, path, nil))
+	if afterUnpublish.Code != http.StatusOK || afterUnpublish.Header().Get("ETag") == etag {
+		t.Fatalf("manifest did not invalidate after unpublish: status=%d headers=%#v", afterUnpublish.Code, afterUnpublish.Header())
+	}
+	var empty growthcontent.PublicManifest
+	if err = json.Unmarshal(afterUnpublish.Body.Bytes(), &empty); err != nil {
+		t.Fatal(err)
+	}
+	if len(empty.Pages) != 0 {
+		t.Fatalf("unpublished page remained in manifest: %#v", empty.Pages)
+	}
+}
