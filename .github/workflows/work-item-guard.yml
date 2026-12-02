@@ -4,7 +4,8 @@ on:
   push:
     branches:
       - chore/issue-562-pr-commit-identity-workflow-current-main-v3
-  pull_request:
+  pull_request_target:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
     branches: [main]
   merge_group:
     branches: [main]
@@ -51,8 +52,14 @@ jobs:
             exit 0
           fi
 
-          git fetch origin "$BASE_REF"
-          changed="$(git diff --name-only "origin/$BASE_REF...HEAD")"
+          if [[ "$EVENT_NAME" == "pull_request_target" ]]; then
+            git fetch --no-tags origin "refs/pull/${PR_NUMBER}/head:refs/remotes/pull/${PR_NUMBER}/head"
+            diff_base="${{ github.event.pull_request.base.sha }}"
+            changed="$(git diff --name-only "$diff_base...refs/remotes/pull/${PR_NUMBER}/head")"
+          else
+            git fetch origin "$BASE_REF"
+            changed="$(git diff --name-only "origin/$BASE_REF...HEAD")"
+          fi
           printf '%s\n' "$changed"
 
           # Prefer the base-branch policy; fall back only for this one-time bootstrap PR.
@@ -62,7 +69,21 @@ jobs:
             guard_script="scripts/work_item_guard.py"
           fi
           python3 "$guard_script" --self-test
-          guard_args=(--head "$HEAD_REF" --changed "$changed")
+          guard_changed="$changed"
+          if [[ "$EVENT_NAME" == "pull_request_target" && -n "$PR_NUMBER" ]]; then
+            authorization_json="$(python3 trusted-policy/scripts/work_item_guard_authorization.py \
+              --repository "$GITHUB_REPOSITORY" \
+              --pr-number "$PR_NUMBER" \
+              --head "$HEAD_REF" \
+              --base "$BASE_REF" \
+              --changed "$changed")"
+            authorized_paths="$(python3 -c 'import json,sys; print("\\n".join(json.load(sys.stdin)["paths"]))' <<< "$authorization_json")"
+            if [[ -n "$authorized_paths" ]]; then
+              guard_changed="$(printf '%s\n' "$changed" | grep -Fvx -f <(printf '%s\n' "$authorized_paths") || true)"
+            fi
+          fi
+
+          guard_args=(--head "$HEAD_REF" --changed "$guard_changed")
           if [[ -n "$PR_NUMBER" ]]; then
             guard_args+=(--pr-number "$PR_NUMBER")
           fi
