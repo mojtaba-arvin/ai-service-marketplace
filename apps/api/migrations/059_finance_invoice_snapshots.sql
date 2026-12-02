@@ -694,7 +694,7 @@ ALTER TABLE operator_permission_events
         'finance:invoice:read',
         'finance:invoice:correct',
         'finance:invoice:export',
-        'finance:tax-config:manage'
+        'finance:tax-config:manage','finance:tax-config:approve'
     ));
 
 COMMIT;
