@@ -245,7 +245,7 @@ BEGIN
         RAISE EXCEPTION 'invoice source journal currency mismatch';
     END IF;
     RETURN NEW;
-END $;
+END $$;
 DROP TRIGGER IF EXISTS finance_invoice_source_journal_validate ON finance_invoice_source_journals;
 CREATE TRIGGER finance_invoice_source_journal_validate
 BEFORE INSERT ON finance_invoice_source_journals
