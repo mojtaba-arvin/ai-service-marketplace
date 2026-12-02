@@ -199,24 +199,16 @@ jobs:
             fi
           fi
 
-  align:
-    name: Align architecture and policy
-    if: github.event_name == 'pull_request_target'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      # pull_request_target loads this workflow from the trusted base branch.
-      # Only the trusted script/CLI execute; PR files are data in a separate worktree.
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.pull_request.base.sha }}
-          fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - name: Set up Node for Align
+        if: github.event_name == 'pull_request_target'
+        uses: actions/setup-node@v4
         with:
           node-version: "22.16.0"
       - name: Install pinned Align CLI
+        if: github.event_name == 'pull_request_target'
         run: npm install --global @aligndottech/cli@0.66.0
       - name: Prepare PR tree as untrusted data
+        if: github.event_name == 'pull_request_target'
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -227,8 +219,9 @@ jobs:
           [[ "$fetched" == "$PR_HEAD_SHA" ]]
           rm -rf "$RUNNER_TEMP/align-pr"
           git worktree add --detach "$RUNNER_TEMP/align-pr" "$PR_HEAD_SHA"
-          cp scripts/align_ci.py "$RUNNER_TEMP/align_ci.py"
+          cp trusted-policy/scripts/align_ci.py "$RUNNER_TEMP/align_ci.py"
       - name: Run trusted Align policy check
+        if: github.event_name == 'pull_request_target'
         working-directory: ${{ runner.temp }}/align-pr
         env:
           ALIGN_BASE_REF: ${{ github.event.pull_request.base.sha }}
@@ -238,25 +231,3 @@ jobs:
           MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
           DO_NOT_TRACK: "1"
         run: python3 "$RUNNER_TEMP/align_ci.py" --base "$ALIGN_BASE_REF" --title "$ALIGN_PR_TITLE"
-
-  verify:
-    name: verify
-    if: always()
-    needs: [guard, align]
-    runs-on: ubuntu-latest
-    steps:
-      - name: Require trusted guard and Align gates
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          GUARD_RESULT: ${{ needs.guard.result }}
-          ALIGN_RESULT: ${{ needs.align.result }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          printf 'Guard: %s\nAlign: %s\nEvent: %s\n' "$GUARD_RESULT" "$ALIGN_RESULT" "$EVENT_NAME"
-          [[ "$GUARD_RESULT" == "success" ]]
-          if [[ "$EVENT_NAME" == "pull_request_target" ]]; then
-            [[ "$ALIGN_RESULT" == "success" ]]
-          else
-            [[ "$ALIGN_RESULT" == "skipped" ]]
-          fi
