@@ -120,7 +120,7 @@ CREATE TABLE IF NOT EXISTS finance_invoices (
     created_at timestamptz NOT NULL DEFAULT now(),
     UNIQUE (id,tenant_id),
     UNIQUE (tenant_id,order_id,version),
-    UNIQUE (tenant_id,created_by,idempotency_key),
+    UNIQUE (tenant_id,issuer_reference,idempotency_key),
     FOREIGN KEY (order_id,tenant_id) REFERENCES orders(id,tenant_id) ON DELETE RESTRICT,
     FOREIGN KEY (source_attribution_id,tenant_id,order_id,source_payment_operation_id,source_journal_id)
         REFERENCES payment_order_attributions(id,tenant_id,order_id,operation_id,journal_id) ON DELETE RESTRICT,
