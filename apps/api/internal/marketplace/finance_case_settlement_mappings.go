@@ -245,7 +245,16 @@ func (s *Store) CreateFinanceCaseSettlementMapping(
 			input.DebitAccountRole != original.CreditAccountRole ||
 			input.CreditAccountRole != original.DebitAccountRole {
 			return FinanceCaseSettlementMapping{}, ErrFinanceCaseSettlementMappingInput
+		} else if input.CaseType == FinanceCaseChargebackTerminalReversal {
+		original, scanErr := scanFinanceCaseSettlementMapping(tx.QueryRow(ctx, `
+			SELECT `+financeCaseSettlementMappingColumns+`
+			FROM finance_case_settlement_mappings
+			WHERE id=$1 AND tenant_id=$2 FOR SHARE
+		`, input.ReversesMappingID, actor.TenantID))
+		if scanErr != nil || validateFinanceCaseChargebackTerminalReversalMapping(actor.TenantID, input, original) != nil {
+			return FinanceCaseSettlementMapping{}, ErrFinanceCaseSettlementMappingInput
 		}
+	}
 	}
 
 	id, err := newID()
