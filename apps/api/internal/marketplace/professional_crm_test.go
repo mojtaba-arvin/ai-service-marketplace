@@ -207,13 +207,13 @@ func TestProfessionalCRMIsolationReportsAndExportAuditContractPostgres(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	if report.IncomeAttributionAvailable || report.IncludedSources != 0 || report.ExcludedCount != 2 || len(report.ExcludedOrders) != 2 {
+	if !report.IncomeAttributionAvailable || report.IncludedSources != 0 || len(report.Sources) != 0 || len(report.TotalsByCurrency) != 0 || report.ExcludedCount != 2 || len(report.ExcludedOrders) != 2 {
 		t.Fatalf("missing professional payable allocation must be explicit and excluded: %#v", report)
 	}
 	currencies := map[string]bool{}
 	for _, item := range report.ExcludedOrders {
 		currencies[item.Currency] = true
-		if item.Status != "professional_income_unavailable" || item.Reason == "" {
+		if item.Status != "professional_income_unavailable" || item.Reason != "missing_order_payment_attribution" {
 			t.Fatalf("income attribution gap must have a reason: %#v", item)
 		}
 	}
