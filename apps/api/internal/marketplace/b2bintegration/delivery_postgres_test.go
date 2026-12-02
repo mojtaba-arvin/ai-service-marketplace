@@ -176,4 +176,11 @@ func TestPostgresDeliveryRepositoryLeaseReplayAndTenantIsolation(t *testing.T) {
 	if err != nil || second {
 		t.Fatalf("duplicate receiver claim should be rejected: claimed=%v err=%v", second, err)
 	}
+	if _, err = pool.Exec(ctx, "UPDATE b2b_webhook_receiver_event_claims SET expires_at=$1 WHERE tenant_id=$2 AND event_id=$3", now.Add(-time.Second), tenantID, "evt-receiver-1"); err != nil {
+		t.Fatal(err)
+	}
+	reclaimed, err := claims.Claim(ctx, tenantID, "evt-receiver-1", expires.Add(time.Hour))
+	if err != nil || !reclaimed {
+		t.Fatalf("expired receiver claim should be reclaimable: claimed=%v err=%v", reclaimed, err)
+	}
 }
