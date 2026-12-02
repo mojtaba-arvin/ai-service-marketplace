@@ -94,6 +94,7 @@ func TestPublicResolverFailsClosedForUnpublishedOrMismatchedContent(t *testing.T
 		want error
 	}{
 		{name: "unpublished", mutate: func(v *Version) { v.Page.Status = StatusUnpublished }, want: ErrNotFound},
+		{name: "retired", mutate: func(v *Version) { v.Page.Status = StatusRetired }, want: ErrNotFound},
 		{name: "scheduled", mutate: func(v *Version) { v.Page.ScheduledFor = now.Add(time.Hour) }, want: ErrNotFound},
 		{name: "wrong market", mutate: func(v *Version) { v.Page.Market = "AE" }, want: ErrNotFound},
 		{name: "wrong locale", mutate: func(v *Version) { v.Page.Locale = "ar" }, want: ErrNotFound},
@@ -139,6 +140,12 @@ func TestPublicResolverRejectsInvalidInputsAndOversizedStructuredData(t *testing
 	repository.version = version
 	if _, err := resolver.Resolve(context.Background(), key, "ac-repair", "muscat"); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("HTML markup in public text must be rejected: %v", err)
+	}
+	version = validPublicPage(now)
+	version.Page.Body = strings.Repeat("qualified service content ", 3000)
+	repository.version = version
+	if _, err := resolver.Resolve(context.Background(), key, "ac-repair", "muscat"); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("oversized public body must be rejected: %v", err)
 	}
 	version = validPublicPage(now)
 	version.Page.StructuredData = json.RawMessage(`{"name":"</script><script>unsafe()</script>"}`)
