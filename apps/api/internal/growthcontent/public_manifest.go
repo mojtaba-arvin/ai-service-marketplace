@@ -6,7 +6,6 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"strings"
 	"time"
 )
@@ -214,4 +213,3 @@ func publicPageFromVersion(version Version, now time.Time, expectedKey *Key, ser
 	}, nil
 }
 
-var _ = errors.Is
