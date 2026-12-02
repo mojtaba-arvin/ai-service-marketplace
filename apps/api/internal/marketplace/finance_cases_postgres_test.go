@@ -294,6 +294,7 @@ func TestFinanceCaseWorkflowPostgres(t *testing.T) {
 	// fresh capture so the fully reserved wrong-journal case above remains
 	// isolated at its original source-capture ceiling.
 	orderID2 := seedOrderPaymentAttributionOrder(t,ctx,pool,tenant,customer.SubjectID,"requested","OM","OMR",1000)
+	if _,err=pool.Exec(ctx,`UPDATE orders SET assigned_provider_id=$2 WHERE id=$1`,orderID2,professionalProviderID);err!=nil{t.Fatal(err)}
 	op2,journalID2 := createSucceededOrderCapture(t,ctx,pool,store,customer,orderID2,
 		"capture-"+orderID2,"finance-case-"+newTestID(t),1000,"OMR")
 	if _,err = store.AttributeSuccessfulOrderCapture(ctx,op2.ID); err != nil { t.Fatal(err) }
@@ -412,5 +413,28 @@ func TestFinanceCaseWorkflowPostgres(t *testing.T) {
 		if err = pool.QueryRow(ctx,`SELECT count(*) FROM finance_case_reconciliation_checks
 			WHERE case_id=$1 AND outcome='amount_mismatch'`,current.ID).Scan(&links); err != nil { t.Fatal(err) }
 		if links != 1 { t.Fatalf("expected durable amount discrepancy, got %d",links) }
+	}
+
+	unknownPayoutInput := FinanceCaseInput{CaseType:FinanceCasePayout,OrderID:orderID,
+		SourcePaymentOperationID:op.ID,SourceJournalID:journalID,ProviderCode:"fake",
+		ProviderIdempotencyKey:"payout-unknown-"+orderID,AmountMinor:100,Currency:"OMR",
+		Reason:"Unknown payout outcome must be excluded"}
+	unknownPayout,_,err := store.CreateFinanceCase(ctx,requester,unknownPayoutInput)
+	if err!=nil{t.Fatalf("create unknown payout case: %v",err)}
+	unknownPayout,err=store.AcceptFinanceCase(ctx,approver,unknownPayout.ID,"Approve unknown payout test")
+	if err!=nil{t.Fatal(err)}
+	unknownPayout,err=store.MarkFinanceCaseProviderUnknown(ctx,approver,unknownPayout.ID,"Provider outcome remains unknown")
+	if err!=nil{t.Fatal(err)}
+	allocationRows,err := store.ListFinanceProfessionalPayableAllocations(ctx,professionalActor,incomeFrom,incomeTo,20)
+	if err!=nil{t.Fatalf("read excluded payout and non-payout cases: %v",err)}
+	unknownExcluded,nonPayoutExcluded:=false,false
+	for _,allocation:=range allocationRows{
+		if allocation.CaseID==unknownPayout.ID && !allocation.Included &&
+			allocation.ExclusionReason=="provider_outcome_unknown"{unknownExcluded=true}
+		if (allocation.CaseType==FinanceCaseRefund||allocation.CaseType==FinanceCaseChargeback) &&
+			!allocation.Included && allocation.ExclusionReason=="not_professional_payout"{nonPayoutExcluded=true}
+	}
+	if !unknownExcluded||!nonPayoutExcluded{
+		t.Fatalf("unknown payout and non-payout cases must be explicitly excluded: %#v",allocationRows)
 	}
 }
