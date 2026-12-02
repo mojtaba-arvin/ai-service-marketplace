@@ -23,6 +23,7 @@ func newFinanceApplicationPool(t *testing.T) (*pgxpool.Pool, context.Context) {
 	for _, name := range []string{
 		"031_operator_action_grants.sql",
 		"032_operator_permission_event_integrity.sql",
+		"033_incident_report_intake.sql",
 		"034_incident_reviewer_workflow.sql",
 		"035_private_incident_evidence.sql",
 		"036_ledger_truncate_guard.sql",
