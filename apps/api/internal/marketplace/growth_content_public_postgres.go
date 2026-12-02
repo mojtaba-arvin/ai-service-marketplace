@@ -22,12 +22,13 @@ func (r postgresGrowthContentRepository) ResolvePublic(ctx context.Context, key 
 			SELECT 1
 			FROM markets m
 			JOIN market_locales ml ON ml.market_code=m.code AND ml.locale=v.locale
-			JOIN service_categories sc ON sc.id=v.service_id AND sc.enabled=true
+			JOIN service_categories sc
+			  ON sc.id=v.service_id AND sc.enabled=true
+			 AND lower(regexp_replace(sc.slug,'[^a-z0-9]+','-','g'))=v.service_slug
 			JOIN market_category_visibility mcv
 			  ON mcv.market_code=m.code AND mcv.category_id=sc.id AND mcv.visible=true
 			JOIN category_translations ct
-			  ON ct.category_id=sc.id AND ct.locale=ml.locale
-			 AND lower(regexp_replace(ct.slug,'[^a-z0-9]+','-','g'))=v.service_slug
+			  ON ct.market_code=m.code AND ct.category_id=sc.id AND ct.locale=ml.locale
 			JOIN provider_profiles pp
 			  ON pp.tenant_id=v.tenant_id AND pp.status='active' AND pp.verified_at IS NOT NULL
 			JOIN provider_skills ps
