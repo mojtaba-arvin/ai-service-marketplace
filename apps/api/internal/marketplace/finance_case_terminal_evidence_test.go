@@ -27,7 +27,7 @@ func terminalEvidenceFixture() (FinanceCase, FinanceCaseTerminalEvidence, Financ
 	}
 	j := FinanceCaseTerminalJournalEvidence{
 		TenantID: "tenant-1", CaseID: "case-1", SourceAttributionID: "attribution-1",
-		SourceJournalID: "capture-journal-1", OriginalCaseJournalID: caseJournal,
+		SourceJournalID: "capture-journal-1", OriginalCaseJournalID: caseJournal, SettlementMappingID: "mapping-1",
 		JournalID: "terminal-reversal-journal-1", Outcome: FinanceCaseTerminalWithdrawn,
 		AmountMinor: 12500, Currency: "OMR", Reconciled: true, ReconciledAt: now.Add(time.Second),
 	}
@@ -68,6 +68,7 @@ func TestFinanceCaseTerminalEvidenceFailsClosed(t *testing.T) {
 		{name: "wrong provider amount", mutate: func(_ *FinanceCase, e *FinanceCaseTerminalEvidence, _ *FinanceCaseTerminalJournalEvidence) { e.AmountMinor-- }},
 		{name: "wrong provider currency", mutate: func(_ *FinanceCase, e *FinanceCaseTerminalEvidence, _ *FinanceCaseTerminalJournalEvidence) { e.Currency = "USD" }},
 		{name: "missing journal", mutate: func(_ *FinanceCase, _ *FinanceCaseTerminalEvidence, j *FinanceCaseTerminalJournalEvidence) { j.Reconciled = false }},
+		{name: "missing settlement mapping", mutate: func(_ *FinanceCase, _ *FinanceCaseTerminalEvidence, j *FinanceCaseTerminalJournalEvidence) { j.SettlementMappingID = "" }},
 		{name: "cross tenant journal", mutate: func(_ *FinanceCase, _ *FinanceCaseTerminalEvidence, j *FinanceCaseTerminalJournalEvidence) { j.TenantID = "tenant-2" }},
 		{name: "wrong case journal link", mutate: func(_ *FinanceCase, _ *FinanceCaseTerminalEvidence, j *FinanceCaseTerminalJournalEvidence) { j.OriginalCaseJournalID = "other-journal" }},
 		{name: "wrong source attribution", mutate: func(_ *FinanceCase, _ *FinanceCaseTerminalEvidence, j *FinanceCaseTerminalJournalEvidence) { j.SourceAttributionID = "other-attribution" }},
