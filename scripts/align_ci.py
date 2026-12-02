@@ -97,14 +97,14 @@ def classify_paths(paths: list[str], forced: bool = False) -> tuple[str, str]:
 def _h2_section(text: str, heading_pattern: str) -> str:
     lines = text.splitlines()
     for index, line in enumerate(lines):
-        match = re.match(r"^##\\s+(.+?)\\s*$", line)
+        match = re.match(r"^##\s+(.+?)\s*$", line)
         if match and re.fullmatch(heading_pattern, match.group(1).strip(), re.IGNORECASE):
             section: list[str] = []
             for candidate in lines[index + 1:]:
-                if re.match(r"^##\\s+", candidate):
+                if re.match(r"^##\s+", candidate):
                     break
                 section.append(candidate)
-            return "\\n".join(section).strip()
+            return "\n".join(section).strip()
     return ""
 
 
@@ -120,10 +120,10 @@ def _compact_markdown(text: str, limit: int = 800) -> str:
         line = raw.strip()
         if not line:
             continue
-        line = re.sub(r"^#{1,6}\\s+", "", line)
-        line = re.sub(r"^(?:[-*]\\s+|\\d+\\.\\s+)", "", line)
+        line = re.sub(r"^#{1,6}\s+", "", line)
+        line = re.sub(r"^(?:[-*]\s+|\\d+\\.\s+)", "", line)
         parts.append(line)
-    compact = re.sub(r"\\s+", " ", " ".join(parts)).strip()
+    compact = re.sub(r"\s+", " ", " ".join(parts)).strip()
     if len(compact) <= limit:
         return compact
     cut = compact.rfind(" ", 0, limit - 3)
@@ -131,10 +131,10 @@ def _compact_markdown(text: str, limit: int = 800) -> str:
 
 
 def _accepted_adr_decision(path: str, text: str) -> tuple[str, str] | None:
-    status = re.search(r"(?im)^-\\s+\\*{0,2}Status:\*{0,2}\\s*(.+?)\\s*$", text)
+    status = re.search(r"(?im)^-\s+\\*{0,2}Status:\*{0,2}\s*(.+?)\s*$", text)
     if not status or not status.group(1).strip().lower().startswith("accepted"):
         return None
-    heading = re.search(r"(?m)^#\\s+(.+?)\\s*$", text)
+    heading = re.search(r"(?m)^#\s+(.+?)\s*$", text)
     decision = _h2_section(text, r"Decisions?")
     if not heading or not decision:
         raise ValueError(f"accepted ADR has no title or Decision section: {path}")
@@ -150,7 +150,7 @@ def _section_bullets(text: str, heading: str) -> list[str]:
             if current:
                 items.append(current)
             current = line[2:].strip()
-        elif current and line.startswith(("  ", "\\t")):
+        elif current and line.startswith(("  ", "\t")):
             current += " " + line.strip()
         elif current and not line.strip():
             continue
@@ -167,15 +167,15 @@ def _top_level_sections(text: str) -> list[tuple[str, str]]:
     title: str | None = None
     body: list[str] = []
     for line in text.splitlines():
-        match = re.match(r"^##\\s+(.+?)\\s*$", line)
+        match = re.match(r"^##\s+(.+?)\s*$", line)
         if match:
             if title:
-                result.append((title, "\\n".join(body).strip()))
+                result.append((title, "\n".join(body).strip()))
             title, body = match.group(1).strip(), []
         elif title:
             body.append(line)
     if title:
-        result.append((title, "\\n".join(body).strip()))
+        result.append((title, "\n".join(body).strip()))
     return result
 
 
@@ -238,7 +238,7 @@ def trusted_decisions_file(base: str) -> str:
         lines.extend([f"- {title}", f"  Why: {why}", ""])
     handle = tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".md", prefix="align-decisions-", delete=False)
     try:
-        handle.write("\\n".join(lines))
+        handle.write("\n".join(lines))
         return handle.name
     finally:
         handle.close()
