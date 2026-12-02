@@ -21,7 +21,9 @@ AUTHORIZED_BRANCH = "ci/issue-581-maintainer-authorized-workflow-change-path"
 AUTHORIZED_ISSUE = 581
 ALLOWED_PROTECTED_PATHS = frozenset({
     ".github/workflows/work-item-guard.yml",
+    ".github/workflows/ci.yml",
     "scripts/work_item_guard.py",
+    "scripts/work_item_guard_authorization.py",
 })
 PROTECTED_PREFIXES = (".github/", "tests/spec/")
 PROTECTED_FILES = frozenset({"scripts/work_item_guard.py"})
