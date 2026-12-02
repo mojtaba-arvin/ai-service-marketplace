@@ -67,7 +67,7 @@ func TestAcademyAssessmentRequiresExplicitThresholdAndValidVersionedQuestions(t 
 		t.Fatal(err)
 	}
 	input.PassThresholdBasisPoints = 0
-	if !errors.Is(func() error { _, err := BuildAcademyAssessment(input); return err }(), ErrAcademyInput) {
+	if _, err := BuildAcademyAssessment(input); !errors.Is(err, ErrAcademyInput) {
 		t.Fatal("missing threshold must fail closed")
 	}
 	input.PassThresholdBasisPoints = 7000
@@ -129,6 +129,17 @@ func TestAcademyAttemptReplayAndChangedPayloadConflict(t *testing.T) {
 	}
 	if !errors.Is(CheckAcademyAttemptIdempotency(first, changed), ErrAcademyAttemptConflict) {
 		t.Fatal("changed answer payload did not conflict")
+	}
+	replayInput = input
+	replayInput.ID = "attempt-two"
+	replayInput.AttemptNumber = 2
+	replayInput.SubmittedAt = input.SubmittedAt.Add(2 * time.Hour)
+	secondAttempt, err := ScoreAcademyAttempt(assessment, replayInput, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !errors.Is(CheckAcademyAttemptIdempotency(first, secondAttempt), ErrAcademyAttemptConflict) {
+		t.Fatal("same key reused for a different attempt number did not conflict")
 	}
 }
 
