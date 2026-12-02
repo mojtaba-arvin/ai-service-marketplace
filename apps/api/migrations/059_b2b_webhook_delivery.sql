@@ -167,8 +167,34 @@ BEGIN
     IF NEW.total_attempts<OLD.total_attempts THEN
         RAISE EXCEPTION 'webhook lifetime attempt count cannot decrease';
     END IF;
+    IF NEW.total_attempts>OLD.total_attempts+1 THEN
+        RAISE EXCEPTION 'webhook lifetime attempt count cannot jump';
+    END IF;
     IF NEW.attempts_since_replay>NEW.total_attempts THEN
         RAISE EXCEPTION 'webhook retry budget cannot exceed lifetime attempts';
+    END IF;
+    IF NEW.state IS DISTINCT FROM OLD.state AND NOT (
+        (OLD.state IN ('pending','retry') AND NEW.state='leased')
+        OR (OLD.state='leased' AND NEW.state IN ('leased','retry','delivered','dead_letter','stopped'))
+        OR (OLD.state='dead_letter' AND NEW.state='pending')
+    ) THEN
+        RAISE EXCEPTION 'invalid webhook delivery state transition';
+    END IF;
+    IF NEW.attempts_since_replay<OLD.attempts_since_replay THEN
+        IF OLD.state<>'dead_letter' OR NEW.state<>'pending'
+           OR NEW.attempts_since_replay<>0 OR NEW.total_attempts<>OLD.total_attempts THEN
+            RAISE EXCEPTION 'webhook retry budget may reset only on dead-letter replay';
+        END IF;
+    ELSIF NEW.attempts_since_replay>OLD.attempts_since_replay+1 THEN
+        RAISE EXCEPTION 'webhook retry budget cannot jump';
+    END IF;
+    IF NEW.total_attempts=OLD.total_attempts
+       AND NEW.attempts_since_replay>OLD.attempts_since_replay THEN
+        RAISE EXCEPTION 'webhook attempt history must advance with lifetime count';
+    END IF;
+    IF NEW.total_attempts=OLD.total_attempts+1
+       AND NEW.attempts_since_replay<>OLD.attempts_since_replay+1 THEN
+        RAISE EXCEPTION 'webhook attempt history must advance exactly once';
     END IF;
     RETURN NEW;
 END $$;
