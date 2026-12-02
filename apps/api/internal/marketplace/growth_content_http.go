@@ -15,7 +15,7 @@ import (
 
 const publicGrowthContentPath = "/v1/public/growth-content/"
 const maxPublicGrowthContentResponseBytes = 72 * 1024
-const maxPublicGrowthManifestResponseBytes = 512 * 1024
+const maxPublicGrowthManifestResponseBytes = 1 << 20
 
 // servePublicGrowthContent is deliberately unauthenticated and read-only. All
 // key dimensions come from the path; Host and forwarded-host headers are never
