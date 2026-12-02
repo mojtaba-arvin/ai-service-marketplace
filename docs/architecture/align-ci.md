@@ -14,3 +14,7 @@ The runner pins the Align CLI version and supplies the trusted base SHA so the d
 ## Validation boundary
 
 Offline tests validate decision routing and exit-code handling. A live pull-request run is required to verify that repository secrets, provider authentication, and the hosted Align CLI work together. Workflow logs must never expose credential values.
+
+## Operational evidence
+
+For each live validation, record the exact pull-request head SHA and the required `guard` run URL. A successful guard is not sufficient evidence of provider execution unless the run includes the `Set up Node for Align`, `Install pinned Align CLI`, `Prepare PR tree as untrusted data`, and `Run trusted Align policy check` steps. Keep provider outcomes and exit codes, but never record credential values.
