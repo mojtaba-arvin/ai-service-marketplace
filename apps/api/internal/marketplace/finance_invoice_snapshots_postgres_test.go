@@ -60,7 +60,7 @@ func TestFinanceInvoiceSnapshotPersistencePostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	op, sourceJournalID := createSucceededOrderCapture(t, ctx, pool, store, customer, orderID,
-		"invoice-capture-"+suffix, "invoice-capture-"+suffix, 1000, "OMR")
+		"invoice-capture-"+suffix, "invoicecapture"+suffix, 1000, "OMR")
 	attribution, err := store.AttributeSuccessfulOrderCapture(ctx, op.ID)
 	if err != nil {
 		t.Fatalf("attribute invoice source capture: %v", err)
@@ -199,7 +199,7 @@ func TestFinanceInvoiceSnapshotPersistencePostgres(t *testing.T) {
 	if err = insertRule(rule2ID, 2, rule2From, nil, 25, 1000); err != nil {
 		t.Fatalf("insert adjacent non-overlapping tax rule revision: %v", err)
 	}
-	compensationJournalID := createOrderPaymentAttributionJournal(t, ctx, pool, store, 25, "OMR", "invoice-comp-"+suffix)
+	compensationJournalID := createOrderPaymentAttributionJournal(t, ctx, pool, store, 25, "OMR", "invoicecomp"+suffix)
 	correctionID := "invoice-correction-" + suffix
 	if err = insertInvoice(correctionID, 2, invoiceID, "Approved partial tax correction", true,
 		rule2ID, 2, rule2From, nil, 25, 1000, 25, rule2From.Add(time.Hour),
@@ -218,7 +218,7 @@ func TestFinanceInvoiceSnapshotPersistencePostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	secondOp, secondSourceJournal := createSucceededOrderCapture(t, ctx, pool, store, customer, secondOrderID,
-		"invoice-capture-second-"+suffix, "invoice-capture-second-"+suffix, 1000, "OMR")
+		"invoice-capture-second-"+suffix, "invoicecapturesecond"+suffix, 1000, "OMR")
 	secondAttribution, err := store.AttributeSuccessfulOrderCapture(ctx, secondOp.ID)
 	if err != nil {
 		t.Fatal(err)
