@@ -177,11 +177,7 @@ func (h *Handler) serveGrowthContent(w http.ResponseWriter,r *http.Request) bool
 		}
 		id:=strings.TrimPrefix(path,"/v1/operator/growth-content/versions/")
 		if id==""||strings.Contains(id,"/"){writeError(w,http.StatusNotFound,"not found");return true}
-		if _,capabilityErr:=service.Capabilities(r.Context(),growthcontent.Actor{TenantID:actor.TenantID,IdentityID:actor.SubjectID});capabilityErr!=nil{
-			if errors.Is(capabilityErr,growthcontent.ErrUnauthorized){writeError(w,http.StatusForbidden,"growth content grant is required")}else{writeError(w,http.StatusServiceUnavailable,"growth content authorization is unavailable")}
-			return true
-		}
-		version,getErr:=service.Repository.GetVersion(r.Context(),actor.TenantID,id)
+		version,getErr:=service.GetVersionForActor(r.Context(),growthcontent.Actor{TenantID:actor.TenantID,IdentityID:actor.SubjectID},id)
 		if writeGrowthContentError(w,getErr){return true}
 		detail:=growthContentVersionDetailResponse{
 			ID:version.ID,Page:version.Page,AuthorIdentityID:version.AuthorIdentityID,
