@@ -140,3 +140,86 @@ func TestGrantLookupFailureFailsClosed(t *testing.T){
 }
 type grantFailure struct{}
 func(grantFailure) HasGrant(context.Context,string,string,Action)(bool,error){return false,errors.New("private grant lookup failure")}
+
+
+func TestEditorialQueueUsesTenantActorCapabilitiesAndBoundCursors(t *testing.T) {
+	now := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
+	repo := &fakeGrowthRepo{versions: map[string]Version{
+		"v-new": {ID: "v-new", TenantID: "tenant-a", AuthorIdentityID: "author-a", CreatedAt: now, Page: validLifecyclePage()},
+		"v-old": {ID: "v-old", TenantID: "tenant-a", AuthorIdentityID: "author-a", CreatedAt: now.Add(-time.Hour), Page: validLifecyclePage()},
+		"v-other": {ID: "v-other", TenantID: "tenant-a", AuthorIdentityID: "author-b", CreatedAt: now.Add(-2 * time.Hour), Page: validLifecyclePage()},
+		"v-foreign": {ID: "v-foreign", TenantID: "tenant-b", AuthorIdentityID: "author-a", CreatedAt: now.Add(-3 * time.Hour), Page: validLifecyclePage()},
+	}}
+	service := Service{Repository: repo, Grants: exactGrowthGrants{string(ActionAuthor): true}}
+	author := Actor{TenantID: "tenant-a", IdentityID: "author-a", Role: RoleOperator}
+
+	first, err := service.ListVersions(context.Background(), author, ListFilter{}, "", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(first.Versions) != 1 || first.Versions[0].ID != "v-new" ||
+		first.NextCursor == "" || !first.Capabilities.CanAuthor ||
+		first.Capabilities.CanReview || first.Capabilities.CanPublish {
+		t.Fatalf("author queue or capabilities were incorrect: %#v", first)
+	}
+	second, err := service.ListVersions(context.Background(), author, ListFilter{}, first.NextCursor, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(second.Versions) != 1 || second.Versions[0].ID != "v-old" || second.NextCursor != "" {
+		t.Fatalf("author pagination returned wrong second page: %#v", second)
+	}
+	if _, err = service.ListVersions(context.Background(), author, ListFilter{Status: StatusPublished}, first.NextCursor, 1); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("cursor must be bound to exact filters: %v", err)
+	}
+	foreignActor := Actor{TenantID: "tenant-b", IdentityID: "author-a", Role: RoleOperator}
+	if _, err = service.ListVersions(context.Background(), foreignActor, ListFilter{}, first.NextCursor, 1); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("cursor must be bound to tenant and actor: %v", err)
+	}
+
+	service.Grants = exactGrowthGrants{string(ActionReview): true}
+	reviewer := Actor{TenantID: "tenant-a", IdentityID: "reviewer-a", Role: RoleOperator}
+	reviewQueue, err := service.ListVersions(context.Background(), reviewer, ListFilter{Market: "OM", Locale: "en"}, "", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(reviewQueue.Versions) != 3 || !reviewQueue.Capabilities.CanReview ||
+		reviewQueue.Capabilities.CanAuthor || reviewQueue.Capabilities.CanPublish {
+		t.Fatalf("reviewer queue/capabilities did not include tenant versions only: %#v", reviewQueue)
+	}
+}
+
+func TestEditorialLifecycleHistoryIsTenantScopedAndOrdered(t *testing.T) {
+	now := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
+	version := Version{ID: "v1", TenantID: "tenant-a", AuthorIdentityID: "author-a", Page: validLifecyclePage()}
+	repo := &fakeGrowthRepo{
+		versions: map[string]Version{"v1": version},
+		events: []LifecycleEvent{
+			{ID: "event-2", VersionID: "v1", EventType: "submitted", FromStatus: StatusDraft, ToStatus: StatusSubmitted, ActorKind: "operator", ActorIdentityID: "author-a", Reason: "ready for review", CreatedAt: now.Add(time.Minute)},
+			{ID: "event-1", VersionID: "v1", EventType: "created", ToStatus: StatusDraft, ActorKind: "operator", ActorIdentityID: "author-a", Reason: "initial draft", CreatedAt: now},
+		},
+	}
+	service := Service{Repository: repo, Grants: exactGrowthGrants{string(ActionAuthor): true}}
+	author := Actor{TenantID: "tenant-a", IdentityID: "author-a", Role: RoleOperator}
+	events, err := service.ListEvents(context.Background(), author, "v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 2 || events[0].ID != "event-1" || events[1].ID != "event-2" ||
+		events[1].FromStatus != StatusDraft || events[1].ToStatus != StatusSubmitted ||
+		events[1].Reason != "ready for review" || events[1].ActorIdentityID != author.IdentityID {
+		t.Fatalf("lifecycle event history lost transition provenance: %#v", events)
+	}
+	otherAuthor := Actor{TenantID: "tenant-a", IdentityID: "author-b", Role: RoleOperator}
+	if _, err = service.ListEvents(context.Background(), otherAuthor, "v1"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("author-only capability must not read another author's history: %v", err)
+	}
+	service.Grants = exactGrowthGrants{string(ActionReview): true}
+	reviewer := Actor{TenantID: "tenant-a", IdentityID: "reviewer-a", Role: RoleOperator}
+	if _, err = service.ListEvents(context.Background(), reviewer, "v1"); err != nil {
+		t.Fatalf("reviewer should read tenant-scoped lifecycle history: %v", err)
+	}
+	if _, err = service.ListEvents(context.Background(), Actor{TenantID: "tenant-b", IdentityID: "reviewer-a", Role: RoleOperator}, "v1"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("cross-tenant lifecycle history must be hidden: %v", err)
+	}
+}
