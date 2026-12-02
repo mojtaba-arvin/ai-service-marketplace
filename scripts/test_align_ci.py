@@ -127,9 +127,12 @@ Consequences are not separate decisions.
         try:
             rendered = generated.read_text(encoding="utf-8")
             self.assertIn("## Rules written in this repo", rendered)
+            self.assertIn("## Decisions written in this repo", rendered)
             self.assertIn("- ADR 0001: Record Architecture Decisions", rendered)
             self.assertIn("Never log secrets", rendered)
             self.assertIn("Use a modular monolith", rendered)
+            self.assertLess(rendered.index("Never log secrets"), rendered.index("## Decisions written in this repo"))
+            self.assertGreater(rendered.index("- ADR 0001: Record Architecture Decisions"), rendered.index("## Decisions written in this repo"))
             self.assertIn("Support multiple local markets", rendered)
             self.assertNotIn("A proposed rule that must not govern", rendered)
             self.assertNotIn("Context is not itself a decision", rendered)
