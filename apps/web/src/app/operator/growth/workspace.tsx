@@ -362,6 +362,7 @@ export default function GrowthEditorialWorkspace() {
                   </div>
                   {detailLoading && <p className="muted small-text" role="status">Loading immutable version detail…</p>}
                   {detail && <details className="section-top"><summary>Immutable page body</summary><p className="editorial-body">{detail.page.body}</p></details>}
+                  {detail?.page.structured_data && <details className="section-top"><summary>Structured data</summary><pre className="editorial-json">{JSON.stringify(detail.page.structured_data, null, 2)}</pre></details>}
                   <details className="section-top"><summary>AI/source provenance</summary><pre className="editorial-json">{JSON.stringify(detail?.ai_provenance ?? selectedVersion.ai_provenance ?? {}, null, 2)}</pre></details>
 
                   <div className="section-top form-stack">
