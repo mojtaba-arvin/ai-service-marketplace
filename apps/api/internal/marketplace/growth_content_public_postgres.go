@@ -32,10 +32,9 @@ func (r postgresGrowthContentRepository) ResolvePublic(ctx context.Context, key 
 			JOIN provider_profiles pp
 			  ON pp.tenant_id=v.tenant_id AND pp.active=true AND pp.verified_at IS NOT NULL
 			JOIN provider_skills ps
-			  ON ps.tenant_id=pp.tenant_id AND ps.provider_id=pp.id
-			 AND ps.category_id=sc.id AND ps.verified_at IS NOT NULL
+			  ON ps.provider_id=pp.id AND ps.category_id=sc.id AND ps.verified_at IS NOT NULL
 			JOIN provider_service_areas psa
-			  ON psa.tenant_id=pp.tenant_id AND psa.provider_id=pp.id AND psa.active=true
+			  ON psa.provider_id=pp.id AND psa.active=true
 			 AND psa.country_code=left(m.code,2)
 			 AND lower(regexp_replace(psa.region_code,'[^a-z0-9]+','-','g'))=v.region_slug
 			WHERE m.code=v.market_code AND m.enabled=true AND length(m.code)=2
