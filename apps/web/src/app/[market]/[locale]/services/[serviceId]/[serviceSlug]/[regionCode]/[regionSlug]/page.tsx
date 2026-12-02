@@ -15,9 +15,15 @@ export const revalidate = 0;
 type PageProps = { params: Promise<PublicGrowthRouteParams> };
 
 const rtlLanguages = new Set(["ar", "ckb", "dv", "fa", "he", "nqo", "ps", "sd", "syr", "ug", "ur", "yi"]);
+const rtlScripts = new Set(["adlm", "arab", "hebr", "nkoo", "rohg", "syrc", "thaa"]);
 
 function directionForLocale(locale: string): "ltr" | "rtl" {
-  return rtlLanguages.has(locale.split("-")[0].toLowerCase()) ? "rtl" : "ltr";
+  const parts = locale.trim().replace(/_/g, "-").split("-");
+  const language = (parts[0] ?? "en").toLowerCase();
+  const scriptPart = parts[1];
+  const script = scriptPart && /^[A-Za-z]{4}$/.test(scriptPart) ? scriptPart.toLowerCase() : undefined;
+  if (script) return rtlScripts.has(script) ? "rtl" : "ltr";
+  return rtlLanguages.has(language) ? "rtl" : "ltr";
 }
 
 const resolvePage = cache(async (
