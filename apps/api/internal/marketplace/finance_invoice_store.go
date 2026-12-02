@@ -29,13 +29,13 @@ func (s *Store) CreateInvoiceTaxRuleRevision(ctx context.Context, actor Actor, t
 	if err = authorizeOperatorTx(ctx, tx, actor, Resource{TenantID: tenantID}, ActionFinanceTaxConfigManage); err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, \x60
+	_, err = tx.Exec(ctx, `
 		INSERT INTO finance_invoice_tax_rule_revisions
 			(id,tenant_id,market_code,jurisdiction_code,tax_category,component_code,currency,
 			 version,rate_numerator,rate_denominator,rounding_mode,effective_from,effective_until,
 			 approved_by,approval_reference,approved_at,created_by)
 		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
-	\x60, rule.ID, tenantID, rule.MarketID, rule.JurisdictionCode, rule.TaxCategory,
+	`, rule.ID, tenantID, rule.MarketID, rule.JurisdictionCode, rule.TaxCategory,
 		rule.ComponentCode, rule.Currency, rule.Version, rule.RateNumerator, rule.RateDenominator,
 		string(rule.RoundingMode), rule.EffectiveFrom.UTC(), nullableInvoiceTime(rule.EffectiveUntil),
 		rule.ApprovedBy, rule.ApprovalReference, rule.ApprovedAt.UTC(), actor.SubjectID)
@@ -71,7 +71,7 @@ func (s *Store) ResolveInvoiceTaxRules(ctx context.Context, actor Actor, inputs 
 			input.CalculatedAt.IsZero() || ValidateAmount(1, input.Currency) != nil {
 			return nil, ErrInvoiceTaxConfigurationInvalid
 		}
-		rows, queryErr := tx.Query(ctx, \x60
+		rows, queryErr := tx.Query(ctx, `
 			SELECT id,version,market_code,jurisdiction_code,tax_category,component_code,currency,
 			       rate_numerator,rate_denominator,rounding_mode,effective_from,effective_until,
 			       approved_by,approval_reference,approved_at
@@ -83,7 +83,7 @@ func (s *Store) ResolveInvoiceTaxRules(ctx context.Context, actor Actor, inputs 
 			ORDER BY version DESC
 			LIMIT 2
 			FOR SHARE
-		\x60, actor.TenantID, input.MarketID, input.JurisdictionCode, input.TaxCategory,
+		`, actor.TenantID, input.MarketID, input.JurisdictionCode, input.TaxCategory,
 			input.ComponentCode, input.Currency, input.CalculatedAt.UTC())
 		if queryErr != nil {
 			return nil, queryErr
@@ -180,11 +180,11 @@ func (s *Store) CreateInvoiceSnapshot(
 		return InvoiceRecord{}, err
 	}
 	var existingID string
-	err = tx.QueryRow(ctx, \x60
+	err = tx.QueryRow(ctx, `
 		SELECT id FROM finance_invoices
 		WHERE tenant_id=$1 AND created_by=$2 AND idempotency_key=$3
 		FOR SHARE
-	\x60, record.TenantID, actor.SubjectID, record.IdempotencyKey).Scan(&existingID)
+	`, record.TenantID, actor.SubjectID, record.IdempotencyKey).Scan(&existingID)
 	if err == nil {
 		existing, loadErr := getInvoiceSnapshotTx(ctx, tx, record.TenantID, existingID)
 		if loadErr != nil {
@@ -202,7 +202,7 @@ func (s *Store) CreateInvoiceSnapshot(
 		return InvoiceRecord{}, err
 	}
 
-	_, err = tx.Exec(ctx, \x60
+	_, err = tx.Exec(ctx, `
 		INSERT INTO finance_invoices
 			(id,tenant_id,order_id,customer_identity_id,price_version_id,market_code,
 			 source_attribution_id,source_payment_operation_id,source_journal_id,currency,
@@ -211,7 +211,7 @@ func (s *Store) CreateInvoiceSnapshot(
 			 created_by,issued_at)
 		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,
 			$17,$18,$19,$20,$21,$22,$23)
-	\x60, record.ID, record.TenantID, record.SourceOrderID, record.CustomerReference,
+	`, record.ID, record.TenantID, record.SourceOrderID, record.CustomerReference,
 		record.PriceVersionID, marketCode, sourceAttributionID, paymentOperationID,
 		sourceJournalID, record.Currency, record.Version, record.IssuerReference,
 		record.SubtotalMinor, record.TaxTotalMinor, record.TotalMinor, record.LedgerSemantics,
@@ -222,22 +222,22 @@ func (s *Store) CreateInvoiceSnapshot(
 	}
 
 	for _, journalID := range record.LedgerJournalIDs {
-		_, err = tx.Exec(ctx, \x60
+		_, err = tx.Exec(ctx, `
 			INSERT INTO finance_invoice_source_journals
 				(id,invoice_id,tenant_id,journal_id,is_attribution_source)
 			VALUES($1,$2,$3,$4,$5)
-		\x60, invoiceSourceJournalID(record.ID, journalID), record.ID, record.TenantID,
+		`, invoiceSourceJournalID(record.ID, journalID), record.ID, record.TenantID,
 			journalID, journalID == sourceJournalID)
 		if err != nil {
 			return InvoiceRecord{}, err
 		}
 	}
 	for _, line := range record.Lines {
-		_, err = tx.Exec(ctx, \x60
+		_, err = tx.Exec(ctx, `
 			INSERT INTO finance_invoice_lines
 				(id,invoice_id,tenant_id,source_line_id,position,description,quantity,unit_minor,line_minor,currency)
 			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-		\x60, invoiceLineID(record.ID, line.SourceLineID), record.ID, record.TenantID,
+		`, invoiceLineID(record.ID, line.SourceLineID), record.ID, record.TenantID,
 			line.SourceLineID, line.Position, line.Description, line.Quantity, line.UnitMinor,
 			line.LineMinor, line.Currency)
 		if err != nil {
@@ -245,14 +245,14 @@ func (s *Store) CreateInvoiceSnapshot(
 		}
 	}
 	for _, component := range record.TaxComponents {
-		_, err = tx.Exec(ctx, \x60
+		_, err = tx.Exec(ctx, `
 			INSERT INTO finance_invoice_tax_components
 				(id,invoice_id,tenant_id,tax_rule_revision_id,market_code,jurisdiction_code,
 				 tax_category,component_code,currency,rule_version,taxable_minor,rate_numerator,
 				 rate_denominator,rounding_mode,effective_from,effective_until,approved_by,
 				 approval_reference,approved_at,tax_minor,calculated_at)
 			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)
-		\x60, invoiceTaxComponentID(record.ID, component.ComponentCode), record.ID, record.TenantID,
+		`, invoiceTaxComponentID(record.ID, component.ComponentCode), record.ID, record.TenantID,
 			component.RuleID, component.MarketID, component.JurisdictionCode, component.TaxCategory,
 			component.ComponentCode, component.Currency, component.RuleVersion, component.TaxableMinor,
 			component.RateNumerator, component.RateDenominator, string(component.RoundingMode),
@@ -269,21 +269,21 @@ func (s *Store) CreateInvoiceSnapshot(
 			return InvoiceRecord{}, err
 		}
 		var debitTotal, creditTotal int64
-		if err = tx.QueryRow(ctx, \x60
+		if err = tx.QueryRow(ctx, `
 			SELECT COALESCE(SUM(amount_minor) FILTER(WHERE side='debit'),0)::bigint,
 			       COALESCE(SUM(amount_minor) FILTER(WHERE side='credit'),0)::bigint
 			FROM ledger_entries WHERE journal_id=$1
-		\x60, journalID).Scan(&debitTotal, &creditTotal); err != nil {
+		`, journalID).Scan(&debitTotal, &creditTotal); err != nil {
 			return InvoiceRecord{}, err
 		}
 		if debitTotal <= 0 || debitTotal != creditTotal || currency != record.Currency {
 			return InvoiceRecord{}, ErrInvoiceSourceMismatch
 		}
-		_, err = tx.Exec(ctx, \x60
+		_, err = tx.Exec(ctx, `
 			INSERT INTO finance_invoice_correction_journals
 				(id,invoice_id,tenant_id,journal_id,amount_minor,currency)
 			VALUES($1,$2,$3,$4,$5,$6)
-		\x60, invoiceCorrectionJournalID(record.ID, journalID), record.ID, record.TenantID,
+		`, invoiceCorrectionJournalID(record.ID, journalID), record.ID, record.TenantID,
 			journalID, debitTotal, currency)
 		if err != nil {
 			return InvoiceRecord{}, err
@@ -333,12 +333,12 @@ func (s *Store) ListInvoiceSnapshots(ctx context.Context, actor Actor, limit int
 	if err = authorizeOperatorTx(ctx, tx, actor, Resource{TenantID: actor.TenantID}, ActionFinanceInvoiceExport); err != nil {
 		return nil, err
 	}
-	rows, err := tx.Query(ctx, \x60
+	rows, err := tx.Query(ctx, `
 		SELECT id FROM finance_invoices
 		WHERE tenant_id=$1
 		ORDER BY issued_at DESC,id DESC
 		LIMIT $2
-	\x60, actor.TenantID, limit)
+	`, actor.TenantID, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -376,7 +376,7 @@ func getInvoiceSnapshotTx(ctx context.Context, tx pgx.Tx, tenantID, invoiceID st
 	var correctionOf *string
 	var financialCorrection bool
 	var requestHash []byte
-	err := tx.QueryRow(ctx, \x60
+	err := tx.QueryRow(ctx, `
 		SELECT id,idempotency_key,version,status,issued_at,issuer_reference,tenant_id,
 		       customer_identity_id,order_id,price_version_id,currency,subtotal_minor,
 		       tax_total_minor,total_minor,ledger_semantics,correction_of_id,
@@ -384,7 +384,7 @@ func getInvoiceSnapshotTx(ctx context.Context, tx pgx.Tx, tenantID, invoiceID st
 		       source_payment_operation_id,source_journal_id
 		FROM finance_invoices
 		WHERE id=$1 AND tenant_id=$2
-	\x60, invoiceID, tenantID).Scan(
+	`, invoiceID, tenantID).Scan(
 		&record.ID, &record.IdempotencyKey, &record.Version, &record.Status, &record.IssuedAt,
 		&record.IssuerReference, &record.TenantID, &customerID, &record.SourceOrderID,
 		&record.PriceVersionID, &record.Currency, &record.SubtotalMinor, &record.TaxTotalMinor,
@@ -402,11 +402,11 @@ func getInvoiceSnapshotTx(ctx context.Context, tx pgx.Tx, tenantID, invoiceID st
 	record.RequestHash = hex.EncodeToString(requestHash)
 	record.PaymentOperationIDs = []string{sourcePaymentOperationID}
 
-	journalRows, err := tx.Query(ctx, \x60
+	journalRows, err := tx.Query(ctx, `
 		SELECT journal_id FROM finance_invoice_source_journals
 		WHERE invoice_id=$1 AND tenant_id=$2
 		ORDER BY journal_id
-	\x60, invoiceID, tenantID)
+	`, invoiceID, tenantID)
 	if err != nil {
 		return InvoiceRecord{}, err
 	}
@@ -428,11 +428,11 @@ func getInvoiceSnapshotTx(ctx context.Context, tx pgx.Tx, tenantID, invoiceID st
 		return InvoiceRecord{}, ErrInvoiceSourceMismatch
 	}
 
-	lineRows, err := tx.Query(ctx, \x60
+	lineRows, err := tx.Query(ctx, `
 		SELECT source_line_id,position,description,quantity,unit_minor,line_minor,currency
 		FROM finance_invoice_lines WHERE invoice_id=$1 AND tenant_id=$2
 		ORDER BY position,source_line_id
-	\x60, invoiceID, tenantID)
+	`, invoiceID, tenantID)
 	if err != nil {
 		return InvoiceRecord{}, err
 	}
@@ -452,7 +452,7 @@ func getInvoiceSnapshotTx(ctx context.Context, tx pgx.Tx, tenantID, invoiceID st
 		return InvoiceRecord{}, err
 	}
 
-	taxRows, err := tx.Query(ctx, \x60
+	taxRows, err := tx.Query(ctx, `
 		SELECT tax_rule_revision_id,rule_version,market_code,jurisdiction_code,tax_category,
 		       component_code,currency,taxable_minor,rate_numerator,rate_denominator,
 		       rounding_mode,effective_from,effective_until,approved_by,approval_reference,
@@ -460,7 +460,7 @@ func getInvoiceSnapshotTx(ctx context.Context, tx pgx.Tx, tenantID, invoiceID st
 		FROM finance_invoice_tax_components
 		WHERE invoice_id=$1 AND tenant_id=$2
 		ORDER BY component_code
-	\x60, invoiceID, tenantID)
+	`, invoiceID, tenantID)
 	if err != nil {
 		return InvoiceRecord{}, err
 	}
@@ -486,11 +486,11 @@ func getInvoiceSnapshotTx(ctx context.Context, tx pgx.Tx, tenantID, invoiceID st
 		return InvoiceRecord{}, err
 	}
 
-	correctionRows, err := tx.Query(ctx, \x60
+	correctionRows, err := tx.Query(ctx, `
 		SELECT journal_id FROM finance_invoice_correction_journals
 		WHERE invoice_id=$1 AND tenant_id=$2
 		ORDER BY journal_id
-	\x60, invoiceID, tenantID)
+	`, invoiceID, tenantID)
 	if err != nil {
 		return InvoiceRecord{}, err
 	}
