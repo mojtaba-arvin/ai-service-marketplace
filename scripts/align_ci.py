@@ -19,12 +19,6 @@ PROVIDERS = (
     ("gemini", "GEMINI_API_KEY"),
     ("openai", "OPENAI_API_KEY"),
 )
-LOW_RISK_EXACT = {
-    "LICENSE",
-    "README.md",
-    "CONTRIBUTING.md",
-    "CODE_OF_CONDUCT.md",
-}
 LOW_RISK_PREFIXES = (
     "docs/contributing/",
     "docs/community/",
@@ -85,7 +79,7 @@ def classify_paths(paths: list[str], forced: bool = False) -> tuple[str, str]:
     relevant: list[str] = []
     for path in paths:
         normalized = path[2:] if path.startswith("./") else path
-        if normalized in LOW_RISK_EXACT or normalized.startswith(LOW_RISK_PREFIXES):
+        if normalized.startswith(LOW_RISK_PREFIXES):
             continue
         if normalized in DECISION_NAMES or normalized.startswith(DECISION_PREFIXES):
             relevant.append(normalized)
@@ -205,14 +199,16 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def run_self_tests() -> None:
-    assert classify_paths(["README.md"])[0] == "skip"
+    assert classify_paths(["README.md"])[0] == "run"
+    assert classify_paths(["LICENSE"])[0] == "run"
+    assert classify_paths(["CODE_OF_CONDUCT.md"])[0] == "run"
     assert classify_paths(["docs/contributing/guide.md"])[0] == "skip"
     assert classify_paths(["docs/adr/0001-test.md"])[0] == "run"
     assert classify_paths([".github/workflows/ci.yml"])[0] == "run"
     assert classify_paths(["./.github/workflows/ci.yml"])[0] == "run"
     assert classify_paths(["apps/api/internal/orders/service.go"])[0] == "run"
     assert classify_paths(["unknown/path.bin"])[0] == "run"
-    assert classify_paths(["README.md", "unknown/path.bin"])[0] == "run"
+    assert classify_paths(["docs/community/guide.md", "README.md"])[0] == "run"
     assert classify_paths(["README.md"], forced=True)[0] == "run"
     assert result_kind('{"status":"aligned"}', 0) == "PASS"
     assert result_kind('{"status":"conflicting"}', 1) == "CONFLICT"
