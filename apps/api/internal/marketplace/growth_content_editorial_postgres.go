@@ -88,11 +88,13 @@ func (r postgresGrowthContentRepository) ListEvents(ctx context.Context, tenantI
 	for rows.Next() {
 		var event growthcontent.LifecycleEvent
 		var fromStatus, actorIdentityID, approvalReference pgtype.Text
+		var toStatus string
 		if err = rows.Scan(&event.ID, &event.VersionID, &event.EventType, &fromStatus,
-			&event.ToStatus, &event.ActorKind, &actorIdentityID, &event.Reason,
+			&toStatus, &event.ActorKind, &actorIdentityID, &event.Reason,
 			&approvalReference, &event.CreatedAt); err != nil {
 			return nil, err
 		}
+		event.ToStatus = growthcontent.Status(toStatus)
 		if fromStatus.Valid {
 			event.FromStatus = growthcontent.Status(fromStatus.String)
 		}
