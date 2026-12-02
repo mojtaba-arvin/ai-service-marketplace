@@ -75,6 +75,7 @@ var migrationFiles = []string{
 	"057_finance_non_cash_entitlement_expiry_policy.sql",
 	"058_chargeback_terminal_reversal_mapping.sql",
 	"059_b2b_webhook_delivery.sql",
+	"060_finance_invoice_snapshots.sql",
 }
 
 const advisoryLockID int64 = 824713921734
