@@ -1,4 +1,11 @@
-type ApiError = { error?: string };
+type ApiErrorBody = { error?: string };
+
+export class ApiError extends Error {
+  constructor(public readonly status: number, message: string) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
 
 function csrfToken(): string {
   if (typeof document === "undefined") return "";
@@ -28,7 +35,7 @@ export async function api<T>(path: string, _token?: string, init: RequestInit = 
     });
     if (refreshed.ok) response = await send(init);
   }
-  const payload = await response.json().catch(() => ({} as ApiError));
-  if (!response.ok) throw new Error((payload as ApiError).error || `Request failed (${response.status})`);
+  const payload = await response.json().catch(() => ({} as ApiErrorBody));
+  if (!response.ok) throw new ApiError(response.status, (payload as ApiErrorBody).error || `Request failed (${response.status})`);
   return payload as T;
 }
