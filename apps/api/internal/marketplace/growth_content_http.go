@@ -49,8 +49,7 @@ func (h *Handler) servePublicGrowthContent(w http.ResponseWriter, r *http.Reques
 	}
 	page, err := resolver.Resolve(r.Context(), key, parts[6], parts[8])
 	if err != nil {
-		if errors.Is(err, growthcontent.ErrNotFound) || errors.Is(err, growthcontent.ErrInvalid) ||
-			errors.Is(err, growthcontent.ErrIneligible) {
+		if errors.Is(err, growthcontent.ErrNotFound) || errors.Is(err, growthcontent.ErrInvalid) {
 			writeError(w, http.StatusNotFound, "not found")
 			return true
 		}
