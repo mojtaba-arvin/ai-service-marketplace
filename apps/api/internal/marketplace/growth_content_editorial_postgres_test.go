@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"testing"
-	"time"
 
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/growthcontent"
 )
@@ -114,5 +113,4 @@ func TestPostgresEditorialQueueAndLifecycleHistoryAreTenantScoped(t *testing.T) 
 	if _, err = f.service.ListVersions(ctx, f.actor(f.reviewer), growthcontent.ListFilter{}, "invalid-cursor", 10); !errors.Is(err, growthcontent.ErrInvalid) {
 		t.Fatalf("malformed editorial cursor must fail: %v", err)
 	}
-	_ = time.Second
 }
