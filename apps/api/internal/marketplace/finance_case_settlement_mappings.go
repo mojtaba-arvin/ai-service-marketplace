@@ -107,10 +107,12 @@ func validateFinanceCaseSettlementMappingInput(input FinanceCaseSettlementMappin
 
 
 func validateFinanceCaseChargebackTerminalReversalMapping(
+	tenantID string,
 	input FinanceCaseSettlementMappingInput,
 	original FinanceCaseSettlementMapping,
 ) error {
-	if input.CaseType != FinanceCaseChargebackTerminalReversal ||
+	if strings.TrimSpace(tenantID) == "" || original.TenantID != tenantID ||
+		input.CaseType != FinanceCaseChargebackTerminalReversal ||
 		original.CaseType != FinanceCaseChargeback ||
 		original.DebitAccountRole != FinanceSettlementRoleChargebackExpense ||
 		original.CreditAccountRole != FinanceSettlementRoleCashClearing ||
