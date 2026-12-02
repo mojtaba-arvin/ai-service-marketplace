@@ -362,7 +362,7 @@ func (s *Store) GetProfessionalIncomeReport(ctx context.Context, actor Actor, fr
 		}
 		if allocation.AmountMinor <= 0 || allocation.Currency == "" || allocation.ReconciledAt == nil ||
 			allocation.TenantID != actor.TenantID || allocation.ProfessionalIdentityID != actor.SubjectID ||
-			allocation.ProviderID == "" || allocation.PaymentOperationID == "" ||
+			allocation.ProviderID == "" || allocation.SourcePaymentOperationID == "" ||
 			allocation.SourceAttributionID == "" || allocation.SourceJournalID == "" ||
 			allocation.ReconciledJournalID == "" || allocation.SettlementMappingID == "" {
 			return ProfessionalIncomeReport{}, ErrProfessionalCRMInput
