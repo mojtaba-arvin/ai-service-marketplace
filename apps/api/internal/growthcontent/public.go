@@ -73,8 +73,7 @@ func (r PublicResolver) Resolve(ctx context.Context, key Key, serviceSlug, regio
 	// response and canonicalize structured JSON so script terminators are escaped.
 	plainText := strings.ToLower(page.Title + page.Description + page.Body)
 	if strings.ContainsAny(plainText, "<>") || strings.Contains(plainText, "](") ||
-		strings.Contains(plainText, "![") || strings.Contains(plainText, "javascript:") ||
-		strings.Contains(plainText, "data:") {
+		strings.Contains(plainText, "![") || strings.Contains(plainText, "javascript:") {
 		return PublicPage{}, ErrInvalid
 	}
 	structuredData := append(json.RawMessage(nil), page.StructuredData...)
