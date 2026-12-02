@@ -22,7 +22,6 @@ AUTHORIZED_ISSUE = 581
 ALLOWED_PROTECTED_PATHS = frozenset({
     ".github/workflows/work-item-guard.yml",
     ".github/workflows/ci.yml",
-    ".github/workflows/align.yml",
     "scripts/work_item_guard.py",
     "scripts/work_item_guard_authorization.py",
 })
