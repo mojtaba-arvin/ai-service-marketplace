@@ -669,7 +669,13 @@ export default function HomePage() {
       )}
 
       {activeRole === "operator" && (
-        <div className="workspace-grid">
+        <>
+          <section className="panel section-top">
+            <div className="panel-heading"><div><p className="eyebrow">GROWTH CONTENT</p><h2>Editorial workspace</h2></div><span className="step-number">03</span></div>
+            <p className="muted small-text">Create immutable market/service/region page versions, review submissions and publish through separate Growth grants.</p>
+            <a className="button-secondary" href="/operator/growth">Open Growth editorial workspace</a>
+          </section>
+          <div className="workspace-grid">
           <section className="panel">
             <div className="panel-heading"><div><p className="eyebrow">ORDER OPERATIONS</p><h2>Market queue</h2></div><span className="step-number">01</span></div>
             <div className="order-list">
@@ -695,7 +701,8 @@ export default function HomePage() {
               )) : workspaceLoading ? <p className="muted" role="status">Loading professionals…</p> : <div className="empty-state"><span>◎</span><strong>No professionals found</strong><p>Professional profiles appear here when they register.</p></div>}
             </div>
           </section>
-        </div>
+          </div>
+        </>
       )}
 
       <footer className="app-footer">
