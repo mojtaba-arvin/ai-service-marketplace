@@ -172,13 +172,13 @@ func TestEditorialQueueUsesTenantActorCapabilitiesAndBoundCursors(t *testing.T) 
 	if _, err = service.ListVersions(context.Background(), author, ListFilter{Status: StatusPublished}, first.NextCursor, 1); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("cursor must be bound to exact filters: %v", err)
 	}
-	foreignActor := Actor{TenantID: "tenant-b", IdentityID: "author-a", Role: RoleOperator}
+	foreignActor := Actor{TenantID: "tenant-b", IdentityID: "author-a"}
 	if _, err = service.ListVersions(context.Background(), foreignActor, ListFilter{}, first.NextCursor, 1); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("cursor must be bound to tenant and actor: %v", err)
 	}
 
 	service.Grants = exactGrowthGrants{string(ActionReview): true}
-	reviewer := Actor{TenantID: "tenant-a", IdentityID: "reviewer-a", Role: RoleOperator}
+	reviewer := Actor{TenantID: "tenant-a", IdentityID: "reviewer-a"}
 	reviewQueue, err := service.ListVersions(context.Background(), reviewer, ListFilter{Market: "OM", Locale: "en"}, "", 10)
 	if err != nil {
 		t.Fatal(err)
@@ -200,7 +200,7 @@ func TestEditorialLifecycleHistoryIsTenantScopedAndOrdered(t *testing.T) {
 		},
 	}
 	service := Service{Repository: repo, Grants: exactGrowthGrants{string(ActionAuthor): true}}
-	author := Actor{TenantID: "tenant-a", IdentityID: "author-a", Role: RoleOperator}
+	author := Actor{TenantID: "tenant-a", IdentityID: "author-a"}
 	events, err := service.ListEvents(context.Background(), author, "v1")
 	if err != nil {
 		t.Fatal(err)
@@ -210,16 +210,16 @@ func TestEditorialLifecycleHistoryIsTenantScopedAndOrdered(t *testing.T) {
 		events[1].Reason != "ready for review" || events[1].ActorIdentityID != author.IdentityID {
 		t.Fatalf("lifecycle event history lost transition provenance: %#v", events)
 	}
-	otherAuthor := Actor{TenantID: "tenant-a", IdentityID: "author-b", Role: RoleOperator}
+	otherAuthor := Actor{TenantID: "tenant-a", IdentityID: "author-b"}
 	if _, err = service.ListEvents(context.Background(), otherAuthor, "v1"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("author-only capability must not read another author's history: %v", err)
 	}
 	service.Grants = exactGrowthGrants{string(ActionReview): true}
-	reviewer := Actor{TenantID: "tenant-a", IdentityID: "reviewer-a", Role: RoleOperator}
+	reviewer := Actor{TenantID: "tenant-a", IdentityID: "reviewer-a"}
 	if _, err = service.ListEvents(context.Background(), reviewer, "v1"); err != nil {
 		t.Fatalf("reviewer should read tenant-scoped lifecycle history: %v", err)
 	}
-	if _, err = service.ListEvents(context.Background(), Actor{TenantID: "tenant-b", IdentityID: "reviewer-a", Role: RoleOperator}, "v1"); !errors.Is(err, ErrNotFound) {
+	if _, err = service.ListEvents(context.Background(), Actor{TenantID: "tenant-b", IdentityID: "reviewer-a"}, "v1"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("cross-tenant lifecycle history must be hidden: %v", err)
 	}
 }
