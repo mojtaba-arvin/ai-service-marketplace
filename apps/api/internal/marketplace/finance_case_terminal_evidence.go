@@ -90,15 +90,16 @@ func validateFinanceCaseTerminalEvidence(
 		return ErrFinanceCaseTerminalEvidenceInvalid
 	}
 
-	e.ProviderCode = strings.ToLower(strings.TrimSpace(e.ProviderCode))
-	e.ProviderEventID = strings.TrimSpace(e.ProviderEventID)
-	e.ProviderIdempotencyKey = strings.TrimSpace(e.ProviderIdempotencyKey)
-	e.ProviderReference = strings.TrimSpace(e.ProviderReference)
-	e.Currency = strings.ToUpper(strings.TrimSpace(e.Currency))
-	e.Source = strings.TrimSpace(e.Source)
-	e.CredentialVersion = strings.TrimSpace(e.CredentialVersion)
-	e.EvidenceDigest = strings.ToLower(strings.TrimSpace(e.EvidenceDigest))
-
+	if e.ProviderCode != strings.ToLower(strings.TrimSpace(e.ProviderCode)) ||
+		e.ProviderEventID != strings.TrimSpace(e.ProviderEventID) ||
+		e.ProviderIdempotencyKey != strings.TrimSpace(e.ProviderIdempotencyKey) ||
+		e.ProviderReference != strings.TrimSpace(e.ProviderReference) ||
+		e.Currency != strings.ToUpper(strings.TrimSpace(e.Currency)) ||
+		e.Source != strings.TrimSpace(e.Source) ||
+		e.CredentialVersion != strings.TrimSpace(e.CredentialVersion) ||
+		e.EvidenceDigest != strings.ToLower(strings.TrimSpace(e.EvidenceDigest)) {
+		return ErrFinanceCaseTerminalEvidenceInvalid
+	}
 	if !validPaymentProviderCode(e.ProviderCode) || e.ProviderCode != c.ProviderCode ||
 		e.ProviderEventID == "" || len(e.ProviderEventID) > 200 ||
 		e.ProviderIdempotencyKey == "" || e.ProviderIdempotencyKey != c.ProviderIdempotencyKey ||
