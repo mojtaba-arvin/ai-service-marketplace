@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cache } from "react";
 import { notFound } from "next/navigation";
 import {
   canonicalPublicGrowthUrl,
@@ -19,19 +20,25 @@ function directionForLocale(locale: string): "ltr" | "rtl" {
   return rtlLanguages.has(locale.split("-")[0].toLowerCase()) ? "rtl" : "ltr";
 }
 
-async function resolvePage(params: Promise<PublicGrowthRouteParams>) {
-  const route = await params;
+const resolvePage = cache(async (
+  market: string,
+  locale: string,
+  serviceId: string,
+  serviceSlug: string,
+  regionCode: string,
+  regionSlug: string,
+) => {
+  const route: PublicGrowthRouteParams = { market, locale, serviceId, serviceSlug, regionCode, regionSlug };
   if (!isPublicGrowthRouteParams(route)) notFound();
-  const [page, origin] = await Promise.all([
-    fetchPublicGrowthPage(route),
-    Promise.resolve(configuredPublicOrigin()),
-  ]);
+  const origin = configuredPublicOrigin();
+  const page = await fetchPublicGrowthPage(route);
   if (!page) notFound();
   return { route, page, canonical: canonicalPublicGrowthUrl(route, origin), origin };
-}
+});
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
-  const { page, canonical } = await resolvePage(params);
+  const route = await params;
+  const { page, canonical } = await resolvePage(route.market, route.locale, route.serviceId, route.serviceSlug, route.regionCode, route.regionSlug);
   return {
     title: page.title,
     description: page.description,
@@ -46,7 +53,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 }
 
 export default async function PublicServiceRegionPage({ params }: PageProps) {
-  const { page, route, canonical } = await resolvePage(params);
+  const routeParams = await params;
+  const { page, route, canonical, origin } = await resolvePage(routeParams.market, routeParams.locale, routeParams.serviceId, routeParams.serviceSlug, routeParams.regionCode, routeParams.regionSlug);
   const structuredDataEscapes: Record<string, string> = {
     "<": "\\u003c", ">": "\\u003e", "&": "\\u0026",
   };
