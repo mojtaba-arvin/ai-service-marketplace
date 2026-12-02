@@ -22,7 +22,7 @@ func signedFinanceCaseWebhook(t *testing.T, provider *FakePaymentProvider, event
 func TestFinanceCaseWorkflowPostgres(t *testing.T) {
 	pool,ctx := newFinanceApplicationPool(t)
 	var err error
-	for _,name:=range []string{"045_finance_case_workflows.sql","056_finance_case_settlement_mappings.sql"}{
+	for _,name:=range []string{"004_catalog.sql","006_provider_eligibility.sql","018_dispatch_offers.sql","045_finance_case_workflows.sql","056_finance_case_settlement_mappings.sql"}{
 		raw,readErr:=os.ReadFile(filepath.Join("..","..","migrations",name))
 		if readErr!=nil{t.Fatalf("read %s: %v",name,readErr)}
 		if _,applyErr:=execMigrationScript(ctx,pool,raw);applyErr!=nil{t.Fatalf("apply %s: %v",name,applyErr)}
@@ -38,6 +38,20 @@ func TestFinanceCaseWorkflowPostgres(t *testing.T) {
 			VALUES($1,$2,$3,'operator')`,"member-"+identity,identity,tenant); err != nil { t.Fatal(err) }
 	}
 	customer := seedOrderPaymentAttributionCustomer(t,ctx,pool,tenant)
+	professionalIdentity := newTestIdentity(t,ctx,pool)
+	professionalProviderID := "provider-income-" + newTestID(t)
+	if _,err=pool.Exec(ctx,`INSERT INTO provider_profiles(id,identity_id,tenant_id,display_name)
+		VALUES($1,$2,$3,'Finance income contract professional')`,professionalProviderID,professionalIdentity,tenant);err!=nil{t.Fatal(err)}
+	professionalActor := Actor{SubjectID:professionalIdentity,TenantID:tenant,Role:RoleProfessional}
+	seedAssignedOrder := func(customerID, orderCurrency string, amount int64) string {
+		assignedOrderID := "order-" + newTestID(t)
+		if _,insertErr:=pool.Exec(ctx,`INSERT INTO orders
+			(id,customer_id,idempotency_key,amount_minor,currency,status,tenant_id,scheduled_at,
+			 country_code,region_code,city_code,area_code,assigned_provider_id)
+			VALUES($1,$2,$3,$4,$5,'requested',$6,now(),'OM','muscat','muscat','al-khuwair',$7)`,
+			assignedOrderID,customerID,"order-key-"+assignedOrderID,amount,orderCurrency,tenant,professionalProviderID);insertErr!=nil{t.Fatal(insertErr)}
+		return assignedOrderID
+	}
 	for _,identity := range []string{requesterID,approverID} {
 		grantID := "grant-"+identity
 		if _,err = pool.Exec(ctx,`INSERT INTO operator_action_grants
@@ -63,7 +77,7 @@ func TestFinanceCaseWorkflowPostgres(t *testing.T) {
 	outsider := Actor{SubjectID:outsiderID,TenantID:tenant,Role:RoleOperator}
 
 	seedOrderPaymentAttributionMarket(t,ctx,pool,"OM","OMR",true)
-	orderID := seedOrderPaymentAttributionOrder(t,ctx,pool,tenant,customer.SubjectID,"requested","OM","OMR",1000)
+	orderID := seedAssignedOrder(customer.SubjectID,"OMR",1000)
 	op,journalID := createSucceededOrderCapture(t,ctx,pool,store,customer,orderID,
 		"capture-"+orderID,"finance-case-"+newTestID(t),1000,"OMR")
 	attribution,err := store.AttributeSuccessfulOrderCapture(ctx,op.ID)
@@ -204,23 +218,6 @@ func TestFinanceCaseWorkflowPostgres(t *testing.T) {
 	if err=pool.QueryRow(ctx,`SELECT settlement_mapping_id FROM finance_case_ledger_links WHERE case_id=$1`,caseRecord.ID).Scan(&linkedMappingID);err!=nil{t.Fatal(err)}
 	if linkedMappingID!=payoutMapping.ID{t.Fatalf("payout link used mapping %q, want %q",linkedMappingID,payoutMapping.ID)}
 
-	professionalIdentity := newTestIdentity(t,ctx,pool)
-	professionalProviderID := "provider-income-" + newTestID(t)
-	if _,err=pool.Exec(ctx,`INSERT INTO provider_profiles(id,identity_id,tenant_id,display_name)
-		VALUES($1,$2,$3,'Finance income contract professional')`,professionalProviderID,professionalIdentity,tenant);err!=nil{t.Fatal(err)}
-	assignProfessional := func(assignedOrderID string) {
-		roundID,offerID,assignmentID := "income-round-"+newTestID(t),"income-offer-"+newTestID(t),"income-assignment-"+newTestID(t)
-		if _,assignErr:=pool.Exec(ctx,`INSERT INTO dispatch_rounds(id,order_id,round_no,fanout_limit,offer_count,expires_at,created_by_identity_id)
-			VALUES($1,$2,1,1,1,now()+interval '1 hour',$3)`,roundID,assignedOrderID,requesterID);assignErr!=nil{t.Fatal(assignErr)}
-		if _,assignErr:=pool.Exec(ctx,`INSERT INTO dispatch_offers(id,round_id,order_id,provider_id,start_at,end_at,timezone,expires_at,status,decided_at)
-			VALUES($1,$2,$3,$4,now()+interval '1 hour',now()+interval '90 minutes','Asia/Muscat',now()+interval '1 hour','accepted',now())`,
-			offerID,roundID,assignedOrderID,professionalProviderID);assignErr!=nil{t.Fatal(assignErr)}
-		if _,assignErr:=pool.Exec(ctx,`INSERT INTO dispatch_assignments(id,order_id,provider_id,offer_id)
-			VALUES($1,$2,$3,$4)`,assignmentID,assignedOrderID,professionalProviderID,offerID);assignErr!=nil{t.Fatal(assignErr)}
-		if _,assignErr:=pool.Exec(ctx,`UPDATE orders SET assigned_provider_id=$2 WHERE id=$1`,assignedOrderID,professionalProviderID);assignErr!=nil{t.Fatal(assignErr)}
-	}
-	assignProfessional(orderID)
-	professionalActor := Actor{SubjectID:professionalIdentity,TenantID:tenant,Role:RoleProfessional}
 	incomeFrom,incomeTo := time.Now().UTC().Add(-time.Hour),time.Now().UTC().Add(time.Hour)
 	allocations,err := store.ListFinanceProfessionalPayableAllocations(ctx,professionalActor,incomeFrom,incomeTo,10)
 	if err!=nil{t.Fatalf("read reconciled professional payout allocation: %v",err)}
@@ -305,8 +302,7 @@ func TestFinanceCaseWorkflowPostgres(t *testing.T) {
 	// Continue the timeout, chargeback and discrepancy cases against a
 	// fresh capture so the fully reserved wrong-journal case above remains
 	// isolated at its original source-capture ceiling.
-	orderID2 := seedOrderPaymentAttributionOrder(t,ctx,pool,tenant,customer.SubjectID,"requested","OM","OMR",1000)
-	assignProfessional(orderID2)
+	orderID2 := seedAssignedOrder(customer.SubjectID,"OMR",1000)
 	op2,journalID2 := createSucceededOrderCapture(t,ctx,pool,store,customer,orderID2,
 		"capture-"+orderID2,"finance-case-"+newTestID(t),1000,"OMR")
 	if _,err = store.AttributeSuccessfulOrderCapture(ctx,op2.ID); err != nil { t.Fatal(err) }
