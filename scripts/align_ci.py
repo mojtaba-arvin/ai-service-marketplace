@@ -63,7 +63,7 @@ def run(command: list[str], *, env: dict[str, str] | None = None) -> subprocess.
 def changed_paths(base: str) -> list[str]:
     if not base or base.startswith("-"):
         raise ValueError("an explicit, non-empty PR base ref is required")
-    result = run(["git", "diff", "--name-only", "--diff-filter=ACMRT", f"{base}...HEAD"])
+    result = run(["git", "diff", "--name-only", f"{base}...HEAD"])
     if result.returncode:
         raise RuntimeError("could not calculate the PR diff against its exact base: " + result.stderr.strip())
     return sorted({line.strip() for line in result.stdout.splitlines() if line.strip()})
