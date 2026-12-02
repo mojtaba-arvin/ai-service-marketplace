@@ -27,7 +27,7 @@ func (h *Handler) servePublicGrowthContent(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusMethodNotAllowed, "only GET is supported")
 		return true
 	}
-	if r.URL.RawQuery != "" || strings.HasSuffix(r.URL.Path, "/") {
+	if r.URL.RawQuery != "" || strings.HasSuffix(r.URL.Path, "/") || strings.HasPrefix(r.URL.Path, "//") {
 		writeError(w, http.StatusNotFound, "not found")
 		return true
 	}
