@@ -89,16 +89,25 @@ def authorized_paths(repository: str, pr_number: int, head_ref: str, base_ref: s
         return []
     if pr.get("number") != pr_number:
         return []
-    if pr.get("base", {}).get("ref") != "main":
+    base = pr.get("base")
+    head = pr.get("head")
+    if not isinstance(base, dict) or base.get("ref") != "main":
         return []
-    if pr.get("head", {}).get("ref") != AUTHORIZED_BRANCH:
+    if not isinstance(head, dict) or head.get("ref") != AUTHORIZED_BRANCH:
+        return []
+    head_repo = head.get("repo")
+    if not isinstance(head_repo, dict) or head_repo.get("full_name") != repository:
         return []
     body = pr.get("body") or ""
-    if not any(marker in body for marker in ("Refs #581", "Closes #581", "Fixes #581")):
+    if not any(marker in body for marker in (
+        f"Refs #{AUTHORIZED_ISSUE}",
+        f"Closes #{AUTHORIZED_ISSUE}",
+        f"Fixes #{AUTHORIZED_ISSUE}",
+    )):
         return []
     labels = {
         item.get("name")
-        for item in pr.get("labels", [])
+        for item in (pr.get("labels") or [])
         if isinstance(item, dict)
     }
     if AUTHORIZATION_LABEL not in labels:
@@ -112,7 +121,9 @@ def authorized_paths(repository: str, pr_number: int, head_ref: str, base_ref: s
     ]
     if not label_events:
         return []
-    latest = max(label_events, key=lambda event: event.get("created_at", ""))
+    if any(not isinstance(event.get("created_at"), str) for event in label_events):
+        return []
+    latest = max(label_events, key=lambda event: (event["created_at"], event.get("id", 0)))
     if latest.get("event") != "labeled":
         return []
     actor = (latest.get("actor") or {}).get("login")
