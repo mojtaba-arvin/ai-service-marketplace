@@ -149,6 +149,8 @@ def sanitize_diagnostics(output: str, environ: dict[str, str] | None = None) -> 
     redacted = re.sub(r"(?i)(authorization\s*[:=]\s*bearer\s+)\S+", r"\1[REDACTED]", redacted)
     redacted = re.sub(r"(?i)(api[_-]?key\s*[:=]\s*)[^\s,;]+", r"\1[REDACTED]", redacted)
     redacted = re.sub(r"(?i)\b(?:AIza[0-9A-Za-z_-]{20,}|sk-[0-9A-Za-z_-]{16,})\b", "[REDACTED]", redacted)
+    # Prevent provider-controlled text from being interpreted as GitHub workflow commands.
+    redacted = redacted.replace("::", ":\\u200b:")
     lines = [line[:1000] for line in redacted.splitlines()[:30]]
     rendered = "\n".join(lines).strip()
     return rendered[:8000]
