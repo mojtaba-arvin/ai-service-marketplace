@@ -6,22 +6,21 @@ import { ApiError, api } from "../../api-client";
 type Status = "draft" | "submitted" | "approved" | "rejected" | "scheduled" | "published" | "unpublished" | "retired" | "cancelled";
 type Capabilities = { can_author: boolean; can_review: boolean; can_publish: boolean };
 type PageKey = { market: string; locale: string; service: string; region: string };
-type EditorialPage = {
+type EditorialPageSummary = {
   key: PageKey;
   version: number;
   service_slug: string;
   region_slug: string;
   title: string;
   description: string;
-  structured_data?: unknown;
-  body: string;
   status: Status;
   published_at?: string;
   scheduled_for?: string;
 };
-type EditorialVersion = {
+type EditorialPageDetail = EditorialPageSummary & { structured_data?: unknown; body: string };
+type EditorialVersionSummary = {
   id: string;
-  page: EditorialPage;
+  page: EditorialPageSummary;
   author_identity_id: string;
   reviewer_identity_id?: string;
   publisher_identity_id?: string;
@@ -32,6 +31,7 @@ type EditorialVersion = {
   approved_at?: string;
   published_at?: string;
 };
+type EditorialVersionDetail = Omit<EditorialVersionSummary, "page"> & { page: EditorialPageDetail };
 type LifecycleEvent = {
   id: string;
   version_id: string;
@@ -44,7 +44,7 @@ type LifecycleEvent = {
   approval_reference?: string;
   created_at: string;
 };
-type QueueResponse = { versions: EditorialVersion[]; next_cursor?: string; capabilities: Capabilities };
+type QueueResponse = { versions: EditorialVersionSummary[]; next_cursor?: string; capabilities: Capabilities };
 type Identity = { identity_id: string; roles: string[]; phone?: string };
 type DraftForm = {
   market: string; locale: string; service: string; region: string;
@@ -84,7 +84,9 @@ function parseJSONObject(value: string, label: string): Record<string, unknown> 
 export default function GrowthEditorialWorkspace() {
   const [identity, setIdentity] = useState<Identity | null>(null);
   const [identityLoading, setIdentityLoading] = useState(true);
-  const [versions, setVersions] = useState<EditorialVersion[]>([]);
+  const [versions, setVersions] = useState<EditorialVersionSummary[]>([]);
+  const [detail, setDetail] = useState<EditorialVersionDetail | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
   const [capabilities, setCapabilities] = useState<Capabilities | null>(null);
   const [nextCursor, setNextCursor] = useState("");
   const [selectedId, setSelectedId] = useState("");
@@ -157,7 +159,7 @@ export default function GrowthEditorialWorkspace() {
     [versions, selectedId],
   );
 
-  const loadEvents = useCallback(async (versionId: string) => {
+  const loadDetail = useCallback(async (versionId: string) => {\n    setDetail(null);\n    setDetailLoading(true);\n    try {\n      const result = await api<{ version: EditorialVersionDetail }>(\n        `/operator/growth-content/versions/${encodeURIComponent(versionId)}`,\n      );\n      setDetail(result.version);\n    } catch (reason) {\n      setError(apiErrorMessage(reason));\n    } finally {\n      setDetailLoading(false);\n    }\n  }, []);\n\n  const loadEvents = useCallback(async (versionId: string) => {
     setEventsLoading(true);
     try {
       const result = await api<{ events: LifecycleEvent[] }>(
@@ -203,7 +205,7 @@ export default function GrowthEditorialWorkspace() {
         },
         provenance,
       };
-      const result = await api<{ version: EditorialVersion }>("/operator/growth-content/drafts", undefined, {
+      const result = await api<{ version: EditorialVersionDetail }>("/operator/growth-content/drafts", undefined, {
         method: "POST", body: JSON.stringify(payload),
       });
       setSelectedId(result.version.id);
@@ -235,7 +237,7 @@ export default function GrowthEditorialWorkspace() {
     }
   }
 
-  function startRevision(version: EditorialVersion) {
+  function startRevision(version: EditorialVersionDetail) {
     const page = version.page;
     setDraft({
       market: page.key.market, locale: page.key.locale, service: page.key.service, region: page.key.region,
@@ -343,7 +345,7 @@ export default function GrowthEditorialWorkspace() {
 
                   <div className="section-top form-stack">
                     {canAuthor && ownVersion && selectedStatus === "draft" && <button disabled={busy} onClick={() => void mutateVersion(selectedVersion.id, "submit", undefined, "Draft submitted for independent review.")}>Submit for review</button>}
-                    {canAuthor && <button className="button-secondary" disabled={busy} onClick={() => startRevision(selectedVersion)}>Create new draft version from this content</button>}
+                    {canAuthor && <button className="button-secondary" disabled={busy || detailLoading || !detail} onClick={() => detail && startRevision(detail)}>Create new draft version from this content</button>}
 
                     {canReview && selectedStatus === "submitted" && !ownVersion && (
                       <div className="form-stack action-panel">
