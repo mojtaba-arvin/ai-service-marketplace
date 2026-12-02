@@ -23,6 +23,13 @@ test("public Growth page is server-rendered, host-independent and immediately un
     "https://localhost:8443/OM/en/services/growth-ac-repair/ac-repair/Muscat/muscat",
   );
 
+  const wrongLocale = await page.goto("/OM/ar/services/growth-ac-repair/ac-repair/Muscat/muscat");
+  expect(wrongLocale?.status()).toBe(404);
+  const wrongMarket = await page.goto("/DE/en/services/growth-ac-repair/ac-repair/Muscat/muscat");
+  expect(wrongMarket?.status()).toBe(404);
+  await page.goto(publicPath);
+  await expect(page.getByRole("heading", { name: "Air conditioner repair in Muscat" })).toBeVisible();
+
   const unpublished = await request.post(mockAPIOrigin + "/__test/unpublish");
   expect(unpublished.status()).toBe(204);
   const response = await page.goto(publicPath);
