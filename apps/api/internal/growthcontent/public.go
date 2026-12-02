@@ -2,12 +2,9 @@ package growthcontent
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"regexp"
-	"strings"
 	"time"
 )
 
@@ -55,71 +52,12 @@ func (r PublicResolver) Resolve(ctx context.Context, key Key, serviceSlug, regio
 		now = r.Now().UTC()
 	}
 	version, err := r.Repository.ResolvePublic(ctx, key, serviceSlug, regionSlug, now)
-	page := version.Page
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {
 			return PublicPage{}, ErrNotFound
 		}
 		return PublicPage{}, err
 	}
-	if page.Key != key || page.ServiceSlug != serviceSlug || page.RegionSlug != regionSlug ||
-		!page.Eligible(now) {
-		return PublicPage{}, ErrNotFound
-	}
-	if err = Validate(page); err != nil {
-		return PublicPage{}, err
-	}
-	// Public content is plain text, not trusted HTML. Keep markup out of the
-	// response and canonicalize structured JSON so script terminators are escaped.
-	plainText := strings.ToLower(page.Title + page.Description + page.Body)
-	if strings.ContainsAny(plainText, "<>") || strings.Contains(plainText, "](") ||
-		strings.Contains(plainText, "![") || strings.Contains(plainText, "javascript:") {
-		return PublicPage{}, ErrInvalid
-	}
-	structuredData := append(json.RawMessage(nil), page.StructuredData...)
-	if len(structuredData) > 0 {
-		var value any
-		if err = json.Unmarshal(structuredData, &value); err != nil {
-			return PublicPage{}, ErrInvalid
-		}
-		structuredData, err = json.Marshal(value)
-		if err != nil {
-			return PublicPage{}, ErrInvalid
-		}
-		structuredText := strings.ToLower(string(structuredData))
-		if strings.Contains(structuredText, "javascript:") || strings.Contains(structuredText, "vbscript:") || strings.Contains(structuredText, "data:") {
-			return PublicPage{}, ErrInvalid
-		}
-	}
-	digestInput := struct {
-		Key            Key             `json:"key"`
-		Version        int             `json:"version"`
-		ServiceSlug    string          `json:"service_slug"`
-		RegionSlug     string          `json:"region_slug"`
-		Title          string          `json:"title"`
-		Description    string          `json:"description"`
-		StructuredData json.RawMessage `json:"structured_data,omitempty"`
-		Body           string          `json:"body"`
-		PublishedAt    time.Time       `json:"published_at"`
-	}{
-		Key: page.Key, Version: page.Version, ServiceSlug: page.ServiceSlug,
-		RegionSlug: page.RegionSlug, Title: page.Title, Description: page.Description,
-		StructuredData: structuredData, Body: page.Body, PublishedAt: page.PublishedAt.UTC(),
-	}
-	raw, err := json.Marshal(digestInput)
-	if err != nil {
-		return PublicPage{}, ErrInvalid
-	}
-	sum := sha256.Sum256(raw)
-	digest := hex.EncodeToString(sum[:])
-	return PublicPage{
-		VersionID: version.ID, Key: page.Key, Version: page.Version,
-		ServiceSlug: page.ServiceSlug, RegionSlug: page.RegionSlug,
-		Title: page.Title, Description: page.Description,
-		StructuredData: structuredData,
-		Body: page.Body, PublishedAt: page.PublishedAt.UTC(),
-		ContentDigest: digest, ETag: "\"" + digest + "\"",
-		CacheControl: PublicCacheControl,
-	}, nil
+	return publicPageFromVersion(version, now, &key, serviceSlug, regionSlug)
 }
 
