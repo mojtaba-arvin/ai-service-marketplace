@@ -542,7 +542,7 @@ BEGIN
        OR wrong_line_currency_count<>0 THEN
         RAISE EXCEPTION 'finance invoice lines do not reconcile to the immutable subtotal';
     END IF;
-    IF source_journal_count<1 OR source_journal_count>100 OR primary_source_journal_count<>1 THEN
+    IF source_journal_count<>1 OR primary_source_journal_count<>1 THEN
         RAISE EXCEPTION 'invoice requires bounded source-journal evidence with exactly one payment-attribution journal';
     END IF;
     IF tax_count<1 OR tax_count>100 OR tax_total<>invoice_record.tax_total_minor THEN
