@@ -175,7 +175,7 @@ def run_align(base: str, decisions_file: str, title: str = "", providers: tuple[
             result = subprocess.CompletedProcess(command, 2, "", str(exc))
         kind = result_kind("", result.returncode)
         print(f"Align provider {provider}: {kind} (exit {result.returncode}; attempt {index}/{len(available)})")
-        diagnostics = sanitize_diagnostics("\\n".join(part for part in (result.stdout, result.stderr) if part))
+        diagnostics = sanitize_diagnostics("\n".join(part for part in (result.stdout, result.stderr) if part))
         if diagnostics:
             print(f"Align provider {provider} diagnostics (redacted, max 8 KiB):")
             print(diagnostics)
