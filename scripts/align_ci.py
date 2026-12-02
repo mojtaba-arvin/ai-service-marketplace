@@ -108,11 +108,11 @@ def classify_paths(paths: list[str], forced: bool = False) -> tuple[str, str]:
 
 def trusted_decisions_file(base: str) -> str:
     """Build deterministic decision input exclusively from the trusted base commit."""
-    result = run(["git", "ls-tree", "-r", "--name-only", base, "--", "AGENTS.md", "docs/adr", "docs/vision"])
+    result = run(["git", "ls-tree", "-r", "--name-only", base, "--", "AGENTS.md", "docs/adr", "docs/vision", ".github/workflows", "scripts/work_item_guard.py", "scripts/verify.sh", "scripts/check_commit_identity.py", "Makefile"])
     if result.returncode:
         raise RuntimeError("could not enumerate trusted decision sources: " + result.stderr.strip())
     paths = sorted(line for line in result.stdout.splitlines() if line)
-    required = {"AGENTS.md", "docs/vision/tech-plan.md"}
+    required = {"AGENTS.md", "docs/vision/tech-plan.md", ".github/workflows/ci.yml", ".github/workflows/work-item-guard.yml", "scripts/work_item_guard.py", "scripts/verify.sh"}
     if not required.issubset(paths):
         raise RuntimeError("trusted decision sources are incomplete: missing " + ", ".join(sorted(required - set(paths))))
     sections: list[str] = [
@@ -125,7 +125,7 @@ def trusted_decisions_file(base: str) -> str:
         "",
     ]
     for path in paths:
-        if path != "AGENTS.md" and not path.startswith(("docs/adr/", "docs/vision/")):
+        if path != "AGENTS.md" and not path.startswith(("docs/adr/", "docs/vision/", ".github/workflows/")) and path not in {"scripts/work_item_guard.py", "scripts/verify.sh", "scripts/check_commit_identity.py", "Makefile"}:
             continue
         blob = run(["git", "show", f"{base}:{path}"])
         if blob.returncode:
