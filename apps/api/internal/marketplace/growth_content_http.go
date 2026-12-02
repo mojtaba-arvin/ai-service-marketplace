@@ -5,6 +5,8 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -13,6 +15,7 @@ import (
 
 const publicGrowthContentPath = "/v1/public/growth-content/"
 const maxPublicGrowthContentResponseBytes = 72 * 1024
+const maxPublicGrowthManifestResponseBytes = 512 * 1024
 
 // servePublicGrowthContent is deliberately unauthenticated and read-only. All
 // key dimensions come from the path; Host and forwarded-host headers are never
@@ -27,13 +30,21 @@ func (h *Handler) servePublicGrowthContent(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusMethodNotAllowed, "only GET is supported")
 		return true
 	}
-	if r.URL.RawQuery != "" || strings.HasSuffix(r.URL.Path, "/") || strings.HasPrefix(r.URL.Path, "//") {
+	if strings.HasSuffix(r.URL.Path, "/") || strings.HasPrefix(r.URL.Path, "//") {
 		writeError(w, http.StatusNotFound, "not found")
 		return true
 	}
 	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
-	if len(parts) != 9 || parts[0] != "v1" || parts[1] != "public" ||
+	if len(parts) < 4 || parts[0] != "v1" || parts[1] != "public" ||
 		parts[2] != "growth-content" {
+		writeError(w, http.StatusNotFound, "not found")
+		return true
+	}
+	if len(parts) == 5 && parts[4] == "sitemap-manifest" {
+		h.servePublicGrowthManifest(w, r, parts[3])
+		return true
+	}
+	if r.URL.RawQuery != "" || len(parts) != 9 {
 		writeError(w, http.StatusNotFound, "not found")
 		return true
 	}
@@ -198,4 +209,71 @@ func writeGrowthContentError(w http.ResponseWriter,err error)bool{
 		writeError(w,http.StatusInternalServerError,"growth content operation failed")
 	}
 	return true
+}
+
+
+// servePublicGrowthManifest exposes only canonical routing metadata for the
+// current eligible published pages in one explicitly named market.
+func (h *Handler) servePublicGrowthManifest(w http.ResponseWriter, r *http.Request, market string) {
+	query, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid sitemap manifest query")
+		return
+	}
+	for name, values := range query {
+		if (name != "limit" && name != "cursor") || len(values) != 1 {
+			writeError(w, http.StatusBadRequest, "invalid sitemap manifest query")
+			return
+		}
+	}
+	limit := growthcontent.PublicManifestDefaultLimit
+	if rawLimit, ok := query["limit"]; ok {
+		parsed, parseErr := strconv.Atoi(rawLimit[0])
+		if parseErr != nil || parsed < 1 || parsed > growthcontent.PublicManifestMaxLimit {
+			writeError(w, http.StatusBadRequest, "limit must be between 1 and 1000")
+			return
+		}
+		limit = parsed
+	}
+	cursor := ""
+	if rawCursor, ok := query["cursor"]; ok {
+		cursor = rawCursor[0]
+		if cursor == "" || len(cursor) > 1024 {
+			writeError(w, http.StatusBadRequest, "invalid sitemap manifest cursor")
+			return
+		}
+	}
+	if h.Store == nil || h.Store.DB == nil {
+		writeError(w, http.StatusServiceUnavailable, "public growth content is unavailable")
+		return
+	}
+	resolver := growthcontent.PublicManifestResolver{
+		Repository: postgresGrowthContentRepository{store: h.Store},
+	}
+	manifest, err := resolver.List(r.Context(), market, cursor, limit)
+	if err != nil {
+		if errors.Is(err, growthcontent.ErrInvalid) {
+			writeError(w, http.StatusBadRequest, "invalid sitemap manifest request")
+			return
+		}
+		writeError(w, http.StatusServiceUnavailable, "public growth content is unavailable")
+		return
+	}
+	body, err := json.Marshal(manifest)
+	if err != nil || len(body) > maxPublicGrowthManifestResponseBytes {
+		writeError(w, http.StatusInternalServerError, "public sitemap manifest response is unavailable")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", manifest.CacheControl)
+	w.Header().Set("CDN-Cache-Control", "no-store")
+	w.Header().Set("Surrogate-Control", "no-store")
+	w.Header().Set("ETag", manifest.ETag)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if matchesPublicGrowthETag(r.Header.Get("If-None-Match"), manifest.ETag) {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(body)
 }
