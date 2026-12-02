@@ -608,7 +608,7 @@ func (s *Store) ListFinanceProfessionalPayableAllocations(
 			j.currency,j.reversal_of_id,
 			COALESCE(le.line_count,0),COALESCE(le.debit_count,0),COALESCE(le.credit_count,0),
 			COALESCE(le.debit_total,0),COALESCE(le.credit_total,0),
-			original.id,original.reconciled_journal_id,original_link.settlement_mapping_id
+			original.id,original.reconciled_journal_id,original_link.settlement_mapping_id,original_link.amount_minor,original_link.currency
 		FROM finance_cases fc
 		JOIN orders o ON o.id=fc.order_id AND o.tenant_id=fc.tenant_id
 		JOIN payment_order_attributions a
@@ -671,7 +671,8 @@ func (s *Store) ListFinanceProfessionalPayableAllocations(
 		var expectedAmount, actualDebit, actualCredit *int64
 		var mappingID, mappingCaseType, mappingMarket, mappingCurrency, mappingReverses *string
 		var journalCurrency, journalReversalOf *string
-		var originalID, originalJournal, originalMapping *string
+		var originalID, originalJournal, originalMapping, originalLinkCurrency *string
+		var originalLinkAmount *int64
 		var lineCount, debitCount, creditCount, debitTotal, creditTotal int64
 		if err = rows.Scan(
 			&item.CaseID,&item.CaseType,&item.OrderID,&item.SourcePaymentOperationID,
@@ -682,7 +683,7 @@ func (s *Store) ListFinanceProfessionalPayableAllocations(
 			&mappingID,&mappingCaseType,&mappingMarket,&mappingCurrency,&mappingReverses,
 			&journalCurrency,&journalReversalOf,
 			&lineCount,&debitCount,&creditCount,&debitTotal,&creditTotal,
-			&originalID,&originalJournal,&originalMapping,
+			&originalID,&originalJournal,&originalMapping,&originalLinkAmount,&originalLinkCurrency,
 		); err != nil {
 			rows.Close()
 			return nil, err
@@ -694,16 +695,14 @@ func (s *Store) ListFinanceProfessionalPayableAllocations(
 			return nil, ErrFinanceProfessionalPayableAllocationTooLarge
 		}
 		item.IsReversal = item.ReversalOfCaseID != ""
-		if item.CaseType != FinanceCasePayout && item.CaseType != FinanceCasePayoutReversal {
+		if providerOutcome == "unknown" {
+			item.ExclusionReason = "provider_outcome_unknown"
+		} else if status == FinanceCaseFailed {
+			item.ExclusionReason = "provider_case_failed"
+		} else if item.CaseType != FinanceCasePayout && item.CaseType != FinanceCasePayoutReversal {
 			item.ExclusionReason = "not_professional_payout"
 		} else if status != FinanceCaseReconciled || providerOutcome != "confirmed" {
-			if providerOutcome == "unknown" {
-				item.ExclusionReason = "provider_outcome_unknown"
-			} else if status == FinanceCaseFailed {
-				item.ExclusionReason = "provider_case_failed"
-			} else {
-				item.ExclusionReason = "payout_not_reconciled"
-			}
+			item.ExclusionReason = "payout_not_reconciled"
 		} else if linkJournal == nil || *linkJournal != item.ReconciledJournalID ||
 			linkAmount == nil || *linkAmount != item.AmountMinor ||
 			linkCurrency == nil || *linkCurrency != item.Currency ||
@@ -732,6 +731,8 @@ func (s *Store) ListFinanceProfessionalPayableAllocations(
 		} else if originalID == nil || *originalID == "" ||
 			originalJournal == nil || *originalJournal == "" ||
 			originalMapping == nil || *originalMapping == "" ||
+			originalLinkAmount == nil || *originalLinkAmount != item.AmountMinor ||
+			originalLinkCurrency == nil || *originalLinkCurrency != item.Currency ||
 			journalReversalOf == nil || *journalReversalOf != *originalJournal ||
 			mappingReverses == nil || *mappingReverses != *originalMapping {
 			item.ExclusionReason = "payout_reversal_origin_unavailable"
