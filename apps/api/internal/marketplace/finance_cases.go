@@ -611,6 +611,13 @@ func (s *Store) ListFinanceProfessionalPayableAllocations(
 			original.id,original.reconciled_journal_id,original_link.settlement_mapping_id
 		FROM finance_cases fc
 		JOIN orders o ON o.id=fc.order_id AND o.tenant_id=fc.tenant_id
+		JOIN payment_order_attributions a
+		  ON a.id=fc.source_attribution_id AND a.tenant_id=fc.tenant_id
+			AND a.order_id=fc.order_id AND a.operation_id=fc.source_payment_operation_id
+			AND a.journal_id=fc.source_journal_id AND a.currency=fc.currency
+			AND a.amount_minor>=fc.amount_minor
+		JOIN payment_operations po
+		  ON po.id=a.operation_id AND po.operation_type='capture' AND po.status='succeeded'
 		JOIN provider_profiles p
 		  ON p.id=o.assigned_provider_id AND p.identity_id=$1 AND p.tenant_id=$2
 		LEFT JOIN finance_case_ledger_links l
