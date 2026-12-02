@@ -7,6 +7,7 @@ untrusted PR code, whenever provider secrets are present.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import subprocess
 import sys
@@ -126,13 +127,19 @@ def trusted_decisions_file(base: str) -> str:
 
 
 def result_kind(output: str, returncode: int) -> str:
-    """Map Align's documented --ci exit contract, never prose or JSON heuristics."""
-    del output  # --ci exit status is the stable classification contract.
-    if returncode == 0:
+    """Require Align's documented --ci JSON status; an unstructured exit 1 is not a conflict."""
+    try:
+        payload = json.loads(output)
+    except (TypeError, ValueError):
+        return "ERROR"
+    if not isinstance(payload, dict) or not isinstance(payload.get("status"), str):
+        return "ERROR"
+    status = payload["status"]
+    if returncode == 0 and status in {"aligned", "question"}:
         return "PASS"
-    if returncode == 1:
+    if returncode == 1 and status == "conflicting":
         return "CONFLICT"
-    if returncode == 2:
+    if returncode == 2 and status in {"unknown", "error"}:
         return "UNKNOWN"
     return "ERROR"
 
@@ -164,6 +171,13 @@ def run_align(base: str, decisions_file: str, title: str = "", providers: tuple[
         return 2
     for index, (provider, _) in enumerate(available, start=1):
         env = os.environ.copy()
+        selected_key = next(key for name, key in providers if name == provider)
+        # Keep each CLI invocation provider-isolated. Align has its own internal
+        # provider fallback chain; do not let a Gemini attempt consume the Mistral
+        # key (or vice versa) before this wrapper records a distinct attempt.
+        for _, key in providers:
+            if key != selected_key:
+                env.pop(key, None)
         env["ALIGN_LLM_PROVIDER"] = provider
         command = [
             "align", "check", "--ci", "--base", base,
@@ -175,7 +189,7 @@ def run_align(base: str, decisions_file: str, title: str = "", providers: tuple[
             result = command_runner(command, env=env)
         except OSError as exc:
             result = subprocess.CompletedProcess(command, 2, "", str(exc))
-        kind = result_kind("", result.returncode)
+        kind = result_kind(result.stdout, result.returncode)
         print(f"Align provider {provider}: {kind} (exit {result.returncode}; attempt {index}/{len(available)})")
         diagnostics = sanitize_diagnostics("\n".join(part for part in (result.stdout, result.stderr) if part))
         if diagnostics:
@@ -235,8 +249,13 @@ def run_self_tests() -> None:
     assert classify_paths(["docs/community/guide.md", "README.md"])[0] == "run"
     assert classify_paths(["README.md"], forced=True)[0] == "run"
     assert result_kind('{"status":"aligned"}', 0) == "PASS"
+    assert result_kind('{"status":"question"}', 0) == "PASS"
     assert result_kind('{"status":"conflicting"}', 1) == "CONFLICT"
     assert result_kind('{"status":"unknown"}', 2) == "UNKNOWN"
+    assert result_kind('{"status":"error"}', 2) == "UNKNOWN"
+    # Commander rejects an unsupported option before Align emits CI JSON or calls a provider.
+    assert result_kind("error: unknown option '--decisions-file'", 1) == "ERROR"
+    assert result_kind('{"status":"conflicting"}', 0) == "ERROR"
     assert result_kind("any output", 3) == "ERROR"
     assert sanitize_diagnostics("safe detail", {}) == "safe detail"
     assert "test-secret" not in sanitize_diagnostics("provider echoed test-secret", {"GEMINI_API_KEY": "test-secret"})
@@ -257,9 +276,11 @@ def run_self_tests() -> None:
         def transient_then_pass(command: list[str], *, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
             attempts.append(env["ALIGN_LLM_PROVIDER"])
             captured_commands.append(command)
-            if len(attempts) < 2:
-                return subprocess.CompletedProcess(command, 2, "", "429 rate limit")
-            return subprocess.CompletedProcess(command, 0, "PASS: decisions aligned", "")
+            if env["ALIGN_LLM_PROVIDER"] == "gemini":
+                assert "MISTRAL_API_KEY" not in env
+                return subprocess.CompletedProcess(command, 2, '{"status":"unknown"}', "429 rate limit")
+            assert "GEMINI_API_KEY" not in env
+            return subprocess.CompletedProcess(command, 0, '{"status":"aligned"}', "")
 
         assert run_align("origin/main", "/tmp/unused", title="Review architecture", command_runner=transient_then_pass) == 0
         assert attempts == ["gemini", "mistral"]
@@ -270,7 +291,7 @@ def run_self_tests() -> None:
         def conflict_is_terminal(command: list[str], *, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
             attempts.append(env["ALIGN_LLM_PROVIDER"])
             if len(attempts) == 1:
-                return subprocess.CompletedProcess(command, 1, "CONFLICT: accepted ADR contradiction", "")
+                return subprocess.CompletedProcess(command, 1, '{"status":"conflicting"}', "")
             return subprocess.CompletedProcess(command, 0, "PASS: misleading fallback", "")
 
         assert run_align("origin/main", "/tmp/unused", command_runner=conflict_is_terminal) == 1
