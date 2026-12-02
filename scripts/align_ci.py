@@ -181,11 +181,11 @@ def _top_level_sections(text: str) -> list[tuple[str, str]]:
 
 def trusted_decisions_file(base: str) -> str:
     """Build Align's canonical decisions-file format from accepted, trusted-base policy only."""
-    result = run(["git", "ls-tree", "-r", "--name-only", base, "--", "AGENTS.md", "docs/adr", "docs/vision/tech-plan.md", ".github/workflows/ci.yml", ".github/workflows/work-item-guard.yml"])
+    result = run(["git", "ls-tree", "-r", "--name-only", base, "--", "AGENTS.md", "docs/adr", "docs/vision/tech-plan.md", "docs/vision/business-plan.md", ".github/workflows/ci.yml", ".github/workflows/work-item-guard.yml"])
     if result.returncode:
         raise RuntimeError("could not enumerate trusted decision sources: " + result.stderr.strip())
     paths = sorted(line for line in result.stdout.splitlines() if line)
-    required = {"AGENTS.md", "docs/vision/tech-plan.md", ".github/workflows/ci.yml", ".github/workflows/work-item-guard.yml"}
+    required = {"AGENTS.md", "docs/vision/tech-plan.md", "docs/vision/business-plan.md", ".github/workflows/ci.yml", ".github/workflows/work-item-guard.yml"}
     if not required.issubset(paths):
         raise RuntimeError("trusted decision sources are incomplete: missing " + ", ".join(sorted(required - set(paths))))
 
@@ -208,15 +208,18 @@ def trusted_decisions_file(base: str) -> str:
     if accepted_adrs == 0:
         raise RuntimeError("no accepted ADR decisions were found in the trusted base")
 
-    for rule in _section_bullets(contents["AGENTS.md"], "Non-negotiable engineering rules"):
-        compact = _compact_markdown(rule, 500)
-        if compact:
-            entries.append((f"Agent engineering rule: {compact[:120]}", compact))
+    for section_name in ("Non-negotiable engineering rules", "Agent permissions", "Issue title contract"):
+        for rule in _section_bullets(contents["AGENTS.md"], section_name):
+            compact = _compact_markdown(rule, 500)
+            if compact:
+                entries.append((f"AGENTS.md {section_name}: {compact[:120]}", compact))
 
-    for heading, body in _top_level_sections(contents["docs/vision/tech-plan.md"]):
-        compact = _compact_markdown(body, 650)
-        if compact:
-            entries.append((f"Technical plan: {heading}", compact))
+    for plan_name in ("tech-plan.md", "business-plan.md"):
+        plan_path = f"docs/vision/{plan_name}"
+        for heading, body in _top_level_sections(contents[plan_path]):
+            compact = _compact_markdown(body, 650)
+            if compact:
+                entries.append((f"{plan_name}: {heading}", compact))
 
     entries.append((
         "CI security boundary: privileged pull-request workflows use trusted base policy and never execute PR-head code with provider secrets",
