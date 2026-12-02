@@ -16,7 +16,9 @@ class AuthorizationTests(unittest.TestCase):
     repository = "mojtaba-arvin/ai-service-marketplace"
     allowed = [
         ".github/workflows/work-item-guard.yml",
+        ".github/workflows/ci.yml",
         "scripts/work_item_guard.py",
+        "scripts/work_item_guard_authorization.py",
     ]
 
     def fixture(self, *, permission: str = "admin", event: str = "labeled",
@@ -108,7 +110,7 @@ class AuthorizationTests(unittest.TestCase):
 
     def test_unlisted_protected_path_rejects_entire_exception(self) -> None:
         self.assertEqual(
-            self.authorize(self.allowed + [".github/workflows/ci.yml"]),
+            self.authorize(self.allowed + [".github/workflows/security.yml"]),
             [],
         )
 
