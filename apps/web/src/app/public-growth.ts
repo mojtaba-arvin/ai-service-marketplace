@@ -115,6 +115,7 @@ export async function fetchPublicGrowthPage(route: PublicGrowthRouteParams): Pro
     method: "GET",
     headers: { accept: "application/json" },
     cache: "no-store",
+    redirect: "error",
   });
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(`Public Growth API unavailable (${response.status})`);
