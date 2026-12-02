@@ -84,7 +84,7 @@ def classify_paths(paths: list[str], forced: bool = False) -> tuple[str, str]:
     unknown: list[str] = []
     relevant: list[str] = []
     for path in paths:
-        normalized = path.lstrip("./")
+        normalized = path[2:] if path.startswith("./") else path
         if normalized in LOW_RISK_EXACT or normalized.startswith(LOW_RISK_PREFIXES):
             continue
         if normalized in DECISION_NAMES or normalized.startswith(DECISION_PREFIXES):
