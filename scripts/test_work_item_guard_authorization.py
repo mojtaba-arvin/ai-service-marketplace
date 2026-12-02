@@ -53,7 +53,7 @@ class AuthorizationTests(unittest.TestCase):
     def authorize(self, changed: list[str], *, permission: str = "admin",
                   event: str = "labeled", has_label: bool = True,
                   branch: str = AUTHORIZED_BRANCH, base: str = "main",
-                  body: str = "Refs #581", event_actor: str = "mojtaba-arvin") -> list[str]:
+                  body: str = "Refs #581", event_actor: str = "mojtaba-arvin",\n                  head_repository: str | None = None) -> list[str]:
         get_json, _ = self.fixture(
             permission=permission, event=event, has_label=has_label,
             branch=branch, base=base, body=body, event_actor=event_actor,
