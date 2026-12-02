@@ -203,6 +203,29 @@ func TestFinanceCaseWorkflowPostgres(t *testing.T) {
 	if err=pool.QueryRow(ctx,`SELECT settlement_mapping_id FROM finance_case_ledger_links WHERE case_id=$1`,caseRecord.ID).Scan(&linkedMappingID);err!=nil{t.Fatal(err)}
 	if linkedMappingID!=payoutMapping.ID{t.Fatalf("payout link used mapping %q, want %q",linkedMappingID,payoutMapping.ID)}
 
+	professionalIdentity := newTestIdentity(t,ctx,pool)
+	professionalProviderID := "provider-income-" + newTestID(t)
+	if _,err=pool.Exec(ctx,`INSERT INTO provider_profiles(id,identity_id,tenant_id,display_name)
+		VALUES($1,$2,$3,'Finance income contract professional')`,professionalProviderID,professionalIdentity,tenant);err!=nil{t.Fatal(err)}
+	if _,err=pool.Exec(ctx,`UPDATE orders SET assigned_provider_id=$2 WHERE id=$1`,orderID,professionalProviderID);err!=nil{t.Fatal(err)}
+	professionalActor := Actor{SubjectID:professionalIdentity,TenantID:tenant,Role:RoleProfessional}
+	incomeFrom,incomeTo := time.Now().UTC().Add(-time.Hour),time.Now().UTC().Add(time.Hour)
+	allocations,err := store.ListFinanceProfessionalPayableAllocations(ctx,professionalActor,incomeFrom,incomeTo,10)
+	if err!=nil{t.Fatalf("read reconciled professional payout allocation: %v",err)}
+	if len(allocations)!=1 || !allocations[0].Included || allocations[0].IsReversal ||
+		allocations[0].CaseID!=caseRecord.ID || allocations[0].OrderID!=orderID ||
+		allocations[0].SourcePaymentOperationID!=op.ID || allocations[0].SourceAttributionID!=attribution.ID ||
+		allocations[0].SourceJournalID!=journalID || allocations[0].ReconciledJournalID!=payoutJournal.ID ||
+		allocations[0].SettlementMappingID!=payoutMapping.ID || allocations[0].AmountMinor!=1000 || allocations[0].Currency!="OMR" {
+		t.Fatalf("Finance allocation contract did not return exact reconciled payout provenance: %#v",allocations)
+	}
+	if _,err=store.ListFinanceProfessionalPayableAllocations(ctx,Actor{SubjectID:professionalIdentity,TenantID:"other-tenant",Role:RoleProfessional},incomeFrom,incomeTo,10);err!=nil{
+		t.Fatalf("cross-tenant query should return an empty result without error: %v",err)
+	}else{
+		otherTenantAllocations,_:=store.ListFinanceProfessionalPayableAllocations(ctx,Actor{SubjectID:professionalIdentity,TenantID:"other-tenant",Role:RoleProfessional},incomeFrom,incomeTo,10)
+		if len(otherTenantAllocations)!=0{t.Fatalf("cross-tenant allocations leaked: %#v",otherTenantAllocations)}
+	}
+
 	// A payout reversal is a separate approved case and must point to a
 	// compensating journal that reverses the payout journal, not the capture.
 	reversalInput := FinanceCaseInput{CaseType:FinanceCasePayoutReversal,OrderID:orderID,
@@ -231,6 +254,17 @@ func TestFinanceCaseWorkflowPostgres(t *testing.T) {
 	if err != nil || reversal.Status != FinanceCaseReconciled { t.Fatalf("reconcile reversal: %+v %v",reversal,err) }
 	if err=pool.QueryRow(ctx,`SELECT settlement_mapping_id FROM finance_case_ledger_links WHERE case_id=$1`,reversal.ID).Scan(&linkedMappingID);err!=nil{t.Fatal(err)}
 	if linkedMappingID!=reversalMapping.ID{t.Fatalf("payout reversal link used mapping %q, want %q",linkedMappingID,reversalMapping.ID)}
+	allocations,err = store.ListFinanceProfessionalPayableAllocations(ctx,professionalActor,incomeFrom,incomeTo,10)
+	if err!=nil{t.Fatalf("read payout and reversal allocations: %v",err)}
+	if len(allocations)!=2{t.Fatalf("expected payout plus exact reversal source records, got %#v",allocations)}
+	seenPayout,seenReversal:=false,false
+	for _,allocation:=range allocations{
+		if !allocation.Included{t.Fatalf("exact reconciled payout/reversal unexpectedly excluded: %#v",allocation)}
+		if allocation.CaseID==caseRecord.ID && !allocation.IsReversal{seenPayout=true}
+		if allocation.CaseID==reversal.ID && allocation.IsReversal && allocation.ReversalOfCaseID==caseRecord.ID &&
+			allocation.ReconciledJournalID==compensation.ID && allocation.SettlementMappingID==reversalMapping.ID{seenReversal=true}
+	}
+	if !seenPayout||!seenReversal{t.Fatalf("payout reversal provenance missing: %#v",allocations)}
 
 	// A compensating journal cannot be reused to reconcile an unrelated refund.
 	wrongJournalInput := FinanceCaseInput{CaseType:FinanceCaseRefund,OrderID:orderID,
