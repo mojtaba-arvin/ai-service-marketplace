@@ -549,6 +549,9 @@ func (c FinanceCase) String() string { return fmt.Sprintf("finance case %s (%s)"
 
 type FinanceProfessionalPayableAllocation struct {
 	CaseID string
+	TenantID string
+	ProfessionalIdentityID string
+	ProviderID string
 	CaseType string
 	OrderID string
 	SourcePaymentOperationID string
@@ -560,6 +563,7 @@ type FinanceProfessionalPayableAllocation struct {
 	AmountMinor int64
 	Currency string
 	CaseUpdatedAt time.Time
+	ReconciledAt *time.Time
 	IsReversal bool
 	Included bool
 	ExclusionReason string
@@ -598,12 +602,12 @@ func (s *Store) ListFinanceProfessionalPayableAllocations(
 	defer tx.Rollback(ctx)
 
 	rows, err := tx.Query(ctx, `
-		SELECT fc.id,fc.case_type,fc.order_id,fc.source_payment_operation_id,
+		SELECT fc.id,fc.tenant_id,p.identity_id,p.id,fc.case_type,fc.order_id,fc.source_payment_operation_id,
 			fc.source_attribution_id,fc.source_journal_id,fc.reconciled_journal_id,
 			fc.reversal_of_case_id,fc.amount_minor,fc.currency,fc.status,fc.provider_outcome,fc.updated_at,o.country_code,
 			l.journal_id,l.amount_minor,l.currency,l.settlement_mapping_id,
 			rc.outcome,rc.settlement_mapping_id,rc.expected_amount_minor,rc.expected_currency,
-			rc.actual_debit_minor,rc.actual_credit_minor,rc.actual_currency,
+			rc.actual_debit_minor,rc.actual_credit_minor,rc.actual_currency,rc.created_at,
 			sm.id,sm.case_type,sm.market_id,sm.currency,sm.reverses_mapping_id,
 			j.currency,j.reversal_of_id,
 			COALESCE(le.line_count,0),COALESCE(le.debit_count,0),COALESCE(le.credit_count,0),
@@ -624,7 +628,7 @@ func (s *Store) ListFinanceProfessionalPayableAllocations(
 		  ON l.case_id=fc.id AND l.tenant_id=fc.tenant_id AND l.journal_id=fc.reconciled_journal_id
 		LEFT JOIN LATERAL (
 			SELECT outcome,settlement_mapping_id,expected_amount_minor,expected_currency,
-				actual_debit_minor,actual_credit_minor,actual_currency
+				actual_debit_minor,actual_credit_minor,actual_currency,created_at
 			FROM finance_case_reconciliation_checks
 			WHERE case_id=fc.id AND tenant_id=fc.tenant_id
 				AND journal_id=fc.reconciled_journal_id AND outcome='matched'
@@ -668,6 +672,7 @@ func (s *Store) ListFinanceProfessionalPayableAllocations(
 		var linkJournal, linkCurrency, linkMapping *string
 		var linkAmount *int64
 		var checkOutcome, checkMapping, checkCurrency, actualCurrency *string
+		var reconciledAt *time.Time
 		var expectedAmount, actualDebit, actualCredit *int64
 		var mappingID, mappingCaseType, mappingMarket, mappingCurrency, mappingReverses *string
 		var journalCurrency, journalReversalOf *string
@@ -675,11 +680,11 @@ func (s *Store) ListFinanceProfessionalPayableAllocations(
 		var originalLinkAmount *int64
 		var lineCount, debitCount, creditCount, debitTotal, creditTotal int64
 		if err = rows.Scan(
-			&item.CaseID,&item.CaseType,&item.OrderID,&item.SourcePaymentOperationID,
+			&item.CaseID,&item.TenantID,&item.ProfessionalIdentityID,&item.ProviderID,&item.CaseType,&item.OrderID,&item.SourcePaymentOperationID,
 			&item.SourceAttributionID,&item.SourceJournalID,&reconciledJournalID,
 			&reversalOfCaseID,&item.AmountMinor,&item.Currency,&status,&providerOutcome,&item.CaseUpdatedAt,&orderMarket,
 			&linkJournal,&linkAmount,&linkCurrency,&linkMapping,
-			&checkOutcome,&checkMapping,&expectedAmount,&checkCurrency,&actualDebit,&actualCredit,&actualCurrency,
+			&checkOutcome,&checkMapping,&expectedAmount,&checkCurrency,&actualDebit,&actualCredit,&actualCurrency,&reconciledAt,
 			&mappingID,&mappingCaseType,&mappingMarket,&mappingCurrency,&mappingReverses,
 			&journalCurrency,&journalReversalOf,
 			&lineCount,&debitCount,&creditCount,&debitTotal,&creditTotal,
@@ -689,6 +694,7 @@ func (s *Store) ListFinanceProfessionalPayableAllocations(
 			return nil, err
 		}
 		if reconciledJournalID != nil { item.ReconciledJournalID = *reconciledJournalID }
+		item.ReconciledAt = reconciledAt
 		if reversalOfCaseID != nil { item.ReversalOfCaseID = *reversalOfCaseID }
 		if len(allocations) == limit {
 			rows.Close()
