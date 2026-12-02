@@ -11,6 +11,8 @@ Responsive Next.js customer-facing application within the complete multi-market 
 
 The browser client calls the same-origin `/v1` API. Caddy routes `/v1/*` to the Go API and all other requests to this Next.js application.
 
+Public Growth pages are server-rendered from the exact-key unauthenticated API contract. Configure `MARKETPLACE_API_INTERNAL_URL` to the private API origin (production Compose uses `http://api:8080`) and `MARKETPLACE_PUBLIC_ORIGIN` to the explicit public HTTPS origin. Canonical and Open Graph URLs are built only from `MARKETPLACE_PUBLIC_ORIGIN`; request `Host` and forwarded-host headers are never used. Public page requests use `cache: no-store` and Next.js dynamic rendering so unpublish and eligibility changes are rechecked on every request. Do not expose the internal API URL to browser code.
+
 ## Local development
 
 ```sh
