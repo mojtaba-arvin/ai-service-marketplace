@@ -141,8 +141,10 @@ func resolveInvoiceTaxRulesTx(ctx context.Context, tx pgx.Tx, tenantID string, i
 
 func (s *Store) resolveProfessionalInvoiceTaxRules(ctx context.Context, actor Actor, input InvoiceBuildInput) ([]InvoiceTaxRule, error) {
 	if actor.Role != RoleProfessional || actor.SubjectID == "" || actor.TenantID == "" ||
-		input.Source.TenantID != actor.TenantID || input.Source.OrderID == "" ||
-		len(input.TaxInputs) == 0 || len(input.TaxInputs) > 100 {
+		input.Source.TenantID != actor.TenantID {
+		return nil, ErrForbidden
+	}
+	if input.Source.OrderID == "" || len(input.TaxInputs) == 0 || len(input.TaxInputs) > 100 {
 		return nil, ErrInvoiceTaxConfigurationInvalid
 	}
 	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
