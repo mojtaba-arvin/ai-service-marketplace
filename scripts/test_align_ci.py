@@ -21,9 +21,14 @@ SPEC.loader.exec_module(align_ci)
 
 class AlignDiagnosticsTests(unittest.TestCase):
     def test_exit_codes_are_authoritative(self) -> None:
-        self.assertEqual(align_ci.result_kind("aligned", 0), "PASS")
-        self.assertEqual(align_ci.result_kind("conflicting", 1), "CONFLICT")
-        self.assertEqual(align_ci.result_kind("unknown", 2), "UNKNOWN")
+        self.assertEqual(align_ci.result_kind('{"status":"aligned"}', 0), "PASS")
+        self.assertEqual(align_ci.result_kind('{"status":"question"}', 0), "PASS")
+        self.assertEqual(align_ci.result_kind('{"status":"conflicting"}', 1), "CONFLICT")
+        self.assertEqual(align_ci.result_kind('{"status":"unknown"}', 2), "UNKNOWN")
+        self.assertEqual(align_ci.result_kind('{"status":"error"}', 2), "UNKNOWN")
+        # An unsupported CLI option exits 1 before a provider call and emits no CI JSON.
+        self.assertEqual(align_ci.result_kind("error: unknown option '--decisions-file'", 1), "ERROR")
+        self.assertEqual(align_ci.result_kind('{"status":"conflicting"}', 0), "ERROR")
         self.assertEqual(align_ci.result_kind("anything", 7), "ERROR")
 
     def test_diagnostics_redact_secret_values_and_common_tokens(self) -> None:
@@ -48,8 +53,11 @@ class AlignDiagnosticsTests(unittest.TestCase):
 
             def transient_then_pass(command: list[str], *, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
                 attempts.append(env["ALIGN_LLM_PROVIDER"])
-                code = 2 if len(attempts) == 1 else 0
-                return subprocess.CompletedProcess(command, code, "diagnostic", "")
+                if env["ALIGN_LLM_PROVIDER"] == "gemini":
+                    self.assertNotIn("MISTRAL_API_KEY", env)
+                    return subprocess.CompletedProcess(command, 2, '{"status":"unknown"}', "diagnostic")
+                self.assertNotIn("GEMINI_API_KEY", env)
+                return subprocess.CompletedProcess(command, 0, '{"status":"aligned"}', "diagnostic")
 
             self.assertEqual(
                 align_ci.run_align("base", "decisions.md", command_runner=transient_then_pass),
@@ -61,7 +69,7 @@ class AlignDiagnosticsTests(unittest.TestCase):
 
             def conflict(command: list[str], *, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
                 attempts.append(env["ALIGN_LLM_PROVIDER"])
-                return subprocess.CompletedProcess(command, 1, "confirmed conflict", "")
+                return subprocess.CompletedProcess(command, 1, '{"status":"conflicting"}', "")
 
             self.assertEqual(
                 align_ci.run_align("base", "decisions.md", command_runner=conflict),
@@ -78,10 +86,11 @@ class AlignDiagnosticsTests(unittest.TestCase):
                 "import os, sys\n"
                 "provider = os.environ['ALIGN_LLM_PROVIDER']\n"
                 "if provider == 'gemini':\n"
-                "    print('Gemini diagnostic ' + os.environ['GEMINI_API_KEY'])\n"
-                "    print('Gemini rate limit', file=sys.stderr)\n"
+                "    print('Gemini diagnostic ' + os.environ['GEMINI_API_KEY'], file=sys.stderr)\n"
+                "    print('{\\"status\\":\\"unknown\\"}')\n"
                 "    raise SystemExit(2)\n"
-                "print('Mistral diagnostic ' + os.environ['MISTRAL_API_KEY'])\n"
+                "print('Mistral diagnostic ' + os.environ['MISTRAL_API_KEY'], file=sys.stderr)\n"
+                "print('{\\"status\\":\\"aligned\\"}')\n"
                 "raise SystemExit(0)\n",
                 encoding="utf-8",
             )
@@ -103,7 +112,6 @@ class AlignDiagnosticsTests(unittest.TestCase):
             log = stdout.getvalue() + stderr.getvalue()
             self.assertIn("Align provider gemini: UNKNOWN (exit 2;", log)
             self.assertIn("Gemini diagnostic [REDACTED]", log)
-            self.assertIn("Gemini rate limit", log)
             self.assertIn("Align provider mistral: PASS (exit 0;", log)
             self.assertIn("Mistral diagnostic [REDACTED]", log)
             self.assertNotIn("gemini-test-secret", log)
