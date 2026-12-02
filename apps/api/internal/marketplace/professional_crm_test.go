@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func prepareProfessionalCRMSchema(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
