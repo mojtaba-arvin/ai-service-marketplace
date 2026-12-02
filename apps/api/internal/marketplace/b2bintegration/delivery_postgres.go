@@ -216,7 +216,9 @@ func (s PostgresEventClaimStore) Claim(ctx context.Context,tenantID,eventID stri
     tag,err:=s.DB.Exec(ctx,`
         INSERT INTO b2b_webhook_receiver_event_claims(tenant_id,event_id,expires_at)
         VALUES($1,$2,$3)
-        ON CONFLICT(tenant_id,event_id) DO NOTHING
+        ON CONFLICT(tenant_id,event_id) DO UPDATE
+        SET expires_at=EXCLUDED.expires_at,created_at=clock_timestamp()
+        WHERE b2b_webhook_receiver_event_claims.expires_at<=clock_timestamp()
     `,tenantID,eventID,expiresAt.UTC())
     if err!=nil{return false,ErrDeliveryRepository}
     return tag.RowsAffected()==1,nil
