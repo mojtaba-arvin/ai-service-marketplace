@@ -50,6 +50,14 @@ func TestFinanceCaseWorkflowPostgres(t *testing.T) {
 			 country_code,region_code,city_code,area_code,assigned_provider_id)
 			VALUES($1,$2,$3,$4,$5,'requested',$6,now(),'OM','muscat','muscat','al-khuwair',$7)`,
 			assignedOrderID,customerID,"order-key-"+assignedOrderID,amount,orderCurrency,tenant,professionalProviderID);insertErr!=nil{t.Fatal(insertErr)}
+		roundID,offerID,assignmentID := "income-round-"+newTestID(t),"income-offer-"+newTestID(t),"income-assignment-"+newTestID(t)
+		if _,insertErr:=pool.Exec(ctx,`INSERT INTO dispatch_rounds(id,order_id,round_no,fanout_limit,offer_count,expires_at,created_by_identity_id)
+			VALUES($1,$2,1,1,1,now()+interval '1 hour',$3)`,roundID,assignedOrderID,requesterID);insertErr!=nil{t.Fatal(insertErr)}
+		if _,insertErr:=pool.Exec(ctx,`INSERT INTO dispatch_offers(id,round_id,order_id,provider_id,start_at,end_at,timezone,expires_at,status,decided_at)
+			VALUES($1,$2,$3,$4,now()+interval '1 hour',now()+interval '90 minutes','Asia/Muscat',now()+interval '1 hour','accepted',now())`,
+			offerID,roundID,assignedOrderID,professionalProviderID);insertErr!=nil{t.Fatal(insertErr)}
+		if _,insertErr:=pool.Exec(ctx,`INSERT INTO dispatch_assignments(id,order_id,provider_id,offer_id)
+			VALUES($1,$2,$3,$4)`,assignmentID,assignedOrderID,professionalProviderID,offerID);insertErr!=nil{t.Fatal(insertErr)}
 		return assignedOrderID
 	}
 	for _,identity := range []string{requesterID,approverID} {
