@@ -27,7 +27,10 @@ CANONICAL_BRANCH = re.compile(
     + r")/issue-[1-9][0-9]*-[a-z0-9]+(?:-[a-z0-9]+)*$"
 )
 PROTECTED_PREFIXES = (".github/", "tests/spec/")
-PROTECTED_FILES = frozenset({"scripts/work_item_guard.py"})
+PROTECTED_FILES = frozenset({
+    "scripts/work_item_guard.py",
+    "scripts/work_item_guard_authorization.py",
+})
 PROTECTED_PATH_EXCEPTIONS = {
     "feature/issue-246-conventional-branch-naming": frozenset(
         {".github/workflows/work-item-guard.yml"}
@@ -148,6 +151,11 @@ class WorkItemGuardTests(unittest.TestCase):
             validate_protected_paths(
                 "feature/issue-123-provider-supply",
                 ["scripts/work_item_guard.py"],
+            )
+        with self.assertRaisesRegex(ValueError, "protected policy"):
+            validate_protected_paths(
+                "feature/issue-123-provider-supply",
+                ["scripts/work_item_guard_authorization.py"],
             )
 
     def test_guard_repair_exception_allows_only_its_two_workflows_and_guard_script(self) -> None:
