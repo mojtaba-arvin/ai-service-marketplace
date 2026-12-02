@@ -245,7 +245,8 @@ func (s *Store) CreateFinanceCaseSettlementMapping(
 			input.DebitAccountRole != original.CreditAccountRole ||
 			input.CreditAccountRole != original.DebitAccountRole {
 			return FinanceCaseSettlementMapping{}, ErrFinanceCaseSettlementMappingInput
-		} else if input.CaseType == FinanceCaseChargebackTerminalReversal {
+		}
+	} else if input.CaseType == FinanceCaseChargebackTerminalReversal {
 		original, scanErr := scanFinanceCaseSettlementMapping(tx.QueryRow(ctx, `
 			SELECT `+financeCaseSettlementMappingColumns+`
 			FROM finance_case_settlement_mappings
@@ -254,7 +255,6 @@ func (s *Store) CreateFinanceCaseSettlementMapping(
 		if scanErr != nil || validateFinanceCaseChargebackTerminalReversalMapping(actor.TenantID, input, original) != nil {
 			return FinanceCaseSettlementMapping{}, ErrFinanceCaseSettlementMappingInput
 		}
-	}
 	}
 
 	id, err := newID()
@@ -335,23 +335,23 @@ func (s *Store) DisableFinanceCaseSettlementMapping(
 }
 
 // ResolveFinanceCaseSettlementMappingTx locks the exact mapping and both ledger
-// accounts in the reconciliation transaction. originalPayoutMappingID is
-// required only for payout reversals; there is no fallback to another mapping.
+// accounts in the reconciliation transaction. originalMappingID is required
+// for payout and chargeback terminal reversals; there is no fallback mapping.
 func ResolveFinanceCaseSettlementMappingTx(
 	ctx context.Context,
 	tx pgx.Tx,
-	tenantID, marketID, currency, caseType, originalPayoutMappingID string,
+	tenantID, marketID, currency, caseType, originalMappingID string,
 ) (FinanceCaseSettlementMapping, error) {
 	tenantID = strings.TrimSpace(tenantID)
 	marketID = strings.ToUpper(strings.TrimSpace(marketID))
 	currency = strings.ToUpper(strings.TrimSpace(currency))
 	caseType = strings.ToLower(strings.TrimSpace(caseType))
-	originalPayoutMappingID = strings.TrimSpace(originalPayoutMappingID)
+	originalMappingID = strings.TrimSpace(originalMappingID)
 	if tenantID == "" || !validFinanceMarketCode(marketID) || !validCurrencyCode(currency) {
 		return FinanceCaseSettlementMapping{}, ErrFinanceCaseSettlementMappingUnavailable
 	}
-	if caseType == FinanceCasePayoutReversal && originalPayoutMappingID == "" ||
-		caseType != FinanceCasePayoutReversal && originalPayoutMappingID != "" {
+	isReversal := caseType == FinanceCasePayoutReversal || caseType == FinanceCaseChargebackTerminalReversal
+	if isReversal && originalMappingID == "" || !isReversal && originalMappingID != "" {
 		return FinanceCaseSettlementMapping{}, ErrFinanceCaseSettlementMappingUnavailable
 	}
 	debitNormal, creditNormal, ok := financeCaseSettlementNormalBalances(caseType)
@@ -387,7 +387,7 @@ func ResolveFinanceCaseSettlementMappingTx(
 			AND m.case_type=$4 AND m.status='active'
 			AND (($5='' AND m.reverses_mapping_id IS NULL) OR m.reverses_mapping_id=$5)
 		FOR SHARE OF m,d,c
-	`, tenantID, marketID, currency, caseType, originalPayoutMappingID).Scan(
+	`, tenantID, marketID, currency, caseType, originalMappingID).Scan(
 		&result.ID,&result.TenantID,&result.MarketID,&result.Currency,&result.CaseType,
 		&result.DebitAccountID,&result.CreditAccountID,&result.DebitAccountRole,&result.CreditAccountRole,
 		&reversesMappingID,&result.Status,&result.Reason,&result.CreatedBy,&result.CreatedAt,
@@ -435,20 +435,41 @@ func ResolveFinanceCaseSettlementMappingTx(
 	case FinanceCasePayoutReversal:
 		if result.DebitAccountRole != FinanceSettlementRoleCashClearing ||
 			result.CreditAccountRole != FinanceSettlementRoleProfessionalPayable ||
-			result.ReversesMappingID == nil || *result.ReversesMappingID != originalPayoutMappingID {
+			result.ReversesMappingID == nil || *result.ReversesMappingID != originalMappingID {
 			return FinanceCaseSettlementMapping{}, ErrFinanceCaseSettlementMappingUnavailable
 		}
 		original, originalErr := scanFinanceCaseSettlementMapping(tx.QueryRow(ctx, `
 			SELECT `+financeCaseSettlementMappingColumns+`
 			FROM finance_case_settlement_mappings
 			WHERE id=$1 AND tenant_id=$2 FOR SHARE
-		`, originalPayoutMappingID, tenantID))
+		`, originalMappingID, tenantID))
 		if originalErr != nil || original.CaseType != FinanceCasePayout ||
 			original.MarketID != marketID || original.Currency != currency ||
 			result.DebitAccountID != original.CreditAccountID ||
 			result.CreditAccountID != original.DebitAccountID ||
 			result.DebitAccountRole != original.CreditAccountRole ||
 			result.CreditAccountRole != original.DebitAccountRole {
+			return FinanceCaseSettlementMapping{}, ErrFinanceCaseSettlementMappingUnavailable
+		}
+	}
+	case FinanceCaseChargebackTerminalReversal:
+		if result.DebitAccountRole != FinanceSettlementRoleCashClearing ||
+			result.CreditAccountRole != FinanceSettlementRoleChargebackExpense ||
+			result.ReversesMappingID == nil || *result.ReversesMappingID != originalMappingID {
+			return FinanceCaseSettlementMapping{}, ErrFinanceCaseSettlementMappingUnavailable
+		}
+		original, originalErr := scanFinanceCaseSettlementMapping(tx.QueryRow(ctx, `
+			SELECT `+financeCaseSettlementMappingColumns+`
+			FROM finance_case_settlement_mappings
+			WHERE id=$1 AND tenant_id=$2 FOR SHARE
+		`, originalMappingID, tenantID))
+		input := FinanceCaseSettlementMappingInput{
+			MarketID: marketID, Currency: currency, CaseType: caseType,
+			DebitAccountID: result.DebitAccountID, CreditAccountID: result.CreditAccountID,
+			DebitAccountRole: result.DebitAccountRole, CreditAccountRole: result.CreditAccountRole,
+			ReversesMappingID: originalMappingID,
+		}
+		if originalErr != nil || validateFinanceCaseChargebackTerminalReversalMapping(tenantID, input, original) != nil {
 			return FinanceCaseSettlementMapping{}, ErrFinanceCaseSettlementMappingUnavailable
 		}
 	}
