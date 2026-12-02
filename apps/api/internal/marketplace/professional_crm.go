@@ -92,6 +92,9 @@ type ProfessionalIncomeExcludedSource struct {
 	SourceAttributionID string `json:"source_attribution_id"`
 	SourceJournalID string `json:"source_capture_journal_id"`
 	PayoutJournalID string `json:"payout_journal_id,omitempty"`
+	SettlementMappingID string `json:"settlement_mapping_id,omitempty"`
+	ReversalOfCaseID string `json:"reversal_of_case_id,omitempty"`
+	ReconciledAt *time.Time `json:"reconciled_at,omitempty"`
 	AmountMinor int64 `json:"amount_minor"`
 	Currency string `json:"currency"`
 	Reason string `json:"reason"`
@@ -356,11 +359,16 @@ func (s *Store) GetProfessionalIncomeReport(ctx context.Context, actor Actor, fr
 				CaseID: allocation.CaseID, CaseType: allocation.CaseType, OrderID: allocation.OrderID,
 				PaymentOperationID: allocation.SourcePaymentOperationID, SourceAttributionID: allocation.SourceAttributionID,
 				SourceJournalID: allocation.SourceJournalID, PayoutJournalID: allocation.ReconciledJournalID,
+				SettlementMappingID: allocation.SettlementMappingID, ReversalOfCaseID: allocation.ReversalOfCaseID,
+				ReconciledAt: allocation.ReconciledAt,
 				AmountMinor: allocation.AmountMinor, Currency: allocation.Currency, Reason: allocation.ExclusionReason,
 			})
 			continue
 		}
 		if allocation.AmountMinor <= 0 || allocation.Currency == "" || allocation.ReconciledAt == nil ||
+			(allocation.CaseType != FinanceCasePayout && allocation.CaseType != FinanceCasePayoutReversal) ||
+			allocation.IsReversal != (allocation.CaseType == FinanceCasePayoutReversal) ||
+			(allocation.IsReversal && allocation.ReversalOfCaseID == "") ||
 			allocation.TenantID != actor.TenantID || allocation.ProfessionalIdentityID != actor.SubjectID ||
 			allocation.ProviderID == "" || allocation.SourcePaymentOperationID == "" ||
 			allocation.SourceAttributionID == "" || allocation.SourceJournalID == "" ||
@@ -415,6 +423,7 @@ func (s *Store) GetProfessionalIncomeReport(ctx context.Context, actor Actor, fr
 		LEFT JOIN payment_operations po
 		  ON po.id=a.operation_id AND po.tenant_id=a.tenant_id AND po.order_id=a.order_id
 			AND po.operation_type='capture' AND po.status='succeeded'
+			AND po.amount_minor=a.amount_minor AND po.currency=a.currency AND a.currency=o.currency
 		WHERE o.tenant_id=$2 AND o.created_at >= $3 AND o.created_at < $4
 			AND NOT (o.id=ANY($5::text[]))
 		ORDER BY o.created_at DESC,o.id DESC
@@ -452,6 +461,9 @@ func (s *Store) GetProfessionalIncomeReport(ctx context.Context, actor Actor, fr
 	rows.Close()
 	if err = tx.Commit(ctx); err != nil {
 		return ProfessionalIncomeReport{}, err
+	}
+	if len(report.Sources)+len(report.ExcludedSources)+len(report.ExcludedOrders) > limit {
+		return ProfessionalIncomeReport{}, ErrProfessionalExportTooLarge
 	}
 
 	currencies := make([]string, 0, len(totals))
