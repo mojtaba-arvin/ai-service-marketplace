@@ -80,9 +80,11 @@ function parsePublicGrowthPage(value: unknown, route: PublicGrowthRouteParams): 
     typeof value.content_digest !== "string" || !/^[a-f0-9]{64}$/.test(value.content_digest)) {
     throw new Error("Public Growth API returned an invalid page projection");
   }
-  if (value.structured_data !== undefined &&
-    JSON.stringify(value.structured_data).length > 16 * 1024) {
-    throw new Error("Public Growth structured data exceeded the response limit");
+  if (value.structured_data !== undefined) {
+    const structuredData = JSON.stringify(value.structured_data);
+    if (structuredData === undefined || structuredData.length > 16 * 1024) {
+      throw new Error("Public Growth structured data exceeded the response limit");
+    }
   }
   return {
     version_id: value.version_id,
