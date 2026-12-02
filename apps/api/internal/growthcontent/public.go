@@ -52,6 +52,12 @@ func (r PublicResolver) Resolve(ctx context.Context, key Key, serviceSlug, regio
 		now = r.Now().UTC()
 	}
 	version, err := r.Repository.ResolvePublic(ctx, key, serviceSlug, regionSlug, now)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return PublicPage{}, ErrNotFound
+		}
+		return PublicPage{}, err
+	}
 	return publicPageFromVersion(version, now, &key, serviceSlug, regionSlug)
 }
 
