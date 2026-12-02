@@ -83,7 +83,7 @@ async function mockWorkspace(
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ events }) });
     }
     if (request.method() === "POST") {
-      const body = request.postDataJSON() as Record<string, unknown>;
+      const body = request.postData() ? request.postDataJSON() as Record<string, unknown> : {};
       mutations.push({ path, body });
       if (path.endsWith("/drafts")) {
         const pageBody = body.page as Record<string, unknown>;
