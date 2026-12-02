@@ -218,7 +218,43 @@ def run_self_tests() -> None:
     assert result_kind("CONFLICT: ADR contradiction", 1) == "CONFLICT"
     assert result_kind("UNKNOWN: missing evidence", 2) == "UNKNOWN"
     assert result_kind("network timeout", 1) == "ERROR"
-    print("PASS: Align routing and result-classification self-tests")
+
+    saved = {key: os.environ.get(key) for _, key in PROVIDERS}
+    try:
+        for _, key in PROVIDERS:
+            os.environ.pop(key, None)
+        assert run_align("origin/main", "/tmp/unused") == 2
+
+        os.environ["GROQ_API_KEY"] = "test-groq"
+        os.environ["GEMINI_API_KEY"] = "test-gemini"
+        attempts: list[str] = []
+
+        def transient_then_pass(command: list[str], *, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+            attempts.append(env["ALIGN_LLM_PROVIDER"])
+            if len(attempts) == 1:
+                return subprocess.CompletedProcess(command, 1, "", "429 rate limit")
+            return subprocess.CompletedProcess(command, 0, "PASS: decisions aligned", "")
+
+        assert run_align("origin/main", "/tmp/unused", command_runner=transient_then_pass) == 0
+        assert attempts == ["groq", "gemini"]
+
+        attempts.clear()
+
+        def conflict_is_terminal(command: list[str], *, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+            attempts.append(env["ALIGN_LLM_PROVIDER"])
+            if len(attempts) == 1:
+                return subprocess.CompletedProcess(command, 1, "CONFLICT: accepted ADR contradiction", "")
+            return subprocess.CompletedProcess(command, 0, "PASS: misleading fallback", "")
+
+        assert run_align("origin/main", "/tmp/unused", command_runner=conflict_is_terminal) == 1
+        assert attempts == ["groq"]
+    finally:
+        for key, value in saved.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+    print("PASS: Align routing, fallback and fail-closed self-tests")
 
 
 if __name__ == "__main__":
