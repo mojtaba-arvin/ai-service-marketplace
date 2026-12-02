@@ -17,6 +17,7 @@ from typing import Callable
 PROVIDERS = (
     ("groq", "GROQ_API_KEY"),
     ("gemini", "GEMINI_API_KEY"),
+    ("mistral", "MISTRAL_API_KEY"),
     ("openai", "OPENAI_API_KEY"),
 )
 LOW_RISK_PREFIXES = (
@@ -223,18 +224,19 @@ def run_self_tests() -> None:
 
         os.environ["GROQ_API_KEY"] = "test-groq"
         os.environ["GEMINI_API_KEY"] = "test-gemini"
+        os.environ["MISTRAL_API_KEY"] = "test-mistral"
         attempts: list[str] = []
         captured_commands: list[list[str]] = []
 
         def transient_then_pass(command: list[str], *, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
             attempts.append(env["ALIGN_LLM_PROVIDER"])
             captured_commands.append(command)
-            if len(attempts) == 1:
+            if len(attempts) < 3:
                 return subprocess.CompletedProcess(command, 2, "", "429 rate limit")
             return subprocess.CompletedProcess(command, 0, "PASS: decisions aligned", "")
 
         assert run_align("origin/main", "/tmp/unused", title="Review architecture", command_runner=transient_then_pass) == 0
-        assert attempts == ["groq", "gemini"]
+        assert attempts == ["groq", "gemini", "mistral"]
         assert all(command[-2:] == ["--title", "Review architecture"] for command in captured_commands)
 
         attempts.clear()
