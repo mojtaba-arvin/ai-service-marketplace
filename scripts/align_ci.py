@@ -121,7 +121,7 @@ def _compact_markdown(text: str, limit: int = 800) -> str:
         if not line:
             continue
         line = re.sub(r"^#{1,6}\s+", "", line)
-        line = re.sub(r"^(?:[-*]\s+|\\d+\\.\s+)", "", line)
+        line = re.sub(r"^(?:[-*]\s+|\d+\.\s+)", "", line)
         parts.append(line)
     compact = re.sub(r"\s+", " ", " ".join(parts)).strip()
     if len(compact) <= limit:
