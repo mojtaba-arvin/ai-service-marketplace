@@ -283,6 +283,16 @@ func TestProfessionalInvoiceRequestRequiresCurrentAssignedProvider(t *testing.T)
 		TaxInputs: []InvoiceTaxInput{taxInput},
 	}
 	professional := Actor{SubjectID: professionalIdentity, TenantID: tenant, Role: RoleProfessional}
+	missingTaxInput := input
+	missingTaxInput.TaxInputs = nil
+	if _, err = store.CreateProfessionalInvoiceRequest(ctx, professional, missingTaxInput, attribution.ID, op.ID, sourceJournalID); !errors.Is(err, ErrInvoiceTaxConfigurationMissing) {
+		t.Fatalf("professional request without tax inputs must fail closed: %v", err)
+	}
+	callerRules := input
+	callerRules.TaxRules = rules
+	if _, err = store.CreateProfessionalInvoiceRequest(ctx, professional, callerRules, attribution.ID, op.ID, sourceJournalID); !errors.Is(err, ErrInvoiceTaxConfigurationInvalid) {
+		t.Fatalf("professional request must not accept caller-supplied tax-rule snapshots: %v", err)
+	}
 	missingTax := input
 	missingTax.ID = "professional-invoice-missing-tax-" + suffix
 	missingTax.IdempotencyKey = "professional-invoice-missing-tax-key-" + suffix
