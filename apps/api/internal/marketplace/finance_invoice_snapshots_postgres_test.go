@@ -31,6 +31,16 @@ func TestFinanceInvoiceSnapshotPersistencePostgres(t *testing.T) {
 		t.Fatalf("migration 059 must be idempotent: %v", err)
 	}
 
+	var b2bGrantCount int
+	if err = pool.QueryRow(ctx, "SELECT count(*) FROM operator_action_grants WHERE action IN ('b2b:webhooks:read','b2b:webhooks:manage')").Scan(&b2bGrantCount); err != nil || b2bGrantCount != 0 {
+		t.Fatalf("migration must not seed B2B webhook grants: count=%d err=%v", b2bGrantCount, err)
+	}
+	seedFinanceApplicationOperator(t, ctx, pool, "b2b-read-tenant-"+newTestID(t), Action("b2b:webhooks:read"))
+	seedFinanceApplicationOperator(t, ctx, pool, "b2b-manage-tenant-"+newTestID(t), Action("b2b:webhooks:manage"))
+	if err = pool.QueryRow(ctx, "SELECT count(*) FROM operator_permission_events WHERE action IN ('b2b:webhooks:read','b2b:webhooks:manage')").Scan(&b2bGrantCount); err != nil || b2bGrantCount != 2 {
+		t.Fatalf("migration 060 must preserve both explicit B2B actions in permission events: count=%d err=%v", b2bGrantCount, err)
+	}
+
 	store := &Store{DB: pool}
 	tenant := "invoice-tenant-" + newTestID(t)
 	customer := seedOrderPaymentAttributionCustomer(t, ctx, pool, tenant)
