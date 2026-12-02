@@ -97,17 +97,16 @@ async function mockWorkspace(
       const body = request.postData() ? request.postDataJSON() as Record<string, unknown> : {};
       mutations.push({ path, body });
       if (path.endsWith("/drafts")) {
-        const pageBody = body.page as Record<string, unknown>;
-        const pageKey = pageBody.key as Version["page"]["key"];
+        const pageKey = { market: String(body.market), locale: String(body.locale), service: String(body.service), region: String(body.region) };
         const created = {
-          ...version("version-created", String(pageBody.title), "draft", identityID),
+          ...version("version-created", String(body.title), "draft", identityID),
           page: {
             ...version("version-created", String(pageBody.title), "draft", identityID).page,
             key: pageKey,
-            service_slug: String(pageBody.service_slug),
-            region_slug: String(pageBody.region_slug),
-            description: String(pageBody.description),
-            body: String(pageBody.body),
+            service_slug: String(body.service_slug),
+            region_slug: String(body.region_slug),
+            description: String(body.description),
+            body: String(body.body),
           },
         };
         versions = [...versions, created];
@@ -157,8 +156,8 @@ test("author can create immutable draft versions and submit only their own draft
   await page.getByRole("button", { name: "Create draft version" }).click();
   await expect(page.getByText("Created immutable draft version 1.")).toBeVisible();
   const create = mutations.find((item) => item.path.endsWith("/drafts"));
-  expect(create?.body.page).toMatchObject({
-    key: { market: "OM", locale: "en", service: "growth-ac-repair", region: "Muscat" },
+  expect(create?.body).toMatchObject({
+    market: "OM", locale: "en", service: "growth-ac-repair", region: "Muscat",
     service_slug: "ac-repair",
     region_slug: "muscat",
     title: "New repair content version",
