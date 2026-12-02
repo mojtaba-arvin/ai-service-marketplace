@@ -54,7 +54,7 @@ type DraftForm = {
 
 const emptyDraft: DraftForm = {
   market: "", locale: "en", service: "", region: "", service_slug: "", region_slug: "",
-  title: "", description: "", structured_data_json: "", body: "", provenance_json: "{}",
+  title: "", description: "", structured_data_json: "", body: "", provenance_json: "{\"origin\":\"human\"}",
 };
 
 function apiErrorMessage(reason: unknown): string {
@@ -211,7 +211,10 @@ export default function GrowthEditorialWorkspace() {
         throw new Error("Page body must contain at least 200 characters and 40 words.");
       }
       const structuredData = parseJSONObject(draft.structured_data_json, "Structured data");
-      const provenance = parseJSONObject(draft.provenance_json, "Provenance") ?? {};
+      const provenance = parseJSONObject(draft.provenance_json, "Provenance") ?? { origin: "human" };
+      if (provenance.origin !== "human" && provenance.origin !== "ai") {
+        throw new Error("Provenance origin must be human or ai.");
+      }
       const payload = {
         market: draft.market.trim().toUpperCase(), locale: draft.locale.trim().toLowerCase(),
         service: draft.service.trim(), region: draft.region.trim(),
