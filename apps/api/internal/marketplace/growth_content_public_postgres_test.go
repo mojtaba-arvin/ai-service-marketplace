@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -35,7 +36,7 @@ func TestPostgresPublicGrowthResolverRechecksEligibilityAndUnpublish(t *testing.
 		t.Fatal(err)
 	}
 	for _, private := range []string{f.tenant, f.author, f.reviewer, f.publisher, "tenant_id", "ai_provenance"} {
-		if stringContains(string(raw), private) {
+		if strings.Contains(string(raw), private) {
 			t.Fatalf("public response leaked private metadata %q: %s", private, raw)
 		}
 	}
@@ -50,15 +51,3 @@ func TestPostgresPublicGrowthResolverRechecksEligibilityAndUnpublish(t *testing.
 	}
 }
 
-func stringContains(value, part string) bool {
-	return len(part) > 0 && len(value) >= len(part) && contains(value, part)
-}
-
-func contains(value, part string) bool {
-	for i := 0; i+len(part) <= len(value); i++ {
-		if value[i:i+len(part)] == part {
-			return true
-		}
-	}
-	return false
-}
