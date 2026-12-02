@@ -16,6 +16,11 @@ import (
 const publicGrowthContentPath = "/v1/public/growth-content/"
 const maxPublicGrowthContentResponseBytes = 72 * 1024
 const maxPublicGrowthManifestResponseBytes = 1 << 20
+const maxGrowthContentQueueResponseBytes = 1 << 20
+const maxGrowthContentDetailResponseBytes = 128 * 1024
+const maxGrowthContentEventsResponseBytes = 512 * 1024
+const defaultGrowthContentQueueLimit = 25
+const maxGrowthContentQueueLimit = 50
 
 // servePublicGrowthContent is deliberately unauthenticated and read-only. All
 // key dimensions come from the path; Host and forwarded-host headers are never
@@ -133,19 +138,58 @@ func (h *Handler) serveGrowthContent(w http.ResponseWriter,r *http.Request) bool
 		writeJSON(w,http.StatusCreated,map[string]any{"version":version})
 		return true
 
+	case r.Method==http.MethodGet&&path=="/v1/operator/growth-content/versions":
+		filter,cursor,limit,queryErr:=parseGrowthContentQueueQuery(r.URL.RawQuery)
+		if queryErr!=nil{writeError(w,http.StatusBadRequest,"invalid Growth editorial queue query");return true}
+		result,listErr:=service.ListVersions(r.Context(),growthcontent.Actor{TenantID:actor.TenantID,IdentityID:actor.SubjectID},filter,cursor,limit)
+		if writeGrowthContentError(w,listErr){return true}
+		summaries:=make([]growthContentVersionSummaryResponse,0,len(result.Versions))
+		for _,version:=range result.Versions{
+			summaries=append(summaries,growthContentVersionSummaryResponse{
+				ID:version.ID,
+				Page:growthContentPageSummaryResponse{
+					Key:version.Page.Key,Version:version.Page.Version,
+					ServiceSlug:version.Page.ServiceSlug,RegionSlug:version.Page.RegionSlug,
+					Title:version.Page.Title,Description:version.Page.Description,
+					Status:version.Page.Status,PublishedAt:version.Page.PublishedAt,
+					ScheduledFor:version.Page.ScheduledFor,
+				},
+				AuthorIdentityID:version.AuthorIdentityID,
+				ReviewerIdentityID:version.ReviewerIdentityID,
+				PublisherIdentityID:version.PublisherIdentityID,
+				ApprovalReference:version.ApprovalReference,
+				AIProvenance:version.AIProvenance,
+				CreatedAt:version.CreatedAt,
+			})
+		}
+		writeBoundedGrowthContentJSON(w,http.StatusOK,map[string]any{
+			"versions":summaries,"next_cursor":result.NextCursor,"capabilities":result.Capabilities,
+		},maxGrowthContentQueueResponseBytes,"Growth editorial queue response is unavailable")
+		return true
+
 	case r.Method==http.MethodGet&&strings.HasPrefix(path,"/v1/operator/growth-content/versions/"):
+		parts:=strings.Split(strings.Trim(path,"/"),"/")
+		if len(parts)==6&&parts[0]=="v1"&&parts[1]=="operator"&&parts[2]=="growth-content"&&parts[3]=="versions"&&parts[4]!=""&&parts[5]=="events"{
+			events,eventErr:=service.ListEvents(r.Context(),growthcontent.Actor{TenantID:actor.TenantID,IdentityID:actor.SubjectID},parts[4])
+			if writeGrowthContentError(w,eventErr){return true}
+			writeBoundedGrowthContentJSON(w,http.StatusOK,map[string]any{"events":events},maxGrowthContentEventsResponseBytes,"Growth lifecycle history response is unavailable")
+			return true
+		}
 		id:=strings.TrimPrefix(path,"/v1/operator/growth-content/versions/")
 		if id==""||strings.Contains(id,"/"){writeError(w,http.StatusNotFound,"not found");return true}
-		allowed:=false
-		for _,action:=range []growthcontent.Action{growthcontent.ActionAuthor,growthcontent.ActionReview,growthcontent.ActionPublish}{
-			ok,grantErr:=service.Grants.HasGrant(r.Context(),actor.TenantID,actor.SubjectID,action)
-			if grantErr!=nil{writeError(w,http.StatusServiceUnavailable,"growth content authorization is unavailable");return true}
-			if ok{allowed=true;break}
+		if _,capabilityErr:=service.Capabilities(r.Context(),growthcontent.Actor{TenantID:actor.TenantID,IdentityID:actor.SubjectID});capabilityErr!=nil{
+			if errors.Is(capabilityErr,growthcontent.ErrUnauthorized){writeError(w,http.StatusForbidden,"growth content grant is required")}else{writeError(w,http.StatusServiceUnavailable,"growth content authorization is unavailable")}
+			return true
 		}
-		if !allowed{writeError(w,http.StatusForbidden,"growth content grant is required");return true}
 		version,getErr:=service.Repository.GetVersion(r.Context(),actor.TenantID,id)
 		if writeGrowthContentError(w,getErr){return true}
-		writeJSON(w,http.StatusOK,map[string]any{"version":version})
+		detail:=growthContentVersionDetailResponse{
+			ID:version.ID,Page:version.Page,AuthorIdentityID:version.AuthorIdentityID,
+			ReviewerIdentityID:version.ReviewerIdentityID,PublisherIdentityID:version.PublisherIdentityID,
+			ApprovalReference:version.ApprovalReference,AIProvenance:version.AIProvenance,
+			CreatedAt:version.CreatedAt,
+		}
+		writeBoundedGrowthContentJSON(w,http.StatusOK,map[string]any{"version":detail},maxGrowthContentDetailResponseBytes,"Growth content detail response is unavailable")
 		return true
 
 	case r.Method==http.MethodPost&&strings.HasPrefix(path,"/v1/operator/growth-content/versions/"):
@@ -183,6 +227,77 @@ func (h *Handler) serveGrowthContent(w http.ResponseWriter,r *http.Request) bool
 	}
 	writeError(w,http.StatusNotFound,"not found")
 	return true
+}
+
+type growthContentPageSummaryResponse struct {
+	Key growthcontent.Key `json:"key"`
+	Version int `json:"version"`
+	ServiceSlug string `json:"service_slug"`
+	RegionSlug string `json:"region_slug"`
+	Title string `json:"title"`
+	Description string `json:"description"`
+	Status growthcontent.Status `json:"status"`
+	PublishedAt *time.Time `json:"published_at,omitempty"`
+	ScheduledFor *time.Time `json:"scheduled_for,omitempty"`
+}
+
+type growthContentVersionSummaryResponse struct {
+	ID string `json:"id"`
+	Page growthContentPageSummaryResponse `json:"page"`
+	AuthorIdentityID string `json:"author_identity_id"`
+	ReviewerIdentityID string `json:"reviewer_identity_id,omitempty"`
+	PublisherIdentityID string `json:"publisher_identity_id,omitempty"`
+	ApprovalReference string `json:"approval_reference,omitempty"`
+	AIProvenance growthcontent.AIProvenance `json:"ai_provenance"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type growthContentVersionDetailResponse struct {
+	ID string `json:"id"`
+	Page growthcontent.Page `json:"page"`
+	AuthorIdentityID string `json:"author_identity_id"`
+	ReviewerIdentityID string `json:"reviewer_identity_id,omitempty"`
+	PublisherIdentityID string `json:"publisher_identity_id,omitempty"`
+	ApprovalReference string `json:"approval_reference,omitempty"`
+	AIProvenance growthcontent.AIProvenance `json:"ai_provenance"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+func parseGrowthContentQueueQuery(raw string)(growthcontent.ListFilter,string,int,error){
+	values,err:=url.ParseQuery(raw)
+	if err!=nil{return growthcontent.ListFilter{},"",0,growthcontent.ErrInvalid}
+	allowed:=map[string]bool{"market":true,"locale":true,"service":true,"region":true,"status":true,"limit":true,"cursor":true}
+	for name,items:=range values{
+		if !allowed[name]||len(items)!=1{return growthcontent.ListFilter{},"",0,growthcontent.ErrInvalid}
+	}
+	limit:=defaultGrowthContentQueueLimit
+	if rawLimit,ok:=values["limit"];ok{
+		parsed,parseErr:=strconv.Atoi(rawLimit[0])
+		if parseErr!=nil||parsed<1||parsed>maxGrowthContentQueueLimit{return growthcontent.ListFilter{},"",0,growthcontent.ErrInvalid}
+		limit=parsed
+	}
+	cursor:=""
+	if rawCursor,ok:=values["cursor"];ok{
+		cursor=rawCursor[0]
+		if cursor==""||len(cursor)>1024{return growthcontent.ListFilter{},"",0,growthcontent.ErrInvalid}
+	}
+	filter:=growthcontent.ListFilter{
+		Market:values.Get("market"),Locale:values.Get("locale"),Service:values.Get("service"),
+		Region:values.Get("region"),Status:growthcontent.Status(values.Get("status")),
+	}
+	return filter,cursor,limit,nil
+}
+
+func writeBoundedGrowthContentJSON(w http.ResponseWriter,status int,value any,maxBytes int,message string){
+	body,err:=json.Marshal(value)
+	if err!=nil||len(body)>maxBytes{
+		writeError(w,http.StatusInternalServerError,message)
+		return
+	}
+	w.Header().Set("Content-Type","application/json")
+	w.Header().Set("X-Content-Type-Options","nosniff")
+	w.WriteHeader(status)
+	_,_=w.Write(body)
 }
 
 func decodeGrowthContentJSON(w http.ResponseWriter,r *http.Request,dst any)error{
