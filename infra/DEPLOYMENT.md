@@ -26,6 +26,7 @@ Create an untracked .env.production file in the repository root:
 
 ```dotenv
 SITE_ADDRESS=market.example.com
+MARKETPLACE_PUBLIC_ORIGIN=https://market.example.com
 POSTGRES_DB=marketplace
 POSTGRES_USER=marketplace
 POSTGRES_PASSWORD=replace-with-a-strong-unique-password
