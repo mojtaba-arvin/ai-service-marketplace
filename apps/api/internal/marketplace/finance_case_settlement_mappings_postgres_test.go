@@ -353,7 +353,7 @@ func TestFinanceCaseSettlementMappingLifecyclePostgres(t *testing.T) {
 	if err = pool.QueryRow(ctx, "SELECT count(*) FROM finance_case_settlement_mapping_events WHERE tenant_id=$1 AND event_type='disabled'", tenant).Scan(&disabledEvents); err != nil {
 		t.Fatal(err)
 	}
-	if createdEvents < 7 || disabledEvents != 2 {
+	if createdEvents < 7 || disabledEvents != 3 {
 		t.Fatalf("mapping lifecycle evidence incomplete: created=%d disabled=%d", createdEvents, disabledEvents)
 	}
 	if _, err = pool.Exec(ctx, "UPDATE finance_case_settlement_mapping_events SET reason='tampered' WHERE tenant_id=$1", tenant); err == nil {
