@@ -375,14 +375,16 @@ BEGIN
        OR NEW.currency<>invoice_record.currency THEN
         RAISE EXCEPTION 'compensating journals are permitted only for financial invoice corrections in the same currency';
     END IF;
-    SELECT j.currency,
-           COALESCE(SUM(e.amount_minor) FILTER(WHERE e.side='debit'),0),
-           COALESCE(SUM(e.amount_minor) FILTER(WHERE e.side='credit'),0)
-      INTO journal_currency,journal_debits,journal_credits
-      FROM ledger_journals j LEFT JOIN ledger_entries e ON e.journal_id=j.id
-     WHERE j.id=NEW.journal_id GROUP BY j.id,j.currency FOR SHARE OF j;
-    IF NOT FOUND OR journal_currency<>NEW.currency
-       OR journal_debits<>NEW.amount_minor OR journal_credits<>NEW.amount_minor THEN
+    SELECT currency INTO journal_currency FROM ledger_journals
+    WHERE id=NEW.journal_id FOR SHARE;
+    IF NOT FOUND OR journal_currency<>NEW.currency THEN
+        RAISE EXCEPTION 'invoice correction journal currency mismatch';
+    END IF;
+    SELECT COALESCE(SUM(amount_minor) FILTER(WHERE side='debit'),0),
+           COALESCE(SUM(amount_minor) FILTER(WHERE side='credit'),0)
+      INTO journal_debits,journal_credits
+      FROM ledger_entries WHERE journal_id=NEW.journal_id;
+    IF journal_debits<>NEW.amount_minor OR journal_credits<>NEW.amount_minor THEN
         RAISE EXCEPTION 'invoice correction journal must balance exactly to its declared amount and currency';
     END IF;
     RETURN NEW;
