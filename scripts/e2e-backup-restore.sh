@@ -43,6 +43,7 @@ RESTORE_DATABASE_URL="${DATABASE_URLS[1]}"
 
 cat >"$TMP_DIR/compose.env" <<'EOF'
 SITE_ADDRESS=market.example.test
+MARKETPLACE_PUBLIC_ORIGIN=https://market.example.test
 POSTGRES_DB=marketplace
 POSTGRES_USER=marketplace
 POSTGRES_PASSWORD=ci-only-password

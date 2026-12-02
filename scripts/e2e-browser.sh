@@ -7,6 +7,7 @@ WEB_DIR="$ROOT/apps/web"
 TMP_DIR="$(mktemp -d)"
 API_PID=""
 WEB_PID=""
+MOCK_PID=""
 CADDY_NAME="marketplace-e2e-caddy"
 CADDY_LOG_PID=""
 
@@ -16,12 +17,17 @@ cleanup() {
   set +e
   docker rm -f "$CADDY_NAME" >/dev/null 2>&1
   [[ -z "$CADDY_LOG_PID" ]] || kill "$CADDY_LOG_PID" 2>/dev/null
+  [[ -z "$MOCK_PID" ]] || kill "$MOCK_PID" 2>/dev/null
   [[ -z "$WEB_PID" ]] || kill "$WEB_PID" 2>/dev/null
   [[ -z "$API_PID" ]] || kill "$API_PID" 2>/dev/null
+  [[ -z "$MOCK_PID" ]] || wait "$MOCK_PID" 2>/dev/null
   [[ -z "$WEB_PID" ]] || wait "$WEB_PID" 2>/dev/null
   [[ -z "$API_PID" ]] || wait "$API_PID" 2>/dev/null
   if [[ -f "$TMP_DIR/api.log" ]]; then
     tail -n 80 "$TMP_DIR/api.log"
+  fi
+  if [[ -f "$TMP_DIR/public-growth-mock.log" ]]; then
+    tail -n 40 "$TMP_DIR/public-growth-mock.log"
   fi
   if [[ -f "$TMP_DIR/web.log" ]]; then
     tail -n 80 "$TMP_DIR/web.log"
@@ -91,6 +97,15 @@ for _ in $(seq 1 60); do
 done
 curl -fsS http://127.0.0.1:8080/readyz >/dev/null
 
+echo "==> Starting deterministic public Growth API fixture"
+node "$ROOT/scripts/e2e-public-growth-mock.mjs" >"$TMP_DIR/public-growth-mock.log" 2>&1 &
+MOCK_PID=$!
+for _ in $(seq 1 30); do
+  if curl -fsS http://127.0.0.1:8082/healthz >/dev/null 2>&1; then break; fi
+  sleep 1
+done
+curl -fsS http://127.0.0.1:8082/healthz >/dev/null
+
 echo "==> Installing pinned Playwright and building the production Next.js app"
 (
   cd "$WEB_DIR"
@@ -99,7 +114,9 @@ echo "==> Installing pinned Playwright and building the production Next.js app"
   # Isolate browser binaries per run so CI proves a fresh install without apt --with-deps.
   export PLAYWRIGHT_BROWSERS_PATH="$TMP_DIR/playwright-browsers"
   npx playwright install chromium
-  NEXT_TELEMETRY_DISABLED=1 npm run build
+  MARKETPLACE_API_INTERNAL_URL=http://127.0.0.1:8082 \
+    MARKETPLACE_PUBLIC_ORIGIN=https://localhost:8443 \
+    NEXT_TELEMETRY_DISABLED=1 npm run build
   mkdir -p .next/standalone/.next
   cp -R .next/static .next/standalone/.next/static
   if [[ -d public ]]; then cp -R public .next/standalone/public; fi
@@ -107,7 +124,10 @@ echo "==> Installing pinned Playwright and building the production Next.js app"
 
 (
   cd "$WEB_DIR"
-  exec env HOSTNAME=127.0.0.1 PORT=3000 node .next/standalone/server.js
+  exec env HOSTNAME=127.0.0.1 PORT=3000 \
+    MARKETPLACE_API_INTERNAL_URL=http://127.0.0.1:8082 \
+    MARKETPLACE_PUBLIC_ORIGIN=https://localhost:8443 \
+    node .next/standalone/server.js
 ) >"$TMP_DIR/web.log" 2>&1 &
 WEB_PID=$!
 

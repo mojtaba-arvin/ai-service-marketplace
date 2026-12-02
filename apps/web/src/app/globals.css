@@ -143,3 +143,22 @@ button:hover:not(:disabled) { background: var(--green-dark); transform: translat
 .service-form-fields { display: flex; flex-direction: column; gap: 9px; margin: 8px 0; padding: 14px; border: 1px solid var(--line); border-radius: 13px; background: #fbfdfb; }
 .service-form-fields h3 { margin: 0; font-size: 14px; }
 .service-form-fields .muted { margin: 4px 0 0; }
+
+.public-growth-shell { min-height: 100vh; padding: 28px 20px 56px; background: var(--paper); }
+.public-growth-breadcrumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; width: min(100%, 900px); margin: 0 auto 22px; color: var(--muted); font-size: 12px; }
+.public-growth-breadcrumbs a { color: var(--green); text-decoration: none; }
+.public-growth-breadcrumbs a:hover { text-decoration: underline; }
+.public-growth-article { width: min(100%, 900px); margin: 0 auto; overflow: hidden; border: 1px solid var(--line); border-radius: 22px; background: var(--surface); box-shadow: var(--shadow); }
+.public-growth-header { padding: clamp(24px, 5vw, 52px); border-bottom: 1px solid var(--line); background: linear-gradient(135deg, #fff 0%, #f5faf6 100%); }
+.public-growth-eyebrow { margin: 0 0 14px; color: var(--green); font-size: 11px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+.public-growth-header h1 { max-width: 760px; margin: 0; font-size: clamp(32px, 6vw, 54px); line-height: 1.08; letter-spacing: -.045em; }
+.public-growth-description { max-width: 700px; margin: 17px 0 0; color: #536259; font-size: clamp(15px, 2vw, 18px); line-height: 1.65; }
+.public-growth-location { display: flex; flex-wrap: wrap; gap: 9px; margin: 20px 0 0; color: var(--green-dark); font-size: 12px; font-weight: 700; text-transform: capitalize; }
+.public-growth-body { padding: clamp(24px, 5vw, 52px); color: #35433b; font-size: 16px; line-height: 1.9; }
+.public-growth-body p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.public-growth-footer { display: flex; flex-wrap: wrap; gap: 10px 22px; padding: 17px clamp(24px, 5vw, 52px); border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }
+@media (max-width: 560px) {
+  .public-growth-shell { padding: 18px 12px 32px; }
+  .public-growth-article { border-radius: 15px; }
+  .public-growth-footer { flex-direction: column; gap: 7px; }
+}

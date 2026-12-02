@@ -8,7 +8,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 REQUIRED = (
-    "SITE_ADDRESS", "POSTGRES_DB", "POSTGRES_USER", "POSTGRES_PASSWORD",
+    "SITE_ADDRESS", "MARKETPLACE_PUBLIC_ORIGIN", "POSTGRES_DB", "POSTGRES_USER", "POSTGRES_PASSWORD",
     "DATABASE_URL", "OTP_DELIVERY_URL", "OTP_DELIVERY_TOKEN", "OTP_PEPPER",
     "SESSION_PEPPER", "DEFAULT_TENANT_ID", "DEFAULT_MARKET_CODE",
     "BOOTSTRAP_OPERATOR_PHONE", "EVIDENCE_ACTIVE_KEY_ID",
@@ -48,6 +48,13 @@ def validate(values):
         errors.append("SITE_ADDRESS must be a DNS hostname without a scheme or path")
     if site.lower().endswith((".test", ".invalid", ".localhost")) or ".example." in site.lower():
         errors.append("SITE_ADDRESS must not use a reserved example or test domain")
+
+    public_origin = values.get("MARKETPLACE_PUBLIC_ORIGIN", "").strip()
+    if public_origin:
+        parsed_origin = urlsplit(public_origin)
+        if parsed_origin.scheme != "https" or not parsed_origin.hostname or parsed_origin.username or parsed_origin.password or \
+            parsed_origin.netloc.lower() != site.lower() or parsed_origin.path not in ("", "/") or parsed_origin.query or parsed_origin.fragment:
+            errors.append("MARKETPLACE_PUBLIC_ORIGIN must be the bare HTTPS origin matching SITE_ADDRESS")
 
     otp = values.get("OTP_DELIVERY_URL", "").strip()
     if otp:
@@ -168,7 +175,7 @@ def validate(values):
 
 def self_test():
     sample = {
-        "SITE_ADDRESS": "market.demo.org", "POSTGRES_DB": "marketplace",
+        "SITE_ADDRESS": "market.demo.org", "MARKETPLACE_PUBLIC_ORIGIN": "https://market.demo.org", "POSTGRES_DB": "marketplace",
         "POSTGRES_USER": "marketplace", "POSTGRES_PASSWORD": "a-strong-password-with-sufficient-length",
         "DATABASE_URL": "postgres://marketplace:a-strong-password-with-sufficient-length@postgres:5432/marketplace?sslmode=disable",
         "OTP_DELIVERY_URL": "https://sms.vendor.org/v1/messages",
@@ -196,6 +203,8 @@ def self_test():
     assert any("EVIDENCE_ACTIVE_KEY_ID" in e for e in validate({**sample, "EVIDENCE_ACTIVE_KEY_ID": "missing"}))
     assert any("placeholder" in e for e in validate({**sample, "OTP_DELIVERY_TOKEN": "replace-with-token"}))
     assert any("SITE_ADDRESS" in e for e in validate({**sample, "SITE_ADDRESS": "market.example.org"}))
+    assert any("MARKETPLACE_PUBLIC_ORIGIN" in e for e in validate({**sample, "MARKETPLACE_PUBLIC_ORIGIN": "https://attacker.example.org"}))
+    assert any("MARKETPLACE_PUBLIC_ORIGIN" in e for e in validate({**sample, "MARKETPLACE_PUBLIC_ORIGIN": "http://market.demo.org"}))
     assert any("POSTGRES_PASSWORD" in e for e in validate({**sample, "POSTGRES_PASSWORD": "short"}))
     print("Production deployment configuration validator self-tests passed")
 

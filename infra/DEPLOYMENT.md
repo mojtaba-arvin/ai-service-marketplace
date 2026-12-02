@@ -26,6 +26,7 @@ Create an untracked .env.production file in the repository root:
 
 ```dotenv
 SITE_ADDRESS=market.example.com
+MARKETPLACE_PUBLIC_ORIGIN=https://market.example.com
 POSTGRES_DB=marketplace
 POSTGRES_USER=marketplace
 POSTGRES_PASSWORD=replace-with-a-strong-unique-password
@@ -50,6 +51,8 @@ EVIDENCE_RETENTION_DAYS=
 ```
 
 Use URL encoding for reserved characters in the PostgreSQL password embedded in DATABASE_URL. Generate peppers on the host, for example with openssl rand -hex 32. Never commit .env.production.
+
+`MARKETPLACE_PUBLIC_ORIGIN` must be the bare HTTPS origin for `SITE_ADDRESS` (for example, `https://market.example.com`). The web renderer uses this explicit value for canonical and Open Graph URLs; it never derives public URLs from request `Host` or forwarded-host headers. The web container calls the API over the private Compose network at `http://api:8080`.
 
 Before every production Compose deployment, run `python3 scripts/validate-deployment-config.py .env.production`. The validator requires the offline-sync key to be valid base64 for exactly 32 bytes and distinct from the OTP/session peppers and evidence key ring. Compose deliberately permits an empty value so CI can validate the topology without a production secret; the offline-sync API still fails closed with 503 when the key is absent. Do not bypass the deployment validator.
 
