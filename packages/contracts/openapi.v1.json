@@ -7210,6 +7210,227 @@
           }
         }
       }
+    },
+    "/v1/public/growth-content/{market}/{locale}/{service_id}/{service_slug}/{region_code}/{region_slug}": {
+      "get": {
+        "summary": "Resolve the current eligible published Growth content",
+        "operationId": "resolve_public_growth_content",
+        "tags": [
+          "Growth Content"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "name": "market",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z]{2}$",
+              "example": "OM"
+            }
+          },
+          {
+            "name": "locale",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z]{2}(?:-[A-Z]{2})?$",
+              "example": "en"
+            }
+          },
+          {
+            "name": "service_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$"
+            }
+          },
+          {
+            "name": "service_slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+              "example": "ac-repair"
+            }
+          },
+          {
+            "name": "region_code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$"
+            }
+          },
+          {
+            "name": "region_slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+              "example": "muscat"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current exact-key published content after live eligibility checks.",
+            "headers": {
+              "ETag": {
+                "description": "Strong SHA-256 validator for the immutable public content representation.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "description": "Browser caches must revalidate every request.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "CDN-Cache-Control": {
+                "description": "Shared CDN caches must not retain this response.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "Surrogate-Control": {
+                "description": "Surrogate caches must not retain this response.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "version_id",
+                    "key",
+                    "version",
+                    "service_slug",
+                    "region_slug",
+                    "title",
+                    "description",
+                    "body",
+                    "published_at",
+                    "content_digest"
+                  ],
+                  "properties": {
+                    "version_id": {
+                      "type": "string"
+                    },
+                    "key": {
+                      "type": "object",
+                      "required": [
+                        "market",
+                        "locale",
+                        "service",
+                        "region"
+                      ],
+                      "properties": {
+                        "market": {
+                          "type": "string"
+                        },
+                        "locale": {
+                          "type": "string"
+                        },
+                        "service": {
+                          "type": "string"
+                        },
+                        "region": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "version": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "service_slug": {
+                      "type": "string"
+                    },
+                    "region_slug": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "structured_data": {
+                      "oneOf": [
+                        {
+                          "type": "object"
+                        },
+                        {
+                          "type": "array"
+                        },
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "body": {
+                      "type": "string"
+                    },
+                    "published_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "content_digest": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "The current eligible immutable representation matches If-None-Match."
+          },
+          "404": {
+            "description": "No exact-key eligible published content exists."
+          },
+          "405": {
+            "description": "Only GET is supported."
+          },
+          "503": {
+            "description": "The public Growth repository is unavailable."
+          }
+        }
+      }
     }
   },
   "components": {
