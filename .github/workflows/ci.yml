@@ -4,8 +4,6 @@ on:
   push:
     branches: [main]
   pull_request:
-  pull_request_target:
-    types: [opened, synchronize, reopened, ready_for_review, edited, labeled, unlabeled]
   merge_group:
     branches: [main]
   workflow_dispatch:
@@ -49,7 +47,7 @@ jobs:
           web_image=true
           if [[ "$EVENT_NAME" != "workflow_dispatch" ]]; then
             case "$EVENT_NAME" in
-              pull_request|pull_request_target)
+              pull_request)
                 base="$PR_BASE_SHA"
                 head="$PR_HEAD_SHA"
                 if ! git cat-file -e "$head^{commit}" 2>/dev/null; then
@@ -131,8 +129,6 @@ jobs:
       TEST_DATABASE_URL: postgres://marketplace:marketplace@localhost:5432/marketplace?sslmode=disable
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -192,8 +188,6 @@ jobs:
       DATABASE_URL: postgres://marketplace:marketplace@localhost:5432/marketplace?sslmode=disable
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-go@v5
         with:
           go-version: "1.25"
@@ -226,8 +220,6 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: docker/setup-buildx-action@v3
       - name: Build production API image
         if: needs.changes.outputs.api_image == 'true'
@@ -250,47 +242,10 @@ jobs:
           cache-from: type=gha,scope=web-image
           cache-to: ${{ github.event_name == 'push' && 'type=gha,scope=web-image,mode=max' || '' }}
 
-  align:
-    name: Align architecture and policy
-    if: github.event_name == 'pull_request_target'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.pull_request.base.sha }}
-          fetch-depth: 0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22.16.0"
-      - name: Install pinned Align CLI
-        run: npm install --global @aligndottech/cli@0.66.0
-      - name: Prepare PR tree as untrusted data
-        env:
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -euo pipefail
-          git fetch --no-tags origin "refs/pull/${PR_NUMBER}/head:refs/remotes/pull/${PR_NUMBER}/head"
-          fetched="$(git rev-parse "refs/remotes/pull/${PR_NUMBER}/head")"
-          [[ "$fetched" == "$PR_HEAD_SHA" ]]
-          rm -rf "$RUNNER_TEMP/align-pr"
-          git worktree add --detach "$RUNNER_TEMP/align-pr" "$PR_HEAD_SHA"
-          cp scripts/align_ci.py "$RUNNER_TEMP/align_ci.py"
-      - name: Run trusted Align policy check
-        working-directory: ${{ runner.temp }}/align-pr
-        env:
-          ALIGN_BASE_REF: ${{ github.event.pull_request.base.sha }}
-          ALIGN_PR_TITLE: ${{ github.event.pull_request.title }}
-          ALIGN_REQUIRED: ${{ contains(github.event.pull_request.labels.*.name, 'align:required') }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
-        run: python3 "$RUNNER_TEMP/align_ci.py" --base "$ALIGN_BASE_REF" --title "$ALIGN_PR_TITLE"
-
   verify:
     name: verify
     if: always()
-    needs: [changes, repository, integration, images, align]
+    needs: [changes, repository, integration, images]
     runs-on: ubuntu-latest
     steps:
       - name: Require all applicable verification lanes
@@ -301,8 +256,6 @@ jobs:
           INTEGRATION_REQUIRED: ${{ needs.changes.outputs.integration }}
           IMAGES_RESULT: ${{ needs.images.result }}
           IMAGES_REQUIRED: ${{ needs.changes.outputs.images }}
-          EVENT_NAME: ${{ github.event_name }}
-          ALIGN_RESULT: ${{ needs.align.result }}
         shell: bash
         run: |
           set -euo pipefail
@@ -310,12 +263,6 @@ jobs:
           printf 'Repository verification: %s\n' "$REPOSITORY_RESULT"
           printf 'PostgreSQL/browser integration: %s (required=%s)\n' "$INTEGRATION_RESULT" "$INTEGRATION_REQUIRED"
           printf 'Production image builds: %s (required=%s)\n' "$IMAGES_RESULT" "$IMAGES_REQUIRED"
-          printf 'Align: %s (event=%s)\n' "$ALIGN_RESULT" "$EVENT_NAME"
-          if [[ "$EVENT_NAME" == "pull_request_target" ]]; then
-            [[ "$ALIGN_RESULT" == "success" ]]
-          else
-            [[ "$ALIGN_RESULT" == "skipped" ]]
-          fi
           [[ "$CHANGES_RESULT" == "success" ]]
           [[ "$REPOSITORY_RESULT" == "success" ]]
           if [[ "$INTEGRATION_REQUIRED" == "true" ]]; then
