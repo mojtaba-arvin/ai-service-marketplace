@@ -77,6 +77,54 @@ Do not copy consequences as independent decisions.
         self.assertEqual([name for name, _ in sections], ["Architecture", "Events"])
         self.assertIn("modular monolith", sections[0][1])
 
+    def test_trusted_decisions_file_is_canonical_and_excludes_proposals(self) -> None:
+        accepted_adr = """# ADR 0001: Record Architecture Decisions
+
+- **Status:** Accepted
+
+## Context
+Context is not itself a decision.
+
+## Decision
+Record architecture decisions as numbered ADRs.
+
+## Consequences
+Consequences are not separate decisions.
+"""
+        proposed_adr = accepted_adr.replace("Accepted", "Proposed").replace(
+            "Record architecture decisions as numbered ADRs.",
+            "A proposed rule that must not govern.",
+        )
+        sources = {
+            "AGENTS.md": "# Agent Guide\n\n## Non-negotiable engineering rules\n- Never log secrets.\n",
+            "docs/vision/tech-plan.md": "# Technical Plan\n\n## Architecture\nUse a modular monolith.\n",
+            ".github/workflows/ci.yml": "name: CI\n",
+            ".github/workflows/work-item-guard.yml": "name: Guard\n",
+            "docs/adr/0001-record-architecture-decisions.md": accepted_adr,
+            "docs/adr/0011-proposed.md": proposed_adr,
+        }
+        paths = "\n".join(sorted(sources))
+
+        def fake_run(command: list[str], *, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+            if command[:3] == ["git", "ls-tree", "-r"]:
+                return subprocess.CompletedProcess(command, 0, paths, "")
+            path = command[2].split(":", 1)[1]
+            return subprocess.CompletedProcess(command, 0, sources[path], "")
+
+        with patch.object(align_ci, "run", side_effect=fake_run):
+            generated = Path(align_ci.trusted_decisions_file("base"))
+        try:
+            rendered = generated.read_text(encoding="utf-8")
+            self.assertIn("## Rules written in this repo", rendered)
+            self.assertIn("- ADR 0001: Record Architecture Decisions", rendered)
+            self.assertIn("Never log secrets", rendered)
+            self.assertIn("Use a modular monolith", rendered)
+            self.assertNotIn("A proposed rule that must not govern", rendered)
+            self.assertNotIn("Context is not itself a decision", rendered)
+            self.assertNotIn("Consequences are not separate decisions", rendered)
+        finally:
+            generated.unlink(missing_ok=True)
+
     def test_diagnostics_redact_secret_values_and_common_tokens(self) -> None:
         output = "provider detail test-gemini-secret; Authorization: Bearer abc123; api_key=xyz789"
         safe = align_ci.sanitize_diagnostics(
