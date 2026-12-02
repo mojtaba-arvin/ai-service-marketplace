@@ -129,9 +129,18 @@ func TestPublicGrowthContentHTTPRechecksMarketServiceAndRegionEligibility(t *tes
 
 func TestPublicGrowthContentHTTPRejectsMalformedAndUnsupportedRequests(t *testing.T) {
 	f := newGrowthContentFixture(t)
+	approved := f.createApproved(t)
+	if _, err := f.service.Publish(t.Context(), f.actor(f.publisher), approved.ID, time.Time{}, "publish malformed-path fixture"); err != nil {
+		t.Fatalf("publish fixture: %v", err)
+	}
 	handler := &Handler{Store: f.store}
 	key := growthcontent.Key{Market: "OM", Locale: "en", Service: "growth-ac-repair", Region: "Muscat"}
 	path := publicGrowthContentURL(key, "ac-repair", "muscat")
+	valid := httptest.NewRecorder()
+	handler.ServeHTTP(valid, httptest.NewRequest(http.MethodGet, path, nil))
+	if valid.Code != http.StatusOK {
+		t.Fatalf("control request must resolve before malformed-path checks: status=%d body=%s", valid.Code, valid.Body.String())
+	}
 
 	post := httptest.NewRecorder()
 	handler.ServeHTTP(post, httptest.NewRequest(http.MethodPost, path, strings.NewReader("{}")))
@@ -144,6 +153,7 @@ func TestPublicGrowthContentHTTPRejectsMalformedAndUnsupportedRequests(t *testin
 		publicGrowthContentURL(growthcontent.Key{Market: "AE", Locale: "en", Service: "growth-ac-repair", Region: "Muscat"}, "ac-repair", "muscat"),
 		path + "?market=AE",
 		path + "/extra",
+		path + "/",
 	} {
 		response := httptest.NewRecorder()
 		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, malformed, nil))
