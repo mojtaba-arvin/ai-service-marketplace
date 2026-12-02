@@ -139,6 +139,36 @@ func (s *Store) CreateInvoiceSnapshot(
 	paymentOperationID string,
 	sourceJournalID string,
 ) (InvoiceRecord, error) {
+	return s.createInvoiceSnapshot(ctx, actor, input, sourceAttributionID, paymentOperationID, sourceJournalID, false)
+}
+
+// CreateProfessionalInvoiceRequest uses the same Finance-owned immutable
+// snapshot and audit path as operator issuance, but authorizes only the
+// professional currently assigned to the exact source order. It never grants
+// tenant-wide invoice permissions and does not permit corrections.
+func (s *Store) CreateProfessionalInvoiceRequest(
+	ctx context.Context,
+	actor Actor,
+	input InvoiceBuildInput,
+	sourceAttributionID string,
+	paymentOperationID string,
+	sourceJournalID string,
+) (InvoiceRecord, error) {
+	if actor.Role != RoleProfessional || strings.TrimSpace(actor.SubjectID) == "" || strings.TrimSpace(actor.TenantID) == "" {
+		return InvoiceRecord{}, ErrForbidden
+	}
+	return s.createInvoiceSnapshot(ctx, actor, input, sourceAttributionID, paymentOperationID, sourceJournalID, true)
+}
+
+func (s *Store) createInvoiceSnapshot(
+	ctx context.Context,
+	actor Actor,
+	input InvoiceBuildInput,
+	sourceAttributionID string,
+	paymentOperationID string,
+	sourceJournalID string,
+	professionalRequest bool,
+) (InvoiceRecord, error) {
 	record, err := BuildInvoiceRecord(input)
 	if err != nil {
 		return InvoiceRecord{}, err
@@ -146,8 +176,12 @@ func (s *Store) CreateInvoiceSnapshot(
 	sourceAttributionID = strings.TrimSpace(sourceAttributionID)
 	paymentOperationID = strings.TrimSpace(paymentOperationID)
 	sourceJournalID = strings.TrimSpace(sourceJournalID)
-	if actor.Role != RoleOperator || actor.SubjectID == "" || actor.TenantID == "" ||
-		record.TenantID != actor.TenantID {
+	if (professionalRequest && actor.Role != RoleProfessional) ||
+		(!professionalRequest && actor.Role != RoleOperator) ||
+		actor.SubjectID == "" || actor.TenantID == "" || record.TenantID != actor.TenantID {
+		return InvoiceRecord{}, ErrForbidden
+	}
+	if professionalRequest && (record.CorrectionOfID != "" || record.Version != 1 || record.FinancialCorrection) {
 		return InvoiceRecord{}, ErrForbidden
 	}
 	if record.Version > int64(1<<31-1) || sourceAttributionID == "" ||
@@ -179,7 +213,30 @@ func (s *Store) CreateInvoiceSnapshot(
 		return InvoiceRecord{}, err
 	}
 	defer tx.Rollback(ctx)
-	if err = authorizeOperatorTx(ctx, tx, actor, Resource{TenantID: record.TenantID}, action); err != nil {
+	if professionalRequest {
+		var customerID, priceVersionID, orderCurrency, orderMarket string
+		var orderAmount int64
+		err = tx.QueryRow(ctx, `
+			SELECT o.customer_id,o.price_version_id,o.amount_minor,o.currency,o.country_code::text
+			FROM orders o
+			JOIN provider_profiles p
+			  ON p.id=o.assigned_provider_id AND p.identity_id=$3 AND p.tenant_id=o.tenant_id
+			WHERE o.id=$1 AND o.tenant_id=$2
+			  AND p.active=true AND p.verified_at IS NOT NULL
+			FOR UPDATE OF o,p
+		`, record.SourceOrderID, record.TenantID, actor.SubjectID).Scan(
+			&customerID, &priceVersionID, &orderAmount, &orderCurrency, &orderMarket)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return InvoiceRecord{}, ErrForbidden
+		}
+		if err != nil {
+			return InvoiceRecord{}, err
+		}
+		if customerID != record.CustomerReference || priceVersionID != record.PriceVersionID ||
+			orderAmount != record.SubtotalMinor || orderCurrency != record.Currency || orderMarket != marketCode {
+			return InvoiceRecord{}, ErrInvoiceSourceMismatch
+		}
+	} else if err = authorizeOperatorTx(ctx, tx, actor, Resource{TenantID: record.TenantID}, action); err != nil {
 		return InvoiceRecord{}, err
 	}
 	lockKey := record.TenantID + "|" + record.IssuerReference + "|" + record.IdempotencyKey
