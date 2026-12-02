@@ -208,7 +208,18 @@ func TestFinanceCaseWorkflowPostgres(t *testing.T) {
 	professionalProviderID := "provider-income-" + newTestID(t)
 	if _,err=pool.Exec(ctx,`INSERT INTO provider_profiles(id,identity_id,tenant_id,display_name)
 		VALUES($1,$2,$3,'Finance income contract professional')`,professionalProviderID,professionalIdentity,tenant);err!=nil{t.Fatal(err)}
-	if _,err=pool.Exec(ctx,`UPDATE orders SET assigned_provider_id=$2 WHERE id=$1`,orderID,professionalProviderID);err!=nil{t.Fatal(err)}
+	assignProfessional := func(assignedOrderID string) {
+		roundID,offerID,assignmentID := "income-round-"+newTestID(t),"income-offer-"+newTestID(t),"income-assignment-"+newTestID(t)
+		if _,assignErr:=pool.Exec(ctx,`INSERT INTO dispatch_rounds(id,order_id,round_no,fanout_limit,offer_count,expires_at,created_by_identity_id)
+			VALUES($1,$2,1,1,1,now()+interval '1 hour',$3)`,roundID,assignedOrderID,requesterID);assignErr!=nil{t.Fatal(assignErr)}
+		if _,assignErr:=pool.Exec(ctx,`INSERT INTO dispatch_offers(id,round_id,order_id,provider_id,start_at,end_at,timezone,expires_at,status,decided_at)
+			VALUES($1,$2,$3,$4,now()+interval '1 hour',now()+interval '90 minutes','Asia/Muscat',now()+interval '1 hour','accepted',now())`,
+			offerID,roundID,assignedOrderID,professionalProviderID);assignErr!=nil{t.Fatal(assignErr)}
+		if _,assignErr:=pool.Exec(ctx,`INSERT INTO dispatch_assignments(id,order_id,provider_id,offer_id)
+			VALUES($1,$2,$3,$4)`,assignmentID,assignedOrderID,professionalProviderID,offerID);assignErr!=nil{t.Fatal(assignErr)}
+		if _,assignErr:=pool.Exec(ctx,`UPDATE orders SET assigned_provider_id=$2 WHERE id=$1`,assignedOrderID,professionalProviderID);assignErr!=nil{t.Fatal(assignErr)}
+	}
+	assignProfessional(orderID)
 	professionalActor := Actor{SubjectID:professionalIdentity,TenantID:tenant,Role:RoleProfessional}
 	incomeFrom,incomeTo := time.Now().UTC().Add(-time.Hour),time.Now().UTC().Add(time.Hour)
 	allocations,err := store.ListFinanceProfessionalPayableAllocations(ctx,professionalActor,incomeFrom,incomeTo,10)
@@ -295,7 +306,7 @@ func TestFinanceCaseWorkflowPostgres(t *testing.T) {
 	// fresh capture so the fully reserved wrong-journal case above remains
 	// isolated at its original source-capture ceiling.
 	orderID2 := seedOrderPaymentAttributionOrder(t,ctx,pool,tenant,customer.SubjectID,"requested","OM","OMR",1000)
-	if _,err=pool.Exec(ctx,`UPDATE orders SET assigned_provider_id=$2 WHERE id=$1`,orderID2,professionalProviderID);err!=nil{t.Fatal(err)}
+	assignProfessional(orderID2)
 	op2,journalID2 := createSucceededOrderCapture(t,ctx,pool,store,customer,orderID2,
 		"capture-"+orderID2,"finance-case-"+newTestID(t),1000,"OMR")
 	if _,err = store.AttributeSuccessfulOrderCapture(ctx,op2.ID); err != nil { t.Fatal(err) }
