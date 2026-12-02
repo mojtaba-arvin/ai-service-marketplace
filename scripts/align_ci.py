@@ -157,8 +157,7 @@ def run_align(base: str, decisions_file: str, title: str = "", providers: tuple[
             result = command_runner(command, env=env)
         except OSError as exc:
             result = subprocess.CompletedProcess(command, 2, "", str(exc))
-        output = (result.stdout or "") + "\n" + (result.stderr or "")
-        kind = result_kind(output, result.returncode)
+        kind = result_kind("", result.returncode)
         print(f"Align provider {provider}: {kind} (attempt {index}/{len(available)})")
         if kind == "PASS":
             return 0
