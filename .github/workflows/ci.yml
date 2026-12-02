@@ -273,7 +273,7 @@ jobs:
           git fetch --no-tags origin "refs/pull/${PR_NUMBER}/head:refs/remotes/pull/${PR_NUMBER}/head"
           fetched="$(git rev-parse "refs/remotes/pull/${PR_NUMBER}/head")"
           [[ "$fetched" == "$PR_HEAD_SHA" ]]
-          mkdir -p "$RUNNER_TEMP/align-pr"
+          rm -rf "$RUNNER_TEMP/align-pr"
           git worktree add --detach "$RUNNER_TEMP/align-pr" "$PR_HEAD_SHA"
           cp scripts/align_ci.py "$RUNNER_TEMP/align_ci.py"
       - name: Run trusted Align policy check
