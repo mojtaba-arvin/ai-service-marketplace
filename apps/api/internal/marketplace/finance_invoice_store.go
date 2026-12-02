@@ -218,6 +218,9 @@ func (s *Store) CreateProfessionalInvoiceRequest(
 	if actor.Role != RoleProfessional || strings.TrimSpace(actor.SubjectID) == "" || strings.TrimSpace(actor.TenantID) == "" {
 		return InvoiceRecord{}, ErrForbidden
 	}
+	if input.CorrectionOfID != "" || input.Version != 1 || input.FinancialCorrection {
+		return InvoiceRecord{}, ErrForbidden
+	}
 	if len(input.TaxRules) != 0 {
 		return InvoiceRecord{}, ErrInvoiceTaxConfigurationInvalid
 	}
