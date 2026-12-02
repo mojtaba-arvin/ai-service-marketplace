@@ -84,7 +84,7 @@ func (r postgresGrowthContentRepository) ResolvePublic(ctx context.Context, key 
 
 func (r postgresGrowthContentRepository) ListPublicManifest(ctx context.Context, market string, after *growthcontent.PublicManifestCursor, limit int, now time.Time) ([]growthcontent.Version, error) {
 	if r.store == nil || r.store.DB == nil || now.IsZero() ||
-		!growthcontent.PublicManifestMaxLimitGreaterThan(limit) {
+		limit < 1 || limit > growthcontent.PublicManifestMaxLimit+1 {
 		return nil, growthcontent.ErrInvalid
 	}
 	var cursorLocale, cursorService, cursorServiceSlug, cursorRegion, cursorRegionSlug, cursorVersionID any
