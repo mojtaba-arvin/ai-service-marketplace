@@ -1,7 +1,6 @@
 package marketplace
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -104,6 +103,10 @@ func TestFinanceInvoiceSnapshotPersistencePostgres(t *testing.T) {
 		rateNumerator, rateDenominator, taxMinor int64, calculatedAt time.Time,
 		compensationJournalID string, compensationMinor int64) error {
 		total := int64(1000) + taxMinor
+		var correctionOfArg any
+		if correctionOf != "" {
+			correctionOfArg = correctionOf
+		}
 		tx, beginErr := pool.Begin(ctx)
 		if beginErr != nil {
 			return beginErr
@@ -121,7 +124,7 @@ func TestFinanceInvoiceSnapshotPersistencePostgres(t *testing.T) {
 				$12,$13,$14,$15,$16,$17,$18)
 		`, invoiceID, tenant, orderID, customer.SubjectID, priceID, attribution.ID, op.ID,
 			sourceJournalID, version, taxMinor, total, "invoice-idempotency-"+invoiceID,
-			make([]byte, 32), nullableString(correctionOf), correctionReason, financialCorrection,
+			make([]byte, 32), correctionOfArg, correctionReason, financialCorrection,
 			creatorID, calculatedAt)
 		if execErr != nil {
 			return execErr
@@ -262,11 +265,3 @@ func TestFinanceInvoiceSnapshotPersistencePostgres(t *testing.T) {
 	}
 }
 
-func nullableString(value string) any {
-	if value == "" {
-		return nil
-	}
-	return value
-}
-
-var _ = errors.Is
