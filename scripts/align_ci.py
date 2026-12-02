@@ -61,7 +61,7 @@ DECISION_NAMES = {
     "Dockerfile",
     "docker-compose.yml",
 }
-RESULT_LINE = re.compile(r"^\\s*(?:(?:ALIGN|RESULT|STATUS)\\s*[:=—-]\\s*)?(PASS|CONFLICT|UNKNOWN)\\b", re.IGNORECASE)
+RESULT_LINE = re.compile(r"^\s*(?:(?:ALIGN|RESULT|STATUS)\s*[:=—-]\s*)?(PASS|CONFLICT|UNKNOWN)\b", re.IGNORECASE)
 
 
 def run(command: list[str], *, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
@@ -225,7 +225,7 @@ def run_self_tests() -> None:
     assert result_kind("network timeout", 1) == "ERROR"
     assert result_kind("the report mentions PASS in prose", 0) == "ERROR"
     assert result_kind("STATUS: PASS", 0) == "PASS"
-    assert result_kind("PASS: done\\nCONFLICT: found", 0) == "CONFLICT"
+    assert result_kind("PASS: done\nCONFLICT: found", 0) == "CONFLICT"
 
     saved = {key: os.environ.get(key) for _, key in PROVIDERS}
     try:
