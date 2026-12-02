@@ -20,6 +20,9 @@ python3 scripts/check_commit_identity.py --self-test --self-test-only
 echo "==> Testing selective Align routing and provider fallback (offline fixtures only)"
 python3 scripts/align_ci.py --self-test
 
+echo "==> Testing trusted maintainer authorization policy (offline fixtures only)"
+python3 scripts/test_work_item_guard_authorization.py
+
 echo "==> Checking whitespace errors"
 git diff --check
 
