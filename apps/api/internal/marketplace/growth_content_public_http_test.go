@@ -1,6 +1,7 @@
 package marketplace
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -18,7 +19,7 @@ func publicGrowthContentURL(key growthcontent.Key, serviceSlug, regionSlug strin
 
 func TestPublicGrowthContentHTTPExactKeyCacheHostAndUnpublish(t *testing.T) {
 	f := newGrowthContentFixture(t)
-	ctx := t.Context()
+	ctx := context.Background()
 	approved := f.createApproved(t)
 	published, err := f.service.Publish(ctx, f.actor(f.publisher), approved.ID, time.Time{}, "publish public route fixture")
 	if err != nil {
@@ -88,7 +89,7 @@ func TestPublicGrowthContentHTTPExactKeyCacheHostAndUnpublish(t *testing.T) {
 
 func TestPublicGrowthContentHTTPRechecksMarketServiceAndRegionEligibility(t *testing.T) {
 	f := newGrowthContentFixture(t)
-	ctx := t.Context()
+	ctx := context.Background()
 	approved := f.createApproved(t)
 	published, err := f.service.Publish(ctx, f.actor(f.publisher), approved.ID, time.Time{}, "publish eligibility fixture")
 	if err != nil {
@@ -130,7 +131,7 @@ func TestPublicGrowthContentHTTPRechecksMarketServiceAndRegionEligibility(t *tes
 func TestPublicGrowthContentHTTPRejectsMalformedAndUnsupportedRequests(t *testing.T) {
 	f := newGrowthContentFixture(t)
 	approved := f.createApproved(t)
-	if _, err := f.service.Publish(t.Context(), f.actor(f.publisher), approved.ID, time.Time{}, "publish malformed-path fixture"); err != nil {
+	if _, err := f.service.Publish(context.Background(), f.actor(f.publisher), approved.ID, time.Time{}, "publish malformed-path fixture"); err != nil {
 		t.Fatalf("publish fixture: %v", err)
 	}
 	handler := &Handler{Store: f.store}
