@@ -17,6 +17,9 @@ python3 scripts/validate-deployment-config.py --self-test
 echo "==> Testing commit identity policy validator"
 python3 scripts/check_commit_identity.py --self-test --self-test-only
 
+echo "==> Testing trusted maintainer authorization policy (offline fixtures only)"
+python3 scripts/test_work_item_guard_authorization.py
+
 echo "==> Checking whitespace errors"
 git diff --check
 
