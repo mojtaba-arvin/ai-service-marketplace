@@ -212,16 +212,24 @@ jobs:
             fi
           fi
 
+      - name: Require repository owner for manual Align bootstrap
+        if: github.event_name == 'workflow_dispatch' && inputs.run_align == true
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_ACTOR" == "$GITHUB_REPOSITORY_OWNER" ]] || {
+            echo "Only the repository owner may dispatch the secret-bearing Align bootstrap." >&2
+            exit 1
+          }
       - name: Set up Node for Align
-        if: github.event_name == 'pull_request_target' || (github.event_name == 'workflow_dispatch' && inputs.run_align == true)
+        if: github.event_name == 'pull_request_target' || (github.event_name == 'workflow_dispatch' && inputs.run_align == true && github.actor == github.repository_owner)
         uses: actions/setup-node@v4
         with:
           node-version: "22.19.0"
       - name: Install pinned Align CLI
-        if: github.event_name == 'pull_request_target' || (github.event_name == 'workflow_dispatch' && inputs.run_align == true)
+        if: github.event_name == 'pull_request_target' || (github.event_name == 'workflow_dispatch' && inputs.run_align == true && github.actor == github.repository_owner)
         run: npm install --global @aligndottech/cli@0.95.1
       - name: Prepare PR tree as untrusted data
-        if: github.event_name == 'pull_request_target' || (github.event_name == 'workflow_dispatch' && inputs.run_align == true)
+        if: github.event_name == 'pull_request_target' || (github.event_name == 'workflow_dispatch' && inputs.run_align == true && github.actor == github.repository_owner)
         env:
           EVENT_NAME: ${{ github.event_name }}
           PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number || '' }}
@@ -241,7 +249,7 @@ jobs:
           git worktree add --detach "$RUNNER_TEMP/align-pr" "$fetched"
           cp trusted-policy/scripts/align_ci.py "$RUNNER_TEMP/align_ci.py"
       - name: Run trusted Align policy check
-        if: github.event_name == 'pull_request_target' || (github.event_name == 'workflow_dispatch' && inputs.run_align == true)
+        if: github.event_name == 'pull_request_target' || (github.event_name == 'workflow_dispatch' && inputs.run_align == true && github.actor == github.repository_owner)
         working-directory: ${{ runner.temp }}/align-pr
         env:
           ALIGN_BASE_REF: ${{ github.event.pull_request.base.sha || inputs.base_ref || 'main' }}
