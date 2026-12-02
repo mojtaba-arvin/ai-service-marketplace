@@ -54,6 +54,8 @@ button {
 button:hover:not(:disabled) { background: var(--green-dark); transform: translateY(-1px); }
 .button-secondary { border-color: var(--line); background: #fff; color: #405047; }
 .button-secondary:hover:not(:disabled) { background: #f2f6f3; }
+a.button-secondary { display: inline-flex; width: fit-content; min-height: 43px; padding: 10px 15px; border: 1px solid var(--line); border-radius: 10px; align-items: center; text-decoration: none; font-size: 12px; font-weight: 800; }
+a.button-secondary:hover { background: #f2f6f3; }
 .button-secondary.compact, button.compact { min-height: 32px; padding: 6px 10px; font-size: 11px; }
 .notice { margin: 18px 0 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 11px; font-size: 12px; line-height: 1.5; }
 .notice.error { border-color: #f2c9c0; background: var(--red-soft); color: #943f31; }
