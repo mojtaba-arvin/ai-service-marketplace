@@ -126,6 +126,12 @@ func TestPostgresPublicGrowthManifestPaginatesAndRechecksEligibility(t *testing.
 	if _, err = resolver.List(ctx, "OM", "not-a-cursor", 1); !errors.Is(err, growthcontent.ErrInvalid) {
 		t.Fatalf("malformed manifest cursor must fail: %v", err)
 	}
+	if _, err = resolver.List(ctx, "DE", first.NextCursor, 1); !errors.Is(err, growthcontent.ErrInvalid) {
+		t.Fatalf("manifest cursor must not cross markets: %v", err)
+	}
+	if _, err = resolver.List(ctx, "OM", "", growthcontent.PublicManifestMaxLimit+1); !errors.Is(err, growthcontent.ErrInvalid) {
+		t.Fatalf("manifest limit above maximum must fail: %v", err)
+	}
 
 	if _, err = f.service.Unpublish(ctx, f.actor(f.publisher), publishedArabic.ID, "remove Arabic public page"); err != nil {
 		t.Fatalf("unpublish Arabic page: %v", err)
