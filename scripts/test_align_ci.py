@@ -2,9 +2,12 @@
 """Focused regression tests for Align exit classification and safe diagnostics."""
 from __future__ import annotations
 
+import contextlib
 import importlib.util
+import io
 import os
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -64,6 +67,46 @@ class AlignDiagnosticsTests(unittest.TestCase):
                 1,
             )
             self.assertEqual(attempts, ["gemini"])
+
+
+    def test_real_subprocess_exit_codes_and_diagnostics_drive_fallback(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            executable = Path(directory) / "align"
+            executable.write_text(
+                "#!/usr/bin/env python3\\n"
+                "import os, sys\\n"
+                "provider = os.environ['ALIGN_LLM_PROVIDER']\\n"
+                "if provider == 'gemini':\\n"
+                "    print('Gemini diagnostic ' + os.environ['GEMINI_API_KEY'])\\n"
+                "    print('Gemini rate limit', file=sys.stderr)\\n"
+                "    raise SystemExit(2)\\n"
+                "print('Mistral diagnostic ' + os.environ['MISTRAL_API_KEY'])\\n"
+                "raise SystemExit(0)\\n",
+                encoding="utf-8",
+            )
+            executable.chmod(0o755)
+            with patch.dict(
+                os.environ,
+                {
+                    "PATH": directory + os.pathsep + os.environ.get("PATH", ""),
+                    "GEMINI_API_KEY": "gemini-test-secret",
+                    "MISTRAL_API_KEY": "mistral-test-secret",
+                },
+                clear=True,
+            ):
+                stdout = io.StringIO()
+                stderr = io.StringIO()
+                with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                    result = align_ci.run_align("base", "decisions.md")
+            self.assertEqual(result, 0)
+            log = stdout.getvalue() + stderr.getvalue()
+            self.assertIn("Align provider gemini: UNKNOWN (exit 2;", log)
+            self.assertIn("Gemini diagnostic [REDACTED]", log)
+            self.assertIn("Gemini rate limit", log)
+            self.assertIn("Align provider mistral: PASS (exit 0;", log)
+            self.assertIn("Mistral diagnostic [REDACTED]", log)
+            self.assertNotIn("gemini-test-secret", log)
+            self.assertNotIn("mistral-test-secret", log)
 
 
 if __name__ == "__main__":
