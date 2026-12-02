@@ -24,6 +24,16 @@ func TestFinanceCaseSettlementMappingLifecyclePostgres(t *testing.T) {
 	if _, err = execMigrationScript(ctx, pool, raw); err != nil {
 		t.Fatalf("apply settlement mapping migration: %v", err)
 	}
+	raw, err = os.ReadFile(filepath.Join("..", "..", "migrations", "058_chargeback_terminal_reversal_mapping.sql"))
+	if err != nil {
+		t.Fatalf("read chargeback terminal reversal migration: %v", err)
+	}
+	if _, err = execMigrationScript(ctx, pool, raw); err != nil {
+		t.Fatalf("apply chargeback terminal reversal migration: %v", err)
+	}
+	if _, err = execMigrationScript(ctx, pool, raw); err != nil {
+		t.Fatalf("chargeback terminal reversal migration must be idempotent: %v", err)
+	}
 
 	tenant := "settlement-tenant-" + newTestID(t)
 	operator := seedFinanceApplicationOperator(t, ctx, pool, tenant, ActionFinanceCaseSettlementMappingsManage)
@@ -151,6 +161,59 @@ func TestFinanceCaseSettlementMappingLifecyclePostgres(t *testing.T) {
 		t.Fatalf("create chargeback mapping: %v", err)
 	}
 
+	chargebackReversalInput := FinanceCaseSettlementMappingInput{
+		MarketID: "OM", Currency: "OMR", CaseType: FinanceCaseChargebackTerminalReversal,
+		DebitAccountID: cash.ID, CreditAccountID: chargeback.ID,
+		DebitAccountRole: FinanceSettlementRoleCashClearing,
+		CreditAccountRole: FinanceSettlementRoleChargebackExpense,
+		ReversesMappingID: chargebackMapping.ID,
+	}
+	type reversalCreateResult struct {
+		mapping FinanceCaseSettlementMapping
+		err error
+	}
+	reversalResults := make(chan reversalCreateResult, 2)
+	var reversalWG sync.WaitGroup
+	for i := 0; i < 2; i++ {
+		reversalWG.Add(1)
+		go func() {
+			defer reversalWG.Done()
+			mapping, createErr := store.CreateFinanceCaseSettlementMapping(ctx, operator, chargebackReversalInput, "exact inverse chargeback terminal reversal")
+			reversalResults <- reversalCreateResult{mapping: mapping, err: createErr}
+		}()
+	}
+	reversalWG.Wait()
+	close(reversalResults)
+	var chargebackReversal FinanceCaseSettlementMapping
+	reversalSuccesses, reversalConflicts := 0, 0
+	for result := range reversalResults {
+		switch {
+		case result.err == nil:
+			reversalSuccesses++
+			chargebackReversal = result.mapping
+		case errors.Is(result.err, ErrFinanceCaseSettlementMappingExists):
+			reversalConflicts++
+		default:
+			t.Fatalf("unexpected concurrent chargeback reversal result: %v", result.err)
+		}
+	}
+	if reversalSuccesses != 1 || reversalConflicts != 1 {
+		t.Fatalf("concurrent chargeback reversal mapping must have one winner, successes=%d conflicts=%d", reversalSuccesses, reversalConflicts)
+	}
+	if _, err = store.CreateFinanceCaseSettlementMapping(ctx, operator, chargebackReversalInput, "duplicate chargeback terminal reversal"); !errors.Is(err, ErrFinanceCaseSettlementMappingExists) {
+		t.Fatalf("duplicate active chargeback reversal mapping must conflict: %v", err)
+	}
+	wrongChargebackReversal := chargebackReversalInput
+	wrongChargebackReversal.ReversesMappingID = payout.ID
+	if _, err = store.CreateFinanceCaseSettlementMapping(ctx, operator, wrongChargebackReversal, "wrong original mapping"); !errors.Is(err, ErrFinanceCaseSettlementMappingInput) {
+		t.Fatalf("chargeback reversal must reference an original chargeback mapping: %v", err)
+	}
+	wrongChargebackReversal = chargebackReversalInput
+	wrongChargebackReversal.DebitAccountID = wrongNormal.ID
+	if _, err = store.CreateFinanceCaseSettlementMapping(ctx, operator, wrongChargebackReversal, "wrong inverse account"); !errors.Is(err, ErrFinanceCaseSettlementMappingInput) {
+		t.Fatalf("chargeback reversal must use exact inverse accounts: %v", err)
+	}
+
 	tx, err = pool.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -169,6 +232,17 @@ func TestFinanceCaseSettlementMappingLifecyclePostgres(t *testing.T) {
 	resolved, err = ResolveFinanceCaseSettlementMappingTx(ctx, tx, tenant, "OM", "OMR", FinanceCaseChargeback, "")
 	if err != nil || resolved.ID != chargebackMapping.ID {
 		t.Fatalf("resolve exact chargeback mapping: %+v %v", resolved, err)
+	}
+	if err = tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	tx, err = pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolved, err = ResolveFinanceCaseSettlementMappingTx(ctx, tx, tenant, "OM", "OMR", FinanceCaseChargebackTerminalReversal, chargebackMapping.ID)
+	if err != nil || resolved.ID != chargebackReversal.ID || resolved.ReversesMappingID == nil || *resolved.ReversesMappingID != chargebackMapping.ID {
+		t.Fatalf("resolve exact chargeback terminal reversal mapping: %+v %v", resolved, err)
 	}
 	if err = tx.Commit(ctx); err != nil {
 		t.Fatal(err)
@@ -236,6 +310,41 @@ func TestFinanceCaseSettlementMappingLifecyclePostgres(t *testing.T) {
 	if _, err = store.DisableFinanceCaseSettlementMapping(ctx, otherOperator, replacement.ID, "cross-tenant disable"); !errors.Is(err, ErrFinanceCaseSettlementMappingNotFound) {
 		t.Fatalf("cross-tenant mapping access must be hidden: %v", err)
 	}
+	if _, err = store.CreateFinanceCaseSettlementMapping(ctx, otherOperator, chargebackReversalInput, "cross-tenant original mapping"); !errors.Is(err, ErrFinanceCaseSettlementMappingInput) {
+		t.Fatalf("cross-tenant original mapping reference must fail closed: %v", err)
+	}
+	if _, err = store.DisableFinanceCaseSettlementMapping(ctx, operator, chargebackMapping.ID, "retired original chargeback mapping"); err != nil {
+		t.Fatalf("disable original chargeback mapping: %v", err)
+	}
+	tx, err = pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolved, err = ResolveFinanceCaseSettlementMappingTx(ctx, tx, tenant, "OM", "OMR", FinanceCaseChargebackTerminalReversal, chargebackMapping.ID)
+	if err != nil || resolved.ID != chargebackReversal.ID {
+		t.Fatalf("terminal reversal must remain tied to its disabled original mapping: %+v %v", resolved, err)
+	}
+	if err = tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = store.DisableFinanceCaseSettlementMapping(ctx, operator, chargebackReversal.ID, "retire terminal reversal mapping"); err != nil {
+		t.Fatalf("disable terminal reversal mapping: %v", err)
+	}
+	chargebackReversalReplacement, err := store.CreateFinanceCaseSettlementMapping(ctx, operator, chargebackReversalInput, "replacement terminal reversal mapping")
+	if err != nil || chargebackReversalReplacement.ID == chargebackReversal.ID {
+		t.Fatalf("replacement terminal reversal mapping must have a new identity: %+v %v", chargebackReversalReplacement, err)
+	}
+	tx, err = pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolved, err = ResolveFinanceCaseSettlementMappingTx(ctx, tx, tenant, "OM", "OMR", FinanceCaseChargebackTerminalReversal, chargebackMapping.ID)
+	if err != nil || resolved.ID != chargebackReversalReplacement.ID {
+		t.Fatalf("resolve replacement terminal reversal mapping: %+v %v", resolved, err)
+	}
+	if err = tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
 
 	var createdEvents, disabledEvents int
 	if err = pool.QueryRow(ctx, "SELECT count(*) FROM finance_case_settlement_mapping_events WHERE tenant_id=$1 AND event_type='created'", tenant).Scan(&createdEvents); err != nil {
@@ -244,7 +353,7 @@ func TestFinanceCaseSettlementMappingLifecyclePostgres(t *testing.T) {
 	if err = pool.QueryRow(ctx, "SELECT count(*) FROM finance_case_settlement_mapping_events WHERE tenant_id=$1 AND event_type='disabled'", tenant).Scan(&disabledEvents); err != nil {
 		t.Fatal(err)
 	}
-	if createdEvents < 5 || disabledEvents != 1 {
+	if createdEvents < 7 || disabledEvents != 2 {
 		t.Fatalf("mapping lifecycle evidence incomplete: created=%d disabled=%d", createdEvents, disabledEvents)
 	}
 	if _, err = pool.Exec(ctx, "UPDATE finance_case_settlement_mapping_events SET reason='tampered' WHERE tenant_id=$1", tenant); err == nil {
