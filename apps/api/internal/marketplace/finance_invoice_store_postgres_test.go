@@ -13,7 +13,7 @@ import (
 
 func applyInvoiceStoreMigrations(t *testing.T, pool *pgxpool.Pool, ctx context.Context) {
 	t.Helper()
-	for _, name := range []string{"004_catalog.sql", "005_pricing.sql", "059_finance_invoice_snapshots.sql"} {
+	for _, name := range []string{"004_catalog.sql", "005_pricing.sql", "060_finance_invoice_snapshots.sql"} {
 		raw, err := os.ReadFile(filepath.Join("..", "..", "migrations", name))
 		if err != nil {
 			t.Fatalf("read %s: %v", name, err)
