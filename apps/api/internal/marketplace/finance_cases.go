@@ -546,3 +546,197 @@ func (s *Store) ReconcileFinanceCase(ctx context.Context, actor Actor, caseID, j
 }
 
 func (c FinanceCase) String() string { return fmt.Sprintf("finance case %s (%s)",c.ID,c.Status) }
+
+type FinanceProfessionalPayableAllocation struct {
+	CaseID string
+	CaseType string
+	OrderID string
+	SourcePaymentOperationID string
+	SourceAttributionID string
+	SourceJournalID string
+	ReconciledJournalID string
+	SettlementMappingID string
+	ReversalOfCaseID string
+	AmountMinor int64
+	Currency string
+	CaseUpdatedAt time.Time
+	IsReversal bool
+	Included bool
+	ExclusionReason string
+}
+
+const financeProfessionalPayableAllocationMaxLimit = 500
+
+var ErrFinanceProfessionalPayableAllocationInput = errors.New("invalid professional payable allocation query")
+var ErrFinanceProfessionalPayableAllocationTooLarge = errors.New("professional payable allocation query exceeds its row limit")
+
+// ListFinanceProfessionalPayableAllocations exposes Finance-owned payout
+// evidence without exposing Finance tables to Professional CRM. It returns
+// reconciled payouts and exact full payout reversals as separate source records;
+// refunds, chargebacks and unconfirmed cases are explicit exclusions.
+func (s *Store) ListFinanceProfessionalPayableAllocations(
+	ctx context.Context,
+	actor Actor,
+	from, to time.Time,
+	limit int,
+) ([]FinanceProfessionalPayableAllocation, error) {
+	if actor.Role != RoleProfessional || strings.TrimSpace(actor.SubjectID) == "" ||
+		strings.TrimSpace(actor.TenantID) == "" ||
+		Authorize(actor, Resource{TenantID: actor.TenantID, AssignedProfessionalID: actor.SubjectID}, ActionOrderRead) != nil {
+		return nil, ErrProfessionalCRMForbidden
+	}
+	if from.IsZero() || to.IsZero() || !to.After(from) || to.Sub(from) > 366*24*time.Hour ||
+		limit < 1 || limit > financeProfessionalPayableAllocationMaxLimit {
+		return nil, ErrFinanceProfessionalPayableAllocationInput
+	}
+
+	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+
+	rows, err := tx.Query(ctx, `
+		SELECT fc.id,fc.case_type,fc.order_id,fc.source_payment_operation_id,
+			fc.source_attribution_id,fc.source_journal_id,fc.reconciled_journal_id,
+			fc.reversal_of_case_id,fc.amount_minor,fc.currency,fc.status,fc.provider_outcome,fc.updated_at,
+			l.journal_id,l.amount_minor,l.currency,l.settlement_mapping_id,
+			rc.outcome,rc.settlement_mapping_id,rc.expected_amount_minor,rc.expected_currency,
+			rc.actual_debit_minor,rc.actual_credit_minor,rc.actual_currency,
+			sm.id,sm.case_type,sm.market_id,sm.currency,sm.reverses_mapping_id,
+			j.currency,j.reversal_of_id,
+			COALESCE(le.line_count,0),COALESCE(le.debit_count,0),COALESCE(le.credit_count,0),
+			COALESCE(le.debit_total,0),COALESCE(le.credit_total,0),
+			original.id,original.reconciled_journal_id,original_link.settlement_mapping_id
+		FROM finance_cases fc
+		JOIN orders o ON o.id=fc.order_id AND o.tenant_id=fc.tenant_id
+		JOIN provider_profiles p
+		  ON p.id=o.assigned_provider_id AND p.identity_id=$1 AND p.tenant_id=$2
+		LEFT JOIN finance_case_ledger_links l
+		  ON l.case_id=fc.id AND l.tenant_id=fc.tenant_id AND l.journal_id=fc.reconciled_journal_id
+		LEFT JOIN LATERAL (
+			SELECT outcome,settlement_mapping_id,expected_amount_minor,expected_currency,
+				actual_debit_minor,actual_credit_minor,actual_currency
+			FROM finance_case_reconciliation_checks
+			WHERE case_id=fc.id AND tenant_id=fc.tenant_id
+				AND journal_id=fc.reconciled_journal_id AND outcome='matched'
+			ORDER BY created_at DESC,id DESC LIMIT 1
+		) rc ON TRUE
+		LEFT JOIN finance_case_settlement_mappings sm
+		  ON sm.id=l.settlement_mapping_id AND sm.tenant_id=fc.tenant_id
+		LEFT JOIN ledger_journals j ON j.id=fc.reconciled_journal_id
+		LEFT JOIN LATERAL (
+			SELECT COUNT(*)::bigint AS line_count,
+				COUNT(*) FILTER (WHERE side='debit')::bigint AS debit_count,
+				COUNT(*) FILTER (WHERE side='credit')::bigint AS credit_count,
+				COALESCE(SUM(amount_minor) FILTER (WHERE side='debit'),0)::bigint AS debit_total,
+				COALESCE(SUM(amount_minor) FILTER (WHERE side='credit'),0)::bigint AS credit_total
+			FROM ledger_entries WHERE journal_id=fc.reconciled_journal_id
+		) le ON TRUE
+		LEFT JOIN finance_cases original
+		  ON original.id=fc.reversal_of_case_id AND original.tenant_id=fc.tenant_id
+			AND original.case_type='payout' AND original.status='reconciled'
+			AND original.order_id=fc.order_id
+			AND original.source_payment_operation_id=fc.source_payment_operation_id
+			AND original.source_attribution_id=fc.source_attribution_id
+			AND original.amount_minor=fc.amount_minor AND original.currency=fc.currency
+		LEFT JOIN finance_case_ledger_links original_link
+		  ON original_link.case_id=original.id AND original_link.tenant_id=original.tenant_id
+			AND original_link.journal_id=original.reconciled_journal_id
+		WHERE fc.tenant_id=$2
+			AND fc.case_type IN ('payout','payout_reversal','refund','chargeback')
+			AND fc.updated_at >= $3 AND fc.updated_at < $4
+		ORDER BY fc.updated_at DESC,fc.id DESC
+		LIMIT $5
+	`, actor.SubjectID, actor.TenantID, from.UTC(), to.UTC(), limit+1)
+	if err != nil {
+		return nil, err
+	}
+	allocations := make([]FinanceProfessionalPayableAllocation, 0, limit)
+	for rows.Next() {
+		var item FinanceProfessionalPayableAllocation
+		var status, providerOutcome string
+		var linkJournal, linkCurrency, linkMapping *string
+		var linkAmount *int64
+		var checkOutcome, checkMapping, checkCurrency, actualCurrency *string
+		var expectedAmount, actualDebit, actualCredit *int64
+		var mappingID, mappingCaseType, mappingMarket, mappingCurrency, mappingReverses *string
+		var journalCurrency, journalReversalOf *string
+		var originalID, originalJournal, originalMapping *string
+		var lineCount, debitCount, creditCount, debitTotal, creditTotal int64
+		if err = rows.Scan(
+			&item.CaseID,&item.CaseType,&item.OrderID,&item.SourcePaymentOperationID,
+			&item.SourceAttributionID,&item.SourceJournalID,&item.ReconciledJournalID,
+			&item.ReversalOfCaseID,&item.AmountMinor,&item.Currency,&status,&providerOutcome,&item.CaseUpdatedAt,
+			&linkJournal,&linkAmount,&linkCurrency,&linkMapping,
+			&checkOutcome,&checkMapping,&expectedAmount,&checkCurrency,&actualDebit,&actualCredit,&actualCurrency,
+			&mappingID,&mappingCaseType,&mappingMarket,&mappingCurrency,&mappingReverses,
+			&journalCurrency,&journalReversalOf,
+			&lineCount,&debitCount,&creditCount,&debitTotal,&creditTotal,
+			&originalID,&originalJournal,&originalMapping,
+		); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if len(allocations) == limit {
+			rows.Close()
+			return nil, ErrFinanceProfessionalPayableAllocationTooLarge
+		}
+		item.IsReversal = item.ReversalOfCaseID != ""
+		if item.CaseType != FinanceCasePayout && item.CaseType != FinanceCasePayoutReversal {
+			item.ExclusionReason = "not_professional_payout"
+		} else if status != FinanceCaseReconciled || providerOutcome != "confirmed" {
+			if providerOutcome == "unknown" {
+				item.ExclusionReason = "provider_outcome_unknown"
+			} else if status == FinanceCaseFailed {
+				item.ExclusionReason = "provider_case_failed"
+			} else {
+				item.ExclusionReason = "payout_not_reconciled"
+			}
+		} else if linkJournal == nil || *linkJournal != item.ReconciledJournalID ||
+			linkAmount == nil || *linkAmount != item.AmountMinor ||
+			linkCurrency == nil || *linkCurrency != item.Currency ||
+			linkMapping == nil || *linkMapping == "" ||
+			checkOutcome == nil || *checkOutcome != "matched" ||
+			checkMapping == nil || *checkMapping != *linkMapping ||
+			expectedAmount == nil || *expectedAmount != item.AmountMinor ||
+			checkCurrency == nil || *checkCurrency != item.Currency ||
+			actualDebit == nil || *actualDebit != item.AmountMinor ||
+			actualCredit == nil || *actualCredit != item.AmountMinor ||
+			actualCurrency == nil || *actualCurrency != item.Currency ||
+			mappingID == nil || *mappingID != *linkMapping ||
+			mappingCaseType == nil || *mappingCaseType != item.CaseType ||
+			mappingMarket == nil || mappingCurrency == nil || *mappingCurrency != item.Currency ||
+			journalCurrency == nil || *journalCurrency != item.Currency ||
+			lineCount != 2 || debitCount != 1 || creditCount != 1 ||
+			debitTotal != item.AmountMinor || creditTotal != item.AmountMinor {
+			item.ExclusionReason = "allocation_evidence_incomplete"
+		} else if item.CaseType == FinanceCasePayout {
+			if item.ReversalOfCaseID != "" || mappingReverses != nil || journalReversalOf != nil {
+				item.ExclusionReason = "payout_journal_or_mapping_mismatch"
+			} else {
+				item.Included = true
+				item.SettlementMappingID = *linkMapping
+			}
+		} else if originalID == nil || *originalID == "" ||
+			originalJournal == nil || *originalJournal == "" ||
+			originalMapping == nil || *originalMapping == "" ||
+			journalReversalOf == nil || *journalReversalOf != *originalJournal ||
+			mappingReverses == nil || *mappingReverses != *originalMapping {
+			item.ExclusionReason = "payout_reversal_origin_unavailable"
+		} else {
+			item.Included = true
+			item.SettlementMappingID = *linkMapping
+		}
+		allocations = append(allocations, item)
+	}
+	if err = rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	rows.Close()
+	if err = tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return allocations, nil
+}
