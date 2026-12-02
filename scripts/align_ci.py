@@ -208,6 +208,8 @@ def run_self_tests() -> None:
     assert classify_paths(["README.md"])[0] == "skip"
     assert classify_paths(["docs/contributing/guide.md"])[0] == "skip"
     assert classify_paths(["docs/adr/0001-test.md"])[0] == "run"
+    assert classify_paths([".github/workflows/ci.yml"])[0] == "run"
+    assert classify_paths(["./.github/workflows/ci.yml"])[0] == "run"
     assert classify_paths(["apps/api/internal/orders/service.go"])[0] == "run"
     assert classify_paths(["unknown/path.bin"])[0] == "run"
     assert classify_paths(["README.md", "unknown/path.bin"])[0] == "run"
