@@ -16,7 +16,7 @@ import urllib.request
 from collections.abc import Callable
 from typing import Any
 
-AUTHORIZATION_LABEL = "guard:authorize-protected-paths"
+AUTHORIZATION_LABEL = "needs-human"
 AUTHORIZED_BRANCH = "ci/issue-581-maintainer-authorized-workflow-change-path"
 AUTHORIZED_ISSUE = 581
 ALLOWED_PROTECTED_PATHS = frozenset({
