@@ -196,14 +196,15 @@ def trusted_decisions_file(base: str) -> str:
             raise RuntimeError(f"could not read trusted decision source {path}: {blob.stderr.strip()}")
         contents[path] = blob.stdout
 
-    entries: list[tuple[str, str]] = []
+    rules: list[tuple[str, str]] = []
+    decisions: list[tuple[str, str]] = []
     accepted_adrs = 0
     for path in paths:
         if not path.startswith("docs/adr/") or not path.endswith(".md"):
             continue
         parsed = _accepted_adr_decision(path, contents[path])
         if parsed:
-            entries.append(parsed)
+            decisions.append(parsed)
             accepted_adrs += 1
     if accepted_adrs == 0:
         raise RuntimeError("no accepted ADR decisions were found in the trusted base")
@@ -212,16 +213,16 @@ def trusted_decisions_file(base: str) -> str:
         for rule in _section_bullets(contents["AGENTS.md"], section_name):
             compact = _compact_markdown(rule, 500)
             if compact:
-                entries.append((f"AGENTS.md {section_name}: {compact[:120]}", compact))
+                rules.append((f"AGENTS.md {section_name}: {compact[:120]}", compact))
 
     for plan_name in ("tech-plan.md", "business-plan.md"):
         plan_path = f"docs/vision/{plan_name}"
         for heading, body in _top_level_sections(contents[plan_path]):
             compact = _compact_markdown(body, 650)
             if compact:
-                entries.append((f"{plan_name}: {heading}", compact))
+                decisions.append((f"{plan_name}: {heading}", compact))
 
-    entries.append((
+    rules.append((
         "CI security boundary: privileged pull-request workflows use trusted base policy and never execute PR-head code with provider secrets",
         "The Work Item Guard checks the PR using scripts checked out from the trusted base commit. The PR head is fetched and materialized only as untrusted data for diff analysis; do not run PR scripts, hooks, build steps or other PR-controlled code in the secret-bearing job.",
     ))
@@ -237,7 +238,10 @@ def trusted_decisions_file(base: str) -> str:
         "## Rules written in this repo",
         "",
     ]
-    for title, why in entries:
+    for title, why in rules:
+        lines.extend([f"- {title}", f"  Why: {why}", ""])
+    lines.extend(["## Decisions written in this repo", ""])
+    for title, why in decisions:
         lines.extend([f"- {title}", f"  Why: {why}", ""])
     handle = tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".md", prefix="align-decisions-", delete=False)
     try:
