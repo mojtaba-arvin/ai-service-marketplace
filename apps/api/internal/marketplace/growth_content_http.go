@@ -11,6 +11,82 @@ import (
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/growthcontent"
 )
 
+const publicGrowthContentPath = "/v1/public/growth-content/"
+const maxPublicGrowthContentResponseBytes = 72 * 1024
+
+// servePublicGrowthContent is deliberately unauthenticated and read-only. All
+// key dimensions come from the path; Host and forwarded-host headers are never
+// consulted for market, locale, service or region selection.
+func (h *Handler) servePublicGrowthContent(w http.ResponseWriter, r *http.Request) bool {
+	if !strings.HasPrefix(r.URL.Path, publicGrowthContentPath) {
+		return false
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	if r.Method != http.MethodGet {
+		w.Header().Set("Allow", http.MethodGet)
+		writeError(w, http.StatusMethodNotAllowed, "only GET is supported")
+		return true
+	}
+	if r.URL.RawQuery != "" {
+		writeError(w, http.StatusNotFound, "not found")
+		return true
+	}
+	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
+	if len(parts) != 9 || parts[0] != "v1" || parts[1] != "public" ||
+		parts[2] != "growth-content" {
+		writeError(w, http.StatusNotFound, "not found")
+		return true
+	}
+	if h.Store == nil || h.Store.DB == nil {
+		writeError(w, http.StatusServiceUnavailable, "public growth content is unavailable")
+		return true
+	}
+	key := growthcontent.Key{
+		Market: parts[3], Locale: parts[4], Service: parts[5], Region: parts[7],
+	}
+	resolver := growthcontent.PublicResolver{
+		Repository: postgresGrowthContentRepository{store: h.Store},
+	}
+	page, err := resolver.Resolve(r.Context(), key, parts[6], parts[8])
+	if err != nil {
+		if errors.Is(err, growthcontent.ErrNotFound) || errors.Is(err, growthcontent.ErrInvalid) ||
+			errors.Is(err, growthcontent.ErrIneligible) {
+			writeError(w, http.StatusNotFound, "not found")
+			return true
+		}
+		writeError(w, http.StatusServiceUnavailable, "public growth content is unavailable")
+		return true
+	}
+	body, err := json.Marshal(page)
+	if err != nil || len(body) > maxPublicGrowthContentResponseBytes {
+		writeError(w, http.StatusInternalServerError, "public growth content response is unavailable")
+		return true
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", page.CacheControl)
+	w.Header().Set("CDN-Cache-Control", "no-store")
+	w.Header().Set("Surrogate-Control", "no-store")
+	w.Header().Set("ETag", page.ETag)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if matchesPublicGrowthETag(r.Header.Get("If-None-Match"), page.ETag) {
+		w.WriteHeader(http.StatusNotModified)
+		return true
+	}
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(body)
+	return true
+}
+
+func matchesPublicGrowthETag(header, etag string) bool {
+	for _, candidate := range strings.Split(header, ",") {
+		candidate = strings.TrimSpace(candidate)
+		if candidate == "*" || candidate == etag || strings.TrimPrefix(candidate, "W/") == etag {
+			return true
+		}
+	}
+	return false
+}
+
 func (h *Handler) serveGrowthContent(w http.ResponseWriter,r *http.Request) bool {
 	if !strings.HasPrefix(r.URL.Path,"/v1/operator/growth-content/"){return false}
 	principal,err:=h.principal(r)
