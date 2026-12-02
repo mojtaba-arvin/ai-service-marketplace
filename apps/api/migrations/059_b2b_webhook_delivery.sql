@@ -200,10 +200,12 @@ BEFORE TRUNCATE ON b2b_webhook_delivery_replay_events
 FOR EACH STATEMENT EXECUTE FUNCTION reject_b2b_webhook_evidence_mutation();
 
 CREATE OR REPLACE FUNCTION reject_b2b_webhook_truncate()
-RETURNS trigger LANGUAGE plpgsql AS $
+RETURNS trigger LANGUAGE plpgsql
+AS '
 BEGIN
-    RAISE EXCEPTION 'webhook subscription and delivery records cannot be truncated';
-END $;
+    RAISE EXCEPTION ''webhook subscription and delivery records cannot be truncated'';
+END;
+';
 DROP TRIGGER IF EXISTS b2b_webhook_subscriptions_no_truncate ON b2b_webhook_subscriptions;
 CREATE TRIGGER b2b_webhook_subscriptions_no_truncate
 BEFORE TRUNCATE ON b2b_webhook_subscriptions
