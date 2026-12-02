@@ -81,6 +81,9 @@ func Validate(p Page) error {
 		len(strings.TrimSpace(p.Body)) < 200 || len(strings.Fields(p.Body)) < 40 || len(p.Body) > 50000 {
 		return ErrInvalid
 	}
+	if len(p.StructuredData) > 16*1024 {
+		return ErrInvalid
+	}
 	if len(p.StructuredData) > 0 {
 		if !json.Valid(p.StructuredData) {
 			return ErrInvalid
