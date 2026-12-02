@@ -350,10 +350,10 @@ export default function GrowthEditorialWorkspace() {
                         <h3>Independent review</h3>
                         <label htmlFor="growth-review-reason">Review reason</label>
                         <textarea id="growth-review-reason" value={reviewReason} onChange={(event) => setReviewReason(event.target.value)} rows={3} />
-                        <label htmlFor="growth-approval-reference">Approval reference (if approved)</label>
+                        <label htmlFor="growth-approval-reference">Approval reference (required to approve)</label>
                         <input id="growth-approval-reference" value={approvalReference} onChange={(event) => setApprovalReference(event.target.value)} />
                         <div className="button-row">
-                          <button disabled={busy || reviewReason.trim().length < 8} onClick={() => void mutateVersion(selectedVersion.id, "review", { approve: true, reason: reviewReason.trim(), approval_reference: approvalReference.trim() }, "Version approved for publication.")}>Approve</button>
+                          <button disabled={busy || reviewReason.trim().length < 8 || approvalReference.trim().length < 3} onClick={() => void mutateVersion(selectedVersion.id, "review", { approve: true, reason: reviewReason.trim(), approval_reference: approvalReference.trim() }, "Version approved for publication.")}>Approve</button>
                           <button className="button-secondary" disabled={busy || reviewReason.trim().length < 8} onClick={() => void mutateVersion(selectedVersion.id, "review", { approve: false, reason: reviewReason.trim() }, "Version rejected with an immutable review event.")}>Reject</button>
                         </div>
                       </div>
