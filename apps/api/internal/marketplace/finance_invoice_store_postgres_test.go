@@ -48,7 +48,7 @@ func TestFinanceInvoiceStoreAuthorizationReplayAndTenantScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	op, sourceJournalID := createSucceededOrderCapture(t, ctx, pool, store, customer, orderID,
-		"store-capture-"+suffix, "store-capture-"+suffix, 1000, "OMR")
+		"store-capture-"+suffix, "storecapture"+suffix, 1000, "OMR")
 	attribution, err := store.AttributeSuccessfulOrderCapture(ctx, op.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -168,7 +168,7 @@ func TestFinanceInvoiceStoreAuthorizationReplayAndTenantScope(t *testing.T) {
 	if err != nil || len(correctionRules) != 1 || correctionRules[0].ID != rule2.ID {
 		t.Fatalf("correction must resolve the exact later tax-rule revision: rules=%#v err=%v", correctionRules, err)
 	}
-	compensationJournalID := createOrderPaymentAttributionJournal(t, ctx, pool, store, 25, "OMR", "store-comp-"+suffix)
+	compensationJournalID := createOrderPaymentAttributionJournal(t, ctx, pool, store, 25, "OMR", "storecomp"+suffix)
 	correctionInput := invoiceInput
 	correctionInput.ID = "store-correction-" + suffix
 	correctionInput.IdempotencyKey = "store-correction-key-" + suffix
