@@ -221,6 +221,9 @@ func (s *Store) CreateProfessionalInvoiceRequest(
 	if input.CorrectionOfID != "" || input.Version != 1 || input.FinancialCorrection {
 		return InvoiceRecord{}, ErrForbidden
 	}
+	if len(input.TaxInputs) == 0 {
+		return InvoiceRecord{}, ErrInvoiceTaxConfigurationMissing
+	}
 	// Professionals cannot choose an effective date to select a historical or
 	// future tax rule. Finance stamps the request and tax calculation itself.
 	issuedAt := time.Now().UTC()
