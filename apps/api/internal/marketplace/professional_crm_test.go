@@ -355,3 +355,245 @@ func TestProfessionalCRMIsolationReportsAndExportAuditContractPostgres(t *testin
 			paymentEventsBefore, paymentEventsAfter, linksBefore, linksAfter)
 	}
 }
+
+
+func TestProfessionalIncomeReportUsesFinancePayableAllocationsPostgres(t *testing.T) {
+	pool, ctx := newFinanceApplicationPool(t)
+	prepareProfessionalCRMSchema(t, ctx, pool)
+	store := &Store{DB: pool}
+
+	tenant := "crm-income-" + newTestID(t)
+	customer := seedOrderPaymentAttributionCustomer(t, ctx, pool, tenant)
+	professionalIdentity := newTestIdentity(t, ctx, pool)
+	providerID := "crm-income-provider-" + newTestID(t)
+	if _, err := pool.Exec(ctx, `INSERT INTO provider_profiles(id,identity_id,tenant_id,display_name)
+		VALUES($1,$2,$3,'Professional income test provider')`, providerID, professionalIdentity, tenant); err != nil {
+		t.Fatal(err)
+	}
+	professional := Actor{SubjectID: professionalIdentity, TenantID: tenant, Role: RoleProfessional}
+	requester := seedFinanceApplicationOperator(t, ctx, pool, tenant, ActionFinanceCaseManage)
+	approver := seedFinanceApplicationOperator(t, ctx, pool, tenant,
+		ActionFinanceCaseManage, ActionFinanceCaseSettlementMappingsManage)
+
+	seedOrderPaymentAttributionMarket(t, ctx, pool, "OM", "OMR", true)
+	seedOrderPaymentAttributionMarket(t, ctx, pool, "US", "USD", true)
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	insertAssignedOrder := func(currency, market string) string {
+		orderID := "crm-income-order-" + newTestID(t)
+		if _, err := pool.Exec(ctx, `INSERT INTO orders(
+			id,customer_id,idempotency_key,amount_minor,currency,status,tenant_id,
+			assigned_provider_id,scheduled_at,country_code,region_code,city_code,area_code,created_at,updated_at
+		) VALUES($1,$2,$3,12345,$4,'completed',$5,$6,now(),$7,'region','city','area',$8,$8)`,
+			orderID, customer.SubjectID, "income-order-key-"+orderID, currency, tenant, providerID, market, now); err != nil {
+			t.Fatal(err)
+		}
+		return orderID
+	}
+	orderOMR := insertAssignedOrder("OMR", "OM")
+	orderUSD := insertAssignedOrder("USD", "US")
+	orderGrossOnly := insertAssignedOrder("OMR", "OM")
+	orderMissingAttribution := insertAssignedOrder("OMR", "OM")
+
+	captureOMR, captureJournalOMR := createSucceededOrderCapture(t, ctx, pool, store, customer,
+		orderOMR, "income-capture-"+orderOMR, "income-omr-"+newTestID(t), 12345, "OMR")
+	attributionOMR, err := store.AttributeSuccessfulOrderCapture(ctx, captureOMR.ID)
+	if err != nil { t.Fatal(err) }
+	captureUSD, captureJournalUSD := createSucceededOrderCapture(t, ctx, pool, store, customer,
+		orderUSD, "income-capture-"+orderUSD, "income-usd-"+newTestID(t), 12345, "USD")
+	attributionUSD, err := store.AttributeSuccessfulOrderCapture(ctx, captureUSD.ID)
+	if err != nil { t.Fatal(err) }
+	captureGrossOnly, grossCaptureJournal := createSucceededOrderCapture(t, ctx, pool, store, customer,
+		orderGrossOnly, "income-capture-"+orderGrossOnly, "income-gross-"+newTestID(t), 12345, "OMR")
+	if _, err = store.AttributeSuccessfulOrderCapture(ctx, captureGrossOnly.ID); err != nil { t.Fatal(err) }
+
+	suffix := newTestID(t)[:8]
+	payableOMR, err := store.CreateLedgerAccount(ctx, "crm_income_payable_omr_"+suffix, "OMR", "credit")
+	if err != nil { t.Fatal(err) }
+	cashOMR, err := store.CreateLedgerAccount(ctx, "crm_income_cash_omr_"+suffix, "OMR", "debit")
+	if err != nil { t.Fatal(err) }
+	payableUSD, err := store.CreateLedgerAccount(ctx, "crm_income_payable_usd_"+suffix, "USD", "credit")
+	if err != nil { t.Fatal(err) }
+	cashUSD, err := store.CreateLedgerAccount(ctx, "crm_income_cash_usd_"+suffix, "USD", "debit")
+	if err != nil { t.Fatal(err) }
+
+	payoutMappingOMR, err := store.CreateFinanceCaseSettlementMapping(ctx, approver, FinanceCaseSettlementMappingInput{
+		MarketID: "OM", Currency: "OMR", CaseType: FinanceCasePayout,
+		DebitAccountID: payableOMR.ID, CreditAccountID: cashOMR.ID,
+		DebitAccountRole: FinanceSettlementRoleProfessionalPayable, CreditAccountRole: FinanceSettlementRoleCashClearing,
+	}, "Professional OMR payout settlement mapping")
+	if err != nil { t.Fatal(err) }
+	reversalMappingOMR, err := store.CreateFinanceCaseSettlementMapping(ctx, approver, FinanceCaseSettlementMappingInput{
+		MarketID: "OM", Currency: "OMR", CaseType: FinanceCasePayoutReversal,
+		DebitAccountID: cashOMR.ID, CreditAccountID: payableOMR.ID,
+		DebitAccountRole: FinanceSettlementRoleCashClearing, CreditAccountRole: FinanceSettlementRoleProfessionalPayable,
+		ReversesMappingID: payoutMappingOMR.ID,
+	}, "Exact inverse of professional OMR payout mapping")
+	if err != nil { t.Fatal(err) }
+	payoutMappingUSD, err := store.CreateFinanceCaseSettlementMapping(ctx, approver, FinanceCaseSettlementMappingInput{
+		MarketID: "US", Currency: "USD", CaseType: FinanceCasePayout,
+		DebitAccountID: payableUSD.ID, CreditAccountID: cashUSD.ID,
+		DebitAccountRole: FinanceSettlementRoleProfessionalPayable, CreditAccountRole: FinanceSettlementRoleCashClearing,
+	}, "Professional USD payout settlement mapping")
+	if err != nil { t.Fatal(err) }
+
+	fakeProvider := NewFakePaymentProvider(FakeProviderSuccess, []byte("offline-crm-income-webhook-secret-at-least-32-bytes"))
+	verifier := PaymentProviderFinanceCaseWebhookVerifier{Provider: fakeProvider, ProviderCode: "fake"}
+	createReconciledPayout := func(orderID string, operation PaymentOperation, sourceJournal string, amount int64,
+		currency string, payable, cash LedgerAccount) (FinanceCase, string) {
+		key := "crm-professional-payout-" + orderID
+		input := FinanceCaseInput{CaseType: FinanceCasePayout, OrderID: orderID,
+			SourcePaymentOperationID: operation.ID, SourceJournalID: sourceJournal, ProviderCode: "fake",
+			ProviderIdempotencyKey: key, AmountMinor: amount, Currency: currency,
+			Reason: "Approved professional payable allocation"}
+		financeCase, _, createErr := store.CreateFinanceCase(ctx, requester, input)
+		if createErr != nil { t.Fatalf("create payout case: %v", createErr) }
+		financeCase, createErr = store.AcceptFinanceCase(ctx, approver, financeCase.ID, "Approve payout allocation")
+		if createErr != nil { t.Fatalf("accept payout case: %v", createErr) }
+		event := PaymentWebhook{EventID: "evt-" + key, OperationKey: key, Status: "succeeded",
+			ExternalReference: "provider-" + key, AmountMinor: amount, Currency: currency}
+		payload, signature := signedFinanceCaseWebhook(t, fakeProvider, event)
+		financeCase, _, createErr = store.ApplyFinanceCaseWebhook(ctx, verifier, payload, signature)
+		if createErr != nil { t.Fatalf("confirm payout case: %v", createErr) }
+		journal, createErr := store.PostJournal(ctx, "crm-income-payout-journal-"+orderID, currency,
+			"Professional payable settlement", []JournalLine{
+				{AccountCode: payable.Code, Side: "debit", AmountMinor: amount, Currency: currency},
+				{AccountCode: cash.Code, Side: "credit", AmountMinor: amount, Currency: currency},
+			})
+		if createErr != nil { t.Fatalf("post payout journal: %v", createErr) }
+		financeCase, createErr = store.ReconcileFinanceCase(ctx, approver, financeCase.ID, journal.ID,
+			"Finance payout case and balanced journal match")
+		if createErr != nil || financeCase.Status != FinanceCaseReconciled {
+			t.Fatalf("reconcile payout case: %+v err=%v", financeCase, createErr)
+		}
+		return financeCase, journal.ID
+	}
+	payoutOMR, payoutJournalOMR := createReconciledPayout(orderOMR, captureOMR, captureJournalOMR, 8000, "OMR", payableOMR, cashOMR)
+	payoutUSD, payoutJournalUSD := createReconciledPayout(orderUSD, captureUSD, captureJournalUSD, 6000, "USD", payableUSD, cashUSD)
+
+	reversalKey := "crm-professional-payout-reversal-" + orderOMR
+	reversalInput := FinanceCaseInput{CaseType: FinanceCasePayoutReversal, OrderID: orderOMR,
+		SourcePaymentOperationID: captureOMR.ID, SourceJournalID: captureJournalOMR, ProviderCode: "fake",
+		ProviderIdempotencyKey: reversalKey, AmountMinor: 8000, Currency: "OMR",
+		ReversalOfCaseID: payoutOMR.ID, Reason: "Approved full professional payout reversal"}
+	reversal, _, err := store.CreateFinanceCase(ctx, requester, reversalInput)
+	if err != nil { t.Fatalf("create payout reversal: %v", err) }
+	reversal, err = store.AcceptFinanceCase(ctx, approver, reversal.ID, "Approve full payout reversal")
+	if err != nil { t.Fatal(err) }
+	reversalEvent := PaymentWebhook{EventID: "evt-" + reversalKey, OperationKey: reversalKey, Status: "succeeded",
+		ExternalReference: "provider-" + reversalKey, AmountMinor: 8000, Currency: "OMR"}
+	reversalPayload, reversalSignature := signedFinanceCaseWebhook(t, fakeProvider, reversalEvent)
+	reversal, _, err = store.ApplyFinanceCaseWebhook(ctx, verifier, reversalPayload, reversalSignature)
+	if err != nil { t.Fatal(err) }
+	compensation, err := store.ReverseJournal(ctx, "crm-income-reverse-journal-"+orderOMR, payoutJournalOMR, "Full payout reversal")
+	if err != nil { t.Fatal(err) }
+	reversal, err = store.ReconcileFinanceCase(ctx, approver, reversal.ID, compensation.ID, "Exact payout reversal journal reconciled")
+	if err != nil || reversal.Status != FinanceCaseReconciled { t.Fatalf("reconcile payout reversal: %+v err=%v", reversal, err) }
+
+	unknownKey := "crm-professional-unknown-payout-" + orderUSD
+	unknownInput := FinanceCaseInput{CaseType: FinanceCasePayout, OrderID: orderUSD,
+		SourcePaymentOperationID: captureUSD.ID, SourceJournalID: captureJournalUSD, ProviderCode: "fake",
+		ProviderIdempotencyKey: unknownKey, AmountMinor: 500, Currency: "USD", Reason: "Provider outcome unknown"}
+	unknownCase, _, err := store.CreateFinanceCase(ctx, requester, unknownInput)
+	if err != nil { t.Fatal(err) }
+	unknownCase, err = store.AcceptFinanceCase(ctx, approver, unknownCase.ID, "Approve unknown outcome test")
+	if err != nil { t.Fatal(err) }
+	unknownCase, err = store.MarkFinanceCaseProviderUnknown(ctx, approver, unknownCase.ID, "Provider status could not be verified")
+	if err != nil { t.Fatal(err) }
+
+	for _, input := range []FinanceCaseInput{
+		{CaseType: FinanceCaseRefund, OrderID: orderUSD, SourcePaymentOperationID: captureUSD.ID,
+			SourceJournalID: captureJournalUSD, ProviderCode: "fake", ProviderIdempotencyKey: "crm-refund-"+orderUSD,
+			AmountMinor: 1000, Currency: "USD", Reason: "Refund must not be professional income"},
+		{CaseType: FinanceCaseChargeback, OrderID: orderUSD, SourcePaymentOperationID: captureUSD.ID,
+			SourceJournalID: captureJournalUSD, ProviderCode: "fake", ProviderIdempotencyKey: "crm-chargeback-"+orderUSD,
+			AmountMinor: 500, Currency: "USD", Reason: "Chargeback must not be professional income"},
+	} {
+		if _, _, err = store.CreateFinanceCase(ctx, requester, input); err != nil {
+			t.Fatalf("create excluded %s case: %v", input.CaseType, err)
+		}
+	}
+
+	from, to := now.Add(-time.Hour), now.Add(time.Hour)
+	var journalsBefore, entriesBefore, paymentsBefore, paymentEventsBefore, linksBefore int
+	for query, destination := range map[string]*int{
+		"SELECT count(*) FROM ledger_journals": &journalsBefore,
+		"SELECT count(*) FROM ledger_entries": &entriesBefore,
+		"SELECT count(*) FROM payment_operations": &paymentsBefore,
+		"SELECT count(*) FROM payment_operation_events": &paymentEventsBefore,
+		"SELECT count(*) FROM payment_ledger_links": &linksBefore,
+	} {
+		if err = pool.QueryRow(ctx, query).Scan(destination); err != nil { t.Fatal(err) }
+	}
+	report, err := store.GetProfessionalIncomeReport(ctx, professional, from, to, 50)
+	if err != nil { t.Fatal(err) }
+	if !report.IncomeAttributionAvailable || report.IncludedSources != 3 || len(report.Sources) != 3 ||
+		len(report.TotalsByCurrency) != 2 || len(report.ExcludedSources) != 3 ||
+		len(report.ExcludedOrders) != 2 || report.ExcludedCount != 5 {
+		t.Fatalf("unexpected Finance-backed professional income report: %#v", report)
+	}
+	if report.TotalsByCurrency[0].Currency != "OMR" || report.TotalsByCurrency[0].TotalMinor != 0 ||
+		report.TotalsByCurrency[0].SourceCount != 2 ||
+		report.TotalsByCurrency[1].Currency != "USD" || report.TotalsByCurrency[1].TotalMinor != 6000 ||
+		report.TotalsByCurrency[1].SourceCount != 1 {
+		t.Fatalf("income must be netted per currency without mixed-currency aggregation: %#v", report.TotalsByCurrency)
+	}
+	seenPayoutOMR, seenReversalOMR, seenPayoutUSD := false, false, false
+	for _, source := range report.Sources {
+		switch source.CaseID {
+		case payoutOMR.ID:
+			seenPayoutOMR = source.SignedAmountMinor == 8000 && !source.IsReversal &&
+				source.SourceAttributionID == attributionOMR.ID && source.SourceJournalID == captureJournalOMR &&
+				source.PayoutJournalID == payoutJournalOMR && source.SettlementMappingID == payoutMappingOMR.ID
+		case reversal.ID:
+			seenReversalOMR = source.SignedAmountMinor == -8000 && source.IsReversal &&
+				source.ReversalOfCaseID == payoutOMR.ID && source.PayoutJournalID == compensation.ID &&
+				source.SettlementMappingID == reversalMappingOMR.ID
+		case payoutUSD.ID:
+			seenPayoutUSD = source.SignedAmountMinor == 6000 && !source.IsReversal &&
+				source.SourceAttributionID == attributionUSD.ID && source.SourceJournalID == captureJournalUSD &&
+				source.PayoutJournalID == payoutJournalUSD && source.SettlementMappingID == payoutMappingUSD.ID
+		}
+	}
+	if !seenPayoutOMR || !seenReversalOMR || !seenPayoutUSD {
+		t.Fatalf("report source provenance or reversal sign is incorrect: %#v", report.Sources)
+	}
+	seenUnknown, seenRefund, seenChargeback := false, false, false
+	for _, excluded := range report.ExcludedSources {
+		switch excluded.CaseID {
+		case unknownCase.ID:
+			seenUnknown = excluded.Reason == "provider_outcome_unknown"
+		case "": 
+		case payoutOMR.ID, reversal.ID, payoutUSD.ID:
+			t.Fatalf("included payout source was also excluded: %#v", excluded)
+		default:
+			if excluded.CaseType == FinanceCaseRefund && excluded.Reason == "not_professional_payout" { seenRefund = true }
+			if excluded.CaseType == FinanceCaseChargeback && excluded.Reason == "not_professional_payout" { seenChargeback = true }
+		}
+	}
+	if !seenUnknown || !seenRefund || !seenChargeback {
+		t.Fatalf("unknown, refund and chargeback sources must be explicitly excluded: %#v", report.ExcludedSources)
+	}
+	seenMissingAttribution, seenGrossOnly := false, false
+	for _, excluded := range report.ExcludedOrders {
+		if excluded.OrderID == orderMissingAttribution { seenMissingAttribution = excluded.Reason == "missing_order_payment_attribution" }
+		if excluded.OrderID == orderGrossOnly { seenGrossOnly = excluded.Reason == "verified_gross_capture_without_payable_allocation_in_report_window" }
+	}
+	if !seenMissingAttribution || !seenGrossOnly {
+		t.Fatalf("missing attribution must remain distinct from verified gross capture without payable allocation: %#v", report.ExcludedOrders)
+	}
+	var journalsAfter, entriesAfter, paymentsAfter, paymentEventsAfter, linksAfter int
+	for query, destination := range map[string]*int{
+		"SELECT count(*) FROM ledger_journals": &journalsAfter,
+		"SELECT count(*) FROM ledger_entries": &entriesAfter,
+		"SELECT count(*) FROM payment_operations": &paymentsAfter,
+		"SELECT count(*) FROM payment_operation_events": &paymentEventsAfter,
+		"SELECT count(*) FROM payment_ledger_links": &linksAfter,
+	} {
+		if err = pool.QueryRow(ctx, query).Scan(destination); err != nil { t.Fatal(err) }
+	}
+	if journalsAfter != journalsBefore || entriesAfter != entriesBefore || paymentsAfter != paymentsBefore ||
+		paymentEventsAfter != paymentEventsBefore || linksAfter != linksBefore {
+		t.Fatal("professional income report mutated Finance or payment records")
+	}
+	if grossCaptureJournal == "" { t.Fatal("gross-only capture journal fixture was not created") }
+}
