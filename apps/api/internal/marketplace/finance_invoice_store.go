@@ -175,7 +175,7 @@ func (s *Store) CreateInvoiceSnapshot(
 	if err = authorizeOperatorTx(ctx, tx, actor, Resource{TenantID: record.TenantID}, action); err != nil {
 		return InvoiceRecord{}, err
 	}
-	lockKey := record.TenantID + "|" + actor.SubjectID + "|" + record.IdempotencyKey
+	lockKey := record.TenantID + "|" + record.IssuerReference + "|" + record.IdempotencyKey
 	if _, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtext($1))", lockKey); err != nil {
 		return InvoiceRecord{}, err
 	}
