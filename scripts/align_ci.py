@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import argparse
 import os
-import re
 import subprocess
 import sys
 import tempfile
@@ -92,13 +91,7 @@ def classify_paths(paths: list[str], forced: bool = False) -> tuple[str, str]:
         if normalized in DECISION_NAMES or normalized.startswith(DECISION_PREFIXES):
             relevant.append(normalized)
             continue
-        # Only clearly presentational/static assets are safe to skip.
-        suffix = Path(normalized).suffix.lower()
-        if suffix in {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".ico"} and not any(
-            marker in normalized.lower() for marker in ("security", "auth", "tenant", "payment", "ledger")
-        ):
-            continue
-        unknown.append(normalized)
+        # Unknown paths, including assets outside explicitly low-risk docs, fail safe.\n        unknown.append(normalized)
     if relevant:
         return "run", "decision-relevant paths changed: " + ", ".join(relevant[:8])
     if unknown:
@@ -140,22 +133,18 @@ def trusted_decisions_file(base: str) -> str:
 
 
 def result_kind(output: str, returncode: int) -> str:
-    statuses = {
-        match.group(1).upper()
-        for line in output.splitlines()
-        if (match := RESULT_LINE.match(line))
-    }
-    # Conflicting or mixed status output is never accepted as a pass.
-    if "CONFLICT" in statuses:
-        return "CONFLICT"
-    if "UNKNOWN" in statuses or len(statuses) > 1:
-        return "UNKNOWN"
-    if returncode == 0 and statuses == {"PASS"}:
+    """Map Align's documented --ci exit contract, never prose or JSON heuristics."""
+    del output  # --ci emits JSON; the exit code is the stable contract.
+    if returncode == 0:
         return "PASS"
+    if returncode == 1:
+        return "CONFLICT"
+    if returncode == 2:
+        return "UNKNOWN"
     return "ERROR"
 
 
-def run_align(base: str, decisions_file: str, providers: tuple[tuple[str, str], ...] = PROVIDERS,
+def run_align(base: str, decisions_file: str, title: str = "", providers: tuple[tuple[str, str], ...] = PROVIDERS,
               command_runner: Callable[..., subprocess.CompletedProcess[str]] = run) -> int:
     available = [(name, key) for name, key in providers if os.environ.get(key)]
     if not available:
@@ -168,12 +157,12 @@ def run_align(base: str, decisions_file: str, providers: tuple[tuple[str, str], 
             "align", "check", "--ci", "--base", base,
             "--decisions-file", decisions_file,
         ]
+        if title:
+            command.extend(["--title", title])
         result = command_runner(command, env=env)
         output = (result.stdout or "") + "\n" + (result.stderr or "")
         kind = result_kind(output, result.returncode)
         print(f"Align provider {provider}: {kind} (attempt {index}/{len(available)})")
-        if output.strip():
-            print(output.rstrip())
         if kind == "PASS":
             return 0
         # A genuine semantic conflict is a result, not a provider outage.
@@ -189,6 +178,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--base", default=os.environ.get("ALIGN_BASE_REF", ""))
     parser.add_argument("--force", action="store_true", help="honor the align:required PR override")
+    parser.add_argument("--title", default=os.environ.get("ALIGN_PR_TITLE", ""))
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args(argv)
     if args.self_test:
@@ -203,7 +193,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         decisions_file = trusted_decisions_file(args.base)
         try:
-            return run_align(args.base, decisions_file)
+            return run_align(args.base, decisions_file, title=args.title)
         finally:
             Path(decisions_file).unlink(missing_ok=True)
     except (OSError, ValueError, RuntimeError) as exc:
