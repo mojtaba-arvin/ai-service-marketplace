@@ -54,7 +54,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function PublicServiceRegionPage({ params }: PageProps) {
   const routeParams = await params;
-  const { page, route, canonical, origin } = await resolvePage(routeParams.market, routeParams.locale, routeParams.serviceId, routeParams.serviceSlug, routeParams.regionCode, routeParams.regionSlug);
+  const { page, route, origin } = await resolvePage(routeParams.market, routeParams.locale, routeParams.serviceId, routeParams.serviceSlug, routeParams.regionCode, routeParams.regionSlug);
   const structuredDataEscapes: Record<string, string> = {
     "<": "\\u003c", ">": "\\u003e", "&": "\\u0026",
   };
