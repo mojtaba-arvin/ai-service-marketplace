@@ -265,6 +265,7 @@ func parseGrowthContentQueueQuery(raw string)(growthcontent.ListFilter,string,in
 	allowed:=map[string]bool{"market":true,"locale":true,"service":true,"region":true,"status":true,"limit":true,"cursor":true}
 	for name,items:=range values{
 		if !allowed[name]||len(items)!=1{return growthcontent.ListFilter{},"",0,growthcontent.ErrInvalid}
+		if name!="limit"&&items[0]==""{return growthcontent.ListFilter{},"",0,growthcontent.ErrInvalid}
 	}
 	limit:=defaultGrowthContentQueueLimit
 	if rawLimit,ok:=values["limit"];ok{
