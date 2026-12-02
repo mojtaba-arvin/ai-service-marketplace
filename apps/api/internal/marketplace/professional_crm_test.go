@@ -383,7 +383,7 @@ func TestProfessionalIncomeReportUsesFinancePayableAllocationsPostgres(t *testin
 		if _, err := pool.Exec(ctx, `INSERT INTO orders(
 			id,customer_id,idempotency_key,amount_minor,currency,status,tenant_id,
 			assigned_provider_id,scheduled_at,country_code,region_code,city_code,area_code,created_at,updated_at
-		) VALUES($1,$2,$3,12345,$4,'completed',$5,$6,now(),$7,'region','city','area',$8,$8)`,
+		) VALUES($1,$2,$3,12345,$4,'requested',$5,$6,now(),$7,'region','city','area',$8,$8)`,
 			orderID, customer.SubjectID, "income-order-key-"+orderID, currency, tenant, providerID, market, now); err != nil {
 			t.Fatal(err)
 		}
