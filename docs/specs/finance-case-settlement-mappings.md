@@ -38,3 +38,20 @@ For payout reversal, the original payout case must already be reconciled with a 
 Missing, disabled, stale, cross-tenant, account-role, account-currency, amount, journal-line or reversal mismatches are recorded as durable reconciliation evidence and do not create a ledger link or reconcile the case.
 
 No provider submission, payout/refund/chargeback execution, real-money movement, or external network action is enabled by this contract.
+
+
+## Chargeback terminal reversal
+
+A chargeback that is later withdrawn or won requires a separate explicit `chargeback_terminal_reversal` mapping. It is not the same as the original chargeback mapping and does not create a payment or move money.
+
+The terminal reversal must:
+- reference the exact original `chargeback` mapping through `reverses_mapping_id`;
+- use the exact inverse account pair and roles: debit the original cash/clearing account and credit the original chargeback-expense account;
+- match the original mapping's tenant, market and currency;
+- use the corresponding normal-balance rules (both accounts have debit normal balances);
+- be unique as the active terminal reversal for that original mapping;
+- remain auditable and immutable after creation; replacement requires disabling the prior mapping and creating a new mapping ID.
+
+The original mapping may be disabled for new chargebacks and still be referenced by a historical terminal reversal. The database trigger and repository resolver validate the original mapping under the same tenant and lock it while the reversal mapping is created/resolved.
+
+A terminal outcome never releases reserved exposure by itself. #693 requires authenticated provider evidence and a separately reconciled journal linked to this mapping before exposure can be released. Migration 058 adds the mapping type and constraints; it does not backfill mappings or choose accounts.
