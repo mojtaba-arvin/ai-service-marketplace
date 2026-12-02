@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -60,8 +61,7 @@ DECISION_NAMES = {
     "Dockerfile",
     "docker-compose.yml",
 }
-RESULT_CONFLICT = ("CONFLICT", "DECISION CONFLICT")
-RESULT_UNKNOWN = ("UNKNOWN", "INCOMPLETE", "UNABLE TO COMPLETE")
+RESULT_LINE = re.compile(r"^\\s*(?:(?:ALIGN|RESULT|STATUS)\\s*[:=—-]\\s*)?(PASS|CONFLICT|UNKNOWN)\\b", re.IGNORECASE)
 
 
 def run(command: list[str], *, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
@@ -140,12 +140,17 @@ def trusted_decisions_file(base: str) -> str:
 
 
 def result_kind(output: str, returncode: int) -> str:
-    upper = output.upper()
-    if any(marker in upper for marker in RESULT_CONFLICT):
+    statuses = {
+        match.group(1).upper()
+        for line in output.splitlines()
+        if (match := RESULT_LINE.match(line))
+    }
+    # Conflicting or mixed status output is never accepted as a pass.
+    if "CONFLICT" in statuses:
         return "CONFLICT"
-    if any(marker in upper for marker in RESULT_UNKNOWN):
+    if "UNKNOWN" in statuses or len(statuses) > 1:
         return "UNKNOWN"
-    if returncode == 0 and "PASS" in upper:
+    if returncode == 0 and statuses == {"PASS"}:
         return "PASS"
     return "ERROR"
 
@@ -156,7 +161,7 @@ def run_align(base: str, decisions_file: str, providers: tuple[tuple[str, str], 
     if not available:
         print("UNKNOWN: no configured Align provider key; refusing to report PASS", file=sys.stderr)
         return 2
-    for index, (provider, key_name) in enumerate(available, start=1):
+    for index, (provider, _) in enumerate(available, start=1):
         env = os.environ.copy()
         env["ALIGN_LLM_PROVIDER"] = provider
         command = [
@@ -218,6 +223,9 @@ def run_self_tests() -> None:
     assert result_kind("CONFLICT: ADR contradiction", 1) == "CONFLICT"
     assert result_kind("UNKNOWN: missing evidence", 2) == "UNKNOWN"
     assert result_kind("network timeout", 1) == "ERROR"
+    assert result_kind("the report mentions PASS in prose", 0) == "ERROR"
+    assert result_kind("STATUS: PASS", 0) == "PASS"
+    assert result_kind("PASS: done\\nCONFLICT: found", 0) == "CONFLICT"
 
     saved = {key: os.environ.get(key) for _, key in PROVIDERS}
     try:
