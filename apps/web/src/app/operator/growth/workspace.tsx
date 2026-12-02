@@ -261,7 +261,7 @@ export default function GrowthEditorialWorkspace() {
       market: page.key.market, locale: page.key.locale, service: page.key.service, region: page.key.region,
       service_slug: page.service_slug, region_slug: page.region_slug, title: page.title,
       description: page.description, structured_data_json: page.structured_data ? JSON.stringify(page.structured_data, null, 2) : "",
-      body: page.body, provenance_json: JSON.stringify(version.ai_provenance ?? {}, null, 2),
+      body: page.body, provenance_json: JSON.stringify(version.ai_provenance?.origin ? version.ai_provenance : { origin: "human" }, null, 2),
     });
     setShowDraftForm(true);
     setNotice("A new draft will be created. The selected immutable version will not be edited.");
