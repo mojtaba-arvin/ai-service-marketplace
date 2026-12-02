@@ -58,9 +58,13 @@ export default async function PublicServiceRegionPage({ params }: PageProps) {
   const structuredDataEscapes: Record<string, string> = {
     "<": "\\u003c", ">": "\\u003e", "&": "\\u0026",
   };
-  const structuredData = page.structured_data === undefined
-    ? null
-    : JSON.stringify(page.structured_data).replace(/[<>&]/g, (character) => structuredDataEscapes[character] ?? character);
+  const serializedStructuredData = page.structured_data === undefined
+    ? undefined
+    : JSON.stringify(page.structured_data);
+  const structuredData = serializedStructuredData?.replace(
+    /[<>&]/g,
+    (character) => structuredDataEscapes[character] ?? character,
+  ) ?? null;
 
   return (
     <main className="public-growth-shell" lang={route.locale} dir={directionForLocale(route.locale)}>
