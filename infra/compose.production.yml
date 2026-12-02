@@ -115,6 +115,8 @@ services:
       NODE_ENV: production
       PORT: "3000"
       HOSTNAME: "0.0.0.0"
+      MARKETPLACE_PUBLIC_ORIGIN: ${MARKETPLACE_PUBLIC_ORIGIN:?set MARKETPLACE_PUBLIC_ORIGIN to the public HTTPS origin}
+      MARKETPLACE_API_INTERNAL_URL: http://api:8080
     healthcheck:
       test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3000').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
       interval: 15s
