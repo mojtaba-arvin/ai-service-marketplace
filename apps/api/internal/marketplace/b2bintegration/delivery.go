@@ -204,7 +204,7 @@ func (w DeliveryWorker) recordFailure(ctx context.Context,d Delivery,a Attempt,n
 		if err:=w.Repository.MarkDeadLetter(ctx,d,a);err!=nil{return err}
 		result.DeadLettered++;return nil
 	}
-	next:=now().UTC().Add(w.backoff(a.Number))
+	next:=now().UTC().Add(w.backoff(d.Attempts+1))
 	if err:=w.Repository.ScheduleRetry(ctx,d,a,next);err!=nil{return fmt.Errorf("schedule webhook retry: %w",err)}
 	result.Retried++;return nil
 }
@@ -228,8 +228,15 @@ func randomJitter(delay time.Duration)time.Duration{
 	var raw [8]byte
 	if _,err:=rand.Read(raw[:]);err!=nil{return delay}
 	fraction:=binary.LittleEndian.Uint64(raw[:])%401
-	// Bounded deterministic range of 0.8x–1.2x.
-	return time.Duration(int64(delay)*int64(800+fraction)/1000)
+	// Bounded deterministic range of 0.8x–1.2x. Scale by quotient and
+	// remainder to avoid overflowing time.Duration near its maximum.
+	factor:=int64(800+fraction)
+	d:=int64(delay)
+	max:=int64(1<<63-1)
+	if factor>1000 && d>max/factor*1000 { return time.Duration(max) }
+	scaled:=(d/1000)*factor+(d%1000)*factor/1000
+	if scaled>max { return time.Duration(max) }
+	return time.Duration(scaled)
 }
 
 func validDelivery(d Delivery)bool{
