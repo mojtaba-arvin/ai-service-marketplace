@@ -88,6 +88,9 @@ func (r PublicManifestResolver) List(ctx context.Context, market, cursor string,
 		if pageErr != nil {
 			return PublicManifest{}, pageErr
 		}
+		if page.Key.Market != market {
+			return PublicManifest{}, ErrInvalid
+		}
 		pages = append(pages, PublicManifestEntry{
 			VersionID: page.VersionID, Key: page.Key, Version: page.Version,
 			ServiceSlug: page.ServiceSlug, RegionSlug: page.RegionSlug,
@@ -153,6 +156,9 @@ func decodePublicManifestCursor(raw, market string) (PublicManifestCursor, error
 }
 
 func publicPageFromVersion(version Version, now time.Time, expectedKey *Key, serviceSlug, regionSlug string) (PublicPage, error) {
+	if !publicIdentifierPattern.MatchString(version.ID) {
+		return PublicPage{}, ErrInvalid
+	}
 	page := version.Page
 	if (expectedKey != nil && (page.Key != *expectedKey || page.ServiceSlug != serviceSlug || page.RegionSlug != regionSlug)) ||
 		!page.Eligible(now) {
