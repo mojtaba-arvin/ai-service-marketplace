@@ -131,7 +131,7 @@ def _compact_markdown(text: str, limit: int = 800) -> str:
 
 
 def _accepted_adr_decision(path: str, text: str) -> tuple[str, str] | None:
-    status = re.search(r"(?im)^-\s+\\*{0,2}Status:\*{0,2}\s*(.+?)\s*$", text)
+    status = re.search(r"(?im)^-\s+\*{0,2}Status:\*{0,2}\s*(.+?)\s*$", text)
     if not status or not status.group(1).strip().lower().startswith("accepted"):
         return None
     heading = re.search(r"(?m)^#\s+(.+?)\s*$", text)
