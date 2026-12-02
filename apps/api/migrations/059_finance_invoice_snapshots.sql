@@ -35,7 +35,12 @@ CREATE OR REPLACE FUNCTION guard_finance_invoice_tax_rule_overlap()
 RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
     lock_key text;
+    market_currency char(3);
 BEGIN
+    SELECT currency INTO market_currency FROM markets WHERE code=NEW.market_code FOR SHARE;
+    IF NOT FOUND OR market_currency<>NEW.currency THEN
+        RAISE EXCEPTION 'invoice tax rule market currency mismatch';
+    END IF;
     lock_key := concat_ws('|',NEW.tenant_id,NEW.market_code,NEW.jurisdiction_code,
         NEW.tax_category,NEW.component_code,NEW.currency);
     PERFORM pg_advisory_xact_lock(hashtext(lock_key));
@@ -256,6 +261,10 @@ RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
     invoice_record finance_invoices%ROWTYPE;
     rule_record finance_invoice_tax_rule_revisions%ROWTYPE;
+    tax_numerator numeric;
+    expected_tax numeric;
+    quotient numeric;
+    remainder numeric;
 BEGIN
     SELECT * INTO invoice_record
     FROM finance_invoices
@@ -290,6 +299,29 @@ BEGIN
        OR (NEW.effective_until IS NOT NULL AND NEW.calculated_at>=NEW.effective_until)
        OR NEW.approved_at>NEW.calculated_at THEN
         RAISE EXCEPTION 'invoice tax component must preserve an approved effective tax-rule revision';
+    END IF;
+
+    tax_numerator := NEW.taxable_minor::numeric * NEW.rate_numerator::numeric;
+    quotient := trunc(tax_numerator / NEW.rate_denominator::numeric);
+    remainder := mod(tax_numerator,NEW.rate_denominator::numeric);
+    expected_tax := quotient;
+    IF remainder<>0 THEN
+        CASE NEW.rounding_mode
+            WHEN 'down' THEN NULL;
+            WHEN 'up' THEN expected_tax := quotient + 1;
+            WHEN 'half_up' THEN
+                IF remainder*2>=NEW.rate_denominator::numeric THEN
+                    expected_tax := quotient + 1;
+                END IF;
+            WHEN 'half_even' THEN
+                IF remainder*2>NEW.rate_denominator::numeric
+                   OR (remainder*2=NEW.rate_denominator::numeric AND mod(quotient,2)=1) THEN
+                    expected_tax := quotient + 1;
+                END IF;
+        END CASE;
+    END IF;
+    IF expected_tax<>NEW.tax_minor::numeric THEN
+        RAISE EXCEPTION 'invoice tax amount does not match exact approved rate and rounding mode';
     END IF;
     RETURN NEW;
 END $$;
@@ -331,6 +363,8 @@ RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
     invoice_record finance_invoices%ROWTYPE;
     journal_currency char(3);
+    journal_debits numeric;
+    journal_credits numeric;
 BEGIN
     SELECT * INTO invoice_record
     FROM finance_invoices
@@ -341,9 +375,15 @@ BEGIN
        OR NEW.currency<>invoice_record.currency THEN
         RAISE EXCEPTION 'compensating journals are permitted only for financial invoice corrections in the same currency';
     END IF;
-    SELECT currency INTO journal_currency FROM ledger_journals WHERE id=NEW.journal_id FOR SHARE;
-    IF NOT FOUND OR journal_currency<>NEW.currency THEN
-        RAISE EXCEPTION 'invoice correction journal currency mismatch';
+    SELECT j.currency,
+           COALESCE(SUM(e.amount_minor) FILTER(WHERE e.side='debit'),0),
+           COALESCE(SUM(e.amount_minor) FILTER(WHERE e.side='credit'),0)
+      INTO journal_currency,journal_debits,journal_credits
+      FROM ledger_journals j LEFT JOIN ledger_entries e ON e.journal_id=j.id
+     WHERE j.id=NEW.journal_id GROUP BY j.id,j.currency FOR SHARE OF j;
+    IF NOT FOUND OR journal_currency<>NEW.currency
+       OR journal_debits<>NEW.amount_minor OR journal_credits<>NEW.amount_minor THEN
+        RAISE EXCEPTION 'invoice correction journal must balance exactly to its declared amount and currency';
     END IF;
     RETURN NEW;
 END $$;
@@ -416,20 +456,26 @@ DECLARE
     tax_count bigint;
     tax_total numeric;
     correction_count bigint;
+    correction_total numeric;
+    original_total bigint;
+    wrong_line_currency_count bigint;
 BEGIN
     SELECT * INTO invoice_record FROM finance_invoices WHERE id=target_invoice_id;
     IF NOT FOUND THEN
         RAISE EXCEPTION 'finance invoice snapshot is missing';
     END IF;
-    SELECT COUNT(*),COALESCE(SUM(line_minor),0)
-      INTO line_count,line_total
+    SELECT COUNT(*),COALESCE(SUM(line_minor),0),
+           COUNT(*) FILTER(WHERE currency<>invoice_record.currency)
+      INTO line_count,line_total,wrong_line_currency_count
       FROM finance_invoice_lines WHERE invoice_id=target_invoice_id;
     SELECT COUNT(*),COALESCE(SUM(tax_minor),0)
       INTO tax_count,tax_total
       FROM finance_invoice_tax_components WHERE invoice_id=target_invoice_id;
-    SELECT COUNT(*) INTO correction_count
+    SELECT COUNT(*),COALESCE(SUM(amount_minor),0)
+      INTO correction_count,correction_total
       FROM finance_invoice_correction_journals WHERE invoice_id=target_invoice_id;
-    IF line_count<1 OR line_count>100 OR line_total<>invoice_record.subtotal_minor THEN
+    IF line_count<1 OR line_count>100 OR line_total<>invoice_record.subtotal_minor
+       OR wrong_line_currency_count<>0 THEN
         RAISE EXCEPTION 'finance invoice lines do not reconcile to the immutable subtotal';
     END IF;
     IF tax_count<1 OR tax_count>100 OR tax_total<>invoice_record.tax_total_minor THEN
@@ -438,8 +484,13 @@ BEGIN
     IF invoice_record.total_minor::numeric<>invoice_record.subtotal_minor::numeric+tax_total THEN
         RAISE EXCEPTION 'finance invoice total does not reconcile to subtotal and tax';
     END IF;
-    IF invoice_record.financial_correction AND correction_count<1 THEN
-        RAISE EXCEPTION 'financial invoice correction requires compensating journal evidence';
+    IF invoice_record.financial_correction THEN
+        SELECT total_minor INTO original_total
+        FROM finance_invoices
+        WHERE id=invoice_record.correction_of_id AND tenant_id=invoice_record.tenant_id;
+        IF correction_count<1 OR correction_total<>abs(original_total::numeric-invoice_record.total_minor::numeric) THEN
+            RAISE EXCEPTION 'financial invoice correction requires compensating journals equal to the exact invoice total delta';
+        END IF;
     END IF;
     IF NOT invoice_record.financial_correction AND correction_count<>0 THEN
         RAISE EXCEPTION 'non-financial invoice snapshot cannot reference compensating journals';
