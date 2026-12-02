@@ -129,11 +129,12 @@ export default function GrowthEditorialWorkspace() {
       if (status) query.set("status", status);
       if (cursor) query.set("cursor", cursor);
       const result = await api<QueueResponse>(`/operator/growth-content/versions?${query.toString()}`);
-      setVersions((current) => append ? [...current, ...(result.versions ?? [])] : (result.versions ?? []));
+      const receivedVersions = result.versions ?? [];
+      setVersions((current) => append ? [...current, ...receivedVersions] : receivedVersions);
       setCapabilities(result.capabilities ?? { can_author: false, can_review: false, can_publish: false });
       setNextCursor(result.next_cursor ?? "");
-      if (!append && result.versions?.length && !result.versions.some((version) => version.id === selectedId)) {
-        setSelectedId(result.versions[0].id);
+      if (!append) {
+        setSelectedId((current) => receivedVersions.some((version) => version.id === current) ? current : (receivedVersions[0]?.id ?? ""));
       }
     } catch (reason) {
       setError(apiErrorMessage(reason));
@@ -145,7 +146,7 @@ export default function GrowthEditorialWorkspace() {
     } finally {
       setQueueLoading(false);
     }
-  }, [identity, market, locale, service, region, status, selectedId]);
+  }, [identity, market, locale, service, region, status]);
 
   useEffect(() => {
     if (!identityLoading && identity?.roles.includes("operator")) void loadQueue();
@@ -190,12 +191,17 @@ export default function GrowthEditorialWorkspace() {
       const structuredData = parseJSONObject(draft.structured_data_json, "Structured data");
       const provenance = parseJSONObject(draft.provenance_json, "Provenance") ?? {};
       const payload = {
-        market: draft.market.trim().toUpperCase(), locale: draft.locale.trim().toLowerCase(),
-        service: draft.service.trim(), region: draft.region.trim(),
-        service_slug: draft.service_slug.trim(), region_slug: draft.region_slug.trim(),
-        title: draft.title.trim(), description: draft.description.trim(),
-        ...(structuredData ? { structured_data: structuredData } : {}),
-        body: draft.body.trim(), provenance,
+        page: {
+          key: {
+            market: draft.market.trim().toUpperCase(), locale: draft.locale.trim().toLowerCase(),
+            service: draft.service.trim(), region: draft.region.trim(),
+          },
+          service_slug: draft.service_slug.trim(), region_slug: draft.region_slug.trim(),
+          title: draft.title.trim(), description: draft.description.trim(),
+          ...(structuredData ? { structured_data: structuredData } : {}),
+          body: draft.body.trim(),
+        },
+        provenance,
       };
       const result = await api<{ version: EditorialVersion }>("/operator/growth-content/drafts", undefined, {
         method: "POST", body: JSON.stringify(payload),
