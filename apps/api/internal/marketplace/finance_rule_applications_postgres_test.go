@@ -23,6 +23,7 @@ func newFinanceApplicationPool(t *testing.T) (*pgxpool.Pool, context.Context) {
 	for _, name := range []string{
 		"031_operator_action_grants.sql",
 		"032_operator_permission_event_integrity.sql",
+		"033_incident_report_intake.sql",
 		"034_incident_reviewer_workflow.sql",
 		"035_private_incident_evidence.sql",
 		"036_ledger_truncate_guard.sql",
@@ -318,13 +319,13 @@ func TestFinanceRuleApplicationPostgresNonCashExpiryUsesDatabaseIssuanceTime(t *
 		financerules.EntitlementExpiryAfterDuration,&durationSeconds,now)
 	operator:=seedFinanceApplicationOperator(t,ctx,pool,tenant,ActionFinanceRulesApply)
 	service:=financerules.ApplicationService{Rules:store,Applications:store,Sources:store,Grants:store,Markets:store}
-	record,created,err:=service.Apply(ctx,financerules.ApplicationCommand{
+	record,replayed,err:=service.Apply(ctx,financerules.ApplicationCommand{
 		Actor:financerules.Actor{TenantID:tenant,IdentityID:operator.SubjectID},
 		RuleID:ruleID,RuleVersion:1,SourceID:orderID,
 		IdempotencyKey:"expiry-duration-"+newTestID(t),Reason:"issue entitlement with explicit expiry",
 	})
 	if err!=nil{t.Fatal(err)}
-	if !created||record.EntitlementID==""{t.Fatalf("expected new entitlement application: %+v",record)}
+	if replayed||record.EntitlementID==""{t.Fatalf("expected a new entitlement application, replayed=%v: %+v",replayed,record)}
 	var issuedAt,expiresAt time.Time
 	if err=pool.QueryRow(ctx,`SELECT issued_at,expires_at FROM finance_entitlements WHERE id=$1 AND tenant_id=$2`,
 		record.EntitlementID,tenant).Scan(&issuedAt,&expiresAt);err!=nil{t.Fatal(err)}
