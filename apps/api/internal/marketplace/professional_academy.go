@@ -83,10 +83,11 @@ func BuildAcademyModuleVersion(input AcademyModuleVersionInput) (AcademyModuleVe
 // whether a publisher is authorized to create that version.
 func ValidateAcademyModuleSuccessor(previous, next AcademyModuleVersion) error {
 	if !academyIdentifier(previous.ID) || !academyIdentifier(next.ID) ||
-		previous.ModuleID == "" || previous.ModuleID != next.ModuleID ||
-		previous.Locale == "" || previous.Locale != next.Locale ||
+		!academyIdentifier(previous.ModuleID) || previous.ModuleID != next.ModuleID ||
+		!academyIdentifier(previous.Locale) || previous.Locale != next.Locale ||
+		previous.Version < 1 || previous.ContentDigest == "" || previous.PublishedAt.IsZero() ||
 		next.ID == previous.ID || next.Version != previous.Version+1 ||
-		next.ContentDigest == "" || next.PublishedAt.IsZero() {
+		next.ContentDigest == "" || next.PublishedAt.IsZero() || !academyIdentifier(next.PublishedBy) {
 		return ErrAcademyInput
 	}
 	return nil
@@ -231,7 +232,14 @@ type AcademyAssessmentAttempt struct {
 // professional, assessment version; a returned pass is evidence, not an
 // automatic Trust qualification or dispatch-eligibility grant.
 func ScoreAcademyAttempt(assessment AcademyAssessment, input AcademyAttemptInput, priorAttemptCount int) (AcademyAssessmentAttempt, error) {
-	if !academyIdentifier(input.ID) || !academyIdentifier(input.TenantID) ||
+	if !academyIdentifier(assessment.ID) || !academyIdentifier(assessment.ModuleID) ||
+		assessment.Version < 1 || assessment.ModuleVersion < 1 ||
+		assessment.PassThresholdBasisPoints < 1 || assessment.PassThresholdBasisPoints > 10000 ||
+		assessment.MaxAttempts < 1 || len(assessment.Questions) == 0 ||
+		len(assessment.Questions) > academyMaxQuestions ||
+		len(assessment.correctOptionByQuestion) != len(assessment.Questions) ||
+		len(assessment.ContentDigest) != 64 ||
+		!academyIdentifier(input.ID) || !academyIdentifier(input.TenantID) ||
 		!academyIdentifier(input.ProfessionalIdentityID) ||
 		input.AssessmentID != assessment.ID || input.AssessmentVersion != assessment.Version ||
 		!academyIdentifier(input.IdempotencyKey) || len(input.IdempotencyKey) > 200 ||
@@ -244,11 +252,6 @@ func ScoreAcademyAttempt(assessment AcademyAssessment, input AcademyAttemptInput
 		}
 		return AcademyAssessmentAttempt{}, ErrAcademyInput
 	}
-	answerIDs := make([]string, 0, len(input.Answers))
-	for questionID := range input.Answers {
-		answerIDs = append(answerIDs, questionID)
-	}
-	sort.Strings(answerIDs)
 	correctCount := 0
 	for _, question := range assessment.Questions {
 		answer, ok := input.Answers[question.ID]
@@ -273,10 +276,12 @@ func ScoreAcademyAttempt(assessment AcademyAssessment, input AcademyAttemptInput
 		ProfessionalIdentityID string
 		AssessmentID string
 		AssessmentVersion int64
+		AssessmentDigest string
+		AttemptNumber int
 		IdempotencyKey string
 		AnswerDigest string
 	}{input.TenantID, input.ProfessionalIdentityID, assessment.ID, assessment.Version,
-		input.IdempotencyKey, hex.EncodeToString(answerDigest[:])})
+		assessment.ContentDigest, input.AttemptNumber, input.IdempotencyKey, hex.EncodeToString(answerDigest[:])})
 	if err != nil {
 		return AcademyAssessmentAttempt{}, fmt.Errorf("hash academy attempt: %w", err)
 	}
@@ -297,6 +302,7 @@ func ScoreAcademyAttempt(assessment AcademyAssessment, input AcademyAttemptInput
 
 func CheckAcademyAttemptIdempotency(existing, candidate AcademyAssessmentAttempt) error {
 	if existing.IdempotencyKey != candidate.IdempotencyKey ||
+		existing.AttemptNumber != candidate.AttemptNumber ||
 		existing.RequestHash != candidate.RequestHash {
 		return ErrAcademyAttemptConflict
 	}
