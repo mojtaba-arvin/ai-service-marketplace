@@ -54,7 +54,8 @@ func TestFinanceInvoiceStoreAuthorizationReplayAndTenantScope(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	approverID := newTestIdentity(t, ctx, pool)
+	approver := seedFinanceApplicationOperator(t, ctx, pool, tenant, ActionFinanceTaxConfigApprove)
+	approverID := approver.SubjectID
 	manager := seedFinanceApplicationOperator(t, ctx, pool, tenant, ActionFinanceTaxConfigManage)
 	issuer := seedFinanceApplicationOperator(t, ctx, pool, tenant,
 		ActionFinanceInvoiceIssue, ActionFinanceInvoiceRead, ActionFinanceInvoiceCorrect, ActionFinanceInvoiceExport)
