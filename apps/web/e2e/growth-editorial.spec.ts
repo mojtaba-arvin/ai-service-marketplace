@@ -86,7 +86,7 @@ async function mockWorkspace(
     if (request.method() === "GET" && path.endsWith("/events")) {
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ events }) });
     }
-    const detailMatch = path.match(/\\/versions\\/([^/]+)$/);
+    const detailMatch = path.match(/\/versions\/([^/]+)$/);
     if (request.method() === "GET" && detailMatch) {
       const selected = versions.find((item) => item.id === detailMatch[1]);
       return selected
