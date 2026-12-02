@@ -309,22 +309,6 @@ func TestFinanceCaseSettlementMappingLifecyclePostgres(t *testing.T) {
 		t.Fatal("replacement mapping must have a new immutable identity")
 	}
 
-	// Disabling a referenced ledger account makes the active mapping fail
-	// closed at resolution time, even though its creation-time checks passed.
-	if _, err = pool.Exec(ctx, "UPDATE ledger_accounts SET enabled=false WHERE id=$1", cash.ID); err != nil {
-		t.Fatal(err)
-	}
-	tx, err = pool.Begin(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = ResolveFinanceCaseSettlementMappingTx(ctx, tx, tenant, "OM", "OMR", FinanceCaseChargeback, ""); !errors.Is(err, ErrFinanceCaseSettlementMappingUnavailable) {
-		t.Fatalf("mapping with disabled account must not resolve: %v", err)
-	}
-	if err = tx.Rollback(ctx); err != nil {
-		t.Fatal(err)
-	}
-
 	otherTenant := "settlement-other-" + newTestID(t)
 	otherOperator := seedFinanceApplicationOperator(t, ctx, pool, otherTenant, ActionFinanceCaseSettlementMappingsManage)
 	if _, err = store.DisableFinanceCaseSettlementMapping(ctx, otherOperator, replacement.ID, "cross-tenant disable"); !errors.Is(err, ErrFinanceCaseSettlementMappingNotFound) {
@@ -365,6 +349,23 @@ func TestFinanceCaseSettlementMappingLifecyclePostgres(t *testing.T) {
 	if err = tx.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
+
+	// Disabling a referenced ledger account makes the active mapping fail
+	// closed at resolution time, even though its creation-time checks passed.
+	if _, err = pool.Exec(ctx, "UPDATE ledger_accounts SET enabled=false WHERE id=$1", cash.ID); err != nil {
+		t.Fatal(err)
+	}
+	tx, err = pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = ResolveFinanceCaseSettlementMappingTx(ctx, tx, tenant, "OM", "OMR", FinanceCaseChargeback, ""); !errors.Is(err, ErrFinanceCaseSettlementMappingUnavailable) {
+		t.Fatalf("mapping with disabled account must not resolve: %v", err)
+	}
+	if err = tx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+
 
 	var createdEvents, disabledEvents int
 	if err = pool.QueryRow(ctx, "SELECT count(*) FROM finance_case_settlement_mapping_events WHERE tenant_id=$1 AND event_type='created'", tenant).Scan(&createdEvents); err != nil {
