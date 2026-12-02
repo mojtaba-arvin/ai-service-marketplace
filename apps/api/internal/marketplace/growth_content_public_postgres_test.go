@@ -155,4 +155,17 @@ func TestPostgresPublicGrowthManifestPaginatesAndRechecksEligibility(t *testing.
 	if len(afterEligibilityChange.Pages) != 0 {
 		t.Fatalf("disabled provider region remained in public manifest: %#v", afterEligibilityChange.Pages)
 	}
+	if _, err = f.pool.Exec(ctx, "UPDATE provider_service_areas SET active=true WHERE country_code='OM' AND region_code='Muscat'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.pool.Exec(ctx, "UPDATE market_category_visibility SET visible=false WHERE market_code='OM' AND category_id='growth-ac-repair'"); err != nil {
+		t.Fatal(err)
+	}
+	afterCatalogVisibilityChange, err := resolver.List(ctx, "OM", "", 10)
+	if err != nil {
+		t.Fatalf("manifest after catalog visibility change: %v", err)
+	}
+	if len(afterCatalogVisibilityChange.Pages) != 0 {
+		t.Fatalf("hidden catalog category remained in public manifest: %#v", afterCatalogVisibilityChange.Pages)
+	}
 }
