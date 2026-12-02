@@ -104,6 +104,32 @@ CREATE TABLE IF NOT EXISTS b2b_webhook_delivery_attempts (
 CREATE INDEX IF NOT EXISTS b2b_webhook_delivery_attempts_tenant_delivery_idx
     ON b2b_webhook_delivery_attempts(tenant_id,delivery_id,attempt_number DESC);
 
+CREATE OR REPLACE FUNCTION validate_b2b_webhook_delivery_attempt()
+RETURNS trigger LANGUAGE plpgsql
+AS '
+DECLARE
+    current_total integer;
+    current_state text;
+    current_lease_expires timestamptz;
+BEGIN
+    SELECT total_attempts,state,lease_expires_at
+      INTO current_total,current_state,current_lease_expires
+      FROM b2b_webhook_deliveries
+     WHERE tenant_id=NEW.tenant_id AND id=NEW.delivery_id
+     FOR UPDATE;
+    IF NOT FOUND OR current_state<>''leased''
+       OR current_lease_expires<=clock_timestamp()
+       OR NEW.attempt_number<>current_total+1 THEN
+        RAISE EXCEPTION ''webhook attempt must match the current unexpired lease and next lifetime number'';
+    END IF;
+    RETURN NEW;
+END;
+';
+DROP TRIGGER IF EXISTS b2b_webhook_delivery_attempts_validate ON b2b_webhook_delivery_attempts;
+CREATE TRIGGER b2b_webhook_delivery_attempts_validate
+BEFORE INSERT ON b2b_webhook_delivery_attempts
+FOR EACH ROW EXECUTE FUNCTION validate_b2b_webhook_delivery_attempt();
+
 CREATE TABLE IF NOT EXISTS b2b_webhook_delivery_replay_events (
     id text PRIMARY KEY CHECK (length(btrim(id)) BETWEEN 1 AND 120),
     tenant_id text NOT NULL CHECK (length(btrim(tenant_id)) BETWEEN 1 AND 120),
