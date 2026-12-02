@@ -3,11 +3,12 @@ package growthcontent
 import (
 	"context"
 	"errors"
+	"sort"
 	"testing"
 	"time"
 )
 
-type fakeGrowthRepo struct { versions map[string]Version; transitions []TransitionCommand; next int }
+type fakeGrowthRepo struct { versions map[string]Version; transitions []TransitionCommand; events []LifecycleEvent; next int }
 func (f *fakeGrowthRepo) CreateDraft(_ context.Context, v Version) (Version,error) {
 	f.next++; v.ID="v1"; v.Page.Version=f.next; f.versions[v.ID]=v; return v,nil
 }
@@ -25,6 +26,57 @@ func (f *fakeGrowthRepo) Transition(_ context.Context,c TransitionCommand)(Versi
 }
 func (f *fakeGrowthRepo) ListDueScheduled(_ context.Context,now time.Time,limit int)([]Version,error){
 	out:=[]Version{}; for _,v:=range f.versions { if v.Page.Status==StatusScheduled && !v.Page.ScheduledFor.After(now) { out=append(out,v) } }; if len(out)>limit { out=out[:limit] }; return out,nil
+}
+
+func (f *fakeGrowthRepo) ListVersions(_ context.Context, tenantID, actorIdentityID string, filter ListFilter, after *ListCursor, limit int, ownOnly bool) ([]Version, error) {
+	out := make([]Version, 0)
+	for _, version := range f.versions {
+		if version.TenantID != tenantID || (ownOnly && version.AuthorIdentityID != actorIdentityID) {
+			continue
+		}
+		if filter.Market != "" && version.Page.Market != filter.Market ||
+			filter.Locale != "" && version.Page.Locale != filter.Locale ||
+			filter.Service != "" && version.Page.Service != filter.Service ||
+			filter.Region != "" && version.Page.Region != filter.Region ||
+			filter.Status != "" && version.Page.Status != filter.Status {
+			continue
+		}
+		if after != nil {
+			if version.CreatedAt.After(after.CreatedAt) ||
+				(version.CreatedAt.Equal(after.CreatedAt) && version.ID >= after.VersionID) {
+				continue
+			}
+		}
+		out = append(out, version)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].CreatedAt.Equal(out[j].CreatedAt) {
+			return out[i].ID > out[j].ID
+		}
+		return out[i].CreatedAt.After(out[j].CreatedAt)
+	})
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
+}
+
+func (f *fakeGrowthRepo) ListEvents(_ context.Context, tenantID, versionID string) ([]LifecycleEvent, error) {
+	out := make([]LifecycleEvent, 0)
+	for _, event := range f.events {
+		if event.VersionID == versionID {
+			if version, ok := f.versions[versionID]; ok && version.TenantID == tenantID {
+				out = append(out, event)
+			}
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].CreatedAt.Equal(out[j].CreatedAt) {
+			return out[i].ID < out[j].ID
+		}
+		return out[i].CreatedAt.Before(out[j].CreatedAt)
+	})
+	return out, nil
 }
 type fakeGrowthGrants map[Action]bool
 func (f fakeGrowthGrants) HasGrant(context.Context,string,string,Action)(bool,error){ return f[ActionAuthor] || f[ActionReview] || f[ActionPublish],nil }
