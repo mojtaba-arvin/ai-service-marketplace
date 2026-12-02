@@ -118,7 +118,7 @@ func validateFinanceCaseTerminalEvidence(
 	if !j.Reconciled || j.TenantID != c.TenantID || j.CaseID != c.ID ||
 		j.SourceAttributionID != c.SourceAttributionID || j.SourceJournalID != c.SourceJournalID ||
 		j.OriginalCaseJournalID != *c.ReconciledJournalID ||
-		strings.TrimSpace(j.JournalID) == "" || len(j.JournalID) > 120 ||
+		j.JournalID == "" || j.JournalID != strings.TrimSpace(j.JournalID) || len(j.JournalID) > 120 ||
 		j.JournalID == c.SourceJournalID || j.JournalID == *c.ReconciledJournalID ||
 		j.Outcome != e.Outcome || j.AmountMinor != c.AmountMinor ||
 		j.Currency != c.Currency || j.ReconciledAt.IsZero() {
