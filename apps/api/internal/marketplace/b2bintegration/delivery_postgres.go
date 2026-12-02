@@ -118,13 +118,13 @@ func (r PostgresDeliveryRepository) transition(ctx context.Context,d Delivery,a 
         tag,err=tx.Exec(ctx,`
             UPDATE b2b_webhook_deliveries
             SET state='retry',attempts_since_replay=$1,total_attempts=$2,next_attempt_at=$3,lease_token=NULL,lease_expires_at=NULL,updated_at=clock_timestamp()
-            WHERE tenant_id=$4 AND id=$5 AND lease_token=$6
+            WHERE tenant_id=$4 AND id=$5 AND lease_token=$6 AND lease_expires_at>clock_timestamp()
         `,attemptsSinceReplay+1,a.Number,*next,d.TenantID,d.ID,d.LeaseToken)
     } else {
         tag,err=tx.Exec(ctx,`
             UPDATE b2b_webhook_deliveries
             SET state=$1,attempts_since_replay=$2,total_attempts=$3,lease_token=NULL,lease_expires_at=NULL,updated_at=clock_timestamp()
-            WHERE tenant_id=$4 AND id=$5 AND lease_token=$6
+            WHERE tenant_id=$4 AND id=$5 AND lease_token=$6 AND lease_expires_at>clock_timestamp()
         `,state,attemptsSinceReplay+1,a.Number,d.TenantID,d.ID,d.LeaseToken)
     }
     if err!=nil||tag.RowsAffected()!=1{return ErrDeliveryRepository}
