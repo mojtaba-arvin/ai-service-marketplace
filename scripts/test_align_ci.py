@@ -36,6 +36,7 @@ class AlignDiagnosticsTests(unittest.TestCase):
         self.assertNotIn("abc123", safe)
         self.assertNotIn("xyz789", safe)
         self.assertEqual(safe.count("[REDACTED]"), 3)
+        self.assertNotIn("::error::", align_ci.sanitize_diagnostics("::error::provider-controlled"))
 
     def test_diagnostics_are_bounded(self) -> None:
         safe = align_ci.sanitize_diagnostics("x" * 20000, {})
