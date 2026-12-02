@@ -653,7 +653,7 @@ ALTER TABLE operator_action_grants
         'finance:invoice:read',
         'finance:invoice:correct',
         'finance:invoice:export',
-        'finance:tax-config:manage'
+        'finance:tax-config:manage','finance:tax-config:approve'
     ));
 ALTER TABLE operator_permission_events
     DROP CONSTRAINT IF EXISTS operator_permission_events_action_check;
