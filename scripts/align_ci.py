@@ -146,11 +146,11 @@ def sanitize_diagnostics(output: str, environ: dict[str, str] | None = None) -> 
     for name, value in env.items():
         if value and (name.endswith(("_KEY", "_TOKEN", "_SECRET", "_PASSWORD")) or name in {"GITHUB_TOKEN"}):
             redacted = redacted.replace(value, "[REDACTED]")
-    redacted = re.sub(r"(?i)(authorization\\s*[:=]\\s*bearer\\s+)\\S+", r"\\1[REDACTED]", redacted)
-    redacted = re.sub(r"(?i)(api[_-]?key\\s*[:=]\\s*)[^\\s,;]+", r"\\1[REDACTED]", redacted)
-    redacted = re.sub(r"(?i)\\b(?:AIza[0-9A-Za-z_-]{20,}|sk-[0-9A-Za-z_-]{16,})\\b", "[REDACTED]", redacted)
+    redacted = re.sub(r"(?i)(authorization\s*[:=]\s*bearer\s+)\S+", r"\1[REDACTED]", redacted)
+    redacted = re.sub(r"(?i)(api[_-]?key\s*[:=]\s*)[^\s,;]+", r"\1[REDACTED]", redacted)
+    redacted = re.sub(r"(?i)\b(?:AIza[0-9A-Za-z_-]{20,}|sk-[0-9A-Za-z_-]{16,})\b", "[REDACTED]", redacted)
     lines = [line[:1000] for line in redacted.splitlines()[:30]]
-    rendered = "\\n".join(lines).strip()
+    rendered = "\n".join(lines).strip()
     return rendered[:8000]
 
 
