@@ -134,4 +134,20 @@ func TestPublicResolverRejectsInvalidInputsAndOversizedStructuredData(t *testing
 	if _, err := resolver.Resolve(context.Background(), key, "ac-repair", "muscat"); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("oversized structured data must be rejected: %v", err)
 	}
+	version = validPublicPage(now)
+	version.Page.Body = strings.Replace(version.Page.Body, "Qualified", "<script>unsafe()</script>", 1)
+	repository.version = version
+	if _, err := resolver.Resolve(context.Background(), key, "ac-repair", "muscat"); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("HTML markup in public text must be rejected: %v", err)
+	}
+	version = validPublicPage(now)
+	version.Page.StructuredData = json.RawMessage(`{"name":"</script><script>unsafe()</script>"}`)
+	repository.version = version
+	page, err := resolver.Resolve(context.Background(), key, "ac-repair", "muscat")
+	if err != nil {
+		t.Fatalf("safe structured JSON should remain available: %v", err)
+	}
+	if strings.Contains(string(page.StructuredData), "<script") || !strings.Contains(string(page.StructuredData), "\\u003c") {
+		t.Fatalf("structured JSON was not safely canonicalized: %s", page.StructuredData)
+	}
 }
