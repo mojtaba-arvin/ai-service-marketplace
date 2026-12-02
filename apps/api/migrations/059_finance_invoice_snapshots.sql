@@ -109,7 +109,7 @@ CREATE TABLE IF NOT EXISTS finance_invoices (
     subtotal_minor bigint NOT NULL CHECK (subtotal_minor > 0),
     tax_total_minor bigint NOT NULL CHECK (tax_total_minor >= 0),
     total_minor bigint NOT NULL CHECK (total_minor > 0),
-    ledger_semantics text NOT NULL CHECK (length(btrim(ledger_semantics)) BETWEEN 1 AND 200),
+    ledger_semantics text NOT NULL CHECK (ledger_semantics='verified_order_capture_billable'),
     idempotency_key text NOT NULL CHECK (length(btrim(idempotency_key)) BETWEEN 1 AND 200),
     request_hash bytea NOT NULL CHECK (octet_length(request_hash)=32),
     correction_of_id text,
