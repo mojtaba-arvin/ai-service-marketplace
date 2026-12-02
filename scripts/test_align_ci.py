@@ -64,13 +64,23 @@ Do not copy consequences as independent decisions.
   Cross-module access must use documented interfaces.
 - Never log secrets or authentication tokens.
 
+## Agent permissions
+- Implementers may not modify protected workflows without maintainer authorization.
+
+## Issue title contract
+- Every issue title uses a conventional type and scope.
+
 ## Workflow
 - Create an issue before a branch.
 """
         rules = align_ci._section_bullets(agents, "Non-negotiable engineering rules")
         self.assertEqual(len(rules), 2)
         self.assertIn("documented interfaces", rules[0])
-        self.assertNotIn("Create an issue", " ".join(rules))
+        permissions = align_ci._section_bullets(agents, "Agent permissions")
+        title_rules = align_ci._section_bullets(agents, "Issue title contract")
+        self.assertIn("maintainer authorization", permissions[0])
+        self.assertIn("conventional type", title_rules[0])
+        self.assertNotIn("Create an issue", " ".join(rules + permissions + title_rules))
         sections = align_ci._top_level_sections(
             "# Technical Plan\n\n## Architecture\nUse a modular monolith.\n\n## Events\nUse versioned events.\n"
         )
@@ -98,6 +108,7 @@ Consequences are not separate decisions.
         sources = {
             "AGENTS.md": "# Agent Guide\n\n## Non-negotiable engineering rules\n- Never log secrets.\n",
             "docs/vision/tech-plan.md": "# Technical Plan\n\n## Architecture\nUse a modular monolith.\n",
+            "docs/vision/business-plan.md": "# Business Plan\n\n## Markets\nSupport multiple local markets.\n",
             ".github/workflows/ci.yml": "name: CI\n",
             ".github/workflows/work-item-guard.yml": "name: Guard\n",
             "docs/adr/0001-record-architecture-decisions.md": accepted_adr,
@@ -119,6 +130,7 @@ Consequences are not separate decisions.
             self.assertIn("- ADR 0001: Record Architecture Decisions", rendered)
             self.assertIn("Never log secrets", rendered)
             self.assertIn("Use a modular monolith", rendered)
+            self.assertIn("Support multiple local markets", rendered)
             self.assertNotIn("A proposed rule that must not govern", rendered)
             self.assertNotIn("Context is not itself a decision", rendered)
             self.assertNotIn("Consequences are not separate decisions", rendered)
