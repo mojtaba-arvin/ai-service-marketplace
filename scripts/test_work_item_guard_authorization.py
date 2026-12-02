@@ -28,7 +28,7 @@ class AuthorizationTests(unittest.TestCase):
             "state": "open",
             "body": body,
             "base": {"ref": base},
-            "head": {"ref": branch},
+            "head": {"ref": branch, "repo": {"full_name": self.repository}},
             "labels": ([{"name": AUTHORIZATION_LABEL}] if has_label else []),
         }
         events = [{
@@ -58,6 +58,13 @@ class AuthorizationTests(unittest.TestCase):
             permission=permission, event=event, has_label=has_label,
             branch=branch, base=base, body=body, event_actor=event_actor,
         )
+        if head_repository is not None:
+            original = get_json
+            def get_json(url: str, token: str) -> Any:
+                result = original(url, token)
+                if url.endswith("/pulls/736"):
+                    result["head"]["repo"]["full_name"] = head_repository
+                return result
         return authorized_paths(
             self.repository, 736, branch, base, changed, "test-token", get_json
         )
@@ -91,6 +98,12 @@ class AuthorizationTests(unittest.TestCase):
 
     def test_wrong_issue_reference_is_not_authorized(self) -> None:
         self.assertEqual(self.authorize(self.allowed, body="Refs #734"), [])
+
+    def test_fork_pr_cannot_receive_protected_path_authorization(self) -> None:
+        self.assertEqual(
+            self.authorize(self.allowed, head_repository="attacker/fork"),
+            [],
+        )
 
     def test_unlisted_protected_path_rejects_entire_exception(self) -> None:
         self.assertEqual(
