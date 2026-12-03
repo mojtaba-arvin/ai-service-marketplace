@@ -47,6 +47,8 @@ func TestOutboxPublisherFansOutCanonicalEventsIdempotentlyByTenantAndSubscriptio
 	var count int
 	if err=pool.QueryRow(ctx,"SELECT count(*) FROM b2b_webhook_deliveries WHERE tenant_id=$1 AND event_id=$2",tenantID,domain.ID).Scan(&count);err!=nil { t.Fatal(err) }
 	if count!=2 { t.Fatalf("expected one delivery per active tenant subscription, got %d",count) }
+	counts,err:=repository.CountStates(ctx)
+	if err!=nil||counts.Due!=2||counts.Leased!=0 { t.Fatalf("aggregate delivery state counts: %+v err=%v",counts,err) }
 	var exactPayload []byte
 	if err=pool.QueryRow(ctx,"SELECT payload FROM b2b_webhook_deliveries WHERE tenant_id=$1 AND event_id=$2 ORDER BY subscription_id LIMIT 1",tenantID,domain.ID).Scan(&exactPayload);err!=nil { t.Fatal(err) }
 	if string(exactPayload)!=string(payload) { t.Fatal("delivery did not preserve the exact canonical event bytes") }
