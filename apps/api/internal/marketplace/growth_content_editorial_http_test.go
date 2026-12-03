@@ -9,7 +9,6 @@ import (
 	"net/url"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/growthcontent"
 )
