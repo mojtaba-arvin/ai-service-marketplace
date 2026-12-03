@@ -145,10 +145,10 @@ test("author can create immutable draft versions and submit only their own draft
 
   await page.getByRole("button", { name: "New draft" }).first().click();
   await page.getByLabel("Market code").fill("OM");
-  await page.getByLabel("Locale").fill("en");
-  await page.getByLabel("Service ID").fill("growth-ac-repair");
+  await page.getByLabel("Locale").last().fill("en");
+  await page.getByLabel("Service ID").last().fill("growth-ac-repair");
   await page.getByLabel("Service URL slug").fill("ac-repair");
-  await page.getByLabel("Region code").fill("Muscat");
+  await page.getByLabel("Region code").last().fill("Muscat");
   await page.getByLabel("Region URL slug").fill("muscat");
   await page.getByLabel("Title (max 160 characters)").fill("New repair content version");
   await page.getByLabel("Description (max 320 characters)").fill("A carefully reviewed description for the local repair service.");
