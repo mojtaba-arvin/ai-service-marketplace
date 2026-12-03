@@ -67,6 +67,7 @@ func TestOutboxPublisherFansOutCanonicalEventsIdempotentlyByTenantAndSubscriptio
 	notAllowed:=domain
 	notAllowed.ID="domain-event-not-allowed"
 	notAllowed.Type="identity.phone_verified"
+	notAllowed.Aggregate=outbox.EventAggregate{Type:"identity",ID:"identity-001"}
 	notAllowedPayload,_:=json.Marshal(notAllowed)
 	skipped:=outbox.Event{ID:18,AggregateType:"identity",AggregateID:"identity-001",EventType:notAllowed.Type,Payload:notAllowedPayload}
 	if err=publisher.Publish(ctx,skipped,"18");err!=nil { t.Fatalf("unapproved event type should be skipped without delivery: %v",err) }
