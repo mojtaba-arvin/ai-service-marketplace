@@ -108,6 +108,47 @@ func (h *Handler) serveGrowthContent(w http.ResponseWriter,r *http.Request) bool
 	service:=h.Store.GrowthContentService()
 	path:=strings.TrimRight(r.URL.Path,"/")
 	switch{
+	case r.Method==http.MethodGet&&path=="/v1/operator/growth-content/versions":
+		filter, cursor, limit, queryErr := parseGrowthEditorialListQuery(r)
+		if queryErr != nil {
+			writeError(w,http.StatusBadRequest,"invalid growth editorial queue query")
+			return true
+		}
+		listed, listErr := service.ListVersions(r.Context(),growthcontent.Actor{TenantID:actor.TenantID,IdentityID:actor.SubjectID},filter,cursor,limit)
+		if writeGrowthContentError(w,listErr){return true}
+		versions := make([]map[string]any,0,len(listed.Versions))
+		for _, version := range listed.Versions {
+			versions = append(versions,map[string]any{
+				"id":version.ID,
+				"page":map[string]any{
+					"key":version.Page.Key,"version":version.Page.Version,
+					"service_slug":version.Page.ServiceSlug,"region_slug":version.Page.RegionSlug,
+					"title":version.Page.Title,"description":version.Page.Description,
+					"status":version.Page.Status,"published_at":version.Page.PublishedAt,
+					"scheduled_for":version.Page.ScheduledFor,
+				},
+				"author_identity_id":version.AuthorIdentityID,
+				"reviewer_identity_id":version.ReviewerIdentityID,
+				"publisher_identity_id":version.PublisherIdentityID,
+				"approval_reference":version.ApprovalReference,
+				"ai_provenance":version.AIProvenance,
+				"created_at":version.CreatedAt,"submitted_at":version.SubmittedAt,
+				"approved_at":version.ApprovedAt,"published_at":version.PublishedAt,
+			})
+		}
+		writeJSON(w,http.StatusOK,map[string]any{"versions":versions,"next_cursor":listed.NextCursor,"capabilities":listed.Capabilities})
+		return true
+
+	case r.Method==http.MethodGet&&strings.HasPrefix(path,"/v1/operator/growth-content/versions/")&&strings.HasSuffix(path,"/events"):
+		parts:=strings.Split(strings.Trim(path,"/"),"/")
+		if len(parts)!=6||parts[0]!="v1"||parts[1]!="operator"||parts[2]!="growth-content"||parts[3]!="versions"||parts[4]==""||parts[5]!="events"{
+			writeError(w,http.StatusNotFound,"not found");return true
+		}
+		if r.URL.RawQuery!=""{writeError(w,http.StatusBadRequest,"event history does not accept query parameters");return true}
+		events,eventErr:=service.ListEvents(r.Context(),growthcontent.Actor{TenantID:actor.TenantID,IdentityID:actor.SubjectID},parts[4])
+		if writeGrowthContentError(w,eventErr){return true}
+		writeJSON(w,http.StatusOK,map[string]any{"events":events})
+		return true
 	case r.Method==http.MethodPost&&path=="/v1/operator/growth-content/drafts":
 		var in struct{
 			Market string `json:"market"`
@@ -136,13 +177,9 @@ func (h *Handler) serveGrowthContent(w http.ResponseWriter,r *http.Request) bool
 	case r.Method==http.MethodGet&&strings.HasPrefix(path,"/v1/operator/growth-content/versions/"):
 		id:=strings.TrimPrefix(path,"/v1/operator/growth-content/versions/")
 		if id==""||strings.Contains(id,"/"){writeError(w,http.StatusNotFound,"not found");return true}
-		allowed:=false
-		for _,action:=range []growthcontent.Action{growthcontent.ActionAuthor,growthcontent.ActionReview,growthcontent.ActionPublish}{
-			ok,grantErr:=service.Grants.HasGrant(r.Context(),actor.TenantID,actor.SubjectID,action)
-			if grantErr!=nil{writeError(w,http.StatusServiceUnavailable,"growth content authorization is unavailable");return true}
-			if ok{allowed=true;break}
-		}
-		if !allowed{writeError(w,http.StatusForbidden,"growth content grant is required");return true}
+		// Reuse the service's own-only rule so an author-only grant cannot read
+		// another author's version by guessing its immutable ID.
+		if _,accessErr:=service.ListEvents(r.Context(),growthcontent.Actor{TenantID:actor.TenantID,IdentityID:actor.SubjectID},id);writeGrowthContentError(w,accessErr){return true}
 		version,getErr:=service.Repository.GetVersion(r.Context(),actor.TenantID,id)
 		if writeGrowthContentError(w,getErr){return true}
 		writeJSON(w,http.StatusOK,map[string]any{"version":version})
@@ -183,6 +220,29 @@ func (h *Handler) serveGrowthContent(w http.ResponseWriter,r *http.Request) bool
 	}
 	writeError(w,http.StatusNotFound,"not found")
 	return true
+}
+
+
+func parseGrowthEditorialListQuery(r *http.Request)(growthcontent.ListFilter,string,int,error){
+	values,err:=url.ParseQuery(r.URL.RawQuery)
+	if err!=nil{return growthcontent.ListFilter{},"",0,err}
+	for key,items:=range values{
+		if len(items)!=1{return growthcontent.ListFilter{},"",0,errors.New("query parameter must occur once")}
+		switch key{case "market","locale","service","region","status","limit","cursor":default:return growthcontent.ListFilter{},"",0,errors.New("unsupported query parameter")}
+	}
+	filter:=growthcontent.ListFilter{
+		Market:values.Get("market"),Locale:values.Get("locale"),Service:values.Get("service"),
+		Region:values.Get("region"),Status:growthcontent.Status(values.Get("status")),
+	}
+	limit:=50
+	if raw:=values.Get("limit");raw!=""{
+		parsed,parseErr:=strconv.Atoi(raw)
+		if parseErr!=nil||parsed<1||parsed>100{return growthcontent.ListFilter{},"",0,errors.New("limit out of range")}
+		limit=parsed
+	}
+	cursor:=values.Get("cursor")
+	if len(cursor)>1024{return growthcontent.ListFilter{},"",0,errors.New("cursor too long")}
+	return filter,cursor,limit,nil
 }
 
 func decodeGrowthContentJSON(w http.ResponseWriter,r *http.Request,dst any)error{
