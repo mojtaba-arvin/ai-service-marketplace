@@ -83,7 +83,7 @@ func TestMountedFileSecretResolverRejectsUnsafeSecretFiles(t *testing.T) {
 			name: "group writable",
 			prepare: func(t *testing.T, directory string) {
 				path := writeMountedWebhookSecret(t, directory, "subscription_1", "v1", validValue)
-				if err := os.Chmod(path, 0o640); err != nil {
+				if err := os.Chmod(path, 0o660); err != nil {
 					t.Fatal(err)
 				}
 			},
