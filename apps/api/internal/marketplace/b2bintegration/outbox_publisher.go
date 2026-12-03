@@ -56,11 +56,12 @@ func (p OutboxPublisher) Publish(ctx context.Context, event outbox.Event, idempo
 	}
 	var domain outbox.DomainEvent
 	if err := json.Unmarshal(event.Payload, &domain); err != nil ||
-		outbox.ValidateDomainEvent(domain) != nil || domain.Version != 1 ||
+		outbox.ValidateDomainEvent(domain) != nil ||
 		domain.Type != event.EventType || domain.Aggregate.Type != event.AggregateType ||
 		domain.Aggregate.ID != event.AggregateID {
 		return ErrOutboxFanout
 	}
+	if domain.Version != 1 { return nil }
 	if _, allowed := p.AllowedEventTypes[domain.Type]; !allowed {
 		// The event is intentionally outside the adopter-approved delivery set.
 		return nil
