@@ -49,11 +49,11 @@ func (p OutboxPublisher) Publish(ctx context.Context, event outbox.Event, idempo
 	if err := json.Unmarshal(event.Payload, &envelope); err != nil { return ErrOutboxFanout }
 	_, hasTenant := envelope["tenant_id"]
 	_, hasVersion := envelope["version"]
-	if !hasTenant && !hasVersion {
-		// Legacy outbox rows are intentionally not part of the B2B contract.
+	if !hasTenant || !hasVersion {
+		// Legacy or incomplete non-canonical outbox rows are intentionally not
+		// part of the B2B contract; the generic publisher still handles them.
 		return nil
 	}
-	if !hasTenant || !hasVersion { return ErrOutboxFanout }
 	var domain outbox.DomainEvent
 	if err := json.Unmarshal(event.Payload, &domain); err != nil ||
 		outbox.ValidateDomainEvent(domain) != nil || domain.Version != 1 ||
