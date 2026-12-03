@@ -159,18 +159,23 @@ func (s *Store) recordFinanceCaseTerminalEvidence(
 	if err == nil { return FinanceCase{}, false, ErrFinanceCaseConflict }
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) { return FinanceCase{}, false, err }
 
-	var priorCase, priorTenant, priorJournal, priorOutcome string
+	var priorCase, priorTenant, priorJournal, priorOutcome, priorReference, priorKey, priorCurrency string
 	var priorDigest []byte
-	err = tx.QueryRow(ctx, `SELECT case_id,tenant_id,reversal_journal_id,terminal_outcome,evidence_digest
+	var priorAmount int64
+	err = tx.QueryRow(ctx, `SELECT case_id,tenant_id,reversal_journal_id,terminal_outcome,evidence_digest,
+		provider_reference,provider_idempotency_key,amount_minor,currency
 		FROM finance_case_terminal_evidence
 		WHERE provider_code=$1 AND provider_event_id=$2 FOR UPDATE`,
 		evidence.ProviderCode, evidence.ProviderEventID).Scan(
 		&priorCase, &priorTenant, &priorJournal, &priorOutcome, &priorDigest,
+		&priorReference, &priorKey, &priorAmount, &priorCurrency,
 	)
 	if err == nil {
 		digest, _ := hex.DecodeString(evidence.EvidenceDigest)
 		if priorCase == c.ID && priorTenant == c.TenantID && priorJournal == reversalJournalID &&
-			priorOutcome == evidence.Outcome && string(priorDigest) == string(digest) {
+			priorOutcome == evidence.Outcome && priorReference == evidence.ProviderReference &&
+			priorKey == evidence.ProviderIdempotencyKey && priorAmount == evidence.AmountMinor &&
+			priorCurrency == evidence.Currency && string(priorDigest) == string(digest) {
 			if commitErr := tx.Commit(ctx); commitErr != nil { return FinanceCase{}, false, commitErr }
 			return c, true, nil
 		}
