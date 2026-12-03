@@ -227,7 +227,7 @@ jobs:
           node-version: "22.19.0"
       - name: Install pinned Align CLI
         if: github.event_name == 'pull_request_target' || (github.event_name == 'workflow_dispatch' && inputs.run_align == true && github.actor == github.repository_owner)
-        run: npm install --global @aligndottech/cli@0.95.1
+        run: npm install --global @aligndottech/cli@0.95.2
       - name: Prepare PR tree as untrusted data
         if: github.event_name == 'pull_request_target' || (github.event_name == 'workflow_dispatch' && inputs.run_align == true && github.actor == github.repository_owner)
         env:
@@ -258,6 +258,7 @@ jobs:
           else
             cp trusted-policy/scripts/align_ci.py "$RUNNER_TEMP/align_ci.py"
           fi
+          python3 "$RUNNER_TEMP/align_ci.py" --self-test
       - name: Run trusted Align policy check
         if: github.event_name == 'pull_request_target' || (github.event_name == 'workflow_dispatch' && inputs.run_align == true && github.actor == github.repository_owner)
         working-directory: ${{ runner.temp }}/align-pr
