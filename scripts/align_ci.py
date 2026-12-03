@@ -251,21 +251,36 @@ def trusted_decisions_file(base: str) -> str:
         handle.close()
 
 
-def result_kind(output: str, returncode: int) -> str:
-    """Require Align's documented --ci JSON status; an unstructured exit 1 is not a conflict."""
+def parse_align_result(output: str) -> dict[str, object] | None:
+    """Parse Align's single-document --ci JSON contract."""
     try:
         payload = json.loads(output)
     except (TypeError, ValueError):
-        return "ERROR"
+        return None
     if not isinstance(payload, dict) or not isinstance(payload.get("status"), str):
+        return None
+    return payload
+
+
+def result_kind(output: str, returncode: int) -> str:
+    """Require a valid JSON status and a matching documented exit code.
+
+    Align exits 0 for non-blocking warning/question conflicts as well as aligned
+    results. Exit 1 is a terminal conflict only when the JSON confirms it. Exit
+    2 distinguishes an incomplete verdict from an execution error.
+    """
+    payload = parse_align_result(output)
+    if payload is None:
         return "ERROR"
     status = payload["status"]
-    if returncode == 0 and status in {"aligned", "question"}:
+    if returncode == 0 and status in {"aligned", "conflicting", "question"}:
         return "PASS"
     if returncode == 1 and status == "conflicting":
         return "CONFLICT"
-    if returncode == 2 and status in {"unknown", "error"}:
+    if returncode == 2 and status in {"unknown", "retrieved"}:
         return "UNKNOWN"
+    if returncode == 2 and status == "error":
+        return "ERROR"
     return "ERROR"
 
 
@@ -328,7 +343,12 @@ def run_align(base: str, decisions_file: str, title: str = "", providers: tuple[
         # Never let another model override a conflict into PASS.
         if kind == "CONFLICT":
             return 1
-        # For UNKNOWN/transport/provider errors, try the next configured provider.
+        # No machine-readable result means Align did not reach provider evaluation
+        # (for example an unsupported CLI option or a usage/install error). Another
+        # provider cannot repair the CLI contract, so stop instead of hiding it.
+        if parse_align_result(result.stdout) is None:
+            return 2
+        # Structured UNKNOWN/ERROR results may be provider-specific; try the next key.
     print("UNKNOWN: all configured Align providers failed or returned incomplete results", file=sys.stderr)
     return 2
 
@@ -377,10 +397,10 @@ def run_self_tests() -> None:
     assert result_kind('{"status":"question"}', 0) == "PASS"
     assert result_kind('{"status":"conflicting"}', 1) == "CONFLICT"
     assert result_kind('{"status":"unknown"}', 2) == "UNKNOWN"
-    assert result_kind('{"status":"error"}', 2) == "UNKNOWN"
+    assert result_kind('{"status":"error"}', 2) == "ERROR"
     # Commander rejects an unsupported option before Align emits CI JSON or calls a provider.
     assert result_kind("error: unknown option '--decisions-file'", 1) == "ERROR"
-    assert result_kind('{"status":"conflicting"}', 0) == "ERROR"
+    assert result_kind('{"status":"conflicting"}', 0) == "PASS"  # non-blocking warning/question
     assert result_kind("any output", 3) == "ERROR"
     assert sanitize_diagnostics("safe detail", {}) == "safe detail"
     assert "test-secret" not in sanitize_diagnostics("provider echoed test-secret", {"GEMINI_API_KEY": "test-secret"})
@@ -420,6 +440,15 @@ def run_self_tests() -> None:
             return subprocess.CompletedProcess(command, 0, "PASS: misleading fallback", "")
 
         assert run_align("origin/main", "/tmp/unused", command_runner=conflict_is_terminal) == 1
+        assert attempts == ["gemini"]
+
+        attempts.clear()
+
+        def cli_usage_error(command: list[str], *, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+            attempts.append(env["ALIGN_LLM_PROVIDER"])
+            return subprocess.CompletedProcess(command, 1, "", "error: unknown option '--decisions-file'")
+
+        assert run_align("origin/main", "/tmp/unused", command_runner=cli_usage_error) == 2
         assert attempts == ["gemini"]
     finally:
         for key, value in saved.items():
