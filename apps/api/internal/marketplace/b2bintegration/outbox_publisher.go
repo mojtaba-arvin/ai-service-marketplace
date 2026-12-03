@@ -74,8 +74,10 @@ func (p OutboxPublisher) Publish(ctx context.Context, event outbox.Event, idempo
 func validB2BEvidenceRef(raw string, issue int) bool {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || u.Scheme != "https" || u.Host != "github.com" || u.User != nil ||
-		u.RawQuery != "" || u.Fragment == "" || !strings.HasPrefix(u.Fragment, "issuecomment-") {
+		u.RawQuery != "" || !strings.HasPrefix(u.Fragment, "issuecomment-") {
 		return false
 	}
-	return u.Path == "/mojtaba-arvin/ai-service-marketplace/issues/"+strconv.Itoa(issue)
+	commentID, parseErr := strconv.ParseInt(strings.TrimPrefix(u.Fragment, "issuecomment-"), 10, 64)
+	return parseErr == nil && commentID > 0 &&
+		u.Path == "/mojtaba-arvin/ai-service-marketplace/issues/"+strconv.Itoa(issue)
 }
