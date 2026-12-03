@@ -42,8 +42,8 @@ func (p PublicHTTPSPolicy) Validate(ctx context.Context, endpoint url.URL) error
 }
 
 func publicWebhookIP(raw net.IP) bool {
-	address, ok := netip.ParseAddr(raw.String())
-	if !ok { return false }
+	address, err := netip.ParseAddr(raw.String())
+	if err != nil { return false }
 	address = address.Unmap()
 	if !address.IsValid() || !address.IsGlobalUnicast() || address.IsPrivate() ||
 		address.IsLoopback() || address.IsLinkLocalUnicast() || address.IsLinkLocalMulticast() ||
