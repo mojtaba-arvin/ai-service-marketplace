@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type fakeFinanceCaseTerminalEvidenceVerifier struct {
@@ -37,10 +39,8 @@ func (f *fakeFinanceCaseTerminalEvidenceQuery) QueryFinanceCaseTerminalEvidence(
 	return f.evidence, nil
 }
 
-func applyFinanceTerminalMigrations(t *testing.T, ctx context.Context, pool interface{ Exec(context.Context, string, ...any) (any, error) }) {
+func applyFinanceTerminalMigrations(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
 	t.Helper()
-	_ = ctx
-	_ = pool
 	for _, name := range []string{
 		"045_finance_case_workflows.sql",
 		"056_finance_case_settlement_mappings.sql",
@@ -49,7 +49,7 @@ func applyFinanceTerminalMigrations(t *testing.T, ctx context.Context, pool inte
 	} {
 		raw, err := os.ReadFile(filepath.Join("..", "..", "migrations", name))
 		if err != nil { t.Fatalf("read %s: %v", name, err) }
-		if _, err = execMigrationScript(ctx, pool.(*pgxpool.Pool), raw); err != nil {
+		if _, err = execMigrationScript(ctx, pool, raw); err != nil {
 			t.Fatalf("apply %s: %v", name, err)
 		}
 	}
@@ -167,12 +167,27 @@ func TestFinanceCaseTerminalEvidenceReleasesExposureOnlyAfterAuthenticatedReconc
 
 	// An ordinary provider failure is not terminal evidence and keeps the full
 	// reservation. It cannot be used to call the terminal evidence path.
-	failed, _, _, _, _ := createConfirmedChargeback("failed", 700)
-	if _, err = pool.Exec(ctx, "UPDATE finance_cases SET status='failed',provider_outcome='failed' WHERE id=$1", failed.ID); err != nil {
-		t.Fatal(err)
-	}
+	failedOrder := seedOrderPaymentAttributionOrder(t, ctx, pool, tenant, customer.SubjectID, "requested", "OM", "OMR", 1000)
+	failedOperation, failedSourceJournal := createSucceededOrderCapture(t, ctx, pool, store, customer, failedOrder,
+		"capture-failed-"+failedOrder, "terminal-failed-"+failedOrder, 1000, "OMR")
+	if _, err = store.AttributeSuccessfulOrderCapture(ctx, failedOperation.ID); err != nil { t.Fatal(err) }
+	failedInput := FinanceCaseInput{CaseType: FinanceCaseChargeback, OrderID: failedOrder,
+		SourcePaymentOperationID: failedOperation.ID, SourceJournalID: failedSourceJournal, ProviderCode: "fake",
+		ProviderIdempotencyKey: "chargeback-failed-"+failedOrder, AmountMinor: 700, Currency: "OMR",
+		Reason: "failed provider chargeback"}
+	failed, _, err := store.CreateFinanceCase(ctx, requester, failedInput)
+	if err != nil { t.Fatal(err) }
+	failed, err = store.AcceptFinanceCase(ctx, approver, failed.ID, "acknowledge failed chargeback test")
+	if err != nil { t.Fatal(err) }
+	failedProvider := NewFakePaymentProvider(FakeProviderSuccess, []byte("offline-terminal-webhook-secret-at-least-32-bytes"))
+	failedVerifier := PaymentProviderFinanceCaseWebhookVerifier{Provider: failedProvider, ProviderCode: "fake"}
+	failedEvent := PaymentWebhook{EventID: "failed-chargeback-"+failedOrder, OperationKey: failedInput.ProviderIdempotencyKey,
+		Status: "failed", FailureCode: "provider_declined", AmountMinor: 700, Currency: "OMR"}
+	failedPayload, failedSignature := signedFinanceCaseWebhook(t, failedProvider, failedEvent)
+	failed, _, err = store.ApplyFinanceCaseWebhook(ctx, failedVerifier, failedPayload, failedSignature)
+	if err != nil || failed.Status != FinanceCaseFailed { t.Fatalf("record ordinary provider failure: %+v %v", failed, err) }
 	failedEvidence := evidence
-	failedEvidence.ProviderEventID = "terminal-failed-"+failed.ID
+	failedEvidence.ProviderEventID = "terminal-failed-" + failed.ID
 	failedEvidence.ProviderIdempotencyKey = failed.ProviderIdempotencyKey
 	failedEvidence.ProviderReference = "provider-chargeback-failed"
 	failedEvidence.EvidenceDigest = hex.EncodeToString(digest[:])
@@ -181,7 +196,7 @@ func TestFinanceCaseTerminalEvidenceReleasesExposureOnlyAfterAuthenticatedReconc
 	}
 	tooMuch := FinanceCaseInput{CaseType: FinanceCaseRefund, OrderID: failed.OrderID,
 		SourcePaymentOperationID: failed.SourcePaymentOperationID, SourceJournalID: failed.SourceJournalID,
-		ProviderCode: "fake", ProviderIdempotencyKey: "over-after-failure-"+failed.ID,
+		ProviderCode: "fake", ProviderIdempotencyKey: "over-after-failure-" + failed.ID,
 		AmountMinor: 400, Currency: "OMR", Reason: "failed chargeback remains reserved"}
 	if _, _, err = store.CreateFinanceCase(ctx, requester, tooMuch); !errors.Is(err, ErrFinanceCaseExposureExceeded) {
 		t.Fatalf("generic failed chargeback must remain reserved: %v", err)
