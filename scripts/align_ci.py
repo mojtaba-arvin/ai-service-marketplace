@@ -7,7 +7,9 @@ untrusted PR code, whenever provider secrets are present.
 from __future__ import annotations
 
 import argparse
+import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -125,16 +127,67 @@ def trusted_decisions_file(base: str) -> str:
         handle.close()
 
 
+def parse_align_result(output: str) -> dict[str, object] | None:
+    """Read the machine-readable result emitted by Align --ci, never human prose."""
+    for line in reversed(output.splitlines()):
+        candidate = line.strip()
+        if not candidate:
+            continue
+        try:
+            payload = json.loads(candidate)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(payload, dict) and isinstance(payload.get("status"), str):
+            return payload
+    return None
+
+
 def result_kind(output: str, returncode: int) -> str:
-    """Map Align's documented --ci exit contract, never prose or JSON heuristics."""
-    del output  # --ci emits JSON; the exit code is the stable contract.
-    if returncode == 0:
+    """Require a valid Align JSON status as well as its documented exit code.
+
+    A CLI usage error (for example an unsupported option) can also exit 1. Treating
+    that as CONFLICT fabricates a semantic finding and sends the investigation to
+    the wrong layer. Missing/malformed JSON is therefore always ERROR.
+    """
+    payload = parse_align_result(output)
+    if payload is None:
+        return "ERROR"
+    status = payload["status"]
+    if returncode == 0 and status in {"aligned", "conflicting"}:
+        # Align deliberately exits 0 for non-blocking questions/warnings.
         return "PASS"
-    if returncode == 1:
+    if returncode == 1 and status == "conflicting":
         return "CONFLICT"
-    if returncode == 2:
+    if returncode == 2 and status in {"unknown", "retrieved"}:
         return "UNKNOWN"
+    if returncode == 2 and status == "error":
+        return "ERROR"
     return "ERROR"
+
+
+def safe_diagnostic(result: subprocess.CompletedProcess[str]) -> str:
+    """Return a short failure hint without echoing configured credentials."""
+    payload = parse_align_result(result.stdout)
+    if payload is not None:
+        fields = []
+        for key in ("reason", "message"):
+            value = payload.get(key)
+            if isinstance(value, str) and value.strip():
+                fields.append(f"{key}={value.strip()}")
+        raw = "; ".join(fields)
+    else:
+        raw = result.stderr.strip() or result.stdout.strip()
+    for _, env_name in PROVIDERS:
+        secret = os.environ.get(env_name)
+        if secret:
+            raw = raw.replace(secret, "[REDACTED]")
+    raw = re.sub(
+        r"(?i)(authorization|api[_ -]?key|access[_ -]?token)(\\s*[:=]\\s*)[^\\s,;]+",
+        r"\\1\\2[REDACTED]",
+        raw,
+    )
+    raw = re.sub(r"(?i)bearer\\s+[A-Za-z0-9._~+/-]+=*", "Bearer [REDACTED]", raw)
+    return " ".join(raw.split())[:600]
 
 
 def run_align(base: str, decisions_file: str, title: str = "", providers: tuple[tuple[str, str], ...] = PROVIDERS,
@@ -156,8 +209,10 @@ def run_align(base: str, decisions_file: str, title: str = "", providers: tuple[
             result = command_runner(command, env=env)
         except OSError as exc:
             result = subprocess.CompletedProcess(command, 2, "", str(exc))
-        kind = result_kind("", result.returncode)
-        print(f"Align provider {provider}: {kind} (attempt {index}/{len(available)})")
+        kind = result_kind(result.stdout, result.returncode)
+        detail = safe_diagnostic(result)
+        suffix = f" - {detail}" if detail and kind in {"UNKNOWN", "ERROR"} else ""
+        print(f"Align provider {provider}: {kind} (attempt {index}/{len(available)}){suffix}", file=sys.stderr if suffix else sys.stdout)
         if kind == "PASS":
             return 0
         # A genuine semantic conflict is a result, not a provider outage.
@@ -211,8 +266,14 @@ def run_self_tests() -> None:
     assert classify_paths(["README.md"], forced=True)[0] == "run"
     assert result_kind('{"status":"aligned"}', 0) == "PASS"
     assert result_kind('{"status":"conflicting"}', 1) == "CONFLICT"
+    assert result_kind('{"status":"conflicting"}', 0) == "PASS"  # non-blocking warning/question
     assert result_kind('{"status":"unknown"}', 2) == "UNKNOWN"
-    assert result_kind("any output", 3) == "ERROR"
+    assert result_kind('{"status":"retrieved"}', 2) == "UNKNOWN"
+    assert result_kind('{"status":"error","message":"unknown option"}', 2) == "ERROR"
+    assert result_kind('{"status":"error","message":"unknown option"}', 1) == "ERROR"
+    assert result_kind('{"status":"aligned"}', 1) == "ERROR"
+    assert result_kind("unknown option --decisions-file", 1) == "ERROR"
+    assert result_kind("", 1) == "ERROR"
 
     saved = {key: os.environ.get(key) for _, key in PROVIDERS}
     try:
