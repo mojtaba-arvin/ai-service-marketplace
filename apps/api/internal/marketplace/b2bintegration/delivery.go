@@ -124,7 +124,13 @@ func (w DeliveryWorker) RunOnce(ctx context.Context)(DeliveryResult,error){
 			if err:=w.Repository.MarkDeadLetter(ctx,delivery,attempt);err!=nil{return result,err}
 			result.DeadLettered++;continue
 		}
-		if err:=w.Payloads.Validate(ctx,delivery.EventType,delivery.SchemaVersion,delivery.Payload);err!=nil{
+		var payloadErr error
+		if validator,ok:=w.Payloads.(interface{ ValidateDelivery(context.Context,Delivery) error });ok {
+			payloadErr=validator.ValidateDelivery(ctx,delivery)
+		} else {
+			payloadErr=w.Payloads.Validate(ctx,delivery.EventType,delivery.SchemaVersion,delivery.Payload)
+		}
+		if payloadErr!=nil{
 			attempt:=Attempt{Number:delivery.TotalAttempts+1,StartedAt:started,FinishedAt:now().UTC(),Category:"invalid_payload"}
 			if err:=w.Repository.MarkDeadLetter(ctx,delivery,attempt);err!=nil{return result,err}
 			result.DeadLettered++;continue
