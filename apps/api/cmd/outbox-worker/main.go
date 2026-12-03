@@ -166,8 +166,10 @@ func main() {
 		publishers = append(publishers, httpPublisher)
 	}
 	var deliveryWorker *b2bintegration.DeliveryWorker
+	var allowed map[string]struct{}
+	var secretDirectory string
 	if b2bEnabled {
-		allowed := allowedEventTypes(os.Getenv("B2B_WEBHOOK_ALLOWED_EVENT_TYPES"))
+		allowed = allowedEventTypes(os.Getenv("B2B_WEBHOOK_ALLOWED_EVENT_TYPES"))
 		b2bPublisher := b2bintegration.OutboxPublisher{
 			Repository: deliveryRepository,
 			Enabled: true,
@@ -176,7 +178,7 @@ func main() {
 			AllowedEventTypes: allowed,
 		}
 		if !b2bPublisher.ActivationReady() { log.Fatal("B2B delivery is enabled but #626/#747 evidence references or the event allowlist are missing/invalid") }
-		secretDirectory := strings.TrimSpace(required("B2B_WEBHOOK_SECRET_DIR"))
+		secretDirectory = strings.TrimSpace(required("B2B_WEBHOOK_SECRET_DIR"))
 		info, statErr := os.Lstat(secretDirectory)
 		if statErr != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 			log.Fatal("B2B_WEBHOOK_SECRET_DIR must be a non-symlink mounted directory")
