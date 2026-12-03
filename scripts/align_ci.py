@@ -233,7 +233,7 @@ def run_align(base: str, decisions_file: str, title: str = "", providers: tuple[
             result = command_runner(command, env=env)
         except OSError as exc:
             result = subprocess.CompletedProcess(command, 2, "", str(exc))
-        output = "\\n".join(part for part in (result.stdout, result.stderr) if part)
+        output = "\n".join(part for part in (result.stdout, result.stderr) if part)
         kind = result_kind(output, result.returncode)
         print(f"Align provider {provider}: {kind} (attempt {index}/{len(available)})")
         if kind == "PASS":
@@ -302,7 +302,7 @@ def run_self_tests() -> None:
     redacted = sanitize_diagnostic(secret_sample, ("unit-test-secret",))
     assert "unit-test-secret" not in redacted and "unit-test-bearer" not in redacted
     assert "api_key=[REDACTED]" in redacted and "Bearer [REDACTED]" in redacted
-    assert diagnostic_summary("irrelevant output\\nHTTP 429 quota exceeded", ("unit-test-secret",)) == ["HTTP 429 quota exceeded"]
+    assert diagnostic_summary("irrelevant output\nHTTP 429 quota exceeded", ("unit-test-secret",)) == ["HTTP 429 quota exceeded"]
 
     saved = {key: os.environ.get(key) for _, key in PROVIDERS}
     try:
