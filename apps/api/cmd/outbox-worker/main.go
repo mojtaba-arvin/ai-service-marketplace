@@ -155,11 +155,16 @@ func main() {
 	defer pool.Close()
 	if err = pool.Ping(ctx); err != nil { log.Fatalf("database unavailable: %v", err) }
 
-	httpPublisher, err := outbox.NewHTTPPublisher(required("OUTBOX_PUBLISH_URL"), required("OUTBOX_PUBLISH_TOKEN"), &http.Client{Timeout: 10*time.Second})
-	if err != nil { log.Fatalf("configure outbox publisher: %v", err) }
 	deliveryRepository := b2bintegration.PostgresDeliveryRepository{DB: pool}
 	b2bEnabled := optionalBool("B2B_WEBHOOK_DELIVERY_ENABLED")
-	publishers := publisherChain{httpPublisher}
+	publishers := publisherChain{}
+	publishURL, publishToken := strings.TrimSpace(os.Getenv("OUTBOX_PUBLISH_URL")), strings.TrimSpace(os.Getenv("OUTBOX_PUBLISH_TOKEN"))
+	if publishURL != "" || publishToken != "" {
+		if publishURL == "" || publishToken == "" { log.Fatal("OUTBOX_PUBLISH_URL and OUTBOX_PUBLISH_TOKEN must be configured together") }
+		httpPublisher, publisherErr := outbox.NewHTTPPublisher(publishURL, publishToken, &http.Client{Timeout: 10*time.Second})
+		if publisherErr != nil { log.Fatalf("configure outbox publisher: %v", publisherErr) }
+		publishers = append(publishers, httpPublisher)
+	}
 	var deliveryWorker *b2bintegration.DeliveryWorker
 	if b2bEnabled {
 		allowed := allowedEventTypes(os.Getenv("B2B_WEBHOOK_ALLOWED_EVENT_TYPES"))
@@ -177,6 +182,9 @@ func main() {
 			log.Fatal("B2B_WEBHOOK_SECRET_DIR must be a non-symlink mounted directory")
 		}
 		publishers = append(publishers, b2bPublisher)
+	}
+	if len(publishers) == 0 { log.Fatal("configure at least one outbox publisher or enable gated B2B delivery") }
+	if b2bEnabled {
 		worker := b2bintegration.DeliveryWorker{
 			Repository: deliveryRepository,
 			Secrets: b2bintegration.MountedFileSecretResolver{Directory: secretDirectory},
