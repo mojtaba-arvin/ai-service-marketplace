@@ -76,6 +76,8 @@ func TestOutboxPublisherFansOutCanonicalEventsIdempotentlyByTenantAndSubscriptio
 	}
 	legacy := outbox.Event{ID:19,AggregateType:"legacy",AggregateID:"legacy-001",EventType:"legacy.changed",Payload:json.RawMessage(`{"legacy":"payload"}`)}
 	if err=publisher.Publish(ctx,legacy,"19");err!=nil { t.Fatalf("legacy outbox row should be skipped for B2B: %v",err) }
+	legacyTenant := outbox.Event{ID:20,AggregateType:"legacy",AggregateID:"legacy-002",EventType:"legacy.tenant_event",Payload:json.RawMessage(`{"tenant_id":"`+tenantID+`","legacy":"payload"}`)}
+	if err=publisher.Publish(ctx,legacyTenant,"20");err!=nil { t.Fatalf("incomplete legacy tenant payload should not block outbox: %v",err) }
 
 	invalidGate:=publisher
 	invalidGate.CompatibilityEvidenceRef=""
