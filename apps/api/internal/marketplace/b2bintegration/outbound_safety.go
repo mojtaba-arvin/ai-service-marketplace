@@ -125,3 +125,15 @@ func (v CanonicalPayloadValidator) Validate(ctx context.Context, eventType, sche
 	}
 	return nil
 }
+
+func (v CanonicalPayloadValidator) ValidateDelivery(ctx context.Context, delivery Delivery) error {
+	if err := v.Validate(ctx, delivery.EventType, delivery.SchemaVersion, delivery.Payload); err != nil {
+		return err
+	}
+	var event outbox.DomainEvent
+	if err := json.Unmarshal(delivery.Payload, &event); err != nil ||
+		event.ID != delivery.EventID || event.TenantID != delivery.TenantID {
+		return ErrDeliveryInvalid
+	}
+	return nil
+}
