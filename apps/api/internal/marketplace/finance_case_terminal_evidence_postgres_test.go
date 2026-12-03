@@ -151,6 +151,9 @@ func TestFinanceCaseTerminalEvidenceReleasesExposureOnlyAfterAuthenticatedReconc
 	if err = pool.QueryRow(ctx, "SELECT count(*) FROM finance_case_terminal_evidence WHERE case_id=$1", charge.ID).Scan(&evidenceRows); err != nil { t.Fatal(err) }
 	if err = pool.QueryRow(ctx, "SELECT count(*) FROM finance_case_events WHERE case_id=$1 AND event_type='chargeback_terminal_withdrawn'", charge.ID).Scan(&terminalEvents); err != nil { t.Fatal(err) }
 	if evidenceRows != 1 || terminalEvents != 1 { t.Fatalf("terminal evidence/event must be recorded once: evidence=%d events=%d", evidenceRows, terminalEvents) }
+	var linkedTerminalMapping string
+	if err = pool.QueryRow(ctx, "SELECT settlement_mapping_id FROM finance_case_terminal_evidence WHERE case_id=$1", charge.ID).Scan(&linkedTerminalMapping); err != nil { t.Fatal(err) }
+	if linkedTerminalMapping != reversalMapping.ID { t.Fatalf("terminal evidence used mapping %q, want exact inverse %q", linkedTerminalMapping, reversalMapping.ID) }
 	if _, err = pool.Exec(ctx, "UPDATE finance_case_terminal_evidence SET provider_reference='tampered' WHERE case_id=$1", charge.ID); err == nil { t.Fatal("terminal evidence must be append-only") }
 	if _, err = pool.Exec(ctx, "DELETE FROM finance_case_terminal_evidence WHERE case_id=$1", charge.ID); err == nil { t.Fatal("terminal evidence must not be deleted") }
 	if _, err = pool.Exec(ctx, "TRUNCATE finance_case_terminal_evidence"); err == nil { t.Fatal("terminal evidence must not be truncated") }
