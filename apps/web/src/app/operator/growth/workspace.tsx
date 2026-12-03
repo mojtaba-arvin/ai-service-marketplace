@@ -247,7 +247,7 @@ export default function GrowthEditorialWorkspace() {
       });
       setNotice(success);
       await loadQueue();
-      await loadEvents(versionId);
+      await Promise.all([loadDetail(versionId), loadEvents(versionId)]);
     } catch (reason) {
       setError(apiErrorMessage(reason));
     } finally {
