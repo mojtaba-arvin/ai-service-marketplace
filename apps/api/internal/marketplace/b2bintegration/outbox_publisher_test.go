@@ -74,6 +74,8 @@ func TestOutboxPublisherFansOutCanonicalEventsIdempotentlyByTenantAndSubscriptio
 	if err=pool.QueryRow(ctx,"SELECT count(*) FROM b2b_webhook_deliveries WHERE event_id=$1",notAllowed.ID).Scan(&count);err!=nil||count!=0 {
 		t.Fatalf("unapproved event was delivered: count=%d err=%v",count,err)
 	}
+	legacy := outbox.Event{ID:19,AggregateType:"legacy",AggregateID:"legacy-001",EventType:"legacy.changed",Payload:json.RawMessage(`{"legacy":"payload"}`)}
+	if err=publisher.Publish(ctx,legacy,"19");err!=nil { t.Fatalf("legacy outbox row should be skipped for B2B: %v",err) }
 
 	invalidGate:=publisher
 	invalidGate.CompatibilityEvidenceRef=""
