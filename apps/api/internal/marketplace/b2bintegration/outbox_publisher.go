@@ -45,6 +45,15 @@ func (p OutboxPublisher) Publish(ctx context.Context, event outbox.Event, idempo
 	if event.ID <= 0 || idempotencyKey != strconv.FormatInt(event.ID, 10) || len(event.Payload) == 0 {
 		return ErrOutboxFanout
 	}
+	var envelope map[string]json.RawMessage
+	if err := json.Unmarshal(event.Payload, &envelope); err != nil { return ErrOutboxFanout }
+	_, hasTenant := envelope["tenant_id"]
+	_, hasVersion := envelope["version"]
+	if !hasTenant && !hasVersion {
+		// Legacy outbox rows are intentionally not part of the B2B contract.
+		return nil
+	}
+	if !hasTenant || !hasVersion { return ErrOutboxFanout }
 	var domain outbox.DomainEvent
 	if err := json.Unmarshal(event.Payload, &domain); err != nil ||
 		outbox.ValidateDomainEvent(domain) != nil || domain.Version != 1 ||
