@@ -42,7 +42,7 @@ func (p OutboxPublisher) Publish(ctx context.Context, event outbox.Event, idempo
 		!validB2BEvidenceRef(p.SecretLifecycleEvidenceRef, 747) || len(p.AllowedEventTypes) == 0 {
 		return ErrOutboxFanout
 	}
-	if event.ID <= 0 || idempotencyKey != strconv.FormatInt(event.ID, 10) || len(event.Payload) == 0 {
+	if event.ID <= 0 || idempotencyKey != strconv.FormatInt(event.ID, 10) || len(event.Payload) == 0 || len(event.Payload) > maxDeliveryPayload {
 		return ErrOutboxFanout
 	}
 	var envelope map[string]json.RawMessage
