@@ -141,3 +141,22 @@ func TestCanonicalPayloadValidatorRequiresApprovedMinimizedV1Envelope(t *testing
 		t.Fatalf("PII-bearing event payload accepted: %v",err)
 	}
 }
+
+type fixedEndpointPolicy struct { err error }
+
+func (f fixedEndpointPolicy) Validate(context.Context,url.URL) error { return f.err }
+
+func TestDeliveryWorkerRetriesTemporaryEndpointResolutionFailure(t *testing.T) {
+	worker:=DeliveryWorker{Endpoints:fixedEndpointPolicy{err:ErrEndpointResolution}}
+	_,category,err:=worker.send(context.Background(),Subscription{Endpoint:"https://receiver.example.com/webhook"},
+		Delivery{EventID:"evt-001",Payload:[]byte(`{}`)},Secret{},time.Now().UTC())
+	if category!="transient_failure"||err==nil {
+		t.Fatalf("temporary DNS failure should schedule retry, category=%q err=%v",category,err)
+	}
+	worker.Endpoints=fixedEndpointPolicy{err:ErrDeliveryInvalid}
+	_,category,err=worker.send(context.Background(),Subscription{Endpoint:"https://receiver.example.com/webhook"},
+		Delivery{EventID:"evt-001",Payload:[]byte(`{}`)},Secret{},time.Now().UTC())
+	if category!="permanent_failure"||err==nil {
+		t.Fatalf("unsafe endpoint should be permanent, category=%q err=%v",category,err)
+	}
+}
