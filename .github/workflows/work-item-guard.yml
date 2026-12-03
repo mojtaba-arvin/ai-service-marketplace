@@ -250,7 +250,14 @@ jobs:
           fi
           rm -rf "$RUNNER_TEMP/align-pr"
           git worktree add --detach "$RUNNER_TEMP/align-pr" "$fetched"
-          cp trusted-policy/scripts/align_ci.py "$RUNNER_TEMP/align_ci.py"
+          # pull_request_target must execute policy only from the trusted base.
+          # For an explicit owner-only workflow_dispatch, use the reviewed runner
+          # from the selected PR branch; the PR tree itself remains data-only.
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            cp scripts/align_ci.py "$RUNNER_TEMP/align_ci.py"
+          else
+            cp trusted-policy/scripts/align_ci.py "$RUNNER_TEMP/align_ci.py"
+          fi
       - name: Run trusted Align policy check
         if: github.event_name == 'pull_request_target' || (github.event_name == 'workflow_dispatch' && inputs.run_align == true && github.actor == github.repository_owner)
         working-directory: ${{ runner.temp }}/align-pr
