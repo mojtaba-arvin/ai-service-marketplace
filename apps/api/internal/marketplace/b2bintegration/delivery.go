@@ -179,7 +179,10 @@ func (w DeliveryWorker) send(ctx context.Context,sub Subscription,d Delivery,sec
 	if err!=nil || u.Scheme!="https" || u.Host=="" || u.User!=nil || u.Fragment!="" || u.RawQuery!="" {
 		return 0,"permanent_failure",ErrDeliveryInvalid
 	}
-	if err:=w.Endpoints.Validate(ctx,*u);err!=nil{return 0,"permanent_failure",ErrDeliveryInvalid}
+	if err:=w.Endpoints.Validate(ctx,*u);err!=nil {
+		if errors.Is(err,ErrEndpointResolution) { return 0,"transient_failure",errors.New("webhook endpoint DNS unavailable") }
+		return 0,"permanent_failure",ErrDeliveryInvalid
+	}
 	signature,err:=SignWebhook(secret.Value,at,d.EventID,d.Payload)
 	if err!=nil{return 0,"permanent_failure",err}
 	req,err:=http.NewRequestWithContext(ctx,http.MethodPost,u.String(),bytes.NewReader(d.Payload))
