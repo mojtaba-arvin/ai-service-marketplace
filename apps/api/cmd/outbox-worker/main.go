@@ -81,6 +81,10 @@ func (m *workerMetrics) serve(ctx context.Context, address string) {
 		probe, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 		defer cancel()
 		if err := m.db.Ping(probe); err != nil { http.Error(w, "not ready", http.StatusServiceUnavailable); return }
+		if m.enabled && (m.lastSuccess.Load() == 0 || time.Now().UTC().Unix()-m.lastSuccess.Load() > 30) {
+			http.Error(w, "B2B delivery worker is not making progress", http.StatusServiceUnavailable)
+			return
+		}
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ready\n"))
 	})
