@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -137,6 +138,82 @@ def result_kind(output: str, returncode: int) -> str:
     return "ERROR"
 
 
+MAX_DIAGNOSTIC_LINES = 3
+MAX_DIAGNOSTIC_CHARS = 240
+
+ANSI_ESCAPE = re.compile(r"\\x1b\\[[0-?]*[ -/]*[@-~]")
+SECRET_ASSIGNMENT = re.compile(
+    r"(?i)(api[_ -]?key|authorization|access[_ -]?token|refresh[_ -]?token|"
+    r"client[_ -]?secret|password|secret)(\\s*[:=]\\s*)(['\\"]?)[^,\\s'\\"]+"
+)
+BEARER_TOKEN = re.compile(r"(?i)\\bBearer\\s+[^\\s,;]+")
+COMMON_KEY = re.compile(r"(?i)\\b(?:AIza[0-9A-Za-z_-]{20,}|sk-[0-9A-Za-z_-]{16,}|"
+                        r"ya29\\.[0-9A-Za-z_-]{16,}|gh[pousr]_[0-9A-Za-z_]{20,})\\b")
+DIAGNOSTIC_MARKERS = re.compile(
+    r"(?i)(error|conflict|reason|status|http|quota|rate.?limit|timeout|"
+    r"unsupported|model|permission|authori[sz]|denied|forbidden|request.?id|"
+    r"ECONN|ENOTFOUND|ETIMEDOUT|network|invalid)"
+)
+
+
+def sanitize_diagnostic(value: str, secrets: tuple[str, ...] = ()) -> str:
+    """Redact credentials and bound provider text before it reaches CI logs."""
+    cleaned = ANSI_ESCAPE.sub("", value).replace("\\r", " ").replace("\\x00", "")
+    for secret in sorted((item for item in secrets if item), key=len, reverse=True):
+        cleaned = cleaned.replace(secret, "[REDACTED]")
+    cleaned = BEARER_TOKEN.sub("Bearer [REDACTED]", cleaned)
+    cleaned = SECRET_ASSIGNMENT.sub(r"\\1\\2[REDACTED]", cleaned)
+    cleaned = COMMON_KEY.sub("[REDACTED_KEY]", cleaned)
+    return " ".join(cleaned.split())
+
+
+def diagnostic_category(output: str, returncode: int) -> str:
+    """Classify only evidence present in the CLI output; never change its exit result."""
+    if returncode == 1:
+        return "POLICY_CONFLICT"
+    value = output.lower()
+    if any(token in value for token in ("401", "unauthorized", "invalid api key", "invalid_api_key")):
+        return "AUTHENTICATION"
+    if any(token in value for token in ("403", "forbidden", "permission denied", "not authorized")):
+        return "AUTHORIZATION"
+    if any(token in value for token in ("404", "model not found", "unsupported model", "unknown model")):
+        return "MODEL_UNAVAILABLE"
+    if any(token in value for token in ("429", "quota", "rate limit", "resource_exhausted")):
+        return "QUOTA_OR_RATE_LIMIT"
+    if any(token in value for token in ("timeout", "timed out", "econn", "enotfound", "network", "connection refused")):
+        return "NETWORK"
+    if returncode == 2:
+        return "INCOMPLETE_OR_PROVIDER_ERROR"
+    return "CLI_ERROR"
+
+
+def diagnostic_summary(output: str, secrets: tuple[str, ...] = ()) -> list[str]:
+    """Return a few redacted diagnostic lines, never the complete provider response."""
+    selected: list[str] = []
+    for line in output.splitlines():
+        if not DIAGNOSTIC_MARKERS.search(line):
+            continue
+        safe = sanitize_diagnostic(line, secrets)
+        if not safe:
+            continue
+        selected.append(safe[:MAX_DIAGNOSTIC_CHARS])
+        if len(selected) >= MAX_DIAGNOSTIC_LINES:
+            break
+    return selected
+
+
+def print_provider_diagnostics(provider: str, result: subprocess.CompletedProcess[str], env: dict[str, str]) -> None:
+    output = "\\n".join(part for part in (result.stdout, result.stderr) if part)
+    secrets = tuple(env.get(key, "") for _, key in PROVIDERS)
+    print(f"Align provider {provider} diagnostic: {diagnostic_category(output, result.returncode)}")
+    details = diagnostic_summary(output, secrets)
+    if details:
+        for detail in details:
+            print(f"Align provider {provider} detail: {detail}")
+    else:
+        print(f"Align provider {provider} detail: no safe diagnostic text supplied by the CLI")
+
+
 def run_align(base: str, decisions_file: str, title: str = "", providers: tuple[tuple[str, str], ...] = PROVIDERS,
               command_runner: Callable[..., subprocess.CompletedProcess[str]] = run) -> int:
     available = [(name, key) for name, key in providers if os.environ.get(key)]
@@ -156,10 +233,12 @@ def run_align(base: str, decisions_file: str, title: str = "", providers: tuple[
             result = command_runner(command, env=env)
         except OSError as exc:
             result = subprocess.CompletedProcess(command, 2, "", str(exc))
-        kind = result_kind("", result.returncode)
+        output = "\\n".join(part for part in (result.stdout, result.stderr) if part)
+        kind = result_kind(output, result.returncode)
         print(f"Align provider {provider}: {kind} (attempt {index}/{len(available)})")
         if kind == "PASS":
             return 0
+        print_provider_diagnostics(provider, result, env)
         # A genuine semantic conflict is a result, not a provider outage.
         # Never let another model override a conflict into PASS.
         if kind == "CONFLICT":
@@ -213,6 +292,17 @@ def run_self_tests() -> None:
     assert result_kind('{"status":"conflicting"}', 1) == "CONFLICT"
     assert result_kind('{"status":"unknown"}', 2) == "UNKNOWN"
     assert result_kind("any output", 3) == "ERROR"
+    assert diagnostic_category("HTTP 401 invalid API key", 2) == "AUTHENTICATION"
+    assert diagnostic_category("HTTP 403 permission denied", 2) == "AUTHORIZATION"
+    assert diagnostic_category("HTTP 404 unsupported model", 2) == "MODEL_UNAVAILABLE"
+    assert diagnostic_category("HTTP 429 quota exceeded", 2) == "QUOTA_OR_RATE_LIMIT"
+    assert diagnostic_category("connection timeout", 2) == "NETWORK"
+    assert diagnostic_category("accepted ADR contradiction", 1) == "POLICY_CONFLICT"
+    secret_sample = "HTTP 429 quota exceeded api_key=unit-test-secret Bearer unit-test-bearer"
+    redacted = sanitize_diagnostic(secret_sample, ("unit-test-secret",))
+    assert "unit-test-secret" not in redacted and "unit-test-bearer" not in redacted
+    assert "api_key=[REDACTED]" in redacted and "Bearer [REDACTED]" in redacted
+    assert diagnostic_summary("irrelevant output\\nHTTP 429 quota exceeded", ("unit-test-secret",)) == ["HTTP 429 quota exceeded"]
 
     saved = {key: os.environ.get(key) for _, key in PROVIDERS}
     try:
