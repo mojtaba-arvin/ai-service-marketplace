@@ -5,6 +5,7 @@ import (
     "crypto/rand"
     "encoding/hex"
     "encoding/json"
+    "reflect"
     "errors"
     "strings"
     "strconv"
@@ -242,7 +243,9 @@ func (r PostgresDeliveryRepository) EnqueueCanonicalEvent(ctx context.Context, e
 	var parsed outbox.DomainEvent
 	if json.Unmarshal(payload, &parsed) != nil || parsed.ID != event.ID || parsed.Type != event.Type ||
 		parsed.Version != event.Version || parsed.TenantID != event.TenantID ||
-		parsed.Aggregate != event.Aggregate || string(parsed.Data) != string(event.Data) {
+		parsed.Aggregate != event.Aggregate || !parsed.OccurredAt.Equal(event.OccurredAt) ||
+		parsed.CorrelationID != event.CorrelationID || parsed.CausationID != event.CausationID ||
+		!reflect.DeepEqual(parsed.Metadata,event.Metadata) || string(parsed.Data) != string(event.Data) {
 		return ErrDeliveryInvalid
 	}
 	tx, err := r.DB.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
@@ -254,6 +257,7 @@ func (r PostgresDeliveryRepository) EnqueueCanonicalEvent(ctx context.Context, e
 		FROM b2b_webhook_subscriptions
 		WHERE tenant_id=$1 AND active=true AND revoked_at IS NULL
 		ORDER BY id
+		LIMIT 501
 		FOR SHARE
 	`, event.TenantID)
 	if err != nil { return ErrDeliveryRepository }
@@ -267,6 +271,7 @@ func (r PostgresDeliveryRepository) EnqueueCanonicalEvent(ctx context.Context, e
 	}
 	if err = rows.Err(); err != nil { rows.Close(); return ErrDeliveryRepository }
 	rows.Close()
+	if len(subscriptions) > 500 { return ErrDeliveryInvalid }
 
 	schemaVersion := strconv.Itoa(event.Version)
 	for _, sub := range subscriptions {
