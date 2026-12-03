@@ -44,7 +44,7 @@ The schema enforces tenant-safe composite foreign keys, state/lease consistency,
 
 ## Outbox fanout and activation gates
 
-The existing outbox worker now composes its generic HTTP publisher (when configured) with `b2bintegration.OutboxPublisher`. The B2B publisher skips legacy non-canonical outbox rows, accepts only canonical version-1 tenant events, enforces an explicit event-type allowlist, preserves the exact canonical payload bytes, and inserts one idempotent delivery per active tenant subscription (bounded to 500 active subscriptions per tenant/event). Retries with the same tenant/subscription/event identity are no-ops only when the event type, schema version and exact payload bytes match; a changed payload is rejected.
+The existing outbox worker now composes its generic HTTP publisher (when configured) with `b2bintegration.OutboxPublisher`. The B2B publisher skips legacy non-canonical outbox rows, accepts only canonical version-1 tenant events (legacy, incomplete and unsupported-version rows are skipped for B2B while the generic outbox publisher continues), enforces an explicit event-type allowlist, preserves the exact canonical payload bytes, and inserts one idempotent delivery per active tenant subscription (bounded to 500 active subscriptions per tenant/event). Retries with the same tenant/subscription/event identity are no-ops only when the event type, schema version and exact payload bytes match; a changed payload is rejected.
 
 B2B delivery remains **disabled by default**. Enabling it requires all of the following deployment settings:
 - `B2B_WEBHOOK_DELIVERY_ENABLED=true`
