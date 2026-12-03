@@ -283,8 +283,32 @@ def sanitize_diagnostics(output: str, environ: dict[str, str] | None = None) -> 
     redacted = re.sub(r"(?i)\b(?:AIza[0-9A-Za-z_-]{20,}|sk-[0-9A-Za-z_-]{16,})\b", "[REDACTED]", redacted)
     # Prevent provider-controlled text from being interpreted as GitHub workflow commands.
     redacted = redacted.replace("::", ": :")
-    lines = [line[:1000] for line in redacted.splitlines()[:30]]
-    rendered = "\n".join(lines).strip()
+    # Align's --ci JSON can contain a long relevant_decisions array before its
+    # actionable message. Summarize the machine-readable envelope first so the
+    # 8 KiB log bound never hides why a provider returned UNKNOWN.
+    lines = redacted.splitlines()
+    summarized: list[str] = []
+    remaining: list[str] = []
+    for line in lines:
+        try:
+            payload = json.loads(line)
+        except (TypeError, ValueError):
+            remaining.append(line)
+            continue
+        if isinstance(payload, dict) and isinstance(payload.get("status"), str):
+            compact: dict[str, object] = {
+                key: payload[key]
+                for key in ("status", "reason", "message", "confidence")
+                if key in payload
+            }
+            for key in ("relevant_decisions", "conflicts"):
+                value = payload.get(key)
+                if isinstance(value, list):
+                    compact[f"{key}_count"] = len(value)
+            summarized.append(json.dumps(compact, ensure_ascii=False))
+        else:
+            remaining.append(line)
+    rendered = "\n".join(summarized + [line[:1000] for line in remaining[:20]]).strip()
     return rendered[:8000]
 
 

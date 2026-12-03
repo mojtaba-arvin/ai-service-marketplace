@@ -152,6 +152,22 @@ Consequences are not separate decisions.
         self.assertEqual(safe.count("[REDACTED]"), 3)
         self.assertNotIn("::error::", align_ci.sanitize_diagnostics("::error::provider-controlled"))
 
+    def test_json_diagnostics_keep_actionable_message_before_large_decision_list(self) -> None:
+        payload = {
+            "status": "unknown",
+            "reason": "classifier_error",
+            "confidence": 0,
+            "message": "The judge response could not be parsed.",
+            "relevant_decisions": [{"id": str(i)} for i in range(500)],
+        }
+        rendered = align_ci.sanitize_diagnostics(
+            __import__("json").dumps(payload),
+            {},
+        )
+        self.assertIn("The judge response could not be parsed.", rendered)
+        self.assertIn('"relevant_decisions_count": 500', rendered)
+        self.assertNotIn('"id": "0"', rendered)
+
     def test_diagnostics_are_bounded(self) -> None:
         safe = align_ci.sanitize_diagnostics("x" * 20000, {})
         self.assertLessEqual(len(safe), 8000)
