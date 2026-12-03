@@ -182,11 +182,11 @@ def safe_diagnostic(result: subprocess.CompletedProcess[str]) -> str:
         if secret:
             raw = raw.replace(secret, "[REDACTED]")
     raw = re.sub(
-        r"(?i)(authorization|api[_ -]?key|access[_ -]?token)(\\s*[:=]\\s*)[^\\s,;]+",
-        r"\\1\\2[REDACTED]",
+        r"(?i)(authorization|api[_ -]?key|access[_ -]?token)(\s*[:=]\s*)[^\s,;]+",
+        r"\1\2[REDACTED]",
         raw,
     )
-    raw = re.sub(r"(?i)bearer\\s+[A-Za-z0-9._~+/-]+=*", "Bearer [REDACTED]", raw)
+    raw = re.sub(r"(?i)bearer\s+[A-Za-z0-9._~+/-]+=*", "Bearer [REDACTED]", raw)
     return " ".join(raw.split())[:600]
 
 
@@ -219,7 +219,12 @@ def run_align(base: str, decisions_file: str, title: str = "", providers: tuple[
         # Never let another model override a conflict into PASS.
         if kind == "CONFLICT":
             return 1
-        # For UNKNOWN/transport/provider errors, try the next configured provider.
+        # No JSON means the CLI itself did not complete its machine contract
+        # (unsupported flag, bad installation, usage error). Retrying another
+        # provider cannot fix that, and would only hide the integration defect.
+        if parse_align_result(result.stdout) is None:
+            return 2
+        # Structured UNKNOWN/ERROR results can be provider-specific; try the next key.
     print("UNKNOWN: all configured Align providers failed or returned incomplete results", file=sys.stderr)
     return 2
 
@@ -274,6 +279,15 @@ def run_self_tests() -> None:
     assert result_kind('{"status":"aligned"}', 1) == "ERROR"
     assert result_kind("unknown option --decisions-file", 1) == "ERROR"
     assert result_kind("", 1) == "ERROR"
+
+        attempts.clear()
+
+        def cli_usage_error(command: list[str], *, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+            attempts.append(env["ALIGN_LLM_PROVIDER"])
+            return subprocess.CompletedProcess(command, 1, "", "error: unknown option '--decisions-file'")
+
+        assert run_align("origin/main", "/tmp/unused", command_runner=cli_usage_error) == 2
+        assert attempts == ["gemini"]  # a CLI contract error is not retried as a provider outage
 
     saved = {key: os.environ.get(key) for _, key in PROVIDERS}
     try:
