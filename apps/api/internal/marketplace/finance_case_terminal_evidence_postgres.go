@@ -22,7 +22,7 @@ func (s *Store) ApplyFinanceCaseTerminalEvidence(
 	payload []byte,
 	signature, reversalJournalID string,
 ) (FinanceCase, bool, error) {
-	if verifier == nil || len(payload) == 0 || len(payload) > 1<<20 || strings.TrimSpace(signature) == "" {
+	if verifier == nil || len(payload) == 0 || len(payload) > 1<<20 || len(signature) > 4096 || strings.TrimSpace(signature) == "" {
 		return FinanceCase{}, false, ErrFinanceCaseTerminalEvidenceInvalid
 	}
 	evidence, err := verifier.VerifyFinanceCaseTerminalEvidence(ctx, payload, signature)
