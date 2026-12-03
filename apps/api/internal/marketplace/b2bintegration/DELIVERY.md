@@ -44,7 +44,7 @@ The schema enforces tenant-safe composite foreign keys, state/lease consistency,
 
 ## Outbox fanout and activation gates
 
-The existing outbox worker now composes its generic HTTP publisher (when configured) with `b2bintegration.OutboxPublisher`. The B2B publisher accepts only canonical version-1 tenant events, enforces an explicit event-type allowlist, preserves the exact canonical payload bytes, and inserts one idempotent delivery per active tenant subscription. Retries with the same tenant/subscription/event identity are no-ops only when the event type, schema version and exact payload bytes match; a changed payload is rejected.
+The existing outbox worker now composes its generic HTTP publisher (when configured) with `b2bintegration.OutboxPublisher`. The B2B publisher skips legacy non-canonical outbox rows, accepts only canonical version-1 tenant events, enforces an explicit event-type allowlist, preserves the exact canonical payload bytes, and inserts one idempotent delivery per active tenant subscription (bounded to 500 active subscriptions per tenant/event). Retries with the same tenant/subscription/event identity are no-ops only when the event type, schema version and exact payload bytes match; a changed payload is rejected.
 
 B2B delivery remains **disabled by default**. Enabling it requires all of the following deployment settings:
 - `B2B_WEBHOOK_DELIVERY_ENABLED=true`
@@ -61,6 +61,6 @@ Each subscription uses a file named `<subscription-id>.json` with only `version`
 
 Files must be regular, non-symlink, not group/world writable, and contain at least 32 secret bytes. The resolver reads the current file on each attempt, so the secret manager can atomically rotate versions without storing secret bytes in PostgreSQL or restarting the process. Secret values and payloads are never logged. The outbound policy permits HTTPS on port 443 only, rejects private/reserved DNS results, pins the actual TCP connection to a freshly validated public IP (mitigating DNS rebinding), and does not follow redirects.
 
-The existing outbox worker exposes loopback-only `/healthz`, `/readyz` and `/metrics` endpoints by default at `127.0.0.1:9091`. Metrics are aggregate only (due, leased, delivered, retry, dead-letter and stopped); no tenant IDs, endpoints or payloads are labels. `infra/compose.production.yml` mounts the secret directory read-only and keeps the B2B flag false by default.
+The existing outbox worker exposes loopback-only `/healthz`, `/readyz` and `/metrics` endpoints by default at `127.0.0.1:9091`. When B2B delivery is enabled, readiness requires a successful worker poll within the last 30 seconds. Metrics are aggregate only (due, leased, delivered, retry, dead-letter and stopped); no tenant IDs, endpoints or payloads are labels. `infra/compose.production.yml` mounts the secret directory read-only, adds a readiness probe, and keeps the B2B flag false by default.
 
 Until #626 consumer compatibility and #747 signing-secret ownership/rotation/recovery evidence are accepted, do not set the enable flag or send production tenant events. No provider credential or secret is to be pasted into GitHub, CI logs or chat.
