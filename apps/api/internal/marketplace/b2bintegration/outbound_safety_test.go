@@ -1,0 +1,108 @@
+package b2bintegration
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"net/url"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/outbox"
+)
+
+func TestMountedFileSecretResolverReadsRotatedVersionAndRejectsUnsafeFiles(t *testing.T) {
+	directory:=t.TempDir()
+	resolver:=MountedFileSecretResolver{Directory:directory}
+	secretV1:=[]byte("first-rotated-webhook-secret-with-at-least-32-bytes")
+	write:=func(version string,secret []byte) {
+		t.Helper()
+		payload,err:=json.Marshal(mountedWebhookSecret{Version:version,Value:base64.StdEncoding.EncodeToString(secret)})
+		if err!=nil { t.Fatal(err) }
+		path:=filepath.Join(directory,"subscription-001.json")
+		if err=os.WriteFile(path,payload,0600);err!=nil { t.Fatal(err) }
+	}
+	write("v1",secretV1)
+	current,err:=resolver.Current(context.Background(),"subscription-001")
+	if err!=nil||current.Version!="v1"||string(current.Value)!=string(secretV1) {
+		t.Fatalf("read current mounted secret: version=%q err=%v",current.Version,err)
+	}
+	zeroSecret(current.Value)
+	secretV2:=[]byte("second-rotated-webhook-secret-with-at-least-32-bytes")
+	write("v2",secretV2)
+	current,err=resolver.Current(context.Background(),"subscription-001")
+	if err!=nil||current.Version!="v2"||string(current.Value)!=string(secretV2) {
+		t.Fatalf("read rotated mounted secret: version=%q err=%v",current.Version,err)
+	}
+	zeroSecret(current.Value)
+	if _,err=resolver.Current(context.Background(),"../escape");!errors.Is(err,ErrSecretUnavailable) {
+		t.Fatalf("path traversal subscription ID was accepted: %v",err)
+	}
+	path:=filepath.Join(directory,"subscription-001.json")
+	if err=os.Chmod(path,0666);err!=nil { t.Fatal(err) }
+	if _,err=resolver.Current(context.Background(),"subscription-001");!errors.Is(err,ErrSecretUnavailable) {
+		t.Fatalf("world-writable secret file was accepted: %v",err)
+	}
+	if err=os.Remove(path);err!=nil { t.Fatal(err) }
+	target:=filepath.Join(directory,"target.json")
+	if err=os.WriteFile(target,[]byte(`{"version":"v3","value_base64":"YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXo="}`),0600);err!=nil { t.Fatal(err) }
+	if err=os.Symlink(target,path);err!=nil { t.Fatal(err) }
+	if _,err=resolver.Current(context.Background(),"subscription-001");!errors.Is(err,ErrSecretUnavailable) {
+		t.Fatalf("symlinked secret file was accepted: %v",err)
+	}
+}
+
+func TestPublicHTTPSPolicyRejectsPrivateAndNonHTTPSDestinations(t *testing.T) {
+	policy:=PublicHTTPSPolicy{}
+	for _,raw:=range []string{
+		"http://example.com/webhook",
+		"https://localhost/webhook",
+		"https://127.0.0.1/webhook",
+		"https://10.0.0.1/webhook",
+		"https://[::1]/webhook",
+		"https://example.local/webhook",
+		"https://example.com:8443/webhook",
+	} {
+		t.Run(raw,func(t *testing.T){
+			u,err:=url.Parse(raw)
+			if err!=nil { t.Fatal(err) }
+			if err=policy.Validate(context.Background(),*u);!errors.Is(err,ErrDeliveryInvalid) {
+				t.Fatalf("unsafe endpoint was accepted: %v",err)
+			}
+		})
+	}
+	for _,raw:=range []string{"192.168.1.1","100.64.0.1","198.51.100.1","2001:db8::1","fc00::1","fe80::1"} {
+		ip:=net.ParseIP(raw)
+		if publicWebhookIP(ip) { t.Fatalf("reserved/private IP %s was treated as public",raw) }
+	}
+	if !publicWebhookIP(net.ParseIP("8.8.8.8")) { t.Fatal("public unicast IP was rejected") }
+}
+
+func TestCanonicalPayloadValidatorRequiresApprovedMinimizedV1Envelope(t *testing.T) {
+	validator:=CanonicalPayloadValidator{AllowedEventTypes:map[string]struct{}{"order.scheduled":{}}}
+	event:=outbox.DomainEvent{
+		ID:"evt-001",Type:"order.scheduled",Version:1,OccurredAt:time.Now().UTC(),
+		TenantID:"tenant-001",Aggregate:outbox.EventAggregate{Type:"order",ID:"order-001"},
+		Data:json.RawMessage(`{"order_id":"order-001","status":"scheduled"}`),
+	}
+	payload,err:=json.Marshal(event)
+	if err!=nil { t.Fatal(err) }
+	if err=validator.Validate(context.Background(),event.Type,"1",payload);err!=nil {
+		t.Fatalf("valid canonical event rejected: %v",err)
+	}
+	if err=validator.Validate(context.Background(),event.Type,"v1",payload);!errors.Is(err,ErrDeliveryInvalid) {
+		t.Fatalf("wrong schema version accepted: %v",err)
+	}
+	if err=validator.Validate(context.Background(),"identity.phone_verified","1",payload);!errors.Is(err,ErrDeliveryInvalid) {
+		t.Fatalf("unapproved event type accepted: %v",err)
+	}
+	private:=event
+	private.Data=json.RawMessage(`{"order_id":"order-001","email":"customer@example.com"}`)
+	privatePayload,_:=json.Marshal(private)
+	if err=validator.Validate(context.Background(),private.Type,"1",privatePayload);!errors.Is(err,ErrDeliveryInvalid) {
+		t.Fatalf("PII-bearing event payload accepted: %v",err)
+	}
+}
