@@ -269,25 +269,17 @@ def run_self_tests() -> None:
     assert classify_paths(["unknown/path.bin"])[0] == "run"
     assert classify_paths(["docs/community/guide.md", "README.md"])[0] == "run"
     assert classify_paths(["README.md"], forced=True)[0] == "run"
+
     assert result_kind('{"status":"aligned"}', 0) == "PASS"
     assert result_kind('{"status":"conflicting"}', 1) == "CONFLICT"
     assert result_kind('{"status":"conflicting"}', 0) == "PASS"  # non-blocking warning/question
     assert result_kind('{"status":"unknown"}', 2) == "UNKNOWN"
     assert result_kind('{"status":"retrieved"}', 2) == "UNKNOWN"
-    assert result_kind('{"status":"error","message":"unknown option"}', 2) == "ERROR"
-    assert result_kind('{"status":"error","message":"unknown option"}', 1) == "ERROR"
+    assert result_kind('{"status":"error","message":"provider unavailable"}', 2) == "ERROR"
+    assert result_kind('{"status":"error","message":"usage error"}', 1) == "ERROR"
     assert result_kind('{"status":"aligned"}', 1) == "ERROR"
-    assert result_kind("unknown option --decisions-file", 1) == "ERROR"
+    assert result_kind("error: unknown option '--decisions-file'", 1) == "ERROR"
     assert result_kind("", 1) == "ERROR"
-
-        attempts.clear()
-
-        def cli_usage_error(command: list[str], *, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
-            attempts.append(env["ALIGN_LLM_PROVIDER"])
-            return subprocess.CompletedProcess(command, 1, "", "error: unknown option '--decisions-file'")
-
-        assert run_align("origin/main", "/tmp/unused", command_runner=cli_usage_error) == 2
-        assert attempts == ["gemini"]  # a CLI contract error is not retried as a provider outage
 
     saved = {key: os.environ.get(key) for _, key in PROVIDERS}
     try:
@@ -300,14 +292,14 @@ def run_self_tests() -> None:
         attempts: list[str] = []
         captured_commands: list[list[str]] = []
 
-        def transient_then_pass(command: list[str], *, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+        def unknown_then_pass(command: list[str], *, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
             attempts.append(env["ALIGN_LLM_PROVIDER"])
             captured_commands.append(command)
             if len(attempts) < 2:
-                return subprocess.CompletedProcess(command, 2, "", "429 rate limit")
-            return subprocess.CompletedProcess(command, 0, "PASS: decisions aligned", "")
+                return subprocess.CompletedProcess(command, 2, '{"status":"unknown","reason":"provider_unavailable"}', "")
+            return subprocess.CompletedProcess(command, 0, '{"status":"aligned"}', "")
 
-        assert run_align("origin/main", "/tmp/unused", title="Review architecture", command_runner=transient_then_pass) == 0
+        assert run_align("origin/main", "/tmp/unused", title="Review architecture", command_runner=unknown_then_pass) == 0
         assert attempts == ["gemini", "mistral"]
         assert all(command[-2:] == ["--title", "Review architecture"] for command in captured_commands)
 
@@ -315,19 +307,26 @@ def run_self_tests() -> None:
 
         def conflict_is_terminal(command: list[str], *, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
             attempts.append(env["ALIGN_LLM_PROVIDER"])
-            if len(attempts) == 1:
-                return subprocess.CompletedProcess(command, 1, "CONFLICT: accepted ADR contradiction", "")
-            return subprocess.CompletedProcess(command, 0, "PASS: misleading fallback", "")
+            return subprocess.CompletedProcess(command, 1, '{"status":"conflicting"}', "")
 
         assert run_align("origin/main", "/tmp/unused", command_runner=conflict_is_terminal) == 1
         assert attempts == ["gemini"]
+
+        attempts.clear()
+
+        def cli_usage_error(command: list[str], *, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+            attempts.append(env["ALIGN_LLM_PROVIDER"])
+            return subprocess.CompletedProcess(command, 1, "", "error: unknown option '--decisions-file'")
+
+        assert run_align("origin/main", "/tmp/unused", command_runner=cli_usage_error) == 2
+        assert attempts == ["gemini"]  # CLI contract errors are not retried as provider outages
     finally:
         for key, value in saved.items():
             if value is None:
                 os.environ.pop(key, None)
             else:
                 os.environ[key] = value
-    print("PASS: Align routing, fallback and fail-closed self-tests")
+    print("PASS: Align routing, structured result classification and fail-closed fallback self-tests")
 
 
 if __name__ == "__main__":
