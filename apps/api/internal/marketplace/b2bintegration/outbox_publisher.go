@@ -27,6 +27,13 @@ type OutboxPublisher struct {
 	AllowedEventTypes map[string]struct{}
 }
 
+func (p OutboxPublisher) ActivationReady() bool {
+	return p.Enabled && p.Repository != nil &&
+		validB2BEvidenceRef(p.CompatibilityEvidenceRef, 626) &&
+		validB2BEvidenceRef(p.SecretLifecycleEvidenceRef, 747) &&
+		len(p.AllowedEventTypes) > 0
+}
+
 func (p OutboxPublisher) Publish(ctx context.Context, event outbox.Event, idempotencyKey string) error {
 	if !p.Enabled {
 		return nil
