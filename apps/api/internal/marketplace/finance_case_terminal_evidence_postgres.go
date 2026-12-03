@@ -52,7 +52,7 @@ func (s *Store) QueryFinanceCaseTerminalEvidence(
 	}
 	c, err := scanFinanceCase(s.DB.QueryRow(ctx, `SELECT `+financeCaseColumns+`
 		FROM finance_cases WHERE id=$1 AND tenant_id=$2`, caseID, tenantID))
-	if errors.Is(err, pgx.ErrNoRows) {
+	if errors.Is(err, ErrFinanceCaseNotFound) {
 		return FinanceCase{}, false, ErrFinanceCaseNotFound
 	}
 	if err != nil {
