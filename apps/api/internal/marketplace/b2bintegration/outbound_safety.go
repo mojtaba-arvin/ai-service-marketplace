@@ -20,7 +20,7 @@ type PublicHTTPSPolicy struct {
 
 func (p PublicHTTPSPolicy) Validate(ctx context.Context, endpoint url.URL) error {
 	if endpoint.Scheme != "https" || endpoint.Host == "" || endpoint.User != nil ||
-		endpoint.Fragment != "" || endpoint.RawQuery != "" || endpoint.Opaque != "" {
+		endpoint.Fragment != "" || endpoint.RawQuery != "" || endpoint.ForceQuery || endpoint.Opaque != "" {
 		return ErrDeliveryInvalid
 	}
 	if port := endpoint.Port(); port != "" && port != "443" {
@@ -61,6 +61,10 @@ func publicWebhookIP(raw net.IP) bool {
 		netip.MustParsePrefix("240.0.0.0/4"),
 		netip.MustParsePrefix("2001:db8::/32"),
 		netip.MustParsePrefix("2001:10::/28"),
+		netip.MustParsePrefix("64:ff9b::/96"),
+		netip.MustParsePrefix("64:ff9b:1::/48"),
+		netip.MustParsePrefix("2002::/16"),
+		netip.MustParsePrefix("2001::/23"),
 	}
 	for _, prefix := range blocked {
 		if prefix.Contains(address) { return false }
