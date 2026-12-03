@@ -56,6 +56,15 @@ func TestMountedFileSecretResolverReadsRotatedVersionAndRejectsUnsafeFiles(t *te
 	}
 }
 
+type fakeWebhookDNSResolver struct {
+	ips []net.IPAddr
+	err error
+}
+
+func (f fakeWebhookDNSResolver) LookupIPAddr(context.Context,string) ([]net.IPAddr,error) {
+	return f.ips,f.err
+}
+
 func TestPublicHTTPSPolicyRejectsPrivateAndNonHTTPSDestinations(t *testing.T) {
 	policy:=PublicHTTPSPolicy{}
 	for _,raw:=range []string{
@@ -80,6 +89,23 @@ func TestPublicHTTPSPolicyRejectsPrivateAndNonHTTPSDestinations(t *testing.T) {
 		if publicWebhookIP(ip) { t.Fatalf("reserved/private IP %s was treated as public",raw) }
 	}
 	if !publicWebhookIP(net.ParseIP("8.8.8.8")) { t.Fatal("public unicast IP was rejected") }
+}
+
+func TestPublicHTTPSPolicyRetriesTemporaryDNSFailuresButRejectsPrivateDNS(t *testing.T) {
+	endpoint,err:=url.Parse("https://receiver.example.com/webhook")
+	if err!=nil { t.Fatal(err) }
+	temporary:=PublicHTTPSPolicy{Resolver:fakeWebhookDNSResolver{err:errors.New("temporary DNS outage")}}
+	if err=temporary.Validate(context.Background(),*endpoint);!errors.Is(err,ErrEndpointResolution) {
+		t.Fatalf("temporary DNS failure should be retryable: %v",err)
+	}
+	private:=PublicHTTPSPolicy{Resolver:fakeWebhookDNSResolver{ips:[]net.IPAddr{{IP:net.ParseIP("10.1.2.3")}}}}
+	if err=private.Validate(context.Background(),*endpoint);!errors.Is(err,ErrDeliveryInvalid) {
+		t.Fatalf("private DNS result must be permanently rejected: %v",err)
+	}
+	public:=PublicHTTPSPolicy{Resolver:fakeWebhookDNSResolver{ips:[]net.IPAddr{{IP:net.ParseIP("8.8.8.8")}}}}
+	if err=public.Validate(context.Background(),*endpoint);err!=nil {
+		t.Fatalf("public DNS result should be accepted: %v",err)
+	}
 }
 
 func TestCanonicalPayloadValidatorRequiresApprovedMinimizedV1Envelope(t *testing.T) {
