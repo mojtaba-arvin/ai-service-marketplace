@@ -308,7 +308,7 @@ def sanitize_diagnostics(output: str, environ: dict[str, str] | None = None) -> 
             summarized.append(json.dumps(compact, ensure_ascii=False))
         else:
             remaining.append(line)
-    rendered = "\\n".join(summarized + [line[:1000] for line in remaining[:20]]).strip()
+    rendered = "\n".join(summarized + [line[:1000] for line in remaining[:20]]).strip()
     return rendered[:8000]
 
 
