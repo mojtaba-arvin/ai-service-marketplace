@@ -97,6 +97,37 @@ func matchesPublicGrowthETag(header, etag string) bool {
 	return false
 }
 
+type growthEditorialPageSummary struct {
+	Key growthcontent.Key `json:"key"`
+	Version int `json:"version"`
+	ServiceSlug string `json:"service_slug"`
+	RegionSlug string `json:"region_slug"`
+	Title string `json:"title"`
+	Description string `json:"description"`
+	Status growthcontent.Status `json:"status"`
+	PublishedAt *time.Time `json:"published_at,omitempty"`
+	ScheduledFor *time.Time `json:"scheduled_for,omitempty"`
+}
+
+type growthEditorialVersionSummary struct {
+	ID string `json:"id"`
+	Page growthEditorialPageSummary `json:"page"`
+	AuthorIdentityID string `json:"author_identity_id"`
+	ReviewerIdentityID string `json:"reviewer_identity_id,omitempty"`
+	PublisherIdentityID string `json:"publisher_identity_id,omitempty"`
+	ApprovalReference string `json:"approval_reference,omitempty"`
+	AIProvenance growthcontent.AIProvenance `json:"ai_provenance"`
+	CreatedAt time.Time `json:"created_at"`
+	SubmittedAt *time.Time `json:"submitted_at,omitempty"`
+	ApprovedAt *time.Time `json:"approved_at,omitempty"`
+	PublishedAt *time.Time `json:"published_at,omitempty"`
+}
+
+func growthEditorialOptionalTime(value time.Time) *time.Time {
+	if value.IsZero() { return nil }
+	utc := value.UTC()
+	return &utc
+}
 func (h *Handler) serveGrowthContent(w http.ResponseWriter,r *http.Request) bool {
 	if !strings.HasPrefix(r.URL.Path,"/v1/operator/growth-content/"){return false}
 	principal,err:=h.principal(r)
@@ -116,24 +147,23 @@ func (h *Handler) serveGrowthContent(w http.ResponseWriter,r *http.Request) bool
 		}
 		listed, listErr := service.ListVersions(r.Context(),growthcontent.Actor{TenantID:actor.TenantID,IdentityID:actor.SubjectID},filter,cursor,limit)
 		if writeGrowthContentError(w,listErr){return true}
-		versions := make([]map[string]any,0,len(listed.Versions))
+		versions := make([]growthEditorialVersionSummary,0,len(listed.Versions))
 		for _, version := range listed.Versions {
-			versions = append(versions,map[string]any{
-				"id":version.ID,
-				"page":map[string]any{
-					"key":version.Page.Key,"version":version.Page.Version,
-					"service_slug":version.Page.ServiceSlug,"region_slug":version.Page.RegionSlug,
-					"title":version.Page.Title,"description":version.Page.Description,
-					"status":version.Page.Status,"published_at":version.Page.PublishedAt,
-					"scheduled_for":version.Page.ScheduledFor,
+			versions = append(versions,growthEditorialVersionSummary{
+				ID:version.ID,
+				Page:growthEditorialPageSummary{
+					Key:version.Page.Key,Version:version.Page.Version,
+					ServiceSlug:version.Page.ServiceSlug,RegionSlug:version.Page.RegionSlug,
+					Title:version.Page.Title,Description:version.Page.Description,
+					Status:version.Page.Status,PublishedAt:growthEditorialOptionalTime(version.Page.PublishedAt),
+					ScheduledFor:growthEditorialOptionalTime(version.Page.ScheduledFor),
 				},
-				"author_identity_id":version.AuthorIdentityID,
-				"reviewer_identity_id":version.ReviewerIdentityID,
-				"publisher_identity_id":version.PublisherIdentityID,
-				"approval_reference":version.ApprovalReference,
-				"ai_provenance":version.AIProvenance,
-				"created_at":version.CreatedAt,"submitted_at":version.SubmittedAt,
-				"approved_at":version.ApprovedAt,"published_at":version.PublishedAt,
+				AuthorIdentityID:version.AuthorIdentityID,ReviewerIdentityID:version.ReviewerIdentityID,
+				PublisherIdentityID:version.PublisherIdentityID,ApprovalReference:version.ApprovalReference,
+				AIProvenance:version.AIProvenance,CreatedAt:version.CreatedAt.UTC(),
+				SubmittedAt:growthEditorialOptionalTime(version.SubmittedAt),
+				ApprovedAt:growthEditorialOptionalTime(version.ApprovedAt),
+				PublishedAt:growthEditorialOptionalTime(version.PublishedAt),
 			})
 		}
 		writeJSON(w,http.StatusOK,map[string]any{"versions":versions,"next_cursor":listed.NextCursor,"capabilities":listed.Capabilities})
