@@ -131,6 +131,10 @@ func TestGrowthEditorialHTTPQueueHistoryAndAuthorIsolationPostgres(t *testing.T)
 	if duplicateQuery.Code != http.StatusBadRequest {
 		t.Fatalf("duplicate query parameter must be rejected: %d %s", duplicateQuery.Code, duplicateQuery.Body.String())
 	}
+	emptyQuery := request(reviewerToken, http.MethodGet, "/v1/operator/growth-content/versions?limit=")
+	if emptyQuery.Code != http.StatusBadRequest {
+		t.Fatalf("empty query values must be rejected: %d %s", emptyQuery.Code, emptyQuery.Body.String())
+	}
 
 	events := request(reviewerToken, http.MethodGet, "/v1/operator/growth-content/versions/"+approved.ID+"/events")
 	if events.Code != http.StatusOK {
