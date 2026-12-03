@@ -76,6 +76,13 @@ func TestOutboxPublisherFansOutCanonicalEventsIdempotentlyByTenantAndSubscriptio
 	if err=pool.QueryRow(ctx,"SELECT count(*) FROM b2b_webhook_deliveries WHERE event_id=$1",notAllowed.ID).Scan(&count);err!=nil||count!=0 {
 		t.Fatalf("unapproved event was delivered: count=%d err=%v",count,err)
 	}
+	unsupportedVersion:=domain
+	unsupportedVersion.ID="domain-event-v2"
+	unsupportedVersion.Version=2
+	unsupportedPayload,_:=json.Marshal(unsupportedVersion)
+	unsupported:=outbox.Event{ID:21,AggregateType:"order",AggregateID:"order-001",EventType:"order.scheduled",Payload:unsupportedPayload}
+	if err=publisher.Publish(ctx,unsupported,"21");err!=nil { t.Fatalf("unsupported but valid canonical version should be skipped: %v",err) }
+	if err=pool.QueryRow(ctx,"SELECT count(*) FROM b2b_webhook_deliveries WHERE event_id=$1",unsupportedVersion.ID).Scan(&count);err!=nil||count!=0 { t.Fatalf("unsupported schema version was delivered: count=%d err=%v",count,err) }
 	legacy := outbox.Event{ID:19,AggregateType:"legacy",AggregateID:"legacy-001",EventType:"legacy.changed",Payload:json.RawMessage(`{"legacy":"payload"}`)}
 	if err=publisher.Publish(ctx,legacy,"19");err!=nil { t.Fatalf("legacy outbox row should be skipped for B2B: %v",err) }
 	legacyTenant := outbox.Event{ID:20,AggregateType:"legacy",AggregateID:"legacy-002",EventType:"legacy.tenant_event",Payload:json.RawMessage(`{"tenant_id":"`+tenantID+`","legacy":"payload"}`)}
