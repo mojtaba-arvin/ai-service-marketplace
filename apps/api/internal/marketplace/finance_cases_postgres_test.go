@@ -22,7 +22,7 @@ func signedFinanceCaseWebhook(t *testing.T, provider *FakePaymentProvider, event
 func TestFinanceCaseWorkflowPostgres(t *testing.T) {
 	pool,ctx := newFinanceApplicationPool(t)
 	var err error
-	for _,name:=range []string{"004_catalog.sql","006_provider_eligibility.sql","018_dispatch_offers.sql","045_finance_case_workflows.sql","056_finance_case_settlement_mappings.sql"}{
+	for _,name:=range []string{"004_catalog.sql","006_provider_eligibility.sql","018_dispatch_offers.sql","045_finance_case_workflows.sql","056_finance_case_settlement_mappings.sql","058_chargeback_terminal_reversal_mapping.sql","061_finance_case_terminal_evidence.sql"}{
 		raw,readErr:=os.ReadFile(filepath.Join("..","..","migrations",name))
 		if readErr!=nil{t.Fatalf("read %s: %v",name,readErr)}
 		if _,applyErr:=execMigrationScript(ctx,pool,raw);applyErr!=nil{t.Fatalf("apply %s: %v",name,applyErr)}
