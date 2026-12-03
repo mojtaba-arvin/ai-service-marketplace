@@ -132,6 +132,10 @@ func (s *Store) recordFinanceCaseTerminalEvidence(
 		c.AmountMinor > attrAmount {
 		return FinanceCase{}, false, ErrFinanceCaseTerminalEvidenceInvalid
 	}
+	var orderMarket string
+	err = tx.QueryRow(ctx, "SELECT country_code FROM orders WHERE id=$1 AND tenant_id=$2 FOR SHARE", c.OrderID, c.TenantID).Scan(&orderMarket)
+	if err != nil { return FinanceCase{}, false, ErrFinanceCaseTerminalEvidenceInvalid }
+	if orderMarket != attrMarket { return FinanceCase{}, false, ErrFinanceCaseTerminalEvidenceInvalid }
 
 	var originalProviderReference string
 	err = tx.QueryRow(ctx, `SELECT COALESCE(details->>'provider_reference','')
@@ -190,7 +194,7 @@ func (s *Store) recordFinanceCaseTerminalEvidence(
 	}
 
 	mapping, err := ResolveFinanceCaseSettlementMappingTx(
-		ctx, tx, c.TenantID, attrMarket, c.Currency, FinanceCaseChargebackTerminalReversal, originalMappingID,
+		ctx, tx, c.TenantID, orderMarket, c.Currency, FinanceCaseChargebackTerminalReversal, originalMappingID,
 	)
 	if err != nil { return FinanceCase{}, false, err }
 
