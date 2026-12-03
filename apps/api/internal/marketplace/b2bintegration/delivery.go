@@ -180,7 +180,7 @@ func (w DeliveryWorker) send(ctx context.Context,sub Subscription,d Delivery,sec
 		return 0,"permanent_failure",ErrDeliveryInvalid
 	}
 	if err:=w.Endpoints.Validate(ctx,*u);err!=nil {
-		if errors.Is(err,ErrEndpointResolution) { return 0,"transient_failure",errors.New("webhook endpoint DNS unavailable") }
+		if errors.Is(err,ErrEndpointResolution) || errors.Is(err,context.Canceled) || errors.Is(err,context.DeadlineExceeded) { return 0,"transient_failure",errors.New("webhook endpoint validation unavailable") }
 		return 0,"permanent_failure",ErrDeliveryInvalid
 	}
 	signature,err:=SignWebhook(secret.Value,at,d.EventID,d.Payload)
