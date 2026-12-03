@@ -2,6 +2,7 @@ package b2bintegration
 
 import (
 	"context"
+	"errors"
 	"encoding/json"
 	"net"
 	"net/http"
@@ -14,8 +15,12 @@ import (
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/outbox"
 )
 
+type webhookDNSResolver interface {
+	LookupIPAddr(context.Context, string) ([]net.IPAddr, error)
+}
+
 type PublicHTTPSPolicy struct {
-	Resolver *net.Resolver
+	Resolver webhookDNSResolver
 }
 
 func (p PublicHTTPSPolicy) Validate(ctx context.Context, endpoint url.URL) error {
@@ -34,7 +39,13 @@ func (p PublicHTTPSPolicy) Validate(ctx context.Context, endpoint url.URL) error
 	resolver := p.Resolver
 	if resolver == nil { resolver = net.DefaultResolver }
 	ips, err := resolver.LookupIPAddr(ctx, host)
-	if err != nil || len(ips) == 0 { return ErrDeliveryInvalid }
+	if err != nil {
+		if ctx.Err() != nil { return ctx.Err() }
+		var dnsErr *net.DNSError
+		if errors.As(err, &dnsErr) && dnsErr.IsNotFound { return ErrDeliveryInvalid }
+		return errors.Join(ErrEndpointResolution, err)
+	}
+	if len(ips) == 0 { return ErrDeliveryInvalid }
 	for _, candidate := range ips {
 		if !publicWebhookIP(candidate.IP) { return ErrDeliveryInvalid }
 	}
