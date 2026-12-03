@@ -75,7 +75,7 @@ func TestPublicHTTPSPolicyRejectsPrivateAndNonHTTPSDestinations(t *testing.T) {
 			}
 		})
 	}
-	for _,raw:=range []string{"192.168.1.1","100.64.0.1","198.51.100.1","2001:db8::1","fc00::1","fe80::1"} {
+	for _,raw:=range []string{"192.168.1.1","100.64.0.1","198.51.100.1","2001:db8::1","fc00::1","fe80::1","64:ff9b::7f00:1","2002::7f00:1"} {
 		ip:=net.ParseIP(raw)
 		if publicWebhookIP(ip) { t.Fatalf("reserved/private IP %s was treated as public",raw) }
 	}
