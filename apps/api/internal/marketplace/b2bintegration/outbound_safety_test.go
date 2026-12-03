@@ -94,6 +94,14 @@ func TestCanonicalPayloadValidatorRequiresApprovedMinimizedV1Envelope(t *testing
 	if err=validator.Validate(context.Background(),event.Type,"1",payload);err!=nil {
 		t.Fatalf("valid canonical event rejected: %v",err)
 	}
+	delivery:=Delivery{TenantID:event.TenantID,EventID:event.ID,EventType:event.Type,SchemaVersion:"1",Payload:payload}
+	if err=validator.ValidateDelivery(context.Background(),delivery);err!=nil { t.Fatalf("valid delivery envelope rejected: %v",err) }
+	wrongTenant:=delivery
+	wrongTenant.TenantID="other-tenant"
+	if err=validator.ValidateDelivery(context.Background(),wrongTenant);!errors.Is(err,ErrDeliveryInvalid) { t.Fatalf("cross-tenant delivery payload accepted: %v",err) }
+	wrongEvent:=delivery
+	wrongEvent.EventID="different-event"
+	if err=validator.ValidateDelivery(context.Background(),wrongEvent);!errors.Is(err,ErrDeliveryInvalid) { t.Fatalf("mismatched delivery event ID accepted: %v",err) }
 	if err=validator.Validate(context.Background(),event.Type,"v1",payload);!errors.Is(err,ErrDeliveryInvalid) {
 		t.Fatalf("wrong schema version accepted: %v",err)
 	}
