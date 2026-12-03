@@ -15,6 +15,8 @@ import (
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/outbox"
 )
 
+var ErrEndpointResolution = errors.New("B2B webhook endpoint DNS resolution failed")
+
 type webhookDNSResolver interface {
 	LookupIPAddr(context.Context, string) ([]net.IPAddr, error)
 }
