@@ -172,7 +172,7 @@ func TestFinanceCaseTerminalEvidenceReleasesExposureOnlyAfterAuthenticatedReconc
 	// reservation. It cannot be used to call the terminal evidence path.
 	failedOrder := seedOrderPaymentAttributionOrder(t, ctx, pool, tenant, customer.SubjectID, "requested", "OM", "OMR", 1000)
 	failedOperation, failedSourceJournal := createSucceededOrderCapture(t, ctx, pool, store, customer, failedOrder,
-		"capture-failed-"+failedOrder, "terminal-failed-"+failedOrder, 1000, "OMR")
+		"capture-failed-"+failedOrder, "failed"+newTestID(t)[:8], 1000, "OMR")
 	if _, err = store.AttributeSuccessfulOrderCapture(ctx, failedOperation.ID); err != nil { t.Fatal(err) }
 	failedInput := FinanceCaseInput{CaseType: FinanceCaseChargeback, OrderID: failedOrder,
 		SourcePaymentOperationID: failedOperation.ID, SourceJournalID: failedSourceJournal, ProviderCode: "fake",
