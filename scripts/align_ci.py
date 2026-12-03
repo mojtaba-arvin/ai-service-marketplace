@@ -141,14 +141,14 @@ def result_kind(output: str, returncode: int) -> str:
 MAX_DIAGNOSTIC_LINES = 3
 MAX_DIAGNOSTIC_CHARS = 240
 
-ANSI_ESCAPE = re.compile(r"\\x1b\\[[0-?]*[ -/]*[@-~]")
+ANSI_ESCAPE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 SECRET_ASSIGNMENT = re.compile(
     r"(?i)(api[_ -]?key|authorization|access[_ -]?token|refresh[_ -]?token|"
-    r"client[_ -]?secret|password|secret)(\\s*[:=]\\s*)(['\\"]?)[^,\\s'\\"]+"
+    r"client[_ -]?secret|password|secret)(\s*[:=]\s*)(['\"]?)[^,\s'\"]+"
 )
-BEARER_TOKEN = re.compile(r"(?i)\\bBearer\\s+[^\\s,;]+")
-COMMON_KEY = re.compile(r"(?i)\\b(?:AIza[0-9A-Za-z_-]{20,}|sk-[0-9A-Za-z_-]{16,}|"
-                        r"ya29\\.[0-9A-Za-z_-]{16,}|gh[pousr]_[0-9A-Za-z_]{20,})\\b")
+BEARER_TOKEN = re.compile(r"(?i)\bBearer\s+[^\s,;]+")
+COMMON_KEY = re.compile(r"(?i)\b(?:AIza[0-9A-Za-z_-]{20,}|sk-[0-9A-Za-z_-]{16,}|"
+                        r"ya29\.[0-9A-Za-z_-]{16,}|gh[pousr]_[0-9A-Za-z_]{20,})\b")
 DIAGNOSTIC_MARKERS = re.compile(
     r"(?i)(error|conflict|reason|status|http|quota|rate.?limit|timeout|"
     r"unsupported|model|permission|authori[sz]|denied|forbidden|request.?id|"
@@ -158,11 +158,11 @@ DIAGNOSTIC_MARKERS = re.compile(
 
 def sanitize_diagnostic(value: str, secrets: tuple[str, ...] = ()) -> str:
     """Redact credentials and bound provider text before it reaches CI logs."""
-    cleaned = ANSI_ESCAPE.sub("", value).replace("\\r", " ").replace("\\x00", "")
+    cleaned = ANSI_ESCAPE.sub("", value).replace("\r", " ").replace("\x00", "")
     for secret in sorted((item for item in secrets if item), key=len, reverse=True):
         cleaned = cleaned.replace(secret, "[REDACTED]")
     cleaned = BEARER_TOKEN.sub("Bearer [REDACTED]", cleaned)
-    cleaned = SECRET_ASSIGNMENT.sub(r"\\1\\2[REDACTED]", cleaned)
+    cleaned = SECRET_ASSIGNMENT.sub(r"\1\2[REDACTED]", cleaned)
     cleaned = COMMON_KEY.sub("[REDACTED_KEY]", cleaned)
     return " ".join(cleaned.split())
 
@@ -203,7 +203,7 @@ def diagnostic_summary(output: str, secrets: tuple[str, ...] = ()) -> list[str]:
 
 
 def print_provider_diagnostics(provider: str, result: subprocess.CompletedProcess[str], env: dict[str, str]) -> None:
-    output = "\\n".join(part for part in (result.stdout, result.stderr) if part)
+    output = "\n".join(part for part in (result.stdout, result.stderr) if part)
     secrets = tuple(env.get(key, "") for _, key in PROVIDERS)
     print(f"Align provider {provider} diagnostic: {diagnostic_category(output, result.returncode)}")
     details = diagnostic_summary(output, secrets)
