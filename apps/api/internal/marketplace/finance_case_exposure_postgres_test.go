@@ -11,7 +11,7 @@ import (
 
 func TestFinanceCaseCumulativeExposurePostgres(t *testing.T) {
     pool,ctx:=newFinanceApplicationPool(t)
-    for _,name:=range []string{"045_finance_case_workflows.sql","054_finance_case_source_exposure_index.sql"} {
+    for _,name:=range []string{"045_finance_case_workflows.sql","054_finance_case_source_exposure_index.sql","056_finance_case_settlement_mappings.sql","058_chargeback_terminal_reversal_mapping.sql","061_finance_case_terminal_evidence.sql"} {
         raw,err:=os.ReadFile(filepath.Join("..","..","migrations",name))
         if err!=nil{t.Fatalf("read %s: %v",name,err)}
         if _,err=execMigrationScript(ctx,pool,raw);err!=nil{t.Fatalf("apply %s: %v",name,err)}
