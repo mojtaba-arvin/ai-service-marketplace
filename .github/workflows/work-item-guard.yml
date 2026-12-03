@@ -203,10 +203,10 @@ jobs:
         if: github.event_name == 'pull_request_target'
         uses: actions/setup-node@v4
         with:
-          node-version: "22.16.0"
+          node-version: "22.19.0"
       - name: Install pinned Align CLI
         if: github.event_name == 'pull_request_target'
-        run: npm install --global @aligndottech/cli@0.66.0
+        run: npm install --global @aligndottech/cli@0.95.2
       - name: Prepare PR tree as untrusted data
         if: github.event_name == 'pull_request_target'
         env:
@@ -220,6 +220,7 @@ jobs:
           rm -rf "$RUNNER_TEMP/align-pr"
           git worktree add --detach "$RUNNER_TEMP/align-pr" "$PR_HEAD_SHA"
           cp trusted-policy/scripts/align_ci.py "$RUNNER_TEMP/align_ci.py"
+          python3 "$RUNNER_TEMP/align_ci.py" --self-test
       - name: Run trusted Align policy check
         if: github.event_name == 'pull_request_target'
         working-directory: ${{ runner.temp }}/align-pr
