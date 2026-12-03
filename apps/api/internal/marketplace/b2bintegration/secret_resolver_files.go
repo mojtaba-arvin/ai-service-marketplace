@@ -37,7 +37,7 @@ func (r MountedFileSecretResolver) Current(ctx context.Context, subscriptionID s
 		return Secret{}, ErrSecretUnavailable
 	}
 	rootInfo, err := os.Lstat(root)
-	if err != nil || !rootInfo.IsDir() || rootInfo.Mode()&os.ModeSymlink != 0 {
+	if err != nil || !rootInfo.IsDir() || rootInfo.Mode()&os.ModeSymlink != 0 || rootInfo.Mode().Perm()&0022 != 0 {
 		return Secret{}, ErrSecretUnavailable
 	}
 	path := filepath.Join(root, subscriptionID+".json")
