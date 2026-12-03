@@ -5491,6 +5491,49 @@
         }
       }
     },
+    "/v1/operator/growth-content/versions": {
+      "get": {
+        "operationId": "listGrowthContentVersions",
+        "summary": "List tenant-scoped immutable editorial versions",
+        "description": "Returns a bounded keyset-paginated queue. Tenant identity is resolved from the authenticated operator; caller-supplied tenant identifiers are not accepted. Author-only actors see only their own versions. Page bodies and structured data are omitted from queue summaries and are available only from the authorized version detail route.",
+        "tags": ["Growth content"],
+        "security": [{"bearerAuth": []}],
+        "parameters": [
+          {"name": "market", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[A-Z]{2,8}$"}},
+          {"name": "locale", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 35}},
+          {"name": "service", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 120}},
+          {"name": "region", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 120}},
+          {"name": "status", "in": "query", "required": false, "schema": {"type": "string", "enum": ["draft", "submitted", "approved", "rejected", "scheduled", "published", "unpublished", "retired", "cancelled"]}},
+          {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 50}},
+          {"name": "cursor", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 1024}, "description": "Opaque cursor bound to the tenant, actor, authorization visibility and exact filter set."}
+        ],
+        "responses": {
+          "200": {"description": "Tenant-scoped editorial version summaries and current grant-derived capabilities", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Object"}}}},
+          "400": {"description": "Invalid filter, limit or cursor", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Object"}}}},
+          "401": {"description": "Authentication is missing or invalid", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Object"}}}},
+          "403": {"description": "Active operator membership and at least one Growth action grant are required", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Object"}}}}
+        }
+      }
+    },
+    "/v1/operator/growth-content/versions/{version_id}/events": {
+      "get": {
+        "operationId": "listGrowthContentVersionEvents",
+        "summary": "Read immutable lifecycle history for an editorial version",
+        "description": "Returns append-only lifecycle events in stable chronological order. Author-only actors may read only their own version history; reviewers and publishers may read tenant-scoped histories.",
+        "tags": ["Growth content"],
+        "security": [{"bearerAuth": []}],
+        "parameters": [
+          {"name": "version_id", "in": "path", "required": true, "schema": {"type": "string", "minLength": 1, "maxLength": 200}}
+        ],
+        "responses": {
+          "200": {"description": "Immutable lifecycle events", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Object"}}}},
+          "400": {"description": "Unsupported query parameters", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Object"}}}},
+          "401": {"description": "Authentication is missing or invalid", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Object"}}}},
+          "403": {"description": "Growth action grant is required", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Object"}}}},
+          "404": {"description": "Version is not visible to this actor", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Object"}}}}
+        }
+      }
+    },
     "/v1/operator/growth-content/versions/{version_id}": {
       "get": {
         "operationId": "getGrowthContentVersion",
