@@ -257,7 +257,7 @@ func parseGrowthEditorialListQuery(r *http.Request)(growthcontent.ListFilter,str
 	values,err:=url.ParseQuery(r.URL.RawQuery)
 	if err!=nil{return growthcontent.ListFilter{},"",0,err}
 	for key,items:=range values{
-		if len(items)!=1{return growthcontent.ListFilter{},"",0,errors.New("query parameter must occur once")}
+		if len(items)!=1||items[0]==""{return growthcontent.ListFilter{},"",0,errors.New("query parameter must occur once and be non-empty")}
 		switch key{case "market","locale","service","region","status","limit","cursor":default:return growthcontent.ListFilter{},"",0,errors.New("unsupported query parameter")}
 	}
 	filter:=growthcontent.ListFilter{
