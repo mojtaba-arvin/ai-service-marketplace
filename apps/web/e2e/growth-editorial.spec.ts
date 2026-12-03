@@ -143,7 +143,7 @@ test("author can create immutable draft versions and submit only their own draft
   await expect(page.getByText("Draft submitted for independent review.")).toBeVisible();
   expect(mutations.some((item) => item.path.endsWith("/draft-own/submit"))).toBe(true);
 
-  await page.getByRole("button", { name: "New draft" }).click();
+  await page.getByRole("button", { name: "New draft" }).first().click();
   await page.getByLabel("Market code").fill("OM");
   await page.getByLabel("Locale").fill("en");
   await page.getByLabel("Service ID").fill("growth-ac-repair");
@@ -217,7 +217,7 @@ test("editorial workspace surfaces API authorization denials without optimistic 
     can_author: false, can_review: false, can_publish: false,
   }, [], 403);
   await page.goto("/operator/growth");
-  await expect(page.getByRole("alert")).toContainText("The API denied this action");
+  await expect(page.getByRole("alert").filter({ hasText: "The API denied this action" }).first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Approve" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Publish now" })).toHaveCount(0);
 });
