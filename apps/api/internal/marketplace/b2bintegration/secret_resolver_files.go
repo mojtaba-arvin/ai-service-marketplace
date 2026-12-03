@@ -15,7 +15,42 @@ import (
 
 var (
 	ErrSecretUnavailable = errors.New("B2B webhook signing secret is unavailable")
-	subscriptionSecretName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,119}$`)
+	subscriptionSecretName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,119}package b2bintegration
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+)
+
+var (
+	ErrSecretUnavailable = errors.New("B2B webhook signing secret is unavailable")
+	)
+	secretVersionName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,119}package b2bintegration
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+)
+
+var (
+	ErrSecretUnavailable = errors.New("B2B webhook signing secret is unavailable")
+	)
 )
 
 type MountedFileSecretResolver struct {
@@ -52,8 +87,8 @@ func (r MountedFileSecretResolver) Current(ctx context.Context, subscriptionID s
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	var stored mountedWebhookSecret
-	if err = decoder.Decode(&stored); err != nil || strings.TrimSpace(stored.Version) == "" ||
-		len(stored.Version) > 120 || strings.TrimSpace(stored.Value) == "" {
+	if err = decoder.Decode(&stored); err != nil || !secretVersionName.MatchString(stored.Version) ||
+		strings.TrimSpace(stored.Value) == "" {
 		return Secret{}, ErrSecretUnavailable
 	}
 	var trailing any
