@@ -1,0 +1,63 @@
+package b2bintegration
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+)
+
+var (
+	ErrSecretUnavailable = errors.New("B2B webhook signing secret is unavailable")
+	subscriptionSecretName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,119}$`)
+)
+
+type MountedFileSecretResolver struct {
+	Directory string
+}
+
+type mountedWebhookSecret struct {
+	Version string `json:"version"`
+	Value string `json:"value_base64"`
+}
+
+// Current reads the current version from a secret-manager-projected file.
+// The file is read on every attempt so atomic secret rotation takes effect
+// without storing secret bytes in PostgreSQL or restarting the worker.
+func (r MountedFileSecretResolver) Current(ctx context.Context, subscriptionID string) (Secret, error) {
+	if err := ctx.Err(); err != nil { return Secret{}, err }
+	root := strings.TrimSpace(r.Directory)
+	if root == "" || !subscriptionSecretName.MatchString(subscriptionID) {
+		return Secret{}, ErrSecretUnavailable
+	}
+	rootInfo, err := os.Lstat(root)
+	if err != nil || !rootInfo.IsDir() || rootInfo.Mode()&os.ModeSymlink != 0 {
+		return Secret{}, ErrSecretUnavailable
+	}
+	path := filepath.Join(root, subscriptionID+".json")
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 ||
+		info.Size() < 1 || info.Size() > 8192 || info.Mode().Perm()&0022 != 0 {
+		return Secret{}, ErrSecretUnavailable
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil { return Secret{}, ErrSecretUnavailable }
+	defer zeroSecret(raw)
+	decoder := json.NewDecoder(strings.NewReader(string(raw)))
+	decoder.DisallowUnknownFields()
+	var stored mountedWebhookSecret
+	if err = decoder.Decode(&stored); err != nil || strings.TrimSpace(stored.Version) == "" ||
+		len(stored.Version) > 120 || strings.TrimSpace(stored.Value) == "" {
+		return Secret{}, ErrSecretUnavailable
+	}
+	secret, err := base64.StdEncoding.DecodeString(stored.Value)
+	if err != nil || len(secret) < minimumPepperBytes || len(secret) > 4096 {
+		zeroSecret(secret)
+		return Secret{}, ErrSecretUnavailable
+	}
+	return Secret{Version: stored.Version, Value: secret}, nil
+}
