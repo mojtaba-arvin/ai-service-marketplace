@@ -1,10 +1,12 @@
 package b2bintegration
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -47,13 +49,15 @@ func (r MountedFileSecretResolver) Current(ctx context.Context, subscriptionID s
 	raw, err := os.ReadFile(path)
 	if err != nil { return Secret{}, ErrSecretUnavailable }
 	defer zeroSecret(raw)
-	decoder := json.NewDecoder(strings.NewReader(string(raw)))
+	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	var stored mountedWebhookSecret
 	if err = decoder.Decode(&stored); err != nil || strings.TrimSpace(stored.Version) == "" ||
 		len(stored.Version) > 120 || strings.TrimSpace(stored.Value) == "" {
 		return Secret{}, ErrSecretUnavailable
 	}
+	var trailing any
+	if err = decoder.Decode(&trailing); err != io.EOF { return Secret{}, ErrSecretUnavailable }
 	secret, err := base64.StdEncoding.DecodeString(stored.Value)
 	if err != nil || len(secret) < minimumPepperBytes || len(secret) > 4096 {
 		zeroSecret(secret)
