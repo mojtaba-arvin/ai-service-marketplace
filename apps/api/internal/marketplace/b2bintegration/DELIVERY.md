@@ -51,7 +51,7 @@ B2B delivery remains **disabled by default**. Enabling it requires all of the fo
 - `B2B_WEBHOOK_COMPATIBILITY_EVIDENCE_REF` pointing to an accepted comment on #626
 - `B2B_WEBHOOK_SECRET_LIFECYCLE_EVIDENCE_REF` pointing to accepted owner/rotation/recovery evidence on #747
 - `B2B_WEBHOOK_ALLOWED_EVENT_TYPES` containing an explicit comma-separated event allowlist approved by the adopter (no wildcard)
-- `B2B_WEBHOOK_SECRET_DIR` pointing to the read-only mounted secret directory
+- `B2B_WEBHOOK_SECRET_DIR` pointing to the read-only mounted secret directory (Compose maps host path `B2B_WEBHOOK_SECRET_HOST_DIR`, default `./b2b-webhook-secrets`, to `/run/secrets/b2b-webhooks`)
 
 Each subscription uses a file named `<subscription-id>.json` with only `version` and `value_base64` fields, for example:
 
