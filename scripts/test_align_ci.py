@@ -25,7 +25,7 @@ class AlignDiagnosticsTests(unittest.TestCase):
         self.assertEqual(align_ci.result_kind('{"status":"question"}', 0), "PASS")
         self.assertEqual(align_ci.result_kind('{"status":"conflicting"}', 1), "CONFLICT")
         self.assertEqual(align_ci.result_kind('{"status":"unknown"}', 2), "UNKNOWN")
-        self.assertEqual(align_ci.result_kind('{"status":"error"}', 2), "UNKNOWN")
+        self.assertEqual(align_ci.result_kind('{"status":"error"}', 2), "ERROR")
         # An unsupported CLI option exits 1 before a provider call and emits no CI JSON.
         self.assertEqual(align_ci.result_kind("error: unknown option '--decisions-file'", 1), "ERROR")
         self.assertEqual(align_ci.result_kind('{"status":"conflicting"}', 0), "ERROR")
@@ -156,7 +156,26 @@ Consequences are not separate decisions.
         safe = align_ci.sanitize_diagnostics("x" * 20000, {})
         self.assertLessEqual(len(safe), 8000)
 
-    def test_provider_error_falls_back_but_conflict_is_terminal(self) -> None:
+    def test_structured_provider_error_falls_back(self) -> None:
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "g", "MISTRAL_API_KEY": "m"}, clear=True):
+            attempts: list[str] = []
+
+            def error_then_pass(command: list[str], *, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+                provider = env["ALIGN_LLM_PROVIDER"]
+                attempts.append(provider)
+                if provider == "gemini":
+                    self.assertNotIn("MISTRAL_API_KEY", env)
+                    return subprocess.CompletedProcess(command, 2, '{"status":"error"}', "temporary provider error")
+                self.assertNotIn("GEMINI_API_KEY", env)
+                return subprocess.CompletedProcess(command, 0, '{"status":"aligned"}', "")
+
+            self.assertEqual(
+                align_ci.run_align("base", "decisions.md", command_runner=error_then_pass),
+                0,
+            )
+            self.assertEqual(attempts, ["gemini", "mistral"])
+
+    def test_unknown_falls_back_but_conflict_is_terminal(self) -> None:
         with patch.dict(os.environ, {"GEMINI_API_KEY": "g", "MISTRAL_API_KEY": "m"}, clear=True):
             attempts: list[str] = []
 
