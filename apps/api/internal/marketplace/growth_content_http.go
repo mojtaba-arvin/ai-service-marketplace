@@ -328,6 +328,7 @@ func parseGrowthContentQueueQuery(raw string)(growthcontent.ListFilter,string,in
 }
 
 func writeBoundedGrowthContentJSON(w http.ResponseWriter,status int,value any,maxBytes int,message string){
+	w.Header().Set("Cache-Control","no-store")
 	body,err:=json.Marshal(value)
 	if err!=nil||len(body)>maxBytes{
 		writeError(w,http.StatusInternalServerError,message)
