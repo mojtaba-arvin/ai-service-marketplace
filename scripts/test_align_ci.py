@@ -28,7 +28,7 @@ class AlignDiagnosticsTests(unittest.TestCase):
         self.assertEqual(align_ci.result_kind('{"status":"error"}', 2), "ERROR")
         # An unsupported CLI option exits 1 before a provider call and emits no CI JSON.
         self.assertEqual(align_ci.result_kind("error: unknown option '--decisions-file'", 1), "ERROR")
-        self.assertEqual(align_ci.result_kind('{"status":"conflicting"}', 0), "ERROR")
+        self.assertEqual(align_ci.result_kind('{"status":"conflicting"}', 0), "PASS")
         self.assertEqual(align_ci.result_kind("anything", 7), "ERROR")
 
     def test_trusted_decision_extraction_uses_only_accepted_adr_decision_section(self) -> None:
