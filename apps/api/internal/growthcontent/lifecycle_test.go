@@ -219,6 +219,7 @@ func TestEditorialLifecycleHistoryIsTenantScopedAndOrdered(t *testing.T) {
 	if _, err = service.ListEvents(context.Background(), reviewer, "v1"); err != nil {
 		t.Fatalf("reviewer should read tenant-scoped lifecycle history: %v", err)
 	}
+	service.Grants = exactGrowthGrants{string(ActionAuthor): true}
 	if _, err = service.GetVersionForActor(context.Background(), otherAuthor, "v1"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("author-only capability must not read another author's version detail: %v", err)
 	}
