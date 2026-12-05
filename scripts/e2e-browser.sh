@@ -42,20 +42,27 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-if ! command -v psql >/dev/null; then
-  sudo apt-get update -qq
-  sudo apt-get install -y postgresql-client
-fi
 command -v docker >/dev/null
 command -v npm >/dev/null
 command -v go >/dev/null
+
+psql_exec() {
+  if command -v psql >/dev/null 2>&1; then
+    psql "$DATABASE_URL" "$@"
+    return
+  fi
+  local container_dsn="$DATABASE_URL"
+  container_dsn="${container_dsn/@localhost:/@host.docker.internal:}"
+  container_dsn="${container_dsn/@127.0.0.1:/@host.docker.internal:}"
+  docker run --rm --add-host=host.docker.internal:host-gateway postgres:17 psql "$container_dsn" "$@"
+}
 
 echo "==> Applying migrations and seeding isolated ZZ/USD browser-test market"
 (
   cd "$API_DIR"
   go run ./cmd/migrate
 )
-psql "$DATABASE_URL" -v ON_ERROR_STOP=1 \
+psql_exec -v ON_ERROR_STOP=1 \
   -v market_code=ZZ -v locale=en -v currency=USD -v timezone=UTC \
   -v policy_version=e2e-v1 -v category_id=e2e-cleaning \
   -v category_slug=home-cleaning -v category_name="Home Cleaning" \
@@ -66,7 +73,7 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 \
   -v professional_phone=+15550000002 -v professional_name="E2E Professional" \
   -v region_code=Muscat -v city_code=Muscat -v area_code=Al-Khuwair \
   -f "$ROOT/scripts/seed-mvp.sql"
-psql "$DATABASE_URL" -v ON_ERROR_STOP=1 \
+psql_exec -v ON_ERROR_STOP=1 \
   -v growth_service_id="$GROWTH_E2E_SERVICE_ID" \
   -v foreign_version_id="$GROWTH_E2E_FOREIGN_VERSION_ID" \
   -f "$ROOT/scripts/seed-growth-editorial-e2e.sql"
