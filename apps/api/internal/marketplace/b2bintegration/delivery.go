@@ -124,7 +124,13 @@ func (w DeliveryWorker) RunOnce(ctx context.Context)(DeliveryResult,error){
 			if err:=w.Repository.MarkDeadLetter(ctx,delivery,attempt);err!=nil{return result,err}
 			result.DeadLettered++;continue
 		}
-		if err:=w.Payloads.Validate(ctx,delivery.EventType,delivery.SchemaVersion,delivery.Payload);err!=nil{
+		var payloadErr error
+		if validator,ok:=w.Payloads.(interface{ ValidateDelivery(context.Context,Delivery) error });ok {
+			payloadErr=validator.ValidateDelivery(ctx,delivery)
+		} else {
+			payloadErr=w.Payloads.Validate(ctx,delivery.EventType,delivery.SchemaVersion,delivery.Payload)
+		}
+		if payloadErr!=nil{
 			attempt:=Attempt{Number:delivery.TotalAttempts+1,StartedAt:started,FinishedAt:now().UTC(),Category:"invalid_payload"}
 			if err:=w.Repository.MarkDeadLetter(ctx,delivery,attempt);err!=nil{return result,err}
 			result.DeadLettered++;continue
@@ -173,7 +179,10 @@ func (w DeliveryWorker) send(ctx context.Context,sub Subscription,d Delivery,sec
 	if err!=nil || u.Scheme!="https" || u.Host=="" || u.User!=nil || u.Fragment!="" || u.RawQuery!="" {
 		return 0,"permanent_failure",ErrDeliveryInvalid
 	}
-	if err:=w.Endpoints.Validate(ctx,*u);err!=nil{return 0,"permanent_failure",ErrDeliveryInvalid}
+	if err:=w.Endpoints.Validate(ctx,*u);err!=nil {
+		if errors.Is(err,ErrEndpointResolution) || errors.Is(err,context.Canceled) || errors.Is(err,context.DeadlineExceeded) { return 0,"transient_failure",errors.New("webhook endpoint validation unavailable") }
+		return 0,"permanent_failure",ErrDeliveryInvalid
+	}
 	signature,err:=SignWebhook(secret.Value,at,d.EventID,d.Payload)
 	if err!=nil{return 0,"permanent_failure",err}
 	req,err:=http.NewRequestWithContext(ctx,http.MethodPost,u.String(),bytes.NewReader(d.Payload))
