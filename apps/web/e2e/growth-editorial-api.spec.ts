@@ -189,7 +189,7 @@ test("Growth editorial UI uses the real cookie-authenticated API across author, 
       await expect(reviewerPage.getByRole("heading", { name: "Independent review" })).toBeVisible();
       await reviewerPage.getByLabel("Review reason").fill("Reviewed against the seeded market, service and provider eligibility.");
       await reviewerPage.getByLabel("Approval reference (required to approve)").fill(`approval-${title.replaceAll(" ", "-")}`);
-      await reviewerPage.getByRole("button", { name: "Approve" }).click();
+      await reviewerPage.getByRole("button", { name: "Approve", exact: true }).click();
       await expect(reviewerPage.getByText("Version approved for publication.")).toBeVisible();
     }
 
