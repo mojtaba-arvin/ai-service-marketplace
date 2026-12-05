@@ -56,4 +56,15 @@ SELECT :'foreign_version_id','tenant-e2e-foreign','ZZ','en',:'growth_service_id'
  repeat('Foreign tenant content is deliberately isolated from the active tenant. ',4),
  'draft','growth-e2e-foreign','human',now(),now()
 WHERE NOT EXISTS (SELECT 1 FROM growth_content_versions WHERE id=:'foreign_version_id');
+INSERT INTO growth_content_lifecycle_events
+ (id,version_id,tenant_id,event_type,from_status,to_status,actor_kind,actor_identity_id,
+  reason,approval_reference,before_state,after_state,created_at)
+SELECT 'growth-e2e-foreign-event-'||:'foreign_version_id',:'foreign_version_id',
+ 'tenant-e2e-foreign','created',NULL,'draft','operator','growth-e2e-foreign',
+ 'Disposable foreign-tenant isolation fixture','', '{}'::jsonb,
+ jsonb_build_object('status','draft','fixture',true),now()
+WHERE NOT EXISTS (
+ SELECT 1 FROM growth_content_lifecycle_events WHERE version_id=:'foreign_version_id'
+   AND tenant_id='tenant-e2e-foreign' AND event_type='created'
+);
 COMMIT;
