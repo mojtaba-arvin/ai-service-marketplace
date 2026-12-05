@@ -33,11 +33,6 @@ async function signIn(page: Page, request: APIRequestContext, phone: string): Pr
   await expect(page.getByRole("heading", { name: "Good service starts with trust." })).toBeVisible();
 }
 
-async function signOut(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Sign out" }).click();
-  await expect(page.getByLabel("Phone number")).toBeVisible();
-}
-
 async function apiCall(page: Page, path: string, method = "GET", body?: Record<string, unknown>) {
   return page.evaluate(async ({ path, method, body }) => {
     const csrf = () => {
@@ -167,64 +162,76 @@ test("Growth editorial UI uses the real cookie-authenticated API across author, 
   const secondVersion = submitted.body.versions.find((item: { page: { title: string } }) => item.page.title === "Growth API publish version");
   expect(secondVersion).toBeTruthy();
 
-  await signOut(page);
-  await signIn(page, request, reviewerPhone);
-  await page.goto("/operator/growth");
-  await expect(page.getByText("Review enabled")).toBeVisible();
-  await page.getByLabel("Service ID").first().fill(serviceID);
-  await page.getByRole("button", { name: "Refresh queue" }).click();
-  const pageOne = await apiCall(page, `/v1/operator/growth-content/versions?market=ZZ&service=${serviceID}&status=submitted&limit=1`);
-  expect(pageOne.status).toBe(200);
-  expect(pageOne.body.versions).toHaveLength(1);
-  expect(pageOne.body.next_cursor).toBeTruthy();
-  const pageTwo = await apiCall(page, `/v1/operator/growth-content/versions?market=ZZ&service=${serviceID}&status=submitted&limit=1&cursor=${encodeURIComponent(pageOne.body.next_cursor)}`);
-  expect(pageTwo.status).toBe(200);
-  expect(pageTwo.body.versions).toHaveLength(1);
-  expect(pageTwo.body.versions[0].id).not.toBe(pageOne.body.versions[0].id);
-  expect((await apiCall(page, `/v1/operator/growth-content/versions/${foreignVersionID}`)).status).toBe(404);
-  expect((await apiCall(page, `/v1/operator/growth-content/versions/${foreignVersionID}/events`)).status).toBe(404);
+  const browser = page.context().browser();
+  if (!browser) throw new Error("Playwright browser fixture is unavailable");
+  const reviewerContext = await browser.newContext({ baseURL, ignoreHTTPSErrors: true });
+  try {
+    const reviewerPage = await reviewerContext.newPage();
+    await signIn(reviewerPage, request, reviewerPhone);
+    await reviewerPage.goto("/operator/growth");
+    await expect(reviewerPage.getByText("Review enabled")).toBeVisible();
+    await reviewerPage.getByLabel("Service ID").first().fill(serviceID);
+    await reviewerPage.getByRole("button", { name: "Refresh queue" }).click();
+    const pageOne = await apiCall(reviewerPage, `/v1/operator/growth-content/versions?market=ZZ&service=${serviceID}&status=submitted&limit=1`);
+    expect(pageOne.status).toBe(200);
+    expect(pageOne.body.versions).toHaveLength(1);
+    expect(pageOne.body.next_cursor).toBeTruthy();
+    const pageTwo = await apiCall(reviewerPage, `/v1/operator/growth-content/versions?market=ZZ&service=${serviceID}&status=submitted&limit=1&cursor=${encodeURIComponent(pageOne.body.next_cursor)}`);
+    expect(pageTwo.status).toBe(200);
+    expect(pageTwo.body.versions).toHaveLength(1);
+    expect(pageTwo.body.versions[0].id).not.toBe(pageOne.body.versions[0].id);
+    expect((await apiCall(reviewerPage, `/v1/operator/growth-content/versions/${foreignVersionID}`)).status).toBe(404);
+    expect((await apiCall(reviewerPage, `/v1/operator/growth-content/versions/${foreignVersionID}/events`)).status).toBe(404);
 
-  for (const title of ["Growth API scheduled version", "Growth API publish version"]) {
-    await page.getByRole("button", { name: new RegExp(title) }).click();
-    await expect(page.getByRole("heading", { name: title })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Independent review" })).toBeVisible();
-    await page.getByLabel("Review reason").fill("Reviewed against the seeded market, service and provider eligibility.");
-    await page.getByLabel("Approval reference (required to approve)").fill(`approval-${title.replaceAll(" ", "-")}`);
-    await page.getByRole("button", { name: "Approve" }).click();
-    await expect(page.getByText("Version approved for publication.")).toBeVisible();
+    for (const title of ["Growth API scheduled version", "Growth API publish version"]) {
+      await reviewerPage.getByRole("button", { name: new RegExp(title) }).click();
+      await expect(reviewerPage.getByRole("heading", { name: title })).toBeVisible();
+      await expect(reviewerPage.getByRole("heading", { name: "Independent review" })).toBeVisible();
+      await reviewerPage.getByLabel("Review reason").fill("Reviewed against the seeded market, service and provider eligibility.");
+      await reviewerPage.getByLabel("Approval reference (required to approve)").fill(`approval-${title.replaceAll(" ", "-")}`);
+      await reviewerPage.getByRole("button", { name: "Approve" }).click();
+      await expect(reviewerPage.getByText("Version approved for publication.")).toBeVisible();
+    }
+
+    const cursorFromReviewer = pageOne.body.next_cursor as string;
+    const publisherContext = await browser.newContext({ baseURL, ignoreHTTPSErrors: true });
+    try {
+      const publisherPage = await publisherContext.newPage();
+      await signIn(publisherPage, request, publisherPhone);
+      await publisherPage.goto("/operator/growth");
+      await expect(publisherPage.getByText("Publish enabled")).toBeVisible();
+      await publisherPage.getByLabel("Service ID").first().fill(serviceID);
+      await publisherPage.getByRole("button", { name: "Refresh queue" }).click();
+      const foreignCursor = await apiCall(publisherPage, `/v1/operator/growth-content/versions?market=ZZ&service=${serviceID}&status=submitted&limit=1&cursor=${encodeURIComponent(cursorFromReviewer)}`);
+      expect(foreignCursor.status).toBe(400);
+
+      await publisherPage.getByRole("button", { name: /Growth API scheduled version/ }).click();
+      await expect(publisherPage.getByRole("heading", { name: "Growth API scheduled version" })).toBeVisible();
+      await publisherPage.getByLabel("Publication reason").fill("Scheduled after independent approval.");
+      const scheduled = new Date(Date.now() + 24 * 60 * 60 * 1000);
+      await publisherPage.getByLabel("Schedule time (optional, browser local time)").fill(
+        `${scheduled.getUTCFullYear()}-${String(scheduled.getUTCMonth()+1).padStart(2,"0")}-${String(scheduled.getUTCDate()).padStart(2,"0")}T${String(scheduled.getUTCHours()).padStart(2,"0")}:${String(scheduled.getUTCMinutes()).padStart(2,"0")}`,
+      );
+      await publisherPage.getByRole("button", { name: "Schedule publication" }).click();
+      await expect(publisherPage.getByText("Publication scheduled.")).toBeVisible();
+
+      await publisherPage.getByRole("button", { name: /Growth API publish version/ }).click();
+      await expect(publisherPage.getByRole("heading", { name: "Growth API publish version" })).toBeVisible();
+      await publisherPage.getByLabel("Publication reason").fill("Published after separate reviewer approval.");
+      await publisherPage.getByRole("button", { name: "Publish now" }).click();
+      await expect(publisherPage.getByText("Version published.")).toBeVisible();
+      await publisherPage.getByLabel("Reason", { exact: true }).fill("Unpublish to verify the real API lifecycle and public safety boundary.");
+      await publisherPage.getByRole("button", { name: "Unpublish version" }).click();
+      await expect(publisherPage.getByText("Version unpublished. Public page resolution must now return not found.")).toBeVisible();
+
+      const history = await apiCall(publisherPage, `/v1/operator/growth-content/versions/${secondVersion.id}/events`);
+      expect(history.status).toBe(200);
+      expect(history.body.events.map((event: { event_type: string }) => event.event_type))
+        .toEqual(expect.arrayContaining(["created", "submitted", "approved", "published", "unpublished"]));
+    } finally {
+      await publisherContext.close();
+    }
+  } finally {
+    await reviewerContext.close();
   }
-
-  const cursorFromReviewer = pageOne.body.next_cursor as string;
-  await signOut(page);
-  await signIn(page, request, publisherPhone);
-  await page.goto("/operator/growth");
-  await expect(page.getByText("Publish enabled")).toBeVisible();
-  await page.getByLabel("Service ID").first().fill(serviceID);
-  await page.getByRole("button", { name: "Refresh queue" }).click();
-  const foreignCursor = await apiCall(page, `/v1/operator/growth-content/versions?market=ZZ&service=${serviceID}&status=submitted&limit=1&cursor=${encodeURIComponent(cursorFromReviewer)}`);
-  expect(foreignCursor.status).toBe(400);
-
-  await page.getByRole("button", { name: /Growth API scheduled version/ }).click();
-  await expect(page.getByRole("heading", { name: "Growth API scheduled version" })).toBeVisible();
-  await page.getByLabel("Publication reason").fill("Scheduled after independent approval.");
-  const scheduled = new Date(Date.now() + 24 * 60 * 60 * 1000);
-  await page.getByLabel("Schedule time (optional, browser local time)").fill(
-    `${scheduled.getUTCFullYear()}-${String(scheduled.getUTCMonth()+1).padStart(2,"0")}-${String(scheduled.getUTCDate()).padStart(2,"0")}T${String(scheduled.getUTCHours()).padStart(2,"0")}:${String(scheduled.getUTCMinutes()).padStart(2,"0")}`,
-  );
-  await page.getByRole("button", { name: "Schedule publication" }).click();
-  await expect(page.getByText("Publication scheduled.")).toBeVisible();
-
-  await page.getByRole("button", { name: /Growth API publish version/ }).click();
-  await expect(page.getByRole("heading", { name: "Growth API publish version" })).toBeVisible();
-  await page.getByLabel("Publication reason").fill("Published after separate reviewer approval.");
-  await page.getByRole("button", { name: "Publish now" }).click();
-  await expect(page.getByText("Version published.")).toBeVisible();
-  await page.getByLabel("Reason", { exact: true }).fill("Unpublish to verify the real API lifecycle and public safety boundary.");
-  await page.getByRole("button", { name: "Unpublish version" }).click();
-  await expect(page.getByText("Version unpublished. Public page resolution must now return not found.")).toBeVisible();
-
-  const history = await apiCall(page, `/v1/operator/growth-content/versions/${secondVersion.id}/events`);
-  expect(history.status).toBe(200);
-  expect(history.body.events.map((event: { event_type: string }) => event.event_type))
-    .toEqual(expect.arrayContaining(["created", "submitted", "approved", "published", "unpublished"]));
 });
