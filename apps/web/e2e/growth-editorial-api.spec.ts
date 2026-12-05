@@ -67,6 +67,7 @@ async function createDraft(page: Page, title: string): Promise<void> {
 
 async function submitDraft(page: Page, title: string): Promise<void> {
   await page.getByRole("button", { name: new RegExp(title) }).click();
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
   await page.getByRole("button", { name: "Submit for review" }).click();
   await expect(page.getByText("Draft submitted for independent review.")).toBeVisible();
 }
@@ -153,6 +154,7 @@ test("Growth editorial UI uses the real cookie-authenticated API across author, 
 
   for (const title of ["Growth API scheduled version", "Growth API publish version"]) {
     await page.getByRole("button", { name: new RegExp(title) }).click();
+    await expect(page.getByRole("heading", { name: title })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Independent review" })).toBeVisible();
     await page.getByLabel("Review reason").fill("Reviewed against the seeded market, service and provider eligibility.");
     await page.getByLabel("Approval reference (required to approve)").fill(`approval-${title.replaceAll(" ", "-")}`);
@@ -169,6 +171,7 @@ test("Growth editorial UI uses the real cookie-authenticated API across author, 
   expect(foreignCursor.status).toBe(400);
 
   await page.getByRole("button", { name: /Growth API scheduled version/ }).click();
+  await expect(page.getByRole("heading", { name: "Growth API scheduled version" })).toBeVisible();
   await page.getByLabel("Publication reason").fill("Scheduled after independent approval.");
   const scheduled = new Date(Date.now() + 24 * 60 * 60 * 1000);
   await page.getByLabel("Schedule time (optional, browser local time)").fill(
@@ -178,6 +181,7 @@ test("Growth editorial UI uses the real cookie-authenticated API across author, 
   await expect(page.getByText("Publication scheduled.")).toBeVisible();
 
   await page.getByRole("button", { name: /Growth API publish version/ }).click();
+  await expect(page.getByRole("heading", { name: "Growth API publish version" })).toBeVisible();
   await page.getByLabel("Publication reason").fill("Published after separate reviewer approval.");
   await page.getByRole("button", { name: "Publish now" }).click();
   await expect(page.getByText("Version published.")).toBeVisible();
