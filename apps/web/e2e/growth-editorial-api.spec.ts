@@ -99,7 +99,21 @@ test("Growth editorial UI uses the real cookie-authenticated API across author, 
     method: "POST", headers: { "X-Session-Transport": "cookie", "X-CSRF-Token": token }, credentials: "same-origin",
   })).status, csrf);
   expect(refresh).toBe(200);
+  const csrfAfter = await page.evaluate(() => {
+    const item = document.cookie.split(";").map((part) => part.trim()).find((part) => part.startsWith("marketplace_csrf="));
+    return item ? decodeURIComponent(item.slice("marketplace_csrf=".length)) : "";
+  });
   const after = await page.context().cookies(baseURL);
+  const cookieHeader = after.map((cookie) => `${cookie.name}=${cookie.value}`).join("; ");
+  const crossOrigin = await page.context().request.post(`${baseURL}/v1/auth/session/refresh`, {
+    headers: {
+      Cookie: cookieHeader,
+      Origin: "https://attacker.invalid",
+      "X-CSRF-Token": csrfAfter,
+      "X-Session-Transport": "cookie",
+    },
+  });
+  expect(crossOrigin.status()).toBe(403);
   expect(after.find((cookie) => cookie.name === "marketplace_refresh")?.value).not.toBe(refreshCookie?.value);
 
   await createDraft(page, "Growth API scheduled version");
