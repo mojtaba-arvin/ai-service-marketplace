@@ -54,6 +54,8 @@ button {
 button:hover:not(:disabled) { background: var(--green-dark); transform: translateY(-1px); }
 .button-secondary { border-color: var(--line); background: #fff; color: #405047; }
 .button-secondary:hover:not(:disabled) { background: #f2f6f3; }
+a.button-secondary { display: inline-flex; width: fit-content; min-height: 43px; padding: 10px 15px; border: 1px solid var(--line); border-radius: 10px; align-items: center; text-decoration: none; font-size: 12px; font-weight: 800; }
+a.button-secondary:hover { background: #f2f6f3; }
 .button-secondary.compact, button.compact { min-height: 32px; padding: 6px 10px; font-size: 11px; }
 .notice { margin: 18px 0 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 11px; font-size: 12px; line-height: 1.5; }
 .notice.error { border-color: #f2c9c0; background: var(--red-soft); color: #943f31; }
@@ -97,6 +99,19 @@ button:hover:not(:disabled) { background: var(--green-dark); transform: translat
 .status-accepted, .status-in_progress { background: #eaf2ff; color: #365f99; }
 .status-completed { background: var(--green-soft); color: #286344; }
 .status-cancelled { background: #f3eeee; color: #86605d; }
+.status-draft { background: #f1f0eb; color: #6b6656; }
+.status-submitted { background: #eaf2ff; color: #365f99; }
+.status-approved { background: #eaf5ed; color: #286344; }
+.status-rejected { background: #f8ecea; color: #9a5148; }
+.status-scheduled { background: #f2edff; color: #69509b; }
+.status-published { background: #e4f3e8; color: #286344; }
+.status-unpublished, .status-retired { background: #f3eeee; color: #86605d; }
+.order-card.selected { border-color: var(--green); box-shadow: 0 0 0 2px var(--green-soft); }
+.action-panel { padding: 15px; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); }
+.event-meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px 16px; margin: 15px 0; }
+.event-meta p { margin: 0; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.editorial-body, .editorial-json { max-height: 28rem; overflow: auto; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; line-height: 1.65; }
+
 .empty-state { display: grid; justify-items: center; padding: 34px 18px; text-align: center; color: var(--muted); }
 .empty-state > span { width: 38px; height: 38px; display: grid; place-items: center; margin-bottom: 12px; border-radius: 12px; background: #f1f5f2; color: var(--green); font-size: 18px; }
 .empty-state strong { color: #405047; font-size: 13px; }
@@ -127,6 +142,7 @@ button:hover:not(:disabled) { background: var(--green-dark); transform: translat
   .role-tab { flex: 1; padding-inline: 7px; }
   .panel { padding: 17px; }
   .field-grid { grid-template-columns: 1fr; }
+  .event-meta { grid-template-columns: 1fr; }
   .app-footer { flex-direction: column; }
 }
 
