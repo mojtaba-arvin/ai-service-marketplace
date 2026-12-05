@@ -74,8 +74,12 @@ async function apiCall(page: Page, path: string, method = "GET", body?: Record<s
 }
 
 async function createDraft(page: Page, title: string): Promise<void> {
-  await page.getByRole("button", { name: "New draft" }).first().click();
-  await page.getByLabel("Market code").fill("ZZ");
+  const marketField = page.getByLabel("Market code");
+  if (await marketField.count() === 0) {
+    await page.getByRole("button", { name: "New draft" }).click();
+  }
+  await expect(marketField).toBeVisible();
+  await marketField.fill("ZZ");
   await page.getByLabel("Locale").last().fill("en");
   await page.getByLabel("Service ID").last().fill(serviceID);
   await page.getByLabel("Service URL slug").fill(serviceID);
@@ -86,6 +90,7 @@ async function createDraft(page: Page, title: string): Promise<void> {
   await page.getByLabel("Page body (minimum 200 characters and 40 words)").fill(longBody);
   await page.getByRole("button", { name: "Create draft version" }).click();
   await expect(page.getByText(/Created immutable draft version/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "New draft" })).toBeVisible();
 }
 
 async function submitDraft(page: Page, title: string): Promise<void> {
@@ -143,6 +148,7 @@ test("Growth editorial UI uses the real cookie-authenticated API across author, 
   expect(after.find((cookie) => cookie.name === "marketplace_refresh")?.value).not.toBe(refreshCookie?.value);
 
   await createDraft(page, "Growth API scheduled version");
+  await createDraft(page, "Growth API publish version");
   await submitDraft(page, "Growth API scheduled version");
   const submittedOne = await apiCall(page, `/v1/operator/growth-content/versions?market=ZZ&service=${serviceID}&status=submitted&limit=50`);
   expect(submittedOne.status).toBe(200);
@@ -154,7 +160,6 @@ test("Growth editorial UI uses the real cookie-authenticated API across author, 
   });
   expect(selfReview.status).toBe(403);
 
-  await createDraft(page, "Growth API publish version");
   await submitDraft(page, "Growth API publish version");
   const submitted = await apiCall(page, `/v1/operator/growth-content/versions?market=ZZ&service=${serviceID}&status=submitted&limit=50`);
   expect(submitted.status).toBe(200);
