@@ -72,7 +72,7 @@ class AuthorizationTests(unittest.TestCase):
             self.repository, 736, branch, base, changed, "test-token", get_json
         )
 
-    def test_exact_owner_authorization_allows_only_the_two_paths(self) -> None:
+    def test_exact_owner_authorization_allows_only_the_allowlisted_paths(self) -> None:
         self.assertEqual(self.authorize(self.allowed), sorted(self.allowed))
 
     def test_ordinary_paths_need_no_authorization_and_make_no_api_call(self) -> None:
