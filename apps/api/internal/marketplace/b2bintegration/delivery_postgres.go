@@ -4,13 +4,17 @@ import (
     "context"
     "crypto/rand"
     "encoding/hex"
+    "encoding/json"
+    "reflect"
     "errors"
     "strings"
+    "strconv"
     "time"
 
     "github.com/jackc/pgx/v5"
     "github.com/jackc/pgx/v5/pgxpool"
     "github.com/jackc/pgx/v5/pgconn"
+    "github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/outbox"
 )
 
 var ErrDeliveryRepository = errors.New("webhook delivery repository operation failed")
@@ -226,3 +230,102 @@ func (s PostgresEventClaimStore) Claim(ctx context.Context,tenantID,eventID stri
 
 var _ DeliveryRepository = PostgresDeliveryRepository{}
 var _ EventClaimStore = PostgresEventClaimStore{}
+
+
+// EnqueueCanonicalEvent transactionally fans one already-validated canonical
+// tenant event to every currently active subscription. The unique tenant,
+// subscription and event key makes outbox retries idempotent.
+func (r PostgresDeliveryRepository) EnqueueCanonicalEvent(ctx context.Context, event outbox.DomainEvent, payload []byte) error {
+	if r.DB == nil || outbox.ValidateDomainEvent(event) != nil || len(payload) == 0 ||
+		len(payload) > maxDeliveryPayload || !json.Valid(payload) {
+		return ErrDeliveryInvalid
+	}
+	var parsed outbox.DomainEvent
+	if json.Unmarshal(payload, &parsed) != nil || parsed.ID != event.ID || parsed.Type != event.Type ||
+		parsed.Version != event.Version || parsed.TenantID != event.TenantID ||
+		parsed.Aggregate != event.Aggregate || !parsed.OccurredAt.Equal(event.OccurredAt) ||
+		parsed.CorrelationID != event.CorrelationID || parsed.CausationID != event.CausationID ||
+		!reflect.DeepEqual(parsed.Metadata,event.Metadata) || string(parsed.Data) != string(event.Data) {
+		return ErrDeliveryInvalid
+	}
+	tx, err := r.DB.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+	if err != nil { return ErrDeliveryRepository }
+	defer tx.Rollback(ctx)
+
+	rows, err := tx.Query(ctx, `
+		SELECT id,tenant_id,endpoint,active,revoked_at
+		FROM b2b_webhook_subscriptions
+		WHERE tenant_id=$1 AND active=true AND revoked_at IS NULL
+		ORDER BY id
+		LIMIT 501
+		FOR SHARE
+	`, event.TenantID)
+	if err != nil { return ErrDeliveryRepository }
+	subscriptions := make([]Subscription, 0)
+	for rows.Next() {
+		var sub Subscription
+		if err = rows.Scan(&sub.ID,&sub.TenantID,&sub.Endpoint,&sub.Active,&sub.RevokedAt); err != nil {
+			rows.Close(); return ErrDeliveryRepository
+		}
+		subscriptions = append(subscriptions,sub)
+	}
+	if err = rows.Err(); err != nil { rows.Close(); return ErrDeliveryRepository }
+	rows.Close()
+	if len(subscriptions) > 500 { return ErrDeliveryInvalid }
+
+	schemaVersion := strconv.Itoa(event.Version)
+	for _, sub := range subscriptions {
+		id, idErr := newDeliveryID()
+		if idErr != nil { return ErrDeliveryRepository }
+		tag, insertErr := tx.Exec(ctx, `
+			INSERT INTO b2b_webhook_deliveries
+				(id,tenant_id,subscription_id,event_id,event_type,schema_version,payload,state)
+			VALUES($1,$2,$3,$4,$5,$6,$7,'pending')
+			ON CONFLICT (tenant_id,subscription_id,event_id) DO NOTHING
+		`, id, event.TenantID, sub.ID, event.ID, event.Type, schemaVersion, payload)
+		if insertErr != nil { return ErrDeliveryRepository }
+		if tag.RowsAffected() == 0 {
+			var existingType, existingVersion string
+			var existingPayload []byte
+			if err = tx.QueryRow(ctx, `
+				SELECT event_type,schema_version,payload
+				FROM b2b_webhook_deliveries
+				WHERE tenant_id=$1 AND subscription_id=$2 AND event_id=$3
+				FOR SHARE
+			`, event.TenantID, sub.ID, event.ID).Scan(&existingType,&existingVersion,&existingPayload); err != nil {
+				return ErrDeliveryRepository
+			}
+			if existingType != event.Type || existingVersion != schemaVersion || string(existingPayload) != string(payload) {
+				return ErrDeliveryInvalid
+			}
+		}
+	}
+	if err = tx.Commit(ctx); err != nil { return ErrDeliveryRepository }
+	return nil
+}
+
+type DeliveryStateCounts struct {
+	Due int64
+	Leased int64
+	Delivered int64
+	Retry int64
+	DeadLetter int64
+	Stopped int64
+}
+
+func (r PostgresDeliveryRepository) CountStates(ctx context.Context) (DeliveryStateCounts, error) {
+	var counts DeliveryStateCounts
+	if r.DB == nil { return counts, ErrDeliveryRepository }
+	err := r.DB.QueryRow(ctx, `
+		SELECT
+			count(*) FILTER (WHERE state IN ('pending','retry') AND next_attempt_at<=clock_timestamp()),
+			count(*) FILTER (WHERE state='leased'),
+			count(*) FILTER (WHERE state='delivered'),
+			count(*) FILTER (WHERE state='retry'),
+			count(*) FILTER (WHERE state='dead_letter'),
+			count(*) FILTER (WHERE state='stopped')
+		FROM b2b_webhook_deliveries
+	`).Scan(&counts.Due,&counts.Leased,&counts.Delivered,&counts.Retry,&counts.DeadLetter,&counts.Stopped)
+	if err != nil { return DeliveryStateCounts{}, ErrDeliveryRepository }
+	return counts,nil
+}
