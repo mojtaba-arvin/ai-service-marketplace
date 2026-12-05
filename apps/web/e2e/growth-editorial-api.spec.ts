@@ -76,7 +76,7 @@ async function apiCall(page: Page, path: string, method = "GET", body?: Record<s
 async function createDraft(page: Page, title: string): Promise<void> {
   const marketField = page.getByLabel("Market code");
   if (await marketField.count() === 0) {
-    await page.getByRole("button", { name: "New draft" }).click();
+    await page.getByRole("button", { name: "New draft", exact: true }).click();
   }
   await expect(marketField).toBeVisible();
   await marketField.fill("ZZ");
@@ -90,7 +90,7 @@ async function createDraft(page: Page, title: string): Promise<void> {
   await page.getByLabel("Page body (minimum 200 characters and 40 words)").fill(longBody);
   await page.getByRole("button", { name: "Create draft version" }).click();
   await expect(page.getByText(/Created immutable draft version/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "New draft" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "New draft", exact: true })).toBeVisible();
 }
 
 async function submitDraft(page: Page, title: string): Promise<void> {
