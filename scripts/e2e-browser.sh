@@ -189,10 +189,11 @@ curl --insecure --fail https://localhost:8443/readyz >/dev/null
 echo "==> Running Chromium browser E2E through Caddy HTTPS ingress"
 (
   cd "$WEB_DIR"
-  E2E_BASE_URL=https://localhost:8443 \
+  PLAYWRIGHT_BROWSERS_PATH="$TMP_DIR/playwright-browsers" \
+    E2E_BASE_URL=https://localhost:8443 \
     E2E_OTP_CAPTURE_URL=http://127.0.0.1:8081/__e2e/otp \
     npx playwright test --config=playwright.config.ts
 )
 
 kill "$CADDY_LOG_PID" 2>/dev/null || true
-echo "Browser E2E passed: real OTP/session persistence, CSRF, refresh, sign-out, booking, dispatch, and professional acceptance."
+echo "Browser E2E passed: real OTP/session persistence, CSRF, refresh, Growth editorial API lifecycle, booking, dispatch, and professional acceptance."
