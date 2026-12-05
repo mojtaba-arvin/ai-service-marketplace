@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { api } from "./api-client";
 import { isFieldRequired, isFieldVisible, pruneInactiveAnswers } from "./service-form-conditions.mjs";
 
 type Role = "customer" | "professional" | "operator";
@@ -39,8 +40,6 @@ type Provider = {
 };
 type ProfessionalOrder = Order;
 type ProfileResponse = { profile: ProviderProfile; qualification_complete: boolean };
-type ApiError = { error?: string };
-
 type FormCondition = { version?: number; field?: string; op?: "eq" | "ne" | "in" | "not_in"; value?: unknown; all?: FormCondition[]; any?: FormCondition[]; not?: FormCondition };
 type FormSchema = {
   visibleWhen?: FormCondition; requiredWhen?: FormCondition;
@@ -88,39 +87,6 @@ function DynamicField({ name, path, schema, value, rootAnswers, required = false
   const numeric = schema.type === "integer" || schema.type === "number";
   return <div className="dynamic-field"><label htmlFor={id}>{schema.title ?? name}{required ? " *" : ""}</label>{description}<input id={id} type={numeric ? "number" : "text"} value={value === undefined || value === null ? "" : String(value)} required={required} min={numeric ? schema.minimum : undefined} max={numeric ? schema.maximum : undefined} step={schema.type === "integer" ? 1 : numeric ? "any" : undefined} minLength={!numeric ? schema.minLength : undefined} maxLength={!numeric ? schema.maxLength : undefined} onChange={(event) => onChange(numeric ? (event.target.value === "" ? undefined : Number(event.target.value)) : event.target.value)} /></div>;
 }
-function csrfToken(): string {
-  if (typeof document === "undefined") return "";
-  const prefix = "marketplace_csrf=";
-  const item = document.cookie.split(";").map((part) => part.trim()).find((part) => part.startsWith(prefix));
-  return item ? decodeURIComponent(item.slice(prefix.length)) : "";
-}
-
-async function api<T>(path: string, _token?: string, init: RequestInit = {}): Promise<T> {
-  const send = async (requestInit: RequestInit) => {
-    const headers = new Headers(requestInit.headers);
-    if (requestInit.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
-    const method = (requestInit.method ?? "GET").toUpperCase();
-    if (!["GET", "HEAD", "OPTIONS"].includes(method)) {
-      const csrf = csrfToken();
-      if (csrf) headers.set("X-CSRF-Token", csrf);
-    }
-    return fetch(`/v1${path}`, { ...requestInit, headers, credentials: "same-origin", cache: "no-store" });
-  };
-  let response = await send(init);
-  if (response.status === 401 && !path.startsWith("/auth/otp/") && !path.startsWith("/auth/session/")) {
-    const csrf = csrfToken();
-    const headers = new Headers({ "X-Session-Transport": "cookie" });
-    if (csrf) headers.set("X-CSRF-Token", csrf);
-    const refreshed = await fetch("/v1/auth/session/refresh", {
-      method: "POST", headers, credentials: "same-origin", cache: "no-store",
-    });
-    if (refreshed.ok) response = await send(init);
-  }
-  const payload = await response.json().catch(() => ({} as ApiError));
-  if (!response.ok) throw new Error((payload as ApiError).error || `Request failed (${response.status})`);
-  return payload as T;
-}
-
 function localDateTime(date: Date): string {
   const pad = (value: number) => String(value).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
@@ -703,7 +669,13 @@ export default function HomePage() {
       )}
 
       {activeRole === "operator" && (
-        <div className="workspace-grid">
+        <>
+          <section className="panel section-top">
+            <div className="panel-heading"><div><p className="eyebrow">GROWTH CONTENT</p><h2>Editorial workspace</h2></div><span className="step-number">03</span></div>
+            <p className="muted small-text">Create immutable market/service/region page versions, review submissions and publish through separate Growth grants.</p>
+            <a className="button-secondary" href="/operator/growth">Open Growth editorial workspace</a>
+          </section>
+          <div className="workspace-grid">
           <section className="panel">
             <div className="panel-heading"><div><p className="eyebrow">ORDER OPERATIONS</p><h2>Market queue</h2></div><span className="step-number">01</span></div>
             <div className="order-list">
@@ -729,7 +701,8 @@ export default function HomePage() {
               )) : workspaceLoading ? <p className="muted" role="status">Loading professionals…</p> : <div className="empty-state"><span>◎</span><strong>No professionals found</strong><p>Professional profiles appear here when they register.</p></div>}
             </div>
           </section>
-        </div>
+          </div>
+        </>
       )}
 
       <footer className="app-footer">
