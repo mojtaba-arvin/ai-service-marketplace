@@ -21,6 +21,6 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-docker compose exec -T postgres createdb -U marketplace "$DB_NAME"
 DB_CREATED=1
+docker compose exec -T postgres createdb -U marketplace "$DB_NAME"
 DATABASE_URL="$DATABASE_URL" bash "$ROOT/scripts/e2e-browser.sh"
