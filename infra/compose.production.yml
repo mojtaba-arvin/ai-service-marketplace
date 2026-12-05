@@ -148,6 +148,20 @@ services:
       OUTBOX_WORKER_ID: ${OUTBOX_WORKER_ID:-marketplace-outbox-1}
       OUTBOX_PUBLISH_URL: ${OUTBOX_PUBLISH_URL:-}
       OUTBOX_PUBLISH_TOKEN: ${OUTBOX_PUBLISH_TOKEN:-}
+      B2B_WEBHOOK_DELIVERY_ENABLED: ${B2B_WEBHOOK_DELIVERY_ENABLED:-false}
+      B2B_WEBHOOK_COMPATIBILITY_EVIDENCE_REF: ${B2B_WEBHOOK_COMPATIBILITY_EVIDENCE_REF:-}
+      B2B_WEBHOOK_SECRET_LIFECYCLE_EVIDENCE_REF: ${B2B_WEBHOOK_SECRET_LIFECYCLE_EVIDENCE_REF:-}
+      B2B_WEBHOOK_ALLOWED_EVENT_TYPES: ${B2B_WEBHOOK_ALLOWED_EVENT_TYPES:-}
+      B2B_WEBHOOK_SECRET_DIR: /run/secrets/b2b-webhooks
+      B2B_WEBHOOK_METRICS_ADDR: 127.0.0.1:9091
+    volumes:
+      - ${B2B_WEBHOOK_SECRET_HOST_DIR:-./b2b-webhook-secrets}:/run/secrets/b2b-webhooks:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:9091/readyz || exit 1"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+      start_period: 15s
     depends_on:
       postgres:
         condition: service_healthy
