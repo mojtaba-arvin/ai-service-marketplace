@@ -40,14 +40,35 @@ async function signOut(page: Page): Promise<void> {
 
 async function apiCall(page: Page, path: string, method = "GET", body?: Record<string, unknown>) {
   return page.evaluate(async ({ path, method, body }) => {
-    const headers: Record<string, string> = {};
-    if (body !== undefined) headers["Content-Type"] = "application/json";
-    if (method !== "GET") {
-      const item = document.cookie.split(";").map((part) => part.trim()).find((part) => part.startsWith("marketplace_csrf="));
-      if (item) headers["X-CSRF-Token"] = decodeURIComponent(item.slice("marketplace_csrf=".length));
+    const csrf = () => {
+      const item = document.cookie.split(";").map((part) => part.trim())
+        .find((part) => part.startsWith("marketplace_csrf="));
+      return item ? decodeURIComponent(item.slice("marketplace_csrf=".length)) : "";
+    };
+    const send = async () => {
+      const headers: Record<string, string> = {};
+      if (body !== undefined) headers["Content-Type"] = "application/json";
+      if (method !== "GET") {
+        const token = csrf();
+        if (token) headers["X-CSRF-Token"] = token;
+      }
+      return fetch(path, {
+        method, headers, credentials: "same-origin",
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+    };
+    let response = await send();
+    if (response.status === 401) {
+      const token = csrf();
+      if (token) {
+        const refreshed = await fetch("/v1/auth/session/refresh", {
+          method: "POST",
+          headers: { "X-Session-Transport": "cookie", "X-CSRF-Token": token },
+          credentials: "same-origin",
+        });
+        if (refreshed.ok) response = await send();
+      }
     }
-    const response = await fetch(path, { method, headers, credentials: "same-origin",
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     return { status: response.status, body: await response.json().catch(() => ({})) };
   }, { path, method, body });
 }
