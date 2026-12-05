@@ -217,6 +217,7 @@ test("Growth editorial UI uses the real cookie-authenticated API across author, 
 
       await publisherPage.getByRole("button", { name: /Growth API publish version/ }).click();
       await expect(publisherPage.getByRole("heading", { name: "Growth API publish version" })).toBeVisible();
+      await publisherPage.getByLabel("Schedule time (optional, browser local time)").fill("");
       await publisherPage.getByLabel("Publication reason").fill("Published after separate reviewer approval.");
       await publisherPage.getByRole("button", { name: "Publish now", exact: true }).click();
       await expect(publisherPage.getByText("Version published.")).toBeVisible();
