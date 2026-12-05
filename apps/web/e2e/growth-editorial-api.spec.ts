@@ -123,7 +123,7 @@ test("Growth editorial UI uses the real cookie-authenticated API across author, 
 
   await createDraft(page, "Growth API scheduled version");
   await submitDraft(page, "Growth API scheduled version");
-  const submittedOne = await apiCall(page, "/v1/operator/growth-content/versions?market=ZZ&service=${serviceID}&status=submitted&limit=50");
+  const submittedOne = await apiCall(page, `/v1/operator/growth-content/versions?market=ZZ&service=${serviceID}&status=submitted&limit=50`);
   expect(submittedOne.status).toBe(200);
   const firstVersion = submittedOne.body.versions.find((item: { page: { title: string } }) => item.page.title === "Growth API scheduled version");
   expect(firstVersion).toBeTruthy();
@@ -135,7 +135,7 @@ test("Growth editorial UI uses the real cookie-authenticated API across author, 
 
   await createDraft(page, "Growth API publish version");
   await submitDraft(page, "Growth API publish version");
-  const submitted = await apiCall(page, "/v1/operator/growth-content/versions?market=ZZ&status=submitted&limit=50");
+  const submitted = await apiCall(page, `/v1/operator/growth-content/versions?market=ZZ&service=${serviceID}&status=submitted&limit=50`);
   expect(submitted.status).toBe(200);
   expect(submitted.body.versions).toHaveLength(2);
   const secondVersion = submitted.body.versions.find((item: { page: { title: string } }) => item.page.title === "Growth API publish version");
@@ -147,7 +147,7 @@ test("Growth editorial UI uses the real cookie-authenticated API across author, 
   await expect(page.getByText("Review enabled")).toBeVisible();
   await page.getByLabel("Service ID").first().fill(serviceID);
   await page.getByRole("button", { name: "Refresh queue" }).click();
-  const pageOne = await apiCall(page, "/v1/operator/growth-content/versions?market=ZZ&service=${serviceID}&status=submitted&limit=1");
+  const pageOne = await apiCall(page, `/v1/operator/growth-content/versions?market=ZZ&service=${serviceID}&status=submitted&limit=1`);
   expect(pageOne.status).toBe(200);
   expect(pageOne.body.versions).toHaveLength(1);
   expect(pageOne.body.next_cursor).toBeTruthy();
@@ -155,8 +155,8 @@ test("Growth editorial UI uses the real cookie-authenticated API across author, 
   expect(pageTwo.status).toBe(200);
   expect(pageTwo.body.versions).toHaveLength(1);
   expect(pageTwo.body.versions[0].id).not.toBe(pageOne.body.versions[0].id);
-  expect((await apiCall(page, "/v1/operator/growth-content/versions/${foreignVersionID}")).status).toBe(404);
-  expect((await apiCall(page, "/v1/operator/growth-content/versions/${foreignVersionID}/events")).status).toBe(404);
+  expect((await apiCall(page, `/v1/operator/growth-content/versions/${foreignVersionID}`)).status).toBe(404);
+  expect((await apiCall(page, `/v1/operator/growth-content/versions/${foreignVersionID}/events`)).status).toBe(404);
 
   for (const title of ["Growth API scheduled version", "Growth API publish version"]) {
     await page.getByRole("button", { name: new RegExp(title) }).click();
@@ -175,7 +175,7 @@ test("Growth editorial UI uses the real cookie-authenticated API across author, 
   await expect(page.getByText("Publish enabled")).toBeVisible();
   await page.getByLabel("Service ID").first().fill(serviceID);
   await page.getByRole("button", { name: "Refresh queue" }).click();
-  const foreignCursor = await apiCall(page, `/v1/operator/growth-content/versions?market=ZZ&status=submitted&limit=1&cursor=${encodeURIComponent(cursorFromReviewer)}`);
+  const foreignCursor = await apiCall(page, `/v1/operator/growth-content/versions?market=ZZ&service=${serviceID}&status=submitted&limit=1&cursor=${encodeURIComponent(cursorFromReviewer)}`);
   expect(foreignCursor.status).toBe(400);
 
   await page.getByRole("button", { name: /Growth API scheduled version/ }).click();
