@@ -23,7 +23,7 @@ func prepareProfessionalCRMSchema(t *testing.T, ctx context.Context, pool *pgxpo
 		"004_catalog.sql", "005_pricing.sql", "006_provider_eligibility.sql",
 		"008_catalog_localization.sql", "018_dispatch_offers.sql",
 		"045_finance_case_workflows.sql", "047_professional_export_audits.sql",
-		"056_finance_case_settlement_mappings.sql", "058_chargeback_terminal_reversal_mapping.sql",
+		"056_finance_case_settlement_mappings.sql", "058_chargeback_terminal_reversal_mapping.sql", "061_finance_case_terminal_evidence.sql",
 	} {
 		raw, err := os.ReadFile(filepath.Join("..", "..", "migrations", name))
 		if err != nil { t.Fatalf("read %s: %v", name, err) }

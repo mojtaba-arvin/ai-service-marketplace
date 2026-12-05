@@ -178,6 +178,10 @@ func (s *Store) CreateFinanceCase(ctx context.Context, actor Actor, in FinanceCa
 		err = tx.QueryRow(ctx,`SELECT COALESCE(SUM(
 			CASE
 				WHEN case_type IN ('payout','refund') AND status<>'failed' THEN amount_minor
+				WHEN case_type='chargeback' AND EXISTS (
+					SELECT 1 FROM finance_case_terminal_evidence terminal
+					WHERE terminal.case_id=finance_cases.id AND terminal.tenant_id=finance_cases.tenant_id
+				) THEN 0
 				WHEN case_type='chargeback' THEN amount_minor
 				WHEN case_type='payout_reversal' AND status='reconciled' THEN -amount_minor
 				ELSE 0
