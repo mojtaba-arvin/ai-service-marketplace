@@ -63,6 +63,7 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 \
   -v professional_phone=+15550000002 -v professional_name="E2E Professional" \
   -v region_code=Muscat -v city_code=Muscat -v area_code=Al-Khuwair \
   -f "$ROOT/scripts/seed-mvp.sql"
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$ROOT/scripts/seed-growth-editorial-e2e.sql"
 
 echo "==> Bootstrapping explicit operator grants for the disposable browser E2E tenant"
 (
