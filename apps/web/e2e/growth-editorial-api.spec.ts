@@ -38,7 +38,7 @@ async function signOut(page: Page): Promise<void> {
   await expect(page.getByLabel("Phone number")).toBeVisible();
 }
 
-async function apiCall(page: Page, path: string, method = "GET", body?: unknown) {
+async function apiCall(page: Page, path: string, method = "GET", body?: Record<string, unknown>) {
   return page.evaluate(async ({ path, method, body }) => {
     const headers: Record<string, string> = {};
     if (body !== undefined) headers["Content-Type"] = "application/json";
