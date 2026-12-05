@@ -24,11 +24,11 @@ async function signIn(page: Page, request: APIRequestContext, phone: string): Pr
   await page.goto("/");
   await page.getByLabel("Phone number").fill(phone);
   const requested = page.waitForResponse((response) => response.url().endsWith("/v1/auth/otp/request"));
-  await page.getByRole("button", { name: "Send verification code" }).click();
+  await page.getByRole("button", { name: "Send verification code", exact: true }).click();
   expect((await requested).status()).toBe(202);
   await page.getByLabel("Verification code").fill(await capturedOTP(request, phone));
   const verified = page.waitForResponse((response) => response.url().endsWith("/v1/auth/otp/verify"));
-  await page.getByRole("button", { name: "Verify and continue" }).click();
+  await page.getByRole("button", { name: "Verify and continue", exact: true }).click();
   expect((await verified).status()).toBe(200);
   await expect(page.getByRole("heading", { name: "Good service starts with trust." })).toBeVisible();
 }
@@ -83,7 +83,7 @@ async function createDraft(page: Page, title: string): Promise<void> {
   await page.getByLabel("Title (max 160 characters)").fill(title);
   await page.getByLabel("Description (max 320 characters)").fill("Verified local service information for the disposable Growth API browser integration.");
   await page.getByLabel("Page body (minimum 200 characters and 40 words)").fill(longBody);
-  await page.getByRole("button", { name: "Create draft version" }).click();
+  await page.getByRole("button", { name: "Create draft version", exact: true }).click();
   await expect(page.getByText(/Created immutable draft version/)).toBeVisible();
   await expect(page.getByRole("button", { name: "New draft", exact: true })).toBeVisible();
 }
@@ -91,7 +91,7 @@ async function createDraft(page: Page, title: string): Promise<void> {
 async function submitDraft(page: Page, title: string): Promise<void> {
   await page.getByRole("button", { name: new RegExp(title) }).click();
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
-  await page.getByRole("button", { name: "Submit for review" }).click();
+  await page.getByRole("button", { name: "Submit for review", exact: true }).click();
   await expect(page.getByText("Draft submitted for independent review.")).toBeVisible();
 }
 
@@ -101,7 +101,7 @@ test("Growth editorial UI uses the real cookie-authenticated API across author, 
   await expect(page.getByRole("heading", { name: "Growth editorial workspace" })).toBeVisible();
   await expect(page.getByText("Author enabled")).toBeVisible();
   await page.getByLabel("Service ID").first().fill(serviceID);
-  await page.getByRole("button", { name: "Refresh queue" }).click();
+  await page.getByRole("button", { name: "Refresh queue", exact: true }).click();
 
   const baseURL = test.info().project.use.baseURL as string;
   const before = await page.context().cookies(baseURL);
@@ -171,7 +171,7 @@ test("Growth editorial UI uses the real cookie-authenticated API across author, 
     await reviewerPage.goto("/operator/growth");
     await expect(reviewerPage.getByText("Review enabled")).toBeVisible();
     await reviewerPage.getByLabel("Service ID").first().fill(serviceID);
-    await reviewerPage.getByRole("button", { name: "Refresh queue" }).click();
+    await reviewerPage.getByRole("button", { name: "Refresh queue", exact: true }).click();
     const pageOne = await apiCall(reviewerPage, `/v1/operator/growth-content/versions?market=ZZ&service=${serviceID}&status=submitted&limit=1`);
     expect(pageOne.status).toBe(200);
     expect(pageOne.body.versions).toHaveLength(1);
@@ -201,7 +201,7 @@ test("Growth editorial UI uses the real cookie-authenticated API across author, 
       await publisherPage.goto("/operator/growth");
       await expect(publisherPage.getByText("Publish enabled")).toBeVisible();
       await publisherPage.getByLabel("Service ID").first().fill(serviceID);
-      await publisherPage.getByRole("button", { name: "Refresh queue" }).click();
+      await publisherPage.getByRole("button", { name: "Refresh queue", exact: true }).click();
       const foreignCursor = await apiCall(publisherPage, `/v1/operator/growth-content/versions?market=ZZ&service=${serviceID}&status=submitted&limit=1&cursor=${encodeURIComponent(cursorFromReviewer)}`);
       expect(foreignCursor.status).toBe(400);
 
@@ -212,16 +212,16 @@ test("Growth editorial UI uses the real cookie-authenticated API across author, 
       await publisherPage.getByLabel("Schedule time (optional, browser local time)").fill(
         `${scheduled.getUTCFullYear()}-${String(scheduled.getUTCMonth()+1).padStart(2,"0")}-${String(scheduled.getUTCDate()).padStart(2,"0")}T${String(scheduled.getUTCHours()).padStart(2,"0")}:${String(scheduled.getUTCMinutes()).padStart(2,"0")}`,
       );
-      await publisherPage.getByRole("button", { name: "Schedule publication" }).click();
+      await publisherPage.getByRole("button", { name: "Schedule publication", exact: true }).click();
       await expect(publisherPage.getByText("Publication scheduled.")).toBeVisible();
 
       await publisherPage.getByRole("button", { name: /Growth API publish version/ }).click();
       await expect(publisherPage.getByRole("heading", { name: "Growth API publish version" })).toBeVisible();
       await publisherPage.getByLabel("Publication reason").fill("Published after separate reviewer approval.");
-      await publisherPage.getByRole("button", { name: "Publish now" }).click();
+      await publisherPage.getByRole("button", { name: "Publish now", exact: true }).click();
       await expect(publisherPage.getByText("Version published.")).toBeVisible();
       await publisherPage.getByLabel("Reason", { exact: true }).fill("Unpublish to verify the real API lifecycle and public safety boundary.");
-      await publisherPage.getByRole("button", { name: "Unpublish version" }).click();
+      await publisherPage.getByRole("button", { name: "Unpublish version", exact: true }).click();
       await expect(publisherPage.getByText("Version unpublished. Public page resolution must now return not found.")).toBeVisible();
 
       const history = await apiCall(publisherPage, `/v1/operator/growth-content/versions/${secondVersion.id}/events`);
