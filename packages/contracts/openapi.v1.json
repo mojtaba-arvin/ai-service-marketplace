@@ -5435,6 +5435,9 @@
         "security": [
           {
             "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
           }
         ],
         "requestBody": {
@@ -5449,11 +5452,11 @@
         },
         "responses": {
           "201": {
-            "description": "Draft created",
+            "description": "Immutable draft created",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Object"
+                  "$ref": "#/components/schemas/GrowthContentVersionDetailResponse"
                 }
               }
             }
@@ -5491,6 +5494,156 @@
         }
       }
     },
+    "/v1/operator/growth-content/versions": {
+      "get": {
+        "operationId": "listGrowthContentVersions",
+        "summary": "List bounded tenant-scoped Growth editorial versions",
+        "tags": [
+          "Growth content"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "market",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z]{2,8}$"
+            }
+          },
+          {
+            "name": "locale",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 35
+            }
+          },
+          {
+            "name": "service",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          },
+          {
+            "name": "region",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "draft",
+                "submitted",
+                "approved",
+                "rejected",
+                "scheduled",
+                "published",
+                "unpublished",
+                "retired",
+                "cancelled"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 25
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tenant-scoped version summaries, next cursor and actual action-grant capabilities",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrowthContentVersionListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid filters, limit or actor/filter-bound cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Object"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Active operator membership and at least one Growth grant required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Object"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Editorial queue unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/operator/growth-content/versions/{version_id}": {
       "get": {
         "operationId": "getGrowthContentVersion",
@@ -5501,6 +5654,9 @@
         "security": [
           {
             "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
           }
         ],
         "parameters": [
@@ -5517,7 +5673,17 @@
         ],
         "responses": {
           "200": {
-            "description": "Version",
+            "description": "Safe immutable version detail; persistence tenant identifiers are omitted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrowthContentVersionDetailResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
             "content": {
               "application/json": {
                 "schema": {
@@ -5545,6 +5711,107 @@
                 }
               }
             }
+          },
+          "500": {
+            "description": "Version detail unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/operator/growth-content/versions/{version_id}/events": {
+      "get": {
+        "operationId": "listGrowthContentVersionEvents",
+        "summary": "Read bounded immutable lifecycle history for a tenant-scoped version",
+        "tags": [
+          "Growth content"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Append-only lifecycle events in stable order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrowthContentLifecycleEventsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid version identifier or event history exceeds the bound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Object"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Active operator membership and a Growth grant required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Object"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Version not found in the resolved tenant or not visible to this author",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Object"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Lifecycle history unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Object"
+                }
+              }
+            }
           }
         }
       }
@@ -5559,6 +5826,9 @@
         "security": [
           {
             "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
           }
         ],
         "parameters": [
@@ -5617,6 +5887,9 @@
         "security": [
           {
             "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
           }
         ],
         "parameters": [
@@ -5695,6 +5968,9 @@
         "security": [
           {
             "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
           }
         ],
         "parameters": [
@@ -5763,6 +6039,9 @@
         "security": [
           {
             "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
           }
         ],
         "parameters": [
@@ -5831,6 +6110,9 @@
         "security": [
           {
             "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
           }
         ],
         "parameters": [
@@ -9760,6 +10042,478 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 500
+            }
+          }
+        }
+      },
+      "GrowthContentPageKey": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "market",
+          "locale",
+          "service",
+          "region"
+        ],
+        "properties": {
+          "market": {
+            "type": "string",
+            "pattern": "^[A-Z]{2,8}$"
+          },
+          "locale": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 35
+          },
+          "service": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "region": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          }
+        }
+      },
+      "GrowthContentPageSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key",
+          "version",
+          "service_slug",
+          "region_slug",
+          "title",
+          "description",
+          "status"
+        ],
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/GrowthContentPageKey"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "service_slug": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "region_slug": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 320
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "submitted",
+              "approved",
+              "rejected",
+              "scheduled",
+              "published",
+              "unpublished",
+              "retired",
+              "cancelled"
+            ]
+          },
+          "published_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "scheduled_for": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "GrowthContentPageDetail": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key",
+          "version",
+          "service_slug",
+          "region_slug",
+          "title",
+          "description",
+          "body",
+          "status"
+        ],
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/GrowthContentPageKey"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "service_slug": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "region_slug": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 320
+          },
+          "structured_data": {
+            "type": "object"
+          },
+          "body": {
+            "type": "string",
+            "minLength": 200,
+            "maxLength": 50000
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "submitted",
+              "approved",
+              "rejected",
+              "scheduled",
+              "published",
+              "unpublished",
+              "retired",
+              "cancelled"
+            ]
+          },
+          "published_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "scheduled_for": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "GrowthContentAIProvenanceResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "origin"
+        ],
+        "properties": {
+          "origin": {
+            "type": "string",
+            "enum": [
+              "",
+              "human",
+              "ai"
+            ]
+          },
+          "provider": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "model": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "prompt_version": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "generated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source_references": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            }
+          }
+        }
+      },
+      "GrowthContentCapabilities": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "can_author",
+          "can_review",
+          "can_publish"
+        ],
+        "properties": {
+          "can_author": {
+            "type": "boolean"
+          },
+          "can_review": {
+            "type": "boolean"
+          },
+          "can_publish": {
+            "type": "boolean"
+          }
+        }
+      },
+      "GrowthContentVersionSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "page",
+          "author_identity_id",
+          "ai_provenance",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "page": {
+            "$ref": "#/components/schemas/GrowthContentPageSummary"
+          },
+          "author_identity_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "reviewer_identity_id": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "publisher_identity_id": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "approval_reference": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "ai_provenance": {
+            "$ref": "#/components/schemas/GrowthContentAIProvenanceResponse"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "submitted_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "approved_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "published_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "GrowthContentVersionDetail": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "page",
+          "author_identity_id",
+          "ai_provenance",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "page": {
+            "$ref": "#/components/schemas/GrowthContentPageDetail"
+          },
+          "author_identity_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "reviewer_identity_id": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "publisher_identity_id": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "approval_reference": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "ai_provenance": {
+            "$ref": "#/components/schemas/GrowthContentAIProvenanceResponse"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "submitted_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "approved_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "published_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "GrowthContentVersionDetailResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "version": {
+            "$ref": "#/components/schemas/GrowthContentVersionDetail"
+          }
+        }
+      },
+      "GrowthContentVersionListResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "versions",
+          "next_cursor",
+          "capabilities"
+        ],
+        "properties": {
+          "versions": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/GrowthContentVersionSummary"
+            }
+          },
+          "next_cursor": {
+            "type": "string",
+            "maxLength": 1024
+          },
+          "capabilities": {
+            "$ref": "#/components/schemas/GrowthContentCapabilities"
+          }
+        }
+      },
+      "GrowthContentLifecycleEvent": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "version_id",
+          "event_type",
+          "to_status",
+          "actor_kind",
+          "reason",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "version_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "event_type": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "from_status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "submitted",
+              "approved",
+              "rejected",
+              "scheduled",
+              "published",
+              "unpublished",
+              "retired",
+              "cancelled"
+            ]
+          },
+          "to_status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "submitted",
+              "approved",
+              "rejected",
+              "scheduled",
+              "published",
+              "unpublished",
+              "retired",
+              "cancelled"
+            ]
+          },
+          "actor_kind": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "actor_identity_id": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "approval_reference": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "GrowthContentLifecycleEventsResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "events"
+        ],
+        "properties": {
+          "events": {
+            "type": "array",
+            "maxItems": 1000,
+            "items": {
+              "$ref": "#/components/schemas/GrowthContentLifecycleEvent"
             }
           }
         }

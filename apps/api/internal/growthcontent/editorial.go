@@ -132,6 +132,25 @@ func (s Service) ListVersions(ctx context.Context, actor Actor, filter ListFilte
 	return out, nil
 }
 
+
+func (s Service) GetVersionForActor(ctx context.Context, actor Actor, versionID string) (Version, error) {
+	if s.Repository == nil || versionID == "" {
+		return Version{}, ErrInvalid
+	}
+	capabilities, err := s.Capabilities(ctx, actor)
+	if err != nil {
+		return Version{}, err
+	}
+	version, err := s.get(ctx, actor, versionID)
+	if err != nil {
+		return Version{}, err
+	}
+	if !capabilities.CanReview && !capabilities.CanPublish && version.AuthorIdentityID != actor.IdentityID {
+		return Version{}, ErrNotFound
+	}
+	return version, nil
+}
+
 func (s Service) ListEvents(ctx context.Context, actor Actor, versionID string) ([]LifecycleEvent, error) {
 	if s.Repository == nil || versionID == "" {
 		return nil, ErrInvalid
