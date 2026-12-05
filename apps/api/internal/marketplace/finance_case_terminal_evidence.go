@@ -107,7 +107,7 @@ func validateFinanceCaseTerminalEvidence(
 		e.ProviderReference == "" || len(e.ProviderReference) > 200 ||
 		(e.Outcome != FinanceCaseTerminalWithdrawn && e.Outcome != FinanceCaseTerminalWon) ||
 		e.AmountMinor != c.AmountMinor || e.Currency != c.Currency ||
-		e.ObservedAt.IsZero() || e.VerifiedAt.IsZero() ||
+		e.ObservedAt.IsZero() || e.VerifiedAt.IsZero() || e.ObservedAt.After(e.VerifiedAt) ||
 		e.CredentialVersion == "" || len(e.CredentialVersion) > 120 ||
 		(e.Source != FinanceCaseTerminalEvidenceWebhook && e.Source != FinanceCaseTerminalEvidenceReadOnly) {
 		return ErrFinanceCaseTerminalEvidenceInvalid

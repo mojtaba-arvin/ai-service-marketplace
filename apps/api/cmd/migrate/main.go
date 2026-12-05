@@ -76,6 +76,7 @@ var migrationFiles = []string{
 	"058_chargeback_terminal_reversal_mapping.sql",
 	"059_b2b_webhook_delivery.sql",
 	"060_finance_invoice_snapshots.sql",
+	"061_finance_case_terminal_evidence.sql",
 }
 
 const advisoryLockID int64 = 824713921734

@@ -68,6 +68,7 @@ func TestFinanceCaseTerminalEvidenceFailsClosed(t *testing.T) {
 		{name: "noncanonical event ID", mutate: func(_ *FinanceCase, e *FinanceCaseTerminalEvidence, _ *FinanceCaseTerminalJournalEvidence) { e.ProviderEventID = " event-1 " }},
 		{name: "noncanonical currency", mutate: func(_ *FinanceCase, e *FinanceCaseTerminalEvidence, _ *FinanceCaseTerminalJournalEvidence) { e.Currency = "omr" }},
 		{name: "missing verification time", mutate: func(_ *FinanceCase, e *FinanceCaseTerminalEvidence, _ *FinanceCaseTerminalJournalEvidence) { e.VerifiedAt = time.Time{} }},
+		{name: "observed after verification", mutate: func(_ *FinanceCase, e *FinanceCaseTerminalEvidence, _ *FinanceCaseTerminalJournalEvidence) { e.ObservedAt = e.VerifiedAt.Add(time.Second) }},
 		{name: "wrong provider amount", mutate: func(_ *FinanceCase, e *FinanceCaseTerminalEvidence, _ *FinanceCaseTerminalJournalEvidence) { e.AmountMinor-- }},
 		{name: "wrong provider currency", mutate: func(_ *FinanceCase, e *FinanceCaseTerminalEvidence, _ *FinanceCaseTerminalJournalEvidence) { e.Currency = "USD" }},
 		{name: "missing journal", mutate: func(_ *FinanceCase, _ *FinanceCaseTerminalEvidence, j *FinanceCaseTerminalJournalEvidence) { j.Reconciled = false }},
