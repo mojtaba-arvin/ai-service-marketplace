@@ -4,6 +4,8 @@ const otpCaptureURL = process.env.E2E_OTP_CAPTURE_URL ?? "http://127.0.0.1:8081/
 const authorPhone = "+15550000004";
 const reviewerPhone = "+15550000005";
 const publisherPhone = "+15550000006";
+const serviceID = process.env.GROWTH_E2E_SERVICE_ID ?? "growth-e2e-service";
+const foreignVersionID = process.env.GROWTH_E2E_FOREIGN_VERSION_ID ?? "growth-e2e-foreign-version";
 const longBody = Array.from({ length: 48 }, (_, index) => `verified Growth editorial integration detail ${index + 1}`).join(" ");
 
 async function capturedOTP(request: APIRequestContext, phone: string): Promise<string> {
@@ -54,8 +56,8 @@ async function createDraft(page: Page, title: string): Promise<void> {
   await page.getByRole("button", { name: "New draft" }).first().click();
   await page.getByLabel("Market code").fill("ZZ");
   await page.getByLabel("Locale").last().fill("en");
-  await page.getByLabel("Service ID").last().fill("growth-e2e-service");
-  await page.getByLabel("Service URL slug").fill("growth-e2e-service");
+  await page.getByLabel("Service ID").last().fill(serviceID);
+  await page.getByLabel("Service URL slug").fill(serviceID);
   await page.getByLabel("Region code").last().fill("Muscat");
   await page.getByLabel("Region URL slug").fill("muscat");
   await page.getByLabel("Title (max 160 characters)").fill(title);
@@ -77,6 +79,8 @@ test("Growth editorial UI uses the real cookie-authenticated API across author, 
   await page.goto("/operator/growth");
   await expect(page.getByRole("heading", { name: "Growth editorial workspace" })).toBeVisible();
   await expect(page.getByText("Author enabled")).toBeVisible();
+  await page.getByLabel("Service ID").first().fill(serviceID);
+  await page.getByRole("button", { name: "Refresh queue" }).click();
 
   const baseURL = test.info().project.use.baseURL as string;
   const before = await page.context().cookies(baseURL);
@@ -119,7 +123,7 @@ test("Growth editorial UI uses the real cookie-authenticated API across author, 
 
   await createDraft(page, "Growth API scheduled version");
   await submitDraft(page, "Growth API scheduled version");
-  const submittedOne = await apiCall(page, "/v1/operator/growth-content/versions?market=ZZ&status=submitted&limit=50");
+  const submittedOne = await apiCall(page, "/v1/operator/growth-content/versions?market=ZZ&service=${serviceID}&status=submitted&limit=50");
   expect(submittedOne.status).toBe(200);
   const firstVersion = submittedOne.body.versions.find((item: { page: { title: string } }) => item.page.title === "Growth API scheduled version");
   expect(firstVersion).toBeTruthy();
@@ -141,7 +145,9 @@ test("Growth editorial UI uses the real cookie-authenticated API across author, 
   await signIn(page, request, reviewerPhone);
   await page.goto("/operator/growth");
   await expect(page.getByText("Review enabled")).toBeVisible();
-  const pageOne = await apiCall(page, "/v1/operator/growth-content/versions?market=ZZ&status=submitted&limit=1");
+  await page.getByLabel("Service ID").first().fill(serviceID);
+  await page.getByRole("button", { name: "Refresh queue" }).click();
+  const pageOne = await apiCall(page, "/v1/operator/growth-content/versions?market=ZZ&service=${serviceID}&status=submitted&limit=1");
   expect(pageOne.status).toBe(200);
   expect(pageOne.body.versions).toHaveLength(1);
   expect(pageOne.body.next_cursor).toBeTruthy();
@@ -149,8 +155,8 @@ test("Growth editorial UI uses the real cookie-authenticated API across author, 
   expect(pageTwo.status).toBe(200);
   expect(pageTwo.body.versions).toHaveLength(1);
   expect(pageTwo.body.versions[0].id).not.toBe(pageOne.body.versions[0].id);
-  expect((await apiCall(page, "/v1/operator/growth-content/versions/growth-e2e-foreign-version")).status).toBe(404);
-  expect((await apiCall(page, "/v1/operator/growth-content/versions/growth-e2e-foreign-version/events")).status).toBe(404);
+  expect((await apiCall(page, "/v1/operator/growth-content/versions/${foreignVersionID}")).status).toBe(404);
+  expect((await apiCall(page, "/v1/operator/growth-content/versions/${foreignVersionID}/events")).status).toBe(404);
 
   for (const title of ["Growth API scheduled version", "Growth API publish version"]) {
     await page.getByRole("button", { name: new RegExp(title) }).click();
@@ -167,6 +173,8 @@ test("Growth editorial UI uses the real cookie-authenticated API across author, 
   await signIn(page, request, publisherPhone);
   await page.goto("/operator/growth");
   await expect(page.getByText("Publish enabled")).toBeVisible();
+  await page.getByLabel("Service ID").first().fill(serviceID);
+  await page.getByRole("button", { name: "Refresh queue" }).click();
   const foreignCursor = await apiCall(page, `/v1/operator/growth-content/versions?market=ZZ&status=submitted&limit=1&cursor=${encodeURIComponent(cursorFromReviewer)}`);
   expect(foreignCursor.status).toBe(400);
 
