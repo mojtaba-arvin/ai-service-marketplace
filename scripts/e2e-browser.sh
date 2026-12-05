@@ -51,6 +51,10 @@ psql_exec() {
     psql "$DATABASE_URL" "$@"
     return
   fi
+  if docker compose -f "$ROOT/docker-compose.yml" ps --services --status running 2>/dev/null | grep -qx postgres; then
+    docker compose -f "$ROOT/docker-compose.yml" exec -T postgres psql "$DATABASE_URL" "$@"
+    return
+  fi
   local container_dsn="$DATABASE_URL"
   container_dsn="${container_dsn/@localhost:/@host.docker.internal:}"
   container_dsn="${container_dsn/@127.0.0.1:/@host.docker.internal:}"
