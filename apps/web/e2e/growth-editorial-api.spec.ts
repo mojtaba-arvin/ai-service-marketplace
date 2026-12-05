@@ -151,7 +151,7 @@ test("Growth editorial UI uses the real cookie-authenticated API across author, 
   expect(pageOne.status).toBe(200);
   expect(pageOne.body.versions).toHaveLength(1);
   expect(pageOne.body.next_cursor).toBeTruthy();
-  const pageTwo = await apiCall(page, `/v1/operator/growth-content/versions?market=ZZ&status=submitted&limit=1&cursor=${encodeURIComponent(pageOne.body.next_cursor)}`);
+  const pageTwo = await apiCall(page, `/v1/operator/growth-content/versions?market=ZZ&service=${serviceID}&status=submitted&limit=1&cursor=${encodeURIComponent(pageOne.body.next_cursor)}`);
   expect(pageTwo.status).toBe(200);
   expect(pageTwo.body.versions).toHaveLength(1);
   expect(pageTwo.body.versions[0].id).not.toBe(pageOne.body.versions[0].id);
