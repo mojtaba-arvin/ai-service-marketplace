@@ -25,3 +25,15 @@ The API must be available through the same origin at `/v1`, or use a local rever
 ## Security boundary
 
 Browser sessions use Secure, HttpOnly access/refresh cookies with a separate same-origin CSRF token. The client does not persist bearer credentials in browser storage. Payment credentials and funds-moving actions are not exposed in the current browser workflow; payment integrations remain separately gated.
+
+## Growth editorial API-backed browser integration
+
+From the repository root, run the single end-to-end command:
+
+```sh
+make e2e-growth-editorial
+```
+
+The target starts the disposable Compose PostgreSQL service, applies migrations, seeds isolated author/reviewer/publisher identities and Growth grants, and runs the real Next.js browser workspace against the Go API handler. The Playwright journey covers cookie-backed `/auth/me`, refresh and CSRF enforcement, queue filters and actor-bound pagination, immutable detail/history, author draft/submit, independent review, separate publisher schedule/publish/unpublish, and cross-tenant not-found behavior. The test uses a per-run service fixture and a foreign-tenant fixture; it does not call production providers, external endpoints, or production tenant data.
+
+Prerequisites are Docker Compose, Go 1.25, Python 3, Node.js/npm, and a disposable PostgreSQL database. The target defaults to the Compose `postgres` service; set `DATABASE_URL` only when intentionally targeting another disposable database. If the host has no `psql`, the harness uses the pinned `postgres:17` Docker image as the client instead of installing host packages. The HTTPS ingress currently uses Docker host networking, so use Linux Docker Engine or a Docker Desktop installation with host networking enabled. The command leaves the Compose PostgreSQL service running; stop the stack with `docker compose down` when finished (without `-v` if you want to retain its data).
