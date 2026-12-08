@@ -86,6 +86,9 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	if _,err=store.AcceptDispatchOffer(ctx,wrongTenantProfessional,offers[0].ID); !errors.Is(err,ErrForbidden) {
 		t.Fatalf("professional from another tenant must not accept an offer: %v",err)
 	}
+	if _,err=store.AcceptDispatchOffer(ctx,proB,offers[0].ID); !errors.Is(err,ErrForbidden) {
+		t.Fatalf("a different professional in the same tenant must not accept another professional's offer: %v",err)
+	}
 	if _,err=pool.Exec(ctx,`UPDATE dispatch_rounds SET round_no=round_no+1 WHERE id=$1`,offers[0].RoundID); err==nil {
 		t.Fatal("dispatch rounds must be immutable audit records")
 	}
@@ -146,6 +149,13 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	if err!=nil { t.Fatal(err) }
 	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_rounds(id,order_id,round_no,fanout_limit,offer_count,expires_at,created_by_identity_id) VALUES($1,$2,2,1,1,now()-interval '1 minute',$3)`,expiredRound,declineOrder.ID,ids[3]); err!=nil { t.Fatal(err) }
 	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_offers(id,round_id,order_id,provider_id,start_at,end_at,timezone,expires_at) VALUES($1,$2,$3,$4,$5,$6,'Asia/Muscat',now()-interval '1 minute')`,expiredOffer,expiredRound,declineOrder.ID,providerB.ID,base,base.Add(30*time.Minute)); err!=nil { t.Fatal(err) }
+	if _,err=store.AcceptDispatchOffer(ctx,proB,expiredOffer); !errors.Is(err,ErrDispatchOfferExpired) {
+		t.Fatalf("an offer past its expiry must not be accepted even before the expiry worker runs: %v",err)
+	}
+	var expiredOrderStatus string
+	if err=pool.QueryRow(ctx,`SELECT status FROM orders WHERE id=$1`,declineOrder.ID).Scan(&expiredOrderStatus); err!=nil || expiredOrderStatus!="requested" {
+		t.Fatalf("expired offer acceptance must not mutate order status: status=%q err=%v",expiredOrderStatus,err)
+	}
 	expiredCount,err:=store.ExpireDispatchOffers(ctx,25)
 	if err!=nil || expiredCount!=1 { t.Fatalf("expire due offers: count=%d err=%v",expiredCount,err) }
 	var expiredStatus string
