@@ -111,6 +111,8 @@ func (s *Store) ListProfessionalOffers(ctx context.Context, actor Actor) ([]Disp
             off.timezone,off.status,off.expires_at,off.created_at
         FROM dispatch_offers off
         JOIN provider_profiles p ON p.id=off.provider_id
+        JOIN identity_memberships im ON im.identity_id=p.identity_id AND im.tenant_id=p.tenant_id
+          AND im.role='professional' AND im.status='active'
         WHERE p.identity_id=$1 AND p.tenant_id=$2
           AND off.status='offered' AND off.expires_at>now()
         ORDER BY off.expires_at,off.created_at
@@ -190,6 +192,8 @@ func (s *Store) ListProfessionalOrders(ctx context.Context, actor Actor) ([]Prof
             o.country_code,o.region_code,o.city_code,o.area_code
         FROM orders o
         JOIN provider_profiles p ON p.id=o.assigned_provider_id
+        JOIN identity_memberships im ON im.identity_id=p.identity_id AND im.tenant_id=p.tenant_id
+          AND im.role='professional' AND im.status='active'
         WHERE p.identity_id=$1 AND p.tenant_id=$2
           AND o.tenant_id=p.tenant_id
           AND o.status IN ('accepted','in_progress')
@@ -302,6 +306,7 @@ func (s *Store) TransitionOrderAsActor(ctx context.Context, actor Actor, orderID
         if err != nil || orderTenantID == nil || tenantID != *orderTenantID || tenantID != actor.TenantID {
             return Order{}, ErrForbidden
         }
+        if err=authorizeMembershipTx(ctx,tx,actor,RoleProfessional);err!=nil { return Order{},ErrForbidden }
         action := ActionOrderStart
         if target == "completed" {
             action = ActionOrderComplete
