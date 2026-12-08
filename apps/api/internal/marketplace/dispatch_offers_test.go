@@ -155,6 +155,17 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM provider_bookings WHERE order_id=$1 AND status='booked'`,order.ID).Scan(&bookings); err!=nil { t.Fatal(err) }
 	if err=pool.QueryRow(ctx,`SELECT assigned_provider_id FROM orders WHERE id=$1 AND status='accepted'`,order.ID).Scan(&assignedProvider); err!=nil { t.Fatal(err) }
 	if assignments!=1 || bookings!=1 || assignedProvider=="" { t.Fatalf("single-winner invariants failed: assignments=%d bookings=%d provider=%q",assignments,bookings,assignedProvider) }
+	winnerActor,loserActor:=proA,proB
+	if assignedProvider==providerB.ID { winnerActor,loserActor=proB,proA }
+	winnerOrders,err:=store.ListProfessionalOrders(ctx,winnerActor)
+	if err!=nil || len(winnerOrders)!=1 || winnerOrders[0].ID!=order.ID {
+		t.Fatalf("only the assigned professional should see the active order: orders=%#v err=%v",winnerOrders,err)
+	}
+	loserOrders,err:=store.ListProfessionalOrders(ctx,loserActor)
+	if err!=nil { t.Fatal(err) }
+	for _,item:=range loserOrders {
+		if item.ID==order.ID { t.Fatalf("unassigned professional can read another professional's order: %#v",item) }
+	}
 	var superseded int
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM dispatch_offers WHERE order_id=$1 AND status='superseded'`,order.ID).Scan(&superseded); err!=nil { t.Fatal(err) }
 	if superseded!=1 { t.Fatalf("losing offer should be superseded, got %d",superseded) }
