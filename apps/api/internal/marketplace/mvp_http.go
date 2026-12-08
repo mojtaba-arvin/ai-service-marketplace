@@ -522,6 +522,7 @@ func (h *Handler) publicCatalog(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) operatorPriceMenus(w http.ResponseWriter, r *http.Request) {
+    w.Header().Set("Cache-Control","private, no-store")
     if _, err := h.platformOperatorForRequest(r); err != nil {
         writeError(w,http.StatusForbidden,"platform catalog operator membership is required")
         return
@@ -540,6 +541,7 @@ func (h *Handler) operatorPriceMenus(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) publishOperatorPriceVersion(w http.ResponseWriter, r *http.Request) {
+    w.Header().Set("Cache-Control","private, no-store")
     actor, err := h.platformOperatorForRequest(r)
     if err != nil {
         writeError(w,http.StatusForbidden,"platform catalog operator membership is required")
