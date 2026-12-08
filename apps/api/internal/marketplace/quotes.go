@@ -111,6 +111,9 @@ func (s *Store) CreateQuote(ctx context.Context,actor Actor,orderID,scope string
 	tx,err:=s.DB.BeginTx(ctx,pgx.TxOptions{})
 	if err!=nil { return InspectionQuote{},err }
 	defer tx.Rollback(ctx)
+	if err = authorizeMembershipTx(ctx, tx, actor, RoleProfessional); err != nil {
+		return InspectionQuote{}, err
+	}
 	var customerID,currency,status string
 	var priceVersionID *string
 	err=tx.QueryRow(ctx,`
@@ -223,6 +226,9 @@ func (s *Store) ApproveQuote(ctx context.Context,actor Actor,quoteID string) (Qu
 	tx,err:=s.DB.BeginTx(ctx,pgx.TxOptions{})
 	if err!=nil { return QuoteDecision{},err }
 	defer tx.Rollback(ctx)
+	if err = authorizeMembershipTx(ctx, tx, actor, RoleCustomer); err != nil {
+		return QuoteDecision{}, err
+	}
 	var customerID string
 	var expiresAt time.Time
 	err=tx.QueryRow(ctx,`
@@ -249,6 +255,9 @@ func (s *Store) RejectQuote(ctx context.Context,actor Actor,quoteID,reason strin
 	tx,err:=s.DB.BeginTx(ctx,pgx.TxOptions{})
 	if err!=nil { return QuoteDecision{},err }
 	defer tx.Rollback(ctx)
+	if err = authorizeMembershipTx(ctx, tx, actor, RoleCustomer); err != nil {
+		return QuoteDecision{}, err
+	}
 	var customerID string
 	var expiresAt time.Time
 	err=tx.QueryRow(ctx,`
@@ -273,6 +282,9 @@ func (s *Store) AcceptQuote(ctx context.Context,actor Actor,quoteID string) (Quo
 	tx,err:=s.DB.BeginTx(ctx,pgx.TxOptions{})
 	if err!=nil { return QuoteDecision{},err }
 	defer tx.Rollback(ctx)
+	if err = authorizeMembershipTx(ctx, tx, actor, RoleProfessional); err != nil {
+		return QuoteDecision{}, err
+	}
 	var providerIdentityID,providerTenant,orderID,customerID string
 	var expiresAt time.Time
 	var quoteTotal,currentAmount int64

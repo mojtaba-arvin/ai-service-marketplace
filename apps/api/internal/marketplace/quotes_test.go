@@ -20,7 +20,7 @@ func TestInspectionQuoteRequiresCustomerApprovalPostgres(t *testing.T) {
 	pool,err:=pgxpool.New(ctx,dsn)
 	if err!=nil { t.Fatal(err) }
 	defer pool.Close()
-	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","004_catalog.sql","005_pricing.sql","006_provider_eligibility.sql","013_inspection_quotes.sql","014_quote_variations.sql","015_order_schedule.sql"} {
+	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","022_identity_memberships.sql","004_catalog.sql","005_pricing.sql","006_provider_eligibility.sql","013_inspection_quotes.sql","014_quote_variations.sql","015_order_schedule.sql","052_identity_membership_lifecycle.sql"} {
 		migration,readErr:=os.ReadFile(filepath.Join("..","..","migrations",name))
 		if readErr!=nil { t.Fatal(readErr) }
 		if _,err=execMigrationScript(ctx, pool, migration); err!=nil { t.Fatalf("apply %s: %v",name,err) }
@@ -36,6 +36,8 @@ func TestInspectionQuoteRequiresCustomerApprovalPostgres(t *testing.T) {
 	customer:=Actor{SubjectID:identities[0],TenantID:"market-a",Role:RoleCustomer}
 	professional:=Actor{SubjectID:identities[1],TenantID:"market-a",Role:RoleProfessional}
 	operator:=Actor{SubjectID:identities[2],TenantID:"market-a",Role:RoleOperator}
+	if err=store.EnsureIdentityMembership(ctx,customer.SubjectID,customer.TenantID,RoleCustomer); err!=nil { t.Fatal(err) }
+	if err=store.EnsureIdentityMembership(ctx,professional.SubjectID,professional.TenantID,RoleProfessional); err!=nil { t.Fatal(err) }
 	if err=ensureTestOperatorGrants(ctx,pool,operator,ActionProviderVerify); err!=nil { t.Fatal(err) }
 
 	category,err:=store.CreateCategory(ctx,nil,fmt.Sprintf("repair-%d",time.Now().UnixNano()),"Repair")
@@ -65,6 +67,14 @@ func TestInspectionQuoteRequiresCustomerApprovalPostgres(t *testing.T) {
 		[]QuoteEvidenceInput{{Kind:"photo",Reference:"evidence://inspection/socket-photo-1"}},
 	)
 	if err!=nil { t.Fatalf("create quote: %v",err) }
+	unlinkedProfessional:=Actor{SubjectID:"unlinked-professional",TenantID:"market-a",Role:RoleProfessional}
+	if _,err=store.CreateQuote(ctx,unlinkedProfessional,order.ID,"unlinked",time.Now().UTC().Add(time.Hour),[]QuoteLineInput{{Code:"labor",Description:"Labor",Quantity:1,UnitAmountMinor:100}},nil); !errors.Is(err,ErrForbidden) {
+		t.Fatalf("professional without active tenant membership must not create quote: %v",err)
+	}
+	unlinkedCustomer:=Actor{SubjectID:"unlinked-customer",TenantID:"market-a",Role:RoleCustomer}
+	if _,err=store.ApproveQuote(ctx,unlinkedCustomer,quote.ID); !errors.Is(err,ErrForbidden) {
+		t.Fatalf("customer without active tenant membership must not decide quote: %v",err)
+	}
 	if quote.TotalMinor!=2700 || quote.Currency!="OMR" || quote.RevisionNo!=1 || len(quote.Lines)!=2 || len(quote.Evidence)!=1 {
 		t.Fatalf("unexpected quote snapshot: %#v",quote)
 	}
