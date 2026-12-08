@@ -356,6 +356,22 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
         t.Fatalf("complete order: status=%d body=%s",completeResponse.Code,completeResponse.Body.String())
     }
 
+    invalidAfterCompletion,_ := call(http.MethodPost,"/v1/professional/orders/"+orderID+"/transition",tokens["professional"],"",map[string]string{"to":"in_progress"})
+    if invalidAfterCompletion.Code != http.StatusConflict {
+        t.Fatalf("completed order cannot transition backwards: status=%d body=%s",invalidAfterCompletion.Code,invalidAfterCompletion.Body.String())
+    }
+    var unchangedStatus string
+    if err=pool.QueryRow(ctx,`SELECT status FROM orders WHERE id=$1`,orderID).Scan(&unchangedStatus);err!=nil || unchangedStatus!="completed" {
+        t.Fatalf("rejected transition must preserve completed state: status=%q err=%v",unchangedStatus,err)
+    }
+    var stateEventCount,startedEventCount,completedEventCount int
+    if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE aggregate_type='order' AND aggregate_id=$1 AND event_type='order.state_changed'`,orderID).Scan(&stateEventCount);err!=nil { t.Fatal(err) }
+    if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE aggregate_type='order' AND aggregate_id=$1 AND event_type='order.state_changed' AND payload->>'tenant_id'=$2 AND payload->'aggregate'->>'id'=$1 AND payload->'data'->>'from'='accepted' AND payload->'data'->>'to'='in_progress'`,orderID,tenantID).Scan(&startedEventCount);err!=nil { t.Fatal(err) }
+    if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE aggregate_type='order' AND aggregate_id=$1 AND event_type='order.state_changed' AND payload->>'tenant_id'=$2 AND payload->'aggregate'->>'id'=$1 AND payload->'data'->>'from'='in_progress' AND payload->'data'->>'to'='completed'`,orderID,tenantID).Scan(&completedEventCount);err!=nil { t.Fatal(err) }
+    if stateEventCount!=2 || startedEventCount!=1 || completedEventCount!=1 {
+        t.Fatalf("order audit must contain exactly the two committed, tenant-scoped state transitions: total=%d started=%d completed=%d",stateEventCount,startedEventCount,completedEventCount)
+    }
+
     otherApproval,_ := call(http.MethodPost,"/v1/orders/"+orderID+"/completion-approval",tokens["other"],"",nil)
     if otherApproval.Code != http.StatusForbidden {
         t.Fatalf("another customer must not approve this order: status=%d body=%s",otherApproval.Code,otherApproval.Body.String())
