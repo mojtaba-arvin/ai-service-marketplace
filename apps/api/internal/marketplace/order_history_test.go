@@ -81,18 +81,24 @@ func TestAuthorizedPaginatedOrderHistoryPostgres(t *testing.T) {
 	if !seen[first.ID] || !seen[second.ID] || !seen[third.ID] || seen[otherOrder.ID] || seen[secondTenantOrder.ID] {
 		t.Fatalf("history leaked or omitted orders: %#v",seen)
 	}
-	// Keep this consumer test independent of the scheduled-order producer migration:
-	// replace the created row with a canonical fixture while retaining the legacy
-	// state-change row, then verify the timeline handles both versions together.
-	canonicalData:=json.RawMessage(`{"order_id":"`+first.ID+`","status":"requested"}`)
-	canonicalID,err:=newID()
-	if err!=nil { t.Fatal(err) }
-	canonicalPayload,err:=json.Marshal(outbox.DomainEvent{
-		ID:canonicalID,Type:"order.created",Version:1,OccurredAt:time.Now().UTC(),TenantID:customer.TenantID,
-		Aggregate:outbox.EventAggregate{Type:"order",ID:first.ID},Data:canonicalData,
-	})
-	if err!=nil { t.Fatal(err) }
-	if _,err=pool.Exec(ctx,`UPDATE outbox_events SET payload=$1::jsonb WHERE aggregate_type='order' AND aggregate_id=$2 AND event_type='order.created'`,canonicalPayload,first.ID);err!=nil { t.Fatal(err) }
+	// The event's aggregate identity and payload are immutable at the database
+	// boundary. Delivery metadata remains mutable for the outbox worker.
+	var originalCreatedPayload []byte
+	if err=pool.QueryRow(ctx,`SELECT payload FROM outbox_events WHERE aggregate_type='order' AND aggregate_id=$1 AND event_type='order.created'`,first.ID).Scan(&originalCreatedPayload);err!=nil { t.Fatal(err) }
+	if _,err=pool.Exec(ctx,`UPDATE outbox_events SET payload='{}'::jsonb WHERE aggregate_type='order' AND aggregate_id=$1 AND event_type='order.created'`,first.ID);err==nil {
+		t.Fatal("order creation event payload must be immutable")
+	}
+	if _,err=pool.Exec(ctx,`DELETE FROM outbox_events WHERE aggregate_type='order' AND aggregate_id=$1 AND event_type='order.created'`,first.ID);err==nil {
+		t.Fatal("order creation event must not be deleted")
+	}
+	if _,err=pool.Exec(ctx,`TRUNCATE outbox_events`);err==nil {
+		t.Fatal("order audit/outbox history must not be truncated")
+	}
+	var afterRejectedMutation []byte
+	if err=pool.QueryRow(ctx,`SELECT payload FROM outbox_events WHERE aggregate_type='order' AND aggregate_id=$1 AND event_type='order.created'`,first.ID).Scan(&afterRejectedMutation);err!=nil { t.Fatal(err) }
+	if string(originalCreatedPayload)!=string(afterRejectedMutation) {
+		t.Fatalf("rejected audit mutation changed the original payload: before=%s after=%s",originalCreatedPayload,afterRejectedMutation)
+	}
 	timeline,err:=store.GetOrderTimeline(ctx,customer,first.ID)
 	if err!=nil { t.Fatal(err) }
 	types:=map[string]bool{}
@@ -100,23 +106,23 @@ func TestAuthorizedPaginatedOrderHistoryPostgres(t *testing.T) {
 	if !types["order.created"] || !types["order.state_changed"] {
 		t.Fatalf("timeline missing order lifecycle events: %#v",timeline.Events)
 	}
-	var canonicalEvent,legacyEvent *OrderHistoryEvent
+	var createdEvent,stateEvent *OrderHistoryEvent
 	for i:=range timeline.Events {
 		switch timeline.Events[i].Type {
 		case "order.created":
-			canonicalEvent=&timeline.Events[i]
+			createdEvent=&timeline.Events[i]
 		case "order.state_changed":
-			legacyEvent=&timeline.Events[i]
+			stateEvent=&timeline.Events[i]
 		}
 	}
-	if canonicalEvent==nil || len(canonicalEvent.DomainEvent)==0 {
-		t.Fatalf("canonical event must expose its envelope additively: %#v",timeline.Events)
+	if createdEvent==nil || len(createdEvent.DomainEvent)!=0 {
+		t.Fatalf("legacy order-created payload must remain unmodified in the timeline: %#v",timeline.Events)
 	}
-	if legacyEvent==nil || len(legacyEvent.DomainEvent)!=0 {
-		t.Fatalf("legacy event in a mixed-version timeline must remain legacy: %#v",timeline.Events)
+	if stateEvent==nil || len(stateEvent.DomainEvent)!=0 {
+		t.Fatalf("legacy state-change payload must remain unmodified in the timeline: %#v",timeline.Events)
 	}
 	var legacyEventData map[string]any
-	if err=json.Unmarshal(legacyEvent.Payload,&legacyEventData);err!=nil { t.Fatal(err) }
+	if err=json.Unmarshal(stateEvent.Payload,&legacyEventData);err!=nil { t.Fatal(err) }
 	if legacyEventData["from"]!="requested" || legacyEventData["to"]!="accepted" {
 		t.Fatalf("mixed-version timeline changed legacy event data: %#v",legacyEventData)
 	}
