@@ -42,6 +42,9 @@ func (s *Store) ProposeQuoteVariation(ctx context.Context,actor Actor,quoteID,sc
 	tx,err:=s.DB.BeginTx(ctx,pgx.TxOptions{})
 	if err!=nil { return QuoteVariation{},err }
 	defer tx.Rollback(ctx)
+	if err = authorizeMembershipTx(ctx, tx, actor, RoleProfessional); err != nil {
+		return QuoteVariation{}, err
+	}
 	var providerIdentity,providerTenant,orderID string
 	var currentAmount int64
 	err=tx.QueryRow(ctx,`
@@ -96,6 +99,9 @@ func (s *Store) ApproveQuoteVariation(ctx context.Context,actor Actor,variationI
 	tx,err:=s.DB.BeginTx(ctx,pgx.TxOptions{})
 	if err!=nil { return QuoteDecision{},err }
 	defer tx.Rollback(ctx)
+	if err = authorizeMembershipTx(ctx, tx, actor, RoleCustomer); err != nil {
+		return QuoteDecision{}, err
+	}
 	var quoteID,orderID,customerID string
 	var baseAmount,proposedAmount,currentAmount int64
 	var expiresAt time.Time
@@ -150,6 +156,9 @@ func (s *Store) RejectQuoteVariation(ctx context.Context,actor Actor,variationID
 	tx,err:=s.DB.BeginTx(ctx,pgx.TxOptions{})
 	if err!=nil { return QuoteDecision{},err }
 	defer tx.Rollback(ctx)
+	if err = authorizeMembershipTx(ctx, tx, actor, RoleCustomer); err != nil {
+		return QuoteDecision{}, err
+	}
 	var customerID string
 	var expiresAt time.Time
 	err=tx.QueryRow(ctx,`
