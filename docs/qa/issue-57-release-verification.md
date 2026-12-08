@@ -95,3 +95,24 @@ Keep Issue #57 open until the maintainer has reviewed the exact release commit's
 - Current main is `e2f29f13dd4b92cf4f0fd1bedfa98f9f96cce709`, including the Support escalation module-private slice.
 - PR #582 exact head `12b6f2e186d842e453c2f098104ad80ccfbd0932` passed all required checks, PostgreSQL/browser integration and production API/Web image builds before merge. It did not perform a public deployment, real OTP-provider exercise, public smoke or off-host production restore.
 - PR #584 was closed without merge because main advanced after its base. This current-main replacement carries the same OTP regression and release evidence; no historical check result is reused.
+
+
+## Security and data-integrity acceptance expansion — 2026-12-08
+
+The issue-scoped PostgreSQL/API regression suite now explicitly covers the following repository-side negative and concurrency cases. These are automated test definitions; they become verified evidence only when the exact PR head's PostgreSQL and full CI/Security jobs pass.
+
+| Security invariant | PostgreSQL/API evidence |
+|---|---|
+| Customer and tenant isolation | `order_history_test.go` checks cross-customer reads, same-identity cross-tenant timeline/read and mutation denial; `mvp_http_test.go` checks customer HTTP denial and tenant-scoped operator queues; dispatch tests reject cross-tenant operator creation and professional acceptance |
+| Professional ownership | `dispatch_offers_test.go` rejects acceptance by a different professional in the same tenant and by a professional in another tenant |
+| Operator least privilege | `operator_permissions_test.go` checks missing, cross-tenant, unknown, self-grant, non-operator-target, action-specific, revoked and lock-serialized authorization; API workflow checks customer denial for operator endpoints |
+| Concurrent offer acceptance | `dispatch_offers_test.go` releases two distinct professional sessions simultaneously and requires exactly one assignment, one booked slot and a superseded losing offer |
+| Expired offers | The test now attempts acceptance after the database expiry timestamp but before the expiry worker runs; it requires `ErrDispatchOfferExpired` and an unchanged requested order, then verifies expiry processing |
+| Idempotency | `scheduled_orders_test.go` checks exact replay, changed-payload conflict, concurrent exact replay (one create/one replay), and concurrent changed-payload conflict (one create/one conflict); `mvp_http_test.go` checks the HTTP conflict and one persisted order/create event |
+| Invalid transitions | `mvp_http_test.go` attempts a backward transition after completion and verifies HTTP conflict, unchanged order state and no extra state-change event |
+| Audit and timeline | `order_history_test.go` verifies tenant-scoped timeline content and rejects UPDATE/DELETE/TRUNCATE of outbox history; `mvp_http_test.go` verifies exact tenant/aggregate/from/to state-change envelopes; `operator_permissions_test.go` verifies grant/revoke reasons and before/after state plus UPDATE/DELETE/TRUNCATE rejection |
+| Database guard | New migration `062_immutable_order_audit_outbox.sql` freezes outbox event identity/payload while allowing delivery metadata updates, and closes the TRUNCATE bypass for operator permission audit events |
+
+The test suite deliberately distinguishes business-event immutability from delivery-worker metadata: lease, retry and publication columns remain writable; event identity, aggregate, type, payload and creation time do not.
+
+**Not claimed:** these tests do not establish a deployed environment, real OTP provider behavior, a production database restore, or external event-consumer compatibility. Those remain separate adopter/release evidence. No feature inventory acceptance flags are changed by adding tests.
