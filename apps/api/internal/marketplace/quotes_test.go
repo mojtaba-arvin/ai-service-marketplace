@@ -36,6 +36,8 @@ func TestInspectionQuoteRequiresCustomerApprovalPostgres(t *testing.T) {
 	customer:=Actor{SubjectID:identities[0],TenantID:"market-a",Role:RoleCustomer}
 	professional:=Actor{SubjectID:identities[1],TenantID:"market-a",Role:RoleProfessional}
 	operator:=Actor{SubjectID:identities[2],TenantID:"market-a",Role:RoleOperator}
+	if err=store.EnsureIdentityMembership(ctx,customer.SubjectID,customer.TenantID,RoleCustomer); err!=nil { t.Fatal(err) }
+	if err=store.EnsureIdentityMembership(ctx,professional.SubjectID,professional.TenantID,RoleProfessional); err!=nil { t.Fatal(err) }
 	if err=ensureTestOperatorGrants(ctx,pool,operator,ActionProviderVerify); err!=nil { t.Fatal(err) }
 
 	category,err:=store.CreateCategory(ctx,nil,fmt.Sprintf("repair-%d",time.Now().UnixNano()),"Repair")
