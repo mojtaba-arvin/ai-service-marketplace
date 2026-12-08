@@ -207,6 +207,20 @@ func latestQuoteAction(ctx context.Context,tx pgx.Tx,quoteID string) (string,err
 	return action,err
 }
 
+func findQuoteDecision(ctx context.Context, tx pgx.Tx, quoteID string, actor Actor, action, reason string) (QuoteDecision, bool, error) {
+	var decision QuoteDecision
+	err := tx.QueryRow(ctx, `
+		SELECT id,quote_id,actor_identity_id,actor_role,action,reason,created_at
+		FROM quote_decisions
+		WHERE quote_id=$1 AND actor_identity_id=$2 AND action=$3 AND reason=$4
+		ORDER BY created_at,id LIMIT 1
+	`, quoteID, actor.SubjectID, action, reason).Scan(&decision.ID, &decision.QuoteID,
+		&decision.ActorIdentityID, &decision.ActorRole, &decision.Action, &decision.Reason, &decision.CreatedAt)
+	if errors.Is(err, pgx.ErrNoRows) { return QuoteDecision{}, false, nil }
+	if err != nil { return QuoteDecision{}, false, err }
+	return decision, true, nil
+}
+
 func (s *Store) appendQuoteDecision(ctx context.Context,tx pgx.Tx,quoteID string,actor Actor,action,reason string) (QuoteDecision,error) {
 	id,err:=newID()
 	if err!=nil { return QuoteDecision{},err }
@@ -238,6 +252,12 @@ func (s *Store) ApproveQuote(ctx context.Context,actor Actor,quoteID string) (Qu
 	if errors.Is(err,pgx.ErrNoRows) { return QuoteDecision{},ErrQuoteNotFound }
 	if err!=nil { return QuoteDecision{},err }
 	if customerID!=actor.SubjectID { return QuoteDecision{},ErrForbidden }
+	if prior, found, lookupErr := findQuoteDecision(ctx, tx, quoteID, actor, "approved", ""); lookupErr != nil {
+		return QuoteDecision{}, lookupErr
+	} else if found {
+		if err = tx.Commit(ctx); err != nil { return QuoteDecision{}, err }
+		return prior, nil
+	}
 	if !time.Now().Before(expiresAt) { return QuoteDecision{},ErrQuoteStateConflict }
 	last,err:=latestQuoteAction(ctx,tx,quoteID)
 	if err!=nil { return QuoteDecision{},err }
@@ -267,6 +287,12 @@ func (s *Store) RejectQuote(ctx context.Context,actor Actor,quoteID,reason strin
 	if errors.Is(err,pgx.ErrNoRows) { return QuoteDecision{},ErrQuoteNotFound }
 	if err!=nil { return QuoteDecision{},err }
 	if customerID!=actor.SubjectID { return QuoteDecision{},ErrForbidden }
+	if prior, found, lookupErr := findQuoteDecision(ctx, tx, quoteID, actor, "rejected", reason); lookupErr != nil {
+		return QuoteDecision{}, lookupErr
+	} else if found {
+		if err = tx.Commit(ctx); err != nil { return QuoteDecision{}, err }
+		return prior, nil
+	}
 	if !time.Now().Before(expiresAt) { return QuoteDecision{},ErrQuoteStateConflict }
 	last,err:=latestQuoteAction(ctx,tx,quoteID)
 	if err!=nil { return QuoteDecision{},err }
@@ -299,6 +325,12 @@ func (s *Store) AcceptQuote(ctx context.Context,actor Actor,quoteID string) (Quo
 	if err!=nil { return QuoteDecision{},err }
 	if providerIdentityID!=actor.SubjectID { return QuoteDecision{},ErrForbidden }
 	if err=Authorize(actor,Resource{TenantID:providerTenant,OwnerID:providerIdentityID},ActionQuoteAccept); err!=nil { return QuoteDecision{},err }
+	if prior, found, lookupErr := findQuoteDecision(ctx, tx, quoteID, actor, "accepted", ""); lookupErr != nil {
+		return QuoteDecision{}, lookupErr
+	} else if found {
+		if err = tx.Commit(ctx); err != nil { return QuoteDecision{}, err }
+		return prior, nil
+	}
 	if !time.Now().Before(expiresAt) { return QuoteDecision{},ErrQuoteStateConflict }
 	last,err:=latestQuoteAction(ctx,tx,quoteID)
 	if err!=nil { return QuoteDecision{},err }
