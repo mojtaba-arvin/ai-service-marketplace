@@ -311,6 +311,20 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
         t.Fatalf("idempotent replay failed: status=%d body=%s",replayResponse.Code,replayResponse.Body.String())
     }
 
+    conflictingOrderInput := map[string]any{}
+    for key,value := range orderInput { conflictingOrderInput[key]=value }
+    conflictingOrderInput["scheduled_at"] = time.Now().UTC().Add(5*time.Hour).Truncate(time.Microsecond).Format(time.RFC3339Nano)
+    conflictingReplay,_ := call(http.MethodPost,"/v1/orders",tokens["customer"],"mvp-order-1-"+suffix,conflictingOrderInput)
+    if conflictingReplay.Code != http.StatusConflict {
+        t.Fatalf("same idempotency key with changed schedule must conflict: status=%d body=%s",conflictingReplay.Code,conflictingReplay.Body.String())
+    }
+    var idempotentOrderCount,idempotentCreateEvents int
+    if err=pool.QueryRow(ctx,`SELECT count(*) FROM orders WHERE tenant_id=$1 AND customer_id=$2 AND idempotency_key=$3`,tenantID,customer.SubjectID,"mvp-order-1-"+suffix).Scan(&idempotentOrderCount);err!=nil { t.Fatal(err) }
+    if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE aggregate_type='order' AND aggregate_id=$1 AND event_type='order.created'`,orderID).Scan(&idempotentCreateEvents);err!=nil { t.Fatal(err) }
+    if idempotentOrderCount!=1 || idempotentCreateEvents!=1 {
+        t.Fatalf("idempotency replay/conflict must retain one order and one creation event: orders=%d events=%d",idempotentOrderCount,idempotentCreateEvents)
+    }
+
     forbiddenResponse,_ := call(http.MethodPost,"/v1/operator/orders/"+orderID+"/dispatch",tokens["customer"],"",nil)
     if forbiddenResponse.Code != http.StatusForbidden {
         t.Fatalf("customer must not dispatch orders: status=%d body=%s",forbiddenResponse.Code,forbiddenResponse.Body.String())
