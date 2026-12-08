@@ -50,7 +50,7 @@ func TestOperatorPermissionGrantLifecycleAndRevocationLockPostgres(t *testing.T)
 		"001_walking_skeleton.sql", "002_identity.sql",
 		"022_identity_memberships.sql", "031_operator_action_grants.sql",
 		"032_operator_permission_event_integrity.sql",
-		"041_operator_audit_read_grant.sql", "052_identity_membership_lifecycle.sql",
+		"041_operator_audit_read_grant.sql", "052_identity_membership_lifecycle.sql", "062_immutable_order_audit_outbox.sql",
 	} {
 		raw, readErr := os.ReadFile(filepath.Join("..", "..", "migrations", name))
 		if readErr != nil {
