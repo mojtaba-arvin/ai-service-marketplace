@@ -12,6 +12,7 @@ import (
 
 var (
 	ErrPricePublishConflict = errors.New("active price version changed; reload before publishing")
+	ErrInvalidPricePublishInput = errors.New("invalid price publication input")
 	ErrPricePublishIdempotencyConflict = errors.New("price publication idempotency key reused with different payload")
 )
 
@@ -37,7 +38,7 @@ func (s *Store) PublishMarketPriceVersion(
 	idempotencyKey = strings.TrimSpace(idempotencyKey)
 	currency = strings.ToUpper(strings.TrimSpace(currency))
 	if marketCode == "" || menuID == "" || idempotencyKey == "" || len(idempotencyKey) > 200 {
-		return PriceVersion{}, false, ErrInvalidPrice
+		return PriceVersion{}, false, ErrInvalidPricePublishInput
 	}
 	if err := ValidateAmount(amountMinor, currency); err != nil {
 		return PriceVersion{}, false, err
