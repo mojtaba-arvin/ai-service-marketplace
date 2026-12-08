@@ -4,6 +4,8 @@ import (
     "context"
     "errors"
     "strings"
+
+    "github.com/jackc/pgx/v5"
 )
 
 var ErrMembershipNotFound = errors.New("identity has no membership for the requested tenant and role")
@@ -35,6 +37,23 @@ func (s *Store) EnsureMembershipForPhone(ctx context.Context, phone, tenantID st
         return err
     }
     return s.EnsureIdentityMembership(ctx, identityID, tenantID, role)
+}
+
+// authorizeMembershipTx revalidates the caller's current tenant role inside
+// the protected transaction. FOR SHARE makes revocation/suspension serialize
+// with in-flight order and dispatch mutations.
+func authorizeMembershipTx(ctx context.Context, tx pgx.Tx, actor Actor, role Role) error {
+    if actor.SubjectID == "" || actor.TenantID == "" || actor.Role != role || !validRole(role) {
+        return ErrForbidden
+    }
+    var membershipID string
+    err := tx.QueryRow(ctx, `
+        SELECT id FROM identity_memberships
+        WHERE identity_id=$1 AND tenant_id=$2 AND role=$3 AND status='active'
+        FOR SHARE
+    `, actor.SubjectID, actor.TenantID, string(role)).Scan(&membershipID)
+    if errors.Is(err, pgx.ErrNoRows) { return ErrForbidden }
+    return err
 }
 
 func (s *Store) ResolveActor(ctx context.Context, identityID, tenantID string, role Role) (Actor, error) {

@@ -77,6 +77,7 @@ var migrationFiles = []string{
 	"059_b2b_webhook_delivery.sql",
 	"060_finance_invoice_snapshots.sql",
 	"061_finance_case_terminal_evidence.sql",
+	"062_immutable_order_audit_outbox.sql",
 }
 
 const advisoryLockID int64 = 824713921734

@@ -46,7 +46,7 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
         "012_settlement_reconciliation.sql","013_inspection_quotes.sql","014_quote_variations.sql",
         "015_order_schedule.sql","016_cancellation_policy.sql","017_provider_availability.sql",
         "018_dispatch_offers.sql","019_outbox_delivery.sql","020_professional_verification.sql",
-        "021_support_cases.sql","022_identity_memberships.sql","023_order_tenant_scope.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","025_auth_devices.sql","029_order_completion_approval.sql","030_analytics_event_projection.sql",
+        "021_support_cases.sql","022_identity_memberships.sql","023_order_tenant_scope.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","025_auth_devices.sql","029_order_completion_approval.sql","030_analytics_event_projection.sql",        "031_operator_action_grants.sql","032_operator_permission_event_integrity.sql","041_operator_audit_read_grant.sql","052_identity_membership_lifecycle.sql","062_immutable_order_audit_outbox.sql",
     }
     for _, name := range migrations {
         raw, readErr := os.ReadFile(filepath.Join("..","..","migrations",name))
@@ -311,6 +311,20 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
         t.Fatalf("idempotent replay failed: status=%d body=%s",replayResponse.Code,replayResponse.Body.String())
     }
 
+    conflictingOrderInput := map[string]any{}
+    for key,value := range orderInput { conflictingOrderInput[key]=value }
+    conflictingOrderInput["scheduled_at"] = time.Now().UTC().Add(5*time.Hour).Truncate(time.Microsecond).Format(time.RFC3339Nano)
+    conflictingReplay,_ := call(http.MethodPost,"/v1/orders",tokens["customer"],"mvp-order-1-"+suffix,conflictingOrderInput)
+    if conflictingReplay.Code != http.StatusConflict {
+        t.Fatalf("same idempotency key with changed schedule must conflict: status=%d body=%s",conflictingReplay.Code,conflictingReplay.Body.String())
+    }
+    var idempotentOrderCount,idempotentCreateEvents int
+    if err=pool.QueryRow(ctx,`SELECT count(*) FROM orders WHERE tenant_id=$1 AND customer_id=$2 AND idempotency_key=$3`,tenantID,customer.SubjectID,"mvp-order-1-"+suffix).Scan(&idempotentOrderCount);err!=nil { t.Fatal(err) }
+    if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE aggregate_type='order' AND aggregate_id=$1 AND event_type='order.created'`,orderID).Scan(&idempotentCreateEvents);err!=nil { t.Fatal(err) }
+    if idempotentOrderCount!=1 || idempotentCreateEvents!=1 {
+        t.Fatalf("idempotency replay/conflict must retain one order and one creation event: orders=%d events=%d",idempotentOrderCount,idempotentCreateEvents)
+    }
+
     forbiddenResponse,_ := call(http.MethodPost,"/v1/operator/orders/"+orderID+"/dispatch",tokens["customer"],"",nil)
     if forbiddenResponse.Code != http.StatusForbidden {
         t.Fatalf("customer must not dispatch orders: status=%d body=%s",forbiddenResponse.Code,forbiddenResponse.Body.String())
@@ -354,6 +368,22 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
     completeResponse,_ := call(http.MethodPost,"/v1/professional/orders/"+orderID+"/transition",tokens["professional"],"",map[string]string{"to":"completed"})
     if completeResponse.Code != http.StatusOK {
         t.Fatalf("complete order: status=%d body=%s",completeResponse.Code,completeResponse.Body.String())
+    }
+
+    invalidAfterCompletion,_ := call(http.MethodPost,"/v1/professional/orders/"+orderID+"/transition",tokens["professional"],"",map[string]string{"to":"in_progress"})
+    if invalidAfterCompletion.Code != http.StatusConflict {
+        t.Fatalf("completed order cannot transition backwards: status=%d body=%s",invalidAfterCompletion.Code,invalidAfterCompletion.Body.String())
+    }
+    var unchangedStatus string
+    if err=pool.QueryRow(ctx,`SELECT status FROM orders WHERE id=$1`,orderID).Scan(&unchangedStatus);err!=nil || unchangedStatus!="completed" {
+        t.Fatalf("rejected transition must preserve completed state: status=%q err=%v",unchangedStatus,err)
+    }
+    var stateEventCount,startedEventCount,completedEventCount int
+    if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE aggregate_type='order' AND aggregate_id=$1 AND event_type='order.state_changed'`,orderID).Scan(&stateEventCount);err!=nil { t.Fatal(err) }
+    if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE aggregate_type='order' AND aggregate_id=$1 AND event_type='order.state_changed' AND payload->>'tenant_id'=$2 AND payload->'aggregate'->>'id'=$1 AND payload->'data'->>'from'='accepted' AND payload->'data'->>'to'='in_progress'`,orderID,tenantID).Scan(&startedEventCount);err!=nil { t.Fatal(err) }
+    if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE aggregate_type='order' AND aggregate_id=$1 AND event_type='order.state_changed' AND payload->>'tenant_id'=$2 AND payload->'aggregate'->>'id'=$1 AND payload->'data'->>'from'='in_progress' AND payload->'data'->>'to'='completed'`,orderID,tenantID).Scan(&completedEventCount);err!=nil { t.Fatal(err) }
+    if stateEventCount!=2 || startedEventCount!=1 || completedEventCount!=1 {
+        t.Fatalf("order audit must contain exactly the two committed, tenant-scoped state transitions: total=%d started=%d completed=%d",stateEventCount,startedEventCount,completedEventCount)
     }
 
     otherApproval,_ := call(http.MethodPost,"/v1/orders/"+orderID+"/completion-approval",tokens["other"],"",nil)
