@@ -535,8 +535,12 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
         afterPriceBody["order"].(map[string]any)["amount_minor"] != float64(5200) {
         t.Fatalf("new order must snapshot newly published active price: status=%d body=%s",afterPriceResponse.Code,afterPriceResponse.Body.String())
     }
-    originalTimeline,_ := call(http.MethodGet,"/v1/orders/"+orderID,tokens["customer"],"",nil)
-    if originalTimeline.Code != http.StatusOK {
-        t.Fatalf("original order snapshot must remain readable after repricing: status=%d",originalTimeline.Code)
+    updatedCatalogResponse,updatedCatalog := call(http.MethodGet,"/v1/catalog","","",nil)
+    if updatedCatalogResponse.Code != http.StatusOK || updatedCatalog["items"].([]any)[0].(map[string]any)["amount_minor"] != float64(5200) {
+        t.Fatalf("customer catalog must expose the newly active price: status=%d body=%s",updatedCatalogResponse.Code,updatedCatalogResponse.Body.String())
+    }
+    originalTimelineResponse,originalTimeline := call(http.MethodGet,"/v1/orders/"+orderID,tokens["customer"],"",nil)
+    if originalTimelineResponse.Code != http.StatusOK || originalTimeline["order"].(map[string]any)["amount_minor"] != float64(4500) {
+        t.Fatalf("existing order must retain its immutable original price snapshot: status=%d body=%s",originalTimelineResponse.Code,originalTimelineResponse.Body.String())
     }
 }
