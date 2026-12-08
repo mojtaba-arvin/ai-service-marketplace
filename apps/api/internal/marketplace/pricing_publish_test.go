@@ -22,7 +22,7 @@ func TestMarketPricePublicationIsAuthorizedImmutableAndIdempotentPostgres(t *tes
 	if err != nil { t.Fatal(err) }
 	defer pool.Close()
 
-	for _, name := range []string{"004_catalog.sql", "005_pricing.sql"} {
+	for _, name := range []string{"001_walking_skeleton.sql", "002_identity.sql", "004_catalog.sql", "005_pricing.sql"} {
 		raw, readErr := os.ReadFile(filepath.Join("..", "..", "migrations", name))
 		if readErr != nil { t.Fatal(readErr) }
 		if _, err = execMigrationScript(ctx, pool, raw); err != nil { t.Fatalf("apply %s: %v", name, err) }
