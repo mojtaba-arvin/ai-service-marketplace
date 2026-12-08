@@ -31,6 +31,20 @@ func latestVariationAction(ctx context.Context,tx pgx.Tx,variationID string) (st
 	return action,err
 }
 
+func findVariationDecision(ctx context.Context, tx pgx.Tx, variationID string, actor Actor, action, reason string) (QuoteDecision, bool, error) {
+	var decision QuoteDecision
+	err := tx.QueryRow(ctx, `
+		SELECT id,variation_id,actor_identity_id,actor_role,action,reason,created_at
+		FROM quote_variation_decisions
+		WHERE variation_id=$1 AND actor_identity_id=$2 AND action=$3 AND reason=$4
+		LIMIT 1
+	`, variationID, actor.SubjectID, action, reason).Scan(&decision.ID, &decision.QuoteID,
+		&decision.ActorIdentityID, &decision.ActorRole, &decision.Action, &decision.Reason, &decision.CreatedAt)
+	if errors.Is(err, pgx.ErrNoRows) { return QuoteDecision{}, false, nil }
+	if err != nil { return QuoteDecision{}, false, err }
+	return decision, true, nil
+}
+
 func (s *Store) ProposeQuoteVariation(ctx context.Context,actor Actor,quoteID,scopeDelta string,amountDelta int64,expiresAt time.Time) (QuoteVariation,error) {
 	scopeDelta=strings.TrimSpace(scopeDelta)
 	now:=time.Now().UTC()
@@ -114,6 +128,12 @@ func (s *Store) ApproveQuoteVariation(ctx context.Context,actor Actor,variationI
 	if errors.Is(err,pgx.ErrNoRows) { return QuoteDecision{},ErrQuoteVariationNotFound }
 	if err!=nil { return QuoteDecision{},err }
 	if customerID!=actor.SubjectID { return QuoteDecision{},ErrForbidden }
+	if prior, found, lookupErr := findVariationDecision(ctx, tx, variationID, actor, "approved", ""); lookupErr != nil {
+		return QuoteDecision{}, lookupErr
+	} else if found {
+		if err = tx.Commit(ctx); err != nil { return QuoteDecision{}, err }
+		return prior, nil
+	}
 	if !time.Now().Before(expiresAt) || currentAmount!=baseAmount { return QuoteDecision{},ErrQuoteStateConflict }
 	last,err:=latestVariationAction(ctx,tx,variationID)
 	if err!=nil { return QuoteDecision{},err }
@@ -169,6 +189,12 @@ func (s *Store) RejectQuoteVariation(ctx context.Context,actor Actor,variationID
 	if errors.Is(err,pgx.ErrNoRows) { return QuoteDecision{},ErrQuoteVariationNotFound }
 	if err!=nil { return QuoteDecision{},err }
 	if customerID!=actor.SubjectID { return QuoteDecision{},ErrForbidden }
+	if prior, found, lookupErr := findVariationDecision(ctx, tx, variationID, actor, "rejected", reason); lookupErr != nil {
+		return QuoteDecision{}, lookupErr
+	} else if found {
+		if err = tx.Commit(ctx); err != nil { return QuoteDecision{}, err }
+		return prior, nil
+	}
 	if !time.Now().Before(expiresAt) { return QuoteDecision{},ErrQuoteStateConflict }
 	last,err:=latestVariationAction(ctx,tx,variationID)
 	if err!=nil { return QuoteDecision{},err }
