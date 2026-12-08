@@ -58,6 +58,41 @@ func TestCustomerScheduledOrderAggregatePostgres(t *testing.T) {
 	}
 	replay,created,err:=store.CreateScheduledOrder(ctx,customer,key,menu.ID,scheduled,"OM","Muscat","Muscat","Al-Khuwair")
 	if err!=nil || created || replay.ID!=order.ID { t.Fatalf("exact replay must return original order: %#v created=%v err=%v",replay,created,err) }
+
+	// Concurrent exact retries must converge on one durable order and return
+	// the same original result to both callers.
+	sameKey := "scheduled-order-same-payload-race-" + fmt.Sprint(time.Now().UnixNano())
+	type samePayloadResult struct { order Order; created bool; err error }
+	sameStart := make(chan struct{})
+	sameResults := make(chan samePayloadResult, 2)
+	var sameWG sync.WaitGroup
+	for i:=0;i<2;i++ {
+		sameWG.Add(1)
+		go func() {
+			defer sameWG.Done()
+			<-sameStart
+			got,wasCreated,createErr:=store.CreateScheduledOrder(ctx,customer,sameKey,menu.ID,scheduled.Add(90*time.Minute),"OM","Muscat","Muscat","Al-Khuwair")
+			sameResults<-samePayloadResult{order:got,created:wasCreated,err:createErr}
+		}()
+	}
+	close(sameStart)
+	sameWG.Wait()
+	close(sameResults)
+	sameCreated,sameReplayed:=0,0
+	sameOrderID:=""
+	for result:=range sameResults {
+		if result.err!=nil { t.Fatalf("concurrent exact idempotent retry failed: %v",result.err) }
+		if result.created { sameCreated++ } else { sameReplayed++ }
+		if sameOrderID=="" { sameOrderID=result.order.ID } else if sameOrderID!=result.order.ID {
+			t.Fatalf("concurrent exact retries returned different orders: %q vs %q",sameOrderID,result.order.ID)
+		}
+	}
+	var sameOrderCount,sameCreateEventCount int
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM orders WHERE tenant_id=$1 AND customer_id=$2 AND idempotency_key=$3`,customer.TenantID,customer.SubjectID,sameKey).Scan(&sameOrderCount);err!=nil { t.Fatal(err) }
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE aggregate_type='order' AND aggregate_id=$1 AND event_type='order.created'`,sameOrderID).Scan(&sameCreateEventCount);err!=nil { t.Fatal(err) }
+	if sameCreated!=1 || sameReplayed!=1 || sameOrderCount!=1 || sameCreateEventCount!=1 {
+		t.Fatalf("concurrent exact retries must create once and replay once: created=%d replayed=%d orders=%d events=%d",sameCreated,sameReplayed,sameOrderCount,sameCreateEventCount)
+	}
 	if _,_,err=store.CreateScheduledOrder(ctx,customer,key,menu.ID,scheduled.Add(time.Hour),"OM","Muscat","Muscat","Al-Khuwair"); !errors.Is(err,ErrOrderIdempotencyConflict) {
 		t.Fatalf("changed schedule under same key must fail: %v",err)
 	}
