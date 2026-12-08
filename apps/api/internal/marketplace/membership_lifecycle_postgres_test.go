@@ -59,6 +59,14 @@ func TestIdentityMembershipLifecycleTransitionsAndIdempotencyPostgres(t *testing
 	if err != nil || suspended.Status != "suspended" || suspended.Version != 2 {
 		t.Fatalf("suspended state: %+v err=%v", suspended, err)
 	}
+	suspendedActor:=Actor{SubjectID:target,TenantID:actor.TenantID,Role:RoleCustomer}
+	suspendedTx,beginErr:=fixture.pool.Begin(ctx)
+	if beginErr!=nil { t.Fatal(beginErr) }
+	if authErr:=authorizeMembershipTx(ctx,suspendedTx,suspendedActor,RoleCustomer);!errors.Is(authErr,ErrForbidden) {
+		_ = suspendedTx.Rollback(ctx)
+		t.Fatalf("suspended membership must deny transaction-scoped order authorization: %v",authErr)
+	}
+	if rollbackErr:=suspendedTx.Rollback(ctx);rollbackErr!=nil { t.Fatal(rollbackErr) }
 	if _, err = store.ReactivateIdentityMembership(ctx, actor, created.ID, 2, "reactivate-1", "access restored"); err != nil {
 		t.Fatalf("reactivate: %v", err)
 	}
