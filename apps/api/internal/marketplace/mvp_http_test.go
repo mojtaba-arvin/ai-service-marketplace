@@ -125,6 +125,8 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
     if err = ensureTestOperatorGrants(ctx,pool,operator,ActionProviderVerify,ActionOrderAssign,ActionOrderRead,ActionAnalyticsRead,ActionOperatorPermissionsManage,ActionIncidentReview); err != nil {
         t.Fatal(err)
     }
+    platformOperator := Actor{SubjectID:operator.SubjectID,TenantID:platformTenantID,Role:RoleOperator}
+    if err = ensureTestOperatorGrants(ctx,pool,platformOperator,ActionCatalogManage); err != nil { t.Fatal(err) }
 
     category, err := store.CreateCategory(ctx,nil,"mvp-test-"+suffix,"MVP Test Service")
     if err != nil {
@@ -483,5 +485,58 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
     }
     if bookingStatus!="cancelled" {
         t.Fatalf("cancellation must release the provider booking, got %q",bookingStatus)
+    }
+
+    operatorPriceMenus, priceMenusBody := call(http.MethodGet,"/v1/operator/pricing/menus",tokens["operator"],"",nil)
+    if operatorPriceMenus.Code != http.StatusOK || len(priceMenusBody["items"].([]any)) != 1 {
+        t.Fatalf("operator price menu read: status=%d body=%s",operatorPriceMenus.Code,operatorPriceMenus.Body.String())
+    }
+    customerPriceMenus,_ := call(http.MethodGet,"/v1/operator/pricing/menus",tokens["customer"],"",nil)
+    if customerPriceMenus.Code != http.StatusForbidden {
+        t.Fatalf("customer must not read operator price management: status=%d",customerPriceMenus.Code)
+    }
+    activePrice,err := store.GetCurrentPrice(ctx,menu.ID)
+    if err != nil { t.Fatal(err) }
+    publishPath := "/v1/operator/pricing/menus/"+menu.ID+"/publish"
+    publishPayload := map[string]any{"amount_minor":5200,"currency":"USD","expected_active_version_id":activePrice.ID}
+    publishResponse,publishBody := call(http.MethodPost,publishPath,tokens["operator"],"mvp-price-publish-1-"+suffix,publishPayload)
+    if publishResponse.Code != http.StatusCreated || publishBody["created"] != true {
+        t.Fatalf("operator price publication: status=%d body=%s",publishResponse.Code,publishResponse.Body.String())
+    }
+    publishedVersion := publishBody["version"].(map[string]any)
+    if publishedVersion["amount_minor"] != float64(5200) || publishedVersion["currency"] != "USD" {
+        t.Fatalf("published version does not match request: %#v",publishedVersion)
+    }
+    publishReplay,publishReplayBody := call(http.MethodPost,publishPath,tokens["operator"],"mvp-price-publish-1-"+suffix,publishPayload)
+    if publishReplay.Code != http.StatusOK || publishReplayBody["created"] != false ||
+        publishReplayBody["version"].(map[string]any)["id"] != publishedVersion["id"] {
+        t.Fatalf("price publication idempotent replay: status=%d body=%s",publishReplay.Code,publishReplay.Body.String())
+    }
+    changedPublishPayload := map[string]any{"amount_minor":5300,"currency":"USD","expected_active_version_id":activePrice.ID}
+    changedPublish,_ := call(http.MethodPost,publishPath,tokens["operator"],"mvp-price-publish-1-"+suffix,changedPublishPayload)
+    if changedPublish.Code != http.StatusConflict {
+        t.Fatalf("changed price publication payload under same key must conflict: status=%d",changedPublish.Code)
+    }
+    stalePublish,_ := call(http.MethodPost,publishPath,tokens["operator"],"mvp-price-publish-stale-"+suffix,publishPayload)
+    if stalePublish.Code != http.StatusConflict {
+        t.Fatalf("stale expected active version must conflict: status=%d body=%s",stalePublish.Code,stalePublish.Body.String())
+    }
+    forbiddenPublish,_ := call(http.MethodPost,publishPath,tokens["customer"],"mvp-price-publish-forbidden-"+suffix,publishPayload)
+    if forbiddenPublish.Code != http.StatusForbidden {
+        t.Fatalf("customer must not publish prices: status=%d",forbiddenPublish.Code)
+    }
+
+    afterPriceInput := map[string]any{
+        "menu_id":menu.ID,"scheduled_at":time.Now().UTC().Add(10*time.Hour).Truncate(time.Microsecond).Format(time.RFC3339Nano),
+        "country_code":marketCode,"region_code":"Test Region","city_code":"Test City","area_code":"Test Area",
+    }
+    afterPriceResponse,afterPriceBody := call(http.MethodPost,"/v1/orders",tokens["customer"],"mvp-order-after-price-"+suffix,afterPriceInput)
+    if afterPriceResponse.Code != http.StatusCreated ||
+        afterPriceBody["order"].(map[string]any)["amount_minor"] != float64(5200) {
+        t.Fatalf("new order must snapshot newly published active price: status=%d body=%s",afterPriceResponse.Code,afterPriceResponse.Body.String())
+    }
+    originalTimeline,_ := call(http.MethodGet,"/v1/orders/"+orderID,tokens["customer"],"",nil)
+    if originalTimeline.Code != http.StatusOK {
+        t.Fatalf("original order snapshot must remain readable after repricing: status=%d",originalTimeline.Code)
     }
 }
