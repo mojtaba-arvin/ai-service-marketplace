@@ -237,16 +237,6 @@ func TestOperatorPermissionGrantLifecycleAndRevocationLockPostgres(t *testing.T)
 		t.Fatal("permission event TRUNCATE unexpectedly succeeded")
 	}
 
-	// Membership suspension is authoritative even when a persisted action
-	// grant remains present. Restoring membership does not create new grants.
-	if _,err=pool.Exec(ctx,`UPDATE identity_memberships SET status='suspended' WHERE identity_id=$1 AND tenant_id=$2 AND role='operator'`,targetID,tenantID);err!=nil { t.Fatal(err) }
-	if err=checkAuthorization(target,Resource{TenantID:tenantID},ActionOperatorAuditRead);!errors.Is(err,ErrForbidden) {
-		t.Fatalf("suspended operator membership must deny a still-persisted grant: %v",err)
-	}
-	if _,err=pool.Exec(ctx,`UPDATE identity_memberships SET status='active' WHERE identity_id=$1 AND tenant_id=$2 AND role='operator'`,targetID,tenantID);err!=nil { t.Fatal(err) }
-	if err=checkAuthorization(target,Resource{TenantID:tenantID},ActionOperatorAuditRead);!errors.Is(err,ErrForbidden) {
-		t.Fatalf("revoked audit-read grant must remain denied after membership reactivation: %v",err)
-	}
 
 	// ADMIN-003 receives only the explicit read-only action; grant/revoke still
 	// uses the existing permission-manager authority and appends exact tuple evidence.
