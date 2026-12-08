@@ -51,6 +51,8 @@ func dispatchProviderEligibleTx(ctx context.Context,tx pgx.Tx,tenantID,providerI
 		)
 		SELECT EXISTS(
 			SELECT 1 FROM provider_profiles p
+			JOIN identity_memberships im ON im.identity_id=p.identity_id AND im.tenant_id=p.tenant_id
+				AND im.role='professional' AND im.status='active'
 			JOIN provider_skills ps ON ps.provider_id=p.id AND ps.category_id=$3 AND ps.verified_at IS NOT NULL
 			JOIN provider_service_areas sa ON sa.provider_id=p.id AND sa.active=true
 			JOIN markets m ON m.code=sa.country_code AND m.enabled=true
@@ -130,6 +132,15 @@ func (s *Store) CreateDispatchOffers(ctx context.Context,actor Actor,orderID str
 		ok,checkErr:=dispatchProviderEligibleTx(ctx,tx,actor.TenantID,providerID,categoryID,country,region,city,area,startAt,endAt)
 		if checkErr!=nil { return nil,checkErr }
 		if !ok { return nil,ErrProviderUnavailable }
+		var membershipID string
+		checkErr=tx.QueryRow(ctx,`
+			SELECT im.id FROM provider_profiles p
+			JOIN identity_memberships im ON im.identity_id=p.identity_id AND im.tenant_id=p.tenant_id
+			WHERE p.id=$1 AND p.tenant_id=$2 AND im.role='professional' AND im.status='active'
+			FOR SHARE OF im
+		`,providerID,actor.TenantID).Scan(&membershipID)
+		if errors.Is(checkErr,pgx.ErrNoRows) { return nil,ErrProviderUnavailable }
+		if checkErr!=nil { return nil,checkErr }
 	}
 	var roundNo int
 	if err=tx.QueryRow(ctx,`SELECT COALESCE(MAX(round_no),0)+1 FROM dispatch_rounds WHERE order_id=$1`,orderID).Scan(&roundNo); err!=nil {
@@ -196,6 +207,7 @@ func (s *Store) AcceptDispatchOffer(ctx context.Context,actor Actor,offerID stri
 	if errors.Is(err,pgx.ErrNoRows) { return DispatchAssignment{},ErrDispatchOfferUnavailable }
 	if err!=nil { return DispatchAssignment{},err }
 	if providerIdentity!=actor.SubjectID || providerTenant!=orderTenantID || actor.TenantID!=orderTenantID { return DispatchAssignment{},ErrForbidden }
+	if err=authorizeMembershipTx(ctx,tx,actor,RoleProfessional);err!=nil { return DispatchAssignment{},ErrForbidden }
 	if err=Authorize(actor,Resource{TenantID:providerTenant,OwnerID:providerIdentity},ActionDispatchOfferRespond); err!=nil {
 		return DispatchAssignment{},err
 	}
@@ -276,6 +288,7 @@ func (s *Store) DeclineDispatchOffer(ctx context.Context,actor Actor,offerID str
 	if errors.Is(err,pgx.ErrNoRows) { return ErrDispatchOfferUnavailable }
 	if err!=nil { return err }
 	if identityID!=actor.SubjectID || tenantID!=orderTenantID || actor.TenantID!=orderTenantID { return ErrForbidden }
+	if err=authorizeMembershipTx(ctx,tx,actor,RoleProfessional);err!=nil { return ErrForbidden }
 	if err=Authorize(actor,Resource{TenantID:tenantID,OwnerID:identityID},ActionDispatchOfferRespond); err!=nil { return err }
 	if status!="offered" { return ErrDispatchOfferUnavailable }
 	if !time.Now().Before(expiresAt) { return ErrDispatchOfferExpired }
