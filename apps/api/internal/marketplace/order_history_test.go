@@ -99,6 +99,9 @@ func TestAuthorizedPaginatedOrderHistoryPostgres(t *testing.T) {
 	if string(originalCreatedPayload)!=string(afterRejectedMutation) {
 		t.Fatalf("rejected audit mutation changed the original payload: before=%s after=%s",originalCreatedPayload,afterRejectedMutation)
 	}
+	if _,err=pool.Exec(ctx,`UPDATE outbox_events SET published_at=now() WHERE aggregate_type='order' AND aggregate_id=$1 AND event_type='order.created'`,first.ID);err!=nil {
+		t.Fatalf("outbox delivery metadata must remain mutable: %v",err)
+	}
 	timeline,err:=store.GetOrderTimeline(ctx,customer,first.ID)
 	if err!=nil { t.Fatal(err) }
 	types:=map[string]bool{}
