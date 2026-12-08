@@ -3,9 +3,9 @@ package marketplace
 import (
     "context"
     "errors"
+    "strings"
 
     "github.com/jackc/pgx/v5"
-    "strings"
 )
 
 var ErrMembershipNotFound = errors.New("identity has no membership for the requested tenant and role")
