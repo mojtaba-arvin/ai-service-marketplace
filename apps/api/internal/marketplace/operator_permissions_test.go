@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -218,8 +219,33 @@ func TestOperatorPermissionGrantLifecycleAndRevocationLockPostgres(t *testing.T)
 	if events != 2 {
 		t.Fatalf("grant and revoke must each append one event; got %d", events)
 	}
+	var grantedReason,revokedReason,grantAfter,revokedBefore,revokedAfter string
+	if err=pool.QueryRow(ctx,`SELECT reason,after_state::text FROM operator_permission_events WHERE grant_id=$1 AND event_type='granted'`,grant.ID).Scan(&grantedReason,&grantAfter);err!=nil { t.Fatal(err) }
+	if err=pool.QueryRow(ctx,`SELECT reason,before_state::text,after_state::text FROM operator_permission_events WHERE grant_id=$1 AND event_type='revoked'`,grant.ID).Scan(&revokedReason,&revokedBefore,&revokedAfter);err!=nil { t.Fatal(err) }
+	if grantedReason!="Read operational orders" || revokedReason!="Access no longer required" ||
+		!strings.Contains(grantAfter,`"active": true`) || !strings.Contains(revokedBefore,`"active": true`) ||
+		!strings.Contains(revokedAfter,`"active": false`) {
+		t.Fatalf("permission audit before/after evidence is inconsistent: grant=%q %s revoke=%q %s %s",grantedReason,grantAfter,revokedReason,revokedBefore,revokedAfter)
+	}
 	if _, err = pool.Exec(ctx, "UPDATE operator_permission_events SET reason='tampered' WHERE grant_id=$1", grant.ID); err == nil {
-		t.Fatal("permission event mutation unexpectedly succeeded")
+		t.Fatal("permission event UPDATE unexpectedly succeeded")
+	}
+	if _, err = pool.Exec(ctx, "DELETE FROM operator_permission_events WHERE grant_id=$1", grant.ID); err == nil {
+		t.Fatal("permission event DELETE unexpectedly succeeded")
+	}
+	if _, err = pool.Exec(ctx, "TRUNCATE operator_permission_events"); err == nil {
+		t.Fatal("permission event TRUNCATE unexpectedly succeeded")
+	}
+
+	// Membership suspension is authoritative even when a persisted action
+	// grant remains present. Restoring membership does not create new grants.
+	if _,err=pool.Exec(ctx,`UPDATE identity_memberships SET status='suspended' WHERE identity_id=$1 AND tenant_id=$2 AND role='operator'`,targetID,tenantID);err!=nil { t.Fatal(err) }
+	if err=checkAuthorization(target,Resource{TenantID:tenantID},ActionOperatorAuditRead);!errors.Is(err,ErrForbidden) {
+		t.Fatalf("suspended operator membership must deny a still-persisted grant: %v",err)
+	}
+	if _,err=pool.Exec(ctx,`UPDATE identity_memberships SET status='active' WHERE identity_id=$1 AND tenant_id=$2 AND role='operator'`,targetID,tenantID);err!=nil { t.Fatal(err) }
+	if err=checkAuthorization(target,Resource{TenantID:tenantID},ActionOperatorAuditRead);!errors.Is(err,ErrForbidden) {
+		t.Fatalf("revoked audit-read grant must remain denied after membership reactivation: %v",err)
 	}
 
 	// ADMIN-003 receives only the explicit read-only action; grant/revoke still
