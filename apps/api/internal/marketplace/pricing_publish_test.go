@@ -31,7 +31,17 @@ func TestMarketPricePublicationIsAuthorizedImmutableAndIdempotentPostgres(t *tes
 	if err = ensureTestOperatorGrants(ctx, pool, operator, ActionCatalogManage, ActionMarketConfigure); err != nil { t.Fatal(err) }
 	store := &Store{DB: pool}
 
-	marketCode := fmt.Sprintf("P%c", 'A'+time.Now().UnixNano()%26)
+	marketCode := ""
+	start := time.Now().UnixNano() % 676
+	for offset := int64(0); offset < 676; offset++ {
+		value := (start + offset) % 676
+		candidate := string([]byte{byte('A' + value/26), byte('A' + value%26)})
+		if candidate == "ZZ" { continue }
+		var exists bool
+		if err = pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM markets WHERE code=$1)", candidate).Scan(&exists); err != nil { t.Fatal(err) }
+		if !exists { marketCode = candidate; break }
+	}
+	if marketCode == "" { t.Fatal("no unused market code available for price publication test") }
 	if _, err = store.SaveMarket(ctx, operator, MarketConfig{
 		Code: marketCode, DefaultLocale: "en", Currency: "USD", Timezone: "UTC",
 		PolicyVersion: "price-publish-test", Enabled: true, Locales: []string{"en"},
