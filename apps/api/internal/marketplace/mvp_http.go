@@ -414,6 +414,10 @@ func (h *Handler) serveMVP(w http.ResponseWriter, r *http.Request) bool {
         h.getPublishedServiceForm(w,r); return true
     case r.Method == http.MethodGet && path == "/v1/catalog":
         h.publicCatalog(w,r); return true
+    case r.Method == http.MethodGet && path == "/v1/operator/pricing/menus":
+        h.operatorPriceMenus(w,r); return true
+    case r.Method == http.MethodPost && strings.HasPrefix(path,"/v1/operator/pricing/menus/") && strings.HasSuffix(path,"/publish"):
+        h.publishOperatorPriceVersion(w,r); return true
     case r.Method == http.MethodPost && path == "/v1/orders":
         h.createScheduledOrder(w,r); return true
     case r.Method == http.MethodGet && path == "/v1/orders":
@@ -515,6 +519,75 @@ func (h *Handler) publicCatalog(w http.ResponseWriter, r *http.Request) {
         "market":market.Code,"currency":market.Currency,"timezone":market.Timezone,
         "locale":market.DefaultLocale,"items":items,
     })
+}
+
+func (h *Handler) operatorPriceMenus(w http.ResponseWriter, r *http.Request) {
+    if _, err := h.platformOperatorForRequest(r); err != nil {
+        writeError(w,http.StatusForbidden,"platform catalog operator membership is required")
+        return
+    }
+    market, err := h.Store.GetMarket(r.Context(),h.DefaultMarketCode)
+    if err != nil {
+        writeError(w,http.StatusServiceUnavailable,"configured market is unavailable")
+        return
+    }
+    items, err := h.Store.ListPublicCatalog(r.Context(),h.DefaultMarketCode)
+    if err != nil {
+        writeError(w,http.StatusServiceUnavailable,"market pricing catalog is unavailable")
+        return
+    }
+    writeJSON(w,http.StatusOK,map[string]any{"market":market.Code,"currency":market.Currency,"items":items})
+}
+
+func (h *Handler) publishOperatorPriceVersion(w http.ResponseWriter, r *http.Request) {
+    actor, err := h.platformOperatorForRequest(r)
+    if err != nil {
+        writeError(w,http.StatusForbidden,"platform catalog operator membership is required")
+        return
+    }
+    parts := strings.Split(strings.Trim(r.URL.Path,"/"),"/")
+    if len(parts) != 6 || parts[0] != "v1" || parts[1] != "operator" || parts[2] != "pricing" ||
+        parts[3] != "menus" || parts[4] == "" || parts[5] != "publish" {
+        writeError(w,http.StatusNotFound,"not found")
+        return
+    }
+    var in struct {
+        AmountMinor int64 `json:"amount_minor"`
+        Currency string `json:"currency"`
+        ExpectedActiveVersionID json.RawMessage `json:"expected_active_version_id"`
+    }
+    decoder := json.NewDecoder(r.Body)
+    decoder.DisallowUnknownFields()
+    if decoder.Decode(&in) != nil || decoder.Decode(new(any)) != io.EOF || len(in.ExpectedActiveVersionID) == 0 {
+        writeError(w,http.StatusBadRequest,"amount_minor, currency and expected_active_version_id are required")
+        return
+    }
+    var expected *string
+    if string(in.ExpectedActiveVersionID) != "null" {
+        var value string
+        if json.Unmarshal(in.ExpectedActiveVersionID,&value) != nil || strings.TrimSpace(value) == "" {
+            writeError(w,http.StatusBadRequest,"expected_active_version_id must be a version ID or null")
+            return
+        }
+        expected = &value
+    }
+    version, created, err := h.Store.PublishMarketPriceVersion(
+        r.Context(),actor,h.DefaultMarketCode,parts[4],r.Header.Get("Idempotency-Key"),
+        expected,in.AmountMinor,in.Currency,
+    )
+    if err != nil {
+        status := http.StatusUnprocessableEntity
+        if errors.Is(err,ErrForbidden) { status = http.StatusForbidden }
+        if errors.Is(err,ErrPriceMenuNotFound) { status = http.StatusNotFound }
+        if errors.Is(err,ErrPricePublishConflict) || errors.Is(err,ErrPricePublishIdempotencyConflict) { status = http.StatusConflict }
+        if errors.Is(err,ErrInvalidPricePublishInput) { status = http.StatusBadRequest }
+        if errors.Is(err,ErrMarketUnavailable) || errors.Is(err,ErrPriceUnavailable) { status = http.StatusUnprocessableEntity }
+        writeError(w,status,err.Error())
+        return
+    }
+    code := http.StatusOK
+    if created { code = http.StatusCreated }
+    writeJSON(w,code,map[string]any{"version":version,"created":created})
 }
 
 func (h *Handler) createScheduledOrder(w http.ResponseWriter, r *http.Request) {
