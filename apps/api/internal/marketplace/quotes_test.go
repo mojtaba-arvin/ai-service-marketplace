@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -88,10 +89,31 @@ func TestInspectionQuoteRequiresCustomerApprovalPostgres(t *testing.T) {
 	if _,err=store.ApproveQuote(ctx,wrongCustomer,quote.ID); !errors.Is(err,ErrForbidden) {
 		t.Fatalf("another customer cannot approve quote: %v",err)
 	}
-	approved,err:=store.ApproveQuote(ctx,customer,quote.ID)
-	if err!=nil || approved.Action!="approved" { t.Fatalf("customer approval: %#v %v",approved,err) }
+	var approvalResults [2]QuoteDecision
+	var approvalErrors [2]error
+	var approvalWG sync.WaitGroup
+	for i:=range approvalResults {
+		approvalWG.Add(1)
+		go func(i int) {
+			defer approvalWG.Done()
+			approvalResults[i],approvalErrors[i]=store.ApproveQuote(ctx,customer,quote.ID)
+		}(i)
+	}
+	approvalWG.Wait()
+	for i,approvalErr:=range approvalErrors {
+		if approvalErr!=nil || approvalResults[i].Action!="approved" { t.Fatalf("concurrent customer approval %d: %#v %v",i,approvalResults[i],approvalErr) }
+	}
+	if approvalResults[0].ID!=approvalResults[1].ID { t.Fatalf("exact approval replay must return the same decision: %#v",approvalResults) }
+	var approvalCount int
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM quote_decisions WHERE quote_id=$1 AND action='approved'`,quote.ID).Scan(&approvalCount); err!=nil { t.Fatal(err) }
+	if approvalCount!=1 { t.Fatalf("concurrent approval must append one immutable decision, got %d",approvalCount) }
+	approved:=approvalResults[0]
 	accepted,err:=store.AcceptQuote(ctx,professional,quote.ID)
 	if err!=nil || accepted.Action!="accepted" { t.Fatalf("provider acceptance after approval: %#v %v",accepted,err) }
+	acceptedReplay,err:=store.AcceptQuote(ctx,professional,quote.ID)
+	if err!=nil || acceptedReplay.ID!=accepted.ID { t.Fatalf("exact provider acceptance replay must return original decision: %#v %v",acceptedReplay,err) }
+	if _,err=store.ApproveQuote(ctx,customer,quote.ID); err!=nil { t.Fatalf("approval replay after quote acceptance: %v",err) }
+	if approved.ID!=approvalResults[0].ID { t.Fatal("approval decision identity changed") }
 	var orderAmount int64
 	if err=pool.QueryRow(ctx,`SELECT amount_minor FROM orders WHERE id=$1`,order.ID).Scan(&orderAmount); err!=nil { t.Fatal(err) }
 	if orderAmount!=2700 { t.Fatalf("approved quote should set payable order amount: %d",orderAmount) }
@@ -103,13 +125,37 @@ func TestInspectionQuoteRequiresCustomerApprovalPostgres(t *testing.T) {
 	if _,err=store.ApproveQuoteVariation(ctx,wrongCustomer,variation.ID); !errors.Is(err,ErrForbidden) {
 		t.Fatalf("non-owner cannot approve price variation: %v",err)
 	}
-	if _,err=store.ApproveQuoteVariation(ctx,customer,variation.ID); err!=nil { t.Fatalf("customer approves variation: %v",err) }
+	var variationResults [2]QuoteDecision
+	var variationErrors [2]error
+	var variationWG sync.WaitGroup
+	for i:=range variationResults {
+		variationWG.Add(1)
+		go func(i int) {
+			defer variationWG.Done()
+			variationResults[i],variationErrors[i]=store.ApproveQuoteVariation(ctx,customer,variation.ID)
+		}(i)
+	}
+	variationWG.Wait()
+	for i,decisionErr:=range variationErrors {
+		if decisionErr!=nil || variationResults[i].Action!="approved" { t.Fatalf("concurrent variation approval %d: %#v %v",i,variationResults[i],decisionErr) }
+	}
+	if variationResults[0].ID!=variationResults[1].ID { t.Fatalf("exact variation approval replay must return same decision: %#v",variationResults) }
+	var variationDecisionCount int
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM quote_variation_decisions WHERE variation_id=$1`,variation.ID).Scan(&variationDecisionCount); err!=nil { t.Fatal(err) }
+	if variationDecisionCount!=1 { t.Fatalf("concurrent variation approval must append one decision, got %d",variationDecisionCount) }
+	if _,err=store.ApproveQuoteVariation(ctx,customer,variation.ID); err!=nil { t.Fatalf("variation approval replay must be idempotent: %v",err) }
 	if err=pool.QueryRow(ctx,`SELECT amount_minor FROM orders WHERE id=$1`,order.ID).Scan(&orderAmount); err!=nil { t.Fatal(err) }
 	if orderAmount!=3200 { t.Fatalf("approved variation should update payable amount: %d",orderAmount) }
 
 	variation2,err:=store.ProposeQuoteVariation(ctx,professional,quote.ID,"Remove premium accessory",-200,time.Now().UTC().Add(time.Hour))
 	if err!=nil || variation2.ProposedTotalMinor!=3000 { t.Fatalf("propose negative variation: %#v %v",variation2,err) }
-	if _,err=store.RejectQuoteVariation(ctx,customer,variation2.ID,"Customer declined change"); err!=nil { t.Fatalf("reject variation: %v",err) }
+	rejectedVariation,err:=store.RejectQuoteVariation(ctx,customer,variation2.ID,"Customer declined change")
+	if err!=nil { t.Fatalf("reject variation: %v",err) }
+	rejectedReplay,err:=store.RejectQuoteVariation(ctx,customer,variation2.ID,"Customer declined change")
+	if err!=nil || rejectedReplay.ID!=rejectedVariation.ID { t.Fatalf("exact rejection replay must return original decision: %#v %v",rejectedReplay,err) }
+	if _,err=store.RejectQuoteVariation(ctx,customer,variation2.ID,"Different reason"); !errors.Is(err,ErrQuoteStateConflict) {
+		t.Fatalf("changed rejection payload must conflict: %v",err)
+	}
 	if err=pool.QueryRow(ctx,`SELECT amount_minor FROM orders WHERE id=$1`,order.ID).Scan(&orderAmount); err!=nil { t.Fatal(err) }
 	if orderAmount!=3200 { t.Fatalf("rejected variation must not change payable amount: %d",orderAmount) }
 	if _,err=store.RejectQuote(ctx,customer,quote.ID,"changed mind"); !errors.Is(err,ErrQuoteStateConflict) {
