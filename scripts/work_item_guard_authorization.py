@@ -16,6 +16,11 @@ import urllib.request
 from collections.abc import Callable
 from typing import Any
 
+from bootstrap_adoption_authorization import (
+    AUTHORIZED_BRANCH as BOOTSTRAP_AUTHORIZED_BRANCH,
+    authorized_paths as authorize_bootstrap_adoption_paths,
+)
+
 AUTHORIZATION_LABEL = "needs-human"
 AUTHORIZED_BRANCH = "ci/issue-581-maintainer-authorized-workflow-change-path"
 AUTHORIZED_ISSUE = 581
@@ -24,6 +29,7 @@ ALLOWED_PROTECTED_PATHS = frozenset({
     ".github/workflows/ci.yml",
     "scripts/work_item_guard.py",
     "scripts/work_item_guard_authorization.py",
+    "scripts/bootstrap_adoption_authorization.py",
 })
 PROTECTED_PREFIXES = (".github/", "tests/spec/")
 PROTECTED_FILES = frozenset({
@@ -73,7 +79,9 @@ def fetch_all_events(repository: str, pr_number: int, token: str,
 
 def authorized_paths(repository: str, pr_number: int, head_ref: str, base_ref: str,
                      changed: list[str], token: str,
-                     get_json: Callable[[str, str], Any] = request_json) -> list[str]:
+                     get_json: Callable[[str, str], Any] = request_json, *,
+                     base_sha: str | None = None,
+                     head_sha: str | None = None) -> list[str]:
     """Return exact protected paths to exempt, or [] when authorization is absent.
 
     API failures raise and therefore fail the guard job. An absent, stale,
@@ -82,6 +90,11 @@ def authorized_paths(repository: str, pr_number: int, head_ref: str, base_ref: s
     protected = protected_paths(changed)
     if not protected:
         return []
+    if head_ref == BOOTSTRAP_AUTHORIZED_BRANCH:
+        return authorize_bootstrap_adoption_paths(
+            repository, pr_number, head_ref, base_ref, changed, token, get_json,
+            base_sha=base_sha, head_sha=head_sha,
+        )
     if head_ref != AUTHORIZED_BRANCH or base_ref != "main":
         return []
     if any(path not in ALLOWED_PROTECTED_PATHS for path in protected):
@@ -149,6 +162,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--pr-number", type=int, required=True)
     parser.add_argument("--head", required=True)
     parser.add_argument("--base", required=True)
+    parser.add_argument("--base-sha", default="")
+    parser.add_argument("--head-sha", default="")
     parser.add_argument("--changed", default="")
     args = parser.parse_args(argv)
     token = os.environ.get("GITHUB_TOKEN", "")
@@ -162,6 +177,8 @@ def main(argv: list[str] | None = None) -> int:
         allowed = authorized_paths(
             args.repository, args.pr_number, args.head, args.base,
             args.changed.splitlines(), token,
+            base_sha=args.base_sha or None,
+            head_sha=args.head_sha or None,
         )
     except (OSError, ValueError, RuntimeError, urllib.error.URLError) as exc:
         print(f"UNKNOWN: could not verify maintainer authorization: {exc}", file=sys.stderr)
