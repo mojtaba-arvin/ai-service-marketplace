@@ -23,11 +23,7 @@ BOOTSTRAP_MANIFEST_PATH = "bootstrap-manifest.json"
 BOOTSTRAP_INTENT = "Bootstrap-Adoption: v1"
 PLAN_DIGEST_RE = re.compile(r"(?m)^Bootstrap-Plan-Digest: ([0-9a-f]{64})$")
 SOURCE_SHA_RE = re.compile(r"(?m)^Bootstrap-Source-SHA: ([0-9a-f]{40})$")
-ISSUE_MARKERS = (
-    f"Refs #{AUTHORIZED_ISSUE}",
-    f"Closes #{AUTHORIZED_ISSUE}",
-    f"Fixes #{AUTHORIZED_ISSUE}",
-)
+ISSUE_LINK_RE = re.compile(r"(?m)^\s*(?:Refs|Closes|Fixes)\s+#764\b")
 EXCLUDED_TEMPLATE_PATHS = frozenset({
     ".github/workflows/initialize-template.yml",
     "scripts/github-repository-bootstrap/initialize-template-ci.sh",
@@ -77,7 +73,13 @@ def parse_timestamp(value: Any) -> datetime:
 
 
 def safe_path(path: Any) -> bool:
-    if not isinstance(path, str) or not path or path.startswith("/") or "\\" in path:
+    if (
+        not isinstance(path, str)
+        or not path
+        or path.startswith("/")
+        or "\\" in path
+        or any(ord(character) < 32 or ord(character) == 127 for character in path)
+    ):
         return False
     parts = path.split("/")
     return all(part not in {"", ".", ".."} for part in parts)
@@ -95,7 +97,9 @@ def fetch_all(repository: str, endpoint: str, token: str,
         )
         if not isinstance(batch, list):
             raise RuntimeError(f"GitHub API returned a non-list response for {endpoint}")
-        items.extend(item for item in batch if isinstance(item, dict))
+        if any(not isinstance(item, dict) for item in batch):
+            raise RuntimeError(f"GitHub API returned malformed items for {endpoint}")
+        items.extend(batch)
         if len(batch) < 100:
             return items
         page += 1
@@ -126,7 +130,10 @@ def pinned_manifest_allowlist(token: str,
         or manifest.get("profile") != "standard-agent"
     ):
         raise RuntimeError("Pinned Bootstrap manifest identity/schema mismatch")
-    managed = manifest.get("desired_state", {}).get("managed_paths")
+    desired_state = manifest.get("desired_state")
+    if not isinstance(desired_state, dict):
+        raise RuntimeError("Pinned Bootstrap manifest has no desired-state object")
+    managed = desired_state.get("managed_paths")
     if not isinstance(managed, dict) or not managed:
         raise RuntimeError("Pinned Bootstrap manifest has no managed-path inventory")
 
@@ -208,8 +215,8 @@ def authorized_paths(
     source_markers = SOURCE_SHA_RE.findall(body)
     digest_markers = PLAN_DIGEST_RE.findall(body)
     if (
-        BOOTSTRAP_INTENT not in body
-        or not any(marker in body for marker in ISSUE_MARKERS)
+        body.splitlines().count(BOOTSTRAP_INTENT) != 1
+        or ISSUE_LINK_RE.search(body) is None
         or source_markers != [BOOTSTRAP_SOURCE_SHA]
         or len(digest_markers) != 1
     ):
@@ -254,10 +261,16 @@ def authorized_paths(
         return []
     if any(not isinstance(event.get("created_at"), str) for event in label_events):
         return []
-    latest = max(
-        label_events,
-        key=lambda event: (event["created_at"], event.get("id", 0)),
-    )
+    try:
+        latest = max(
+            label_events,
+            key=lambda event: (
+                parse_timestamp(event["created_at"]),
+                int(event.get("id", 0)),
+            ),
+        )
+    except (TypeError, ValueError) as exc:
+        raise RuntimeError("Maintainer label event history is malformed") from exc
     if latest.get("event") != "labeled":
         return []
     actor = (latest.get("actor") or {}).get("login")
