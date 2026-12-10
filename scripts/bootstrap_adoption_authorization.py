@@ -19,7 +19,6 @@ AUTHORIZATION_LABEL = "needs-human"
 BOOTSTRAP_SOURCE_REPOSITORY = "mojtaba-arvin/github-repository-bootstrap"
 BOOTSTRAP_SOURCE_SHA = "e4cdb66c3d8448b5be474eb2c6f141390f314a8e"
 BOOTSTRAP_BRANCH_RE = re.compile(r"^feat/issue-(?P<issue>[1-9][0-9]*)-bootstrap-adoption-(?P<source>[0-9a-f]{12})$")
-AUTHORIZED_BRANCH = f"feat/issue-764-bootstrap-adoption-{BOOTSTRAP_SOURCE_SHA[:12]}"
 BOOTSTRAP_MANIFEST_PATH = "bootstrap-manifest.json"
 BOOTSTRAP_INTENT = "Bootstrap-Adoption: v1"
 PLAN_DIGEST_RE = re.compile(r"(?m)^Bootstrap-Plan-Digest: ([0-9a-f]{64})$")
