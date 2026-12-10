@@ -57,7 +57,6 @@ class BootstrapAdoptionAuthorizationTests(unittest.TestCase):
                     ".github/agent-policy.json": {"owner": "bootstrap-managed"},
                     "scripts/work_item_guard.py": {"owner": "bootstrap-managed"},
                     "scripts/check_trusted_actor_policy.py": {"owner": "bootstrap-managed"},
-                    ".agents/skills/bootstrap-adoption/SKILL.md": {"owner": "bootstrap-managed"},
                     "docs/": {"owner": "repository-owned"},
                 }
             },
@@ -122,17 +121,23 @@ class BootstrapAdoptionAuthorizationTests(unittest.TestCase):
         ]
         self.assertEqual(self.authorize(["docs/ROADMAP.md", "bootstrap-manifest.json"]), [])
 
-    def test_template_initialization_and_adoption_skill_paths_are_excluded(self) -> None:
-        for path in (
-            "scripts/check_trusted_actor_policy.py",
-            ".agents/skills/bootstrap-adoption/SKILL.md",
-        ):
-            with self.subTest(path=path):
-                self.files = [
-                    {"filename": path, "status": "added"},
-                    {"filename": "bootstrap-manifest.json", "status": "added"},
-                ]
-                self.assertEqual(self.authorize([path, "bootstrap-manifest.json"]), [])
+    def test_template_initialization_is_excluded_and_adoption_skill_is_allowed(self) -> None:
+        path = "scripts/check_trusted_actor_policy.py"
+        self.files = [
+            {"filename": path, "status": "added"},
+            {"filename": "bootstrap-manifest.json", "status": "added"},
+        ]
+        self.assertEqual(self.authorize([path, "bootstrap-manifest.json"]), [])
+
+        skill_path = ".agents/skills/bootstrap-adoption/SKILL.md"
+        self.files = [
+            {"filename": skill_path, "status": "added"},
+            {"filename": "bootstrap-manifest.json", "status": "added"},
+        ]
+        self.assertEqual(
+            self.authorize([skill_path, "bootstrap-manifest.json"]),
+            [skill_path, "bootstrap-manifest.json"],
+        )
 
     def test_guard_and_authorization_implementation_cannot_be_adopted(self) -> None:
         self.files = [
