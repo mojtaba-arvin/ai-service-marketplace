@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import unittest
+from typing import Any
 from unittest.mock import patch
 
 from bootstrap_adoption_authorization import BOOTSTRAP_SOURCE_SHA
-from typing import Any
 
 from work_item_guard_authorization import (
     AUTHORIZATION_LABEL,
