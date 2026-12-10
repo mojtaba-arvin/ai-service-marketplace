@@ -30,7 +30,6 @@ EXCLUDED_TEMPLATE_PATHS = frozenset({
     "scripts/github-repository-bootstrap/initialize_template.py",
     "scripts/github-repository-bootstrap/gateway_attestation.py",
     "scripts/check_trusted_actor_policy.py",
-    ".agents/skills/bootstrap-adoption/SKILL.md",
     ".github/workflows/work-item-guard.yml",
     ".github/workflows/ci.yml",
     "scripts/work_item_guard.py",
