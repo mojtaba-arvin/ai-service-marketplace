@@ -34,6 +34,11 @@ EXCLUDED_TEMPLATE_PATHS = frozenset({
     "scripts/github-repository-bootstrap/initialize_template.py",
     "scripts/github-repository-bootstrap/gateway_attestation.py",
     "scripts/check_trusted_actor_policy.py",
+    ".github/workflows/work-item-guard.yml",
+    ".github/workflows/ci.yml",
+    "scripts/work_item_guard.py",
+    "scripts/work_item_guard_authorization.py",
+    "scripts/bootstrap_adoption_authorization.py",
 })
 EXPLICIT_ADOPTION_PATHS = frozenset({
     "AGENTS.md",
@@ -126,10 +131,13 @@ def pinned_manifest_allowlist(token: str,
 
     paths: set[str] = set()
     for path, entry in managed.items():
-        if not safe_path(path) or not isinstance(entry, dict):
-            raise RuntimeError("Pinned Bootstrap manifest contains an invalid managed path")
-        if entry.get("owner") == "bootstrap-managed" and path not in EXCLUDED_TEMPLATE_PATHS:
-            paths.add(path)
+        if not isinstance(path, str) or not isinstance(entry, dict):
+            raise RuntimeError("Pinned Bootstrap manifest contains an invalid managed-path entry")
+        if entry.get("owner") == "bootstrap-managed":
+            if not safe_path(path):
+                raise RuntimeError("Pinned Bootstrap manifest contains an unsafe Bootstrap-managed path")
+            if path not in EXCLUDED_TEMPLATE_PATHS and not path.startswith("tests/spec/"):
+                paths.add(path)
     paths.update(EXPLICIT_ADOPTION_PATHS)
     if not paths:
         raise RuntimeError("Pinned Bootstrap manifest produced an empty allowlist")
