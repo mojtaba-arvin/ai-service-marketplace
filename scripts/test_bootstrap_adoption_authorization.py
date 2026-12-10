@@ -57,6 +57,7 @@ class BootstrapAdoptionAuthorizationTests(unittest.TestCase):
                     ".github/agent-policy.json": {"owner": "bootstrap-managed"},
                     "scripts/work_item_guard.py": {"owner": "bootstrap-managed"},
                     "scripts/check_trusted_actor_policy.py": {"owner": "bootstrap-managed"},
+                    ".agents/skills/bootstrap-adoption/SKILL.md": {"owner": "bootstrap-managed"},
                     "docs/": {"owner": "repository-owned"},
                 }
             },
