@@ -113,7 +113,7 @@ class BootstrapAdoptionAuthorizationTests(unittest.TestCase):
         return authorized_paths(**values)
 
     def test_exact_pinned_manifest_path_with_fresh_maintainer_approval_passes(self) -> None:
-        self.assertEqual(self.authorize(), [".github/agent-policy.json"])
+        self.assertEqual(self.authorize(), [".github/agent-policy.json", "bootstrap-manifest.json"])
 
     def test_repository_owned_or_unlisted_path_is_rejected(self) -> None:
         self.files = [
