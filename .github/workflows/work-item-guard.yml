@@ -102,7 +102,7 @@ jobs:
             if [[ -n "$HEAD_SHA" ]]; then
               authorization_args+=(--head-sha "$HEAD_SHA")
             fi
-            authorization_json="$(python3 trusted-policy/scripts/work_item_guard_authorization.py "\${authorization_args[@]}")"
+            authorization_json="$(python3 trusted-policy/scripts/work_item_guard_authorization.py "${authorization_args[@]}")"
             authorized_paths="$(python3 -c 'import json,sys; print("\n".join(json.load(sys.stdin)["paths"]))' <<< "$authorization_json")"
             if [[ -n "$authorized_paths" ]]; then
               guard_changed="$(printf '%s\n' "$changed" | grep -Fvx -f <(printf '%s\n' "$authorized_paths") || true)"
