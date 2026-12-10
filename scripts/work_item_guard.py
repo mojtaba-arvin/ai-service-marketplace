@@ -30,6 +30,7 @@ PROTECTED_PREFIXES = (".github/", "tests/spec/")
 PROTECTED_FILES = frozenset({
     "scripts/work_item_guard.py",
     "scripts/work_item_guard_authorization.py",
+    "scripts/bootstrap_adoption_authorization.py",
 })
 PROTECTED_PATH_EXCEPTIONS = {
     "feature/issue-246-conventional-branch-naming": frozenset(
