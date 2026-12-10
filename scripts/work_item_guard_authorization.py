@@ -17,7 +17,7 @@ from collections.abc import Callable
 from typing import Any
 
 from bootstrap_adoption_authorization import (
-    AUTHORIZED_BRANCH as BOOTSTRAP_AUTHORIZED_BRANCH,
+    is_bootstrap_adoption_branch,
     authorized_paths as authorize_bootstrap_adoption_paths,
 )
 
@@ -91,7 +91,7 @@ def authorized_paths(repository: str, pr_number: int, head_ref: str, base_ref: s
     protected = protected_paths(changed)
     if not protected:
         return []
-    if head_ref == BOOTSTRAP_AUTHORIZED_BRANCH:
+    if is_bootstrap_adoption_branch(head_ref):
         return authorize_bootstrap_adoption_paths(
             repository, pr_number, head_ref, base_ref, changed, token, get_json,
             base_sha=base_sha, head_sha=head_sha,
