@@ -57,7 +57,7 @@ def validate_payload(pr: dict, commits: list[dict]) -> list[str]:
                 and account_type == "Bot"
             )
             if login == "mojtaba-repository-automation[bot]":
-                parents = commit.get("parents") or []
+                parents = item.get("parents") or []
                 previous_sha = commits[index - 1].get("sha") if index > 0 else None
                 approved = (
                     approved
@@ -193,7 +193,7 @@ def run_self_tests() -> None:
         "Bot",
         "Merge branch 'main' into ci/issue-581-maintainer-authorized-workflow-change-path",
     )
-    gateway_update_commit["commit"]["parents"] = [
+    gateway_update_commit["parents"] = [
         {"sha": "b" * 40},
         {"sha": "c" * 40},
     ]
