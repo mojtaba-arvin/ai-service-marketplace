@@ -9,6 +9,7 @@ from work_item_guard_authorization import (
     AUTHORIZATION_LABEL,
     AUTHORIZED_BRANCH,
     authorized_paths,
+    protected_paths,
 )
 
 
@@ -19,6 +20,7 @@ class AuthorizationTests(unittest.TestCase):
         ".github/workflows/ci.yml",
         "scripts/work_item_guard.py",
         "scripts/work_item_guard_authorization.py",
+        "scripts/bootstrap_adoption_authorization.py",
     ]
 
     def fixture(self, *, permission: str = "admin", event: str = "labeled",
@@ -71,6 +73,10 @@ class AuthorizationTests(unittest.TestCase):
         return authorized_paths(
             self.repository, 736, branch, base, changed, "test-token", get_json
         )
+
+    def test_bootstrap_adoption_authorization_is_classified_as_protected(self) -> None:
+        path = "scripts/bootstrap_adoption_authorization.py"
+        self.assertEqual(protected_paths([path]), [path])
 
     def test_exact_owner_authorization_allows_only_the_allowlisted_paths(self) -> None:
         self.assertEqual(self.authorize(self.allowed), sorted(self.allowed))
