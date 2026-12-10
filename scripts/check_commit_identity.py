@@ -13,7 +13,7 @@ EXPECTED_NAME = "Mojtaba Arvin"
 EXPECTED_EMAIL = "m.arvin@live.com"
 AUTOMATION_LABEL = "allow-automation-commits"
 MAINTAINER_MARKER = "<!-- maintainer-directed-ai-work -->"
-APPROVED_AUTOMATION_LOGINS = {"github-actions[bot]", "dependabot[bot]"}
+APPROVED_AUTOMATION_LOGINS = {"github-actions[bot]", "dependabot[bot]", "mojtaba-repository-automation[bot]"}
 BOT_MARKERS = (
     "[bot]", "ai agent", "ai-agent", "agent bot", "agent assistant",
     "copilot", "claude", "cursor", "windsurf", "codex", "chatgpt", "gemini", "openai", "gpt", "ai assistant", "assistant bot",
@@ -174,6 +174,20 @@ def run_self_tests() -> None:
     assert not validate_payload({"body": "", "labels": [{"name": AUTOMATION_LABEL}]}, [
         item("github-actions[bot]", "bot@users.noreply.github.com", "github-actions[bot]", "Bot")
     ])
+    gateway_update_commit = item(
+        "mojtaba-repository-automation[bot]",
+        "365439602+mojtaba-repository-automation[bot]@users.noreply.github.com",
+        "mojtaba-repository-automation[bot]",
+        "Bot",
+        "Merge branch 'main' into ci/issue-581-maintainer-authorized-workflow-change-path",
+    )
+    assert validate_payload({"body": "", "labels": []}, [gateway_update_commit])
+    assert not validate_payload(
+        {"body": "", "labels": [{"name": AUTOMATION_LABEL}]},
+        [gateway_update_commit],
+    )
+    unrelated_bot = item("other-app[bot]", "123+other-app[bot]@users.noreply.github.com", "other-app[bot]", "Bot")
+    assert validate_payload({"body": "", "labels": [{"name": AUTOMATION_LABEL}]}, [unrelated_bot])
     print("PASS: commit identity policy self-tests")
 
 
