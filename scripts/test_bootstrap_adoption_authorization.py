@@ -44,7 +44,10 @@ class BootstrapAdoptionAuthorizationTests(unittest.TestCase):
             "labels": [{"name": "needs-human"}],
         }
         self.issue = {"state": "open"}
-        self.files = [{"filename": ".github/agent-policy.json", "status": "added"}]
+        self.files = [
+            {"filename": ".github/agent-policy.json", "status": "added"},
+            {"filename": "bootstrap-manifest.json", "status": "added"},
+        ]
         manifest = {
             "schema_version": 2,
             "repository": BOOTSTRAP_SOURCE_REPOSITORY,
@@ -53,6 +56,8 @@ class BootstrapAdoptionAuthorizationTests(unittest.TestCase):
                 "managed_paths": {
                     ".github/agent-policy.json": {"owner": "bootstrap-managed"},
                     "scripts/work_item_guard.py": {"owner": "bootstrap-managed"},
+                    "scripts/check_trusted_actor_policy.py": {"owner": "bootstrap-managed"},
+                    ".agents/skills/bootstrap-adoption/SKILL.md": {"owner": "bootstrap-managed"},
                     "docs/": {"owner": "repository-owned"},
                 }
             },
@@ -98,7 +103,7 @@ class BootstrapAdoptionAuthorizationTests(unittest.TestCase):
             "pr_number": 42,
             "head_ref": AUTHORIZED_BRANCH,
             "base_ref": "main",
-            "changed": changed or [".github/agent-policy.json"],
+            "changed": changed or [".github/agent-policy.json", "bootstrap-manifest.json"],
             "token": "test-token",
             "get_json": self.get_json,
             "base_sha": BASE_SHA,
@@ -111,7 +116,11 @@ class BootstrapAdoptionAuthorizationTests(unittest.TestCase):
         self.assertEqual(self.authorize(), [".github/agent-policy.json"])
 
     def test_repository_owned_or_unlisted_path_is_rejected(self) -> None:
-        self.assertEqual(self.authorize(["docs/ROADMAP.md"]), [])
+        self.files = [
+            {"filename": "docs/ROADMAP.md", "status": "added"},
+            {"filename": "bootstrap-manifest.json", "status": "added"},
+        ]
+        self.assertEqual(self.authorize(["docs/ROADMAP.md", "bootstrap-manifest.json"]), [])
 
     def test_template_initialization_and_adoption_skill_paths_are_excluded(self) -> None:
         for path in (
@@ -119,16 +128,22 @@ class BootstrapAdoptionAuthorizationTests(unittest.TestCase):
             ".agents/skills/bootstrap-adoption/SKILL.md",
         ):
             with self.subTest(path=path):
-                self.files = [{"filename": path, "status": "added"}]
-                self.assertEqual(self.authorize([path]), [])
+                self.files = [
+                    {"filename": path, "status": "added"},
+                    {"filename": "bootstrap-manifest.json", "status": "added"},
+                ]
+                self.assertEqual(self.authorize([path, "bootstrap-manifest.json"]), [])
 
     def test_guard_and_authorization_implementation_cannot_be_adopted(self) -> None:
-        self.files = [{"filename": "scripts/work_item_guard.py", "status": "added"}]
-        self.assertEqual(self.authorize(["scripts/work_item_guard.py"]), [])
+        self.files = [
+            {"filename": "scripts/work_item_guard.py", "status": "added"},
+            {"filename": "bootstrap-manifest.json", "status": "added"},
+        ]
+        self.assertEqual(self.authorize(["scripts/work_item_guard.py", "bootstrap-manifest.json"]), [])
 
     def test_manifest_is_required_for_an_adoption_pr(self) -> None:
         self.files = [{"filename": ".github/agent-policy.json", "status": "added"}]
-        self.assertEqual(self.authorize(), [])
+        self.assertEqual(self.authorize([".github/agent-policy.json"]), [])
 
     def test_changed_paths_must_match_github_pr_files_exactly(self) -> None:
         self.assertEqual(self.authorize([".github/agent-policy.json", "README.md"]), [])
