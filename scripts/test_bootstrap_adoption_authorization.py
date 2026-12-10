@@ -113,13 +113,22 @@ class BootstrapAdoptionAuthorizationTests(unittest.TestCase):
     def test_repository_owned_or_unlisted_path_is_rejected(self) -> None:
         self.assertEqual(self.authorize(["docs/ROADMAP.md"]), [])
 
-    def test_template_initialization_path_is_excluded(self) -> None:
-        self.files = [{"filename": "scripts/check_trusted_actor_policy.py", "status": "added"}]
-        self.assertEqual(self.authorize(["scripts/check_trusted_actor_policy.py"]), [])
+    def test_template_initialization_and_adoption_skill_paths_are_excluded(self) -> None:
+        for path in (
+            "scripts/check_trusted_actor_policy.py",
+            ".agents/skills/bootstrap-adoption/SKILL.md",
+        ):
+            with self.subTest(path=path):
+                self.files = [{"filename": path, "status": "added"}]
+                self.assertEqual(self.authorize([path]), [])
 
     def test_guard_and_authorization_implementation_cannot_be_adopted(self) -> None:
         self.files = [{"filename": "scripts/work_item_guard.py", "status": "added"}]
         self.assertEqual(self.authorize(["scripts/work_item_guard.py"]), [])
+
+    def test_manifest_is_required_for_an_adoption_pr(self) -> None:
+        self.files = [{"filename": ".github/agent-policy.json", "status": "added"}]
+        self.assertEqual(self.authorize(), [])
 
     def test_changed_paths_must_match_github_pr_files_exactly(self) -> None:
         self.assertEqual(self.authorize([".github/agent-policy.json", "README.md"]), [])
