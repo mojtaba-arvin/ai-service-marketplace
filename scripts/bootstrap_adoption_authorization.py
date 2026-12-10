@@ -34,6 +34,7 @@ EXCLUDED_TEMPLATE_PATHS = frozenset({
     "scripts/github-repository-bootstrap/initialize_template.py",
     "scripts/github-repository-bootstrap/gateway_attestation.py",
     "scripts/check_trusted_actor_policy.py",
+    ".agents/skills/bootstrap-adoption/SKILL.md",
     ".github/workflows/work-item-guard.yml",
     ".github/workflows/ci.yml",
     "scripts/work_item_guard.py",
@@ -204,12 +205,13 @@ def authorized_paths(
         return []
 
     body = pr.get("body") or ""
+    source_markers = SOURCE_SHA_RE.findall(body)
+    digest_markers = PLAN_DIGEST_RE.findall(body)
     if (
         BOOTSTRAP_INTENT not in body
         or not any(marker in body for marker in ISSUE_MARKERS)
-        or SOURCE_SHA_RE.search(body) is None
-        or SOURCE_SHA_RE.search(body).group(1) != BOOTSTRAP_SOURCE_SHA
-        or PLAN_DIGEST_RE.search(body) is None
+        or source_markers != [BOOTSTRAP_SOURCE_SHA]
+        or len(digest_markers) != 1
     ):
         return []
 
@@ -229,6 +231,8 @@ def authorized_paths(
             return []
         file_paths.append(path)
     if not file_paths or len(file_paths) != len(set(file_paths)):
+        return []
+    if "bootstrap-manifest.json" not in file_paths:
         return []
     if sorted(file_paths) != sorted(changed):
         return []
@@ -272,7 +276,7 @@ def authorized_paths(
         base_time = parse_timestamp(base_commit["commit"]["committer"]["date"])
     except (KeyError, TypeError, ValueError) as exc:
         raise RuntimeError("Could not bind Maintainer approval to current PR/base commits") from exc
-    if approval_time < max(head_time, base_time):
+    if approval_time <= max(head_time, base_time):
         return []
 
     permission = get_json(
