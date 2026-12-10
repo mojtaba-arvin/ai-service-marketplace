@@ -85,14 +85,14 @@ class AuthorizationTests(unittest.TestCase):
         branch = f"feat/issue-123-bootstrap-adoption-{BOOTSTRAP_SOURCE_SHA[:12]}"
         with patch(
             "work_item_guard_authorization.authorize_bootstrap_adoption_paths",
-            return_value=["bootstrap-manifest.json"],
+            return_value=[".github/agent-gateway.json", "bootstrap-manifest.json"],
         ) as authorize:
             result = authorized_paths(
                 self.repository, 812, branch, "main",
-                ["bootstrap-manifest.json"], "test-token",
+                [".github/agent-gateway.json", "bootstrap-manifest.json"], "test-token",
                 lambda url, token: None,
             )
-        self.assertEqual(result, ["bootstrap-manifest.json"])
+        self.assertEqual(result, [".github/agent-gateway.json", "bootstrap-manifest.json"])
         authorize.assert_called_once()
 
     def test_unpinned_bootstrap_branch_is_not_routed_to_adoption_authorizer(self) -> None:
