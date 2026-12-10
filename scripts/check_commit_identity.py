@@ -36,7 +36,7 @@ def validate_payload(pr: dict, commits: list[dict]) -> list[str]:
     maintainer_work = MAINTAINER_MARKER in (pr.get("body") or "")
     maintainer_commit_seen = False
 
-    for item in commits:
+    for index, item in enumerate(commits):
         commit = item.get("commit", {})
         author = commit.get("author") or {}
         github_author = item.get("author") or {}
@@ -56,6 +56,16 @@ def validate_payload(pr: dict, commits: list[dict]) -> list[str]:
                 and login in APPROVED_AUTOMATION_LOGINS
                 and account_type == "Bot"
             )
+            if login == "mojtaba-repository-automation[bot]":
+                parents = commit.get("parents") or []
+                previous_sha = commits[index - 1].get("sha") if index > 0 else None
+                approved = (
+                    approved
+                    and previous_sha is not None
+                    and len(parents) == 2
+                    and parents[0].get("sha") == previous_sha
+                    and message.startswith("Merge branch 'main' into ")
+                )
             if not approved:
                 errors.append(
                     f"{short_sha}: non-human/bot author rejected: "
@@ -174,6 +184,8 @@ def run_self_tests() -> None:
     assert not validate_payload({"body": "", "labels": [{"name": AUTOMATION_LABEL}]}, [
         item("github-actions[bot]", "bot@users.noreply.github.com", "github-actions[bot]", "Bot")
     ])
+    gateway_parent = item("Mojtaba Arvin", EXPECTED_EMAIL, "mojtaba-arvin", "User")
+    gateway_parent["sha"] = "b" * 40
     gateway_update_commit = item(
         "mojtaba-repository-automation[bot]",
         "365439602+mojtaba-repository-automation[bot]@users.noreply.github.com",
@@ -181,10 +193,32 @@ def run_self_tests() -> None:
         "Bot",
         "Merge branch 'main' into ci/issue-581-maintainer-authorized-workflow-change-path",
     )
-    assert validate_payload({"body": "", "labels": []}, [gateway_update_commit])
-    assert not validate_payload(
+    gateway_update_commit["commit"]["parents"] = [
+        {"sha": "b" * 40},
+        {"sha": "c" * 40},
+    ]
+    assert validate_payload(
         {"body": "", "labels": [{"name": AUTOMATION_LABEL}]},
         [gateway_update_commit],
+    )
+    assert validate_payload(
+        {"body": "", "labels": []},
+        [gateway_parent, gateway_update_commit],
+    )
+    assert not validate_payload(
+        {"body": "", "labels": [{"name": AUTOMATION_LABEL}]},
+        [gateway_parent, gateway_update_commit],
+    )
+    malformed_gateway_merge = item(
+        "mojtaba-repository-automation[bot]",
+        "365439602+mojtaba-repository-automation[bot]@users.noreply.github.com",
+        "mojtaba-repository-automation[bot]",
+        "Bot",
+    )
+    malformed_gateway_merge["commit"]["parents"] = [{"sha": "b" * 40}]
+    assert validate_payload(
+        {"body": "", "labels": [{"name": AUTOMATION_LABEL}]},
+        [gateway_parent, malformed_gateway_merge],
     )
     unrelated_bot = item("other-app[bot]", "123+other-app[bot]@users.noreply.github.com", "other-app[bot]", "Bot")
     assert validate_payload({"body": "", "labels": [{"name": AUTOMATION_LABEL}]}, [unrelated_bot])
