@@ -14,15 +14,20 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
-AUTHORIZED_BRANCH = "ci/issue-764-bootstrap-adoption"
 AUTHORIZED_ISSUE = 764
 AUTHORIZATION_LABEL = "needs-human"
 BOOTSTRAP_SOURCE_REPOSITORY = "mojtaba-arvin/github-repository-bootstrap"
-BOOTSTRAP_SOURCE_SHA = "4040a805eb4c13d8afc17ee1abb45a559dde147f"
+BOOTSTRAP_SOURCE_SHA = "e4cdb66c3d8448b5be474eb2c6f141390f314a8e"
+BOOTSTRAP_BRANCH_RE = re.compile(r"^feat/issue-(?P<issue>[1-9][0-9]*)-bootstrap-adoption-(?P<source>[0-9a-f]{12})$")
+AUTHORIZED_BRANCH = f"feat/issue-764-bootstrap-adoption-{BOOTSTRAP_SOURCE_SHA[:12]}"
 BOOTSTRAP_MANIFEST_PATH = "bootstrap-manifest.json"
 BOOTSTRAP_INTENT = "Bootstrap-Adoption: v1"
 PLAN_DIGEST_RE = re.compile(r"(?m)^Bootstrap-Plan-Digest: ([0-9a-f]{64})$")
 SOURCE_SHA_RE = re.compile(r"(?m)^Bootstrap-Source-SHA: ([0-9a-f]{40})$")
+DESTINATION_SHA_RE = re.compile(r"(?m)^Bootstrap-Destination-Base-SHA: ([0-9a-f]{40})$")
+PROFILE_RE = re.compile(r"(?m)^Bootstrap-Profile: (standard-agent)$")
+PROCESS_ISSUE_RE = re.compile(r"(?m)^Process issue: #([1-9][0-9]*)$")
+CLOSES_ISSUE_RE = re.compile(r"(?m)^Closes #([1-9][0-9]*)$")
 ISSUE_LINK_RE = re.compile(r"(?m)^\s*(?:Refs|Closes|Fixes)\s+#764\b")
 EXCLUDED_TEMPLATE_PATHS = frozenset({
     ".github/workflows/initialize-template.yml",
@@ -69,6 +74,21 @@ def parse_timestamp(value: Any) -> datetime:
     if parsed.tzinfo is None:
         raise ValueError("GitHub timestamp must include a timezone")
     return parsed
+
+
+
+def bootstrap_adoption_tracking_issue_number(head_ref: str) -> int | None:
+    """Return the process Issue encoded by the canonical Bootstrap-generated branch."""
+    if not isinstance(head_ref, str):
+        return None
+    match = BOOTSTRAP_BRANCH_RE.fullmatch(head_ref)
+    if not match or match.group("source") != BOOTSTRAP_SOURCE_SHA[:12]:
+        return None
+    return int(match.group("issue"))
+
+
+def is_bootstrap_adoption_branch(head_ref: str) -> bool:
+    return bootstrap_adoption_tracking_issue_number(head_ref) is not None
 
 
 def safe_path(path: Any) -> bool:
@@ -177,7 +197,8 @@ def authorized_paths(
     """Return all changed paths only after fresh, exact-PR Maintainer approval."""
     if not changed:
         return []
-    if head_ref != AUTHORIZED_BRANCH or base_ref != "main":
+    tracking_issue_number = bootstrap_adoption_tracking_issue_number(head_ref)
+    if tracking_issue_number is None or base_ref != "main":
         return []
     if not base_sha or not head_sha:
         return []
@@ -203,7 +224,7 @@ def authorized_paths(
         return []
     if (
         not isinstance(head, dict)
-        or head.get("ref") != AUTHORIZED_BRANCH
+        or head.get("ref") != head_ref
         or head.get("sha") != head_sha
         or not isinstance(head.get("repo"), dict)
         or head["repo"].get("full_name") != repository
@@ -213,11 +234,19 @@ def authorized_paths(
     body = pr.get("body") or ""
     source_markers = SOURCE_SHA_RE.findall(body)
     digest_markers = PLAN_DIGEST_RE.findall(body)
+    destination_markers = DESTINATION_SHA_RE.findall(body)
+    profile_markers = PROFILE_RE.findall(body)
+    process_issue_markers = PROCESS_ISSUE_RE.findall(body)
+    closes_issue_markers = CLOSES_ISSUE_RE.findall(body)
     if (
         body.splitlines().count(BOOTSTRAP_INTENT) != 1
         or ISSUE_LINK_RE.search(body) is None
         or source_markers != [BOOTSTRAP_SOURCE_SHA]
         or len(digest_markers) != 1
+        or destination_markers != [base_sha]
+        or profile_markers != ["standard-agent"]
+        or process_issue_markers != [str(tracking_issue_number)]
+        or closes_issue_markers != [str(tracking_issue_number)]
     ):
         return []
 
@@ -225,6 +254,29 @@ def authorized_paths(
         f"https://api.github.com/repos/{repository}/issues/{AUTHORIZED_ISSUE}", token
     )
     if not isinstance(issue, dict) or issue.get("state") != "open":
+        return []
+
+    tracking_issue = get_json(
+        f"https://api.github.com/repos/{repository}/issues/{tracking_issue_number}", token
+    )
+    expected_title = f"[Bootstrap adoption] Add shared baseline ({BOOTSTRAP_SOURCE_SHA[:12]})"
+    marker = (
+        f"bootstrap-adoption-source:{BOOTSTRAP_SOURCE_SHA}:"
+        f"destination:{base_sha}:profile:standard-agent"
+    )
+    tracking_labels = {
+        item.get("name")
+        for item in (tracking_issue.get("labels") or [])
+        if isinstance(item, dict)
+    } if isinstance(tracking_issue, dict) else set()
+    if (
+        not isinstance(tracking_issue, dict)
+        or tracking_issue.get("number") != tracking_issue_number
+        or tracking_issue.get("state") != "open"
+        or tracking_issue.get("title") != expected_title
+        or "kind:process" not in tracking_labels
+        or marker not in (tracking_issue.get("body") or "")
+    ):
         return []
 
     files = fetch_all(repository, f"pulls/{pr_number}/files", token, get_json)
@@ -286,9 +338,10 @@ def authorized_paths(
         approval_time = parse_timestamp(latest["created_at"])
         head_time = parse_timestamp(head_commit["commit"]["committer"]["date"])
         base_time = parse_timestamp(base_commit["commit"]["committer"]["date"])
+        pr_updated_time = parse_timestamp(pr["updated_at"])
     except (KeyError, TypeError, ValueError) as exc:
-        raise RuntimeError("Could not bind Maintainer approval to current PR/base commits") from exc
-    if approval_time <= max(head_time, base_time):
+        raise RuntimeError("Could not bind Maintainer approval to current PR/base commits and metadata") from exc
+    if approval_time <= max(head_time, base_time) or approval_time < pr_updated_time:
         return []
 
     permission = get_json(
