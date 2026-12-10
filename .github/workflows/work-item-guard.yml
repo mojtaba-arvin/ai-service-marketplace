@@ -24,6 +24,14 @@ on:
         description: "Open PR number for maintainer authorization and exact-head verification"
         required: false
         type: number
+      base_sha:
+        description: "Exact base commit SHA for protected-path verification"
+        required: false
+        type: string
+      head_sha:
+        description: "Exact PR head commit SHA for protected-path verification"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -48,6 +56,8 @@ jobs:
           HEAD_REF: ${{ github.event.pull_request.head.ref || inputs.head_ref || github.ref_name }}
           EVENT_NAME: ${{ github.event_name }}
           PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number || '' }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || inputs.base_sha || '' }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || inputs.head_sha || '' }}
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
@@ -79,12 +89,20 @@ jobs:
           python3 "$guard_script" --self-test
           guard_changed="$changed"
           if [[ ( "$EVENT_NAME" == "pull_request_target" || "$EVENT_NAME" == "workflow_dispatch" ) && -n "$PR_NUMBER" ]]; then
-            authorization_json="$(python3 trusted-policy/scripts/work_item_guard_authorization.py \
-              --repository "$GITHUB_REPOSITORY" \
-              --pr-number "$PR_NUMBER" \
-              --head "$HEAD_REF" \
-              --base "$BASE_REF" \
-              --changed "$changed")"
+            authorization_args=(
+              --repository "$GITHUB_REPOSITORY"
+              --pr-number "$PR_NUMBER"
+              --head "$HEAD_REF"
+              --base "$BASE_REF"
+              --changed "$changed"
+            )
+            if [[ -n "$BASE_SHA" ]]; then
+              authorization_args+=(--base-sha "$BASE_SHA")
+            fi
+            if [[ -n "$HEAD_SHA" ]]; then
+              authorization_args+=(--head-sha "$HEAD_SHA")
+            fi
+            authorization_json="$(python3 trusted-policy/scripts/work_item_guard_authorization.py "\${authorization_args[@]}")"
             authorized_paths="$(python3 -c 'import json,sys; print("\n".join(json.load(sys.stdin)["paths"]))' <<< "$authorization_json")"
             if [[ -n "$authorized_paths" ]]; then
               guard_changed="$(printf '%s\n' "$changed" | grep -Fvx -f <(printf '%s\n' "$authorized_paths") || true)"
