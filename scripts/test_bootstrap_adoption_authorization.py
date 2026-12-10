@@ -208,6 +208,24 @@ class BootstrapAdoptionAuthorizationTests(unittest.TestCase):
         self.tracking_issue["body"] = "Machine correlation marker: mismatched"
         self.assertEqual(self.authorize(), [])
 
+    def test_process_issue_and_branch_number_must_match(self) -> None:
+        self.pr["body"] = self.pr["body"].replace(
+            f"Process issue: #{TRACKING_ISSUE}",
+            "Process issue: #124",
+        )
+        self.assertEqual(self.authorize(), [])
+
+    def test_destination_base_marker_must_match_live_base(self) -> None:
+        self.pr["body"] = self.pr["body"].replace(
+            f"Bootstrap-Destination-Base-SHA: {BASE_SHA}",
+            "Bootstrap-Destination-Base-SHA: " + ("d" * 40),
+        )
+        self.assertEqual(self.authorize(), [])
+
+    def test_pr_metadata_edit_after_approval_requires_new_label_event(self) -> None:
+        self.pr["updated_at"] = "2026-12-10T12:01:00Z"
+        self.assertEqual(self.authorize(), [])
+
     def test_generated_branch_must_encode_the_pinned_source(self) -> None:
         self.assertTrue(is_bootstrap_adoption_branch(HEAD_REF))
         self.assertFalse(is_bootstrap_adoption_branch(
