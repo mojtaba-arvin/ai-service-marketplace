@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import unittest
+from unittest.mock import patch
+
+from bootstrap_adoption_authorization import BOOTSTRAP_SOURCE_SHA
 from typing import Any
 
 from work_item_guard_authorization import (
@@ -77,6 +80,33 @@ class AuthorizationTests(unittest.TestCase):
     def test_bootstrap_adoption_authorization_is_classified_as_protected(self) -> None:
         path = "scripts/bootstrap_adoption_authorization.py"
         self.assertEqual(protected_paths([path]), [path])
+
+    def test_gateway_generated_bootstrap_branch_uses_pinned_adoption_authorizer(self) -> None:
+        branch = f"feat/issue-123-bootstrap-adoption-{BOOTSTRAP_SOURCE_SHA[:12]}"
+        with patch(
+            "work_item_guard_authorization.authorize_bootstrap_adoption_paths",
+            return_value=["bootstrap-manifest.json"],
+        ) as authorize:
+            result = authorized_paths(
+                self.repository, 812, branch, "main",
+                ["bootstrap-manifest.json"], "test-token",
+                lambda url, token: None,
+            )
+        self.assertEqual(result, ["bootstrap-manifest.json"])
+        authorize.assert_called_once()
+
+    def test_unpinned_bootstrap_branch_is_not_routed_to_adoption_authorizer(self) -> None:
+        branch = "feat/issue-123-bootstrap-adoption-aaaaaaaaaaaa"
+        with patch(
+            "work_item_guard_authorization.authorize_bootstrap_adoption_paths"
+        ) as authorize:
+            result = authorized_paths(
+                self.repository, 812, branch, "main",
+                ["bootstrap-manifest.json"], "test-token",
+                lambda url, token: None,
+            )
+        self.assertEqual(result, [])
+        authorize.assert_not_called()
 
     def test_exact_owner_authorization_allows_only_the_allowlisted_paths(self) -> None:
         self.assertEqual(self.authorize(self.allowed), sorted(self.allowed))
