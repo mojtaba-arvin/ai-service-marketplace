@@ -21,7 +21,7 @@ func TestInspectionQuoteRequiresCustomerApprovalPostgres(t *testing.T) {
 	pool,err:=pgxpool.New(ctx,dsn)
 	if err!=nil { t.Fatal(err) }
 	defer pool.Close()
-	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","022_identity_memberships.sql","004_catalog.sql","005_pricing.sql","006_provider_eligibility.sql","013_inspection_quotes.sql","014_quote_variations.sql","015_order_schedule.sql","052_identity_membership_lifecycle.sql"} {
+	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","022_identity_memberships.sql","004_catalog.sql","005_pricing.sql","006_provider_eligibility.sql","013_inspection_quotes.sql","014_quote_variations.sql","015_order_schedule.sql","017_provider_availability.sql","018_dispatch_offers.sql","052_identity_membership_lifecycle.sql"} {
 		migration,readErr:=os.ReadFile(filepath.Join("..","..","migrations",name))
 		if readErr!=nil { t.Fatal(readErr) }
 		if _,err=execMigrationScript(ctx, pool, migration); err!=nil { t.Fatalf("apply %s: %v",name,err) }
@@ -58,6 +58,43 @@ func TestInspectionQuoteRequiresCustomerApprovalPostgres(t *testing.T) {
 	if err=store.VerifyProviderProfile(ctx,operator,provider.ID); err!=nil { t.Fatal(err) }
 	if err=store.VerifyProviderSkill(ctx,operator,provider.ID,category.ID); err!=nil { t.Fatal(err) }
 	if err=store.SetProviderActive(ctx,operator,provider.ID,true); err!=nil { t.Fatal(err) }
+	if _,err=store.CreateQuote(ctx,professional,order.ID,"unassigned order",time.Now().UTC().Add(time.Hour),
+		[]QuoteLineInput{{Code:"labor",Description:"Labor",Quantity:1,UnitAmountMinor:100}},nil); !errors.Is(err,ErrQuoteOrderNotReady) {
+		t.Fatalf("quote creation must require an accepted provider assignment: %v",err)
+	}
+
+	roundID,err:=newID()
+	if err!=nil { t.Fatal(err) }
+	offerID,err:=newID()
+	if err!=nil { t.Fatal(err) }
+	assignmentID,err:=newID()
+	if err!=nil { t.Fatal(err) }
+	now:=time.Now().UTC()
+	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_rounds(id,order_id,round_no,fanout_limit,offer_count,expires_at,created_by_identity_id)
+		VALUES($1,$2,1,1,1,$3,$4)`,roundID,order.ID,now.Add(time.Hour),operator.SubjectID); err!=nil { t.Fatal(err) }
+	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_offers(id,round_id,order_id,provider_id,start_at,end_at,timezone,status,expires_at,decided_at)
+		VALUES($1,$2,$3,$4,$5,$6,'UTC','accepted',$7,$8)`,
+		offerID,roundID,order.ID,provider.ID,now,now.Add(time.Hour),now.Add(time.Hour),now); err!=nil { t.Fatal(err) }
+	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_assignments(id,order_id,provider_id,offer_id) VALUES($1,$2,$3,$4)`,
+		assignmentID,order.ID,provider.ID,offerID); err!=nil { t.Fatal(err) }
+	if _,err=pool.Exec(ctx,`UPDATE orders SET assigned_provider_id=$2 WHERE id=$1`,order.ID,provider.ID); err!=nil { t.Fatal(err) }
+
+	otherIdentity,err:=newID()
+	if err!=nil { t.Fatal(err) }
+	otherPhone:=fmt.Sprintf("+1995%011d",(time.Now().UnixNano()+7)%100_000_000_000)
+	if _,err=pool.Exec(ctx,`INSERT INTO phone_identities(id,phone_e164) VALUES($1,$2)`,otherIdentity,otherPhone); err!=nil { t.Fatal(err) }
+	otherProfessional:=Actor{SubjectID:otherIdentity,TenantID:"market-a",Role:RoleProfessional}
+	if err=store.EnsureIdentityMembership(ctx,otherProfessional.SubjectID,otherProfessional.TenantID,RoleProfessional); err!=nil { t.Fatal(err) }
+	otherProvider,err:=store.CreateProviderProfile(ctx,otherProfessional,"Other licensed repair professional")
+	if err!=nil { t.Fatal(err) }
+	if err=store.AddProviderSkill(ctx,otherProfessional,otherProvider.ID,category.ID); err!=nil { t.Fatal(err) }
+	if err=store.VerifyProviderProfile(ctx,operator,otherProvider.ID); err!=nil { t.Fatal(err) }
+	if err=store.VerifyProviderSkill(ctx,operator,otherProvider.ID,category.ID); err!=nil { t.Fatal(err) }
+	if err=store.SetProviderActive(ctx,operator,otherProvider.ID,true); err!=nil { t.Fatal(err) }
+	if _,err=store.CreateQuote(ctx,otherProfessional,order.ID,"wrong provider",time.Now().UTC().Add(time.Hour),
+		[]QuoteLineInput{{Code:"labor",Description:"Labor",Quantity:1,UnitAmountMinor:100}},nil); !errors.Is(err,ErrForbidden) {
+		t.Fatalf("only the assigned professional may create an inspection quote: %v",err)
+	}
 
 	expires:=time.Now().UTC().Add(time.Hour)
 	quote,err:=store.CreateQuote(ctx,professional,order.ID,"Replace damaged socket and inspect wiring",expires,

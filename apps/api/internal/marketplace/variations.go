@@ -59,17 +59,19 @@ func (s *Store) ProposeQuoteVariation(ctx context.Context,actor Actor,quoteID,sc
 	if err = authorizeMembershipTx(ctx, tx, actor, RoleProfessional); err != nil {
 		return QuoteVariation{}, err
 	}
-	var providerIdentity,providerTenant,orderID string
+	var providerID,providerIdentity,providerTenant,orderID string
+	var assignedProviderID *string
 	var currentAmount int64
 	err=tx.QueryRow(ctx,`
-		SELECT p.identity_id,p.tenant_id,q.order_id,o.amount_minor
+		SELECT p.id,p.identity_id,p.tenant_id,q.order_id,o.amount_minor,o.assigned_provider_id
 		FROM inspection_quotes q JOIN provider_profiles p ON p.id=q.provider_id AND p.active=true AND p.verified_at IS NOT NULL
 		JOIN orders o ON o.id=q.order_id
 		WHERE q.id=$1 FOR UPDATE OF q,o
-	`,quoteID).Scan(&providerIdentity,&providerTenant,&orderID,&currentAmount)
+	`,quoteID).Scan(&providerID,&providerIdentity,&providerTenant,&orderID,&currentAmount,&assignedProviderID)
 	if errors.Is(err,pgx.ErrNoRows) { return QuoteVariation{},ErrQuoteNotFound }
 	if err!=nil { return QuoteVariation{},err }
 	if providerIdentity!=actor.SubjectID { return QuoteVariation{},ErrForbidden }
+	if !quoteProviderAssignmentMatches(assignedProviderID,providerID) { return QuoteVariation{},ErrQuoteStateConflict }
 	if err=Authorize(actor,Resource{TenantID:providerTenant,OwnerID:providerIdentity},ActionQuoteAccept); err!=nil { return QuoteVariation{},err }
 	var quoteAction string
 	err=tx.QueryRow(ctx,`SELECT action FROM quote_decisions WHERE quote_id=$1 ORDER BY created_at DESC,id DESC LIMIT 1`,quoteID).Scan(&quoteAction)
@@ -116,15 +118,17 @@ func (s *Store) ApproveQuoteVariation(ctx context.Context,actor Actor,variationI
 	if err = authorizeMembershipTx(ctx, tx, actor, RoleCustomer); err != nil {
 		return QuoteDecision{}, err
 	}
-	var quoteID,orderID,customerID string
+	var quoteID,orderID,customerID,quoteProviderID string
+	var assignedProviderID *string
 	var baseAmount,proposedAmount,currentAmount int64
 	var expiresAt time.Time
 	err=tx.QueryRow(ctx,`
-		SELECT v.quote_id,q.order_id,o.customer_id,v.base_amount_minor,v.proposed_total_minor,o.amount_minor,v.expires_at
+		SELECT v.quote_id,q.order_id,o.customer_id,q.provider_id,o.assigned_provider_id,
+			v.base_amount_minor,v.proposed_total_minor,o.amount_minor,v.expires_at
 		FROM quote_variations v JOIN inspection_quotes q ON q.id=v.quote_id
 		JOIN orders o ON o.id=q.order_id
 		WHERE v.id=$1 FOR UPDATE OF v,o
-	`,variationID).Scan(&quoteID,&orderID,&customerID,&baseAmount,&proposedAmount,&currentAmount,&expiresAt)
+	`,variationID).Scan(&quoteID,&orderID,&customerID,&quoteProviderID,&assignedProviderID,&baseAmount,&proposedAmount,&currentAmount,&expiresAt)
 	if errors.Is(err,pgx.ErrNoRows) { return QuoteDecision{},ErrQuoteVariationNotFound }
 	if err!=nil { return QuoteDecision{},err }
 	if customerID!=actor.SubjectID { return QuoteDecision{},ErrForbidden }
@@ -134,6 +138,7 @@ func (s *Store) ApproveQuoteVariation(ctx context.Context,actor Actor,variationI
 		if err = tx.Commit(ctx); err != nil { return QuoteDecision{}, err }
 		return prior, nil
 	}
+	if !quoteProviderAssignmentMatches(assignedProviderID,quoteProviderID) { return QuoteDecision{},ErrQuoteStateConflict }
 	if !time.Now().Before(expiresAt) || currentAmount!=baseAmount { return QuoteDecision{},ErrQuoteStateConflict }
 	last,err:=latestVariationAction(ctx,tx,variationID)
 	if err!=nil { return QuoteDecision{},err }

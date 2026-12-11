@@ -115,10 +115,10 @@ func (s *Store) CreateQuote(ctx context.Context,actor Actor,orderID,scope string
 		return InspectionQuote{}, err
 	}
 	var customerID,currency,status string
-	var priceVersionID *string
+	var priceVersionID,assignedProviderID *string
 	err=tx.QueryRow(ctx,`
-		SELECT customer_id,currency,status,price_version_id FROM orders WHERE id=$1 FOR UPDATE
-	`,orderID).Scan(&customerID,&currency,&status,&priceVersionID)
+		SELECT customer_id,currency,status,price_version_id,assigned_provider_id FROM orders WHERE id=$1 FOR UPDATE
+	`,orderID).Scan(&customerID,&currency,&status,&priceVersionID,&assignedProviderID)
 	if errors.Is(err,pgx.ErrNoRows) { return InspectionQuote{},ErrQuoteOrderNotReady }
 	if err!=nil { return InspectionQuote{},err }
 	if (status!="accepted" && status!="in_progress") || priceVersionID==nil {
@@ -145,6 +145,8 @@ func (s *Store) CreateQuote(ctx context.Context,actor Actor,orderID,scope string
 		providerID,categoryID).Scan(&hasVerifiedSkill)
 	if err!=nil { return InspectionQuote{},err }
 	if !hasVerifiedSkill { return InspectionQuote{},ErrProviderNotEligible }
+	if assignedProviderID==nil { return InspectionQuote{},ErrQuoteOrderNotReady }
+	if *assignedProviderID!=providerID { return InspectionQuote{},ErrForbidden }
 	var activeQuoteExists bool
 	err=tx.QueryRow(ctx,`
 		SELECT EXISTS(
@@ -200,6 +202,10 @@ func (s *Store) CreateQuote(ctx context.Context,actor Actor,orderID,scope string
 	return quote,nil
 }
 
+func quoteProviderAssignmentMatches(assignedProviderID *string,providerID string) bool {
+	return assignedProviderID!=nil && *assignedProviderID==providerID
+}
+
 func latestQuoteAction(ctx context.Context,tx pgx.Tx,quoteID string) (string,error) {
 	var action string
 	err:=tx.QueryRow(ctx,`SELECT action FROM quote_decisions WHERE quote_id=$1 ORDER BY created_at DESC,id DESC LIMIT 1`,quoteID).Scan(&action)
@@ -243,12 +249,14 @@ func (s *Store) ApproveQuote(ctx context.Context,actor Actor,quoteID string) (Qu
 	if err = authorizeMembershipTx(ctx, tx, actor, RoleCustomer); err != nil {
 		return QuoteDecision{}, err
 	}
-	var customerID string
+	var customerID,quoteProviderID string
+	var assignedProviderID *string
 	var expiresAt time.Time
 	err=tx.QueryRow(ctx,`
-		SELECT o.customer_id,q.expires_at FROM inspection_quotes q JOIN orders o ON o.id=q.order_id
-		WHERE q.id=$1 FOR UPDATE OF q
-	`,quoteID).Scan(&customerID,&expiresAt)
+		SELECT o.customer_id,q.expires_at,q.provider_id,o.assigned_provider_id
+		FROM inspection_quotes q JOIN orders o ON o.id=q.order_id
+		WHERE q.id=$1 FOR UPDATE OF q,o
+	`,quoteID).Scan(&customerID,&expiresAt,&quoteProviderID,&assignedProviderID)
 	if errors.Is(err,pgx.ErrNoRows) { return QuoteDecision{},ErrQuoteNotFound }
 	if err!=nil { return QuoteDecision{},err }
 	if customerID!=actor.SubjectID { return QuoteDecision{},ErrForbidden }
@@ -258,6 +266,7 @@ func (s *Store) ApproveQuote(ctx context.Context,actor Actor,quoteID string) (Qu
 		if err = tx.Commit(ctx); err != nil { return QuoteDecision{}, err }
 		return prior, nil
 	}
+	if !quoteProviderAssignmentMatches(assignedProviderID,quoteProviderID) { return QuoteDecision{},ErrQuoteStateConflict }
 	if !time.Now().Before(expiresAt) { return QuoteDecision{},ErrQuoteStateConflict }
 	last,err:=latestQuoteAction(ctx,tx,quoteID)
 	if err!=nil { return QuoteDecision{},err }
@@ -311,16 +320,17 @@ func (s *Store) AcceptQuote(ctx context.Context,actor Actor,quoteID string) (Quo
 	if err = authorizeMembershipTx(ctx, tx, actor, RoleProfessional); err != nil {
 		return QuoteDecision{}, err
 	}
-	var providerIdentityID,providerTenant,orderID,customerID string
+	var quoteProviderID,providerIdentityID,providerTenant,orderID,customerID string
+	var assignedProviderID *string
 	var expiresAt time.Time
 	var quoteTotal,currentAmount int64
 	err=tx.QueryRow(ctx,`
-		SELECT p.identity_id,p.tenant_id,q.expires_at,q.order_id,q.total_minor,o.customer_id,o.amount_minor
+		SELECT p.id,p.identity_id,p.tenant_id,q.expires_at,q.order_id,q.total_minor,o.customer_id,o.amount_minor,o.assigned_provider_id
 		FROM inspection_quotes q
 		JOIN provider_profiles p ON p.id=q.provider_id AND p.active=true AND p.verified_at IS NOT NULL
 		JOIN orders o ON o.id=q.order_id
 		WHERE q.id=$1 FOR UPDATE OF q,o
-	`,quoteID).Scan(&providerIdentityID,&providerTenant,&expiresAt,&orderID,&quoteTotal,&customerID,&currentAmount)
+	`,quoteID).Scan(&quoteProviderID,&providerIdentityID,&providerTenant,&expiresAt,&orderID,&quoteTotal,&customerID,&currentAmount,&assignedProviderID)
 	if errors.Is(err,pgx.ErrNoRows) { return QuoteDecision{},ErrQuoteNotFound }
 	if err!=nil { return QuoteDecision{},err }
 	if providerIdentityID!=actor.SubjectID { return QuoteDecision{},ErrForbidden }
@@ -331,6 +341,7 @@ func (s *Store) AcceptQuote(ctx context.Context,actor Actor,quoteID string) (Quo
 		if err = tx.Commit(ctx); err != nil { return QuoteDecision{}, err }
 		return prior, nil
 	}
+	if !quoteProviderAssignmentMatches(assignedProviderID,quoteProviderID) { return QuoteDecision{},ErrQuoteStateConflict }
 	if !time.Now().Before(expiresAt) { return QuoteDecision{},ErrQuoteStateConflict }
 	last,err:=latestQuoteAction(ctx,tx,quoteID)
 	if err!=nil { return QuoteDecision{},err }
