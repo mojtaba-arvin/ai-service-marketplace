@@ -48,6 +48,7 @@ func TestInspectionQuoteRequiresCustomerApprovalPostgres(t *testing.T) {
 	if _,err=store.CreatePriceVersion(ctx,menu.ID,1000,"OMR"); err!=nil { t.Fatal(err) }
 	order,created,err:=store.CreateOrderFromPrice(ctx,customer.SubjectID,"quote-order-"+fmt.Sprint(time.Now().UnixNano()),menu.ID)
 	if err!=nil || !created { t.Fatalf("create priced order: %#v created=%v err=%v",order,created,err) }
+	if _,err=pool.Exec(ctx,`UPDATE orders SET tenant_id=$2 WHERE id=$1`,order.ID,customer.TenantID); err!=nil { t.Fatal(err) }
 	order,err=store.TransitionOrder(ctx,order.ID,"accepted")
 	if err!=nil || order.Status!="accepted" { t.Fatalf("accept order: %#v %v",order,err) }
 
