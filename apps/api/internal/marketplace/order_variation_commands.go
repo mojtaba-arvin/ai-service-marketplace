@@ -209,6 +209,32 @@ func insertOrderVariationCommand(ctx context.Context,tx pgx.Tx,actor Actor,key,c
 	return err
 }
 
+func authorizeVariationProposalReplay(ctx context.Context,tx pgx.Tx,actor Actor,orderID,quoteID string) error {
+	var tenantID,providerID,providerIdentity string
+	var assignedProviderID *string
+	err:=tx.QueryRow(ctx,`
+		SELECT o.tenant_id,q.provider_id,p.identity_id,o.assigned_provider_id
+		FROM orders o JOIN inspection_quotes q ON q.order_id=o.id
+		JOIN provider_profiles p ON p.id=q.provider_id
+		WHERE o.id=$1 AND q.id=$2 FOR SHARE OF o,q
+	`,orderID,quoteID).Scan(&tenantID,&providerID,&providerIdentity,&assignedProviderID)
+	if errors.Is(err,pgx.ErrNoRows) { return ErrQuoteNotFound }
+	if err!=nil { return err }
+	if tenantID!=actor.TenantID || providerIdentity!=actor.SubjectID || !quoteProviderAssignmentMatches(assignedProviderID,providerID) {
+		return ErrForbidden
+	}
+	return nil
+}
+
+func authorizeVariationDecisionReplay(ctx context.Context,tx pgx.Tx,actor Actor,orderID string) error {
+	var tenantID,customerID string
+	err:=tx.QueryRow(ctx,`SELECT tenant_id,customer_id FROM orders WHERE id=$1 FOR SHARE`,orderID).Scan(&tenantID,&customerID)
+	if errors.Is(err,pgx.ErrNoRows) { return ErrOrderNotFound }
+	if err!=nil { return err }
+	if tenantID!=actor.TenantID || customerID!=actor.SubjectID { return ErrForbidden }
+	return nil
+}
+
 func (s *Store) ProposeOrderQuoteVariation(ctx context.Context,actor Actor,orderID,quoteID,idempotencyKey,scopeDelta,reason string,amountDelta int64,expiresAt time.Time) (OrderVariationProposalResult,error) {
 	idempotencyKey=strings.TrimSpace(idempotencyKey)
 	scopeDelta=strings.TrimSpace(scopeDelta)
@@ -231,6 +257,7 @@ func (s *Store) ProposeOrderQuoteVariation(ctx context.Context,actor Actor,order
 	if existing,found,lookupErr:=lookupOrderVariationCommand(ctx,tx,actor,idempotencyKey,"proposal",hash); lookupErr!=nil {
 		return OrderVariationProposalResult{},lookupErr
 	} else if found {
+		if err=authorizeVariationProposalReplay(ctx,tx,actor,orderID,quoteID); err!=nil { return OrderVariationProposalResult{},err }
 		if existing.VariationID==nil { return OrderVariationProposalResult{},ErrOrderVariationIdempotencyConflict }
 		variation,loadErr:=loadVariationByID(ctx,tx,*existing.VariationID)
 		if loadErr!=nil { return OrderVariationProposalResult{},loadErr }
@@ -252,6 +279,7 @@ func (s *Store) ProposeOrderQuoteVariation(ctx context.Context,actor Actor,order
 	if existing,found,lookupErr:=lookupOrderVariationCommand(ctx,tx,actor,idempotencyKey,"proposal",hash); lookupErr!=nil {
 		return OrderVariationProposalResult{},lookupErr
 	} else if found {
+		if err=authorizeVariationProposalReplay(ctx,tx,actor,orderID,quoteID); err!=nil { return OrderVariationProposalResult{},err }
 		if existing.VariationID==nil { return OrderVariationProposalResult{},ErrOrderVariationIdempotencyConflict }
 		variation,loadErr:=loadVariationByID(ctx,tx,*existing.VariationID)
 		if loadErr!=nil { return OrderVariationProposalResult{},loadErr }
@@ -320,6 +348,7 @@ func (s *Store) decideOrderQuoteVariation(ctx context.Context,actor Actor,orderI
 	if existing,found,lookupErr:=lookupOrderVariationCommand(ctx,tx,actor,idempotencyKey,commandType,hash); lookupErr!=nil {
 		return OrderVariationDecisionResult{},lookupErr
 	} else if found {
+		if err=authorizeVariationDecisionReplay(ctx,tx,actor,orderID); err!=nil { return OrderVariationDecisionResult{},err }
 		if existing.DecisionID==nil { return OrderVariationDecisionResult{},ErrOrderVariationIdempotencyConflict }
 		decision,loadErr:=loadVariationDecisionByID(ctx,tx,*existing.DecisionID)
 		if loadErr!=nil { return OrderVariationDecisionResult{},loadErr }
@@ -338,6 +367,7 @@ func (s *Store) decideOrderQuoteVariation(ctx context.Context,actor Actor,orderI
 	if existing,found,lookupErr:=lookupOrderVariationCommand(ctx,tx,actor,idempotencyKey,commandType,hash); lookupErr!=nil {
 		return OrderVariationDecisionResult{},lookupErr
 	} else if found {
+		if err=authorizeVariationDecisionReplay(ctx,tx,actor,orderID); err!=nil { return OrderVariationDecisionResult{},err }
 		if existing.DecisionID==nil { return OrderVariationDecisionResult{},ErrOrderVariationIdempotencyConflict }
 		decision,loadErr:=loadVariationDecisionByID(ctx,tx,*existing.DecisionID)
 		if loadErr!=nil { return OrderVariationDecisionResult{},loadErr }
