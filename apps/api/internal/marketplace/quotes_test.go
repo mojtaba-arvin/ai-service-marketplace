@@ -260,6 +260,72 @@ func TestInspectionQuoteRequiresCustomerApprovalPostgres(t *testing.T) {
 		"variation-rejection-1","Different reason"); !errors.Is(err,ErrOrderVariationIdempotencyConflict) {
 		t.Fatalf("same rejection key with changed reason must conflict: %v",err)
 	}
+
+	// Distinct concurrent proposal keys serialize on the order; only one may remain pending.
+	proposalRaceExpiry:=time.Now().UTC().Add(time.Hour)
+	var proposalRaceResults [2]OrderVariationProposalResult
+	var proposalRaceErrors [2]error
+	var proposalRaceWG sync.WaitGroup
+	for i:=range proposalRaceResults {
+		proposalRaceWG.Add(1)
+		go func(i int) {
+			defer proposalRaceWG.Done()
+			proposalRaceResults[i],proposalRaceErrors[i]=store.ProposeOrderQuoteVariation(ctx,professional,order.ID,quote.ID,
+				fmt.Sprintf("variation-proposal-race-%d",i),"Add a weatherproof cover","Concurrent proposal race",50,proposalRaceExpiry)
+		}(i)
+	}
+	proposalRaceWG.Wait()
+	proposalRaceSuccesses:=0
+	var raceVariation QuoteVariation
+	for i,raceErr:=range proposalRaceErrors {
+		if raceErr==nil {
+			proposalRaceSuccesses++
+			raceVariation=proposalRaceResults[i].Variation
+		} else if !errors.Is(raceErr,ErrQuoteStateConflict) {
+			t.Fatalf("concurrent proposal %d returned unexpected error: %v",i,raceErr)
+		}
+	}
+	if proposalRaceSuccesses!=1 || raceVariation.ID=="" {
+		t.Fatalf("concurrent proposals must leave exactly one pending variation: results=%#v errors=%#v",
+			proposalRaceResults,proposalRaceErrors)
+	}
+
+	// Approval and rejection race with different idempotency keys; exactly one terminal decision wins.
+	var decisionRaceResults [2]OrderVariationDecisionResult
+	var decisionRaceErrors [2]error
+	var decisionRaceWG sync.WaitGroup
+	decisionRaceWG.Add(2)
+	go func() {
+		defer decisionRaceWG.Done()
+		decisionRaceResults[0],decisionRaceErrors[0]=store.ApproveOrderQuoteVariation(ctx,customer,order.ID,raceVariation.ID,"variation-race-approve")
+	}()
+	go func() {
+		defer decisionRaceWG.Done()
+		decisionRaceResults[1],decisionRaceErrors[1]=store.RejectOrderQuoteVariation(ctx,customer,order.ID,raceVariation.ID,
+			"variation-race-reject","Customer rejected concurrent proposal")
+	}()
+	decisionRaceWG.Wait()
+	decisionRaceSuccesses:=0
+	winningAction:=""
+	for i,raceErr:=range decisionRaceErrors {
+		if raceErr==nil {
+			decisionRaceSuccesses++
+			winningAction=decisionRaceResults[i].Decision.Action
+		} else if !errors.Is(raceErr,ErrQuoteStateConflict) {
+			t.Fatalf("concurrent decision %d returned unexpected error: %v",i,raceErr)
+		}
+	}
+	if decisionRaceSuccesses!=1 || (winningAction!="approved" && winningAction!="rejected") {
+		t.Fatalf("approve/reject race must have one terminal winner: results=%#v errors=%#v",
+			decisionRaceResults,decisionRaceErrors)
+	}
+	var raceDecisionCount int
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM quote_variation_decisions WHERE variation_id=$1`,raceVariation.ID).Scan(&raceDecisionCount); err!=nil {
+		t.Fatal(err)
+	}
+	if raceDecisionCount!=1 {
+		t.Fatalf("approve/reject race must persist exactly one terminal decision, got %d",raceDecisionCount)
+	}
 	if _,err=store.RejectQuote(ctx,customer,quote.ID,"changed mind"); !errors.Is(err,ErrQuoteStateConflict) {
 		t.Fatalf("accepted quote cannot be rejected or rewritten: %v",err)
 	}
