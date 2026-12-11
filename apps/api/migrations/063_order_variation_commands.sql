@@ -91,7 +91,7 @@ CREATE OR REPLACE FUNCTION reject_order_variation_command_mutation() RETURNS tri
 BEGIN
     RAISE EXCEPTION 'order variation command history is immutable';
     RETURN NULL;
-END $;
+END $$;
 
 DROP TRIGGER IF EXISTS order_variation_commands_immutable ON order_variation_commands;
 CREATE TRIGGER order_variation_commands_immutable
