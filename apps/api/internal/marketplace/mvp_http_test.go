@@ -647,6 +647,7 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
         approveReplayBody["decision"].(map[string]any)["id"] != approveBody["decision"].(map[string]any)["id"] {
         t.Fatalf("variation approval idempotent replay: status=%d body=%s",approveReplay.Code,approveReplay.Body.String())
     }
+    var orderAmount int64
     if err=pool.QueryRow(ctx,`SELECT amount_minor FROM orders WHERE id=$1`,afterPriceOrderID).Scan(&orderAmount); err!=nil || orderAmount!=6500 {
         t.Fatalf("approved variation applies the order price exactly once: amount=%d err=%v",orderAmount,err)
     }
