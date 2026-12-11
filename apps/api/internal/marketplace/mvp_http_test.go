@@ -46,7 +46,7 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
         "012_settlement_reconciliation.sql","013_inspection_quotes.sql","014_quote_variations.sql",
         "015_order_schedule.sql","016_cancellation_policy.sql","017_provider_availability.sql",
         "018_dispatch_offers.sql","019_outbox_delivery.sql","020_professional_verification.sql",
-        "021_support_cases.sql","022_identity_memberships.sql","023_order_tenant_scope.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","025_auth_devices.sql","029_order_completion_approval.sql","030_analytics_event_projection.sql",        "031_operator_action_grants.sql","032_operator_permission_event_integrity.sql","041_operator_audit_read_grant.sql","052_identity_membership_lifecycle.sql","062_immutable_order_audit_outbox.sql",
+        "021_support_cases.sql","022_identity_memberships.sql","023_order_tenant_scope.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","025_auth_devices.sql","029_order_completion_approval.sql","030_analytics_event_projection.sql",        "031_operator_action_grants.sql","032_operator_permission_event_integrity.sql","041_operator_audit_read_grant.sql","052_identity_membership_lifecycle.sql","062_immutable_order_audit_outbox.sql","063_order_variation_commands.sql",
     }
     for _, name := range migrations {
         raw, readErr := os.ReadFile(filepath.Join("..","..","migrations",name))
@@ -572,5 +572,117 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
     originalTimelineResponse,originalTimeline := call(http.MethodGet,"/v1/orders/"+orderID,tokens["customer"],"",nil)
     if originalTimelineResponse.Code != http.StatusOK || originalTimeline["order"].(map[string]any)["amount_minor"] != float64(4500) {
         t.Fatalf("existing order must retain its immutable original price snapshot: status=%d body=%s",originalTimelineResponse.Code,originalTimelineResponse.Body.String())
+    }
+
+    afterPriceOrderID := afterPriceBody["order"].(map[string]any)["id"].(string)
+    variationDispatch,variationDispatchBody := call(http.MethodPost,"/v1/operator/orders/"+afterPriceOrderID+"/dispatch",tokens["operator"],"",nil)
+    if variationDispatch.Code != http.StatusCreated {
+        t.Fatalf("dispatch variation workflow order: status=%d body=%s",variationDispatch.Code,variationDispatch.Body.String())
+    }
+    variationOfferID := variationDispatchBody["offers"].([]any)[0].(map[string]any)["id"].(string)
+    variationAccept,_ := call(http.MethodPost,"/v1/professional/offers/"+variationOfferID+"/accept",tokens["professional"],"",nil)
+    if variationAccept.Code != http.StatusOK {
+        t.Fatalf("accept variation workflow order: status=%d body=%s",variationAccept.Code,variationAccept.Body.String())
+    }
+    workflowQuote,err := store.CreateQuote(ctx,professional,afterPriceOrderID,"Replace the damaged outdoor fixture",
+        time.Now().UTC().Add(time.Hour),[]QuoteLineInput{{Code:"labor",Description:"Electrical labor",Quantity:1,UnitAmountMinor:6000}},nil)
+    if err != nil { t.Fatalf("create workflow quote: %v",err) }
+    if _,err=store.ApproveQuote(ctx,customer,workflowQuote.ID); err != nil { t.Fatalf("customer approves workflow quote: %v",err) }
+    if _,err=store.AcceptQuote(ctx,professional,workflowQuote.ID); err != nil { t.Fatalf("professional accepts workflow quote: %v",err) }
+
+    var outboxBefore int
+    if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE aggregate_type='order' AND aggregate_id=$1`,afterPriceOrderID).Scan(&outboxBefore); err!=nil { t.Fatal(err) }
+    proposalPath := "/v1/professional/orders/"+afterPriceOrderID+"/quotes/"+workflowQuote.ID+"/variations"
+    proposalPayload := map[string]any{
+        "scope_delta":"Add weatherproof junction cover",
+        "reason":"Customer requested outdoor weather protection",
+        "amount_delta_minor":500,
+        "expires_at":time.Now().UTC().Add(time.Hour).Truncate(time.Microsecond).Format(time.RFC3339Nano),
+    }
+    proposalResponse,proposalBody := call(http.MethodPost,proposalPath,tokens["professional"],"mvp-variation-proposal-"+suffix,proposalPayload)
+    if proposalResponse.Code != http.StatusCreated || proposalBody["replayed"] != false {
+        t.Fatalf("professional proposes order variation: status=%d body=%s",proposalResponse.Code,proposalResponse.Body.String())
+    }
+    proposalObject := proposalBody["variation"].(map[string]any)
+    variationID := proposalObject["id"].(string)
+    if proposalObject["proposed_total_minor"] != float64(6500) ||
+        proposalBody["before"].(map[string]any)["amount_minor"] != float64(6000) ||
+        proposalBody["after"].(map[string]any)["amount_minor"] != float64(6500) {
+        t.Fatalf("variation must preserve before/after order price snapshots: %#v",proposalBody)
+    }
+    proposalReplay,proposalReplayBody := call(http.MethodPost,proposalPath,tokens["professional"],"mvp-variation-proposal-"+suffix,proposalPayload)
+    if proposalReplay.Code != http.StatusOK || proposalReplayBody["replayed"] != true ||
+        proposalReplayBody["variation"].(map[string]any)["id"] != variationID {
+        t.Fatalf("variation proposal idempotent replay: status=%d body=%s",proposalReplay.Code,proposalReplay.Body.String())
+    }
+    changedProposalPayload := map[string]any{
+        "scope_delta":"Add weatherproof junction cover",
+        "reason":"Customer requested outdoor weather protection",
+        "amount_delta_minor":501,
+        "expires_at":proposalPayload["expires_at"],
+    }
+    changedProposal,_ := call(http.MethodPost,proposalPath,tokens["professional"],"mvp-variation-proposal-"+suffix,changedProposalPayload)
+    if changedProposal.Code != http.StatusConflict {
+        t.Fatalf("same variation idempotency key with changed payload must conflict: status=%d",changedProposal.Code)
+    }
+    customerVariations,customerVariationsBody := call(http.MethodGet,"/v1/orders/"+afterPriceOrderID+"/variations",tokens["customer"],"",nil)
+    if customerVariations.Code != http.StatusOK || len(customerVariationsBody["variations"].([]any)) != 1 {
+        t.Fatalf("customer reads proposed order variations: status=%d body=%s",customerVariations.Code,customerVariations.Body.String())
+    }
+    professionalVariations,professionalVariationsBody := call(http.MethodGet,"/v1/professional/orders/"+afterPriceOrderID+"/variations",tokens["professional"],"",nil)
+    if professionalVariations.Code != http.StatusOK || len(professionalVariationsBody["variations"].([]any)) != 1 {
+        t.Fatalf("assigned professional reads order variations: status=%d body=%s",professionalVariations.Code,professionalVariations.Body.String())
+    }
+    otherVariations,_ := call(http.MethodGet,"/v1/orders/"+afterPriceOrderID+"/variations",tokens["other"],"",nil)
+    if otherVariations.Code != http.StatusForbidden {
+        t.Fatalf("unrelated customer cannot read order variations: status=%d",otherVariations.Code)
+    }
+    approvePath := "/v1/orders/"+afterPriceOrderID+"/variations/"+variationID+"/approve"
+    approveResponse,approveBody := call(http.MethodPost,approvePath,tokens["customer"],"mvp-variation-approval-"+suffix,nil)
+    if approveResponse.Code != http.StatusCreated || approveBody["decision"].(map[string]any)["action"] != "approved" {
+        t.Fatalf("customer approves order variation: status=%d body=%s",approveResponse.Code,approveResponse.Body.String())
+    }
+    approveReplay,approveReplayBody := call(http.MethodPost,approvePath,tokens["customer"],"mvp-variation-approval-"+suffix,nil)
+    if approveReplay.Code != http.StatusOK || approveReplayBody["replayed"] != true ||
+        approveReplayBody["decision"].(map[string]any)["id"] != approveBody["decision"].(map[string]any)["id"] {
+        t.Fatalf("variation approval idempotent replay: status=%d body=%s",approveReplay.Code,approveReplay.Body.String())
+    }
+    if err=pool.QueryRow(ctx,`SELECT amount_minor FROM orders WHERE id=$1`,afterPriceOrderID).Scan(&orderAmount); err!=nil || orderAmount!=6500 {
+        t.Fatalf("approved variation applies the order price exactly once: amount=%d err=%v",orderAmount,err)
+    }
+
+    secondProposalPayload := map[string]any{
+        "scope_delta":"Remove optional weather shield",
+        "reason":"Customer declined the optional accessory",
+        "amount_delta_minor":-100,
+        "expires_at":time.Now().UTC().Add(time.Hour).Truncate(time.Microsecond).Format(time.RFC3339Nano),
+    }
+    secondProposal,secondProposalBody := call(http.MethodPost,proposalPath,tokens["professional"],"mvp-variation-proposal-2-"+suffix,secondProposalPayload)
+    if secondProposal.Code != http.StatusCreated {
+        t.Fatalf("propose second order variation: status=%d body=%s",secondProposal.Code,secondProposal.Body.String())
+    }
+    secondVariationID := secondProposalBody["variation"].(map[string]any)["id"].(string)
+    rejectPath := "/v1/orders/"+afterPriceOrderID+"/variations/"+secondVariationID+"/reject"
+    rejectPayload := map[string]string{"reason":"Customer declined the optional accessory"}
+    rejectResponse,rejectBody := call(http.MethodPost,rejectPath,tokens["customer"],"mvp-variation-rejection-"+suffix,rejectPayload)
+    if rejectResponse.Code != http.StatusCreated || rejectBody["decision"].(map[string]any)["action"] != "rejected" {
+        t.Fatalf("customer rejects order variation: status=%d body=%s",rejectResponse.Code,rejectResponse.Body.String())
+    }
+    rejectReplay,rejectReplayBody := call(http.MethodPost,rejectPath,tokens["customer"],"mvp-variation-rejection-"+suffix,rejectPayload)
+    if rejectReplay.Code != http.StatusOK || rejectReplayBody["replayed"] != true {
+        t.Fatalf("variation rejection idempotent replay: status=%d body=%s",rejectReplay.Code,rejectReplay.Body.String())
+    }
+    changedReject,_ := call(http.MethodPost,rejectPath,tokens["customer"],"mvp-variation-rejection-"+suffix,
+        map[string]string{"reason":"Changed rejection reason"})
+    if changedReject.Code != http.StatusConflict {
+        t.Fatalf("same rejection key with changed reason must conflict: status=%d",changedReject.Code)
+    }
+    if err=pool.QueryRow(ctx,`SELECT amount_minor FROM orders WHERE id=$1`,afterPriceOrderID).Scan(&orderAmount); err!=nil || orderAmount!=6500 {
+        t.Fatalf("rejected variation must not change the order amount: amount=%d err=%v",orderAmount,err)
+    }
+    var outboxAfter int
+    if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE aggregate_type='order' AND aggregate_id=$1`,afterPriceOrderID).Scan(&outboxAfter); err!=nil { t.Fatal(err) }
+    if outboxAfter!=outboxBefore {
+        t.Fatalf("variation proposal/decision must not emit new order events before downstream compatibility: before=%d after=%d",outboxBefore,outboxAfter)
     }
 }
