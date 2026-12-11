@@ -88,6 +88,7 @@ func TestInspectionQuoteRequiresCustomerApprovalPostgres(t *testing.T) {
 	otherProvider,err:=store.CreateProviderProfile(ctx,otherProfessional,"Other licensed repair professional")
 	if err!=nil { t.Fatal(err) }
 	if err=store.AddProviderSkill(ctx,otherProfessional,otherProvider.ID,category.ID); err!=nil { t.Fatal(err) }
+	if err=store.AddProviderServiceArea(ctx,otherProfessional,otherProvider.ID,"OM","test-region","test-city","test-area"); err!=nil { t.Fatal(err) }
 	if err=store.VerifyProviderProfile(ctx,operator,otherProvider.ID); err!=nil { t.Fatal(err) }
 	if err=store.VerifyProviderSkill(ctx,operator,otherProvider.ID,category.ID); err!=nil { t.Fatal(err) }
 	if err=store.SetProviderActive(ctx,operator,otherProvider.ID,true); err!=nil { t.Fatal(err) }
