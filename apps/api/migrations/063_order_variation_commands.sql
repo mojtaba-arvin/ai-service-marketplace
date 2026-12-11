@@ -39,7 +39,9 @@ DECLARE
     variation_creator text;
     decision_variation text;
     decision_actor text;
+    decision_role text;
     decision_action text;
+    decision_reason text;
 BEGIN
     SELECT o.tenant_id,o.customer_id,o.assigned_provider_id,q.order_id,q.provider_id
     INTO current_tenant,current_customer,assigned_provider,quote_order,quote_provider
@@ -65,11 +67,12 @@ BEGIN
             RAISE EXCEPTION 'proposal command must be recorded by the currently assigned quote provider';
         END IF;
     ELSE
-        SELECT variation_id,actor_identity_id,action
-        INTO decision_variation,decision_actor,decision_action
+        SELECT variation_id,actor_identity_id,actor_role,action,reason
+        INTO decision_variation,decision_actor,decision_role,decision_action,decision_reason
         FROM quote_variation_decisions WHERE id=NEW.decision_id;
         IF decision_variation IS NULL OR decision_variation<>NEW.variation_id
-           OR decision_actor<>NEW.actor_identity_id
+           OR decision_actor<>NEW.actor_identity_id OR decision_role<>'customer'
+           OR decision_reason<>NEW.reason
            OR (NEW.command_type='approval' AND decision_action<>'approved')
            OR (NEW.command_type='rejection' AND decision_action<>'rejected')
            OR NEW.actor_identity_id<>current_customer THEN
@@ -87,7 +90,8 @@ FOR EACH ROW EXECUTE FUNCTION validate_order_variation_command();
 CREATE OR REPLACE FUNCTION reject_order_variation_command_mutation() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     RAISE EXCEPTION 'order variation command history is immutable';
-END $$;
+    RETURN NULL;
+END $;
 
 DROP TRIGGER IF EXISTS order_variation_commands_immutable ON order_variation_commands;
 CREATE TRIGGER order_variation_commands_immutable

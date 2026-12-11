@@ -306,8 +306,6 @@ func (s *Store) decideOrderQuoteVariation(ctx context.Context,actor Actor,orderI
 		(commandType=="rejection" && (reason=="" || len(reason)>1000)) {
 		return OrderVariationDecisionResult{},ErrForbidden
 	}
-	action:="approve"
-	if commandType=="rejection" { action="reject" }
 	hash:=orderVariationHash(orderVariationRequestHash{CommandType:commandType,OrderID:orderID,VariationID:variationID,Reason:reason})
 	tx,err:=s.DB.BeginTx(ctx,pgx.TxOptions{})
 	if err!=nil { return OrderVariationDecisionResult{},err }
