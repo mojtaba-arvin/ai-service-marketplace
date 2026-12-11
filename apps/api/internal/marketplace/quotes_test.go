@@ -21,7 +21,7 @@ func TestInspectionQuoteRequiresCustomerApprovalPostgres(t *testing.T) {
 	pool,err:=pgxpool.New(ctx,dsn)
 	if err!=nil { t.Fatal(err) }
 	defer pool.Close()
-	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","022_identity_memberships.sql","004_catalog.sql","005_pricing.sql","006_provider_eligibility.sql","013_inspection_quotes.sql","014_quote_variations.sql","015_order_schedule.sql","017_provider_availability.sql","018_dispatch_offers.sql","052_identity_membership_lifecycle.sql"} {
+	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","022_identity_memberships.sql","004_catalog.sql","005_pricing.sql","006_provider_eligibility.sql","013_inspection_quotes.sql","014_quote_variations.sql","015_order_schedule.sql","017_provider_availability.sql","018_dispatch_offers.sql","052_identity_membership_lifecycle.sql","063_order_variation_commands.sql"} {
 		migration,readErr:=os.ReadFile(filepath.Join("..","..","migrations",name))
 		if readErr!=nil { t.Fatal(readErr) }
 		if _,err=execMigrationScript(ctx, pool, migration); err!=nil { t.Fatalf("apply %s: %v",name,err) }
@@ -48,6 +48,7 @@ func TestInspectionQuoteRequiresCustomerApprovalPostgres(t *testing.T) {
 	if _,err=store.CreatePriceVersion(ctx,menu.ID,1000,"OMR"); err!=nil { t.Fatal(err) }
 	order,created,err:=store.CreateOrderFromPrice(ctx,customer.SubjectID,"quote-order-"+fmt.Sprint(time.Now().UnixNano()),menu.ID)
 	if err!=nil || !created { t.Fatalf("create priced order: %#v created=%v err=%v",order,created,err) }
+	if _,err=pool.Exec(ctx,`UPDATE orders SET tenant_id=$2 WHERE id=$1`,order.ID,customer.TenantID); err!=nil { t.Fatal(err) }
 	order,err=store.TransitionOrder(ctx,order.ID,"accepted")
 	if err!=nil || order.Status!="accepted" { t.Fatalf("accept order: %#v %v",order,err) }
 
@@ -196,6 +197,135 @@ func TestInspectionQuoteRequiresCustomerApprovalPostgres(t *testing.T) {
 	}
 	if err=pool.QueryRow(ctx,`SELECT amount_minor FROM orders WHERE id=$1`,order.ID).Scan(&orderAmount); err!=nil { t.Fatal(err) }
 	if orderAmount!=3200 { t.Fatalf("rejected variation must not change payable amount: %d",orderAmount) }
+
+	idempotentProposal,err:=store.ProposeOrderQuoteVariation(ctx,professional,order.ID,quote.ID,
+		"variation-proposal-1","Add weatherproof cover","Customer requested weather protection",300,time.Now().UTC().Add(time.Hour))
+	if err!=nil || idempotentProposal.Variation.ProposedTotalMinor!=3500 || idempotentProposal.Replayed {
+		t.Fatalf("idempotent variation proposal: %#v %v",idempotentProposal,err)
+	}
+	proposalReplay,err:=store.ProposeOrderQuoteVariation(ctx,professional,order.ID,quote.ID,
+		"variation-proposal-1","Add weatherproof cover","Customer requested weather protection",300,idempotentProposal.Variation.ExpiresAt)
+	if err!=nil || !proposalReplay.Replayed || proposalReplay.Variation.ID!=idempotentProposal.Variation.ID ||
+		proposalReplay.Before.AmountMinor!=3200 || proposalReplay.After.AmountMinor!=3500 {
+		t.Fatalf("variation proposal replay must return immutable snapshots: %#v %v",proposalReplay,err)
+	}
+	if _,err=store.ProposeOrderQuoteVariation(ctx,professional,order.ID,quote.ID,
+		"variation-proposal-1","Add weatherproof cover","Customer requested weather protection",301,idempotentProposal.Variation.ExpiresAt); !errors.Is(err,ErrOrderVariationIdempotencyConflict) {
+		t.Fatalf("same proposal key with changed amount must conflict: %v",err)
+	}
+	if len(idempotentProposal.Before.Lines)!=3 || len(idempotentProposal.After.Lines)!=4 ||
+		idempotentProposal.Before.Currency!="OMR" || idempotentProposal.After.Currency!="OMR" {
+		t.Fatalf("variation must capture before/after line, currency and price snapshots: before=%#v after=%#v",
+			idempotentProposal.Before,idempotentProposal.After)
+	}
+	decisionResult,err:=store.ApproveOrderQuoteVariation(ctx,customer,order.ID,idempotentProposal.Variation.ID,"variation-approval-1")
+	if err!=nil || decisionResult.Decision.Action!="approved" || decisionResult.Replayed {
+		t.Fatalf("idempotent variation approval: %#v %v",decisionResult,err)
+	}
+	decisionReplay,err:=store.ApproveOrderQuoteVariation(ctx,customer,order.ID,idempotentProposal.Variation.ID,"variation-approval-1")
+	if err!=nil || !decisionReplay.Replayed || decisionReplay.Decision.ID!=decisionResult.Decision.ID {
+		t.Fatalf("variation approval replay must return original decision: %#v %v",decisionReplay,err)
+	}
+	if _,err=store.ApproveOrderQuoteVariation(ctx,customer,order.ID,variation2.ID,"variation-approval-1"); !errors.Is(err,ErrOrderVariationIdempotencyConflict) {
+		t.Fatalf("same approval key for a different variation must conflict: %v",err)
+	}
+	if err=pool.QueryRow(ctx,`SELECT amount_minor FROM orders WHERE id=$1`,order.ID).Scan(&orderAmount); err!=nil || orderAmount!=3500 {
+		t.Fatalf("idempotent approval must apply one immutable price revision: amount=%d err=%v",orderAmount,err)
+	}
+	listedVariations,err:=store.ListOrderQuoteVariations(ctx,customer,order.ID)
+	if err!=nil { t.Fatalf("list customer order variations: %v",err) }
+	foundSnapshot:=false
+	for _,item:=range listedVariations {
+		if item.Variation.ID==idempotentProposal.Variation.ID {
+			foundSnapshot=item.Before.AmountMinor==3200 && item.After.AmountMinor==3500 &&
+				item.Decision!=nil && item.Decision.Action=="approved"
+		}
+	}
+	if !foundSnapshot { t.Fatalf("customer variation list must expose immutable snapshots and decision: %#v",listedVariations) }
+
+	idempotentRejectProposal,err:=store.ProposeOrderQuoteVariation(ctx,professional,order.ID,quote.ID,
+		"variation-proposal-2","Remove optional accessory","Customer declined the accessory", -100,time.Now().UTC().Add(time.Hour))
+	if err!=nil { t.Fatalf("propose variation for rejection replay: %v",err) }
+	rejectResult,err:=store.RejectOrderQuoteVariation(ctx,customer,order.ID,idempotentRejectProposal.Variation.ID,
+		"variation-rejection-1","Customer declined accessory")
+	if err!=nil || rejectResult.Decision.Action!="rejected" || rejectResult.Replayed {
+		t.Fatalf("idempotent variation rejection: %#v %v",rejectResult,err)
+	}
+	rejectReplay,err:=store.RejectOrderQuoteVariation(ctx,customer,order.ID,idempotentRejectProposal.Variation.ID,
+		"variation-rejection-1","Customer declined accessory")
+	if err!=nil || !rejectReplay.Replayed || rejectReplay.Decision.ID!=rejectResult.Decision.ID {
+		t.Fatalf("variation rejection replay must return original decision: %#v %v",rejectReplay,err)
+	}
+	if _,err=store.RejectOrderQuoteVariation(ctx,customer,order.ID,idempotentRejectProposal.Variation.ID,
+		"variation-rejection-1","Different reason"); !errors.Is(err,ErrOrderVariationIdempotencyConflict) {
+		t.Fatalf("same rejection key with changed reason must conflict: %v",err)
+	}
+
+	// Distinct concurrent proposal keys serialize on the order; only one may remain pending.
+	proposalRaceExpiry:=time.Now().UTC().Add(time.Hour)
+	var proposalRaceResults [2]OrderVariationProposalResult
+	var proposalRaceErrors [2]error
+	var proposalRaceWG sync.WaitGroup
+	for i:=range proposalRaceResults {
+		proposalRaceWG.Add(1)
+		go func(i int) {
+			defer proposalRaceWG.Done()
+			proposalRaceResults[i],proposalRaceErrors[i]=store.ProposeOrderQuoteVariation(ctx,professional,order.ID,quote.ID,
+				fmt.Sprintf("variation-proposal-race-%d",i),"Add a weatherproof cover","Concurrent proposal race",50,proposalRaceExpiry)
+		}(i)
+	}
+	proposalRaceWG.Wait()
+	proposalRaceSuccesses:=0
+	var raceVariation QuoteVariation
+	for i,raceErr:=range proposalRaceErrors {
+		if raceErr==nil {
+			proposalRaceSuccesses++
+			raceVariation=proposalRaceResults[i].Variation
+		} else if !errors.Is(raceErr,ErrQuoteStateConflict) {
+			t.Fatalf("concurrent proposal %d returned unexpected error: %v",i,raceErr)
+		}
+	}
+	if proposalRaceSuccesses!=1 || raceVariation.ID=="" {
+		t.Fatalf("concurrent proposals must leave exactly one pending variation: results=%#v errors=%#v",
+			proposalRaceResults,proposalRaceErrors)
+	}
+
+	// Approval and rejection race with different idempotency keys; exactly one terminal decision wins.
+	var decisionRaceResults [2]OrderVariationDecisionResult
+	var decisionRaceErrors [2]error
+	var decisionRaceWG sync.WaitGroup
+	decisionRaceWG.Add(2)
+	go func() {
+		defer decisionRaceWG.Done()
+		decisionRaceResults[0],decisionRaceErrors[0]=store.ApproveOrderQuoteVariation(ctx,customer,order.ID,raceVariation.ID,"variation-race-approve")
+	}()
+	go func() {
+		defer decisionRaceWG.Done()
+		decisionRaceResults[1],decisionRaceErrors[1]=store.RejectOrderQuoteVariation(ctx,customer,order.ID,raceVariation.ID,
+			"variation-race-reject","Customer rejected concurrent proposal")
+	}()
+	decisionRaceWG.Wait()
+	decisionRaceSuccesses:=0
+	winningAction:=""
+	for i,raceErr:=range decisionRaceErrors {
+		if raceErr==nil {
+			decisionRaceSuccesses++
+			winningAction=decisionRaceResults[i].Decision.Action
+		} else if !errors.Is(raceErr,ErrQuoteStateConflict) {
+			t.Fatalf("concurrent decision %d returned unexpected error: %v",i,raceErr)
+		}
+	}
+	if decisionRaceSuccesses!=1 || (winningAction!="approved" && winningAction!="rejected") {
+		t.Fatalf("approve/reject race must have one terminal winner: results=%#v errors=%#v",
+			decisionRaceResults,decisionRaceErrors)
+	}
+	var raceDecisionCount int
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM quote_variation_decisions WHERE variation_id=$1`,raceVariation.ID).Scan(&raceDecisionCount); err!=nil {
+		t.Fatal(err)
+	}
+	if raceDecisionCount!=1 {
+		t.Fatalf("approve/reject race must persist exactly one terminal decision, got %d",raceDecisionCount)
+	}
 	if _,err=store.RejectQuote(ctx,customer,quote.ID,"changed mind"); !errors.Is(err,ErrQuoteStateConflict) {
 		t.Fatalf("accepted quote cannot be rejected or rewritten: %v",err)
 	}

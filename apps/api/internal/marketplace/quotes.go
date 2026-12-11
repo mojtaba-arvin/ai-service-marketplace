@@ -63,7 +63,8 @@ type InspectionQuote struct {
 
 type QuoteDecision struct {
 	ID string `json:"id"`
-	QuoteID string `json:"quote_id"`
+	QuoteID string `json:"quote_id,omitempty"`
+	VariationID string `json:"variation_id,omitempty"`
 	ActorIdentityID string `json:"actor_identity_id"`
 	ActorRole string `json:"actor_role"`
 	Action string `json:"action"`

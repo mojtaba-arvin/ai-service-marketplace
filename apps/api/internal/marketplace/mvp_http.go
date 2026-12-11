@@ -423,6 +423,12 @@ func (h *Handler) serveMVP(w http.ResponseWriter, r *http.Request) bool {
         h.operatorPriceMenus(w,r); return true
     case r.Method == http.MethodPost && strings.HasPrefix(path,"/v1/operator/pricing/menus/") && strings.HasSuffix(path,"/publish"):
         h.publishOperatorPriceVersion(w,r); return true
+    case r.Method == http.MethodPost && strings.HasPrefix(path,"/v1/professional/orders/") &&
+        strings.Contains(path,"/quotes/") && strings.HasSuffix(path,"/variations"):
+        h.proposeOrderQuoteVariation(w,r); return true
+    case r.Method == http.MethodGet && strings.HasPrefix(path,"/v1/professional/orders/") &&
+        strings.HasSuffix(path,"/variations"):
+        h.listOrderQuoteVariations(w,r); return true
     case r.Method == http.MethodPost && path == "/v1/orders":
         h.createScheduledOrder(w,r); return true
     case r.Method == http.MethodGet && path == "/v1/orders":
@@ -431,6 +437,12 @@ func (h *Handler) serveMVP(w http.ResponseWriter, r *http.Request) bool {
         h.reorderScheduledOrder(w,r); return true
     case r.Method == http.MethodPost && strings.HasPrefix(path,"/v1/orders/") && strings.HasSuffix(path,"/completion-approval"):
         h.approveOrderCompletion(w,r); return true
+    case r.Method == http.MethodGet && strings.HasPrefix(path,"/v1/orders/") && strings.HasSuffix(path,"/variations"):
+        h.listOrderQuoteVariations(w,r); return true
+    case r.Method == http.MethodPost && strings.HasPrefix(path,"/v1/orders/") &&
+        strings.Contains(path,"/variations/") &&
+        (strings.HasSuffix(path,"/approve") || strings.HasSuffix(path,"/reject")):
+        h.decideOrderQuoteVariation(w,r); return true
     case r.Method == http.MethodGet && strings.HasPrefix(path,"/v1/orders/"):
         h.orderTimeline(w,r); return true
     case r.Method == http.MethodPost && strings.HasPrefix(path,"/v1/orders/") && strings.HasSuffix(path,"/cancel"):
