@@ -226,6 +226,7 @@ func (s *Store) ProposeOrderQuoteVariation(ctx context.Context,actor Actor,order
 	tx,err:=s.DB.BeginTx(ctx,pgx.TxOptions{})
 	if err!=nil { return OrderVariationProposalResult{},err }
 	defer tx.Rollback(ctx)
+	if err=authorizeMembershipTx(ctx,tx,actor,RoleProfessional); err!=nil { return OrderVariationProposalResult{},err }
 	if err=lockOrderVariationKey(ctx,tx,actor,idempotencyKey); err!=nil { return OrderVariationProposalResult{},err }
 	if existing,found,lookupErr:=lookupOrderVariationCommand(ctx,tx,actor,idempotencyKey,"proposal",hash); lookupErr!=nil {
 		return OrderVariationProposalResult{},lookupErr
@@ -301,15 +302,20 @@ func (s *Store) RejectOrderQuoteVariation(ctx context.Context,actor Actor,orderI
 func (s *Store) decideOrderQuoteVariation(ctx context.Context,actor Actor,orderID,variationID,idempotencyKey,commandType,reason string) (OrderVariationDecisionResult,error) {
 	idempotencyKey=strings.TrimSpace(idempotencyKey)
 	reason=strings.TrimSpace(reason)
-	if actor.Role!=RoleCustomer || actor.SubjectID=="" || actor.TenantID=="" ||
-		orderID=="" || variationID=="" || idempotencyKey=="" || len(idempotencyKey)>200 ||
-		(commandType=="rejection" && (reason=="" || len(reason)>1000)) {
+	if actor.Role!=RoleCustomer || actor.SubjectID=="" || actor.TenantID=="" {
 		return OrderVariationDecisionResult{},ErrForbidden
+	}
+	if orderID=="" || variationID=="" || idempotencyKey=="" || len(idempotencyKey)>200 {
+		return OrderVariationDecisionResult{},ErrInvalidQuote
+	}
+	if commandType=="rejection" && (reason=="" || len(reason)>1000) {
+		return OrderVariationDecisionResult{},ErrInvalidQuote
 	}
 	hash:=orderVariationHash(orderVariationRequestHash{CommandType:commandType,OrderID:orderID,VariationID:variationID,Reason:reason})
 	tx,err:=s.DB.BeginTx(ctx,pgx.TxOptions{})
 	if err!=nil { return OrderVariationDecisionResult{},err }
 	defer tx.Rollback(ctx)
+	if err=authorizeMembershipTx(ctx,tx,actor,RoleCustomer); err!=nil { return OrderVariationDecisionResult{},err }
 	if err=lockOrderVariationKey(ctx,tx,actor,idempotencyKey); err!=nil { return OrderVariationDecisionResult{},err }
 	if existing,found,lookupErr:=lookupOrderVariationCommand(ctx,tx,actor,idempotencyKey,commandType,hash); lookupErr!=nil {
 		return OrderVariationDecisionResult{},lookupErr
@@ -364,7 +370,7 @@ func (s *Store) ListOrderQuoteVariations(ctx context.Context,actor Actor,orderID
 	if (actor.Role!=RoleCustomer && actor.Role!=RoleProfessional) || actor.SubjectID=="" || actor.TenantID=="" || orderID=="" {
 		return nil,ErrForbidden
 	}
-	tx,err:=s.DB.BeginTx(ctx,pgx.TxOptions{AccessMode:pgx.ReadOnly})
+	tx,err:=s.DB.BeginTx(ctx,pgx.TxOptions{})
 	if err!=nil { return nil,err }
 	defer tx.Rollback(ctx)
 	if err=authorizeMembershipTx(ctx,tx,actor,actor.Role); err!=nil { return nil,err }

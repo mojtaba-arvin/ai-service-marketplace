@@ -320,7 +320,7 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
     }
     var idempotentOrderCount,idempotentCreateEvents int
     if err=pool.QueryRow(ctx,`SELECT count(*) FROM orders WHERE tenant_id=$1 AND customer_id=$2 AND idempotency_key=$3`,tenantID,customer.SubjectID,"mvp-order-1-"+suffix).Scan(&idempotentOrderCount);err!=nil { t.Fatal(err) }
-    if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE aggregate_type='order' AND aggregate_id=$1 AND event_type='order.created'`,orderID).Scan(&idempotentCreateEvents);err!=nil { t.Fatal(err) }
+    if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE aggregate_id=$1 AND event_type='order.created'`,orderID).Scan(&idempotentCreateEvents);err!=nil { t.Fatal(err) }
     if idempotentOrderCount!=1 || idempotentCreateEvents!=1 {
         t.Fatalf("idempotency replay/conflict must retain one order and one creation event: orders=%d events=%d",idempotentOrderCount,idempotentCreateEvents)
     }
@@ -379,9 +379,9 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
         t.Fatalf("rejected transition must preserve completed state: status=%q err=%v",unchangedStatus,err)
     }
     var stateEventCount,startedEventCount,completedEventCount int
-    if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE aggregate_type='order' AND aggregate_id=$1 AND event_type='order.state_changed'`,orderID).Scan(&stateEventCount);err!=nil { t.Fatal(err) }
-    if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE aggregate_type='order' AND aggregate_id=$1 AND event_type='order.state_changed' AND payload->>'tenant_id'=$2 AND payload->'aggregate'->>'id'=$1 AND payload->'data'->>'from'='accepted' AND payload->'data'->>'to'='in_progress'`,orderID,tenantID).Scan(&startedEventCount);err!=nil { t.Fatal(err) }
-    if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE aggregate_type='order' AND aggregate_id=$1 AND event_type='order.state_changed' AND payload->>'tenant_id'=$2 AND payload->'aggregate'->>'id'=$1 AND payload->'data'->>'from'='in_progress' AND payload->'data'->>'to'='completed'`,orderID,tenantID).Scan(&completedEventCount);err!=nil { t.Fatal(err) }
+    if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE aggregate_id=$1 AND event_type='order.state_changed'`,orderID).Scan(&stateEventCount);err!=nil { t.Fatal(err) }
+    if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE aggregate_id=$1 AND event_type='order.state_changed' AND payload->>'tenant_id'=$2 AND payload->'aggregate'->>'id'=$1 AND payload->'data'->>'from'='accepted' AND payload->'data'->>'to'='in_progress'`,orderID,tenantID).Scan(&startedEventCount);err!=nil { t.Fatal(err) }
+    if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE aggregate_id=$1 AND event_type='order.state_changed' AND payload->>'tenant_id'=$2 AND payload->'aggregate'->>'id'=$1 AND payload->'data'->>'from'='in_progress' AND payload->'data'->>'to'='completed'`,orderID,tenantID).Scan(&completedEventCount);err!=nil { t.Fatal(err) }
     if stateEventCount!=2 || startedEventCount!=1 || completedEventCount!=1 {
         t.Fatalf("order audit must contain exactly the two committed, tenant-scoped state transitions: total=%d started=%d completed=%d",stateEventCount,startedEventCount,completedEventCount)
     }
@@ -591,7 +591,7 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
     if _,err=store.AcceptQuote(ctx,professional,workflowQuote.ID); err != nil { t.Fatalf("professional accepts workflow quote: %v",err) }
 
     var outboxBefore int
-    if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE aggregate_type='order' AND aggregate_id=$1`,afterPriceOrderID).Scan(&outboxBefore); err!=nil { t.Fatal(err) }
+    if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE aggregate_id=$1`,afterPriceOrderID).Scan(&outboxBefore); err!=nil { t.Fatal(err) }
     proposalPath := "/v1/professional/orders/"+afterPriceOrderID+"/quotes/"+workflowQuote.ID+"/variations"
     proposalPayload := map[string]any{
         "scope_delta":"Add weatherproof junction cover",
@@ -681,7 +681,7 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
         t.Fatalf("rejected variation must not change the order amount: amount=%d err=%v",orderAmount,err)
     }
     var outboxAfter int
-    if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE aggregate_type='order' AND aggregate_id=$1`,afterPriceOrderID).Scan(&outboxAfter); err!=nil { t.Fatal(err) }
+    if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE aggregate_id=$1`,afterPriceOrderID).Scan(&outboxAfter); err!=nil { t.Fatal(err) }
     if outboxAfter!=outboxBefore {
         t.Fatalf("variation proposal/decision must not emit new order events before downstream compatibility: before=%d after=%d",outboxBefore,outboxAfter)
     }
