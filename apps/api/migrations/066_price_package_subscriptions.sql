@@ -54,6 +54,9 @@ DECLARE
     price_currency text;
     market_currency text;
 BEGIN
+    IF TG_OP = 'DELETE' THEN
+        RAISE EXCEPTION 'service package versions cannot be deleted';
+    END IF;
     IF TG_OP = 'UPDATE' THEN
         IF OLD.status = 'published' THEN
             RAISE EXCEPTION 'published service package versions are immutable';
@@ -108,7 +111,7 @@ END $$;
 
 DROP TRIGGER IF EXISTS service_package_versions_guard ON service_package_versions;
 CREATE TRIGGER service_package_versions_guard
-BEFORE INSERT OR UPDATE ON service_package_versions
+BEFORE INSERT OR UPDATE OR DELETE ON service_package_versions
 FOR EACH ROW EXECUTE FUNCTION guard_service_package_version();
 
 CREATE OR REPLACE FUNCTION reject_service_package_mutation() RETURNS trigger LANGUAGE plpgsql AS $$
