@@ -353,10 +353,10 @@ expiresAt := time.Now().UTC().Add(time.Hour)
 
 	if _, err = pool.Exec(ctx, `
 		CREATE OR REPLACE FUNCTION reject_test_subscription_transition() RETURNS trigger
-		LANGUAGE plpgsql AS $
+		LANGUAGE plpgsql AS $$
 		BEGIN
 			RAISE EXCEPTION 'test audit persistence unavailable';
-		END $;
+		END $$;
 	`); err != nil {
 		t.Fatal(err)
 	}
