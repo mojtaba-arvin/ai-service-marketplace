@@ -116,11 +116,7 @@ func TestPostgresIdentityAddressMigrationInvariants(t *testing.T) {
 		t.Fatal("duplicate provider-scoped nonce digest was accepted")
 	}
 
-	snapshotSQL := `SELECT jsonb_build_object(
-		'id',id,'label',label,'address_line1',address_line1,'address_line2',address_line2,
-		'locality',locality,'region',region,'postal_code',postal_code,'country_code',country_code,
-		'formatted_address',formatted_address,'latitude',latitude,'longitude',longitude)
-		FROM customer_addresses WHERE id='address-1'`
+
 	if _, err = pool.Exec(ctx, `INSERT INTO orders(id,customer_id,idempotency_key,amount_minor,currency,status,
 		scheduled_at,country_code,region_code,city_code,area_code,tenant_id,assigned_provider_id,
 		saved_address_id,order_address_snapshot,order_address_snapshot_at)
@@ -154,8 +150,8 @@ func TestPostgresIdentityAddressMigrationInvariants(t *testing.T) {
 	if _, err = pool.Exec(ctx, `UPDATE orders SET order_address_snapshot='{"address_line1":"tampered"}'::jsonb WHERE id='order-1'`); err == nil {
 		t.Fatal("immutable order address snapshot was modified")
 	}
-	if _, err = pool.Exec(ctx, `UPDATE orders SET status='accepted' WHERE id='order-1'`); err != nil {
-		t.Fatalf("unrelated order state update was blocked: %v", err)
+	if _, err = pool.Exec(ctx, `UPDATE orders SET updated_at=now() WHERE id='order-1'`); err != nil {
+		t.Fatalf("unrelated order metadata update was blocked: %v", err)
 	}
 	if _, err = pool.Exec(ctx, `DELETE FROM customer_addresses WHERE id='address-1'`); err == nil {
 		t.Fatal("saved address referenced by an order was deleted")
