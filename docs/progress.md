@@ -232,3 +232,52 @@ No separate independent QA operator, acceptance worker, or external sign-off is 
 - A guarded Gateway GH-005 deletion request for `test/issue-326-finance-concurrency-latest` at `83c24976630eeea959f2d33edd417f5bfd7fadde` failed closed because the branch has unique tree content not present on `main`. No ref was deleted. Although the relevant test function bodies are present on main via merged PR #411, the branch is advanced/unmerged and is retained; do not retry or bypass the Gateway/branch-lifecycle guard.
 - Other advanced/unmerged historical branches remain preserved. No default-branch rewrite, force-push, required-check bypass, or direct write to `main` occurred.
 - Documentation reconciliation is tracked in Issue #786 and non-draft PR #787. Its worker branch `docs/issue-786-refresh-shared-integration-queue-through-migration-064` was created from the exact main SHA above with no base divergence; its exact-head checks are the merge gate.
+
+## Live branch-lifecycle and roadmap reconciliation — 2026-12-12
+
+Source snapshot: `main` at `155e7caf3a70f92b62a9afd360624c0a07d28c1a`. The live GraphQL count query reports **234 branch refs** (including this documentation refresh branch) and **2 open PRs**. The open-PR inventory is complete; both implementation PR heads match their direct branch refs. This documentation PR is separate from those two implementation PRs.
+
+### Open implementation PRs
+
+| PR | Exact head | Current relation to main | Exact-head checks | Disposition |
+|---|---|---|---|---|
+| #276 | `7db0e63cf773c7bb50a9b9226cbd8a0cb8d3e7c9` | Draft; 14 ahead / 0 behind; mergeable | CI, Security and Commit identity passed | Keep Draft. External consumer compatibility evidence #626 is still absent. |
+| #266 | `3c41223acf1c9fb886f04f4332ec73188f116b6d` | Draft; 26 ahead / 948 behind; diverged | CI, Security and Work Item Guard passed on the exact head | Keep Draft. Do not rebase/update or merge while #626 remains unresolved. The 2026-12-05 Work Item Guard failure was superseded by the passing exact-head rerun on 2026-12-12. |
+
+### Guarded branch cleanup
+
+Three superseded issue-233 refs were deleted through Gateway GH-005 after exact-SHA, default-branch-SHA, open-PR, workflow and tree-content checks:
+
+- `feature/issue-233-device-security-privacy` — `fabd68d434d2d07e85566d13e9c89577953e1e83`; zero commits ahead and zero changed paths.
+- `feature/issue-233-privacy-orchestration-contracts` — `1cb3ec550c234c0e87c64dfd254654d78f53f9ab`; history-only, with both changed tree entries matching main.
+- `feature/issue-233-privacy-orchestration-mainline` — `c97ba2d21f119090fc4ef6dcd9f63d9123e0f773`; history-only, with both changed tree entries matching main.
+
+Seven annotated archive tags were created and read back against their exact source heads:
+
+- `archive-issue-217-legacy-branch-20261212` → `0a7080ded95162e9298cf1f417e536cca6c59699`
+- `archive-issue-318-stacked-source-20261212` → `5b86f58aa9706a5f97efaf23104fe4a10b0c8dcc`
+- `archive-issue-318-worker-contract-20261212` → `5eb4ad098002b03c1e1eda6c690dd6a349271065`
+- `archive-issue-318-current-main-v2-20261212` → `234655943dd3b21e11d1eeb34e83df722b79cab8`
+- `archive-issue-261-analytics-event-fact-projection-head-20261212` → `df726ebccb0074b871c68627ed2293450bf7ec94`
+- `archive-issue-233-privacy-orchestration-mainline-20261212` → `c97ba2d21f119090fc4ef6dcd9f63d9123e0f773`
+- `archive-issue-233-device-privacy-policy-mainline-20261212` → `b1f3ef076d6b17d08ef345769cb124b6435ede0f`
+
+### Historical refs intentionally retained
+
+- #217/#318 source branches retain unique historical tree content; their archive tags preserve the exact heads. The current implementation is represented by merged PRs #550/#566; #318 still has adopter-owned retention/key/restore gates.
+- #261's current head is 13 commits beyond its earlier archive tag and contains the superseded projector/summary implementation and obsolete migration 025. Its current head is now separately tagged; do not merge it or reintroduce migration 025.
+- #312's refresh branch and #326's concurrency test variants differ from current main, even where they match earlier merged PR heads. Preserve them; do not retry deletion.
+- #522 v3-v5 match the older PR #594 tree, but current main changed those files in PR #647. GH-005 refused the v3 deletion because its tree content is not present on current main; the prior eligibility note was corrected. Preserve v3-v5.
+- The two issue-233 policy-document refs remain because their spec text differs from current main; the mainline documentation head is tagged. Other branches explicitly marked historical by issues #273, #282, #296, #308, #337, #373, #374, #598, #627, #709 and #719 remain untouched.
+- Active issue reservations with no unique commits remain preserved. No force-push, branch rewrite, direct push to main, or CI bypass was used.
+
+### Remaining roadmap gates
+
+- **#626:** real adopter/external outbox consumer inventory, version, schema and migration-window evidence is still required. Internal CI and placeholder receivers do not satisfy this gate.
+- **#502:** adopter retention, backup expiry, coordinated restore and key-retirement policy/evidence remain required; automatic destructive cleanup stays disabled.
+- **#503:** adopter tax configuration is required before invoice issuance.
+- **#314 / #87:** event-time finality remains dependent on canonical event provenance and metric-family contracts; migration 036 is already occupied.
+- **#57 / #653:** public deployment/restore evidence and deployment-owned key provisioning remain outstanding.
+- **#562 / #623:** owner-side ruleset required-check update and verification remain outstanding.
+
+Acceptance boundary is unchanged: 95 feature entries, 0 accepted pass flags, migrations 001–064 only, no migration 065+, no production credentials/data/activation and no feature acceptance mutation.
