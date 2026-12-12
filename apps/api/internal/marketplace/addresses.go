@@ -112,7 +112,7 @@ func GeocodeSavedAddress(ctx context.Context, matrix *marketconfig.Matrix, marke
 func (s *Store) CreateSavedAddress(ctx context.Context, actor Actor, registry *marketconfig.Registry, marketID, locale string, input SavedAddressInput, geocoded *adapters.GeocodeResult) (SavedAddress,error) {
 	if err:=validateAddressActor(actor);err!=nil{return SavedAddress{},err}
 	if err:=validateAddressScope(registry,marketID,locale);err!=nil{return SavedAddress{},err}
-	if err:=validateSavedAddress(input);err!=nil{return SavedAddress{},err}
+	if input.CountryCode!=marketID{return SavedAddress{},ErrInvalidAddress};if err:=validateSavedAddress(input);err!=nil{return SavedAddress{},err}
 	if err:=validateGeocodeResult(geocoded);err!=nil{return SavedAddress{},err}
 	id,err:=newID();if err!=nil{return SavedAddress{},err}
 	formatted, latitude, longitude, provider, version := savedAddressGeocodeFields(input, geocoded)
@@ -148,7 +148,7 @@ func (s *Store) ListSavedAddresses(ctx context.Context, actor Actor, registry *m
 func (s *Store) UpdateSavedAddress(ctx context.Context, actor Actor, registry *marketconfig.Registry, marketID, locale, addressID string, input SavedAddressInput, geocoded *adapters.GeocodeResult) (SavedAddress,error) {
 	if err:=validateAddressActor(actor);err!=nil{return SavedAddress{},err}
 	if err:=validateAddressScope(registry,marketID,locale);err!=nil{return SavedAddress{},err}
-	if err:=validateSavedAddress(input);err!=nil{return SavedAddress{},err}
+	if input.CountryCode!=marketID{return SavedAddress{},ErrInvalidAddress};if err:=validateSavedAddress(input);err!=nil{return SavedAddress{},err}
 	if err:=validateGeocodeResult(geocoded);err!=nil{return SavedAddress{},err}
 	formatted, latitude, longitude, provider, version := savedAddressGeocodeFields(input, geocoded)
 	var out SavedAddress
@@ -168,12 +168,12 @@ func (s *Store) SetDefaultSavedAddress(ctx context.Context, actor Actor, registr
 	if err:=validateAddressActor(actor);err!=nil{return err}
 	if err:=validateAddressScope(registry,marketID,locale);err!=nil{return err}
 	tx,err:=s.DB.BeginTx(ctx,pgx.TxOptions{});if err!=nil{return err};defer tx.Rollback(ctx)
-	lockKey:=actor.SubjectID+":"+actor.TenantID+":"+marketID+":"+locale
+	lockKey:=actor.SubjectID+":"+actor.TenantID+":"+marketID
 	if _,err=tx.Exec(ctx,`SELECT pg_advisory_xact_lock(hashtextextended($1,0))`,lockKey);err!=nil{return err}
 	var found string
 	err=tx.QueryRow(ctx,`SELECT id FROM customer_addresses WHERE id=$1 AND identity_id=$2 AND tenant_id=$3 AND market_code=$4 AND locale=$5 FOR UPDATE`,addressID,actor.SubjectID,actor.TenantID,marketID,locale).Scan(&found)
 	if errors.Is(err,pgx.ErrNoRows){return ErrAddressNotFound};if err!=nil{return err}
-	if _,err=tx.Exec(ctx,`UPDATE customer_addresses SET is_default=false,updated_at=now() WHERE identity_id=$1 AND tenant_id=$2 AND market_code=$3 AND locale=$4 AND is_default=true`,actor.SubjectID,actor.TenantID,marketID,locale);err!=nil{return err}
+	if _,err=tx.Exec(ctx,`UPDATE customer_addresses SET is_default=false,updated_at=now() WHERE identity_id=$1 AND tenant_id=$2 AND market_code=$3 AND is_default=true`,actor.SubjectID,actor.TenantID,marketID);err!=nil{return err}
 	if _,err=tx.Exec(ctx,`UPDATE customer_addresses SET is_default=true,updated_at=now() WHERE id=$1`,addressID);err!=nil{return err}
 	return tx.Commit(ctx)
 }
