@@ -21,7 +21,7 @@ func TestInspectionQuoteRequiresCustomerApprovalPostgres(t *testing.T) {
 	pool,err:=pgxpool.New(ctx,dsn)
 	if err!=nil { t.Fatal(err) }
 	defer pool.Close()
-	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","022_identity_memberships.sql","004_catalog.sql","005_pricing.sql","006_provider_eligibility.sql","013_inspection_quotes.sql","014_quote_variations.sql","015_order_schedule.sql","017_provider_availability.sql","018_dispatch_offers.sql","052_identity_membership_lifecycle.sql","063_order_variation_commands.sql"} {
+	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","022_identity_memberships.sql","023_order_tenant_scope.sql","004_catalog.sql","005_pricing.sql","006_provider_eligibility.sql","013_inspection_quotes.sql","014_quote_variations.sql","015_order_schedule.sql","017_provider_availability.sql","018_dispatch_offers.sql","052_identity_membership_lifecycle.sql","063_order_variation_commands.sql","065_inspection_quote_commands.sql"} {
 		migration,readErr:=os.ReadFile(filepath.Join("..","..","migrations",name))
 		if readErr!=nil { t.Fatal(readErr) }
 		if _,err=execMigrationScript(ctx, pool, migration); err!=nil { t.Fatalf("apply %s: %v",name,err) }
@@ -59,7 +59,7 @@ func TestInspectionQuoteRequiresCustomerApprovalPostgres(t *testing.T) {
 	if err=store.VerifyProviderProfile(ctx,operator,provider.ID); err!=nil { t.Fatal(err) }
 	if err=store.VerifyProviderSkill(ctx,operator,provider.ID,category.ID); err!=nil { t.Fatal(err) }
 	if err=store.SetProviderActive(ctx,operator,provider.ID,true); err!=nil { t.Fatal(err) }
-	if _,err=store.CreateQuote(ctx,professional,order.ID,"unassigned order",time.Now().UTC().Add(time.Hour),
+	if _,_,err=store.CreateQuoteWithIdempotency(ctx,professional,order.ID,"unassigned-order-"+order.ID,"unassigned order",time.Now().UTC().Add(time.Hour),
 		[]QuoteLineInput{{Code:"labor",Description:"Labor",Quantity:1,UnitAmountMinor:100}},nil); !errors.Is(err,ErrQuoteOrderNotReady) {
 		t.Fatalf("quote creation must require an accepted provider assignment: %v",err)
 	}
@@ -93,22 +93,49 @@ func TestInspectionQuoteRequiresCustomerApprovalPostgres(t *testing.T) {
 	if err=store.VerifyProviderProfile(ctx,operator,otherProvider.ID); err!=nil { t.Fatal(err) }
 	if err=store.VerifyProviderSkill(ctx,operator,otherProvider.ID,category.ID); err!=nil { t.Fatal(err) }
 	if err=store.SetProviderActive(ctx,operator,otherProvider.ID,true); err!=nil { t.Fatal(err) }
-	if _,err=store.CreateQuote(ctx,otherProfessional,order.ID,"wrong provider",time.Now().UTC().Add(time.Hour),
+	if _,_,err=store.CreateQuoteWithIdempotency(ctx,otherProfessional,order.ID,"wrong-provider-"+order.ID,"wrong provider",time.Now().UTC().Add(time.Hour),
 		[]QuoteLineInput{{Code:"labor",Description:"Labor",Quantity:1,UnitAmountMinor:100}},nil); !errors.Is(err,ErrForbidden) {
 		t.Fatalf("only the assigned professional may create an inspection quote: %v",err)
 	}
 
 	expires:=time.Now().UTC().Add(time.Hour)
-	quote,err:=store.CreateQuote(ctx,professional,order.ID,"Replace damaged socket and inspect wiring",expires,
-		[]QuoteLineInput{
-			{Code:"labor",Description:"Electrical labor",Quantity:2,UnitAmountMinor:1200},
-			{Code:"parts",Description:"Replacement socket",Quantity:1,UnitAmountMinor:300},
-		},
-		[]QuoteEvidenceInput{{Kind:"photo",Reference:"evidence://inspection/socket-photo-1"}},
-	)
-	if err!=nil { t.Fatalf("create quote: %v",err) }
+	quoteScope:="Replace damaged socket and inspect wiring"
+	quoteLines:=[]QuoteLineInput{
+		{Code:"labor",Description:"Electrical labor",Quantity:2,UnitAmountMinor:1200},
+		{Code:"parts",Description:"Replacement socket",Quantity:1,UnitAmountMinor:300},
+	}
+	quoteEvidence:=[]QuoteEvidenceInput{{Kind:"photo",Reference:"evidence://inspection/socket-photo-1"}}
+	quoteKey:="quote-create-"+order.ID
+	var createResults [2]InspectionQuote
+	var createCreated [2]bool
+	var createErrors [2]error
+	var createWG sync.WaitGroup
+	for i:=range createResults {
+		createWG.Add(1)
+		go func(i int) {
+			defer createWG.Done()
+			createResults[i],createCreated[i],createErrors[i]=store.CreateQuoteWithIdempotency(
+				ctx,professional,order.ID,quoteKey,quoteScope,expires,quoteLines,quoteEvidence,
+			)
+		}(i)
+	}
+	createWG.Wait()
+	createdCount:=0
+	for i,createErr:=range createErrors {
+		if createErr!=nil { t.Fatalf("concurrent quote creation %d: %v",i,createErr) }
+		if createResults[i].ID!=createResults[0].ID { t.Fatalf("concurrent same-key quote creation must return one immutable quote: %#v",createResults) }
+		if createCreated[i] { createdCount++ }
+	}
+	if createdCount!=1 { t.Fatalf("concurrent same-key quote creation must commit once, created=%d",createdCount) }
+	quote:=createResults[0]
+	replayedQuote,created,err:=store.CreateQuoteWithIdempotency(ctx,professional,order.ID,quoteKey,quoteScope,expires,quoteLines,quoteEvidence)
+	if err!=nil || created || replayedQuote.ID!=quote.ID { t.Fatalf("exact quote creation replay: %#v created=%v err=%v",replayedQuote,created,err) }
+	changedLines:=[]QuoteLineInput{{Code:"labor",Description:"Electrical labor",Quantity:2,UnitAmountMinor:1201}}
+	if _,_,err=store.CreateQuoteWithIdempotency(ctx,professional,order.ID,quoteKey,quoteScope,expires,changedLines,quoteEvidence); !errors.Is(err,ErrQuoteIdempotencyConflict) {
+		t.Fatalf("same quote idempotency key with changed request must conflict: %v",err)
+	}
 	unlinkedProfessional:=Actor{SubjectID:"unlinked-professional",TenantID:"market-a",Role:RoleProfessional}
-	if _,err=store.CreateQuote(ctx,unlinkedProfessional,order.ID,"unlinked",time.Now().UTC().Add(time.Hour),[]QuoteLineInput{{Code:"labor",Description:"Labor",Quantity:1,UnitAmountMinor:100}},nil); !errors.Is(err,ErrForbidden) {
+	if _,_,err=store.CreateQuoteWithIdempotency(ctx,unlinkedProfessional,order.ID,"unlinked-professional-"+order.ID,"unlinked",time.Now().UTC().Add(time.Hour),[]QuoteLineInput{{Code:"labor",Description:"Labor",Quantity:1,UnitAmountMinor:100}},nil); !errors.Is(err,ErrForbidden) {
 		t.Fatalf("professional without active tenant membership must not create quote: %v",err)
 	}
 	unlinkedCustomer:=Actor{SubjectID:"unlinked-customer",TenantID:"market-a",Role:RoleCustomer}
@@ -329,11 +356,11 @@ func TestInspectionQuoteRequiresCustomerApprovalPostgres(t *testing.T) {
 	if _,err=store.RejectQuote(ctx,customer,quote.ID,"changed mind"); !errors.Is(err,ErrQuoteStateConflict) {
 		t.Fatalf("accepted quote cannot be rejected or rewritten: %v",err)
 	}
-	if _,err=store.CreateQuote(ctx,professional,order.ID,"second quote",time.Now().UTC().Add(time.Hour),
+	if _,_,err=store.CreateQuoteWithIdempotency(ctx,professional,order.ID,"second-quote-"+order.ID,"second quote",time.Now().UTC().Add(time.Hour),
 		[]QuoteLineInput{{Code:"labor",Description:"Labor",Quantity:1,UnitAmountMinor:100}},nil); !errors.Is(err,ErrQuoteStateConflict) {
 		t.Fatalf("accepted quote prevents a competing revision: %v",err)
 	}
-	if _,err=store.CreateQuote(ctx,professional,order.ID,"expired",time.Now().UTC().Add(-time.Minute),
+	if _,_,err=store.CreateQuoteWithIdempotency(ctx,professional,order.ID,"expired-quote-"+order.ID,"expired",time.Now().UTC().Add(-time.Minute),
 		[]QuoteLineInput{{Code:"labor",Description:"Labor",Quantity:1,UnitAmountMinor:100}},nil); !errors.Is(err,ErrInvalidQuote) {
 		t.Fatalf("expired quote must be rejected: %v",err)
 	}

@@ -46,7 +46,7 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
         "012_settlement_reconciliation.sql","013_inspection_quotes.sql","014_quote_variations.sql",
         "015_order_schedule.sql","016_cancellation_policy.sql","017_provider_availability.sql",
         "018_dispatch_offers.sql","019_outbox_delivery.sql","020_professional_verification.sql",
-        "021_support_cases.sql","022_identity_memberships.sql","023_order_tenant_scope.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","025_auth_devices.sql","029_order_completion_approval.sql","030_analytics_event_projection.sql",        "031_operator_action_grants.sql","032_operator_permission_event_integrity.sql","041_operator_audit_read_grant.sql","052_identity_membership_lifecycle.sql","062_immutable_order_audit_outbox.sql","063_order_variation_commands.sql","064_identity_address_book.sql",
+        "021_support_cases.sql","022_identity_memberships.sql","023_order_tenant_scope.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","025_auth_devices.sql","029_order_completion_approval.sql","030_analytics_event_projection.sql",        "031_operator_action_grants.sql","032_operator_permission_event_integrity.sql","041_operator_audit_read_grant.sql","052_identity_membership_lifecycle.sql","062_immutable_order_audit_outbox.sql","063_order_variation_commands.sql","064_identity_address_book.sql","065_inspection_quote_commands.sql",
     }
     for _, name := range migrations {
         raw, readErr := os.ReadFile(filepath.Join("..","..","migrations",name))
@@ -584,15 +584,85 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
     if variationAccept.Code != http.StatusOK {
         t.Fatalf("accept variation workflow order: status=%d body=%s",variationAccept.Code,variationAccept.Body.String())
     }
-    workflowQuote,err := store.CreateQuote(ctx,professional,afterPriceOrderID,"Replace the damaged outdoor fixture",
-        time.Now().UTC().Add(time.Hour),[]QuoteLineInput{{Code:"labor",Description:"Electrical labor",Quantity:1,UnitAmountMinor:6000}},nil)
-    if err != nil { t.Fatalf("create workflow quote: %v",err) }
-    if _,err=store.ApproveQuote(ctx,customer,workflowQuote.ID); err != nil { t.Fatalf("customer approves workflow quote: %v",err) }
-    if _,err=store.AcceptQuote(ctx,professional,workflowQuote.ID); err != nil { t.Fatalf("professional accepts workflow quote: %v",err) }
+    quotePayload := map[string]any{
+        "scope":"Replace the damaged outdoor fixture",
+        "expires_at":time.Now().UTC().Add(time.Hour).Truncate(time.Microsecond).Format(time.RFC3339Nano),
+        "lines":[]map[string]any{{"code":"labor","description":"Electrical labor","quantity":1,"unit_amount_minor":6000}},
+        "evidence":[]map[string]any{{"kind":"photo","reference":"evidence://orders/"+afterPriceOrderID+"/fixture-before"}},
+    }
+    quoteCreatePath := "/v1/professional/orders/"+afterPriceOrderID+"/quotes"
+    quoteCreateKey := "mvp-quote-create-"+suffix
+    quoteCreate,quoteCreateBody := call(http.MethodPost,quoteCreatePath,tokens["professional"],quoteCreateKey,quotePayload)
+    if quoteCreate.Code != http.StatusCreated || quoteCreateBody["created"] != true {
+        t.Fatalf("professional creates inspection quote: status=%d body=%s",quoteCreate.Code,quoteCreate.Body.String())
+    }
+    firstQuote := quoteCreateBody["quote"].(map[string]any)
+    firstQuoteID := firstQuote["id"].(string)
+    quoteReplay,quoteReplayBody := call(http.MethodPost,quoteCreatePath,tokens["professional"],quoteCreateKey,quotePayload)
+    if quoteReplay.Code != http.StatusOK || quoteReplayBody["created"] != false ||
+        quoteReplayBody["quote"].(map[string]any)["id"] != firstQuoteID {
+        t.Fatalf("quote creation exact idempotent replay: status=%d body=%s",quoteReplay.Code,quoteReplay.Body.String())
+    }
+    changedQuotePayload := map[string]any{
+        "scope":"Replace the damaged outdoor fixture",
+        "expires_at":quotePayload["expires_at"],
+        "lines":[]map[string]any{{"code":"labor","description":"Electrical labor","quantity":1,"unit_amount_minor":6001}},
+        "evidence":[]map[string]any{{"kind":"photo","reference":"evidence://orders/"+afterPriceOrderID+"/fixture-before"}},
+    }
+    changedQuote,_ := call(http.MethodPost,quoteCreatePath,tokens["professional"],quoteCreateKey,changedQuotePayload)
+    if changedQuote.Code != http.StatusConflict {
+        t.Fatalf("same quote idempotency key with changed payload must conflict: status=%d",changedQuote.Code)
+    }
+    firstRejectPath := "/v1/orders/"+afterPriceOrderID+"/quotes/"+firstQuoteID+"/reject"
+    firstRejectPayload := map[string]string{"reason":"Customer declined the initial inspection scope"}
+    firstReject,firstRejectBody := call(http.MethodPost,firstRejectPath,tokens["customer"],"",firstRejectPayload)
+    if firstReject.Code != http.StatusOK || firstRejectBody["decision"].(map[string]any)["action"] != "rejected" {
+        t.Fatalf("customer rejects inspection quote: status=%d body=%s",firstReject.Code,firstReject.Body.String())
+    }
+    firstRejectReplay,firstRejectReplayBody := call(http.MethodPost,firstRejectPath,tokens["customer"],"",firstRejectPayload)
+    if firstRejectReplay.Code != http.StatusOK ||
+        firstRejectReplayBody["decision"].(map[string]any)["id"] != firstRejectBody["decision"].(map[string]any)["id"] {
+        t.Fatalf("quote rejection exact replay: status=%d body=%s",firstRejectReplay.Code,firstRejectReplay.Body.String())
+    }
+
+    secondQuoteKey := "mvp-quote-create-revision-2-"+suffix
+    secondQuoteCreate,secondQuoteBody := call(http.MethodPost,quoteCreatePath,tokens["professional"],secondQuoteKey,quotePayload)
+    if secondQuoteCreate.Code != http.StatusCreated || secondQuoteBody["created"] != true {
+        t.Fatalf("professional creates revised quote after rejection: status=%d body=%s",secondQuoteCreate.Code,secondQuoteCreate.Body.String())
+    }
+    workflowQuoteID := secondQuoteBody["quote"].(map[string]any)["id"].(string)
+    customerQuotes,customerQuotesBody := call(http.MethodGet,"/v1/orders/"+afterPriceOrderID+"/quotes",tokens["customer"],"",nil)
+    if customerQuotes.Code != http.StatusOK || len(customerQuotesBody["quotes"].([]any)) != 2 {
+        t.Fatalf("customer lists immutable quote history: status=%d body=%s",customerQuotes.Code,customerQuotes.Body.String())
+    }
+    professionalQuotes,professionalQuotesBody := call(http.MethodGet,"/v1/professional/orders/"+afterPriceOrderID+"/quotes",tokens["professional"],"",nil)
+    if professionalQuotes.Code != http.StatusOK || len(professionalQuotesBody["quotes"].([]any)) != 2 {
+        t.Fatalf("assigned professional lists authored quote history: status=%d body=%s",professionalQuotes.Code,professionalQuotes.Body.String())
+    }
+    otherCustomerQuotes,_ := call(http.MethodGet,"/v1/orders/"+afterPriceOrderID+"/quotes",tokens["other"],"",nil)
+    if otherCustomerQuotes.Code != http.StatusForbidden {
+        t.Fatalf("unrelated customer cannot read inspection quote history: status=%d",otherCustomerQuotes.Code)
+    }
+
+    approveQuotePath := "/v1/orders/"+afterPriceOrderID+"/quotes/"+workflowQuoteID+"/approve"
+    quoteApproval,quoteApprovalBody := call(http.MethodPost,approveQuotePath,tokens["customer"],"",nil)
+    if quoteApproval.Code != http.StatusOK || quoteApprovalBody["decision"].(map[string]any)["action"] != "approved" {
+        t.Fatalf("customer approves inspection quote: status=%d body=%s",quoteApproval.Code,quoteApproval.Body.String())
+    }
+    quoteApprovalReplay,quoteApprovalReplayBody := call(http.MethodPost,approveQuotePath,tokens["customer"],"",nil)
+    if quoteApprovalReplay.Code != http.StatusOK ||
+        quoteApprovalReplayBody["decision"].(map[string]any)["id"] != quoteApprovalBody["decision"].(map[string]any)["id"] {
+        t.Fatalf("quote approval exact replay: status=%d body=%s",quoteApprovalReplay.Code,quoteApprovalReplay.Body.String())
+    }
+    acceptQuotePath := "/v1/professional/orders/"+afterPriceOrderID+"/quotes/"+workflowQuoteID+"/accept"
+    quoteAcceptance,quoteAcceptanceBody := call(http.MethodPost,acceptQuotePath,tokens["professional"],"",nil)
+    if quoteAcceptance.Code != http.StatusOK || quoteAcceptanceBody["decision"].(map[string]any)["action"] != "accepted" {
+        t.Fatalf("assigned professional accepts customer-approved quote: status=%d body=%s",quoteAcceptance.Code,quoteAcceptance.Body.String())
+    }
 
     var outboxBefore int
     if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE aggregate_id=$1`,afterPriceOrderID).Scan(&outboxBefore); err!=nil { t.Fatal(err) }
-    proposalPath := "/v1/professional/orders/"+afterPriceOrderID+"/quotes/"+workflowQuote.ID+"/variations"
+    proposalPath := "/v1/professional/orders/"+afterPriceOrderID+"/quotes/"+workflowQuoteID+"/variations"
     proposalPayload := map[string]any{
         "scope_delta":"Add weatherproof junction cover",
         "reason":"Customer requested outdoor weather protection",
