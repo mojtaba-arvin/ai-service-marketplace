@@ -207,6 +207,15 @@ func (h *Handler) serveCustomerAddresses(w http.ResponseWriter, r *http.Request,
 	writeError(w, http.StatusNotFound, "not found")
 }
 
+func supportedIdentityProvider(provider adapters.IdentityProvider) bool {
+	switch provider {
+	case adapters.ProviderApple, adapters.ProviderGoogle, adapters.ProviderEmail:
+		return true
+	default:
+		return false
+	}
+}
+
 type providerBoundIdentityVerifier struct {
 	provider adapters.IdentityProvider
 	inner adapters.IdentityTokenVerifier
@@ -224,7 +233,7 @@ func (v providerBoundIdentityVerifier) Verify(token string) (adapters.VerifiedEx
 }
 
 func (h *Handler) identityVerifier(provider adapters.IdentityProvider, market, locale, capability string) (adapters.IdentityTokenVerifier, bool) {
-	if h.IdentityMarketMatrix == nil || h.IdentityVerifiers == nil {
+	if !supportedIdentityProvider(provider) || h.IdentityMarketMatrix == nil || h.IdentityVerifiers == nil {
 		return nil, false
 	}
 	verifier := h.IdentityVerifiers[provider]
