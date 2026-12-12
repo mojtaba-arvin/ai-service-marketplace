@@ -280,4 +280,47 @@ Seven annotated archive tags were created and read back against their exact sour
 - **#57 / #653:** public deployment/restore evidence and deployment-owned key provisioning remain outstanding.
 - **#562 / #623:** owner-side ruleset required-check update and verification remain outstanding.
 
-Acceptance boundary is unchanged: 95 feature entries, 0 accepted pass flags, migrations 001–064 only, no migration 065+, no production credentials/data/activation and no feature acceptance mutation.
+Acceptance boundary is unchanged: 95 feature entries, 0 accepted pass flags, migrations 001–065 only, no migration 066+, no production credentials/data/activation and no feature acceptance mutation.
+
+
+## Current-main reconciliation — 2026-12-12 (after PR #790)
+
+Source snapshot: protected `main` at `a049b7e80552432dba293f795be45200229d73bc`.
+
+### Integrated since the prior snapshot
+
+- **PR #790** — merged as `a049b7e80552432dba293f795be45200229d73bc` (merge method: squash). Adds the authenticated inspection-quote HTTP lifecycle, customer/professional quote history and decisions, durable tenant/actor-scoped idempotency ledger (migration 065), OpenAPI and PostgreSQL/browser integration coverage. The exact PR head was `f3666d516820586ba1f380bfabf52dcb400aab75`. Exact-head CI, PostgreSQL/browser integration, production image builds, Security/CodeQL, dependency review, repository verification, Work Item Guard and Commit Identity passed. Bootstrap guard was skipped because no bootstrap-managed files changed. The genuine Gateway update-branch commit was permitted by the existing `allow-automation-commits` policy label.
+- The merged PR implements the scoped quote API work tracked by #789. It does **not** by itself mark the parent PRICE feature #243 accepted; maintainer feature acceptance remains separate and `feature_list.json` pass fields remain unchanged.
+- Migration 065 is now present on main and registered in the migration runner. #232 must re-read the live migration registry and shared-path queue before assigning migration 066.
+
+### Open implementation PRs and hard dependencies
+
+| PR | Head | Current base relationship | Disposition |
+|---|---|---|---|
+| #276 — canonical cancellation producers | `b9d947472c32e9198fbc95ef8c579ac45fedd055` | Was synchronized to pre-#790 main; now requires re-evaluation against `a049b7e80552432dba293f795be45200229d73bc` | Keep Draft. Do not merge until #626 records adopter-owned external consumer compatibility evidence or an explicitly approved migration/rollback window. |
+| #266 — canonical scheduled-order producers | `3c41223acf1c9fb886f04f4332ec73188f116b6d` | Remains substantially behind/diverged from main | Keep Draft and preserve. Do not replay, update or merge while #626 is unresolved; older exact-head CI is not evidence for a refreshed head. |
+
+Issue #626 remains open. The repository still has no adopter-owned inventory identifying actual configured external sinks, accountable owners, deployed consumer versions/schemas or consumer-owned acceptance evidence. The checked-in `events.example.test` receiver remains a CI placeholder. No production sink was contacted and no test event was sent. Internal tests do not satisfy this gate.
+
+### Merge metadata follow-up
+
+The GitHub-generated squash commit message for PR #790 contains a `Co-authored-by: mojtaba-repository-automation[bot]` trailer. This is an observed GitHub squash-message artifact and conflicts with the repository's stated no-bot-co-author-trailer policy, even though the PR's genuine update-branch bot author was explicitly allowed and the Commit Identity workflow passed. The protected main history is not rewritten. Future PRs containing allowed automation merge commits should use a merge strategy that does not synthesize a prohibited bot co-author trailer, or the policy/merge workflow should be revised through a separate reviewed change.
+
+### Branch-lifecycle snapshot
+
+- The post-merge branch inventory is complete: **236 refs across three pages (100 + 100 + 36), including protected main**. PR #790's feature branch is authoritatively absent after merge. The current open-PR inventory is complete: **3 PRs (#266, #276 and this docs PR #795)**; all three exact head refs resolve and match the branch inventory.
+- Current comparisons against main at `a049b7e80552432dba293f795be45200229d73bc`: PR #276 is 17 ahead / 1 behind; PR #266 is 26 ahead / 954 behind. PR #795 is the documentation refresh branch itself, so its self-referential ahead count is intentionally omitted.
+- Of the 235 non-default refs, 3 are open-PR heads and 232 have no open PR. Their complete per-branch disposition audit is still unfinished; this is not a claim that every branch is resolved. Preserve branches whose unique content, historical evidence, workflow or issue dependency has not been reconciled.
+- Historical branches are not deleted based on age, name suffix, or closed-PR history. Exact-SHA comparison, active workflow/checkpoint/dependency review and the configured Gateway GH-005 guarded-delete route remain mandatory. Unique historical tree content must be retained or integrated before deletion; archive tags alone do not satisfy the current GH-005 tree-content guard.
+
+### Remaining roadmap gates (unchanged unless explicitly evidenced)
+
+- **#626 / #87:** adopter-owned external outbox consumer inventory, version/schema and compatibility or approved migration/rollback evidence.
+- **#502:** adopter retention, backup expiry, coordinated restore and key-retirement policy/evidence; destructive cleanup remains disabled.
+- **#503:** adopter tax configuration before invoice issuance.
+- **#314 / #87:** event-time finality and metric-family contracts; revalidate migration allocation after 065.
+- **#57 / #653:** public deployment/restore evidence and deployment-owned key provisioning.
+- **#562 / #623:** owner-side ruleset required-check update and live verification.
+- **#243 / PRICE:** reconcile the remaining parent-feature scope and acceptance evidence after the quote API merge; do not infer acceptance from this PR alone.
+
+No feature acceptance flags, production credentials/data/activation, real-money operations, protected-main history or required CI controls were changed by this documentation update.
