@@ -276,18 +276,18 @@ func TestServicePackageAndSubscriptionLifecyclePostgres(t *testing.T) {
 	if err != nil || !created || intent.AmountMinor != 4500 || intent.Currency != "USD" {
 		t.Fatalf("create billing intent: %#v created=%v err=%v", intent, created, err)
 	}
-	intentReplay, created, err := store.CreateServiceSubscriptionBillingIntent(ctx, enrolled.Subscription.ID, "billing-1", periodStart, periodEnd)
+	intentReplay, created, err := store.CreateServiceSubscriptionBillingIntent(ctx, customer, enrolled.Subscription.ID, "billing-1", periodStart, periodEnd)
 	if err != nil || created || intentReplay.ID != intent.ID {
 		t.Fatalf("billing intent replay: %#v created=%v err=%v", intentReplay, created, err)
 	}
-	if _, _, err = store.CreateServiceSubscriptionBillingIntent(ctx, enrolled.Subscription.ID, "billing-2", periodStart, periodEnd); !errors.Is(err, ErrServiceSubscriptionBillingIntentConflict) {
+	if _, _, err = store.CreateServiceSubscriptionBillingIntent(ctx, customer, enrolled.Subscription.ID, "billing-2", periodStart, periodEnd); !errors.Is(err, ErrServiceSubscriptionBillingIntentConflict) {
 		t.Fatalf("duplicate subscription period must conflict: %v", err)
 	}
 	outcome, err := store.recordServiceSubscriptionUnknownBillingOutcome(ctx, intent.ID, "provider_timeout", nil)
 	if err != nil || outcome.Outcome != "unknown" {
 		t.Fatalf("record unknown billing outcome: %#v %v", outcome, err)
 	}
-	outcomeReplay, err := store.RecordServiceSubscriptionUnknownBillingOutcome(ctx, intent.ID, "provider_timeout", nil)
+	outcomeReplay, err := store.recordServiceSubscriptionUnknownBillingOutcome(ctx, intent.ID, "provider_timeout", nil)
 	if err != nil || outcomeReplay.ID != outcome.ID {
 		t.Fatalf("unknown billing outcome replay: %#v %v", outcomeReplay, err)
 	}
