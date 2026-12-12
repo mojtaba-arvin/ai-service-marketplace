@@ -777,7 +777,7 @@ func assertIdentityAddressOpenAPIContract(t *testing.T, data []byte) {
 	}
 	for _, tokenField := range []string{"access_token", "refresh_token"} {
 		if spec.Components.Schemas["SessionTokens"].Properties[tokenField].ReadOnly != true {
-			t.Fatalf("SessionTokens.%s must be writeOnly", tokenField)
+			t.Fatalf("SessionTokens.%s must be readOnly", tokenField)
 		}
 	}
 	loginSchema := spec.Components.Schemas["ExternalIdentityLoginResponse"]
