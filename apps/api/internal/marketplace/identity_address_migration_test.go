@@ -91,7 +91,9 @@ func TestPostgresIdentityAddressMigrationInvariants(t *testing.T) {
 		 ('membership-customer-1','identity-1','tenant-1','customer','active'),
 		 ('membership-customer-2','identity-2','tenant-2','customer','active'),
 		 ('membership-professional-1','professional-1','tenant-1','professional','active'),
-		 ('membership-professional-2','professional-2','tenant-1','professional','active')`,
+		 ('membership-professional-2','professional-2','tenant-1','professional','active'),
+			 ('membership-support-1','support-1','tenant-1','support','active'),
+			 ('membership-operator-1','operator-1','tenant-1','operator','active')`,
 		`INSERT INTO provider_profiles(id,identity_id,tenant_id,display_name) VALUES
 		 ('provider-1','professional-1','tenant-1','Assigned professional'),
 		 ('provider-2','professional-2','tenant-1','Unassigned professional')`,
