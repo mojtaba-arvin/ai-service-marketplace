@@ -3,12 +3,15 @@ package marketplace
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
-	"sync"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -311,4 +314,173 @@ func TestPostgresIdentityAddressMigrationInvariants(t *testing.T) {
 	if err = store.DeleteSavedAddress(ctx, actor, registry, "OM", "en-US", "address-1"); !errors.Is(err, ErrAddressReferenced) {
 		t.Fatalf("saved address referenced by an order was not protected: %v", err)
 	}
+	pepper := []byte(strings.Repeat("session-test-pepper-", 2))
+	issueAccessToken := func(phone string) string {
+		tokens, issueErr := store.IssueSession(ctx, VerifiedIdentity{phone: phone}, pepper, 15*time.Minute, time.Hour)
+		if issueErr != nil {
+			t.Fatalf("issue test session for %s: %v", phone, issueErr)
+		}
+		return tokens.AccessToken
+	}
+	customerToken := issueAccessToken("+96890000001")
+	assignedProfessionalToken := issueAccessToken("+96890000003")
+	unassignedProfessionalToken := issueAccessToken("+96890000004")
+	supportToken := issueAccessToken("+96890000005")
+	operatorToken := issueAccessToken("+96890000006")
+	handler := &Handler{
+		Store: store, DefaultTenantID: "tenant-1", SessionPepper: pepper,
+		IdentityVerifiers: map[adapters.IdentityProvider]adapters.IdentityTokenVerifier{
+			adapters.ProviderGoogle: staticExternalIdentityVerifier{identity: adapters.VerifiedExternalIdentity{Provider: adapters.ProviderGoogle}},
+		},
+		IdentityMarketMatrix: matrix,
+	}
+	doHTTP := func(method, path, body, token string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(method, path, strings.NewReader(body))
+		if token != "" { request.Header.Set("Authorization", "Bearer "+token) }
+		if body != "" { request.Header.Set("Content-Type", "application/json") }
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		return response
+	}
+
+	addressInput := SavedAddressInput{Label: "HTTP home", AddressLine1: "10 HTTP Street", Locality: "Muscat", CountryCode: "OM"}
+	addressJSON, err := json.Marshal(addressInput)
+	if err != nil { t.Fatal(err) }
+	addressPath := "/v1/customer/addresses?market_code=OM&locale=en-US"
+	createdResponse := doHTTP(http.MethodPost, addressPath, string(addressJSON), customerToken)
+	if createdResponse.Code != http.StatusCreated {
+		t.Fatalf("HTTP address create status=%d body=%s", createdResponse.Code, createdResponse.Body.String())
+	}
+	var createdPayload struct { Address SavedAddress `json:"address"` }
+	if err = json.Unmarshal(createdResponse.Body.Bytes(), &createdPayload); err != nil || createdPayload.Address.ID == "" {
+		t.Fatalf("decode HTTP address create response: address=%#v err=%v", createdPayload.Address, err)
+	}
+	listResponse := doHTTP(http.MethodGet, addressPath, "", customerToken)
+	if listResponse.Code != http.StatusOK || !strings.Contains(listResponse.Body.String(), createdPayload.Address.ID) {
+		t.Fatalf("HTTP address list status=%d body=%s", listResponse.Code, listResponse.Body.String())
+	}
+	updatedInput := SavedAddressInput{Label: "HTTP work", AddressLine1: "11 HTTP Street", Locality: "Muscat", CountryCode: "OM"}
+	updatedJSON, err := json.Marshal(updatedInput)
+	if err != nil { t.Fatal(err) }
+	itemPath := "/v1/customer/addresses/" + createdPayload.Address.ID + "?market_code=OM&locale=en-US"
+	updatedResponse := doHTTP(http.MethodPut, itemPath, string(updatedJSON), customerToken)
+	if updatedResponse.Code != http.StatusOK || !strings.Contains(updatedResponse.Body.String(), "11 HTTP Street") {
+		t.Fatalf("HTTP address update status=%d body=%s", updatedResponse.Code, updatedResponse.Body.String())
+	}
+	defaultResponse := doHTTP(http.MethodPost, "/v1/customer/addresses/"+createdPayload.Address.ID+"/default?market_code=OM&locale=en-US", "{}", customerToken)
+	if defaultResponse.Code != http.StatusOK {
+		t.Fatalf("HTTP default address status=%d body=%s", defaultResponse.Code, defaultResponse.Body.String())
+	}
+	listResponse = doHTTP(http.MethodGet, addressPath, "", customerToken)
+	var listedPayload struct { Addresses []SavedAddress `json:"addresses"` }
+	if err = json.Unmarshal(listResponse.Body.Bytes(), &listedPayload); err != nil {
+		t.Fatalf("decode HTTP address list: %v", err)
+	}
+	foundDefault := false
+	for _, item := range listedPayload.Addresses {
+		if item.ID == createdPayload.Address.ID && item.IsDefault { foundDefault = true }
+	}
+	if !foundDefault { t.Fatal("HTTP address default selection was not persisted") }
+	deleteResponse := doHTTP(http.MethodDelete, itemPath, "", customerToken)
+	if deleteResponse.Code != http.StatusNoContent {
+		t.Fatalf("HTTP address delete status=%d body=%s", deleteResponse.Code, deleteResponse.Body.String())
+	}
+
+	linkNonceBody, _ := json.Marshal(map[string]string{"provider":"google","purpose":"link","market_code":"OM","locale":"en-US"})
+	linkNonceResponse := doHTTP(http.MethodPost, "/v1/auth/identity-links/nonce", string(linkNonceBody), customerToken)
+	if linkNonceResponse.Code != http.StatusCreated {
+		t.Fatalf("HTTP link nonce status=%d body=%s", linkNonceResponse.Code, linkNonceResponse.Body.String())
+	}
+	var linkNoncePayload struct { Nonce string `json:"nonce"` }
+	if err = json.Unmarshal(linkNonceResponse.Body.Bytes(), &linkNoncePayload); err != nil || linkNoncePayload.Nonce == "" {
+		t.Fatalf("decode HTTP link nonce: nonce=%q err=%v", linkNoncePayload.Nonce, err)
+	}
+	now = time.Now().UTC()
+	handler.IdentityVerifiers[adapters.ProviderGoogle] = staticExternalIdentityVerifier{identity: adapters.VerifiedExternalIdentity{
+		Provider: adapters.ProviderGoogle, Subject: "http-linked-provider-subject", Nonce: linkNoncePayload.Nonce,
+		IssuedAt: now.Add(-time.Minute), ExpiresAt: now.Add(time.Minute),
+	}}
+	linkBody, _ := json.Marshal(map[string]string{"provider":"google","market_code":"OM","locale":"en-US","token":"opaque-provider-assertion"})
+	linkResponse := doHTTP(http.MethodPost, "/v1/auth/identity-links", string(linkBody), customerToken)
+	if linkResponse.Code != http.StatusCreated {
+		t.Fatalf("HTTP identity link status=%d body=%s", linkResponse.Code, linkResponse.Body.String())
+	}
+
+	loginNonceBody, _ := json.Marshal(map[string]string{"provider":"google","purpose":"login","market_code":"OM","locale":"en-US"})
+	loginNonceResponse := doHTTP(http.MethodPost, "/v1/auth/identity-links/nonce", string(loginNonceBody), "")
+	if loginNonceResponse.Code != http.StatusCreated {
+		t.Fatalf("HTTP login nonce status=%d body=%s", loginNonceResponse.Code, loginNonceResponse.Body.String())
+	}
+	var loginNoncePayload struct { Nonce string `json:"nonce"` }
+	if err = json.Unmarshal(loginNonceResponse.Body.Bytes(), &loginNoncePayload); err != nil || loginNoncePayload.Nonce == "" {
+		t.Fatalf("decode HTTP login nonce: nonce=%q err=%v", loginNoncePayload.Nonce, err)
+	}
+	now = time.Now().UTC()
+	handler.IdentityVerifiers[adapters.ProviderGoogle] = staticExternalIdentityVerifier{identity: adapters.VerifiedExternalIdentity{
+		Provider: adapters.ProviderGoogle, Subject: "http-linked-provider-subject", Nonce: loginNoncePayload.Nonce,
+		IssuedAt: now.Add(-time.Minute), ExpiresAt: now.Add(time.Minute),
+	}}
+	loginResponse := doHTTP(http.MethodPost, "/v1/auth/identity-links/login", string(linkBody), "")
+	if loginResponse.Code != http.StatusOK {
+		t.Fatalf("HTTP provider login status=%d body=%s", loginResponse.Code, loginResponse.Body.String())
+	}
+	var loginTokens SessionTokens
+	if err = json.Unmarshal(loginResponse.Body.Bytes(), &loginTokens); err != nil || loginTokens.AccessToken == "" {
+		t.Fatalf("decode HTTP provider login session: token=%q err=%v", loginTokens.AccessToken, err)
+	}
+	loginPrincipal, err := store.AuthenticateAccessToken(ctx, loginTokens.AccessToken, pepper)
+	if err != nil || loginPrincipal.IdentityID != "identity-1" {
+		t.Fatalf("provider login resolved identity=%q err=%v, want identity-1", loginPrincipal.IdentityID, err)
+	}
+
+	linkOnlyMatrix, err := marketconfig.NewMatrix(registry, []marketconfig.AdapterConfig{{
+		MarketID: "OM", Locale: "en-US", PolicyVersion: "identity-test-v1",
+		Adapter: "identity.google", Capabilities: []string{"link"},
+	}})
+	if err != nil { t.Fatal(err) }
+	handler.IdentityMarketMatrix = linkOnlyMatrix
+	missingLoginCapability := doHTTP(http.MethodPost, "/v1/auth/identity-links/nonce", string(loginNonceBody), "")
+	if missingLoginCapability.Code != http.StatusServiceUnavailable {
+		t.Fatalf("provider login nonce without market login capability returned %d: %s", missingLoginCapability.Code, missingLoginCapability.Body.String())
+	}
+	handler.IdentityMarketMatrix = matrix
+
+	customerAddressResponse := doHTTP(http.MethodGet, "/v1/orders/order-1/address", "", customerToken)
+	if customerAddressResponse.Code != http.StatusOK || !strings.Contains(customerAddressResponse.Body.String(), "1 Example Street") {
+		t.Fatalf("owning customer HTTP order-address status=%d body=%s", customerAddressResponse.Code, customerAddressResponse.Body.String())
+	}
+	assignedAddressResponse := doHTTP(http.MethodGet, "/v1/professional/orders/order-1/address", "", assignedProfessionalToken)
+	if assignedAddressResponse.Code != http.StatusOK || !strings.Contains(assignedAddressResponse.Body.String(), "1 Example Street") {
+		t.Fatalf("assigned professional HTTP order-address status=%d body=%s", assignedAddressResponse.Code, assignedAddressResponse.Body.String())
+	}
+	unassignedAddressResponse := doHTTP(http.MethodGet, "/v1/professional/orders/order-1/address", "", unassignedProfessionalToken)
+	if unassignedAddressResponse.Code != http.StatusNotFound {
+		t.Fatalf("unassigned professional HTTP order-address status=%d body=%s", unassignedAddressResponse.Code, unassignedAddressResponse.Body.String())
+	}
+	for _, denied := range []struct{ role, token, path string }{
+		{"support", supportToken, "/v1/orders/order-1/address"},
+		{"operator", operatorToken, "/v1/professional/orders/order-1/address"},
+	} {
+		response := doHTTP(http.MethodGet, denied.path, "", denied.token)
+		if response.Code != http.StatusForbidden {
+			t.Fatalf("%s HTTP order-address access returned %d: %s", denied.role, response.Code, response.Body.String())
+		}
+	}
+
+	openapiBytes, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "packages", "contracts", "openapi.v1.json"))
+	if err != nil { t.Fatalf("read OpenAPI contract: %v", err) }
+	var openapi struct { Paths map[string]map[string]json.RawMessage `json:"paths"` }
+	if err = json.Unmarshal(openapiBytes, &openapi); err != nil { t.Fatalf("decode OpenAPI contract: %v", err) }
+	for _, expected := range []struct{ path, method string }{
+		{"/v1/customer/addresses","get"}, {"/v1/customer/addresses","post"},
+		{"/v1/customer/addresses/{address_id}","put"}, {"/v1/customer/addresses/{address_id}","delete"},
+		{"/v1/customer/addresses/{address_id}/default","post"},
+		{"/v1/auth/identity-links/nonce","post"}, {"/v1/auth/identity-links","post"}, {"/v1/auth/identity-links/login","post"},
+		{"/v1/orders/{order_id}/address","get"}, {"/v1/professional/orders/{order_id}/address","get"},
+	} {
+		if _, ok := openapi.Paths[expected.path][expected.method]; !ok {
+			t.Fatalf("OpenAPI contract is missing %s %s", strings.ToUpper(expected.method), expected.path)
+		}
+	}
+
 }
