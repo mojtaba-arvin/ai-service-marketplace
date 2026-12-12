@@ -65,6 +65,28 @@ CREATE INDEX IF NOT EXISTS service_package_versions_package_idx
 CREATE INDEX IF NOT EXISTS service_package_versions_price_idx
     ON service_package_versions(price_version_id);
 
+CREATE TABLE IF NOT EXISTS service_package_commands (
+    id text PRIMARY KEY,
+    tenant_id text NOT NULL CHECK (tenant_id = 'platform'),
+    actor_identity_id text NOT NULL REFERENCES phone_identities(id) ON DELETE RESTRICT,
+    command_type text NOT NULL CHECK (command_type IN ('create_package','create_version','update_version','publish_version')),
+    idempotency_key_hash bytea NOT NULL CHECK (octet_length(idempotency_key_hash) = 32),
+    request_hash bytea NOT NULL CHECK (octet_length(request_hash) = 32),
+    package_id text NOT NULL REFERENCES service_packages(id) ON DELETE RESTRICT,
+    package_version_id text,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    FOREIGN KEY (package_version_id, package_id)
+        REFERENCES service_package_versions(id, package_id) ON DELETE RESTRICT,
+    CHECK (
+        (command_type = 'create_package' AND package_version_id IS NULL)
+        OR (command_type <> 'create_package' AND package_version_id IS NOT NULL)
+    ),
+    UNIQUE (tenant_id, actor_identity_id, command_type, idempotency_key_hash)
+);
+
+CREATE INDEX IF NOT EXISTS service_package_commands_package_idx
+    ON service_package_commands(package_id, created_at, id);
+
 CREATE OR REPLACE FUNCTION guard_service_package_version() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
     package_market text;
@@ -274,7 +296,7 @@ CREATE TABLE IF NOT EXISTS service_subscription_commands (
     tenant_id text NOT NULL,
     actor_kind text NOT NULL CHECK (actor_kind IN ('customer','operator','system')),
     actor_identity_id text REFERENCES phone_identities(id) ON DELETE RESTRICT,
-    command_type text NOT NULL CHECK (length(btrim(command_type)) BETWEEN 1 AND 80),
+    command_type text NOT NULL CHECK (command_type IN ('enroll','approve','reject','pause','resume','cancel','expire')),
     idempotency_key_hash bytea NOT NULL CHECK (octet_length(idempotency_key_hash) = 32),
     request_hash bytea NOT NULL CHECK (octet_length(request_hash) = 32),
     subscription_id text NOT NULL,
@@ -289,7 +311,7 @@ CREATE TABLE IF NOT EXISTS service_subscription_commands (
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS service_subscription_commands_idempotency_idx
-    ON service_subscription_commands(tenant_id, actor_kind, COALESCE(actor_identity_id,''), idempotency_key_hash);
+    ON service_subscription_commands(tenant_id, actor_kind, COALESCE(actor_identity_id,''), command_type, idempotency_key_hash);
 CREATE INDEX IF NOT EXISTS service_subscription_commands_subscription_idx
     ON service_subscription_commands(subscription_id, created_at, id);
 
@@ -375,6 +397,7 @@ FOR EACH ROW EXECUTE FUNCTION validate_service_subscription_approval();
 CREATE TABLE IF NOT EXISTS service_subscription_billing_intents (
     id text PRIMARY KEY,
     tenant_id text NOT NULL,
+    requested_by_identity_id text NOT NULL REFERENCES phone_identities(id) ON DELETE RESTRICT,
     subscription_id text NOT NULL,
     period_start timestamptz NOT NULL,
     period_end timestamptz NOT NULL,
@@ -390,7 +413,7 @@ CREATE TABLE IF NOT EXISTS service_subscription_billing_intents (
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS service_subscription_billing_intents_idempotency_idx
-    ON service_subscription_billing_intents(tenant_id, idempotency_key_hash);
+    ON service_subscription_billing_intents(tenant_id, requested_by_identity_id, idempotency_key_hash);
 CREATE INDEX IF NOT EXISTS service_subscription_billing_intents_subscription_idx
     ON service_subscription_billing_intents(subscription_id, period_start);
 
@@ -524,6 +547,15 @@ CREATE OR REPLACE FUNCTION reject_service_subscription_append_only_mutation() RE
 BEGIN
     RAISE EXCEPTION '% records are append-only', TG_TABLE_NAME;
 END $$;
+
+DROP TRIGGER IF EXISTS service_package_commands_immutable ON service_package_commands;
+CREATE TRIGGER service_package_commands_immutable
+BEFORE UPDATE OR DELETE ON service_package_commands
+FOR EACH ROW EXECUTE FUNCTION reject_service_subscription_append_only_mutation();
+DROP TRIGGER IF EXISTS service_package_commands_no_truncate ON service_package_commands;
+CREATE TRIGGER service_package_commands_no_truncate
+BEFORE TRUNCATE ON service_package_commands
+FOR EACH STATEMENT EXECUTE FUNCTION reject_service_subscription_append_only_mutation();
 
 DROP TRIGGER IF EXISTS service_subscription_commands_immutable ON service_subscription_commands;
 CREATE TRIGGER service_subscription_commands_immutable
