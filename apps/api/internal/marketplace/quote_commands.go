@@ -115,6 +115,7 @@ func (s *Store) CreateQuoteWithIdempotency(
 			return InspectionQuote{}, false, ErrInvalidQuote
 		}
 	}
+	expiresAt = expiresAt.UTC()
 	requestHash, err := quoteCreateRequestHash(orderID, scope, expiresAt, normalizedLines, normalizedEvidence)
 	if err != nil {
 		return InspectionQuote{}, false, err
@@ -134,12 +135,12 @@ func (s *Store) CreateQuoteWithIdempotency(
 		return InspectionQuote{}, false, err
 	}
 
-	var orderTenant, currency, status, customerID string
+	var orderTenant, currency, status string
 	var priceVersionID, assignedProviderID *string
 	err = tx.QueryRow(ctx, `
-		SELECT tenant_id,customer_id,currency,status,price_version_id,assigned_provider_id
+		SELECT tenant_id,currency,status,price_version_id,assigned_provider_id
 		FROM orders WHERE id=$1 FOR UPDATE
-	`, orderID).Scan(&orderTenant, &customerID, &currency, &status, &priceVersionID, &assignedProviderID)
+	`, orderID).Scan(&orderTenant, &currency, &status, &priceVersionID, &assignedProviderID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return InspectionQuote{}, false, ErrQuoteOrderNotReady
 	}
@@ -200,6 +201,10 @@ func (s *Store) CreateQuoteWithIdempotency(
 		return InspectionQuote{}, false, err
 	}
 
+	now := time.Now().UTC()
+	if expiresAt.Before(now.Add(time.Minute)) || expiresAt.After(now.Add(7*24*time.Hour)) {
+		return InspectionQuote{}, false, ErrInvalidQuote
+	}
 	if (status != "accepted" && status != "in_progress") || priceVersionID == nil {
 		return InspectionQuote{}, false, ErrQuoteOrderNotReady
 	}
