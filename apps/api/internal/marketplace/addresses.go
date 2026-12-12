@@ -85,7 +85,7 @@ func validateGeocodeResult(result *adapters.GeocodeResult) error {
 	return nil
 }
 
-func savedAddressGeocodeFields(input SavedAddressInput, geocoded *adapters.GeocodeResult) (string, any, any, string, string) {
+func savedAddressGeocodeFields(input SavedAddressInput, geocoded *adapters.GeocodeResult) (string, any, any, any, any) {
 	parts := []string{input.AddressLine1, input.Locality, input.Region, input.PostalCode, input.CountryCode}
 	formattedParts := parts[:0]
 	for _, part := range parts {
@@ -95,7 +95,7 @@ func savedAddressGeocodeFields(input SavedAddressInput, geocoded *adapters.Geoco
 	}
 	formatted := strings.Join(formattedParts, ", ")
 	var latitude, longitude any
-	var provider, version string
+	var provider, version any
 	if geocoded != nil {
 		formatted = geocoded.FormattedAddress
 		latitude, longitude = geocoded.Latitude, geocoded.Longitude
@@ -122,7 +122,7 @@ func (s *Store) CreateSavedAddress(ctx context.Context, actor Actor, registry *m
 	err=s.DB.QueryRow(ctx,`
 		INSERT INTO customer_addresses(id,identity_id,tenant_id,market_code,locale,label,address_line1,address_line2,locality,region,postal_code,country_code,formatted_address,latitude,longitude,geocoder,geocoder_version)
 		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
-		RETURNING id,label,address_line1,address_line2,locality,region,postal_code,country_code,formatted_address,latitude,longitude,geocoder,geocoder_version,is_default,created_at::text,updated_at::text
+		RETURNING id,label,address_line1,address_line2,locality,region,postal_code,country_code,formatted_address,latitude,longitude,COALESCE(geocoder,''),COALESCE(geocoder_version,''),is_default,created_at::text,updated_at::text
 	`,id,actor.SubjectID,actor.TenantID,marketID,locale,input.Label,input.AddressLine1,input.AddressLine2,input.Locality,input.Region,input.PostalCode,input.CountryCode,formatted,latitude,longitude,provider,version).
 		Scan(&out.ID,&out.Label,&out.AddressLine1,&out.AddressLine2,&out.Locality,&out.Region,&out.PostalCode,&out.CountryCode,&out.FormattedAddress,&out.Latitude,&out.Longitude,&out.Geocoder,&out.GeocoderVersion,&out.IsDefault,&out.CreatedAt,&out.UpdatedAt)
 	if err!=nil{return SavedAddress{},fmt.Errorf("create saved address: %w",err)}
@@ -133,7 +133,7 @@ func (s *Store) ListSavedAddresses(ctx context.Context, actor Actor, registry *m
 	if err:=validateAddressActor(actor);err!=nil{return nil,err}
 	if err:=validateAddressScope(registry,marketID,locale);err!=nil{return nil,err}
 	rows,err:=s.DB.Query(ctx,`
-		SELECT id,label,address_line1,address_line2,locality,region,postal_code,country_code,formatted_address,latitude,longitude,geocoder,geocoder_version,is_default,created_at::text,updated_at::text
+		SELECT id,label,address_line1,address_line2,locality,region,postal_code,country_code,formatted_address,latitude,longitude,COALESCE(geocoder,''),COALESCE(geocoder_version,''),is_default,created_at::text,updated_at::text
 		FROM customer_addresses WHERE identity_id=$1 AND tenant_id=$2 AND market_code=$3 AND locale=$4
 		ORDER BY is_default DESC,created_at,id
 	`,actor.SubjectID,actor.TenantID,marketID,locale)
@@ -159,7 +159,7 @@ func (s *Store) UpdateSavedAddress(ctx context.Context, actor Actor, registry *m
 		formatted_address=$13,latitude=$14,longitude=$15,geocoder=$16,
 		geocoder_version=$17,updated_at=now()
 		WHERE id=$1 AND identity_id=$2 AND tenant_id=$3 AND market_code=$4 AND locale=$5
-		RETURNING id,label,address_line1,address_line2,locality,region,postal_code,country_code,formatted_address,latitude,longitude,geocoder,geocoder_version,is_default,created_at::text,updated_at::text
+		RETURNING id,label,address_line1,address_line2,locality,region,postal_code,country_code,formatted_address,latitude,longitude,COALESCE(geocoder,''),COALESCE(geocoder_version,''),is_default,created_at::text,updated_at::text
 	`,addressID,actor.SubjectID,actor.TenantID,marketID,locale,input.Label,input.AddressLine1,input.AddressLine2,input.Locality,input.Region,input.PostalCode,input.CountryCode,formatted,latitude,longitude,provider,version).
 		Scan(&out.ID,&out.Label,&out.AddressLine1,&out.AddressLine2,&out.Locality,&out.Region,&out.PostalCode,&out.CountryCode,&out.FormattedAddress,&out.Latitude,&out.Longitude,&out.Geocoder,&out.GeocoderVersion,&out.IsDefault,&out.CreatedAt,&out.UpdatedAt)
 	if errors.Is(err,pgx.ErrNoRows){return SavedAddress{},ErrAddressNotFound}
