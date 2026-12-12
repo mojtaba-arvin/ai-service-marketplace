@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -176,6 +177,7 @@ func validateServicePackageEntitlements(items []ServicePackageEntitlement) ([]by
 			return nil, ErrServicePackageInput
 		}
 	}
+	sort.Slice(items, func(i, j int) bool { return items[i].Code < items[j].Code })
 	encoded, err := json.Marshal(items)
 	if err != nil || len(encoded) > 16384 {
 		return nil, ErrServicePackageInput
@@ -567,24 +569,17 @@ func loadServiceSubscriptionTx(ctx context.Context, tx pgx.Tx, subscriptionID, t
 	return result, nil
 }
 
-func lockServiceSubscriptionCommandTx(ctx context.Context, tx pgx.Tx, tenantID, actorKind, actorID string, keyHash []byte) error {
-	scope := tenantID + ":" + actorKind + ":" + actorID + ":" + hex.EncodeToString(keyHash)
+func lockServiceSubscriptionCommandTx(ctx context.Context, tx pgx.Tx, tenantID, actorKind, actorID, commandType string, keyHash []byte) error {
+	scope := tenantID + ":" + actorKind + ":" + actorID + ":" + commandType + ":" + hex.EncodeToString(keyHash)
 	_, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1,0))", "service-subscription-command:"+scope)
 	return err
 }
 
-func findServiceSubscriptionCommandTx(ctx context.Context, tx pgx.Tx, tenantID, actorKind, actorID string,
+func findServiceSubscriptionCommandTx(ctx context.Context, tx pgx.Tx, tenantID, actorKind, actorID, commandType string,
 	keyHash, requestHash []byte) (ServiceSubscription, bool, error) {
 	var storedHash []byte
 	var subscriptionID string
-	err := tx.QueryRow(ctx, `
-		SELECT request_hash,subscription_id
-		FROM service_subscription_commands
-		WHERE tenant_id=$1 AND actor_kind=$2
-		  AND actor_identity_id IS NOT DISTINCT FROM NULLIF($3,'')
-		  AND idempotency_key_hash=$4
-		FOR SHARE
-	`, tenantID, actorKind, actorID, keyHash).Scan(&storedHash, &subscriptionID)
+	err := tx.QueryRow(ctx, "SELECT request_hash,subscription_id FROM service_subscription_commands WHERE tenant_id=$1 AND actor_kind=$2 AND command_type=$3 AND actor_identity_id IS NOT DISTINCT FROM NULLIF($4,'') AND idempotency_key_hash=$5 FOR SHARE", tenantID, actorKind, commandType, actorID, keyHash).Scan(&storedHash, &subscriptionID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ServiceSubscription{}, false, nil
 	}
@@ -650,10 +645,10 @@ func (s *Store) EnrollServicePackage(ctx context.Context, actor Actor, packageVe
 	if err = authorizeMembershipTx(ctx, tx, actor, RoleCustomer); err != nil {
 		return ServiceSubscriptionCommandResult{}, err
 	}
-	if err = lockServiceSubscriptionCommandTx(ctx, tx, actor.TenantID, "customer", actor.SubjectID, keyHash); err != nil {
+	if err = lockServiceSubscriptionCommandTx(ctx, tx, actor.TenantID, "customer", actor.SubjectID, "enroll", keyHash); err != nil {
 		return ServiceSubscriptionCommandResult{}, err
 	}
-	if replay, found, lookupErr := findServiceSubscriptionCommandTx(ctx, tx, actor.TenantID, "customer", actor.SubjectID, keyHash, requestHash); lookupErr != nil {
+	if replay, found, lookupErr := findServiceSubscriptionCommandTx(ctx, tx, actor.TenantID, "customer", actor.SubjectID, "enroll", keyHash, requestHash); lookupErr != nil {
 		return ServiceSubscriptionCommandResult{}, lookupErr
 	} else if found {
 		if err = tx.Commit(ctx); err != nil {
@@ -740,7 +735,7 @@ func transitionServiceSubscription(ctx context.Context, store *Store, actor Acto
 	if (commandType == "approve" || commandType == "reject") && len(snapshotSHA256) != sha256.Size*2 {
 		return ServiceSubscriptionCommandResult{}, ErrServiceSubscriptionSnapshotConflict
 	}
-	if (commandType == "reject" || commandType == "cancel") && reason == "" {
+	if commandType != "approve" && reason == "" {
 		return ServiceSubscriptionCommandResult{}, ErrServicePackageInput
 	}
 	requestHash, err := serviceHash(struct {
@@ -762,10 +757,10 @@ func transitionServiceSubscription(ctx context.Context, store *Store, actor Acto
 	if err = authorizeMembershipTx(ctx, tx, actor, RoleCustomer); err != nil {
 		return ServiceSubscriptionCommandResult{}, err
 	}
-	if err = lockServiceSubscriptionCommandTx(ctx, tx, actor.TenantID, "customer", actor.SubjectID, keyHash); err != nil {
+	if err = lockServiceSubscriptionCommandTx(ctx, tx, actor.TenantID, "customer", actor.SubjectID, commandType, keyHash); err != nil {
 		return ServiceSubscriptionCommandResult{}, err
 	}
-	if replay, found, lookupErr := findServiceSubscriptionCommandTx(ctx, tx, actor.TenantID, "customer", actor.SubjectID, keyHash, requestHash); lookupErr != nil {
+	if replay, found, lookupErr := findServiceSubscriptionCommandTx(ctx, tx, actor.TenantID, "customer", actor.SubjectID, commandType, keyHash, requestHash); lookupErr != nil {
 		return ServiceSubscriptionCommandResult{}, lookupErr
 	} else if found {
 		if err = tx.Commit(ctx); err != nil {
@@ -927,10 +922,10 @@ func (s *Store) ExpirePendingServiceSubscription(ctx context.Context, subscripti
 	if err != nil {
 		return ServiceSubscriptionCommandResult{}, err
 	}
-	if err = lockServiceSubscriptionCommandTx(ctx, tx, tenantID, "system", "", keyHash); err != nil {
+	if err = lockServiceSubscriptionCommandTx(ctx, tx, tenantID, "system", "", "expire", keyHash); err != nil {
 		return ServiceSubscriptionCommandResult{}, err
 	}
-	if replay, found, lookupErr := findServiceSubscriptionCommandTx(ctx, tx, tenantID, "system", "", keyHash, requestHash); lookupErr != nil {
+	if replay, found, lookupErr := findServiceSubscriptionCommandTx(ctx, tx, tenantID, "system", "", "expire", keyHash, requestHash); lookupErr != nil {
 		return ServiceSubscriptionCommandResult{}, lookupErr
 	} else if found {
 		if err = tx.Commit(ctx); err != nil {
