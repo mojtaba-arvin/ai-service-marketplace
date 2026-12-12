@@ -22,6 +22,7 @@ func applyServicePackageTestMigrations(t *testing.T, ctx context.Context, pool *
 		"005_pricing.sql",
 		"007_market_config.sql",
 		"008_catalog_localization.sql",
+		"066_price_package_subscriptions.sql",
 	} {
 		raw, err := os.ReadFile(filepath.Join("..", "..", "migrations", name))
 		if err != nil {
@@ -148,14 +149,6 @@ func TestServicePackageAndSubscriptionLifecyclePostgres(t *testing.T) {
 	if _, err = pool.Exec(ctx, "UPDATE service_price_menus SET active_version_id=$2 WHERE id=$1", menuID, priceVersionID); err != nil {
 		t.Fatal(err)
 	}
-	migration, err := os.ReadFile(filepath.Join("..", "..", "migrations", "066_price_package_subscriptions.sql"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = execMigrationScript(ctx, pool, migration); err != nil {
-		t.Fatalf("apply 066_price_package_subscriptions.sql: %v", err)
-	}
-
 	store := &Store{DB: pool}
 	pkg, err := store.CreateServicePackage(ctx, operator, marketCode, menuID, "package-create-1")
 	if err != nil {
