@@ -22,6 +22,7 @@ var (
 	ErrServicePackageExists = errors.New("service package already exists for market and price menu")
 	ErrServicePackageVersionNotFound = errors.New("service package version not found")
 	ErrServicePackageVersionConflict = errors.New("service package version is not an editable draft")
+	ErrServicePackageSnapshotMismatch = errors.New("service package snapshot does not match its published content")
 	ErrServicePackageInput = errors.New("invalid service package input")
 	ErrServicePackageIdempotencyConflict = errors.New("service package idempotency key reused with different request")
 	ErrServiceSubscriptionNotFound = errors.New("service subscription not found")
