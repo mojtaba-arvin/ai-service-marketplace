@@ -153,7 +153,7 @@
     ],
     "passes": false,
     "verified_by": null,
-    "notes": "Implementation merged (PR #26). passes remains false."
+    "notes": "Core pricing implementation is integrated through PR #58; maintainer acceptance remains pending. passes remains false."
   },
   {
     "id": "PRICE-002",
@@ -173,7 +173,7 @@
     ],
     "passes": false,
     "verified_by": null,
-    "notes": "Implementation merged (PR #34). passes remains false."
+    "notes": "Quote domain implementation is integrated through PR #58; authenticated HTTP/OpenAPI and durable creation idempotency are integrated through PR #790. maintainer acceptance remains pending. passes remains false."
   },
   {
     "id": "PRICE-003",
@@ -193,7 +193,7 @@
     ],
     "passes": false,
     "verified_by": null,
-    "notes": "Implementation merged (PR #35). passes remains false."
+    "notes": "Quote-variation domain implementation is integrated through PR #58; order-workflow integration is present on main. maintainer acceptance remains pending. passes remains false."
   },
   {
     "id": "ORDER-001",
