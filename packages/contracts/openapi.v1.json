@@ -12875,7 +12875,7 @@
             "$ref": "#/components/schemas/SessionTokens"
           },
           {
-            "$ref": "#/components/schemas/CookieSessionResponse"
+            "$ref": "#/components/schemas/SessionCookieResponse"
           }
         ]
       },
