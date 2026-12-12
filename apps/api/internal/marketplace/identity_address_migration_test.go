@@ -470,19 +470,128 @@ func TestPostgresIdentityAddressMigrationInvariants(t *testing.T) {
 	}
 
 	openapiBytes, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "packages", "contracts", "openapi.v1.json"))
-	if err != nil { t.Fatalf("read OpenAPI contract: %v", err) }
-	var openapi struct { Paths map[string]map[string]json.RawMessage `json:"paths"` }
-	if err = json.Unmarshal(openapiBytes, &openapi); err != nil { t.Fatalf("decode OpenAPI contract: %v", err) }
-	for _, expected := range []struct{ path, method string }{
-		{"/v1/customer/addresses","get"}, {"/v1/customer/addresses","post"},
-		{"/v1/customer/addresses/{address_id}","put"}, {"/v1/customer/addresses/{address_id}","delete"},
-		{"/v1/customer/addresses/{address_id}/default","post"},
-		{"/v1/auth/identity-links/nonce","post"}, {"/v1/auth/identity-links","post"}, {"/v1/auth/identity-links/login","post"},
-		{"/v1/orders/{order_id}/address","get"}, {"/v1/professional/orders/{order_id}/address","get"},
-	} {
-		if _, ok := openapi.Paths[expected.path][expected.method]; !ok {
-			t.Fatalf("OpenAPI contract is missing %s %s", strings.ToUpper(expected.method), expected.path)
+	if err != nil {
+		t.Fatalf("read OpenAPI contract: %v", err)
+	}
+	var openapi struct {
+		Security []map[string]json.RawMessage `json:"security"`
+		Paths map[string]map[string]json.RawMessage `json:"paths"`
+		Components struct {
+			Schemas map[string]json.RawMessage `json:"schemas"`
+		} `json:"components"`
+	}
+	if err = json.Unmarshal(openapiBytes, &openapi); err != nil {
+		t.Fatalf("decode OpenAPI contract: %v", err)
+	}
+	operation := func(path, method string) map[string]json.RawMessage {
+		raw, ok := openapi.Paths[path][method]
+		if !ok {
+			t.Fatalf("OpenAPI contract is missing %s %s", strings.ToUpper(method), path)
 		}
+		var value map[string]json.RawMessage
+		if decodeErr := json.Unmarshal(raw, &value); decodeErr != nil {
+			t.Fatalf("decode OpenAPI operation %s %s: %v", strings.ToUpper(method), path, decodeErr)
+		}
+		return value
+	}
+	assertRequestSchema := func(path, method, want string) {
+		op := operation(path, method)
+		var request struct {
+			Required bool `json:"required"`
+			Content map[string]struct {
+				Schema struct { Ref string `json:"$ref"` } `json:"schema"`
+			} `json:"content"`
+		}
+		if decodeErr := json.Unmarshal(op["requestBody"], &request); decodeErr != nil {
+			t.Fatalf("decode request body for %s %s: %v", strings.ToUpper(method), path, decodeErr)
+		}
+		if !request.Required || request.Content["application/json"].Schema.Ref != want {
+			t.Fatalf("request schema for %s %s = %#v, want required %s", strings.ToUpper(method), path, request, want)
+		}
+	}
+	assertResponseSchema := func(path, method, status, want string) {
+		op := operation(path, method)
+		var responses map[string]struct {
+			Content map[string]struct {
+				Schema struct { Ref string `json:"$ref"` } `json:"schema"`
+			} `json:"content"`
+		} `json:"responses"`
+		if decodeErr := json.Unmarshal(op["responses"], &responses); decodeErr != nil {
+			t.Fatalf("decode responses for %s %s: %v", strings.ToUpper(method), path, decodeErr)
+		}
+		if got := responses[status].Content["application/json"].Schema.Ref; got != want {
+			t.Fatalf("response schema for %s %s status %s = %q, want %q", strings.ToUpper(method), path, status, got, want)
+		}
+		component := strings.TrimPrefix(want, "#/components/schemas/")
+		if _, ok := openapi.Components.Schemas[component]; !ok {
+			t.Fatalf("response schema component %s is missing", component)
+		}
+	}
+	assertSecurity := func(path, method string, allowAnonymous bool) {
+		op := operation(path, method)
+		var entries []map[string]json.RawMessage
+		if decodeErr := json.Unmarshal(op["security"], &entries); decodeErr != nil {
+			t.Fatalf("decode security for %s %s: %v", strings.ToUpper(method), path, decodeErr)
+		}
+		hasBearer, hasCookie, hasAnonymous := false, false, false
+		for _, entry := range entries {
+			if _, ok := entry["bearerAuth"]; ok { hasBearer = true }
+			if _, ok := entry["cookieAuth"]; ok { hasCookie = true }
+			if len(entry) == 0 { hasAnonymous = true }
+		}
+		if !hasBearer || !hasCookie || (allowAnonymous && !hasAnonymous) || (!allowAnonymous && hasAnonymous) {
+			t.Fatalf("security for %s %s = %#v; bearer=%v cookie=%v anonymous=%v", strings.ToUpper(method), path, entries, hasBearer, hasCookie, hasAnonymous)
+		}
+	}
+	assertRequestSchema("/v1/customer/addresses", "post", "#/components/schemas/SavedAddressInput")
+	assertRequestSchema("/v1/customer/addresses/{address_id}", "put", "#/components/schemas/SavedAddressInput")
+	assertRequestSchema("/v1/auth/identity-links/nonce", "post", "#/components/schemas/IdentityNonceRequest")
+	assertRequestSchema("/v1/auth/identity-links", "post", "#/components/schemas/ExternalIdentityRequest")
+	assertRequestSchema("/v1/auth/identity-links/login", "post", "#/components/schemas/ExternalIdentityRequest")
+	assertResponseSchema("/v1/customer/addresses", "get", "200", "#/components/schemas/SavedAddressList")
+	assertResponseSchema("/v1/customer/addresses", "post", "201", "#/components/schemas/SavedAddressResponse")
+	assertResponseSchema("/v1/customer/addresses/{address_id}", "put", "200", "#/components/schemas/SavedAddressResponse")
+	assertResponseSchema("/v1/customer/addresses/{address_id}/default", "post", "200", "#/components/schemas/DefaultSavedAddressResponse")
+	assertResponseSchema("/v1/auth/identity-links/nonce", "post", "201", "#/components/schemas/IdentityNonceResponse")
+	assertResponseSchema("/v1/auth/identity-links", "post", "201", "#/components/schemas/IdentityLinkResponse")
+	assertResponseSchema("/v1/orders/{order_id}/address", "get", "200", "#/components/schemas/OrderAddressResponse")
+	assertResponseSchema("/v1/professional/orders/{order_id}/address", "get", "200", "#/components/schemas/OrderAddressResponse")
+	loginOperation := operation("/v1/auth/identity-links/login", "post")
+	var loginResponses map[string]struct {
+		Content map[string]struct { Schema json.RawMessage `json:"schema"` } `json:"content"`
+	} `json:"responses"`
+	if err = json.Unmarshal(loginOperation["responses"], &loginResponses); err != nil {
+		t.Fatalf("decode provider login responses: %v", err)
+	}
+	var loginSchema struct { OneOf []struct { Ref string `json:"$ref"` } `json:"oneOf"` }
+	if err = json.Unmarshal(loginResponses["200"].Content["application/json"].Schema, &loginSchema); err != nil {
+		t.Fatalf("decode provider login response schema: %v", err)
+	}
+	loginRefs := map[string]bool{}
+	for _, item := range loginSchema.OneOf { loginRefs[item.Ref] = true }
+	if !loginRefs["#/components/schemas/SessionTokens"] || !loginRefs["#/components/schemas/CookieSessionResponse"] {
+		t.Fatalf("provider login response oneOf = %#v", loginRefs)
+	}
+	deleteOperation := operation("/v1/customer/addresses/{address_id}", "delete")
+	var deleteResponses map[string]json.RawMessage
+	if err = json.Unmarshal(deleteOperation["responses"], &deleteResponses); err != nil {
+		t.Fatalf("decode address delete responses: %v", err)
+	}
+	if _, ok := deleteResponses["204"]; !ok {
+		t.Fatal("OpenAPI address delete response is missing 204")
+	}
+	for _, expected := range []struct{ path, method string }{
+		{"/v1/customer/addresses", "get"}, {"/v1/customer/addresses", "post"},
+		{"/v1/customer/addresses/{address_id}", "put"}, {"/v1/customer/addresses/{address_id}", "delete"},
+		{"/v1/customer/addresses/{address_id}/default", "post"},
+		{"/v1/auth/identity-links", "post"},
+		{"/v1/orders/{order_id}/address", "get"}, {"/v1/professional/orders/{order_id}/address", "get"},
+	} {
+		assertSecurity(expected.path, expected.method, false)
+	}
+	assertSecurity("/v1/auth/identity-links/nonce", "post", true)
+	if len(loginOperation["security"]) != 0 || len(openapi.Security) != 0 {
+		t.Fatal("provider login must remain publicly reachable only through a verified provider assertion")
 	}
 
 }
