@@ -207,6 +207,16 @@ func TestServicePackageAndSubscriptionLifecyclePostgres(t *testing.T) {
 		t.Fatal("database must reject deletion of a published package version")
 	}
 
+	for _, invalidState := range []string{"active", "paused"} {
+		_, err = pool.Exec(ctx, `
+			INSERT INTO service_subscriptions(id,tenant_id,customer_identity_id,package_version_id,state,approval_expires_at)
+			VALUES($1,$2,$3,$4,$5,now()+interval '1 hour')
+		`, "invalid-initial-"+invalidState+"-"+seedID, tenantID, customerID, published.ID, invalidState)
+		if err == nil {
+			t.Fatalf("direct INSERT with initial state %q must be rejected", invalidState)
+		}
+	}
+
 	expiresAt := time.Now().UTC().Add(time.Hour)
 	enrolled, err := store.EnrollServicePackage(ctx, customer, published.ID, "enroll-1", expiresAt)
 	if err != nil || enrolled.Replayed || enrolled.Subscription.State != "pending_approval" {
