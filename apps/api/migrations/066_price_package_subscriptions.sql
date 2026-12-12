@@ -110,10 +110,6 @@ DROP TRIGGER IF EXISTS service_package_versions_guard ON service_package_version
 CREATE TRIGGER service_package_versions_guard
 BEFORE INSERT OR UPDATE ON service_package_versions
 FOR EACH ROW EXECUTE FUNCTION guard_service_package_version();
-DROP TRIGGER IF EXISTS service_package_versions_no_truncate ON service_package_versions;
-CREATE TRIGGER service_package_versions_no_truncate
-BEFORE TRUNCATE ON service_package_versions
-FOR EACH STATEMENT EXECUTE FUNCTION reject_service_package_mutation();
 
 CREATE OR REPLACE FUNCTION reject_service_package_mutation() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -126,6 +122,10 @@ FOR EACH ROW EXECUTE FUNCTION reject_service_package_mutation();
 DROP TRIGGER IF EXISTS service_packages_no_truncate ON service_packages;
 CREATE TRIGGER service_packages_no_truncate
 BEFORE TRUNCATE ON service_packages
+FOR EACH STATEMENT EXECUTE FUNCTION reject_service_package_mutation();
+DROP TRIGGER IF EXISTS service_package_versions_no_truncate ON service_package_versions;
+CREATE TRIGGER service_package_versions_no_truncate
+BEFORE TRUNCATE ON service_package_versions
 FOR EACH STATEMENT EXECUTE FUNCTION reject_service_package_mutation();
 
 CREATE TABLE IF NOT EXISTS service_subscriptions (
@@ -458,10 +458,14 @@ BEGIN
             IF NOT transition_exists THEN
                 RAISE EXCEPTION 'subscription state change requires its exact immutable transition record';
             END IF;
+        ELSE
+            IF NEW.last_transition_id IS DISTINCT FROM OLD.last_transition_id THEN
+                RAISE EXCEPTION 'subscription transition reference is immutable without a state change';
+            END IF;
         END IF;
     END IF;
     RETURN NEW;
-END $$;
+END $;
 
 DROP TRIGGER IF EXISTS service_subscriptions_state_guard ON service_subscriptions;
 CREATE TRIGGER service_subscriptions_state_guard
