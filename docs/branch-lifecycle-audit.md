@@ -4,7 +4,7 @@
 
 **Snapshot date:** 2026-12-12  
 **Default branch:** `main`  
-**Default-branch SHA:** `72b628158623d6886966de1b2e77294cdf5d1f4f`  
+**Default-branch SHA:** `1c66b3d4bb6bd3fcede27c00db5cdc2768defcdf`  
 **Tracking issue:** #802
 
 ## Inventory and reconciliation
@@ -13,13 +13,13 @@ The snapshot was collected independently from the repository branch inventory, G
 
 | Observation | Result |
 |---|---:|
-| Branch refs | 240 (239 non-default) |
-| Direct Git refs | 240 |
+| Branch refs | 239 (238 non-default) |
+| Direct Git refs | 239 |
 | PR records | 610 across 7 pages (100 + 100 + 100 + 100 + 100 + 100 + 10) |
 | Distinct PR head refs | 585 |
-| Current branch refs with at least one PR-head association | 224 |
+| Current branch refs with at least one PR-head association | 222 |
 | Current branch refs without a PR-head association | 16 |
-| Open PRs | 4 |
+| Open PRs | 3 |
 
 All PR head repositories in this snapshot are `mojtaba-arvin/ai-service-marketplace`. The Git refs endpoint returned the same 240 refs as the paginated branch inventory.
 
@@ -29,8 +29,8 @@ These counts are per PR record, not per unique branch. Several PRs share a head 
 
 | Result | PR records | Meaning |
 |---|---:|---|
-| `MATCHED` | 221 | Direct ref SHA matches the PR head SHA and the branch inventory. Includes 4 open PRs and 217 closed, unmerged PR records. |
-| `UNRESOLVED / REF_ABSENT` | 378 | No current head ref exists. This includes 248 merged PR records and 130 closed, unmerged PR records. There is no current branch ref to delete. |
+| `MATCHED` | 220 | Direct ref SHA matches the PR head SHA and the branch inventory. Includes 3 open PRs and 217 closed, unmerged PR records. |
+| `UNRESOLVED / REF_ABSENT` | 379 | No current head ref exists. This includes 249 merged PR records and 130 closed, unmerged PR records. There is no current branch ref to delete. |
 | `STALE` | 11 | A current branch ref exists, but its SHA differs from an associated PR's recorded head SHA. Eight are closed/unmerged PR records; three are closed/merged PR records. |
 
 A closed PR is not, by itself, deletion evidence. The 217 matched closed/unmerged PR records still require issue-level and tree-level disposition review. The 130 closed/unmerged PR records with absent refs have no current ref to delete. The 248 merged PR records with absent refs are already cleaned up.
@@ -43,12 +43,11 @@ Exact head refs were read back independently and matched each PR's head SHA.
 |---|---|---|---|---|
 | #266 | `feature/issue-263-emit-canonical-tenant-scoped-scheduled-order-events` | `3c41223acf1c9fb886f04f4332ec73188f116b6d` | `1e844de40c53b585eeb8c67c7bb76fb51c007f37` | Draft; dirty; preserve pending adopter-owned #626 evidence and branch repair. |
 | #276 | `fix/issue-275-migrate-cancellation-producers-to-canonical-tenant` | `b0789ef5b2bc0135a2fcd8f77885b58cae9ea021` | `6f70132171ba49f601dd502c96058cbe55e166cc` | Draft; behind current main; preserve pending #626 evidence. |
-| #801 | `feature/issue-340-versioned-package-subscription-lifecycle` | `1062bbe8f46610217ee36fac5aa7059ad9fb5c92` | `72b628158623d6886966de1b2e77294cdf5d1f4f` | Draft; preserve until database invariants and exact-head checks pass. |
-| #803 | `docs/issue-802-complete-branch-lifecycle-audit-current-main` | `3ae2fd70a776f44737251eb0394f44f97b1fd6b0` (pre-refresh) | `72b628158623d6886966de1b2e77294cdf5d1f4f` | Draft; this audit PR; this update advances its head. |
+| #803 | `docs/issue-802-complete-branch-lifecycle-audit-current-main` | `1dc6ddeecb8262cf53f706dbeb79d2221edd97c7` (pre-refresh) | `1c66b3d4bb6bd3fcede27c00db5cdc2768defcdf` | Draft; this audit PR; this update advances its head. |
 
 PR #800 (shared integration queue refresh) merged at `72b628158623d6886966de1b2e77294cdf5d1f4f`. Its required checks passed, and its head branch was deleted after merge. The merged queue records migration 066 exclusively for #340; migration 067+ remains unallocated.
 
-PR #801's migration-066 allocation gate is therefore cleared. Its current code still needs, at minimum, a direct SQL INSERT regression for active/paused subscriptions and an immutable identity guard for referenced `service_price_menus.category_id` / `service_code`. The review thread also tracks cross-tenant denial, non-catalog-manager authorization, direct SQL immutability/append-only coverage, distinct pause/resume/cancel races, and offline fake-adapter coverage. Keep the PR Draft until these are covered and required checks pass.
+PR #801 merged at main SHA `1c66b3d4bb6bd3fcede27c00db5cdc2768defcdf` from exact head `1062bbe8f46610217ee36fac5aa7059ad9fb5c92`. Exact-head CI run `48998925307`, Security run `48998925314`, Work Item Guard run `48998922663`, Commit Identity runs `48999141449` / `48999044879` / `48998925286`, and post-merge CI/Security runs `49000061197` / `48999479503` passed. The direct active/paused subscription INSERT regression and cross-tenant test are present in the merged PostgreSQL suite. Issue #340 remains open for separate maintainer acceptance; `feature_list.json` still has zero accepted pass flags and PRICE-004 remains unaccepted. One post-merge integrity concern remains from review: migration 066 does not add an immutability guard for referenced `service_price_menus.category_id` / `service_code` or copy those identity fields into package-version snapshots. Keep that concern explicit for maintainer resolution; do not infer acceptance from merge or CI.
 
 ## Current refs without a PR-head association
 
