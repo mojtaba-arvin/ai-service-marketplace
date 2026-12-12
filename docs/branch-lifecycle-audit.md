@@ -15,11 +15,11 @@ The snapshot was collected independently from the repository branch inventory, G
 |---|---:|
 | Branch refs | 240 (239 non-default) |
 | Direct Git refs | 240 |
-| PR records | 609 across 7 pages (100 + 100 + 100 + 100 + 100 + 100 + 9) |
-| Distinct PR head refs | 584 |
-| Current branch refs with at least one PR-head association | 223 |
-| Current branch refs without a PR-head association | 17 |
-| Open PRs | 3 |
+| PR records | 610 across 7 pages (100 + 100 + 100 + 100 + 100 + 100 + 10) |
+| Distinct PR head refs | 585 |
+| Current branch refs with at least one PR-head association | 224 |
+| Current branch refs without a PR-head association | 16 |
+| Open PRs | 4 |
 
 All PR head repositories in this snapshot are `mojtaba-arvin/ai-service-marketplace`. The Git refs endpoint returned the same 240 refs as the paginated branch inventory.
 
@@ -29,7 +29,7 @@ These counts are per PR record, not per unique branch. Several PRs share a head 
 
 | Result | PR records | Meaning |
 |---|---:|---|
-| `MATCHED` | 220 | Direct ref SHA matches the PR head SHA and the branch inventory. Includes 3 open PRs and 217 closed, unmerged PR records. |
+| `MATCHED` | 221 | Direct ref SHA matches the PR head SHA and the branch inventory. Includes 4 open PRs and 217 closed, unmerged PR records. |
 | `UNRESOLVED / REF_ABSENT` | 378 | No current head ref exists. This includes 248 merged PR records and 130 closed, unmerged PR records. There is no current branch ref to delete. |
 | `STALE` | 11 | A current branch ref exists, but its SHA differs from an associated PR's recorded head SHA. Eight are closed/unmerged PR records; three are closed/merged PR records. |
 
@@ -44,6 +44,7 @@ Exact head refs were read back independently and matched each PR's head SHA.
 | #266 | `feature/issue-263-emit-canonical-tenant-scoped-scheduled-order-events` | `3c41223acf1c9fb886f04f4332ec73188f116b6d` | `1e844de40c53b585eeb8c67c7bb76fb51c007f37` | Draft; dirty; preserve pending adopter-owned #626 evidence and branch repair. |
 | #276 | `fix/issue-275-migrate-cancellation-producers-to-canonical-tenant` | `b0789ef5b2bc0135a2fcd8f77885b58cae9ea021` | `6f70132171ba49f601dd502c96058cbe55e166cc` | Draft; behind current main; preserve pending #626 evidence. |
 | #801 | `feature/issue-340-versioned-package-subscription-lifecycle` | `1062bbe8f46610217ee36fac5aa7059ad9fb5c92` | `72b628158623d6886966de1b2e77294cdf5d1f4f` | Draft; preserve until database invariants and exact-head checks pass. |
+| #803 | `docs/issue-802-complete-branch-lifecycle-audit-current-main` | `3ae2fd70a776f44737251eb0394f44f97b1fd6b0` (pre-refresh) | `72b628158623d6886966de1b2e77294cdf5d1f4f` | Draft; this audit PR; this update advances its head. |
 
 PR #800 (shared integration queue refresh) merged at `72b628158623d6886966de1b2e77294cdf5d1f4f`. Its required checks passed, and its head branch was deleted after merge. The merged queue records migration 066 exclusively for #340; migration 067+ remains unallocated.
 
@@ -51,7 +52,7 @@ PR #801's migration-066 allocation gate is therefore cleared. Its current code s
 
 ## Current refs without a PR-head association
 
-Sixteen pre-existing refs were reviewed against their linked issues and history. They are preserved; the seventeenth ref is this audit's own active reservation.
+Sixteen current refs without a PR-head association were reviewed against their linked issues and history. They are preserved. The Issue #802 audit branch is now associated with open PR #803 and is not part of this set.
 
 | Ref | Disposition | Evidence |
 |---|---|---|
@@ -71,7 +72,6 @@ Sixteen pre-existing refs were reviewed against their linked issues and history.
 | `feature/issue-598-finance-rule-lifecycle-http-openapi` | `PRESERVE_HISTORICAL` | Issue #598 identifies older refs as preserved history. |
 | `feature/issue-598-finance-rule-lifecycle-http-openapi-current-main` | `PRESERVE_HISTORICAL` | Earlier current-main snapshot; active v3 work is separate. |
 | `feature/issue-709-professional-payable-allocation-contract` | `PRESERVE_HISTORICAL` | Issue #709 explicitly preserves the source branch unchanged. |
-| `docs/issue-802-complete-branch-lifecycle-audit-current-main` | `PRESERVE_ACTIVE` | This issue's reserved audit branch. |
 
 ### Issue-337 preservation correction
 
