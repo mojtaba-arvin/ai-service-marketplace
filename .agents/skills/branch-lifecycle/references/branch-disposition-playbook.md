@@ -153,3 +153,13 @@ Provide a compact but complete reconciliation:
 - Confirmation that no protected default branch was rewritten and no required checks were bypassed.
 
 Never report "all branches resolved" if any branch is UNRESOLVED or inventory is incomplete. Separate completed actions from proposed next actions.
+
+
+### Gateway GH-005 archive-tag limitation
+
+The current GH-005 executor may reject a branch with unique tree content even after an annotated archive tag has been created and verified. It compares changed tree entries with the current default-branch tree and does not yet accept the archive tag as preservation proof. If it returns `branch has unique tree content not present on the default branch; preserve or integrate it before deletion`:
+
+1. Treat the result as a terminal safety refusal; do not retry the same Apply or delete through another route.
+2. Keep the annotated archive tag and the branch ref.
+3. Inspect the exact path/blob differences. Port only still-wanted changes through a normal PR; never merge an obsolete full-tree snapshot or replay historical migrations under their old numbers.
+4. If the differences are superseded by newer current-main content, retain the archived branch until GH-005 accepts an exact annotated archive-tag proof or the tree is reconciled. Track the Gateway limitation at [GH-005 archive-tag preservation](https://github.com/mojtaba-arvin/github-agent-gateway/issues/4099).
