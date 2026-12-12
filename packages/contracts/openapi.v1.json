@@ -8621,7 +8621,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Object"
+                  "$ref": "#/components/schemas/SavedAddressResponse"
                 }
               }
             }
@@ -8714,7 +8714,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Object"
+                  "$ref": "#/components/schemas/SavedAddressResponse"
                 }
               }
             }
@@ -8858,7 +8858,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Object"
+                  "$ref": "#/components/schemas/DefaultSavedAddressResponse"
                 }
               }
             }
@@ -8915,7 +8915,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Object"
+                  "$ref": "#/components/schemas/IdentityNonceResponse"
                 }
               }
             }
@@ -8960,7 +8960,14 @@
         },
         "responses": {
           "201": {
-            "description": "Identity linked"
+            "description": "Identity linked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityLinkedResponse"
+                }
+              }
+            }
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
@@ -9007,7 +9014,14 @@
         },
         "responses": {
           "200": {
-            "description": "Normal opaque session tokens or session cookies"
+            "description": "Normal opaque session tokens or session cookies",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalIdentityLoginResponse"
+                }
+              }
+            }
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
@@ -9047,7 +9061,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Object"
+                  "$ref": "#/components/schemas/OrderAddressSnapshotResponse"
                 }
               }
             }
@@ -9095,7 +9109,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Object"
+                  "$ref": "#/components/schemas/OrderAddressSnapshotResponse"
                 }
               }
             }
@@ -12771,6 +12785,213 @@
             "type": "string",
             "maxLength": 16384,
             "writeOnly": true
+          }
+        }
+      },
+      "SavedAddressResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "address"
+        ],
+        "properties": {
+          "address": {
+            "$ref": "#/components/schemas/SavedAddress"
+          }
+        }
+      },
+      "DefaultSavedAddressResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "is_default"
+        ],
+        "properties": {
+          "is_default": {
+            "type": "boolean"
+          }
+        }
+      },
+      "IdentityNonceResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "nonce",
+          "expires_in_seconds"
+        ],
+        "properties": {
+          "nonce": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expires_in_seconds": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "IdentityLinkedResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "linked"
+        ],
+        "properties": {
+          "linked": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SessionTokens": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "session_id",
+          "access_token",
+          "refresh_token",
+          "access_expires_at",
+          "refresh_expires_at"
+        ],
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "access_token": {
+            "type": "string",
+            "minLength": 1,
+            "writeOnly": true
+          },
+          "refresh_token": {
+            "type": "string",
+            "minLength": 1,
+            "writeOnly": true
+          },
+          "access_expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "refresh_expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SessionCookieResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "session_id",
+          "access_expires_at",
+          "refresh_expires_at"
+        ],
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "access_expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "refresh_expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ExternalIdentityLoginResponse": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/SessionTokens"
+          },
+          {
+            "$ref": "#/components/schemas/SessionCookieResponse"
+          }
+        ]
+      },
+      "OrderAddressSnapshot": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "label",
+          "address_line1",
+          "address_line2",
+          "locality",
+          "region",
+          "postal_code",
+          "country_code",
+          "formatted_address",
+          "latitude",
+          "longitude"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "label": {
+            "type": "string"
+          },
+          "address_line1": {
+            "type": "string"
+          },
+          "address_line2": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "locality": {
+            "type": "string"
+          },
+          "region": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "postal_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "country_code": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$"
+          },
+          "formatted_address": {
+            "type": "string"
+          },
+          "latitude": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": -90,
+            "maximum": 90
+          },
+          "longitude": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": -180,
+            "maximum": 180
+          }
+        }
+      },
+      "OrderAddressSnapshotResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "address"
+        ],
+        "properties": {
+          "address": {
+            "$ref": "#/components/schemas/OrderAddressSnapshot"
           }
         }
       }
