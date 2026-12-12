@@ -1,8 +1,8 @@
 # Shared integration and migration queue
 
 **Coordinator:** Issue #232  
-**Default branch at refresh:** `main` — `a049b7e80552432dba293f795be45200229d73bc` (2026-12-12, after PR #790)  
-**Migration registry at refresh:** 001–065 are on main and registered; migration 066 is allocated exclusively to #340 (not yet implemented); migration 067+ is unallocated  
+**Default branch at refresh:** `main` — `6f70132171ba49f601dd502c96058cbe55e166cc` (2026-12-12, after PR #795)  
+**Migration registry at refresh:** 001–065 are on main and registered; migration 066 is allocated exclusively to #340 and its implementation is in progress on the reserved #340 branch (not yet merged to main); migration 067+ is unallocated  
 **Policy:** one shared migration/HTTP registration/OpenAPI integration at a time; module-private work may proceed in parallel only outside coordinator-owned paths.
 
 ## Shared-path ownership
@@ -106,7 +106,7 @@ These are coordination candidates, not additional migration assignments. Migrati
 
 ### Next serialized integration slot
 
-- **Migration 066 is allocated exclusively to #340 / PRICE-004** as `066_price_package_subscriptions.sql` for package versions, immutable subscription snapshots, guarded lifecycle/idempotency and append-only audit. The file and runner entry are not yet present; #340 must re-read the exact main SHA and runner immediately before implementation and register it exactly once.
+- **Migration 066 is allocated exclusively to #340 / PRICE-004** as `066_price_package_subscriptions.sql` for package versions, immutable subscription snapshots, guarded lifecycle/idempotency and append-only audit. The migration file and runner registration are present on the reserved branch `feature/issue-340-versioned-package-subscription-lifecycle` (PR #801, Draft) but are not yet on main. Before merging, #340 must re-read the exact current main SHA and migration runner, confirm the allocation remains exclusive, and ensure the registration occurs exactly once.
 - **Migration 067+ is unallocated.** Do not preallocate future slots. Before any later allocation, re-read the migration directory/runner, shared-path queue, fixtures, grants/action allowlists, route registry, OpenAPI, active PRs and dependency graph.
 - Module-private work may continue only outside coordinator-owned shared paths. Keep one shared migration/HTTP/OpenAPI integration active at a time.
 - Do not use the historical pre-merge queue entries above as current allocation authority.
