@@ -2,7 +2,7 @@
 
 **Coordinator:** Issue #232  
 **Default branch at refresh:** `main` — `a049b7e80552432dba293f795be45200229d73bc` (2026-12-12, after PR #790)  
-**Migration registry at refresh:** 001–065 are on main and registered; migration 066 is unallocated  
+**Migration registry at refresh:** 001–065 are on main and registered; migration 066 is allocated exclusively to #340 (not yet implemented); migration 067+ is unallocated  
 **Policy:** one shared migration/HTTP registration/OpenAPI integration at a time; module-private work may proceed in parallel only outside coordinator-owned paths.
 
 ## Shared-path ownership
@@ -99,14 +99,15 @@ These are coordination candidates, not additional migration assignments. Migrati
 
 - PR #790 merged as `a049b7e80552432dba293f795be45200229d73bc` from exact PR head `f3666d516820586ba1f380bfabf52dcb400aab75`.
 - `apps/api/migrations/065_inspection_quote_commands.sql` is present and `apps/api/cmd/migrate/main.go` registers it after migration 064.
-- A fresh tree inventory contains exactly 65 numbered SQL migrations (001–065); no migration 066 file or runner entry exists.
+- A fresh tree inventory contains exactly 65 numbered SQL migrations (001–065); migration 066 has an approved exclusive allocation to #340, but its file and runner entry are not yet present.
 - The merged slice provides authenticated inspection-quote create/read/approve/reject/accept HTTP routes, PostgreSQL-backed quote queries and durable actor/tenant-scoped idempotency, OpenAPI contracts and integration tests.
 - Exact-head CI, PostgreSQL/browser integration, production container builds, repository verification, Security/CodeQL, dependency review, Work Item Guard and Commit Identity passed. The bootstrap guard was skipped because no bootstrap-managed files changed.
 - This implementation merge does not mark parent feature #243 accepted and does not authorize payment movement, production activation or external event delivery.
 
 ### Next serialized integration slot
 
-- **Migration 066 is unallocated.** Do not reserve it from this snapshot alone. Before assigning it, re-read the current migration directory and ordered runner, the shared-path integration queue, fixtures, grants/action allowlists, route registry, OpenAPI, active PRs and dependency graph.
+- **Migration 066 is allocated exclusively to #340 / PRICE-004** as `066_price_package_subscriptions.sql` for package versions, immutable subscription snapshots, guarded lifecycle/idempotency and append-only audit. The file and runner entry are not yet present; #340 must re-read the exact main SHA and runner immediately before implementation and register it exactly once.
+- **Migration 067+ is unallocated.** Do not preallocate future slots. Before any later allocation, re-read the migration directory/runner, shared-path queue, fixtures, grants/action allowlists, route registry, OpenAPI, active PRs and dependency graph.
 - Module-private work may continue only outside coordinator-owned shared paths. Keep one shared migration/HTTP/OpenAPI integration active at a time.
 - Do not use the historical pre-merge queue entries above as current allocation authority.
 
@@ -122,4 +123,4 @@ These are coordination candidates, not additional migration assignments. Migrati
 | #57 / #653 | Public deployment/restore evidence and deployment-owned key provisioning remain outstanding. | No production activation or credential provisioning is inferred. |
 | #562 / #623 | Owner-side required-check ruleset update and live verification remain outstanding. | Do not delete historical governance branches or change protection as a substitute. |
 
-No migration 066+, feature acceptance flag, production credential, production data, live external sink, tax default or real-money operation is authorized by this queue refresh.
+No migration 067+, feature acceptance flag, production credential, production data, live external sink, tax default or real-money operation is authorized by this queue refresh.
