@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"sync"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/adapters"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/marketconfig"
 )
 
@@ -38,7 +40,7 @@ func TestPostgresIdentityAddressMigrationInvariants(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	config.MaxConns = 1
+	config.MaxConns = 8
 	if config.ConnConfig.RuntimeParams == nil {
 		config.ConnConfig.RuntimeParams = map[string]string{}
 	}
@@ -52,6 +54,7 @@ func TestPostgresIdentityAddressMigrationInvariants(t *testing.T) {
 	migrations := []string{
 		"001_walking_skeleton.sql",
 		"002_identity.sql",
+		"003_sessions.sql",
 		"004_catalog.sql",
 		"006_provider_eligibility.sql",
 		"007_market_config.sql",
@@ -59,6 +62,7 @@ func TestPostgresIdentityAddressMigrationInvariants(t *testing.T) {
 		"018_dispatch_offers.sql",
 		"022_identity_memberships.sql",
 		"023_order_tenant_scope.sql",
+		"025_auth_devices.sql",
 		"064_identity_address_book.sql",
 	}
 	for _, name := range migrations {
@@ -78,7 +82,8 @@ func TestPostgresIdentityAddressMigrationInvariants(t *testing.T) {
 	for _, statement := range []string{
 		`INSERT INTO markets(code,default_locale,currency,timezone,policy_version,enabled) VALUES('OM','en-US','OMR','Asia/Muscat','identity-test-v1',true)`,
 		`INSERT INTO market_locales(market_code,locale,is_default) VALUES('OM','en-US',true),('OM','ar-OM',false)`,
-		`INSERT INTO phone_identities(id,phone_e164) VALUES('identity-1','+96890000001'),('identity-2','+96890000002'),('professional-1','+96890000003'),('professional-2','+96890000004')`,
+		`INSERT INTO phone_identities(id,phone_e164) VALUES('identity-1','+96890000001'),('identity-2','+96890000002'),('professional-1','+96890000003'),('professional-2','+96890000004'),
+			 ('support-1','+96890000005'),('operator-1','+96890000006')`,
 		`INSERT INTO identity_memberships(id,identity_id,tenant_id,role,status) VALUES
 		 ('membership-customer-1','identity-1','tenant-1','customer','active'),
 		 ('membership-customer-2','identity-2','tenant-2','customer','active'),
@@ -140,6 +145,92 @@ func TestPostgresIdentityAddressMigrationInvariants(t *testing.T) {
 		t.Fatal(err)
 	}
 	actor := Actor{SubjectID: "identity-1", TenantID: "tenant-1", Role: RoleCustomer}
+	matrix, err := marketconfig.NewMatrix(registry, []marketconfig.AdapterConfig{
+		{MarketID: "OM", Locale: "en-US", PolicyVersion: "identity-test-v1", Adapter: "identity.google", Capabilities: []string{"link", "login"}},
+		{MarketID: "OM", Locale: "ar-OM", PolicyVersion: "identity-test-v1", Adapter: "identity.google", Capabilities: []string{"link", "login"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	linkNonceOne, err := store.CreateIdentityNonce(ctx, "identity-1", adapters.ProviderGoogle, 5*time.Minute)
+	if err != nil { t.Fatal(err) }
+	linkNonceTwo, err := store.CreateIdentityNonce(ctx, "identity-2", adapters.ProviderGoogle, 5*time.Minute)
+	if err != nil { t.Fatal(err) }
+	now := time.Now().UTC()
+	assertionOne := adapters.VerifiedExternalIdentity{Provider: adapters.ProviderGoogle, Subject: "provider-subject-race", Nonce: linkNonceOne, IssuedAt: now.Add(-time.Minute), ExpiresAt: now.Add(time.Minute)}
+	assertionTwo := adapters.VerifiedExternalIdentity{Provider: adapters.ProviderGoogle, Subject: "provider-subject-race", Nonce: linkNonceTwo, IssuedAt: now.Add(-time.Minute), ExpiresAt: now.Add(time.Minute)}
+	actorTwo := Actor{SubjectID: "identity-2", TenantID: "tenant-2", Role: RoleCustomer}
+	startLinks := make(chan struct{})
+	linkResults := make(chan error, 2)
+	var linkWG sync.WaitGroup
+	for _, candidate := range []struct{ actor Actor; assertion adapters.VerifiedExternalIdentity }{{actor, assertionOne}, {actorTwo, assertionTwo}} {
+		linkWG.Add(1)
+		go func(candidate struct{ actor Actor; assertion adapters.VerifiedExternalIdentity }) {
+			defer linkWG.Done()
+			<-startLinks
+			linkResults <- store.LinkExternalIdentity(ctx, candidate.actor, matrix, "OM", "en-US", staticExternalIdentityVerifier{identity: candidate.assertion}, PostgresIdentityNonceStore{}, "opaque-assertion")
+		}(candidate)
+	}
+	close(startLinks)
+	linkWG.Wait()
+	close(linkResults)
+	linkSuccesses, linkConflicts := 0, 0
+	for linkErr := range linkResults {
+		switch {
+		case linkErr == nil:
+			linkSuccesses++
+		case errors.Is(linkErr, ErrExternalIdentityLinkedElsewhere):
+			linkConflicts++
+		default:
+			t.Fatalf("unexpected concurrent provider-link result: %v", linkErr)
+		}
+	}
+	if linkSuccesses != 1 || linkConflicts != 1 {
+		t.Fatalf("concurrent provider linking: successes=%d conflicts=%d, want 1 each", linkSuccesses, linkConflicts)
+	}
+	var raceLinkCount int
+	if err = pool.QueryRow(ctx, `SELECT count(*) FROM external_identity_links WHERE "provider"='google' AND provider_subject='provider-subject-race'`).Scan(&raceLinkCount); err != nil {
+		t.Fatal(err)
+	}
+	if raceLinkCount != 1 {
+		t.Fatalf("concurrent provider-link rows = %d, want 1", raceLinkCount)
+	}
+
+	consumeNonce, err := store.CreateIdentityNonce(ctx, "identity-1", adapters.ProviderGoogle, 5*time.Minute)
+	if err != nil { t.Fatal(err) }
+	consumeStart := make(chan struct{})
+	consumeResults := make(chan error, 2)
+	var consumeWG sync.WaitGroup
+	for range 2 {
+		consumeWG.Add(1)
+		go func() {
+			defer consumeWG.Done()
+			<-consumeStart
+			tx, beginErr := pool.Begin(ctx)
+			if beginErr != nil { consumeResults <- beginErr; return }
+			defer tx.Rollback(ctx)
+			consumeErr := (PostgresIdentityNonceStore{}).Consume(ctx, tx, "identity-1", string(adapters.ProviderGoogle), consumeNonce, time.Now().Add(5*time.Minute))
+			if consumeErr != nil { consumeResults <- consumeErr; return }
+			consumeResults <- tx.Commit(ctx)
+		}()
+	}
+	close(consumeStart)
+	consumeWG.Wait()
+	close(consumeResults)
+	consumeSuccesses, consumeReplays := 0, 0
+	for consumeErr := range consumeResults {
+		switch {
+		case consumeErr == nil:
+			consumeSuccesses++
+		case errors.Is(consumeErr, ErrIdentityNonceReplay):
+			consumeReplays++
+		default:
+			t.Fatalf("unexpected concurrent nonce-consumption result: %v", consumeErr)
+		}
+	}
+	if consumeSuccesses != 1 || consumeReplays != 1 {
+		t.Fatalf("concurrent nonce consumption: successes=%d replays=%d, want 1 each", consumeSuccesses, consumeReplays)
+	}
 	if _, err = store.CreateSavedAddress(ctx, actor, registry, "OM", "ar-OM", SavedAddressInput{
 		Label: "Invalid country", AddressLine1: "2 Example Street", Locality: "Muscat", CountryCode: "AE",
 	}, nil); !errors.Is(err, ErrInvalidAddress) {
@@ -161,6 +252,37 @@ func TestPostgresIdentityAddressMigrationInvariants(t *testing.T) {
 	}
 	if defaultCount != 1 || defaultID != address.ID {
 		t.Fatalf("market default = %s (%d rows), want %s (1 row)", defaultID, defaultCount, address.ID)
+	}
+	concurrentAddress, err := store.CreateSavedAddress(ctx, actor, registry, "OM", "en-US", SavedAddressInput{
+		Label: "Other", AddressLine1: "3 Example Street", Locality: "Muscat", CountryCode: "OM",
+	}, nil)
+	if err != nil {
+		t.Fatalf("create concurrent default candidate: %v", err)
+	}
+	startDefaults := make(chan struct{})
+	defaultErrors := make(chan error, 2)
+	var defaultWG sync.WaitGroup
+	for _, candidate := range []struct{ locale, id string }{{"ar-OM", address.ID}, {"en-US", concurrentAddress.ID}} {
+		defaultWG.Add(1)
+		go func(locale, id string) {
+			defer defaultWG.Done()
+			<-startDefaults
+			defaultErrors <- store.SetDefaultSavedAddress(ctx, actor, registry, "OM", locale, id)
+		}(candidate.locale, candidate.id)
+	}
+	close(startDefaults)
+	defaultWG.Wait()
+	close(defaultErrors)
+	for defaultErr := range defaultErrors {
+		if defaultErr != nil {
+			t.Fatalf("concurrent default selection failed: %v", defaultErr)
+		}
+	}
+	if err = pool.QueryRow(ctx, `SELECT count(*),min(id) FROM customer_addresses WHERE identity_id='identity-1' AND tenant_id='tenant-1' AND market_code='OM' AND is_default=true`).Scan(&defaultCount, &defaultID); err != nil {
+		t.Fatal(err)
+	}
+	if defaultCount != 1 || (defaultID != address.ID && defaultID != concurrentAddress.ID) {
+		t.Fatalf("concurrent market default = %s (%d rows), want exactly one selected candidate", defaultID, defaultCount)
 	}
 	customerSnapshot, err := store.GetOrderAddressSnapshot(ctx, Actor{SubjectID: "identity-1", TenantID: "tenant-1", Role: RoleCustomer}, "order-1")
 	if err != nil || len(customerSnapshot) == 0 {
