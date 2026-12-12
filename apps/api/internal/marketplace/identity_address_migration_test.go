@@ -531,7 +531,7 @@ func TestPostgresIdentityAddressMigrationInvariants(t *testing.T) {
 			Content map[string]struct {
 				Schema struct { Ref string `json:"$ref"` } `json:"schema"`
 			} `json:"content"`
-		} `json:"responses"`
+		}
 		if decodeErr := json.Unmarshal(op["responses"], &responses); decodeErr != nil {
 			t.Fatalf("decode responses for %s %s: %v", strings.ToUpper(method), path, decodeErr)
 		}
@@ -717,7 +717,7 @@ func TestPostgresIdentityAddressMigrationInvariants(t *testing.T) {
 	loginOperation := operation("/v1/auth/identity-links/login", "post")
 	var loginResponses map[string]struct {
 		Content map[string]struct { Schema json.RawMessage `json:"schema"` } `json:"content"`
-	} `json:"responses"`
+	}
 	if err = json.Unmarshal(loginOperation["responses"], &loginResponses); err != nil {
 		t.Fatalf("decode provider login responses: %v", err)
 	}
