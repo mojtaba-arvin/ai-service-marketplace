@@ -3,15 +3,20 @@ package marketplace
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/adapters"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/marketconfig"
 )
 
@@ -38,7 +43,7 @@ func TestPostgresIdentityAddressMigrationInvariants(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	config.MaxConns = 1
+	config.MaxConns = 8
 	if config.ConnConfig.RuntimeParams == nil {
 		config.ConnConfig.RuntimeParams = map[string]string{}
 	}
@@ -52,6 +57,7 @@ func TestPostgresIdentityAddressMigrationInvariants(t *testing.T) {
 	migrations := []string{
 		"001_walking_skeleton.sql",
 		"002_identity.sql",
+		"003_sessions.sql",
 		"004_catalog.sql",
 		"006_provider_eligibility.sql",
 		"007_market_config.sql",
@@ -59,6 +65,7 @@ func TestPostgresIdentityAddressMigrationInvariants(t *testing.T) {
 		"018_dispatch_offers.sql",
 		"022_identity_memberships.sql",
 		"023_order_tenant_scope.sql",
+		"025_auth_devices.sql",
 		"064_identity_address_book.sql",
 	}
 	for _, name := range migrations {
@@ -78,12 +85,15 @@ func TestPostgresIdentityAddressMigrationInvariants(t *testing.T) {
 	for _, statement := range []string{
 		`INSERT INTO markets(code,default_locale,currency,timezone,policy_version,enabled) VALUES('OM','en-US','OMR','Asia/Muscat','identity-test-v1',true)`,
 		`INSERT INTO market_locales(market_code,locale,is_default) VALUES('OM','en-US',true),('OM','ar-OM',false)`,
-		`INSERT INTO phone_identities(id,phone_e164) VALUES('identity-1','+96890000001'),('identity-2','+96890000002'),('professional-1','+96890000003'),('professional-2','+96890000004')`,
+		`INSERT INTO phone_identities(id,phone_e164) VALUES('identity-1','+96890000001'),('identity-2','+96890000002'),('professional-1','+96890000003'),('professional-2','+96890000004'),
+			 ('support-1','+96890000005'),('operator-1','+96890000006')`,
 		`INSERT INTO identity_memberships(id,identity_id,tenant_id,role,status) VALUES
 		 ('membership-customer-1','identity-1','tenant-1','customer','active'),
 		 ('membership-customer-2','identity-2','tenant-2','customer','active'),
 		 ('membership-professional-1','professional-1','tenant-1','professional','active'),
-		 ('membership-professional-2','professional-2','tenant-1','professional','active')`,
+		 ('membership-professional-2','professional-2','tenant-1','professional','active'),
+			 ('membership-support-1','support-1','tenant-1','support','active'),
+			 ('membership-operator-1','operator-1','tenant-1','operator','active')`,
 		`INSERT INTO provider_profiles(id,identity_id,tenant_id,display_name) VALUES
 		 ('provider-1','professional-1','tenant-1','Assigned professional'),
 		 ('provider-2','professional-2','tenant-1','Unassigned professional')`,
@@ -140,6 +150,92 @@ func TestPostgresIdentityAddressMigrationInvariants(t *testing.T) {
 		t.Fatal(err)
 	}
 	actor := Actor{SubjectID: "identity-1", TenantID: "tenant-1", Role: RoleCustomer}
+	matrix, err := marketconfig.NewMatrix(registry, []marketconfig.AdapterConfig{
+		{MarketID: "OM", Locale: "en-US", PolicyVersion: "identity-test-v1", Adapter: "identity.google", Capabilities: []string{"link", "login"}},
+		{MarketID: "OM", Locale: "ar-OM", PolicyVersion: "identity-test-v1", Adapter: "identity.google", Capabilities: []string{"link", "login"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	linkNonceOne, err := store.CreateIdentityNonce(ctx, "identity-1", adapters.ProviderGoogle, 5*time.Minute)
+	if err != nil { t.Fatal(err) }
+	linkNonceTwo, err := store.CreateIdentityNonce(ctx, "identity-2", adapters.ProviderGoogle, 5*time.Minute)
+	if err != nil { t.Fatal(err) }
+	now := time.Now().UTC()
+	assertionOne := adapters.VerifiedExternalIdentity{Provider: adapters.ProviderGoogle, Subject: "provider-subject-race", Nonce: linkNonceOne, IssuedAt: now.Add(-time.Minute), ExpiresAt: now.Add(time.Minute)}
+	assertionTwo := adapters.VerifiedExternalIdentity{Provider: adapters.ProviderGoogle, Subject: "provider-subject-race", Nonce: linkNonceTwo, IssuedAt: now.Add(-time.Minute), ExpiresAt: now.Add(time.Minute)}
+	actorTwo := Actor{SubjectID: "identity-2", TenantID: "tenant-2", Role: RoleCustomer}
+	startLinks := make(chan struct{})
+	linkResults := make(chan error, 2)
+	var linkWG sync.WaitGroup
+	for _, candidate := range []struct{ actor Actor; assertion adapters.VerifiedExternalIdentity }{{actor, assertionOne}, {actorTwo, assertionTwo}} {
+		linkWG.Add(1)
+		go func(candidate struct{ actor Actor; assertion adapters.VerifiedExternalIdentity }) {
+			defer linkWG.Done()
+			<-startLinks
+			linkResults <- store.LinkExternalIdentity(ctx, candidate.actor, matrix, "OM", "en-US", staticExternalIdentityVerifier{identity: candidate.assertion}, PostgresIdentityNonceStore{}, "opaque-assertion")
+		}(candidate)
+	}
+	close(startLinks)
+	linkWG.Wait()
+	close(linkResults)
+	linkSuccesses, linkConflicts := 0, 0
+	for linkErr := range linkResults {
+		switch {
+		case linkErr == nil:
+			linkSuccesses++
+		case errors.Is(linkErr, ErrExternalIdentityLinkedElsewhere):
+			linkConflicts++
+		default:
+			t.Fatalf("unexpected concurrent provider-link result: %v", linkErr)
+		}
+	}
+	if linkSuccesses != 1 || linkConflicts != 1 {
+		t.Fatalf("concurrent provider linking: successes=%d conflicts=%d, want 1 each", linkSuccesses, linkConflicts)
+	}
+	var raceLinkCount int
+	if err = pool.QueryRow(ctx, `SELECT count(*) FROM external_identity_links WHERE "provider"='google' AND provider_subject='provider-subject-race'`).Scan(&raceLinkCount); err != nil {
+		t.Fatal(err)
+	}
+	if raceLinkCount != 1 {
+		t.Fatalf("concurrent provider-link rows = %d, want 1", raceLinkCount)
+	}
+
+	consumeNonce, err := store.CreateIdentityNonce(ctx, "identity-1", adapters.ProviderGoogle, 5*time.Minute)
+	if err != nil { t.Fatal(err) }
+	consumeStart := make(chan struct{})
+	consumeResults := make(chan error, 2)
+	var consumeWG sync.WaitGroup
+	for range 2 {
+		consumeWG.Add(1)
+		go func() {
+			defer consumeWG.Done()
+			<-consumeStart
+			tx, beginErr := pool.Begin(ctx)
+			if beginErr != nil { consumeResults <- beginErr; return }
+			defer tx.Rollback(ctx)
+			consumeErr := (PostgresIdentityNonceStore{}).Consume(ctx, tx, "identity-1", string(adapters.ProviderGoogle), consumeNonce, time.Now().Add(5*time.Minute))
+			if consumeErr != nil { consumeResults <- consumeErr; return }
+			consumeResults <- tx.Commit(ctx)
+		}()
+	}
+	close(consumeStart)
+	consumeWG.Wait()
+	close(consumeResults)
+	consumeSuccesses, consumeReplays := 0, 0
+	for consumeErr := range consumeResults {
+		switch {
+		case consumeErr == nil:
+			consumeSuccesses++
+		case errors.Is(consumeErr, ErrIdentityNonceReplay):
+			consumeReplays++
+		default:
+			t.Fatalf("unexpected concurrent nonce-consumption result: %v", consumeErr)
+		}
+	}
+	if consumeSuccesses != 1 || consumeReplays != 1 {
+		t.Fatalf("concurrent nonce consumption: successes=%d replays=%d, want 1 each", consumeSuccesses, consumeReplays)
+	}
 	if _, err = store.CreateSavedAddress(ctx, actor, registry, "OM", "ar-OM", SavedAddressInput{
 		Label: "Invalid country", AddressLine1: "2 Example Street", Locality: "Muscat", CountryCode: "AE",
 	}, nil); !errors.Is(err, ErrInvalidAddress) {
@@ -161,6 +257,37 @@ func TestPostgresIdentityAddressMigrationInvariants(t *testing.T) {
 	}
 	if defaultCount != 1 || defaultID != address.ID {
 		t.Fatalf("market default = %s (%d rows), want %s (1 row)", defaultID, defaultCount, address.ID)
+	}
+	concurrentAddress, err := store.CreateSavedAddress(ctx, actor, registry, "OM", "en-US", SavedAddressInput{
+		Label: "Other", AddressLine1: "3 Example Street", Locality: "Muscat", CountryCode: "OM",
+	}, nil)
+	if err != nil {
+		t.Fatalf("create concurrent default candidate: %v", err)
+	}
+	startDefaults := make(chan struct{})
+	defaultErrors := make(chan error, 2)
+	var defaultWG sync.WaitGroup
+	for _, candidate := range []struct{ locale, id string }{{"ar-OM", address.ID}, {"en-US", concurrentAddress.ID}} {
+		defaultWG.Add(1)
+		go func(locale, id string) {
+			defer defaultWG.Done()
+			<-startDefaults
+			defaultErrors <- store.SetDefaultSavedAddress(ctx, actor, registry, "OM", locale, id)
+		}(candidate.locale, candidate.id)
+	}
+	close(startDefaults)
+	defaultWG.Wait()
+	close(defaultErrors)
+	for defaultErr := range defaultErrors {
+		if defaultErr != nil {
+			t.Fatalf("concurrent default selection failed: %v", defaultErr)
+		}
+	}
+	if err = pool.QueryRow(ctx, `SELECT count(*),min(id) FROM customer_addresses WHERE identity_id='identity-1' AND tenant_id='tenant-1' AND market_code='OM' AND is_default=true`).Scan(&defaultCount, &defaultID); err != nil {
+		t.Fatal(err)
+	}
+	if defaultCount != 1 || (defaultID != address.ID && defaultID != concurrentAddress.ID) {
+		t.Fatalf("concurrent market default = %s (%d rows), want exactly one selected candidate", defaultID, defaultCount)
 	}
 	customerSnapshot, err := store.GetOrderAddressSnapshot(ctx, Actor{SubjectID: "identity-1", TenantID: "tenant-1", Role: RoleCustomer}, "order-1")
 	if err != nil || len(customerSnapshot) == 0 {
@@ -189,4 +316,173 @@ func TestPostgresIdentityAddressMigrationInvariants(t *testing.T) {
 	if err = store.DeleteSavedAddress(ctx, actor, registry, "OM", "en-US", "address-1"); !errors.Is(err, ErrAddressReferenced) {
 		t.Fatalf("saved address referenced by an order was not protected: %v", err)
 	}
+	pepper := []byte(strings.Repeat("session-test-pepper-", 2))
+	issueAccessToken := func(phone string) string {
+		tokens, issueErr := store.IssueSession(ctx, VerifiedIdentity{phone: phone}, pepper, 15*time.Minute, time.Hour)
+		if issueErr != nil {
+			t.Fatalf("issue test session for %s: %v", phone, issueErr)
+		}
+		return tokens.AccessToken
+	}
+	customerToken := issueAccessToken("+96890000001")
+	assignedProfessionalToken := issueAccessToken("+96890000003")
+	unassignedProfessionalToken := issueAccessToken("+96890000004")
+	supportToken := issueAccessToken("+96890000005")
+	operatorToken := issueAccessToken("+96890000006")
+	handler := &Handler{
+		Store: store, DefaultTenantID: "tenant-1", SessionPepper: pepper,
+		IdentityVerifiers: map[adapters.IdentityProvider]adapters.IdentityTokenVerifier{
+			adapters.ProviderGoogle: staticExternalIdentityVerifier{identity: adapters.VerifiedExternalIdentity{Provider: adapters.ProviderGoogle}},
+		},
+		IdentityMarketMatrix: matrix,
+	}
+	doHTTP := func(method, path, body, token string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(method, path, strings.NewReader(body))
+		if token != "" { request.Header.Set("Authorization", "Bearer "+token) }
+		if body != "" { request.Header.Set("Content-Type", "application/json") }
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		return response
+	}
+
+	addressInput := SavedAddressInput{Label: "HTTP home", AddressLine1: "10 HTTP Street", Locality: "Muscat", CountryCode: "OM"}
+	addressJSON, err := json.Marshal(addressInput)
+	if err != nil { t.Fatal(err) }
+	addressPath := "/v1/customer/addresses?market_code=OM&locale=en-US"
+	createdResponse := doHTTP(http.MethodPost, addressPath, string(addressJSON), customerToken)
+	if createdResponse.Code != http.StatusCreated {
+		t.Fatalf("HTTP address create status=%d body=%s", createdResponse.Code, createdResponse.Body.String())
+	}
+	var createdPayload struct { Address SavedAddress `json:"address"` }
+	if err = json.Unmarshal(createdResponse.Body.Bytes(), &createdPayload); err != nil || createdPayload.Address.ID == "" {
+		t.Fatalf("decode HTTP address create response: address=%#v err=%v", createdPayload.Address, err)
+	}
+	listResponse := doHTTP(http.MethodGet, addressPath, "", customerToken)
+	if listResponse.Code != http.StatusOK || !strings.Contains(listResponse.Body.String(), createdPayload.Address.ID) {
+		t.Fatalf("HTTP address list status=%d body=%s", listResponse.Code, listResponse.Body.String())
+	}
+	updatedInput := SavedAddressInput{Label: "HTTP work", AddressLine1: "11 HTTP Street", Locality: "Muscat", CountryCode: "OM"}
+	updatedJSON, err := json.Marshal(updatedInput)
+	if err != nil { t.Fatal(err) }
+	itemPath := "/v1/customer/addresses/" + createdPayload.Address.ID + "?market_code=OM&locale=en-US"
+	updatedResponse := doHTTP(http.MethodPut, itemPath, string(updatedJSON), customerToken)
+	if updatedResponse.Code != http.StatusOK || !strings.Contains(updatedResponse.Body.String(), "11 HTTP Street") {
+		t.Fatalf("HTTP address update status=%d body=%s", updatedResponse.Code, updatedResponse.Body.String())
+	}
+	defaultResponse := doHTTP(http.MethodPost, "/v1/customer/addresses/"+createdPayload.Address.ID+"/default?market_code=OM&locale=en-US", "{}", customerToken)
+	if defaultResponse.Code != http.StatusOK {
+		t.Fatalf("HTTP default address status=%d body=%s", defaultResponse.Code, defaultResponse.Body.String())
+	}
+	listResponse = doHTTP(http.MethodGet, addressPath, "", customerToken)
+	var listedPayload struct { Addresses []SavedAddress `json:"addresses"` }
+	if err = json.Unmarshal(listResponse.Body.Bytes(), &listedPayload); err != nil {
+		t.Fatalf("decode HTTP address list: %v", err)
+	}
+	foundDefault := false
+	for _, item := range listedPayload.Addresses {
+		if item.ID == createdPayload.Address.ID && item.IsDefault { foundDefault = true }
+	}
+	if !foundDefault { t.Fatal("HTTP address default selection was not persisted") }
+	deleteResponse := doHTTP(http.MethodDelete, itemPath, "", customerToken)
+	if deleteResponse.Code != http.StatusNoContent {
+		t.Fatalf("HTTP address delete status=%d body=%s", deleteResponse.Code, deleteResponse.Body.String())
+	}
+
+	linkNonceBody, _ := json.Marshal(map[string]string{"provider":"google","purpose":"link","market_code":"OM","locale":"en-US"})
+	linkNonceResponse := doHTTP(http.MethodPost, "/v1/auth/identity-links/nonce", string(linkNonceBody), customerToken)
+	if linkNonceResponse.Code != http.StatusCreated {
+		t.Fatalf("HTTP link nonce status=%d body=%s", linkNonceResponse.Code, linkNonceResponse.Body.String())
+	}
+	var linkNoncePayload struct { Nonce string `json:"nonce"` }
+	if err = json.Unmarshal(linkNonceResponse.Body.Bytes(), &linkNoncePayload); err != nil || linkNoncePayload.Nonce == "" {
+		t.Fatalf("decode HTTP link nonce: nonce=%q err=%v", linkNoncePayload.Nonce, err)
+	}
+	now = time.Now().UTC()
+	handler.IdentityVerifiers[adapters.ProviderGoogle] = staticExternalIdentityVerifier{identity: adapters.VerifiedExternalIdentity{
+		Provider: adapters.ProviderGoogle, Subject: "http-linked-provider-subject", Nonce: linkNoncePayload.Nonce,
+		IssuedAt: now.Add(-time.Minute), ExpiresAt: now.Add(time.Minute),
+	}}
+	linkBody, _ := json.Marshal(map[string]string{"provider":"google","market_code":"OM","locale":"en-US","token":"opaque-provider-assertion"})
+	linkResponse := doHTTP(http.MethodPost, "/v1/auth/identity-links", string(linkBody), customerToken)
+	if linkResponse.Code != http.StatusCreated {
+		t.Fatalf("HTTP identity link status=%d body=%s", linkResponse.Code, linkResponse.Body.String())
+	}
+
+	loginNonceBody, _ := json.Marshal(map[string]string{"provider":"google","purpose":"login","market_code":"OM","locale":"en-US"})
+	loginNonceResponse := doHTTP(http.MethodPost, "/v1/auth/identity-links/nonce", string(loginNonceBody), "")
+	if loginNonceResponse.Code != http.StatusCreated {
+		t.Fatalf("HTTP login nonce status=%d body=%s", loginNonceResponse.Code, loginNonceResponse.Body.String())
+	}
+	var loginNoncePayload struct { Nonce string `json:"nonce"` }
+	if err = json.Unmarshal(loginNonceResponse.Body.Bytes(), &loginNoncePayload); err != nil || loginNoncePayload.Nonce == "" {
+		t.Fatalf("decode HTTP login nonce: nonce=%q err=%v", loginNoncePayload.Nonce, err)
+	}
+	now = time.Now().UTC()
+	handler.IdentityVerifiers[adapters.ProviderGoogle] = staticExternalIdentityVerifier{identity: adapters.VerifiedExternalIdentity{
+		Provider: adapters.ProviderGoogle, Subject: "http-linked-provider-subject", Nonce: loginNoncePayload.Nonce,
+		IssuedAt: now.Add(-time.Minute), ExpiresAt: now.Add(time.Minute),
+	}}
+	loginResponse := doHTTP(http.MethodPost, "/v1/auth/identity-links/login", string(linkBody), "")
+	if loginResponse.Code != http.StatusOK {
+		t.Fatalf("HTTP provider login status=%d body=%s", loginResponse.Code, loginResponse.Body.String())
+	}
+	var loginTokens SessionTokens
+	if err = json.Unmarshal(loginResponse.Body.Bytes(), &loginTokens); err != nil || loginTokens.AccessToken == "" {
+		t.Fatalf("decode HTTP provider login session: token=%q err=%v", loginTokens.AccessToken, err)
+	}
+	loginPrincipal, err := store.AuthenticateAccessToken(ctx, loginTokens.AccessToken, pepper)
+	if err != nil || loginPrincipal.IdentityID != "identity-1" {
+		t.Fatalf("provider login resolved identity=%q err=%v, want identity-1", loginPrincipal.IdentityID, err)
+	}
+
+	linkOnlyMatrix, err := marketconfig.NewMatrix(registry, []marketconfig.AdapterConfig{{
+		MarketID: "OM", Locale: "en-US", PolicyVersion: "identity-test-v1",
+		Adapter: "identity.google", Capabilities: []string{"link"},
+	}})
+	if err != nil { t.Fatal(err) }
+	handler.IdentityMarketMatrix = linkOnlyMatrix
+	missingLoginCapability := doHTTP(http.MethodPost, "/v1/auth/identity-links/nonce", string(loginNonceBody), "")
+	if missingLoginCapability.Code != http.StatusServiceUnavailable {
+		t.Fatalf("provider login nonce without market login capability returned %d: %s", missingLoginCapability.Code, missingLoginCapability.Body.String())
+	}
+	handler.IdentityMarketMatrix = matrix
+
+	customerAddressResponse := doHTTP(http.MethodGet, "/v1/orders/order-1/address", "", customerToken)
+	if customerAddressResponse.Code != http.StatusOK || !strings.Contains(customerAddressResponse.Body.String(), "1 Example Street") {
+		t.Fatalf("owning customer HTTP order-address status=%d body=%s", customerAddressResponse.Code, customerAddressResponse.Body.String())
+	}
+	assignedAddressResponse := doHTTP(http.MethodGet, "/v1/professional/orders/order-1/address", "", assignedProfessionalToken)
+	if assignedAddressResponse.Code != http.StatusOK || !strings.Contains(assignedAddressResponse.Body.String(), "1 Example Street") {
+		t.Fatalf("assigned professional HTTP order-address status=%d body=%s", assignedAddressResponse.Code, assignedAddressResponse.Body.String())
+	}
+	unassignedAddressResponse := doHTTP(http.MethodGet, "/v1/professional/orders/order-1/address", "", unassignedProfessionalToken)
+	if unassignedAddressResponse.Code != http.StatusNotFound {
+		t.Fatalf("unassigned professional HTTP order-address status=%d body=%s", unassignedAddressResponse.Code, unassignedAddressResponse.Body.String())
+	}
+	for _, denied := range []struct{ role, token, path string }{
+		{"support", supportToken, "/v1/orders/order-1/address"},
+		{"operator", operatorToken, "/v1/professional/orders/order-1/address"},
+	} {
+		response := doHTTP(http.MethodGet, denied.path, "", denied.token)
+		if response.Code != http.StatusForbidden {
+			t.Fatalf("%s HTTP order-address access returned %d: %s", denied.role, response.Code, response.Body.String())
+		}
+	}
+
+	openapiBytes, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "packages", "contracts", "openapi.v1.json"))
+	if err != nil { t.Fatalf("read OpenAPI contract: %v", err) }
+	var openapi struct { Paths map[string]map[string]json.RawMessage `json:"paths"` }
+	if err = json.Unmarshal(openapiBytes, &openapi); err != nil { t.Fatalf("decode OpenAPI contract: %v", err) }
+	for _, expected := range []struct{ path, method string }{
+		{"/v1/customer/addresses","get"}, {"/v1/customer/addresses","post"},
+		{"/v1/customer/addresses/{address_id}","put"}, {"/v1/customer/addresses/{address_id}","delete"},
+		{"/v1/customer/addresses/{address_id}/default","post"},
+		{"/v1/auth/identity-links/nonce","post"}, {"/v1/auth/identity-links","post"}, {"/v1/auth/identity-links/login","post"},
+		{"/v1/orders/{order_id}/address","get"}, {"/v1/professional/orders/{order_id}/address","get"},
+	} {
+		if _, ok := openapi.Paths[expected.path][expected.method]; !ok {
+			t.Fatalf("OpenAPI contract is missing %s %s", strings.ToUpper(expected.method), expected.path)
+		}
+	}
+
 }
