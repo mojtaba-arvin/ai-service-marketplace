@@ -422,11 +422,10 @@ expiresAt := time.Now().UTC().Add(time.Hour)
 		t.Fatal("PRICE-004 must not persist successful payment outcomes while billing is disabled")
 	}
 	if _, err = store.recordServiceSubscriptionUnknownBillingOutcome(ctx, intent.ID, "offline_fake", "provider_declined", nil); !errors.Is(err, ErrServiceSubscriptionBillingOutcomeConflict) {
+		t.Fatalf("changed billing outcome must conflict: %v", err)
+	}
 	if _, err = store.recordServiceSubscriptionUnknownBillingOutcome(ctx, intent.ID, "system_reconciliation", "provider_timeout", nil); !errors.Is(err, ErrServiceSubscriptionBillingOutcomeConflict) {
 		t.Fatalf("changed billing outcome source must conflict: %v", err)
-	}
-
-		t.Fatalf("changed billing outcome must conflict: %v", err)
 	}
 	adapter := &servicePackageTestBillingAdapter{}
 	if err = store.requestServiceSubscriptionBillingAttempt(ctx, intent.ID, adapter); !errors.Is(err, ErrServiceSubscriptionBillingDisabled) || adapter.called {
@@ -436,6 +435,10 @@ expiresAt := time.Now().UTC().Add(time.Hour)
 	racing, err := store.EnrollServicePackage(ctx, customer, published.ID, "enroll-race", time.Now().UTC().Add(time.Hour))
 	if err != nil { t.Fatalf("create transition-race subscription: %v", err) }
 	if _, err = store.ApproveServiceSubscription(ctx, customer, racing.Subscription.ID, racing.Subscription.SnapshotSHA256, "approve-race"); err != nil { t.Fatalf("approve transition-race subscription: %v", err) }
+	var raceTransitionsBefore int
+	if err = pool.QueryRow(ctx, "SELECT count(*) FROM service_subscription_transitions WHERE subscription_id=$1", racing.Subscription.ID).Scan(&raceTransitionsBefore); err != nil {
+		t.Fatalf("count transition audit before race: %v", err)
+	}
 	var racePauseErr, raceCancelErr error
 	var raceWG sync.WaitGroup
 	raceWG.Add(2)
@@ -449,8 +452,12 @@ expiresAt := time.Now().UTC().Add(time.Hour)
 		t.Fatalf("transition race must end cancelled, state=%q err=%v", raceState, err)
 	}
 	var raceTransitions int
-	if err = pool.QueryRow(ctx, "SELECT count(*) FROM service_subscription_transitions WHERE subscription_id=$1", racing.Subscription.ID).Scan(&raceTransitions); err != nil || raceTransitions < 1 || raceTransitions > 2 {
-		t.Fatalf("transition race audit count must be 1 or 2, count=%d err=%v", raceTransitions, err)
+	if err = pool.QueryRow(ctx, "SELECT count(*) FROM service_subscription_transitions WHERE subscription_id=$1", racing.Subscription.ID).Scan(&raceTransitions); err != nil {
+		t.Fatalf("count transition audit after race: %v", err)
+	}
+	raceTransitionsAdded := raceTransitions - raceTransitionsBefore
+	if raceTransitionsAdded < 1 || raceTransitionsAdded > 2 {
+		t.Fatalf("transition race must append one or two audit rows, before=%d after=%d added=%d", raceTransitionsBefore, raceTransitions, raceTransitionsAdded)
 	}
 
 	resumeRace, err := store.EnrollServicePackage(ctx, customer, published.ID, "enroll-resume-race", time.Now().UTC().Add(time.Hour))
