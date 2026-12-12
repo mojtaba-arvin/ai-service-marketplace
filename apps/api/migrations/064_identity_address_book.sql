@@ -121,7 +121,7 @@ BEGIN
     SELECT * INTO address_row
     FROM customer_addresses
     WHERE id = NEW.saved_address_id
-    FOR KEY SHARE;
+    FOR SHARE;
 
     IF NOT FOUND
        OR address_row.identity_id <> NEW.customer_id
