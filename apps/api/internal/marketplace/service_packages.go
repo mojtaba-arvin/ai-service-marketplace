@@ -104,6 +104,7 @@ type ServiceSubscriptionCommandResult struct {
 type ServiceSubscriptionBillingIntent struct {
 	ID string `json:"id"`
 	TenantID string `json:"tenant_id"`
+	RequestedByIdentityID string `json:"requested_by_identity_id"`
 	SubscriptionID string `json:"subscription_id"`
 	PeriodStart time.Time `json:"period_start"`
 	PeriodEnd time.Time `json:"period_end"`
@@ -1097,11 +1098,11 @@ func (s *Store) ListActiveServiceSubscriptionEntitlements(ctx context.Context, a
 	return subscription.Entitlements, nil
 }
 
-func (s *Store) CreateServiceSubscriptionBillingIntent(ctx context.Context, subscriptionID, idempotencyKey string,
+func (s *Store) CreateServiceSubscriptionBillingIntent(ctx context.Context, actor Actor, subscriptionID, idempotencyKey string,
 	periodStart, periodEnd time.Time) (ServiceSubscriptionBillingIntent, bool, error) {
 	subscriptionID = strings.TrimSpace(subscriptionID)
 	idempotencyKey = strings.TrimSpace(idempotencyKey)
-	if subscriptionID == "" || idempotencyKey == "" || len(idempotencyKey) > 200 ||
+	if actor.Role != RoleCustomer || actor.SubjectID == "" || actor.TenantID == "" || subscriptionID == "" || idempotencyKey == "" || len(idempotencyKey) > 200 ||
 		!periodEnd.After(periodStart) {
 		return ServiceSubscriptionBillingIntent{}, false, ErrServicePackageInput
 	}
@@ -1112,15 +1113,16 @@ func (s *Store) CreateServiceSubscriptionBillingIntent(ctx context.Context, subs
 		return ServiceSubscriptionBillingIntent{}, false, err
 	}
 	defer tx.Rollback(ctx)
+	if err = authorizeMembershipTx(ctx, tx, actor, RoleCustomer); err != nil { return ServiceSubscriptionBillingIntent{}, false, err }
 	var tenantID, state, currency string
 	var amountMinor int64
 	err = tx.QueryRow(ctx, `
 		SELECT s.tenant_id,s.state,snap.amount_minor,snap.currency
 		FROM service_subscriptions s
 		JOIN service_subscription_snapshots snap ON snap.subscription_id=s.id
-		WHERE s.id=$1
+		WHERE s.id=$1 AND s.tenant_id=$2 AND s.customer_identity_id=$3
 		FOR UPDATE OF s
-	`, subscriptionID).Scan(&tenantID, &state, &amountMinor, &currency)
+	`, subscriptionID, actor.TenantID, actor.SubjectID).Scan(&tenantID, &state, &amountMinor, &currency)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ServiceSubscriptionBillingIntent{}, false, ErrServiceSubscriptionNotFound
 	}
@@ -1148,11 +1150,11 @@ func (s *Store) CreateServiceSubscriptionBillingIntent(ctx context.Context, subs
 	var existing ServiceSubscriptionBillingIntent
 	var storedHash []byte
 	err = tx.QueryRow(ctx, `
-		SELECT id,tenant_id,subscription_id,period_start,period_end,amount_minor,currency,request_hash,created_at
+		SELECT id,tenant_id,requested_by_identity_id,subscription_id,period_start,period_end,amount_minor,currency,request_hash,created_at
 		FROM service_subscription_billing_intents
-		WHERE tenant_id=$1 AND idempotency_key_hash=$2
+		WHERE tenant_id=$1 AND requested_by_identity_id=$2 AND idempotency_key_hash=$3
 		FOR SHARE
-	`, tenantID, keyHash).Scan(&existing.ID, &existing.TenantID, &existing.SubscriptionID,
+	`, tenantID, actor.SubjectID, keyHash).Scan(&existing.ID, &existing.TenantID, &existing.RequestedByIdentityID, &existing.SubscriptionID,
 		&existing.PeriodStart, &existing.PeriodEnd, &existing.AmountMinor, &existing.Currency, &storedHash, &existing.CreatedAt)
 	if err == nil {
 		if !bytes.Equal(storedHash, requestHash) {
@@ -1172,11 +1174,11 @@ func (s *Store) CreateServiceSubscriptionBillingIntent(ctx context.Context, subs
 	}
 	err = tx.QueryRow(ctx, `
 		INSERT INTO service_subscription_billing_intents(
-			id,tenant_id,subscription_id,period_start,period_end,amount_minor,currency,
+			id,tenant_id,requested_by_identity_id,subscription_id,period_start,period_end,amount_minor,currency,
 			idempotency_key_hash,request_hash
-		) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
+		) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
 		RETURNING created_at
-	`, id, tenantID, subscriptionID, periodStart, periodEnd, amountMinor, currency, keyHash, requestHash).Scan(&existing.CreatedAt)
+	`, id, tenantID, actor.SubjectID, subscriptionID, periodStart, periodEnd, amountMinor, currency, keyHash, requestHash).Scan(&existing.CreatedAt)
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
@@ -1186,6 +1188,7 @@ func (s *Store) CreateServiceSubscriptionBillingIntent(ctx context.Context, subs
 	}
 	existing.ID = id
 	existing.TenantID = tenantID
+	existing.RequestedByIdentityID = actor.SubjectID
 	existing.SubscriptionID = subscriptionID
 	existing.PeriodStart = periodStart
 	existing.PeriodEnd = periodEnd
@@ -1197,7 +1200,7 @@ func (s *Store) CreateServiceSubscriptionBillingIntent(ctx context.Context, subs
 	return existing, true, nil
 }
 
-func (s *Store) RecordServiceSubscriptionUnknownBillingOutcome(ctx context.Context, intentID, reasonCode string, evidenceSHA256 []byte) (ServiceSubscriptionBillingOutcome, error) {
+func (s *Store) recordServiceSubscriptionUnknownBillingOutcome(ctx context.Context, intentID, reasonCode string, evidenceSHA256 []byte) (ServiceSubscriptionBillingOutcome, error) {
 	intentID = strings.TrimSpace(intentID)
 	reasonCode = strings.TrimSpace(reasonCode)
 	if intentID == "" || !serviceBillingReasonPattern.MatchString(reasonCode) ||
@@ -1266,8 +1269,12 @@ func (s *Store) RecordServiceSubscriptionUnknownBillingOutcome(ctx context.Conte
 	return existing, nil
 }
 
+type serviceSubscriptionBillingAdapter interface {
+	Attempt(context.Context, ServiceSubscriptionBillingIntent) (string, error)
+}
+
 // RequestServiceSubscriptionBillingAttempt is intentionally fail-closed until
 // a separately approved and explicitly enabled Finance adapter exists.
-func (s *Store) RequestServiceSubscriptionBillingAttempt(context.Context, string) error {
+func (s *Store) RequestServiceSubscriptionBillingAttempt(context.Context, string, serviceSubscriptionBillingAdapter) error {
 	return ErrServiceSubscriptionBillingDisabled
 }
