@@ -211,3 +211,24 @@ No separate independent QA operator, acceptance worker, or external sign-off is 
 - Resolved all three open PR head refs to their exact current commits; no open PR branch was treated as a deletion candidate.
 - Deleted `test/issue-326-finance-concurrency` through Gateway capability GH-005 using expected SHA `7242a99a34f410ccce2ea5cedb18f5bc7123c300`. Gateway returned `status=ok` with the expected-SHA guard satisfied. The branch's two changed test files are already represented on `main` by merged PR #411; issue #326 is closed and its earlier PR #348 was closed unmerged.
 - `test/issue-326-outbox-isolation` points to the same SHA and has no active workflow or open PR; its separate guarded deletion is pending a dedicated Gateway request.
+
+
+## Latest delivery — 2026-12-12 (post-migration-064 reconciliation)
+
+- Current main at refresh: `d032e4c45a61e8b3d52d0bea325035606b5052b6`. The ordered migration runner lists migrations 001–064, and all 64 migration files are present.
+- PR #781 merged as `b56e42bf09161e9734a938d65c07ba7c80d103fd`; migration 064 adds tenant/market/locale-scoped saved addresses, unique provider-subject links, hashed one-time nonces and immutable order-address snapshots. Exact-head CI, PostgreSQL/browser integration, production API image, Security/CodeQL, Work Item Guard and Commit Identity passed. External provider/geocoder activation remains fail-closed; no live credentials or production activation are claimed.
+- Shared integrations after the previous queue snapshot: PR #725 merged the exact-key public Growth resolver route; PR #748 merged the gated B2B outbox worker; PR #758 merged tenant-scoped Growth editorial queue/history; PR #780 merged customer-approved order variation commands; PR #781 merged identity address book/provider links.
+- Migrations 054–064 and their owner Issues/merged PRs are reconciled in `docs/integration/shared-contract-integration-queue.md`. No migration 065+ is allocated.
+- Current `feature_list.json` contains 95 entries and 0 accepted pass flags. This is an acceptance count, not an implementation count. No acceptance flags changed.
+- Mainline check-runs on this SHA include successful `verify`, PostgreSQL/browser integration, production container image builds, CodeQL Go/Python/JavaScript, and repository verification. `dependency-review` was skipped; it is not reported as a pass.
+
+## Branch lifecycle reconciliation — 2026-12-12 (live inventory refresh)
+
+- Complete branch inventory: 247 refs across 3 pages. Complete open-PR inventory: 2 PRs across 1 page. Direct ref lookups for both open PR heads match their exact PR head SHAs; both reconcile as `MATCHED`.
+- Open PR #276 remains Draft at `5873af1015a0e04978303782997ec5f3d5e5a96a` (13 ahead / 0 behind); internal checks are green, but external consumer evidence #626 is absent. Do not merge or mark Ready for review.
+- Open PR #266 remains Draft at `3c41223acf1c9fb886f04f4332ec73188f116b6d` (26 ahead / 947 behind); external consumer evidence #626 is absent. Do not force-update or rebase while that gate remains unresolved.
+- The 18 branch refs without a PR-head association were reviewed against their linked Issues, history and current main. Active reservations, historical recovery refs and unresolved unique work remain preserved. The other 228 refs have closed-PR associations; they are not treated as deletion candidates merely because their PRs are closed. This is not a claim that every non-default branch has a final disposition.
+- `test/issue-326-outbox-isolation` is already absent; the earlier note that its deletion was pending is stale.
+- A guarded Gateway GH-005 deletion request for `test/issue-326-finance-concurrency-latest` at `83c24976630eeea959f2d33edd417f5bfd7fadde` failed closed because the branch has unique tree content not present on `main`. No ref was deleted. Although the relevant test function bodies are present on main via merged PR #411, the branch is advanced/unmerged and is retained; do not retry or bypass the Gateway/branch-lifecycle guard.
+- Other advanced/unmerged historical branches remain preserved. No default-branch rewrite, force-push, required-check bypass, or direct write to `main` occurred.
+- Documentation reconciliation is tracked in Issue #786; its worker branch is `docs/issue-786-refresh-shared-integration-queue-through-migration-064`, based on the exact main SHA above.
