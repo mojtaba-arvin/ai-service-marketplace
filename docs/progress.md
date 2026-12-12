@@ -280,7 +280,7 @@ Seven annotated archive tags were created and read back against their exact sour
 - **#57 / #653:** public deployment/restore evidence and deployment-owned key provisioning remain outstanding.
 - **#562 / #623:** owner-side ruleset required-check update and verification remain outstanding.
 
-Acceptance boundary is unchanged: 95 feature entries, 0 accepted pass flags, migrations 001–064 only, no migration 065+, no production credentials/data/activation and no feature acceptance mutation.
+Acceptance boundary is unchanged: 95 feature entries, 0 accepted pass flags, migrations 001–065 only, no migration 066+, no production credentials/data/activation and no feature acceptance mutation.
 
 
 ## Current-main reconciliation — 2026-12-12 (after PR #790)
