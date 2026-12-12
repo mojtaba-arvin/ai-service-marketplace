@@ -12858,11 +12858,11 @@
           },
           "access_token": {
             "type": "string",
-            "writeOnly": true
+            "readOnly": true
           },
           "refresh_token": {
             "type": "string",
-            "writeOnly": true
+            "readOnly": true
           },
           "access_expires_at": {
             "type": "string",
