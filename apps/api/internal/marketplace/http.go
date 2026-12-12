@@ -9,6 +9,8 @@ import (
  "time"
 
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/marketplace/b2bintegration"
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/adapters"
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/marketconfig"
 )
 
 type SecurityTelemetry interface {
@@ -36,6 +38,12 @@ type Handler struct {
  DefaultMarketCode string
  BootstrapOperatorPhone string
  CookieSecure bool
+ IdentityVerifiers map[adapters.IdentityProvider]adapters.IdentityTokenVerifier
+ IdentityMarketMatrix *marketconfig.Matrix
+ IdentityNonceStore IdentityNonceStore
+ GeocodingMatrix *marketconfig.Matrix
+ Geocoders map[string]adapters.Geocoder
+ GeocodingRunner adapters.Runner
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request) {
@@ -52,6 +60,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request) {
  if h.serveProfessionalOfflineSync(w,r) { return }
  if h.serveSupportAgentPermissions(w,r) { return }
  if h.serveIdentityMemberships(w,r) { return }
+ if h.serveIdentityAddressRoutes(w,r) { return }
  if h.serveSupportTeams(w,r) { return }
  if h.serveMVP(w,r) { return }
  switch {
