@@ -207,6 +207,22 @@ func (h *Handler) serveCustomerAddresses(w http.ResponseWriter, r *http.Request,
 	writeError(w, http.StatusNotFound, "not found")
 }
 
+type providerBoundIdentityVerifier struct {
+	provider adapters.IdentityProvider
+	inner adapters.IdentityTokenVerifier
+}
+
+func (v providerBoundIdentityVerifier) Verify(token string) (adapters.VerifiedExternalIdentity, error) {
+	assertion, err := v.inner.Verify(token)
+	if err != nil {
+		return adapters.VerifiedExternalIdentity{}, err
+	}
+	if assertion.Provider != v.provider {
+		return adapters.VerifiedExternalIdentity{}, adapters.ErrInvalidIdentityToken
+	}
+	return assertion, nil
+}
+
 func (h *Handler) identityVerifier(provider adapters.IdentityProvider, market, locale, capability string) (adapters.IdentityTokenVerifier, bool) {
 	if h.IdentityMarketMatrix == nil || h.IdentityVerifiers == nil {
 		return nil, false
@@ -218,7 +234,7 @@ func (h *Handler) identityVerifier(provider adapters.IdentityProvider, market, l
 	if err := h.IdentityMarketMatrix.Require(market, locale, "identity."+string(provider), capability); err != nil {
 		return nil, false
 	}
-	return verifier, true
+	return providerBoundIdentityVerifier{provider: provider, inner: verifier}, true
 }
 
 func (h *Handler) identityNonceStore() IdentityNonceStore {
