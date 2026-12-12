@@ -351,6 +351,10 @@ expiresAt := time.Now().UTC().Add(time.Hour)
 		BEGIN
 			RAISE EXCEPTION 'test audit persistence unavailable';
 		END $;
+	`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = pool.Exec(ctx, `
 		CREATE TRIGGER zz_test_reject_subscription_transition
 		BEFORE INSERT ON service_subscription_transitions
 		FOR EACH ROW EXECUTE FUNCTION reject_test_subscription_transition();
@@ -360,10 +364,10 @@ expiresAt := time.Now().UTC().Add(time.Hour)
 	if _, err = store.PauseServiceSubscription(ctx, customer, enrolled.Subscription.ID, "pause-audit-failure", "audit_failure"); err == nil {
 		t.Fatal("transition persistence failure must abort pause")
 	}
-	if _, err = pool.Exec(ctx, `
-		DROP TRIGGER zz_test_reject_subscription_transition ON service_subscription_transitions;
-		DROP FUNCTION reject_test_subscription_transition();
-	`); err != nil {
+	if _, err = pool.Exec(ctx, "DROP TRIGGER zz_test_reject_subscription_transition ON service_subscription_transitions"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = pool.Exec(ctx, "DROP FUNCTION reject_test_subscription_transition()"); err != nil {
 		t.Fatal(err)
 	}
 	var afterAuditFailureState string
