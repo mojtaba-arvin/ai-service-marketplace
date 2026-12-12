@@ -280,7 +280,7 @@ Seven annotated archive tags were created and read back against their exact sour
 - **#57 / #653:** public deployment/restore evidence and deployment-owned key provisioning remain outstanding.
 - **#562 / #623:** owner-side ruleset required-check update and verification remain outstanding.
 
-Acceptance boundary is unchanged: 95 feature entries, 0 accepted pass flags, migrations 001–064 only, no migration 065+, no production credentials/data/activation and no feature acceptance mutation.
+Acceptance boundary is unchanged: 95 feature entries, 0 accepted pass flags, migrations 001–065 only, no migration 066+, no production credentials/data/activation and no feature acceptance mutation.
 
 
 ## Current-main reconciliation — 2026-12-12 (after PR #790)
@@ -308,8 +308,9 @@ The GitHub-generated squash commit message for PR #790 contains a `Co-authored-b
 
 ### Branch-lifecycle snapshot
 
-- The complete branch inventory immediately before PR #790 merged contained 235 refs including main; the PR head branch was automatically deleted after merge. Re-enumeration after merge is required before publishing a final count.
-- The open PR inventory now consists of #266 and #276. Both remain active and preserved; neither is a cleanup candidate.
+- The post-merge branch inventory is complete: **236 refs across three pages (100 + 100 + 36), including protected main**. PR #790's feature branch is authoritatively absent after merge. The current open-PR inventory is complete: **3 PRs (#266, #276 and this docs PR #795)**; all three exact head refs resolve and match the branch inventory.
+- Current comparisons against main at `a049b7e80552432dba293f795be45200229d73bc`: PR #276 is 17 ahead / 1 behind; PR #266 is 26 ahead / 954 behind. PR #795 is the documentation refresh branch itself, so its self-referential ahead count is intentionally omitted.
+- Of the 235 non-default refs, 3 are open-PR heads and 232 have no open PR. Their complete per-branch disposition audit is still unfinished; this is not a claim that every branch is resolved. Preserve branches whose unique content, historical evidence, workflow or issue dependency has not been reconciled.
 - Historical branches are not deleted based on age, name suffix, or closed-PR history. Exact-SHA comparison, active workflow/checkpoint/dependency review and the configured Gateway GH-005 guarded-delete route remain mandatory. Unique historical tree content must be retained or integrated before deletion; archive tags alone do not satisfy the current GH-005 tree-content guard.
 
 ### Remaining roadmap gates (unchanged unless explicitly evidenced)
