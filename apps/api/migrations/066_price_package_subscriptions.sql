@@ -40,26 +40,6 @@ CREATE TABLE IF NOT EXISTS service_package_versions (
     )
 );
 
-CREATE TABLE IF NOT EXISTS service_package_commands (
-    id text PRIMARY KEY,
-    market_code text NOT NULL REFERENCES markets(code) ON DELETE RESTRICT,
-    actor_identity_id text NOT NULL REFERENCES phone_identities(id) ON DELETE RESTRICT,
-    command_type text NOT NULL CHECK (command_type IN ('create_package','create_version','update_version','publish_version')),
-    idempotency_key_hash bytea NOT NULL CHECK (octet_length(idempotency_key_hash) = 32),
-    request_hash bytea NOT NULL CHECK (octet_length(request_hash) = 32),
-    package_id text NOT NULL REFERENCES service_packages(id) ON DELETE RESTRICT,
-    package_version_id text REFERENCES service_package_versions(id) ON DELETE RESTRICT,
-    created_at timestamptz NOT NULL DEFAULT now(),
-    CHECK (
-        (command_type = 'create_package' AND package_version_id IS NULL)
-        OR (command_type <> 'create_package' AND package_version_id IS NOT NULL)
-    )
-);
-CREATE UNIQUE INDEX IF NOT EXISTS service_package_commands_idempotency_idx
-    ON service_package_commands(market_code, actor_identity_id, idempotency_key_hash);
-CREATE INDEX IF NOT EXISTS service_package_commands_package_idx
-    ON service_package_commands(package_id, created_at, id);
-
 CREATE INDEX IF NOT EXISTS service_package_versions_package_idx
     ON service_package_versions(package_id, version_no DESC);
 CREATE INDEX IF NOT EXISTS service_package_versions_price_idx
@@ -156,10 +136,10 @@ CREATE TRIGGER service_package_versions_guard
 BEFORE INSERT OR UPDATE OR DELETE ON service_package_versions
 FOR EACH ROW EXECUTE FUNCTION guard_service_package_version();
 
-CREATE OR REPLACE FUNCTION reject_service_package_mutation() RETURNS trigger LANGUAGE plpgsql AS $
+CREATE OR REPLACE FUNCTION reject_service_package_mutation() RETURNS trigger LANGUAGE plpgsql AS $package_mutation$
 BEGIN
     RAISE EXCEPTION 'service package identities are immutable';
-END $;
+END $package_mutation$;
 CREATE OR REPLACE FUNCTION reject_service_package_command_mutation() RETURNS trigger LANGUAGE plpgsql AS $package$
 BEGIN
     RAISE EXCEPTION 'service package command records are append-only';
@@ -536,7 +516,7 @@ BEGIN
         END IF;
     END IF;
     RETURN NEW;
-END $;
+END $$;
 
 DROP TRIGGER IF EXISTS service_subscriptions_state_guard ON service_subscriptions;
 CREATE TRIGGER service_subscriptions_state_guard
