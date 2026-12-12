@@ -216,6 +216,16 @@ func TestServicePackageAndSubscriptionLifecyclePostgres(t *testing.T) {
 	if _, err = pool.Exec(ctx, "DELETE FROM service_package_versions WHERE id=$1", published.ID); err == nil {
 		t.Fatal("database must reject deletion of a published package version")
 	}
+	directVersionID, err := newID()
+	if err != nil { t.Fatal(err) }
+	if _, err = pool.Exec(ctx, `
+		INSERT INTO service_package_versions(id,package_id,version_no,price_version_id,amount_minor,currency,
+			billing_interval_unit,billing_interval_count,entitlements,content_sha256,status,created_by_identity_id,
+			published_by_identity_id,published_at)
+		VALUES($1,$2,99,$3,4500,'USD','month',1,'[]'::jsonb,$4,'published',$5,$5,now())
+	`, directVersionID, pkg.ID, priceVersionID, make([]byte, 32), operator.SubjectID); err == nil {
+		t.Fatal("database must reject direct insertion of a published package version")
+	}
 
 	for _, invalidState := range []string{"active", "paused"} {
 		_, err = pool.Exec(ctx, `
