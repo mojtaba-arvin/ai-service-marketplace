@@ -406,6 +406,15 @@ expiresAt := time.Now().UTC().Add(time.Hour)
 	if err != nil || outcomeReplay.ID != outcome.ID || outcomeReplay.SourceKind != "offline_fake" {
 		t.Fatalf("unknown billing outcome replay: %#v %v", outcomeReplay, err)
 	}
+
+	invalidOutcomeID, err := newID()
+	if err != nil { t.Fatal(err) }
+	if _, err = pool.Exec(ctx, `
+		INSERT INTO service_subscription_billing_outcomes(id,intent_id,sequence_no,outcome,reason_code,source_kind)
+		VALUES($1,$2,2,'succeeded','provider_success','offline_fake')
+	`, invalidOutcomeID, intent.ID); err == nil {
+		t.Fatal("PRICE-004 must not persist successful payment outcomes while billing is disabled")
+	}
 	if _, err = store.recordServiceSubscriptionUnknownBillingOutcome(ctx, intent.ID, "offline_fake", "provider_declined", nil); !errors.Is(err, ErrServiceSubscriptionBillingOutcomeConflict) {
 	if _, err = store.recordServiceSubscriptionUnknownBillingOutcome(ctx, intent.ID, "system_reconciliation", "provider_timeout", nil); !errors.Is(err, ErrServiceSubscriptionBillingOutcomeConflict) {
 		t.Fatalf("changed billing outcome source must conflict: %v", err)
