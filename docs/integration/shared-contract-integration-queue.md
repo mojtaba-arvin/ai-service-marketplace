@@ -2,6 +2,7 @@
 
 **Coordinator:** Issue #232  
 **Default branch at refresh:** `main` — `6f70132171ba49f601dd502c96058cbe55e166cc` (2026-12-12, after PR #795)  
+**Current protected main for this refresh:** `6f70132171ba49f601dd502c96058cbe55e166cc`  
 **Migration registry at refresh:** 001–065 are on main and registered; migration 066 is allocated exclusively to #340 and its implementation is in progress on the reserved #340 branch (not yet merged to main); migration 067+ is unallocated  
 **Policy:** one shared migration/HTTP registration/OpenAPI integration at a time; module-private work may proceed in parallel only outside coordinator-owned paths.
 
@@ -91,9 +92,9 @@ These are coordination candidates, not additional migration assignments. Migrati
 - Do not change `feature_list.json` acceptance fields.
 
 
-## Current-main reconciliation after PR #790 — 2026-12-12
+## Historical reconciliation after PR #790 (before PR #795) — 2026-12-12
 
-**Current protected main:** `a049b7e80552432dba293f795be45200229d73bc`.
+**Main immediately after PR #790, before PR #795:** `a049b7e80552432dba293f795be45200229d73bc`.
 
 ### Migration 065 — completed
 
