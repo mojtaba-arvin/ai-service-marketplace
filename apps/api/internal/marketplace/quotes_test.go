@@ -99,14 +99,41 @@ func TestInspectionQuoteRequiresCustomerApprovalPostgres(t *testing.T) {
 	}
 
 	expires:=time.Now().UTC().Add(time.Hour)
-	quote,err:=store.CreateQuote(ctx,professional,order.ID,"Replace damaged socket and inspect wiring",expires,
-		[]QuoteLineInput{
-			{Code:"labor",Description:"Electrical labor",Quantity:2,UnitAmountMinor:1200},
-			{Code:"parts",Description:"Replacement socket",Quantity:1,UnitAmountMinor:300},
-		},
-		[]QuoteEvidenceInput{{Kind:"photo",Reference:"evidence://inspection/socket-photo-1"}},
-	)
-	if err!=nil { t.Fatalf("create quote: %v",err) }
+	quoteScope:="Replace damaged socket and inspect wiring"
+	quoteLines:=[]QuoteLineInput{
+		{Code:"labor",Description:"Electrical labor",Quantity:2,UnitAmountMinor:1200},
+		{Code:"parts",Description:"Replacement socket",Quantity:1,UnitAmountMinor:300},
+	}
+	quoteEvidence:=[]QuoteEvidenceInput{{Kind:"photo",Reference:"evidence://inspection/socket-photo-1"}}
+	quoteKey:="quote-create-"+order.ID
+	var createResults [2]InspectionQuote
+	var createCreated [2]bool
+	var createErrors [2]error
+	var createWG sync.WaitGroup
+	for i:=range createResults {
+		createWG.Add(1)
+		go func(i int) {
+			defer createWG.Done()
+			createResults[i],createCreated[i],createErrors[i]=store.CreateQuoteWithIdempotency(
+				ctx,professional,order.ID,quoteKey,quoteScope,expires,quoteLines,quoteEvidence,
+			)
+		}(i)
+	}
+	createWG.Wait()
+	createdCount:=0
+	for i,createErr:=range createErrors {
+		if createErr!=nil { t.Fatalf("concurrent quote creation %d: %v",i,createErr) }
+		if createResults[i].ID!=createResults[0].ID { t.Fatalf("concurrent same-key quote creation must return one immutable quote: %#v",createResults) }
+		if createCreated[i] { createdCount++ }
+	}
+	if createdCount!=1 { t.Fatalf("concurrent same-key quote creation must commit once, created=%d",createdCount) }
+	quote:=createResults[0]
+	replayedQuote,created,err:=store.CreateQuoteWithIdempotency(ctx,professional,order.ID,quoteKey,quoteScope,expires,quoteLines,quoteEvidence)
+	if err!=nil || created || replayedQuote.ID!=quote.ID { t.Fatalf("exact quote creation replay: %#v created=%v err=%v",replayedQuote,created,err) }
+	changedLines:=[]QuoteLineInput{{Code:"labor",Description:"Electrical labor",Quantity:2,UnitAmountMinor:1201}}
+	if _,_,err=store.CreateQuoteWithIdempotency(ctx,professional,order.ID,quoteKey,quoteScope,expires,changedLines,quoteEvidence); !errors.Is(err,ErrQuoteIdempotencyConflict) {
+		t.Fatalf("same quote idempotency key with changed request must conflict: %v",err)
+	}
 	unlinkedProfessional:=Actor{SubjectID:"unlinked-professional",TenantID:"market-a",Role:RoleProfessional}
 	if _,err=store.CreateQuote(ctx,unlinkedProfessional,order.ID,"unlinked",time.Now().UTC().Add(time.Hour),[]QuoteLineInput{{Code:"labor",Description:"Labor",Quantity:1,UnitAmountMinor:100}},nil); !errors.Is(err,ErrForbidden) {
 		t.Fatalf("professional without active tenant membership must not create quote: %v",err)
