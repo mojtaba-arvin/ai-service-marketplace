@@ -22,15 +22,15 @@ var (
 var quoteLineCodePattern=regexp.MustCompile(`^[a-z][a-z0-9_-]{1,63}$`)
 
 type QuoteLineInput struct {
-	Code string
-	Description string
-	Quantity int
-	UnitAmountMinor int64
+	Code string `json:"code"`
+	Description string `json:"description"`
+	Quantity int `json:"quantity"`
+	UnitAmountMinor int64 `json:"unit_amount_minor"`
 }
 
 type QuoteEvidenceInput struct {
-	Kind string
-	Reference string
+	Kind string `json:"kind"`
+	Reference string `json:"reference"`
 }
 
 type QuoteLine struct {
@@ -59,6 +59,7 @@ type InspectionQuote struct {
 	CreatedAt time.Time `json:"created_at"`
 	Lines []QuoteLine `json:"lines,omitempty"`
 	Evidence []QuoteEvidence `json:"evidence,omitempty"`
+	Decisions []QuoteDecision `json:"decisions,omitempty"`
 }
 
 type QuoteDecision struct {
