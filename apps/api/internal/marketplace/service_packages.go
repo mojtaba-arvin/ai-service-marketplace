@@ -564,6 +564,10 @@ func loadServicePackageVersionTx(ctx context.Context, tx pgx.Tx, versionID strin
 	if err = json.Unmarshal(raw, &result.Entitlements); err != nil {
 		return ServicePackageVersion{}, err
 	}
+	expectedHash, err := packageVersionHash(result.PackageID, result.VersionNo, result.MarketCode, result.CategoryID, result.ServiceCode,
+		result.PriceVersionID, result.AmountMinor, result.Currency, result.BillingIntervalUnit, result.BillingIntervalCount, result.Entitlements)
+	if err != nil { return ServicePackageVersion{}, err }
+	if !bytes.Equal(hash, expectedHash) { return ServicePackageVersion{}, ErrServicePackageSnapshotMismatch }
 	result.ContentSHA256 = hex.EncodeToString(hash)
 	return result, nil
 }
@@ -1277,6 +1281,6 @@ type serviceSubscriptionBillingAdapter interface {
 
 // RequestServiceSubscriptionBillingAttempt is intentionally fail-closed until
 // a separately approved and explicitly enabled Finance adapter exists.
-func (s *Store) RequestServiceSubscriptionBillingAttempt(context.Context, string, serviceSubscriptionBillingAdapter) error {
+func (s *Store) requestServiceSubscriptionBillingAttempt(context.Context, string, serviceSubscriptionBillingAdapter) error {
 	return ErrServiceSubscriptionBillingDisabled
 }
