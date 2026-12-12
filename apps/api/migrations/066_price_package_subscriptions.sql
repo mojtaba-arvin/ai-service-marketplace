@@ -447,7 +447,6 @@ CREATE TABLE IF NOT EXISTS service_subscription_billing_outcomes (
     outcome text NOT NULL CHECK (outcome IN ('unknown','succeeded','failed','cancelled')),
     reason_code text NOT NULL CHECK (length(btrim(reason_code)) BETWEEN 1 AND 80),
     source_kind text NOT NULL CHECK (source_kind IN ('offline_fake','system_reconciliation')),
-    source_actor_identity_id text REFERENCES phone_identities(id) ON DELETE RESTRICT,
     evidence_sha256 bytea CHECK (evidence_sha256 IS NULL OR octet_length(evidence_sha256) = 32),
     created_at timestamptz NOT NULL DEFAULT now(),
     UNIQUE (intent_id, sequence_no)
