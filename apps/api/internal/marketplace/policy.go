@@ -19,6 +19,7 @@ const (
 	ActionOrderAccept       Action = "order:accept"
 	ActionOrderStart        Action = "order:start"
 	ActionOrderComplete     Action = "order:complete"
+	ActionOrderApproveCompletion Action = "order:completion:approve"
 	ActionOrderAssign       Action = "order:assign"
 	ActionQuoteApprove      Action = "quote:approve"
 	ActionQuoteAccept       Action = "quote:accept"
@@ -26,7 +27,11 @@ const (
 	ActionProfileUpdate     Action = "profile:update"
 	ActionProviderVerify    Action = "provider:verify"
 	ActionCaseRead          Action = "case:read"
+	ActionIncidentReview    Action = "incident:review"
+	ActionIncidentEvidenceManage Action = "incident:evidence:manage"
+	ActionOperatorAuditRead Action = "operator:audit:read"
 	ActionSupportCaseRead   Action = "support:case:read"
+	ActionSupportTeamManage Action = "support:team:manage"
 	ActionSupportCaseComment Action = "support:case:comment"
 	ActionLedgerPost        Action = "ledger:post"
 	ActionIdentityRead      Action = "identity:read_sensitive"
@@ -34,6 +39,31 @@ const (
 	ActionCatalogManage Action = "catalog:manage"
 	ActionPolicyManage Action = "policy:manage"
 	ActionAnalyticsRead Action = "analytics:read"
+	ActionOperatorPermissionsManage Action = "operator:permissions:manage"
+	ActionIdentityMembershipManage Action = "identity:membership:manage"
+	ActionFinanceRulesRead Action = "finance:rules:read"
+	ActionFinanceRulesAuthor Action = "finance:rules:author"
+	ActionFinanceRulesApprove Action = "finance:rules:approve"
+	ActionFinanceRulesPublish Action = "finance:rules:publish"
+	ActionFinanceRulesRetire Action = "finance:rules:retire"
+	ActionFinanceAccountsManage Action = "finance:accounts:manage"
+	ActionFinanceRulesApply Action = "finance:rules:apply"
+	ActionFinanceRulesReverse Action = "finance:rules:reverse"
+	ActionFinanceEntitlementsRedeem Action = "finance:entitlements:redeem"
+	ActionFinanceEntitlementsExpire Action = "finance:entitlements:expire"
+	ActionFinanceEntitlementsRevoke Action = "finance:entitlements:revoke"
+	ActionFinanceCaseManage Action = "finance:case:manage"
+	ActionFinanceCaseSettlementMappingsManage Action = "finance:case:settlement-mappings:manage"
+	ActionB2BIntegrationCredentialsManage Action = "b2b:integrations:credentials:manage"
+	ActionGrowthContentAuthor Action = "growth:content:author"
+	ActionGrowthContentReview Action = "growth:content:review"
+	ActionGrowthContentPublish Action = "growth:content:publish"
+	ActionFinanceInvoiceIssue Action = "finance:invoice:issue"
+	ActionFinanceInvoiceRead Action = "finance:invoice:read"
+	ActionFinanceInvoiceCorrect Action = "finance:invoice:correct"
+	ActionFinanceInvoiceExport Action = "finance:invoice:export"
+	ActionFinanceTaxConfigManage Action = "finance:tax-config:manage"
+	ActionFinanceTaxConfigApprove Action = "finance:tax-config:approve"
 )
 
 var ErrForbidden = errors.New("access denied")
@@ -75,7 +105,7 @@ func Authorize(actor Actor, resource Resource, action Action) error {
 		switch action {
 		case ActionOrderCreate:
 			allowed = true
-		case ActionOrderRead, ActionOrderCancel, ActionQuoteApprove:
+		case ActionOrderRead, ActionOrderCancel, ActionQuoteApprove, ActionOrderApproveCompletion:
 			allowed = resource.OwnerID != "" && resource.OwnerID == actor.SubjectID
 		}
 	case RoleProfessional:
@@ -86,10 +116,9 @@ func Authorize(actor Actor, resource Resource, action Action) error {
 			allowed = resource.OwnerID != "" && resource.OwnerID == actor.SubjectID
 		}
 	case RoleOperator:
-		switch action {
-		case ActionOrderRead, ActionOrderAssign, ActionProviderVerify, ActionCaseRead, ActionMarketConfigure, ActionCatalogManage, ActionPolicyManage, ActionAnalyticsRead:
-			allowed = true
-		}
+		// Operator membership is eligibility only. Pure policy evaluation has no
+		// database grant context, so every operator action fails closed here.
+		// Sensitive operator paths must call authorizeOperatorTx in their Store tx.
 	case RoleSupport:
 		switch action {
 		case ActionSupportCaseRead, ActionSupportCaseComment:
