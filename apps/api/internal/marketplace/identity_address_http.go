@@ -86,6 +86,10 @@ func (h *Handler) savedAddressGeocode(w http.ResponseWriter, r *http.Request, ma
 	if strings.TrimSpace(geocoderID) == "" {
 		return nil, true
 	}
+	if input.CountryCode != market || validateSavedAddress(input) != nil {
+		writeError(w, http.StatusUnprocessableEntity, "invalid saved address payload")
+		return nil, false
+	}
 	if h.GeocodingMatrix == nil || h.Geocoders == nil {
 		writeError(w, http.StatusServiceUnavailable, "geocoding is not configured for this market")
 		return nil, false
