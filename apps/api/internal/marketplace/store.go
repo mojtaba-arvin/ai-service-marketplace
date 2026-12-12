@@ -114,3 +114,38 @@ func (s *Store) GetOrderForCustomer(ctx context.Context,orderID,identityID strin
  if errors.Is(err,pgx.ErrNoRows){return Order{},ErrOrderNotFound}
  return result,err
 }
+
+func (s *Store) GetOrderAddressSnapshot(ctx context.Context, actor Actor, orderID string) (json.RawMessage, error) {
+ if strings.TrimSpace(orderID)=="" || strings.TrimSpace(actor.SubjectID)=="" || strings.TrimSpace(actor.TenantID)=="" {
+  return nil, ErrOrderNotFound
+ }
+ if actor.Role!=RoleCustomer && actor.Role!=RoleProfessional {
+  return nil, ErrForbidden
+ }
+ var snapshot []byte
+ err:=s.DB.QueryRow(ctx,`
+  SELECT o.order_address_snapshot
+  FROM orders o
+  WHERE o.id=$1 AND o.tenant_id=$2 AND o.saved_address_id IS NOT NULL
+    AND (
+      ($3='customer' AND o.customer_id=$4)
+      OR
+      ($3='professional' AND EXISTS (
+        SELECT 1
+        FROM provider_profiles p
+        JOIN identity_memberships membership
+          ON membership.identity_id=p.identity_id
+         AND membership.tenant_id=p.tenant_id
+         AND membership.role='professional'
+         AND membership.status='active'
+        WHERE p.id=o.assigned_provider_id
+          AND p.identity_id=$4
+          AND p.tenant_id=$2
+      ))
+    )
+ `,orderID,actor.TenantID,string(actor.Role),actor.SubjectID).Scan(&snapshot)
+ if errors.Is(err,pgx.ErrNoRows) { return nil,ErrOrderNotFound }
+ if err!=nil { return nil,err }
+ if !json.Valid(snapshot) { return nil,errors.New("stored order address snapshot is invalid") }
+ return json.RawMessage(snapshot),nil
+}
