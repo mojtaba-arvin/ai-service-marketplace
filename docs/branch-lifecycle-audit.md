@@ -37,13 +37,13 @@ A closed PR is not, by itself, deletion evidence. The 212 matched closed/unmerge
 
 ## Current open PRs
 
-Exact head refs were read back independently and matched each PR's head SHA.
+Exact head refs were read back independently. The #803 row records the branch head immediately before this audit-doc refresh; this commit advances that branch.
 
 | PR | Head branch | Head SHA | Base SHA | State |
 |---|---|---|---|---|
 | #266 | `feature/issue-263-emit-canonical-tenant-scoped-scheduled-order-events` | `3c41223acf1c9fb886f04f4332ec73188f116b6d` | `1e844de40c53b585eeb8c67c7bb76fb51c007f37` | Draft; dirty; preserve pending adopter-owned #626 evidence and branch repair. |
 | #276 | `fix/issue-275-migrate-cancellation-producers-to-canonical-tenant` | `5e788e1c06e57345c664177e99e5f04a17e55f12` | `1c66b3d4bb6bd3fcede27c00db5cdc2768defcdf` | Draft; base is behind current main `d4116a38a468b999c09c81eb1a01d868e9309184`; preserve pending #626 evidence. |
-| #803 | `docs/issue-802-complete-branch-lifecycle-audit-current-main` | `912e1bc0c5ae25216387bdd43988fe10c6cf05a5` | `d4116a38a468b999c09c81eb1a01d868e9309184` | Draft; branch updated with GH-020 and current progress/audit changes; full disposition review remains. |
+| #803 | `docs/issue-802-complete-branch-lifecycle-audit-current-main` | `8ada9ef318417bb74bacadc15e6de2a5392e7524` (pre-this-report-update) | `d4116a38a468b999c09c81eb1a01d868e9309184` | Draft; GH-020 base update completed; this report refresh advances the branch; full disposition review remains. |
 
 PR #800 (shared integration queue refresh) merged at `72b628158623d6886966de1b2e77294cdf5d1f4f`. Its required checks passed, and its head branch was deleted after merge. The merged queue records migration 066 exclusively for #340; migration 067+ remains unallocated.
 
