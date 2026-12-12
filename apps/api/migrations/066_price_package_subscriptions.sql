@@ -110,6 +110,10 @@ DROP TRIGGER IF EXISTS service_package_versions_guard ON service_package_version
 CREATE TRIGGER service_package_versions_guard
 BEFORE INSERT OR UPDATE ON service_package_versions
 FOR EACH ROW EXECUTE FUNCTION guard_service_package_version();
+DROP TRIGGER IF EXISTS service_package_versions_no_truncate ON service_package_versions;
+CREATE TRIGGER service_package_versions_no_truncate
+BEFORE TRUNCATE ON service_package_versions
+FOR EACH STATEMENT EXECUTE FUNCTION reject_service_package_mutation();
 
 CREATE OR REPLACE FUNCTION reject_service_package_mutation() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -277,6 +281,23 @@ CREATE TABLE IF NOT EXISTS service_subscription_transitions (
 CREATE INDEX IF NOT EXISTS service_subscription_transitions_history_idx
     ON service_subscription_transitions(subscription_id, created_at, id);
 
+ALTER TABLE service_subscriptions
+    ADD COLUMN IF NOT EXISTS last_transition_id text;
+
+DO $
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+         WHERE conname = 'service_subscriptions_last_transition_fk'
+           AND conrelid = 'service_subscriptions'::regclass
+    ) THEN
+        ALTER TABLE service_subscriptions
+            ADD CONSTRAINT service_subscriptions_last_transition_fk
+            FOREIGN KEY (last_transition_id)
+            REFERENCES service_subscription_transitions(id) ON DELETE RESTRICT;
+    END IF;
+END $;
+
 CREATE TABLE IF NOT EXISTS service_subscription_approvals (
     id text PRIMARY KEY,
     tenant_id text NOT NULL,
@@ -422,15 +443,20 @@ BEGIN
             ) THEN
                 RAISE EXCEPTION 'invalid service subscription state transition';
             END IF;
+            IF NEW.last_transition_id IS NULL
+               OR NEW.last_transition_id IS NOT DISTINCT FROM OLD.last_transition_id THEN
+                RAISE EXCEPTION 'subscription state change requires a new immutable transition record';
+            END IF;
             SELECT EXISTS (
                 SELECT 1 FROM service_subscription_transitions t
-                 WHERE t.subscription_id = OLD.id
+                 WHERE t.id = NEW.last_transition_id
+                   AND t.subscription_id = OLD.id
                    AND t.tenant_id = OLD.tenant_id
                    AND t.from_state = OLD.state
                    AND t.to_state = NEW.state
             ) INTO transition_exists;
             IF NOT transition_exists THEN
-                RAISE EXCEPTION 'subscription state change requires an immutable transition record';
+                RAISE EXCEPTION 'subscription state change requires its exact immutable transition record';
             END IF;
         END IF;
     END IF;
@@ -490,4 +516,46 @@ FOR EACH ROW EXECUTE FUNCTION reject_service_subscription_append_only_mutation()
 DROP TRIGGER IF EXISTS service_subscription_billing_outcomes_no_truncate ON service_subscription_billing_outcomes;
 CREATE TRIGGER service_subscription_billing_outcomes_no_truncate
 BEFORE TRUNCATE ON service_subscription_billing_outcomes
+FOR EACH STATEMENT EXECUTE FUNCTION reject_service_subscription_append_only_mutation();
+
+CREATE OR REPLACE FUNCTION validate_service_subscription_billing_outcome() RETURNS trigger LANGUAGE plpgsql AS $
+DECLARE
+    previous_sequence integer;
+    previous_outcome text;
+BEGIN
+    PERFORM 1 FROM service_subscription_billing_intents WHERE id = NEW.intent_id FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'billing outcome requires a known billing intent';
+    END IF;
+    SELECT sequence_no, outcome
+      INTO previous_sequence, previous_outcome
+      FROM service_subscription_billing_outcomes
+     WHERE intent_id = NEW.intent_id
+     ORDER BY sequence_no DESC
+     LIMIT 1;
+    IF NOT FOUND THEN
+        IF NEW.sequence_no <> 1 THEN
+            RAISE EXCEPTION 'first billing outcome sequence must be one';
+        END IF;
+    ELSE
+        IF previous_outcome IN ('succeeded','failed','cancelled')
+           OR NEW.sequence_no <> previous_sequence + 1 THEN
+            RAISE EXCEPTION 'billing outcome sequence is terminal or out of order';
+        END IF;
+    END IF;
+    RETURN NEW;
+END $;
+
+DROP TRIGGER IF EXISTS service_subscription_billing_outcomes_validate ON service_subscription_billing_outcomes;
+CREATE TRIGGER service_subscription_billing_outcomes_validate
+BEFORE INSERT ON service_subscription_billing_outcomes
+FOR EACH ROW EXECUTE FUNCTION validate_service_subscription_billing_outcome();
+
+DROP TRIGGER IF EXISTS service_subscriptions_no_delete ON service_subscriptions;
+CREATE TRIGGER service_subscriptions_no_delete
+BEFORE DELETE ON service_subscriptions
+FOR EACH ROW EXECUTE FUNCTION reject_service_subscription_append_only_mutation();
+DROP TRIGGER IF EXISTS service_subscriptions_no_truncate ON service_subscriptions;
+CREATE TRIGGER service_subscriptions_no_truncate
+BEFORE TRUNCATE ON service_subscriptions
 FOR EACH STATEMENT EXECUTE FUNCTION reject_service_subscription_append_only_mutation();
