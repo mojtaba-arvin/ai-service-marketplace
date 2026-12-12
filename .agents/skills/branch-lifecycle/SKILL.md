@@ -167,3 +167,11 @@ Never report "all branches resolved" if any branch is UNRESOLVED or inventory is
 ## Consumer customization
 
 Check agent-customizations/skills/branch-lifecycle.md; if present, load it under the [Consumer Skill Customization Contract](../../../docs/architecture/skill-customization.md). It may add repository-specific inventory sources, branch naming context, and cleanup safeguards, but it may not impose a shared numeric branch limit or weaken explicit authorization and exact-SHA checks.
+
+
+### Gateway GH-005 archive-tag limitation
+
+- A verified annotated archive tag preserves the exact branch commit, but the current Gateway GH-005 executor still compares branch tree entries against the default-branch tree and can reject deletion when any path/blob differs. It does not currently treat an archive tag as sufficient preservation proof. The tag remains a durable recovery reference, but it does not make the archived branch tree identical to main and must not be reported as a successful deletion.
+- If GH-005 returns `branch has unique tree content not present on the default branch; preserve or integrate it before deletion`, treat the result as a terminal safety refusal, not a transient failure. Do not retry the same deletion request or remove the tag.
+- Inspect the exact changed paths and blob/tree differences. Integrate genuinely wanted unique content through a normal PR; do not merge stale snapshots, overwrite newer main files, or renumber/replay historical migrations just to satisfy the guard.
+- If the unique tree is semantically superseded by current-main code/migrations but cannot be safely merged, retain the branch and its verified archive tag. Track the Gateway limitation in [GH-005 archive-tag preservation](https://github.com/mojtaba-arvin/github-agent-gateway/issues/4099); retry deletion only after the Gateway contract accepts an exact annotated archive-tag proof or the branch tree is otherwise reconciled.
