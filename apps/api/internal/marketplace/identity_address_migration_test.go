@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/marketconfig"
 )
 
 func TestPostgresIdentityAddressMigrationInvariants(t *testing.T) {
@@ -130,6 +131,36 @@ func TestPostgresIdentityAddressMigrationInvariants(t *testing.T) {
 		t.Fatalf("insert immutable address snapshot: %v", err)
 	}
 	store := &Store{DB: pool}
+	registry, err := marketconfig.New([]marketconfig.Config{
+		{MarketID: "OM", Locale: "en-US", Currency: "OMR", TimeZone: "Asia/Muscat", PolicyVersion: "identity-test-v1"},
+		{MarketID: "OM", Locale: "ar-OM", Currency: "OMR", TimeZone: "Asia/Muscat", PolicyVersion: "identity-test-v1"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor := Actor{SubjectID: "identity-1", TenantID: "tenant-1", Role: RoleCustomer}
+	if _, err = store.CreateSavedAddress(ctx, actor, registry, "OM", "ar-OM", SavedAddressInput{
+		Label: "Invalid country", AddressLine1: "2 Example Street", Locality: "Muscat", CountryCode: "AE",
+	}, nil); !errors.Is(err, ErrInvalidAddress) {
+		t.Fatalf("cross-market address was accepted: %v", err)
+	}
+	address, err := store.CreateSavedAddress(ctx, actor, registry, "OM", "ar-OM", SavedAddressInput{
+		Label: "Work", AddressLine1: "2 Example Street", Locality: "Muscat", CountryCode: "OM",
+	}, nil)
+	if err != nil {
+		t.Fatalf("create second-locale address: %v", err)
+	}
+	if err = store.SetDefaultSavedAddress(ctx, actor, registry, "OM", "ar-OM", address.ID); err != nil {
+		t.Fatalf("set cross-locale market default: %v", err)
+	}
+	var defaultCount int
+	var defaultID string
+	if err = pool.QueryRow(ctx, `SELECT count(*),min(id) FROM customer_addresses WHERE identity_id='identity-1' AND tenant_id='tenant-1' AND market_code='OM' AND is_default=true`).Scan(&defaultCount, &defaultID); err != nil {
+		t.Fatal(err)
+	}
+	if defaultCount != 1 || defaultID != address.ID {
+		t.Fatalf("market default = %s (%d rows), want %s (1 row)", defaultID, defaultCount, address.ID)
+	}
 	customerSnapshot, err := store.GetOrderAddressSnapshot(ctx, Actor{SubjectID: "identity-1", TenantID: "tenant-1", Role: RoleCustomer}, "order-1")
 	if err != nil || len(customerSnapshot) == 0 {
 		t.Fatalf("owning customer could not retrieve order snapshot: %s %v", customerSnapshot, err)
@@ -151,7 +182,7 @@ func TestPostgresIdentityAddressMigrationInvariants(t *testing.T) {
 	if _, err = pool.Exec(ctx, `UPDATE orders SET updated_at=now() WHERE id='order-1'`); err != nil {
 		t.Fatalf("unrelated order metadata update was blocked: %v", err)
 	}
-	if _, err = pool.Exec(ctx, `DELETE FROM customer_addresses WHERE id='address-1'`); err == nil {
-		t.Fatal("saved address referenced by an order was deleted")
+	if err = store.DeleteSavedAddress(ctx, actor, registry, "OM", "en-US", "address-1"); !errors.Is(err, ErrAddressReferenced) {
+		t.Fatalf("saved address referenced by an order was not protected: %v", err)
 	}
 }
