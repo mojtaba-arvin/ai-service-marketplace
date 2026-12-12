@@ -8592,6 +8592,17 @@
               "type": "string",
               "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$"
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Required when geocoder_id is supplied; the same key is reused for safe provider retries.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
           }
         ],
         "requestBody": {
@@ -8673,6 +8684,17 @@
             "schema": {
               "type": "string",
               "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Required when geocoder_id is supplied; the same key is reused for safe provider retries.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
             }
           }
         ],
@@ -8910,7 +8932,13 @@
           "503": {
             "description": "Provider is not configured for the market"
           }
-        }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {}
+        ]
       }
     },
     "/v1/auth/identity-links": {
