@@ -94,11 +94,15 @@ func TestServicePackageAndSubscriptionLifecyclePostgres(t *testing.T) {
 	}
 	customerID := "package-customer-" + seedID
 	otherCustomerID := "package-other-customer-" + seedID
+	otherTenantCustomerID := "package-other-tenant-customer-" + seedID
 	tenantID := "package-tenant-" + seedID
+	otherTenantID := "package-other-tenant-" + seedID
 	insertServicePackageTestIdentity(t, ctx, pool, customerID, tenantID, RoleCustomer)
 	insertServicePackageTestIdentity(t, ctx, pool, otherCustomerID, tenantID, RoleCustomer)
+	insertServicePackageTestIdentity(t, ctx, pool, otherTenantCustomerID, otherTenantID, RoleCustomer)
 	customer := Actor{SubjectID: customerID, TenantID: tenantID, Role: RoleCustomer}
 	otherCustomer := Actor{SubjectID: otherCustomerID, TenantID: tenantID, Role: RoleCustomer}
+	otherTenantCustomer := Actor{SubjectID: otherTenantCustomerID, TenantID: otherTenantID, Role: RoleCustomer}
 
 	marketCode := unusedServicePackageTestMarket(t, ctx, pool)
 	categoryID, err := newID()
@@ -150,6 +154,12 @@ func TestServicePackageAndSubscriptionLifecyclePostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := &Store{DB: pool}
+	unauthorizedOperatorID := "package-unauthorized-operator-" + seedID
+	if _, err = pool.Exec(ctx, "INSERT INTO phone_identities(id,phone_e164) VALUES($1,$2)", unauthorizedOperatorID, fmt.Sprintf("+1%014d", (time.Now().UnixNano()+1)%100000000000000)); err != nil { t.Fatal(err) }
+	unauthorizedOperator := Actor{SubjectID: unauthorizedOperatorID, TenantID: platformTenantID, Role: RoleOperator}
+	if _, err = store.CreateServicePackage(ctx, unauthorizedOperator, marketCode, menuID, "unauthorized-create"); err == nil {
+		t.Fatal("operator without catalog grant must not create packages")
+	}
 	pkg, err := store.CreateServicePackage(ctx, operator, marketCode, menuID, "package-create-1")
 	if err != nil {
 		t.Fatalf("create package: %v", err)
