@@ -76,6 +76,9 @@ DECLARE
     price_currency text;
     market_currency text;
 BEGIN
+    IF TG_OP = 'INSERT' AND NEW.status <> 'draft' THEN
+        RAISE EXCEPTION 'service package versions must be created as drafts';
+    END IF;
     IF TG_OP = 'DELETE' THEN
         RAISE EXCEPTION 'service package versions cannot be deleted';
     END IF;
@@ -353,9 +356,10 @@ DECLARE
     subscription_customer text;
     snapshot_hash bytea;
     subscription_state text;
+    approval_expires_at timestamptz;
 BEGIN
-    SELECT s.customer_identity_id, snap.snapshot_sha256, s.state
-      INTO subscription_customer, snapshot_hash, subscription_state
+    SELECT s.customer_identity_id, snap.snapshot_sha256, s.state, s.approval_expires_at
+      INTO subscription_customer, snapshot_hash, subscription_state, approval_expires_at
       FROM service_subscriptions s
       JOIN service_subscription_snapshots snap ON snap.subscription_id = s.id
      WHERE s.id = NEW.subscription_id AND s.tenant_id = NEW.tenant_id
@@ -363,7 +367,13 @@ BEGIN
     IF NOT FOUND
        OR subscription_customer IS DISTINCT FROM NEW.customer_identity_id
        OR snapshot_hash IS DISTINCT FROM NEW.snapshot_sha256
-       OR subscription_state <> 'pending_approval' THEN
+       OR subscription_state <> 'pending_approval'
+       OR NEW.created_at >= approval_expires_at
+       OR NOT EXISTS (
+            SELECT 1 FROM identity_memberships m
+            WHERE m.identity_id = NEW.customer_identity_id AND m.tenant_id = NEW.tenant_id
+              AND m.role = 'customer' AND m.status = 'active'
+       ) THEN
         RAISE EXCEPTION 'subscription approval must match its pending customer snapshot';
     END IF;
     RETURN NEW;
@@ -402,9 +412,10 @@ DECLARE
     subscription_state text;
     snapshot_amount bigint;
     snapshot_currency text;
+    subscription_customer text;
 BEGIN
-    SELECT s.state, snap.amount_minor, snap.currency
-      INTO subscription_state, snapshot_amount, snapshot_currency
+    SELECT s.state, snap.amount_minor, snap.currency, s.customer_identity_id
+      INTO subscription_state, snapshot_amount, snapshot_currency, subscription_customer
       FROM service_subscriptions s
       JOIN service_subscription_snapshots snap ON snap.subscription_id = s.id
      WHERE s.id = NEW.subscription_id AND s.tenant_id = NEW.tenant_id
@@ -412,7 +423,13 @@ BEGIN
     IF NOT FOUND
        OR subscription_state <> 'active'
        OR snapshot_amount IS DISTINCT FROM NEW.amount_minor
-       OR snapshot_currency IS DISTINCT FROM NEW.currency THEN
+       OR snapshot_currency IS DISTINCT FROM NEW.currency
+       OR subscription_customer IS DISTINCT FROM NEW.requested_by_identity_id
+       OR NOT EXISTS (
+            SELECT 1 FROM identity_memberships m
+            WHERE m.identity_id = NEW.requested_by_identity_id AND m.tenant_id = NEW.tenant_id
+              AND m.role = 'customer' AND m.status = 'active'
+       ) THEN
         RAISE EXCEPTION 'billing intent must match an active subscription snapshot';
     END IF;
     RETURN NEW;
@@ -440,16 +457,30 @@ DECLARE
     command_subscription text;
     command_actor_kind text;
     command_actor_id text;
+    command_type text;
+    command_result_state text;
 BEGIN
-    SELECT tenant_id, subscription_id, actor_kind, actor_identity_id
-      INTO command_tenant, command_subscription, command_actor_kind, command_actor_id
+    SELECT tenant_id, subscription_id, actor_kind, actor_identity_id, command_type, result_state
+      INTO command_tenant, command_subscription, command_actor_kind, command_actor_id, command_type, command_result_state
       FROM service_subscription_commands
      WHERE id = NEW.command_id;
     IF NOT FOUND
        OR command_tenant IS DISTINCT FROM NEW.tenant_id
        OR command_subscription IS DISTINCT FROM NEW.subscription_id
        OR command_actor_kind IS DISTINCT FROM NEW.actor_kind
-       OR command_actor_id IS DISTINCT FROM NEW.actor_identity_id THEN
+       OR command_actor_id IS DISTINCT FROM NEW.actor_identity_id
+       OR command_result_state IS DISTINCT FROM NEW.to_state
+       OR (command_type = 'approve' AND NEW.to_state <> 'active')
+       OR (command_type = 'reject' AND NEW.to_state <> 'rejected')
+       OR (command_type = 'pause' AND NEW.to_state <> 'paused')
+       OR (command_type = 'resume' AND NEW.to_state <> 'active')
+       OR (command_type = 'cancel' AND NEW.to_state <> 'cancelled')
+       OR (command_type = 'expire' AND NEW.to_state <> 'expired')
+       OR (NEW.actor_kind = 'customer' AND NOT EXISTS (
+            SELECT 1 FROM identity_memberships m
+            WHERE m.identity_id = NEW.actor_identity_id AND m.tenant_id = NEW.tenant_id
+              AND m.role = 'customer' AND m.status = 'active'
+       )) THEN
         RAISE EXCEPTION 'subscription transition must match its command';
     END IF;
     RETURN NEW;
@@ -535,6 +566,15 @@ FOR EACH ROW EXECUTE FUNCTION reject_service_subscription_append_only_mutation()
 DROP TRIGGER IF EXISTS service_package_commands_no_truncate ON service_package_commands;
 CREATE TRIGGER service_package_commands_no_truncate
 BEFORE TRUNCATE ON service_package_commands
+FOR EACH STATEMENT EXECUTE FUNCTION reject_service_subscription_append_only_mutation();
+
+DROP TRIGGER IF EXISTS service_subscriptions_no_delete ON service_subscriptions;
+CREATE TRIGGER service_subscriptions_no_delete
+BEFORE DELETE ON service_subscriptions
+FOR EACH ROW EXECUTE FUNCTION reject_service_subscription_append_only_mutation();
+DROP TRIGGER IF EXISTS service_subscriptions_no_truncate ON service_subscriptions;
+CREATE TRIGGER service_subscriptions_no_truncate
+BEFORE TRUNCATE ON service_subscriptions
 FOR EACH STATEMENT EXECUTE FUNCTION reject_service_subscription_append_only_mutation();
 
 DROP TRIGGER IF EXISTS service_subscription_commands_immutable ON service_subscription_commands;
