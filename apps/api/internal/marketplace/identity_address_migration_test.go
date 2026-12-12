@@ -574,6 +574,133 @@ func TestPostgresIdentityAddressMigrationInvariants(t *testing.T) {
 			t.Fatalf("security for %s %s must be bearerAuth OR cookieAuth; got %#v", strings.ToUpper(method), path, entries)
 		}
 	}
+	assertRequiredSchemaFields := func(schemaName string, fields ...string) {
+		var schema struct {
+			Required []string `json:"required"`
+		}
+		if decodeErr := json.Unmarshal(openapi.Components.Schemas[schemaName], &schema); decodeErr != nil {
+			t.Fatalf("decode required fields for %s: %v", schemaName, decodeErr)
+		}
+		required := map[string]bool{}
+		for _, field := range schema.Required {
+			required[field] = true
+		}
+		for _, field := range fields {
+			if !required[field] {
+				t.Fatalf("OpenAPI schema %s does not require %s", schemaName, field)
+			}
+		}
+	}
+	assertSchemaProperty := func(schemaName, propertyName string) struct {
+		Type      json.RawMessage `json:"type"`
+		Ref       string          `json:"$ref"`
+		WriteOnly bool            `json:"writeOnly"`
+		ReadOnly  bool            `json:"readOnly"`
+		Items     struct {
+			Ref string `json:"$ref"`
+		} `json:"items"`
+	} {
+		var schema struct {
+			Properties map[string]struct {
+				Type      json.RawMessage `json:"type"`
+				Ref       string          `json:"$ref"`
+				WriteOnly bool            `json:"writeOnly"`
+				ReadOnly  bool            `json:"readOnly"`
+				Items     struct {
+					Ref string `json:"$ref"`
+				} `json:"items"`
+			} `json:"properties"`
+		}
+		if decodeErr := json.Unmarshal(openapi.Components.Schemas[schemaName], &schema); decodeErr != nil {
+			t.Fatalf("decode properties for %s: %v", schemaName, decodeErr)
+		}
+		property, ok := schema.Properties[propertyName]
+		if !ok {
+			t.Fatalf("OpenAPI schema %s is missing property %s", schemaName, propertyName)
+		}
+		return property
+	}
+	assertPropertyType := func(schemaName, propertyName, want string) {
+		property := assertSchemaProperty(schemaName, propertyName)
+		var got string
+		if decodeErr := json.Unmarshal(property.Type, &got); decodeErr != nil || got != want {
+			t.Fatalf("OpenAPI schema %s.%s type = %s, want %s", schemaName, propertyName, property.Type, want)
+		}
+	}
+	assertPropertyRef := func(schemaName, propertyName, want string) {
+		property := assertSchemaProperty(schemaName, propertyName)
+		if property.Ref != "#/components/schemas/"+want {
+			t.Fatalf("OpenAPI schema %s.%s ref = %q, want %s", schemaName, propertyName, property.Ref, want)
+		}
+	}
+	assertItemsRef := func(schemaName, propertyName, want string) {
+		property := assertSchemaProperty(schemaName, propertyName)
+		if property.Items.Ref != "#/components/schemas/"+want {
+			t.Fatalf("OpenAPI schema %s.%s items ref = %q, want %s", schemaName, propertyName, property.Items.Ref, want)
+		}
+	}
+	assertRequiredParameter := func(path, method, name, location string) {
+		op := operation(path, method)
+		var value struct {
+			Parameters []struct {
+				Name     string `json:"name"`
+				In       string `json:"in"`
+				Required bool   `json:"required"`
+			} `json:"parameters"`
+		}
+		if decodeErr := json.Unmarshal(op["parameters"], &value); decodeErr != nil {
+			t.Fatalf("decode parameters for %s %s: %v", strings.ToUpper(method), path, decodeErr)
+		}
+		for _, parameter := range value.Parameters {
+			if parameter.Name == name && parameter.In == location && parameter.Required {
+				return
+			}
+		}
+		t.Fatalf("%s %s is missing required %s parameter %s", strings.ToUpper(method), path, location, name)
+	}
+	for schemaName, fields := range map[string][]string{
+		"SavedAddressInput": {"label", "address_line1", "locality", "country_code"},
+		"IdentityNonceRequest": {"provider", "purpose", "market_code", "locale"},
+		"ExternalIdentityRequest": {"provider", "market_code", "locale", "token"},
+		"SavedAddress": {"id", "label", "address_line1", "locality", "country_code", "formatted_address", "is_default", "created_at", "updated_at"},
+		"SavedAddressList": {"addresses"},
+		"SavedAddressResponse": {"address"},
+		"DefaultSavedAddressResponse": {"is_default"},
+		"IdentityNonceResponse": {"nonce", "expires_in_seconds"},
+		"IdentityLinkResponse": {"linked"},
+		"SessionTokens": {"session_id", "access_token", "refresh_token", "access_expires_at", "refresh_expires_at"},
+		"CookieSessionResponse": {"session_id", "access_expires_at", "refresh_expires_at"},
+		"OrderAddressSnapshot": {"id", "label", "address_line1", "address_line2", "locality", "region", "postal_code", "country_code", "formatted_address", "latitude", "longitude"},
+		"OrderAddressResponse": {"address"},
+	} {
+		assertRequiredSchemaFields(schemaName, fields...)
+	}
+	assertPropertyRef("SavedAddressResponse", "address", "SavedAddress")
+	assertItemsRef("SavedAddressList", "addresses", "SavedAddress")
+	assertPropertyRef("OrderAddressResponse", "address", "OrderAddressSnapshot")
+	assertPropertyType("IdentityNonceResponse", "expires_in_seconds", "integer")
+	assertPropertyType("IdentityLinkResponse", "linked", "boolean")
+	assertPropertyType("DefaultSavedAddressResponse", "is_default", "boolean")
+	assertPropertyType("SavedAddressInput", "country_code", "string")
+	for _, route := range []struct{ path, method string }{
+		{"/v1/customer/addresses", "get"},
+		{"/v1/customer/addresses", "post"},
+		{"/v1/customer/addresses/{address_id}", "put"},
+		{"/v1/customer/addresses/{address_id}", "delete"},
+		{"/v1/customer/addresses/{address_id}/default", "post"},
+	} {
+		assertRequiredParameter(route.path, route.method, "market_code", "query")
+		assertRequiredParameter(route.path, route.method, "locale", "query")
+	}
+	for _, route := range []struct{ path, method, parameter string }{
+		{"/v1/customer/addresses/{address_id}", "put", "address_id"},
+		{"/v1/customer/addresses/{address_id}", "delete", "address_id"},
+		{"/v1/customer/addresses/{address_id}/default", "post", "address_id"},
+		{"/v1/orders/{order_id}/address", "get", "order_id"},
+		{"/v1/professional/orders/{order_id}/address", "get", "order_id"},
+	} {
+		assertRequiredParameter(route.path, route.method, route.parameter, "path")
+	}
 	assertRequestSchema("/v1/customer/addresses", "post", "#/components/schemas/SavedAddressInput")
 	assertRequestSchema("/v1/customer/addresses/{address_id}", "put", "#/components/schemas/SavedAddressInput")
 	assertRequestSchema("/v1/auth/identity-links/nonce", "post", "#/components/schemas/IdentityNonceRequest")
