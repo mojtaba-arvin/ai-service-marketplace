@@ -29,6 +29,8 @@ var allowedActions = map[string]struct{}{
 	"operator:permissions:manage": {},
 	"incident:review": {},
 	"incident:evidence:manage": {},
+	"identity:membership:manage": {},
+	"b2b:integrations:credentials:manage": {},
 }
 
 func parseActions(raw string) ([]string, error) {
@@ -87,7 +89,7 @@ func bootstrap(ctx context.Context, pool *pgxpool.Pool, tenantID, identityID str
 	var membershipID string
 	err = tx.QueryRow(ctx, `
 		SELECT id FROM identity_memberships
-		WHERE identity_id=$1 AND tenant_id=$2 AND role='operator'
+		WHERE identity_id=$1 AND tenant_id=$2 AND role='operator' AND status='active'
 		FOR SHARE
 	`, identityID, tenantID).Scan(&membershipID)
 	if errors.Is(err, pgx.ErrNoRows) {

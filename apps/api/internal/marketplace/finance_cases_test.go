@@ -23,6 +23,24 @@ func TestPaymentProviderFinanceCaseWebhookVerifierUsesFIN003Contract(t *testing.
 	if _, err = verifier.VerifyFinanceCaseWebhook(context.Background(), payload, "00"); err == nil {
 		t.Fatal("invalid provider signature must be rejected")
 	}
+	event.EventID = " evt-fin-1"
+	payload, _ = json.Marshal(event)
+	if _, err = verifier.VerifyFinanceCaseWebhook(context.Background(), payload, provider.SignWebhook(payload)); err == nil {
+		t.Fatal("webhook event IDs must be canonical and bounded")
+	}
+	event.EventID = "evt-fin-1"
+	event.OperationKey = " case-key-1 "
+	payload, _ = json.Marshal(event)
+	if _, err = verifier.VerifyFinanceCaseWebhook(context.Background(), payload, provider.SignWebhook(payload)); err == nil {
+		t.Fatal("provider idempotency keys must be canonical")
+	}
+	event.OperationKey = "case-key-1"
+	event.FailureCode = "unexpected"
+	payload, _ = json.Marshal(event)
+	if _, err = verifier.VerifyFinanceCaseWebhook(context.Background(), payload, provider.SignWebhook(payload)); err == nil {
+		t.Fatal("confirmed outcome must not carry a failure code")
+	}
+	event.FailureCode = ""
 	event.Status = "succeeded_http_200"
 	payload, _ = json.Marshal(event)
 	if _, err = verifier.VerifyFinanceCaseWebhook(context.Background(), payload, provider.SignWebhook(payload)); err == nil {

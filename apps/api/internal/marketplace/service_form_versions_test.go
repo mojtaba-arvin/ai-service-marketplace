@@ -17,14 +17,21 @@ func TestServiceFormVersionDraftPublishAndImmutabilityPostgres(t *testing.T){
  dsn:=os.Getenv("TEST_DATABASE_URL");if dsn==""{t.Skip("TEST_DATABASE_URL is not configured")}
  ctx,cancel:=context.WithTimeout(context.Background(),30*time.Second);defer cancel()
  pool,err:=pgxpool.New(ctx,dsn);if err!=nil{t.Fatal(err)};defer pool.Close()
- for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","004_catalog.sql","005_pricing.sql","007_market_config.sql","015_order_schedule.sql","022_identity_memberships.sql","023_order_tenant_scope.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql"}{
+ for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","004_catalog.sql","005_pricing.sql","007_market_config.sql","015_order_schedule.sql","022_identity_memberships.sql","023_order_tenant_scope.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","064_identity_address_book.sql"}{
   raw,e:=os.ReadFile(filepath.Join("..","..","migrations",name));if e!=nil{t.Fatal(e)}
   if _,e=execMigrationScript(ctx,pool,raw);e!=nil{t.Fatalf("apply %s: %v",name,e)}
  }
  suffix,err:=newID();if err!=nil{t.Fatal(err)}
- marketCode:=strings.NewReplacer("0","A","1","B","2","C","3","D","4","E","5","F","6","G","7","H","8","I","9","J","a","K","b","L","c","M","d","N","e","O","f","P").Replace(strings.ToLower(suffix[:2]))
- if _,err=pool.Exec(ctx,`INSERT INTO markets(code,default_locale,currency,timezone,policy_version,enabled,version) VALUES($1,'en','OMR','Asia/Muscat','v1',true,1) ON CONFLICT(code) DO NOTHING`,marketCode);err!=nil{t.Fatal(err)}
- if _,err=pool.Exec(ctx,`INSERT INTO market_locales(market_code,locale,is_default) VALUES($1,'en',true) ON CONFLICT DO NOTHING`,marketCode);err!=nil{t.Fatal(err)}
+ marketCode:=""
+ for attempt:=0;attempt<256;attempt++{
+  candidate:=strings.NewReplacer("0","A","1","B","2","C","3","D","4","E","5","F","6","G","7","H","8","I","9","J","a","K","b","L","c","M","d","N","e","O","f","P").Replace(strings.ToLower(suffix[:2]))
+  tag,insertErr:=pool.Exec(ctx,`INSERT INTO markets(code,default_locale,currency,timezone,policy_version,enabled,version) VALUES($1,'en','OMR','Asia/Muscat','v1',true,1) ON CONFLICT(code) DO NOTHING`,candidate)
+  if insertErr!=nil{t.Fatal(insertErr)}
+  if tag.RowsAffected()==1{marketCode=candidate;break}
+  suffix,err=newID();if err!=nil{t.Fatal(err)}
+ }
+ if marketCode==""{t.Fatal("could not allocate a unique two-character market code for the test")}
+ if _,err=pool.Exec(ctx,`INSERT INTO market_locales(market_code,locale,is_default) VALUES($1,'en',true)`,marketCode);err!=nil{t.Fatal(err)}
  categoryID,menuID:="form-category-"+suffix,"form-menu-"+suffix
  if _,err=pool.Exec(ctx,`INSERT INTO service_categories(id,slug,display_name) VALUES($1,$2,'Air conditioning')`,categoryID,"form-"+suffix[:8]);err!=nil{t.Fatal(err)}
  if _,err=pool.Exec(ctx,`INSERT INTO service_price_menus(id,category_id,service_code) VALUES($1,$2,'ac-repair')`,menuID,categoryID);err!=nil{t.Fatal(err)}

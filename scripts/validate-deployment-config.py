@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Validate production Compose inputs without sourcing or printing secret values."""
+import base64
 import json
 import re
 import sys
@@ -7,7 +8,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 REQUIRED = (
-    "SITE_ADDRESS", "POSTGRES_DB", "POSTGRES_USER", "POSTGRES_PASSWORD",
+    "SITE_ADDRESS", "MARKETPLACE_PUBLIC_ORIGIN", "POSTGRES_DB", "POSTGRES_USER", "POSTGRES_PASSWORD",
     "DATABASE_URL", "OTP_DELIVERY_URL", "OTP_DELIVERY_TOKEN", "OTP_PEPPER",
     "SESSION_PEPPER", "DEFAULT_TENANT_ID", "DEFAULT_MARKET_CODE",
     "BOOTSTRAP_OPERATOR_PHONE", "EVIDENCE_ACTIVE_KEY_ID",
@@ -48,6 +49,13 @@ def validate(values):
     if site.lower().endswith((".test", ".invalid", ".localhost")) or ".example." in site.lower():
         errors.append("SITE_ADDRESS must not use a reserved example or test domain")
 
+    public_origin = values.get("MARKETPLACE_PUBLIC_ORIGIN", "").strip()
+    if public_origin:
+        parsed_origin = urlsplit(public_origin)
+        if parsed_origin.scheme != "https" or not parsed_origin.hostname or parsed_origin.username or parsed_origin.password or \
+            parsed_origin.netloc.lower() != site.lower() or parsed_origin.path not in ("", "/") or parsed_origin.query or parsed_origin.fragment:
+            errors.append("MARKETPLACE_PUBLIC_ORIGIN must be the bare HTTPS origin matching SITE_ADDRESS")
+
     otp = values.get("OTP_DELIVERY_URL", "").strip()
     if otp:
         parsed = urlsplit(otp)
@@ -66,6 +74,59 @@ def validate(values):
             errors.append(f"{key} must contain at least 32 bytes")
     if values.get("OTP_PEPPER") and values.get("OTP_PEPPER") == values.get("SESSION_PEPPER"):
         errors.append("OTP_PEPPER and SESSION_PEPPER must be different")
+
+    offline_key = None
+    encoded_offline_key = values.get("OFFLINE_SYNC_ENCRYPTION_KEY", "").strip()
+    if encoded_offline_key:
+        try:
+            offline_key = base64.b64decode(encoded_offline_key, validate=True)
+            if len(offline_key) != 32:
+                errors.append("OFFLINE_SYNC_ENCRYPTION_KEY must decode to exactly 32 bytes")
+        except (ValueError, TypeError):
+            errors.append("OFFLINE_SYNC_ENCRYPTION_KEY must be valid base64 for exactly 32 random bytes")
+
+    offline_keys = {}
+    encoded_ring = values.get("OFFLINE_SYNC_ENCRYPTION_KEYS", "").strip()
+    active_key_id = values.get("OFFLINE_SYNC_ACTIVE_KEY_ID", "").strip()
+    if encoded_ring:
+        try:
+            ring_values = json.loads(encoded_ring)
+            if not isinstance(ring_values, dict) or not ring_values or len(ring_values) > 16:
+                raise ValueError()
+            for item_id, encoded in ring_values.items():
+                if not isinstance(item_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", item_id):
+                    raise ValueError()
+                if not isinstance(encoded, str):
+                    raise ValueError()
+                decoded = base64.b64decode(encoded, validate=True)
+                if len(decoded) != 32:
+                    raise ValueError()
+                if decoded in offline_keys.values():
+                    errors.append("OFFLINE_SYNC_ENCRYPTION_KEYS must not reuse key material across IDs")
+                offline_keys[item_id] = decoded
+            if not active_key_id or active_key_id not in offline_keys:
+                errors.append("OFFLINE_SYNC_ACTIVE_KEY_ID must exist in OFFLINE_SYNC_ENCRYPTION_KEYS")
+            if offline_key is not None:
+                if "legacy" in offline_keys and offline_keys["legacy"] != offline_key:
+                    errors.append("OFFLINE_SYNC_ENCRYPTION_KEY conflicts with the legacy key-ring entry")
+                else:
+                    offline_keys.setdefault("legacy", offline_key)
+            if len(offline_keys) > 16:
+                errors.append("OFFLINE_SYNC_ENCRYPTION_KEYS may contain at most 16 keys including legacy")
+        except (ValueError, TypeError):
+            errors.append("OFFLINE_SYNC_ENCRYPTION_KEYS must be a JSON object of key IDs to base64-encoded 32-byte keys")
+    else:
+        if offline_key is None:
+            errors.append("OFFLINE_SYNC_ENCRYPTION_KEY or OFFLINE_SYNC_ENCRYPTION_KEYS is required")
+        elif active_key_id and active_key_id != "legacy":
+            errors.append("OFFLINE_SYNC_ACTIVE_KEY_ID requires OFFLINE_SYNC_ENCRYPTION_KEYS")
+        if offline_key is not None:
+            offline_keys["legacy"] = offline_key
+
+    for key in offline_keys.values():
+        if key in (values.get("OTP_PEPPER", "").encode("utf-8"), values.get("SESSION_PEPPER", "").encode("utf-8")):
+            errors.append("offline sync encryption keys must be distinct from OTP_PEPPER and SESSION_PEPPER")
+            break
 
     market = values.get("DEFAULT_MARKET_CODE", "")
     if market and not re.fullmatch(r"[A-Za-z]{2}", market):
@@ -98,6 +159,8 @@ def validate(values):
                     raise ValueError()
             if key_id not in keys:
                 errors.append("EVIDENCE_ACTIVE_KEY_ID must exist in EVIDENCE_ENCRYPTION_KEYS")
+            if any(offline_key_value == bytes.fromhex(key) for offline_key_value in offline_keys.values() for key in keys.values()):
+                errors.append("offline sync encryption keys must be distinct from every evidence encryption key")
         except (ValueError, TypeError):
             errors.append("EVIDENCE_ENCRYPTION_KEYS must be a JSON object of key IDs to 32-byte hex keys")
 
@@ -112,12 +175,13 @@ def validate(values):
 
 def self_test():
     sample = {
-        "SITE_ADDRESS": "market.demo.org", "POSTGRES_DB": "marketplace",
+        "SITE_ADDRESS": "market.demo.org", "MARKETPLACE_PUBLIC_ORIGIN": "https://market.demo.org", "POSTGRES_DB": "marketplace",
         "POSTGRES_USER": "marketplace", "POSTGRES_PASSWORD": "a-strong-password-with-sufficient-length",
         "DATABASE_URL": "postgres://marketplace:a-strong-password-with-sufficient-length@postgres:5432/marketplace?sslmode=disable",
         "OTP_DELIVERY_URL": "https://sms.vendor.org/v1/messages",
         "OTP_DELIVERY_TOKEN": "provider-token-with-enough-entropy",
         "OTP_PEPPER": "a" * 64, "SESSION_PEPPER": "b" * 64,
+        "OFFLINE_SYNC_ENCRYPTION_KEY": base64.b64encode(b"d" * 32).decode("ascii"),
         "DEFAULT_TENANT_ID": "market-om", "DEFAULT_MARKET_CODE": "OM",
         "BOOTSTRAP_OPERATOR_PHONE": "+96890000000", "EVIDENCE_ACTIVE_KEY_ID": "2026-11",
         "EVIDENCE_ENCRYPTION_KEYS": json.dumps({"2026-11": "c" * 64}),
@@ -126,10 +190,21 @@ def self_test():
     }
     assert not validate(sample), validate(sample)
     assert any("OTP_PEPPER" in e for e in validate({**sample, "OTP_PEPPER": "short"}))
+    assert any("OFFLINE_SYNC_ENCRYPTION_KEY" in e for e in validate({**sample, "OFFLINE_SYNC_ENCRYPTION_KEY": "not-base64"}))
+    assert any("offline sync encryption keys" in e for e in validate({**sample, "OFFLINE_SYNC_ENCRYPTION_KEY": base64.b64encode(bytes.fromhex("c" * 64)).decode("ascii")}))
+    ring = json.dumps({"legacy": base64.b64encode(b"d" * 32).decode("ascii"), "next": base64.b64encode(b"e" * 32).decode("ascii")})
+    assert not validate({**sample, "OFFLINE_SYNC_ENCRYPTION_KEY": "", "OFFLINE_SYNC_ACTIVE_KEY_ID": "next", "OFFLINE_SYNC_ENCRYPTION_KEYS": ring})
+    assert any("OFFLINE_SYNC_ACTIVE_KEY_ID" in e for e in validate({**sample, "OFFLINE_SYNC_ENCRYPTION_KEY": "", "OFFLINE_SYNC_ACTIVE_KEY_ID": "missing", "OFFLINE_SYNC_ENCRYPTION_KEYS": ring}))
+    assert any("OFFLINE_SYNC_ENCRYPTION_KEYS" in e for e in validate({**sample, "OFFLINE_SYNC_ENCRYPTION_KEY": "", "OFFLINE_SYNC_ACTIVE_KEY_ID": "next", "OFFLINE_SYNC_ENCRYPTION_KEYS": json.dumps({"next": "bad"})}))
+    duplicate_ring = json.dumps({"one": base64.b64encode(b"f" * 32).decode("ascii"), "two": base64.b64encode(b"f" * 32).decode("ascii")})
+    assert any("must not reuse key material" in e for e in validate({**sample, "OFFLINE_SYNC_ENCRYPTION_KEY": "", "OFFLINE_SYNC_ACTIVE_KEY_ID": "one", "OFFLINE_SYNC_ENCRYPTION_KEYS": duplicate_ring}))
+    assert any("OFFLINE_SYNC_ENCRYPTION_KEY" in e for e in validate({**sample, "OFFLINE_SYNC_ENCRYPTION_KEY": "", "OFFLINE_SYNC_ENCRYPTION_KEYS": ""}))
     assert any("DATABASE_URL" in e for e in validate({**sample, "DATABASE_URL": "postgres://user:pass@public.example.org/db"}))
     assert any("EVIDENCE_ACTIVE_KEY_ID" in e for e in validate({**sample, "EVIDENCE_ACTIVE_KEY_ID": "missing"}))
     assert any("placeholder" in e for e in validate({**sample, "OTP_DELIVERY_TOKEN": "replace-with-token"}))
     assert any("SITE_ADDRESS" in e for e in validate({**sample, "SITE_ADDRESS": "market.example.org"}))
+    assert any("MARKETPLACE_PUBLIC_ORIGIN" in e for e in validate({**sample, "MARKETPLACE_PUBLIC_ORIGIN": "https://attacker.example.org"}))
+    assert any("MARKETPLACE_PUBLIC_ORIGIN" in e for e in validate({**sample, "MARKETPLACE_PUBLIC_ORIGIN": "http://market.demo.org"}))
     assert any("POSTGRES_PASSWORD" in e for e in validate({**sample, "POSTGRES_PASSWORD": "short"}))
     print("Production deployment configuration validator self-tests passed")
 

@@ -25,7 +25,7 @@ func TestIdentityMembershipResolutionPostgres(t *testing.T) {
     }
     defer pool.Close()
 
-    for _, name := range []string{"001_walking_skeleton.sql", "002_identity.sql", "022_identity_memberships.sql"} {
+    for _, name := range []string{"001_walking_skeleton.sql", "002_identity.sql", "022_identity_memberships.sql", "052_identity_membership_lifecycle.sql"} {
         raw, readErr := os.ReadFile(filepath.Join("..", "..", "migrations", name))
         if readErr != nil {
             t.Fatal(readErr)

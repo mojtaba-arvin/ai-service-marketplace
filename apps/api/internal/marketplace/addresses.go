@@ -21,13 +21,13 @@ var (
 )
 
 type SavedAddressInput struct {
-	Label string
-	AddressLine1 string
-	AddressLine2 string
-	Locality string
-	Region string
-	PostalCode string
-	CountryCode string
+	Label string `json:"label"`
+	AddressLine1 string `json:"address_line1"`
+	AddressLine2 string `json:"address_line2"`
+	Locality string `json:"locality"`
+	Region string `json:"region"`
+	PostalCode string `json:"postal_code"`
+	CountryCode string `json:"country_code"`
 }
 
 type SavedAddress struct {
@@ -75,15 +75,17 @@ func validateAddressActor(actor Actor) error {
 
 func validateGeocodeResult(result *adapters.GeocodeResult) error {
 	if result==nil{return nil}
-	if strings.TrimSpace(result.FormattedAddress)=="" || result.Latitude < -90 || result.Latitude > 90 ||
-		result.Longitude < -180 || result.Longitude > 180 || math.IsNaN(result.Latitude) || math.IsNaN(result.Longitude) ||
-		math.IsInf(result.Latitude,0) || math.IsInf(result.Longitude,0) || result.Provider=="" || result.ProviderVersion=="" {
+	if strings.TrimSpace(result.FormattedAddress)=="" || len(result.FormattedAddress)>600 ||
+		result.Latitude < -90 || result.Latitude > 90 || result.Longitude < -180 || result.Longitude > 180 ||
+		math.IsNaN(result.Latitude) || math.IsNaN(result.Longitude) || math.IsInf(result.Latitude,0) ||
+		math.IsInf(result.Longitude,0) || strings.TrimSpace(result.Provider)=="" || len(result.Provider)>64 ||
+		strings.TrimSpace(result.ProviderVersion)=="" || len(result.ProviderVersion)>80 {
 		return ErrInvalidAddress
 	}
 	return nil
 }
 
-func savedAddressGeocodeFields(input SavedAddressInput, geocoded *adapters.GeocodeResult) (string, any, any, string, string) {
+func savedAddressGeocodeFields(input SavedAddressInput, geocoded *adapters.GeocodeResult) (string, any, any, any, any) {
 	parts := []string{input.AddressLine1, input.Locality, input.Region, input.PostalCode, input.CountryCode}
 	formattedParts := parts[:0]
 	for _, part := range parts {
@@ -93,7 +95,7 @@ func savedAddressGeocodeFields(input SavedAddressInput, geocoded *adapters.Geoco
 	}
 	formatted := strings.Join(formattedParts, ", ")
 	var latitude, longitude any
-	var provider, version string
+	var provider, version any
 	if geocoded != nil {
 		formatted = geocoded.FormattedAddress
 		latitude, longitude = geocoded.Latitude, geocoded.Longitude
@@ -112,7 +114,7 @@ func GeocodeSavedAddress(ctx context.Context, matrix *marketconfig.Matrix, marke
 func (s *Store) CreateSavedAddress(ctx context.Context, actor Actor, registry *marketconfig.Registry, marketID, locale string, input SavedAddressInput, geocoded *adapters.GeocodeResult) (SavedAddress,error) {
 	if err:=validateAddressActor(actor);err!=nil{return SavedAddress{},err}
 	if err:=validateAddressScope(registry,marketID,locale);err!=nil{return SavedAddress{},err}
-	if err:=validateSavedAddress(input);err!=nil{return SavedAddress{},err}
+	if input.CountryCode!=marketID{return SavedAddress{},ErrInvalidAddress};if err:=validateSavedAddress(input);err!=nil{return SavedAddress{},err}
 	if err:=validateGeocodeResult(geocoded);err!=nil{return SavedAddress{},err}
 	id,err:=newID();if err!=nil{return SavedAddress{},err}
 	formatted, latitude, longitude, provider, version := savedAddressGeocodeFields(input, geocoded)
@@ -120,7 +122,7 @@ func (s *Store) CreateSavedAddress(ctx context.Context, actor Actor, registry *m
 	err=s.DB.QueryRow(ctx,`
 		INSERT INTO customer_addresses(id,identity_id,tenant_id,market_code,locale,label,address_line1,address_line2,locality,region,postal_code,country_code,formatted_address,latitude,longitude,geocoder,geocoder_version)
 		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
-		RETURNING id,label,address_line1,address_line2,locality,region,postal_code,country_code,formatted_address,latitude,longitude,geocoder,geocoder_version,is_default,created_at::text,updated_at::text
+		RETURNING id,label,address_line1,address_line2,locality,region,postal_code,country_code,formatted_address,latitude,longitude,COALESCE(geocoder,''),COALESCE(geocoder_version,''),is_default,created_at::text,updated_at::text
 	`,id,actor.SubjectID,actor.TenantID,marketID,locale,input.Label,input.AddressLine1,input.AddressLine2,input.Locality,input.Region,input.PostalCode,input.CountryCode,formatted,latitude,longitude,provider,version).
 		Scan(&out.ID,&out.Label,&out.AddressLine1,&out.AddressLine2,&out.Locality,&out.Region,&out.PostalCode,&out.CountryCode,&out.FormattedAddress,&out.Latitude,&out.Longitude,&out.Geocoder,&out.GeocoderVersion,&out.IsDefault,&out.CreatedAt,&out.UpdatedAt)
 	if err!=nil{return SavedAddress{},fmt.Errorf("create saved address: %w",err)}
@@ -131,7 +133,7 @@ func (s *Store) ListSavedAddresses(ctx context.Context, actor Actor, registry *m
 	if err:=validateAddressActor(actor);err!=nil{return nil,err}
 	if err:=validateAddressScope(registry,marketID,locale);err!=nil{return nil,err}
 	rows,err:=s.DB.Query(ctx,`
-		SELECT id,label,address_line1,address_line2,locality,region,postal_code,country_code,formatted_address,latitude,longitude,geocoder,geocoder_version,is_default,created_at::text,updated_at::text
+		SELECT id,label,address_line1,address_line2,locality,region,postal_code,country_code,formatted_address,latitude,longitude,COALESCE(geocoder,''),COALESCE(geocoder_version,''),is_default,created_at::text,updated_at::text
 		FROM customer_addresses WHERE identity_id=$1 AND tenant_id=$2 AND market_code=$3 AND locale=$4
 		ORDER BY is_default DESC,created_at,id
 	`,actor.SubjectID,actor.TenantID,marketID,locale)
@@ -148,7 +150,7 @@ func (s *Store) ListSavedAddresses(ctx context.Context, actor Actor, registry *m
 func (s *Store) UpdateSavedAddress(ctx context.Context, actor Actor, registry *marketconfig.Registry, marketID, locale, addressID string, input SavedAddressInput, geocoded *adapters.GeocodeResult) (SavedAddress,error) {
 	if err:=validateAddressActor(actor);err!=nil{return SavedAddress{},err}
 	if err:=validateAddressScope(registry,marketID,locale);err!=nil{return SavedAddress{},err}
-	if err:=validateSavedAddress(input);err!=nil{return SavedAddress{},err}
+	if input.CountryCode!=marketID{return SavedAddress{},ErrInvalidAddress};if err:=validateSavedAddress(input);err!=nil{return SavedAddress{},err}
 	if err:=validateGeocodeResult(geocoded);err!=nil{return SavedAddress{},err}
 	formatted, latitude, longitude, provider, version := savedAddressGeocodeFields(input, geocoded)
 	var out SavedAddress
@@ -157,7 +159,7 @@ func (s *Store) UpdateSavedAddress(ctx context.Context, actor Actor, registry *m
 		formatted_address=$13,latitude=$14,longitude=$15,geocoder=$16,
 		geocoder_version=$17,updated_at=now()
 		WHERE id=$1 AND identity_id=$2 AND tenant_id=$3 AND market_code=$4 AND locale=$5
-		RETURNING id,label,address_line1,address_line2,locality,region,postal_code,country_code,formatted_address,latitude,longitude,geocoder,geocoder_version,is_default,created_at::text,updated_at::text
+		RETURNING id,label,address_line1,address_line2,locality,region,postal_code,country_code,formatted_address,latitude,longitude,COALESCE(geocoder,''),COALESCE(geocoder_version,''),is_default,created_at::text,updated_at::text
 	`,addressID,actor.SubjectID,actor.TenantID,marketID,locale,input.Label,input.AddressLine1,input.AddressLine2,input.Locality,input.Region,input.PostalCode,input.CountryCode,formatted,latitude,longitude,provider,version).
 		Scan(&out.ID,&out.Label,&out.AddressLine1,&out.AddressLine2,&out.Locality,&out.Region,&out.PostalCode,&out.CountryCode,&out.FormattedAddress,&out.Latitude,&out.Longitude,&out.Geocoder,&out.GeocoderVersion,&out.IsDefault,&out.CreatedAt,&out.UpdatedAt)
 	if errors.Is(err,pgx.ErrNoRows){return SavedAddress{},ErrAddressNotFound}
@@ -168,12 +170,12 @@ func (s *Store) SetDefaultSavedAddress(ctx context.Context, actor Actor, registr
 	if err:=validateAddressActor(actor);err!=nil{return err}
 	if err:=validateAddressScope(registry,marketID,locale);err!=nil{return err}
 	tx,err:=s.DB.BeginTx(ctx,pgx.TxOptions{});if err!=nil{return err};defer tx.Rollback(ctx)
-	lockKey:=actor.SubjectID+":"+actor.TenantID+":"+marketID+":"+locale
+	lockKey:=actor.SubjectID+":"+actor.TenantID+":"+marketID
 	if _,err=tx.Exec(ctx,`SELECT pg_advisory_xact_lock(hashtextextended($1,0))`,lockKey);err!=nil{return err}
 	var found string
 	err=tx.QueryRow(ctx,`SELECT id FROM customer_addresses WHERE id=$1 AND identity_id=$2 AND tenant_id=$3 AND market_code=$4 AND locale=$5 FOR UPDATE`,addressID,actor.SubjectID,actor.TenantID,marketID,locale).Scan(&found)
 	if errors.Is(err,pgx.ErrNoRows){return ErrAddressNotFound};if err!=nil{return err}
-	if _,err=tx.Exec(ctx,`UPDATE customer_addresses SET is_default=false,updated_at=now() WHERE identity_id=$1 AND tenant_id=$2 AND market_code=$3 AND locale=$4 AND is_default=true`,actor.SubjectID,actor.TenantID,marketID,locale);err!=nil{return err}
+	if _,err=tx.Exec(ctx,`UPDATE customer_addresses SET is_default=false,updated_at=now() WHERE identity_id=$1 AND tenant_id=$2 AND market_code=$3 AND is_default=true`,actor.SubjectID,actor.TenantID,marketID);err!=nil{return err}
 	if _,err=tx.Exec(ctx,`UPDATE customer_addresses SET is_default=true,updated_at=now() WHERE id=$1`,addressID);err!=nil{return err}
 	return tx.Commit(ctx)
 }

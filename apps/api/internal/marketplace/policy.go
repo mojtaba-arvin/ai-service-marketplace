@@ -31,6 +31,7 @@ const (
 	ActionIncidentEvidenceManage Action = "incident:evidence:manage"
 	ActionOperatorAuditRead Action = "operator:audit:read"
 	ActionSupportCaseRead   Action = "support:case:read"
+	ActionSupportTeamManage Action = "support:team:manage"
 	ActionSupportCaseComment Action = "support:case:comment"
 	ActionLedgerPost        Action = "ledger:post"
 	ActionIdentityRead      Action = "identity:read_sensitive"
@@ -39,6 +40,7 @@ const (
 	ActionPolicyManage Action = "policy:manage"
 	ActionAnalyticsRead Action = "analytics:read"
 	ActionOperatorPermissionsManage Action = "operator:permissions:manage"
+	ActionIdentityMembershipManage Action = "identity:membership:manage"
 	ActionFinanceRulesRead Action = "finance:rules:read"
 	ActionFinanceRulesAuthor Action = "finance:rules:author"
 	ActionFinanceRulesApprove Action = "finance:rules:approve"
@@ -51,6 +53,17 @@ const (
 	ActionFinanceEntitlementsExpire Action = "finance:entitlements:expire"
 	ActionFinanceEntitlementsRevoke Action = "finance:entitlements:revoke"
 	ActionFinanceCaseManage Action = "finance:case:manage"
+	ActionFinanceCaseSettlementMappingsManage Action = "finance:case:settlement-mappings:manage"
+	ActionB2BIntegrationCredentialsManage Action = "b2b:integrations:credentials:manage"
+	ActionGrowthContentAuthor Action = "growth:content:author"
+	ActionGrowthContentReview Action = "growth:content:review"
+	ActionGrowthContentPublish Action = "growth:content:publish"
+	ActionFinanceInvoiceIssue Action = "finance:invoice:issue"
+	ActionFinanceInvoiceRead Action = "finance:invoice:read"
+	ActionFinanceInvoiceCorrect Action = "finance:invoice:correct"
+	ActionFinanceInvoiceExport Action = "finance:invoice:export"
+	ActionFinanceTaxConfigManage Action = "finance:tax-config:manage"
+	ActionFinanceTaxConfigApprove Action = "finance:tax-config:approve"
 )
 
 var ErrForbidden = errors.New("access denied")

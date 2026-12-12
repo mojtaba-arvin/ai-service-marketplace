@@ -92,13 +92,19 @@ func tokenDigest(token string, pepper []byte) []byte {
 // visibility and command capability from trusted server-side state. Callers
 // pass only selectors; client-supplied authorization booleans are never inputs.
 type AuthorizationResolver interface {
-	ResolveCurrent(context.Context, string, string, string) (AuthorizationContext, error)
+	ResolveCurrent(context.Context, string, string, string, string) (AuthorizationContext, error)
 }
 
 // FeatureGateResolver reads server-controlled compatibility and invariant gates.
 type FeatureGateResolver interface {
 	Enabled(context.Context, Scope) (bool, error)
 }
+
+// ClosedFeatureGateResolver keeps all feature-gated B2B scopes disabled until
+// their server-side entitlement adapters are explicitly wired.
+type ClosedFeatureGateResolver struct{}
+
+func (ClosedFeatureGateResolver) Enabled(context.Context,Scope)(bool,error){return false,nil}
 
 // AuthorizationContext must be populated from current database state inside
 // the request's authorization transaction. Client-supplied IDs are selectors,
@@ -114,7 +120,7 @@ type AuthorizationContext struct {
 
 // Authorize checks the stored credential and freshly resolved membership,
 // property visibility, and command capability on every request.
-func Authorize(ctx context.Context, credential Credential, propertyID string, scope Scope, resolver AuthorizationResolver, gates FeatureGateResolver, now time.Time) error {
+func Authorize(ctx context.Context, credential Credential, identityID, propertyID string, scope Scope, resolver AuthorizationResolver, gates FeatureGateResolver, now time.Time) error {
 	if strings.TrimSpace(credential.TenantID) == "" ||
 		strings.TrimSpace(credential.OrganizationID) == "" ||
 		credential.RevokedAt != nil ||
@@ -125,8 +131,8 @@ func Authorize(ctx context.Context, credential Credential, propertyID string, sc
 		strings.TrimSpace(propertyID) == "" || !containsProperty(credential.PropertyIDs, propertyID) {
 		return ErrAccessDenied
 	}
-	if resolver == nil { return ErrAccessDenied }
-	request, err := resolver.ResolveCurrent(ctx, credential.TenantID, credential.OrganizationID, propertyID)
+	if resolver == nil || strings.TrimSpace(identityID) == "" { return ErrAccessDenied }
+	request, err := resolver.ResolveCurrent(ctx, identityID, credential.TenantID, credential.OrganizationID, propertyID)
 	if err != nil { return ErrAccessDenied }
 	if request.TenantID != credential.TenantID || request.OrganizationID != credential.OrganizationID ||
 		request.PropertyID != propertyID || !request.ActiveMembership || !request.PropertyVisible {

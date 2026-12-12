@@ -81,7 +81,7 @@ func (s *Store) InviteOrganizationIdentity(ctx context.Context, actorID, tenantI
 	var targetIdentityRole string
 	err = tx.QueryRow(ctx, `
 		SELECT role FROM identity_memberships
-		WHERE identity_id=$1 AND tenant_id=$2 AND role IN ('customer','professional')
+		WHERE identity_id=$1 AND tenant_id=$2 AND role IN ('customer','professional') AND status='active'
 		ORDER BY role LIMIT 1 FOR SHARE
 	`, in.IdentityID, tenantID).Scan(&targetIdentityRole)
 	if errors.Is(err, pgx.ErrNoRows) { return OrganizationMembershipResult{}, ErrMembershipNotFound }
@@ -343,7 +343,7 @@ func (s *Store) ListOrganizationInvitationsForIdentity(ctx context.Context, iden
 		JOIN identity_memberships im
 		  ON im.identity_id=om.identity_id
 		 AND im.tenant_id=om.tenant_id
-		 AND im.role=om.identity_role
+		 AND im.role=om.identity_role AND im.status='active'
 		WHERE om.identity_id=$1
 		  AND om.tenant_id=$2
 		  AND om.status='invited'

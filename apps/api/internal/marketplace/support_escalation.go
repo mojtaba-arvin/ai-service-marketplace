@@ -3,6 +3,7 @@ package marketplace
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -22,22 +23,22 @@ const (
 )
 
 type EscalationStep struct {
-	Level                    int
-	OffsetFromDueSeconds     int64
-	TargetTeamID             string
-	TargetSupportIdentityID  string
-	TargetPriority            string
+	Level int `json:"level"`
+	OffsetFromDueSeconds int64 `json:"offset_from_due_seconds"`
+	TargetTeamID string `json:"target_team_id,omitempty"`
+	TargetSupportIdentityID string `json:"target_support_identity_id,omitempty"`
+	TargetPriority string `json:"target_priority,omitempty"`
 }
 
 type EscalationPolicy struct {
-	ID           string
-	TenantID     string
-	Version      int
-	EffectiveFrom time.Time
-	EffectiveUntil *time.Time
-	Steps        []EscalationStep
-	CreatedBy    string
-	CreatedAt    time.Time
+	ID string `json:"id"`
+	TenantID string `json:"tenant_id"`
+	Version int `json:"version"`
+	EffectiveFrom time.Time `json:"effective_from"`
+	EffectiveUntil *time.Time `json:"effective_until,omitempty"`
+	Steps []EscalationStep `json:"steps"`
+	CreatedBy string `json:"created_by"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 type EscalationCase struct {
@@ -53,27 +54,30 @@ type EscalationCase struct {
 }
 
 type EscalationCandidate struct {
-	ID             string
-	IdempotencyKey string
-	TenantID       string
-	CaseID         string
-	MarketID       string
-	Locale         string
-	PolicyID       string
-	PolicyVersion  int
-	Level          int
-	OffsetFromDueSeconds int64
-	TriggerAt      time.Time
-	SLADueAt       time.Time
-	ObservedAt     time.Time
-	CaseUpdatedAt  time.Time
-	CaseStatus     string
-	CasePriority   string
-	CurrentAssigneeID string
-	TargetTeamID   string
-	TargetSupportIdentityID string
-	TargetPriority string
-	Status         string
+	ID string `json:"id"`
+	IdempotencyKey string `json:"idempotency_key"`
+	TenantID string `json:"tenant_id"`
+	CaseID string `json:"case_id"`
+	MarketID string `json:"market_code"`
+	Locale string `json:"locale"`
+	PolicyID string `json:"policy_id"`
+	PolicyVersion int `json:"policy_version"`
+	Level int `json:"level"`
+	OffsetFromDueSeconds int64 `json:"offset_from_due_seconds"`
+	TriggerAt time.Time `json:"trigger_at"`
+	SLADueAt time.Time `json:"sla_due_at"`
+	ObservedAt time.Time `json:"observed_at"`
+	CaseUpdatedAt time.Time `json:"case_updated_at"`
+	CaseStatus string `json:"case_status"`
+	CasePriority string `json:"case_priority"`
+	CurrentAssigneeID string `json:"current_assignee_id,omitempty"`
+	TargetTeamID string `json:"target_team_id,omitempty"`
+	TargetSupportIdentityID string `json:"target_support_identity_id,omitempty"`
+	ResolvedSupportIdentityID string `json:"resolved_support_identity_id,omitempty"`
+	ResolvedTeamVersion int64 `json:"resolved_team_version,omitempty"`
+	TeamResolutionSnapshot json.RawMessage `json:"team_resolution_snapshot,omitempty"`
+	TargetPriority string `json:"target_priority,omitempty"`
+	Status string `json:"status"`
 }
 
 type EscalationQueueFilter struct {

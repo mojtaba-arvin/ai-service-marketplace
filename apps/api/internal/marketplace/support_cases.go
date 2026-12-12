@@ -21,6 +21,8 @@ type SupportCase struct {
  ID string `json:"id"`
  TenantID string `json:"tenant_id"`
  RequesterIdentityID string `json:"requester_identity_id"`
+ MarketCode string `json:"market_code"`
+ Locale string `json:"locale"`
  Category string `json:"category"`
  Priority string `json:"priority"`
  Status string `json:"status"`
@@ -33,21 +35,25 @@ type SupportCase struct {
  ClosedAt *time.Time `json:"closed_at,omitempty"`
 }
 
-func (s *Store) CreateSupportCase(ctx context.Context,actor Actor,category,priority,title,description string,slaDueAt time.Time)(SupportCase,error){
+func (s *Store) CreateSupportCase(ctx context.Context,actor Actor,category,priority,title,description string,slaDueAt time.Time,marketCode,locale string)(SupportCase,error){
  if (actor.Role!=RoleCustomer&&actor.Role!=RoleProfessional)||actor.SubjectID==""||actor.TenantID==""{return SupportCase{},ErrForbidden}
  category=strings.TrimSpace(category);title=strings.TrimSpace(title);description=strings.TrimSpace(description)
+ marketCode=strings.ToUpper(strings.TrimSpace(marketCode));locale=strings.TrimSpace(locale)
  if len(category)<2||len(category)>80||len(title)<4||len(title)>180||len(description)>4000||
   (priority!="low"&&priority!="normal"&&priority!="high"&&priority!="urgent")||
-  !slaDueAt.After(time.Now())||slaDueAt.After(time.Now().Add(30*24*time.Hour)){return SupportCase{},ErrSupportCaseInput}
+  !slaDueAt.After(time.Now())||slaDueAt.After(time.Now().Add(30*24*time.Hour))||len(marketCode)!=2||len(locale)<2||len(locale)>35{return SupportCase{},ErrSupportCaseInput}
  tx,err:=s.DB.BeginTx(ctx,pgx.TxOptions{});if err!=nil{return SupportCase{},err};defer tx.Rollback(ctx)
  id,err:=newID();if err!=nil{return SupportCase{},err}
+ var marketEnabled bool
+ if err=tx.QueryRow(ctx,`SELECT EXISTS(SELECT 1 FROM markets m JOIN market_locales l ON l.market_code=m.code WHERE m.code=$1 AND l.locale=$2 AND m.enabled=true)`,marketCode,locale).Scan(&marketEnabled);err!=nil{return SupportCase{},err}
+ if !marketEnabled{return SupportCase{},ErrSupportCaseInput}
  var result SupportCase
  err=tx.QueryRow(ctx,`
- INSERT INTO support_cases(id,tenant_id,requester_identity_id,category,priority,status,title,description,sla_due_at)
- VALUES($1,$2,$3,$4,$5,'open',$6,$7,$8)
- RETURNING id,tenant_id,requester_identity_id,category,priority,status,title,description,sla_due_at,created_at,updated_at
- `,id,actor.TenantID,actor.SubjectID,category,priority,title,description,slaDueAt.UTC()).Scan(
-  &result.ID,&result.TenantID,&result.RequesterIdentityID,&result.Category,&result.Priority,&result.Status,&result.Title,&result.Description,&result.SLADueAt,&result.CreatedAt,&result.UpdatedAt)
+ INSERT INTO support_cases(id,tenant_id,requester_identity_id,market_code,locale,category,priority,status,title,description,sla_due_at)
+ VALUES($1,$2,$3,$4,$5,$6,$7,'open',$8,$9,$10)
+ RETURNING id,tenant_id,requester_identity_id,COALESCE(market_code,''),COALESCE(locale,''),category,priority,status,title,description,sla_due_at,created_at,updated_at
+ `,id,actor.TenantID,actor.SubjectID,marketCode,locale,category,priority,title,description,slaDueAt.UTC()).Scan(
+  &result.ID,&result.TenantID,&result.RequesterIdentityID,&result.MarketCode,&result.Locale,&result.Category,&result.Priority,&result.Status,&result.Title,&result.Description,&result.SLADueAt,&result.CreatedAt,&result.UpdatedAt)
  if err!=nil{return SupportCase{},err}
  before:=json.RawMessage(`{}`);after,_:=json.Marshal(map[string]any{"status":result.Status,"priority":result.Priority,"category":result.Category})
  if _,err=tx.Exec(ctx,`INSERT INTO support_case_events(case_id,actor_identity_id,action,reason,before_state,after_state) VALUES($1,$2,'created','case opened',$3::jsonb,$4::jsonb)`,id,actor.SubjectID,[]byte(before),after);err!=nil{return SupportCase{},err}
@@ -58,10 +64,10 @@ func (s *Store) CreateSupportCase(ctx context.Context,actor Actor,category,prior
 func (s *Store) GetSupportCase(ctx context.Context,actor Actor,caseID string)(SupportCase,error){
  var result SupportCase
  err:=s.DB.QueryRow(ctx,`
- SELECT id,tenant_id,requester_identity_id,category,priority,status,title,description,
+ SELECT id,tenant_id,requester_identity_id,COALESCE(market_code,''),COALESCE(locale,''),category,priority,status,title,description,
  assigned_support_identity_id,sla_due_at,created_at,updated_at,closed_at
  FROM support_cases WHERE id=$1 AND tenant_id=$2
- `,caseID,actor.TenantID).Scan(&result.ID,&result.TenantID,&result.RequesterIdentityID,&result.Category,&result.Priority,&result.Status,&result.Title,&result.Description,
+ `,caseID,actor.TenantID).Scan(&result.ID,&result.TenantID,&result.RequesterIdentityID,&result.MarketCode,&result.Locale,&result.Category,&result.Priority,&result.Status,&result.Title,&result.Description,
   &result.AssignedSupportIdentityID,&result.SLADueAt,&result.CreatedAt,&result.UpdatedAt,&result.ClosedAt)
  if errors.Is(err,pgx.ErrNoRows){return SupportCase{},ErrSupportCaseNotFound};if err!=nil{return SupportCase{},err}
  if actor.SubjectID==""||actor.TenantID!=result.TenantID{return SupportCase{},ErrSupportCaseNotFound}
@@ -80,9 +86,9 @@ func (s *Store) AssignSupportCase(ctx context.Context,actor Actor,caseID,assigne
  tx,err:=s.DB.BeginTx(ctx,pgx.TxOptions{});if err!=nil{return SupportCase{},err};defer tx.Rollback(ctx)
  var result SupportCase
  err=tx.QueryRow(ctx,`
- SELECT id,tenant_id,requester_identity_id,category,priority,status,title,description,assigned_support_identity_id,sla_due_at,created_at,updated_at,closed_at
+ SELECT id,tenant_id,requester_identity_id,COALESCE(market_code,''),COALESCE(locale,''),category,priority,status,title,description,assigned_support_identity_id,sla_due_at,created_at,updated_at,closed_at
  FROM support_cases WHERE id=$1 AND tenant_id=$2 FOR UPDATE
- `,caseID,actor.TenantID).Scan(&result.ID,&result.TenantID,&result.RequesterIdentityID,&result.Category,&result.Priority,&result.Status,&result.Title,&result.Description,&result.AssignedSupportIdentityID,&result.SLADueAt,&result.CreatedAt,&result.UpdatedAt,&result.ClosedAt)
+ `,caseID,actor.TenantID).Scan(&result.ID,&result.TenantID,&result.RequesterIdentityID,&result.MarketCode,&result.Locale,&result.Category,&result.Priority,&result.Status,&result.Title,&result.Description,&result.AssignedSupportIdentityID,&result.SLADueAt,&result.CreatedAt,&result.UpdatedAt,&result.ClosedAt)
  if errors.Is(err,pgx.ErrNoRows){return SupportCase{},ErrSupportCaseNotFound};if err!=nil{return SupportCase{},err}
  if result.TenantID!=actor.TenantID{return SupportCase{},ErrForbidden}
  if err=Authorize(actor,Resource{TenantID:result.TenantID},ActionSupportCaseComment);err!=nil{return SupportCase{},err}

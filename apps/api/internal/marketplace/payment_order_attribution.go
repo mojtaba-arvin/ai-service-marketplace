@@ -63,7 +63,7 @@ func (s *Store) BeginOrderPaymentCapture(
 	var membershipID string
 	err = tx.QueryRow(ctx, `
 		SELECT id FROM identity_memberships
-		WHERE identity_id=$1 AND tenant_id=$2 AND role='customer'
+		WHERE identity_id=$1 AND tenant_id=$2 AND role='customer' AND status='active'
 		FOR SHARE
 	`, actor.SubjectID, actor.TenantID).Scan(&membershipID)
 	if errors.Is(err, pgx.ErrNoRows) {

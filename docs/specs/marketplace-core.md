@@ -24,6 +24,14 @@ The schema is PostgreSQL-first. Other modules must use application interfaces or
 
 Current browser/API surfaces provide initial catalog, customer order, professional offer and operator workflows. They are not the full customer/professional product surfaces described in Product Scope. The current route registration is `Handler.serveMVP` in `mvp_http.go`. Contract changes must update the OpenAPI artifact and E2E coverage together.
 
+### Inspection quote HTTP lifecycle (PRICE-002 / PRICE-003)
+
+- `POST /v1/professional/orders/{order_id}/quotes` creates an immutable inspection quote only for the active, verified professional currently assigned to the order, with a verified skill for the order's service category. The request requires an `Idempotency-Key`, bounded scope, an expiry 1 minute to 7 days in the future, 1–50 validated line items and up to 10 opaque evidence references.
+- Idempotency is scoped to tenant + actor + key. The raw key is never persisted; migration 065 stores its SHA-256 digest, a normalized request hash, tenant, actor, order and quote references in an immutable command ledger. Concurrent identical requests serialize and create one quote. Same-key/same-request retries return the original quote (HTTP 200); same-key/different-request attempts conflict (HTTP 409). New quotes return HTTP 201.
+- `GET /v1/orders/{order_id}/quotes` exposes the immutable quote history only to the owning customer. `GET /v1/professional/orders/{order_id}/quotes` exposes the history only to the professional currently assigned to that order. Both responses include line items, opaque evidence references and decision history; they never expose evidence bytes or storage credentials.
+- `POST /v1/orders/{order_id}/quotes/{quote_id}/approve` and `/reject` are customer-only decisions. Rejection requires a reason. `POST /v1/professional/orders/{order_id}/quotes/{quote_id}/accept` is available only to the currently assigned professional and only after customer approval. Existing immutable decision/replay rules remain authoritative.
+- All quote routes are authenticated, tenant/order scoped and return `Cache-Control: private, no-store`; cookie-authenticated mutations retain the shared CSRF requirement. The API contract is defined in `packages/contracts/openapi.v1.json`. Existing quote-variation routes remain separate and unchanged.
+
 ### Incident and safety report intake (TRUST-002)
 
 The initial incident surface exposes `POST /v1/incidents` and reporter-only `GET /v1/incidents/{report_id}`. The caller supplies an order reference, reporter role, category, bounded narrative, optional occurrence time/severity hint, and up to five opaque private evidence references. The API never accepts tenant identity; the Store locks the persisted order, derives its tenant, verifies the customer's ownership or the professional's assignment, and checks the corresponding membership in that tenant.

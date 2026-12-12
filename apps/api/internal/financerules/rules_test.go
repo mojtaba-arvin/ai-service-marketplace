@@ -162,3 +162,55 @@ func TestValidateRejectsApprovalAfterEffectiveStart(t *testing.T) {
 		t.Fatalf("retroactive approval was accepted: %v", err)
 	}
 }
+
+func TestEntitlementExpiryPolicyRequiresExplicitSafeNonCashConfiguration(t *testing.T) {
+	legacy:=approvedRule()
+	legacy.ValueClass=NonCashEntitlement
+	if err:=Validate(legacy);err!=nil{t.Fatalf("legacy non-cash rule must retain no-expiry compatibility: %v",err)}
+	if err:=ValidateForAuthoring(legacy);!errors.Is(err,ErrInvalidRule){t.Fatalf("new non-cash rule accepted implicit expiry: %v",err)}
+
+	none:=legacy
+	none.EntitlementExpiryPolicy=EntitlementExpiryNone
+	if err:=ValidateForAuthoring(none);err!=nil{t.Fatalf("explicit no-expiry policy rejected: %v",err)}
+
+	seconds:=int64(3600)
+	duration:=legacy
+	duration.EntitlementExpiryPolicy=EntitlementExpiryAfterDuration
+	duration.EntitlementExpiryDurationSeconds=&seconds
+	if err:=ValidateForAuthoring(duration);err!=nil{t.Fatalf("valid duration policy rejected: %v",err)}
+
+	zero:=int64(0)
+	negative:=int64(-1)
+	tooLarge:=MaxEntitlementExpiryDurationSeconds+1
+	for _,invalid:=range []Rule{
+		func()Rule{r:=duration;r.EntitlementExpiryDurationSeconds=nil;return r}(),
+		func()Rule{r:=duration;r.EntitlementExpiryDurationSeconds=&zero;return r}(),
+		func()Rule{r:=duration;r.EntitlementExpiryDurationSeconds=&negative;return r}(),
+		func()Rule{r:=duration;r.EntitlementExpiryDurationSeconds=&tooLarge;return r}(),
+		func()Rule{r:=none;r.EntitlementExpiryDurationSeconds=&seconds;return r}(),
+		func()Rule{r:=legacy;r.EntitlementExpiryPolicy=EntitlementExpiryPolicy("unknown");return r}(),
+	}{
+		if err:=ValidateForAuthoring(invalid);!errors.Is(err,ErrInvalidRule){t.Fatalf("invalid expiry policy accepted: %+v err=%v",invalid,err)}
+	}
+	cash:=approvedRule()
+	cash.EntitlementExpiryPolicy=EntitlementExpiryNone
+	if err:=Validate(cash);!errors.Is(err,ErrInvalidRule){t.Fatalf("cash rule accepted entitlement expiry: %v",err)}
+}
+
+func TestEntitlementExpiryPolicyIsPartOfApplicationFingerprint(t *testing.T) {
+	none:=approvedRule()
+	none.ValueClass=NonCashEntitlement
+	none.EntitlementExpiryPolicy=EntitlementExpiryNone
+	seconds:=int64(86400)
+	duration:=none
+	duration.EntitlementExpiryPolicy=EntitlementExpiryAfterDuration
+	duration.EntitlementExpiryDurationSeconds=&seconds
+	input:=Input{MarketID:"OM",Currency:"OMR",At:none.EffectiveFrom,BasisMinor:12345,SourceID:"order-expiry"}
+	a,err:=Calculate(none,input)
+	if err!=nil{t.Fatal(err)}
+	b,err:=Calculate(duration,input)
+	if err!=nil{t.Fatal(err)}
+	if a.ApplicationHash==b.ApplicationHash||string(a.RuleSnapshot)==string(b.RuleSnapshot){
+		t.Fatal("expiry policy must change immutable rule snapshot and application fingerprint")
+	}
+}

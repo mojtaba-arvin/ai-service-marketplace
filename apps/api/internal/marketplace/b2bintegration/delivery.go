@@ -37,7 +37,8 @@ type Delivery struct {
 	EventType string
 	SchemaVersion string
 	Payload []byte
-	Attempts int
+	Attempts int // attempts in the current replay generation
+	TotalAttempts int // lifetime attempt number; never reset by replay
 	State string
 	LeaseToken string
 	CreatedAt time.Time
@@ -59,7 +60,8 @@ type Attempt struct {
 
 type DeliveryRepository interface {
 	// ClaimDue must use a transaction and SKIP LOCKED, persist a lease token and
-	// return only due, non-terminal deliveries for currently active subscriptions.
+	// return due, non-terminal deliveries; the worker rechecks subscription state
+	// and marks revoked subscriptions stopped rather than leaving them queued.
 	ClaimDue(context.Context,time.Time,time.Time,int)([]Delivery,error)
 	GetSubscription(context.Context,string,string)(Subscription,error)
 	MarkDelivered(context.Context,Delivery,Attempt) error
@@ -118,36 +120,42 @@ func (w DeliveryWorker) RunOnce(ctx context.Context)(DeliveryResult,error){
 	result.Claimed=len(rows)
 	for _,delivery:=range rows {
 		if !validDelivery(delivery) {
-			attempt:=Attempt{Number:delivery.Attempts+1,StartedAt:started,FinishedAt:now().UTC(),Category:"invalid_delivery"}
+			attempt:=Attempt{Number:delivery.TotalAttempts+1,StartedAt:started,FinishedAt:now().UTC(),Category:"invalid_delivery"}
 			if err:=w.Repository.MarkDeadLetter(ctx,delivery,attempt);err!=nil{return result,err}
 			result.DeadLettered++;continue
 		}
-		if err:=w.Payloads.Validate(ctx,delivery.EventType,delivery.SchemaVersion,delivery.Payload);err!=nil{
-			attempt:=Attempt{Number:delivery.Attempts+1,StartedAt:started,FinishedAt:now().UTC(),Category:"invalid_payload"}
+		var payloadErr error
+		if validator,ok:=w.Payloads.(interface{ ValidateDelivery(context.Context,Delivery) error });ok {
+			payloadErr=validator.ValidateDelivery(ctx,delivery)
+		} else {
+			payloadErr=w.Payloads.Validate(ctx,delivery.EventType,delivery.SchemaVersion,delivery.Payload)
+		}
+		if payloadErr!=nil{
+			attempt:=Attempt{Number:delivery.TotalAttempts+1,StartedAt:started,FinishedAt:now().UTC(),Category:"invalid_payload"}
 			if err:=w.Repository.MarkDeadLetter(ctx,delivery,attempt);err!=nil{return result,err}
 			result.DeadLettered++;continue
 		}
 		subscription,err:=w.Repository.GetSubscription(ctx,delivery.TenantID,delivery.SubscriptionID)
 		if err!=nil || !subscription.Active || subscription.RevokedAt!=nil || subscription.TenantID!=delivery.TenantID {
-			attempt:=Attempt{Number:delivery.Attempts+1,StartedAt:started,FinishedAt:now().UTC(),Category:"subscription_revoked"}
+			attempt:=Attempt{Number:delivery.TotalAttempts+1,StartedAt:started,FinishedAt:now().UTC(),Category:"subscription_revoked"}
 			if markErr:=w.Repository.MarkStopped(ctx,delivery,attempt);markErr!=nil{return result,markErr}
 			result.Stopped++;continue
 		}
 		secret,err:=w.Secrets.Current(ctx,subscription.ID)
 		if err!=nil || len(secret.Value)<minimumPepperBytes || strings.TrimSpace(secret.Version)=="" {
 			zeroSecret(secret.Value)
-			attempt:=Attempt{Number:delivery.Attempts+1,StartedAt:started,FinishedAt:now().UTC(),Category:"secret_unavailable"}
+			attempt:=Attempt{Number:delivery.TotalAttempts+1,StartedAt:started,FinishedAt:now().UTC(),Category:"secret_unavailable"}
 			if err:=w.recordFailure(ctx,delivery,attempt,now,&result);err!=nil{return result,err}
 			continue
 		}
 		subscription,err=w.Repository.GetSubscription(ctx,delivery.TenantID,delivery.SubscriptionID)
 		if err!=nil || !subscription.Active || subscription.RevokedAt!=nil || subscription.TenantID!=delivery.TenantID {
 			zeroSecret(secret.Value)
-			attempt:=Attempt{Number:delivery.Attempts+1,StartedAt:started,FinishedAt:now().UTC(),Category:"subscription_revoked"}
+			attempt:=Attempt{Number:delivery.TotalAttempts+1,StartedAt:started,FinishedAt:now().UTC(),Category:"subscription_revoked"}
 			if markErr:=w.Repository.MarkStopped(ctx,delivery,attempt);markErr!=nil{return result,markErr}
 			result.Stopped++;continue
 		}
-		attempt:=Attempt{Number:delivery.Attempts+1,StartedAt:now().UTC(),SecretVersion:secret.Version}
+		attempt:=Attempt{Number:delivery.TotalAttempts+1,StartedAt:now().UTC(),SecretVersion:secret.Version}
 		status,category,sendErr:=w.send(ctx,subscription,delivery,secret,now().UTC())
 		zeroSecret(secret.Value)
 		attempt.HTTPStatus=status
@@ -171,7 +179,10 @@ func (w DeliveryWorker) send(ctx context.Context,sub Subscription,d Delivery,sec
 	if err!=nil || u.Scheme!="https" || u.Host=="" || u.User!=nil || u.Fragment!="" || u.RawQuery!="" {
 		return 0,"permanent_failure",ErrDeliveryInvalid
 	}
-	if err:=w.Endpoints.Validate(ctx,*u);err!=nil{return 0,"permanent_failure",ErrDeliveryInvalid}
+	if err:=w.Endpoints.Validate(ctx,*u);err!=nil {
+		if errors.Is(err,ErrEndpointResolution) || errors.Is(err,context.Canceled) || errors.Is(err,context.DeadlineExceeded) { return 0,"transient_failure",errors.New("webhook endpoint validation unavailable") }
+		return 0,"permanent_failure",ErrDeliveryInvalid
+	}
 	signature,err:=SignWebhook(secret.Value,at,d.EventID,d.Payload)
 	if err!=nil{return 0,"permanent_failure",err}
 	req,err:=http.NewRequestWithContext(ctx,http.MethodPost,u.String(),bytes.NewReader(d.Payload))
@@ -198,11 +209,11 @@ func (w DeliveryWorker) send(ctx context.Context,sub Subscription,d Delivery,sec
 }
 
 func (w DeliveryWorker) recordFailure(ctx context.Context,d Delivery,a Attempt,now func()time.Time,result *DeliveryResult)error{
-	if a.Number>=w.Config.MaxAttempts {
+	if d.Attempts+1>=w.Config.MaxAttempts {
 		if err:=w.Repository.MarkDeadLetter(ctx,d,a);err!=nil{return err}
 		result.DeadLettered++;return nil
 	}
-	next:=now().UTC().Add(w.backoff(a.Number))
+	next:=now().UTC().Add(w.backoff(d.Attempts+1))
 	if err:=w.Repository.ScheduleRetry(ctx,d,a,next);err!=nil{return fmt.Errorf("schedule webhook retry: %w",err)}
 	result.Retried++;return nil
 }
@@ -226,8 +237,15 @@ func randomJitter(delay time.Duration)time.Duration{
 	var raw [8]byte
 	if _,err:=rand.Read(raw[:]);err!=nil{return delay}
 	fraction:=binary.LittleEndian.Uint64(raw[:])%401
-	// Bounded deterministic range of 0.8x–1.2x.
-	return time.Duration(int64(delay)*int64(800+fraction)/1000)
+	// Bounded deterministic range of 0.8x–1.2x. Scale by quotient and
+	// remainder to avoid overflowing time.Duration near its maximum.
+	factor:=int64(800+fraction)
+	d:=int64(delay)
+	max:=int64(1<<63-1)
+	if factor>1000 && d>max/factor*1000 { return time.Duration(max) }
+	scaled:=(d/1000)*factor+(d%1000)*factor/1000
+	if scaled>max { return time.Duration(max) }
+	return time.Duration(scaled)
 }
 
 func validDelivery(d Delivery)bool{
@@ -235,7 +253,7 @@ func validDelivery(d Delivery)bool{
 		strings.TrimSpace(d.SubscriptionID)!="" && validEventID(d.EventID) &&
 		strings.TrimSpace(d.EventType)!="" && strings.TrimSpace(d.SchemaVersion)!="" &&
 		len(d.Payload)>0 && len(d.Payload)<=maxDeliveryPayload && json.Valid(d.Payload) &&
-		strings.TrimSpace(d.LeaseToken)!="" && d.State=="leased" && d.Attempts>=0
+		strings.TrimSpace(d.LeaseToken)!="" && d.State=="leased" && d.Attempts>=0 && d.TotalAttempts>=0
 }
 
 func zeroSecret(secret []byte){for i:=range secret{secret[i]=0}}
@@ -254,7 +272,7 @@ func (a DeliveryAdmin) Inspect(ctx context.Context,tenantID,actorID,deliveryID s
 	if err!=nil || !ok{return DeliverySummary{},nil,ErrAccessDenied}
 	d,err:=a.Repository.GetDelivery(ctx,tenantID,deliveryID);if err!=nil{return DeliverySummary{},nil,err}
 	attempts,err:=a.Repository.ListAttempts(ctx,tenantID,deliveryID,100)
-	return DeliverySummary{ID:d.ID,TenantID:d.TenantID,SubscriptionID:d.SubscriptionID,EventID:d.EventID,EventType:d.EventType,SchemaVersion:d.SchemaVersion,Attempts:d.Attempts,State:d.State,CreatedAt:d.CreatedAt},attempts,err
+	return DeliverySummary{ID:d.ID,TenantID:d.TenantID,SubscriptionID:d.SubscriptionID,EventID:d.EventID,EventType:d.EventType,SchemaVersion:d.SchemaVersion,Attempts:d.TotalAttempts,State:d.State,CreatedAt:d.CreatedAt},attempts,err
 }
 
 func (a DeliveryAdmin) Replay(ctx context.Context,tenantID,actorID,deliveryID,reason string,now time.Time)error{

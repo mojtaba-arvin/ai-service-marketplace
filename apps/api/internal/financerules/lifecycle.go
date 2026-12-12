@@ -98,18 +98,38 @@ func (s Service) CreateDraft(ctx context.Context, actor Actor, rule Rule, reason
 	if s.Repository==nil || rule.Status!=StatusDraft || rule.ApprovalID!="" || rule.ApprovedAt!=nil {
 		return Record{},ErrInvalidRule
 	}
-	if err:=Validate(rule); err!=nil { return Record{},err }
+	if err:=ValidateForAuthoring(rule); err!=nil { return Record{},err }
 	reason=strings.TrimSpace(reason)
 	if reason=="" || len(reason)>500 { return Record{},ErrInvalidRule }
 	return s.Repository.CreateDraft(ctx,Record{TenantID:actor.TenantID,Rule:rule,CreatedBy:actor.IdentityID,CreatedAt:s.now(),LastReason:reason})
 }
 
+func (s Service) GetVersion(ctx context.Context, actor Actor, ruleID string, version int) (Record,error) {
+	if err:=s.authorize(ctx,actor,ActionRead);err!=nil{return Record{},err}
+	return s.get(ctx,actor,ruleID,version)
+}
+
+func (s Service) ListVersions(ctx context.Context, actor Actor, ruleID string) ([]Record,error) {
+	if err:=s.authorize(ctx,actor,ActionRead);err!=nil{return nil,err}
+	if s.Repository==nil || strings.TrimSpace(ruleID)=="" { return nil,ErrInvalidInput }
+	versions,err:=s.Repository.ListVersions(ctx,actor.TenantID,ruleID)
+	if err!=nil{return nil,err}
+	if len(versions)==0{return nil,ErrRuleNotFound}
+	for _,record:=range versions {
+		if record.TenantID!=actor.TenantID || record.Rule.ID!=ruleID { return nil,ErrRuleNotFound }
+	}
+	return versions,nil
+}
+
 func (s Service) Preview(ctx context.Context, actor Actor, ruleID string, version int, input Input) (Result,error) {
 	if err:=s.authorize(ctx,actor,ActionRead);err!=nil{return Result{},err}
 	if s.Repository==nil { return Result{},ErrInvalidInput }
-	record,err:=s.Repository.Get(ctx,actor.TenantID,ruleID,version)
+	record,err:=s.get(ctx,actor,ruleID,version)
 	if err!=nil { return Result{},err }
-	return Calculate(record.Rule,input)
+	result,calculateErr:=Calculate(record.Rule,input)
+	if calculateErr!=nil{return Result{},calculateErr}
+	result.PreviewOnly=true
+	return result,nil
 }
 
 type FieldChange struct { Field string; Before any; After any }
@@ -117,13 +137,15 @@ type FieldChange struct { Field string; Before any; After any }
 func (s Service) Diff(ctx context.Context, actor Actor, ruleID string, fromVersion,toVersion int) ([]FieldChange,error) {
 	if err:=s.authorize(ctx,actor,ActionRead);err!=nil{return nil,err}
 	if s.Repository==nil { return nil,ErrInvalidInput }
-	from,err:=s.Repository.Get(ctx,actor.TenantID,ruleID,fromVersion); if err!=nil{return nil,err}
-	to,err:=s.Repository.Get(ctx,actor.TenantID,ruleID,toVersion); if err!=nil{return nil,err}
+	from,err:=s.get(ctx,actor,ruleID,fromVersion); if err!=nil{return nil,err}
+	to,err:=s.get(ctx,actor,ruleID,toVersion); if err!=nil{return nil,err}
 	a,b:=from.Rule,to.Rule
 	changes:=make([]FieldChange,0)
 	add:=func(name string,x,y any){if !reflect.DeepEqual(x,y){changes=append(changes,FieldChange{Field:name,Before:x,After:y})}}
 	add("market_id",a.MarketID,b.MarketID); add("currency",a.Currency,b.Currency)
 	add("kind",a.Kind,b.Kind); add("value_class",a.ValueClass,b.ValueClass)
+	add("entitlement_expiry_policy",a.EntitlementExpiryPolicy,b.EntitlementExpiryPolicy)
+	add("entitlement_expiry_duration_seconds",a.EntitlementExpiryDurationSeconds,b.EntitlementExpiryDurationSeconds)
 	add("basis",a.Basis,b.Basis); add("rate",a.Rate,b.Rate); add("rounding",a.Rounding,b.Rounding)
 	add("effective_from",a.EffectiveFrom,b.EffectiveFrom); add("effective_until",a.EffectiveUntil,b.EffectiveUntil)
 	add("priority",a.Priority,b.Priority); add("minimum_minor",a.MinimumMinor,b.MinimumMinor)
@@ -149,7 +171,7 @@ func (s Service) Schedule(ctx context.Context,actor Actor,ruleID string,version 
 	if current.Rule.Status!=StatusApproved || current.CreatedBy==actor.IdentityID{return Record{},ErrLifecycleConflict}
 	if err:=Validate(current.Rule);err!=nil{return Record{},ErrInvalidRule}
 	now:=s.now();reason=strings.TrimSpace(reason)
-	if !scheduledFor.After(now) || scheduledFor.Before(current.Rule.EffectiveFrom) || reason=="" || len(reason)>500{return Record{},ErrInvalidRule}
+	if !scheduledFor.After(now) || scheduledFor.Before(current.Rule.EffectiveFrom) || (current.Rule.EffectiveUntil != nil && !scheduledFor.Before(*current.Rule.EffectiveUntil)) || reason=="" || len(reason)>500{return Record{},ErrInvalidRule}
 	return s.Repository.Transition(ctx,Transition{TenantID:actor.TenantID,RuleID:ruleID,Version:version,Expected:StatusApproved,Next:StatusScheduled,ActorID:actor.IdentityID,Reason:reason,At:now,ScheduledFor:scheduledFor.UTC()})
 }
 
@@ -160,7 +182,7 @@ func (s Service) ActivateDue(ctx context.Context,limit int)(int,error){
 	activated:=0
 	for _,row:=range rows{
 		if row.Rule.Status!=StatusScheduled || row.ApprovedBy=="" || row.ApprovedAt.IsZero() ||
-			row.Rule.EffectiveFrom.After(now) || row.ScheduledFor.After(now) || Validate(row.Rule)!=nil {continue}
+			row.Rule.EffectiveFrom.After(now) || row.ScheduledFor.After(now) || (row.Rule.EffectiveUntil != nil && !now.Before(*row.Rule.EffectiveUntil)) || Validate(row.Rule)!=nil {continue}
 		enabled,checkErr:=s.Markets.Enabled(ctx,row.TenantID,row.Rule.MarketID)
 		if checkErr!=nil || !enabled {continue}
 		_,err=s.Repository.Transition(ctx,Transition{TenantID:row.TenantID,RuleID:row.Rule.ID,Version:row.Rule.Version,Expected:StatusScheduled,Next:StatusActive,ActorID:"system:finance-rule-scheduler",Reason:"approved_rule_activated",At:now})

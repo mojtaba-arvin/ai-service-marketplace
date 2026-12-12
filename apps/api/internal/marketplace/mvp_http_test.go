@@ -46,7 +46,7 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
         "012_settlement_reconciliation.sql","013_inspection_quotes.sql","014_quote_variations.sql",
         "015_order_schedule.sql","016_cancellation_policy.sql","017_provider_availability.sql",
         "018_dispatch_offers.sql","019_outbox_delivery.sql","020_professional_verification.sql",
-        "021_support_cases.sql","022_identity_memberships.sql","023_order_tenant_scope.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","025_auth_devices.sql","029_order_completion_approval.sql","030_analytics_event_projection.sql",
+        "021_support_cases.sql","022_identity_memberships.sql","023_order_tenant_scope.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","025_auth_devices.sql","029_order_completion_approval.sql","030_analytics_event_projection.sql",        "031_operator_action_grants.sql","032_operator_permission_event_integrity.sql","041_operator_audit_read_grant.sql","052_identity_membership_lifecycle.sql","062_immutable_order_audit_outbox.sql","063_order_variation_commands.sql","064_identity_address_book.sql","065_inspection_quote_commands.sql",
     }
     for _, name := range migrations {
         raw, readErr := os.ReadFile(filepath.Join("..","..","migrations",name))
@@ -125,6 +125,8 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
     if err = ensureTestOperatorGrants(ctx,pool,operator,ActionProviderVerify,ActionOrderAssign,ActionOrderRead,ActionAnalyticsRead,ActionOperatorPermissionsManage,ActionIncidentReview); err != nil {
         t.Fatal(err)
     }
+    platformOperator := Actor{SubjectID:operator.SubjectID,TenantID:platformTenantID,Role:RoleOperator}
+    if err = ensureTestOperatorGrants(ctx,pool,platformOperator,ActionCatalogManage); err != nil { t.Fatal(err) }
 
     category, err := store.CreateCategory(ctx,nil,"mvp-test-"+suffix,"MVP Test Service")
     if err != nil {
@@ -309,6 +311,20 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
         t.Fatalf("idempotent replay failed: status=%d body=%s",replayResponse.Code,replayResponse.Body.String())
     }
 
+    conflictingOrderInput := map[string]any{}
+    for key,value := range orderInput { conflictingOrderInput[key]=value }
+    conflictingOrderInput["scheduled_at"] = time.Now().UTC().Add(5*time.Hour).Truncate(time.Microsecond).Format(time.RFC3339Nano)
+    conflictingReplay,_ := call(http.MethodPost,"/v1/orders",tokens["customer"],"mvp-order-1-"+suffix,conflictingOrderInput)
+    if conflictingReplay.Code != http.StatusConflict {
+        t.Fatalf("same idempotency key with changed schedule must conflict: status=%d body=%s",conflictingReplay.Code,conflictingReplay.Body.String())
+    }
+    var idempotentOrderCount,idempotentCreateEvents int
+    if err=pool.QueryRow(ctx,`SELECT count(*) FROM orders WHERE tenant_id=$1 AND customer_id=$2 AND idempotency_key=$3`,tenantID,customer.SubjectID,"mvp-order-1-"+suffix).Scan(&idempotentOrderCount);err!=nil { t.Fatal(err) }
+    if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE aggregate_id=$1 AND event_type='order.created'`,orderID).Scan(&idempotentCreateEvents);err!=nil { t.Fatal(err) }
+    if idempotentOrderCount!=1 || idempotentCreateEvents!=1 {
+        t.Fatalf("idempotency replay/conflict must retain one order and one creation event: orders=%d events=%d",idempotentOrderCount,idempotentCreateEvents)
+    }
+
     forbiddenResponse,_ := call(http.MethodPost,"/v1/operator/orders/"+orderID+"/dispatch",tokens["customer"],"",nil)
     if forbiddenResponse.Code != http.StatusForbidden {
         t.Fatalf("customer must not dispatch orders: status=%d body=%s",forbiddenResponse.Code,forbiddenResponse.Body.String())
@@ -352,6 +368,22 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
     completeResponse,_ := call(http.MethodPost,"/v1/professional/orders/"+orderID+"/transition",tokens["professional"],"",map[string]string{"to":"completed"})
     if completeResponse.Code != http.StatusOK {
         t.Fatalf("complete order: status=%d body=%s",completeResponse.Code,completeResponse.Body.String())
+    }
+
+    invalidAfterCompletion,_ := call(http.MethodPost,"/v1/professional/orders/"+orderID+"/transition",tokens["professional"],"",map[string]string{"to":"in_progress"})
+    if invalidAfterCompletion.Code != http.StatusConflict {
+        t.Fatalf("completed order cannot transition backwards: status=%d body=%s",invalidAfterCompletion.Code,invalidAfterCompletion.Body.String())
+    }
+    var unchangedStatus string
+    if err=pool.QueryRow(ctx,`SELECT status FROM orders WHERE id=$1`,orderID).Scan(&unchangedStatus);err!=nil || unchangedStatus!="completed" {
+        t.Fatalf("rejected transition must preserve completed state: status=%q err=%v",unchangedStatus,err)
+    }
+    var stateEventCount,startedEventCount,completedEventCount int
+    if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE aggregate_id=$1 AND event_type='order.state_changed'`,orderID).Scan(&stateEventCount);err!=nil { t.Fatal(err) }
+    if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE aggregate_id=$1 AND event_type='order.state_changed' AND payload->>'tenant_id'=$2 AND payload->'aggregate'->>'id'=$1 AND payload->'data'->>'from'='accepted' AND payload->'data'->>'to'='in_progress'`,orderID,tenantID).Scan(&startedEventCount);err!=nil { t.Fatal(err) }
+    if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE aggregate_id=$1 AND event_type='order.state_changed' AND payload->>'tenant_id'=$2 AND payload->'aggregate'->>'id'=$1 AND payload->'data'->>'from'='in_progress' AND payload->'data'->>'to'='completed'`,orderID,tenantID).Scan(&completedEventCount);err!=nil { t.Fatal(err) }
+    if stateEventCount!=2 || startedEventCount!=1 || completedEventCount!=1 {
+        t.Fatalf("order audit must contain exactly the two committed, tenant-scoped state transitions: total=%d started=%d completed=%d",stateEventCount,startedEventCount,completedEventCount)
     }
 
     otherApproval,_ := call(http.MethodPost,"/v1/orders/"+orderID+"/completion-approval",tokens["other"],"",nil)
@@ -483,5 +515,245 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
     }
     if bookingStatus!="cancelled" {
         t.Fatalf("cancellation must release the provider booking, got %q",bookingStatus)
+    }
+
+    operatorPriceMenus, priceMenusBody := call(http.MethodGet,"/v1/operator/pricing/menus",tokens["operator"],"",nil)
+    if operatorPriceMenus.Code != http.StatusOK || len(priceMenusBody["items"].([]any)) != 1 {
+        t.Fatalf("operator price menu read: status=%d body=%s",operatorPriceMenus.Code,operatorPriceMenus.Body.String())
+    }
+    customerPriceMenus,_ := call(http.MethodGet,"/v1/operator/pricing/menus",tokens["customer"],"",nil)
+    if customerPriceMenus.Code != http.StatusForbidden {
+        t.Fatalf("customer must not read operator price management: status=%d",customerPriceMenus.Code)
+    }
+    activePrice,err := store.GetCurrentPrice(ctx,menu.ID)
+    if err != nil { t.Fatal(err) }
+    publishPath := "/v1/operator/pricing/menus/"+menu.ID+"/publish"
+    publishPayload := map[string]any{"amount_minor":5200,"currency":"USD","expected_active_version_id":activePrice.ID}
+    publishResponse,publishBody := call(http.MethodPost,publishPath,tokens["operator"],"mvp-price-publish-1-"+suffix,publishPayload)
+    if publishResponse.Code != http.StatusCreated || publishBody["created"] != true {
+        t.Fatalf("operator price publication: status=%d body=%s",publishResponse.Code,publishResponse.Body.String())
+    }
+    publishedVersion := publishBody["version"].(map[string]any)
+    if publishedVersion["amount_minor"] != float64(5200) || publishedVersion["currency"] != "USD" {
+        t.Fatalf("published version does not match request: %#v",publishedVersion)
+    }
+    publishReplay,publishReplayBody := call(http.MethodPost,publishPath,tokens["operator"],"mvp-price-publish-1-"+suffix,publishPayload)
+    if publishReplay.Code != http.StatusOK || publishReplayBody["created"] != false ||
+        publishReplayBody["version"].(map[string]any)["id"] != publishedVersion["id"] {
+        t.Fatalf("price publication idempotent replay: status=%d body=%s",publishReplay.Code,publishReplay.Body.String())
+    }
+    changedPublishPayload := map[string]any{"amount_minor":5300,"currency":"USD","expected_active_version_id":activePrice.ID}
+    changedPublish,_ := call(http.MethodPost,publishPath,tokens["operator"],"mvp-price-publish-1-"+suffix,changedPublishPayload)
+    if changedPublish.Code != http.StatusConflict {
+        t.Fatalf("changed price publication payload under same key must conflict: status=%d",changedPublish.Code)
+    }
+    stalePublish,_ := call(http.MethodPost,publishPath,tokens["operator"],"mvp-price-publish-stale-"+suffix,publishPayload)
+    if stalePublish.Code != http.StatusConflict {
+        t.Fatalf("stale expected active version must conflict: status=%d body=%s",stalePublish.Code,stalePublish.Body.String())
+    }
+    forbiddenPublish,_ := call(http.MethodPost,publishPath,tokens["customer"],"mvp-price-publish-forbidden-"+suffix,publishPayload)
+    if forbiddenPublish.Code != http.StatusForbidden {
+        t.Fatalf("customer must not publish prices: status=%d",forbiddenPublish.Code)
+    }
+
+    afterPriceInput := map[string]any{
+        "menu_id":menu.ID,"scheduled_at":time.Now().UTC().Add(10*time.Hour).Truncate(time.Microsecond).Format(time.RFC3339Nano),
+        "country_code":marketCode,"region_code":"Test Region","city_code":"Test City","area_code":"Test Area",
+    }
+    afterPriceResponse,afterPriceBody := call(http.MethodPost,"/v1/orders",tokens["customer"],"mvp-order-after-price-"+suffix,afterPriceInput)
+    if afterPriceResponse.Code != http.StatusCreated ||
+        afterPriceBody["order"].(map[string]any)["amount_minor"] != float64(5200) {
+        t.Fatalf("new order must snapshot newly published active price: status=%d body=%s",afterPriceResponse.Code,afterPriceResponse.Body.String())
+    }
+    updatedCatalogResponse,updatedCatalog := call(http.MethodGet,"/v1/catalog","","",nil)
+    if updatedCatalogResponse.Code != http.StatusOK || updatedCatalog["items"].([]any)[0].(map[string]any)["amount_minor"] != float64(5200) {
+        t.Fatalf("customer catalog must expose the newly active price: status=%d body=%s",updatedCatalogResponse.Code,updatedCatalogResponse.Body.String())
+    }
+    originalTimelineResponse,originalTimeline := call(http.MethodGet,"/v1/orders/"+orderID,tokens["customer"],"",nil)
+    if originalTimelineResponse.Code != http.StatusOK || originalTimeline["order"].(map[string]any)["amount_minor"] != float64(4500) {
+        t.Fatalf("existing order must retain its immutable original price snapshot: status=%d body=%s",originalTimelineResponse.Code,originalTimelineResponse.Body.String())
+    }
+
+    afterPriceOrderID := afterPriceBody["order"].(map[string]any)["id"].(string)
+    variationDispatch,variationDispatchBody := call(http.MethodPost,"/v1/operator/orders/"+afterPriceOrderID+"/dispatch",tokens["operator"],"",nil)
+    if variationDispatch.Code != http.StatusCreated {
+        t.Fatalf("dispatch variation workflow order: status=%d body=%s",variationDispatch.Code,variationDispatch.Body.String())
+    }
+    variationOfferID := variationDispatchBody["offers"].([]any)[0].(map[string]any)["id"].(string)
+    variationAccept,_ := call(http.MethodPost,"/v1/professional/offers/"+variationOfferID+"/accept",tokens["professional"],"",nil)
+    if variationAccept.Code != http.StatusOK {
+        t.Fatalf("accept variation workflow order: status=%d body=%s",variationAccept.Code,variationAccept.Body.String())
+    }
+    quotePayload := map[string]any{
+        "scope":"Replace the damaged outdoor fixture",
+        "expires_at":time.Now().UTC().Add(time.Hour).Truncate(time.Microsecond).Format(time.RFC3339Nano),
+        "lines":[]map[string]any{{"code":"labor","description":"Electrical labor","quantity":1,"unit_amount_minor":6000}},
+        "evidence":[]map[string]any{{"kind":"photo","reference":"evidence://orders/"+afterPriceOrderID+"/fixture-before"}},
+    }
+    quoteCreatePath := "/v1/professional/orders/"+afterPriceOrderID+"/quotes"
+    quoteCreateKey := "mvp-quote-create-"+suffix
+    quoteCreate,quoteCreateBody := call(http.MethodPost,quoteCreatePath,tokens["professional"],quoteCreateKey,quotePayload)
+    if quoteCreate.Code != http.StatusCreated || quoteCreateBody["created"] != true {
+        t.Fatalf("professional creates inspection quote: status=%d body=%s",quoteCreate.Code,quoteCreate.Body.String())
+    }
+    firstQuote := quoteCreateBody["quote"].(map[string]any)
+    firstQuoteID := firstQuote["id"].(string)
+    quoteReplay,quoteReplayBody := call(http.MethodPost,quoteCreatePath,tokens["professional"],quoteCreateKey,quotePayload)
+    if quoteReplay.Code != http.StatusOK || quoteReplayBody["created"] != false ||
+        quoteReplayBody["quote"].(map[string]any)["id"] != firstQuoteID {
+        t.Fatalf("quote creation exact idempotent replay: status=%d body=%s",quoteReplay.Code,quoteReplay.Body.String())
+    }
+    changedQuotePayload := map[string]any{
+        "scope":"Replace the damaged outdoor fixture",
+        "expires_at":quotePayload["expires_at"],
+        "lines":[]map[string]any{{"code":"labor","description":"Electrical labor","quantity":1,"unit_amount_minor":6001}},
+        "evidence":[]map[string]any{{"kind":"photo","reference":"evidence://orders/"+afterPriceOrderID+"/fixture-before"}},
+    }
+    changedQuote,_ := call(http.MethodPost,quoteCreatePath,tokens["professional"],quoteCreateKey,changedQuotePayload)
+    if changedQuote.Code != http.StatusConflict {
+        t.Fatalf("same quote idempotency key with changed payload must conflict: status=%d",changedQuote.Code)
+    }
+    firstRejectPath := "/v1/orders/"+afterPriceOrderID+"/quotes/"+firstQuoteID+"/reject"
+    firstRejectPayload := map[string]string{"reason":"Customer declined the initial inspection scope"}
+    firstReject,firstRejectBody := call(http.MethodPost,firstRejectPath,tokens["customer"],"",firstRejectPayload)
+    if firstReject.Code != http.StatusOK || firstRejectBody["decision"].(map[string]any)["action"] != "rejected" {
+        t.Fatalf("customer rejects inspection quote: status=%d body=%s",firstReject.Code,firstReject.Body.String())
+    }
+    firstRejectReplay,firstRejectReplayBody := call(http.MethodPost,firstRejectPath,tokens["customer"],"",firstRejectPayload)
+    if firstRejectReplay.Code != http.StatusOK ||
+        firstRejectReplayBody["decision"].(map[string]any)["id"] != firstRejectBody["decision"].(map[string]any)["id"] {
+        t.Fatalf("quote rejection exact replay: status=%d body=%s",firstRejectReplay.Code,firstRejectReplay.Body.String())
+    }
+
+    secondQuoteKey := "mvp-quote-create-revision-2-"+suffix
+    secondQuoteCreate,secondQuoteBody := call(http.MethodPost,quoteCreatePath,tokens["professional"],secondQuoteKey,quotePayload)
+    if secondQuoteCreate.Code != http.StatusCreated || secondQuoteBody["created"] != true {
+        t.Fatalf("professional creates revised quote after rejection: status=%d body=%s",secondQuoteCreate.Code,secondQuoteCreate.Body.String())
+    }
+    workflowQuoteID := secondQuoteBody["quote"].(map[string]any)["id"].(string)
+    customerQuotes,customerQuotesBody := call(http.MethodGet,"/v1/orders/"+afterPriceOrderID+"/quotes",tokens["customer"],"",nil)
+    if customerQuotes.Code != http.StatusOK || len(customerQuotesBody["quotes"].([]any)) != 2 {
+        t.Fatalf("customer lists immutable quote history: status=%d body=%s",customerQuotes.Code,customerQuotes.Body.String())
+    }
+    professionalQuotes,professionalQuotesBody := call(http.MethodGet,"/v1/professional/orders/"+afterPriceOrderID+"/quotes",tokens["professional"],"",nil)
+    if professionalQuotes.Code != http.StatusOK || len(professionalQuotesBody["quotes"].([]any)) != 2 {
+        t.Fatalf("assigned professional lists authored quote history: status=%d body=%s",professionalQuotes.Code,professionalQuotes.Body.String())
+    }
+    otherCustomerQuotes,_ := call(http.MethodGet,"/v1/orders/"+afterPriceOrderID+"/quotes",tokens["other"],"",nil)
+    if otherCustomerQuotes.Code != http.StatusForbidden {
+        t.Fatalf("unrelated customer cannot read inspection quote history: status=%d",otherCustomerQuotes.Code)
+    }
+
+    approveQuotePath := "/v1/orders/"+afterPriceOrderID+"/quotes/"+workflowQuoteID+"/approve"
+    quoteApproval,quoteApprovalBody := call(http.MethodPost,approveQuotePath,tokens["customer"],"",nil)
+    if quoteApproval.Code != http.StatusOK || quoteApprovalBody["decision"].(map[string]any)["action"] != "approved" {
+        t.Fatalf("customer approves inspection quote: status=%d body=%s",quoteApproval.Code,quoteApproval.Body.String())
+    }
+    quoteApprovalReplay,quoteApprovalReplayBody := call(http.MethodPost,approveQuotePath,tokens["customer"],"",nil)
+    if quoteApprovalReplay.Code != http.StatusOK ||
+        quoteApprovalReplayBody["decision"].(map[string]any)["id"] != quoteApprovalBody["decision"].(map[string]any)["id"] {
+        t.Fatalf("quote approval exact replay: status=%d body=%s",quoteApprovalReplay.Code,quoteApprovalReplay.Body.String())
+    }
+    acceptQuotePath := "/v1/professional/orders/"+afterPriceOrderID+"/quotes/"+workflowQuoteID+"/accept"
+    quoteAcceptance,quoteAcceptanceBody := call(http.MethodPost,acceptQuotePath,tokens["professional"],"",nil)
+    if quoteAcceptance.Code != http.StatusOK || quoteAcceptanceBody["decision"].(map[string]any)["action"] != "accepted" {
+        t.Fatalf("assigned professional accepts customer-approved quote: status=%d body=%s",quoteAcceptance.Code,quoteAcceptance.Body.String())
+    }
+
+    var outboxBefore int
+    if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE aggregate_id=$1`,afterPriceOrderID).Scan(&outboxBefore); err!=nil { t.Fatal(err) }
+    proposalPath := "/v1/professional/orders/"+afterPriceOrderID+"/quotes/"+workflowQuoteID+"/variations"
+    proposalPayload := map[string]any{
+        "scope_delta":"Add weatherproof junction cover",
+        "reason":"Customer requested outdoor weather protection",
+        "amount_delta_minor":500,
+        "expires_at":time.Now().UTC().Add(time.Hour).Truncate(time.Microsecond).Format(time.RFC3339Nano),
+    }
+    proposalResponse,proposalBody := call(http.MethodPost,proposalPath,tokens["professional"],"mvp-variation-proposal-"+suffix,proposalPayload)
+    if proposalResponse.Code != http.StatusCreated || proposalBody["replayed"] != false {
+        t.Fatalf("professional proposes order variation: status=%d body=%s",proposalResponse.Code,proposalResponse.Body.String())
+    }
+    proposalObject := proposalBody["variation"].(map[string]any)
+    variationID := proposalObject["id"].(string)
+    if proposalObject["proposed_total_minor"] != float64(6500) ||
+        proposalBody["before"].(map[string]any)["amount_minor"] != float64(6000) ||
+        proposalBody["after"].(map[string]any)["amount_minor"] != float64(6500) {
+        t.Fatalf("variation must preserve before/after order price snapshots: %#v",proposalBody)
+    }
+    proposalReplay,proposalReplayBody := call(http.MethodPost,proposalPath,tokens["professional"],"mvp-variation-proposal-"+suffix,proposalPayload)
+    if proposalReplay.Code != http.StatusOK || proposalReplayBody["replayed"] != true ||
+        proposalReplayBody["variation"].(map[string]any)["id"] != variationID {
+        t.Fatalf("variation proposal idempotent replay: status=%d body=%s",proposalReplay.Code,proposalReplay.Body.String())
+    }
+    changedProposalPayload := map[string]any{
+        "scope_delta":"Add weatherproof junction cover",
+        "reason":"Customer requested outdoor weather protection",
+        "amount_delta_minor":501,
+        "expires_at":proposalPayload["expires_at"],
+    }
+    changedProposal,_ := call(http.MethodPost,proposalPath,tokens["professional"],"mvp-variation-proposal-"+suffix,changedProposalPayload)
+    if changedProposal.Code != http.StatusConflict {
+        t.Fatalf("same variation idempotency key with changed payload must conflict: status=%d",changedProposal.Code)
+    }
+    customerVariations,customerVariationsBody := call(http.MethodGet,"/v1/orders/"+afterPriceOrderID+"/variations",tokens["customer"],"",nil)
+    if customerVariations.Code != http.StatusOK || len(customerVariationsBody["variations"].([]any)) != 1 {
+        t.Fatalf("customer reads proposed order variations: status=%d body=%s",customerVariations.Code,customerVariations.Body.String())
+    }
+    professionalVariations,professionalVariationsBody := call(http.MethodGet,"/v1/professional/orders/"+afterPriceOrderID+"/variations",tokens["professional"],"",nil)
+    if professionalVariations.Code != http.StatusOK || len(professionalVariationsBody["variations"].([]any)) != 1 {
+        t.Fatalf("assigned professional reads order variations: status=%d body=%s",professionalVariations.Code,professionalVariations.Body.String())
+    }
+    otherVariations,_ := call(http.MethodGet,"/v1/orders/"+afterPriceOrderID+"/variations",tokens["other"],"",nil)
+    if otherVariations.Code != http.StatusForbidden {
+        t.Fatalf("unrelated customer cannot read order variations: status=%d",otherVariations.Code)
+    }
+    approvePath := "/v1/orders/"+afterPriceOrderID+"/variations/"+variationID+"/approve"
+    approveResponse,approveBody := call(http.MethodPost,approvePath,tokens["customer"],"mvp-variation-approval-"+suffix,nil)
+    if approveResponse.Code != http.StatusCreated || approveBody["decision"].(map[string]any)["action"] != "approved" {
+        t.Fatalf("customer approves order variation: status=%d body=%s",approveResponse.Code,approveResponse.Body.String())
+    }
+    approveReplay,approveReplayBody := call(http.MethodPost,approvePath,tokens["customer"],"mvp-variation-approval-"+suffix,nil)
+    if approveReplay.Code != http.StatusOK || approveReplayBody["replayed"] != true ||
+        approveReplayBody["decision"].(map[string]any)["id"] != approveBody["decision"].(map[string]any)["id"] {
+        t.Fatalf("variation approval idempotent replay: status=%d body=%s",approveReplay.Code,approveReplay.Body.String())
+    }
+    var orderAmount int64
+    if err=pool.QueryRow(ctx,`SELECT amount_minor FROM orders WHERE id=$1`,afterPriceOrderID).Scan(&orderAmount); err!=nil || orderAmount!=6500 {
+        t.Fatalf("approved variation applies the order price exactly once: amount=%d err=%v",orderAmount,err)
+    }
+
+    secondProposalPayload := map[string]any{
+        "scope_delta":"Remove optional weather shield",
+        "reason":"Customer declined the optional accessory",
+        "amount_delta_minor":-100,
+        "expires_at":time.Now().UTC().Add(time.Hour).Truncate(time.Microsecond).Format(time.RFC3339Nano),
+    }
+    secondProposal,secondProposalBody := call(http.MethodPost,proposalPath,tokens["professional"],"mvp-variation-proposal-2-"+suffix,secondProposalPayload)
+    if secondProposal.Code != http.StatusCreated {
+        t.Fatalf("propose second order variation: status=%d body=%s",secondProposal.Code,secondProposal.Body.String())
+    }
+    secondVariationID := secondProposalBody["variation"].(map[string]any)["id"].(string)
+    rejectPath := "/v1/orders/"+afterPriceOrderID+"/variations/"+secondVariationID+"/reject"
+    rejectPayload := map[string]string{"reason":"Customer declined the optional accessory"}
+    rejectResponse,rejectBody := call(http.MethodPost,rejectPath,tokens["customer"],"mvp-variation-rejection-"+suffix,rejectPayload)
+    if rejectResponse.Code != http.StatusCreated || rejectBody["decision"].(map[string]any)["action"] != "rejected" {
+        t.Fatalf("customer rejects order variation: status=%d body=%s",rejectResponse.Code,rejectResponse.Body.String())
+    }
+    rejectReplay,rejectReplayBody := call(http.MethodPost,rejectPath,tokens["customer"],"mvp-variation-rejection-"+suffix,rejectPayload)
+    if rejectReplay.Code != http.StatusOK || rejectReplayBody["replayed"] != true {
+        t.Fatalf("variation rejection idempotent replay: status=%d body=%s",rejectReplay.Code,rejectReplay.Body.String())
+    }
+    changedReject,_ := call(http.MethodPost,rejectPath,tokens["customer"],"mvp-variation-rejection-"+suffix,
+        map[string]string{"reason":"Changed rejection reason"})
+    if changedReject.Code != http.StatusConflict {
+        t.Fatalf("same rejection key with changed reason must conflict: status=%d",changedReject.Code)
+    }
+    if err=pool.QueryRow(ctx,`SELECT amount_minor FROM orders WHERE id=$1`,afterPriceOrderID).Scan(&orderAmount); err!=nil || orderAmount!=6500 {
+        t.Fatalf("rejected variation must not change the order amount: amount=%d err=%v",orderAmount,err)
+    }
+    var outboxAfter int
+    if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE aggregate_id=$1`,afterPriceOrderID).Scan(&outboxAfter); err!=nil { t.Fatal(err) }
+    if outboxAfter!=outboxBefore {
+        t.Fatalf("variation proposal/decision must not emit new order events before downstream compatibility: before=%d after=%d",outboxBefore,outboxAfter)
     }
 }

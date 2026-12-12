@@ -16,7 +16,7 @@ The web application and API must remain on the same public origin. Caddy routes 
 - A DNS name whose A/AAAA records point to the host.
 - Inbound TCP ports 80 and 443 (and UDP 443 if HTTP/3 is desired).
 - A working HTTPS OTP delivery endpoint implementing the adapter contract.
-- A strong, unique PostgreSQL password and two independent random peppers (at least 32 bytes each).
+- A strong, unique PostgreSQL password; separate OTP and session peppers (at least 32 bytes each); and independent AES-256 keys for incident evidence and offline-sync command payloads.
 
 PostgreSQL is not published on the host network. Only Caddy publishes HTTP/HTTPS ports.
 
@@ -26,6 +26,7 @@ Create an untracked .env.production file in the repository root:
 
 ```dotenv
 SITE_ADDRESS=market.example.com
+MARKETPLACE_PUBLIC_ORIGIN=https://market.example.com
 POSTGRES_DB=marketplace
 POSTGRES_USER=marketplace
 POSTGRES_PASSWORD=replace-with-a-strong-unique-password
@@ -34,6 +35,8 @@ OTP_DELIVERY_URL=https://sms-provider.example.com/v1/messages
 OTP_DELIVERY_TOKEN=replace-with-provider-token
 OTP_PEPPER=replace-with-at-least-32-random-bytes
 SESSION_PEPPER=replace-with-a-different-32-random-bytes
+OFFLINE_SYNC_ACTIVE_KEY_ID=legacy
+OFFLINE_SYNC_ENCRYPTION_KEY=replace-with-base64-32-random-bytes
 DEFAULT_TENANT_ID=market-om
 DEFAULT_MARKET_CODE=OM
 BOOTSTRAP_OPERATOR_PHONE=+96890000000
@@ -48,6 +51,30 @@ EVIDENCE_RETENTION_DAYS=
 ```
 
 Use URL encoding for reserved characters in the PostgreSQL password embedded in DATABASE_URL. Generate peppers on the host, for example with openssl rand -hex 32. Never commit .env.production.
+
+`MARKETPLACE_PUBLIC_ORIGIN` must be the bare HTTPS origin for `SITE_ADDRESS` (for example, `https://market.example.com`). The web renderer uses this explicit value for canonical and Open Graph URLs; it never derives public URLs from request `Host` or forwarded-host headers. The web container calls the API over the private Compose network at `http://api:8080`.
+
+Before every production Compose deployment, run `python3 scripts/validate-deployment-config.py .env.production`. The validator requires the offline-sync key to be valid base64 for exactly 32 bytes and distinct from the OTP/session peppers and evidence key ring. Compose deliberately permits an empty value so CI can validate the topology without a production secret; the offline-sync API still fails closed with 503 when the key is absent. Do not bypass the deployment validator.
+
+### Offline-sync key backup and recovery
+
+- Generate the 32-byte key once per environment with a cryptographically secure generator and store it only in the deployment secret manager / root-readable production environment file. Keep the file owner-only (for example, mode `0600`); never commit it, attach it to tickets, include it in CI artifacts, or print it in diagnostics.
+- Back up the key separately from PostgreSQL snapshots in an encrypted, access-controlled secret escrow. Require two-person approval for recovery access and record the secret version/owner in the deployment inventory without recording the value.
+- A database restore is not complete until the matching `OFFLINE_SYNC_ENCRYPTION_KEY` is restored into the API environment, validated, and the API starts with offline sync enabled. Restore the key before replaying or reading encrypted journal rows.
+- If the key is lost, existing encrypted offline-command payloads cannot be decrypted. Keep offline sync disabled and preserve the database/backup; do not replace the key with a new value and pretend historical rows are recoverable.
+- Do not rotate this single-key setting in place. Versioned key IDs, mixed-key reads and safe re-encryption/retirement are tracked separately in #657.
+
+### Professional offline-sync encryption
+
+Generate a dedicated 32-byte random key on the deployment host and store its base64 output in the untracked environment file or approved secret manager:
+
+```sh
+openssl rand -base64 32
+```
+
+For legacy single-key mode, set the result as OFFLINE_SYNC_ENCRYPTION_KEY with OFFLINE_SYNC_ACTIVE_KEY_ID=legacy. For versioned rotation, use OFFLINE_SYNC_ENCRYPTION_KEYS and set OFFLINE_SYNC_ACTIVE_KEY_ID to an entry in that JSON key ring. Do not reuse OTP_PEPPER, SESSION_PEPPER or any EVIDENCE_ENCRYPTION_KEYS value. The production Compose API service passes these secrets to the API; the deployment validator requires every configured key to be strict base64 decoding to exactly 32 bytes. The offline-sync endpoint returns 503 and fails closed if the key ring is absent or invalid.
+
+The current journal stores ciphertext without a key identifier. **Do not rotate or replace this key in place.** Losing or replacing it makes existing encrypted offline command payloads unrecoverable. Store a separately protected recovery copy alongside the database backup set, but keep the key outside the database and off-host backup archive. Versioned key IDs, staged rotation and re-encryption are tracked separately in #657; until that work is complete, treat this key as immutable for the lifetime of the journal data.
 
 ### Private incident evidence
 
@@ -197,7 +224,7 @@ docker compose --env-file .env.production -f infra/compose.production.yml exec -
 
 Validate application reads and expected migration history against the restored database before scheduling a controlled cutover. For an actual recovery, stop API and worker writes, preserve the failed database, switch the deployment's `DATABASE_URL` to the verified restored database, then recreate the API and workers. Do not drop the failed database until recovery is accepted.
 
-The PostgreSQL dump does not contain encrypted incident-evidence files. Back up the named `evidence_data` volume separately using a Docker volume backup procedure, and store the AES key ring independently in the approved secret manager. Verify that both the evidence archive and every key needed by its objects can be recovered. Keep encrypted backups off-host.
+The PostgreSQL dump does not contain encrypted incident-evidence files. Back up the named `evidence_data` volume separately using a Docker volume backup procedure, and store the evidence AES key ring and every required offline-sync key-ring entry independently in the approved secret manager. Verify that both the evidence archive and every key needed by its objects can be recovered. Keep encrypted backups off-host.
 
 ## Analytics projection operations
 
@@ -245,7 +272,7 @@ Repository changes cannot provision a host, control DNS, create a provider accou
 
 1. **Host and DNS:** Linux host with Docker Engine and Compose v2; a chosen hostname; A/AAAA records pointing to the host; inbound TCP 80/443 (UDP 443 optional). Confirm DNS propagation from outside the host.
 2. **OTP delivery:** a non-production HTTPS provider endpoint and bearer token implementing the documented idempotent delivery contract. Do not use the loopback E2E OTP capture server or any test OTP adapter.
-3. **Secrets:** independently generated PostgreSQL password, OTP pepper, session pepper, and evidence AES-256 key ring. Keep `.env.production` outside Git with restrictive permissions (for example `chmod 600`); never paste values into an Issue or PR.
+3. **Secrets:** independently generated PostgreSQL password, OTP pepper, session pepper, offline-sync AES-256 key, and evidence AES-256 key ring. Keep `.env.production` outside Git with restrictive permissions (for example `chmod 600`); never paste values into an Issue or PR.
 4. **Private evidence scanning:** a reachable private ClamAV `clamd` host:port on a network inaccessible from the public Internet, plus persistent encrypted evidence volume storage.
 5. **Backup destination:** approved off-host encrypted backup storage, access policy, retention owner, and a tested retrieval path for both PostgreSQL dumps and evidence-volume archives. Keep evidence keys in a separately recoverable secret store.
 6. **Optional integrations:** an HTTPS outbox sink and token only if event delivery is required. Leave the outbox profile disabled otherwise.
@@ -269,3 +296,38 @@ Once these owner-only prerequisites exist, create `.env.production` from the con
 ## Project acceptance policy
 
 No separate independent QA operator, acceptance worker, or external sign-off is required. The project maintainer accepts work after reviewing implementation, automated tests/evaluations, exact-head required CI/security checks, and recorded evidence. Technical gates remain mandatory; merge alone is not acceptance.
+
+
+## Offline-sync versioned encryption keys and rotation (Issue #657)
+
+The legacy OFFLINE_SYNC_ENCRYPTION_KEY remains supported as the key ID legacy. Existing journal rows are migrated with key_id=legacy without rewriting their ciphertext. New rows use OFFLINE_SYNC_ACTIVE_KEY_ID from OFFLINE_SYNC_ENCRYPTION_KEYS when a key ring is configured.
+
+The key-ring environment variable is a JSON object mapping stable key IDs to base64-encoded independent 32-byte AES keys. Example shape (replace every value with independently generated secret material):
+
+```dotenv
+OFFLINE_SYNC_ACTIVE_KEY_ID=2026-12-a
+OFFLINE_SYNC_ENCRYPTION_KEYS='{"legacy":"<base64-legacy-32-byte-key>","2026-12-a":"<base64-new-32-byte-key>"}'
+```
+
+During a key transition, retain every old key in the ring so rows written with that key remain decryptable. The old single-key variable may be supplied as a compatibility source for the legacy key; if both the ring and single-key setting contain legacy, they must match exactly. Key IDs are bounded identifiers, not secret values. Never log the JSON or decoded key bytes. Do not reuse OTP/session peppers or evidence-encryption keys. Before running a rotation, deploy the new active key ID and complete the rollout on every API instance so no old instance continues writing with the prior key. Run only one rotation configuration at a time; all maintenance workers must use the same active key ID and key ring.
+
+Migration 051 adds key IDs and an append-only per-command rotation audit. The bounded maintenance utility re-encrypts journal rows in independently committed batches, using row locks and SKIP LOCKED. It decrypts each row with its stored key ID, encrypts with the active key ID, records old/new ciphertext SHA-256 digests and key IDs, then updates only the ciphertext/key ID. It does not change command identity, payload hash, sequence, state, result or audit history. A crash rolls back the current batch; committed batches are safe to resume.
+
+The rotation utility is not started by the API or normal Compose startup. After a maintenance window and a verified backup, explicitly run it with the confirmation token and a stable rotation ID:
+
+```sh
+OFFLINE_SYNC_ROTATION_CONFIRM=REENCRYPT_OFFLINE_SYNC_COMMANDS \
+OFFLINE_SYNC_ROTATION_ID=offline-sync-rotation-2026-12-a \
+OFFLINE_SYNC_ROTATION_BATCH_SIZE=100 \
+docker compose --env-file .env.production --profile offline-sync-key-rotation run --rm offline-sync-key-rotation
+```
+
+The command prints only batch counts, the rotation ID, active key ID and remaining live key IDs. It never prints payloads or key material. Re-run with the same rotation ID after an interrupted run; already committed rows have the active key ID and are skipped. The utility never removes a key or claims that backups are re-encrypted.
+
+Before removing an old key from the secret manager, verify independently that:
+- no live journal row uses the old key ID (the utility reports live key IDs);
+- every database backup, WAL/archive, off-host snapshot and restore point that may contain old-key ciphertext is either expired under the adopter-approved backup policy or has a verified key-retention plan;
+- a restore rehearsal can load the required key ring and decrypt representative journal rows;
+- the immutable rotation audit remains present and readable.
+
+Do not retire an old key solely because the live database reports zero rows. Backup inventory is external evidence. If an old key is lost or unavailable, the rotation batch fails closed and leaves the affected rows unchanged. Never overwrite an existing key ID with new bytes.

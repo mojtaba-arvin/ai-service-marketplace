@@ -85,33 +85,42 @@ func (s *Store) CreatePriceVersion(ctx context.Context, menuID string, amountMin
 	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil { return PriceVersion{}, err }
 	defer tx.Rollback(ctx)
+	version, err := s.createPriceVersionTx(ctx, tx, menuID, amountMinor, currency, "")
+	if err != nil { return PriceVersion{}, err }
+	if err = tx.Commit(ctx); err != nil { return PriceVersion{}, err }
+	return version, nil
+}
 
+// createPriceVersionTx is the single immutable version writer used by both
+// legacy internal callers and the guarded market publication operation.
+func (s *Store) createPriceVersionTx(ctx context.Context, tx pgx.Tx, menuID string, amountMinor int64, currency, versionID string) (PriceVersion, error) {
+	if err := ValidateAmount(amountMinor, currency); err != nil { return PriceVersion{}, err }
 	var categoryID string
-	err = tx.QueryRow(ctx, `SELECT category_id FROM service_price_menus WHERE id=$1 FOR UPDATE`, menuID).Scan(&categoryID)
+	err := tx.QueryRow(ctx, `SELECT category_id FROM service_price_menus WHERE id=$1 FOR UPDATE`, menuID).Scan(&categoryID)
 	if errors.Is(err, pgx.ErrNoRows) { return PriceVersion{}, ErrPriceMenuNotFound }
 	if err != nil { return PriceVersion{}, err }
 	categoryEnabled, err := categoryAvailableForOrder(ctx, tx, categoryID)
 	if err != nil { return PriceVersion{}, err }
 	if !categoryEnabled { return PriceVersion{}, ErrPriceUnavailable }
-
 	var versionNo int
 	if err = tx.QueryRow(ctx, `SELECT COALESCE(MAX(version_no),0)+1 FROM service_price_versions WHERE menu_id=$1`, menuID).Scan(&versionNo); err != nil {
 		return PriceVersion{}, err
 	}
-	id, err := newID()
-	if err != nil { return PriceVersion{}, err }
+	if versionID == "" {
+		versionID, err = newID()
+		if err != nil { return PriceVersion{}, err }
+	}
 	var version PriceVersion
 	err = tx.QueryRow(ctx, `
 		INSERT INTO service_price_versions(id,menu_id,version_no,amount_minor,currency)
 		VALUES($1,$2,$3,$4,$5)
 		RETURNING id,menu_id,version_no,amount_minor,currency,created_at
-	`, id, menuID, versionNo, amountMinor, currency).Scan(&version.ID, &version.MenuID,
+	`, versionID, menuID, versionNo, amountMinor, currency).Scan(&version.ID, &version.MenuID,
 		&version.VersionNo, &version.AmountMinor, &version.Currency, &version.CreatedAt)
 	if err != nil { return PriceVersion{}, fmt.Errorf("create price version: %w", err) }
-	if _, err = tx.Exec(ctx, `UPDATE service_price_menus SET active_version_id=$2,updated_at=now() WHERE id=$1`, menuID, id); err != nil {
+	if _, err = tx.Exec(ctx, `UPDATE service_price_menus SET active_version_id=$2,updated_at=now() WHERE id=$1`, menuID, versionID); err != nil {
 		return PriceVersion{}, err
 	}
-	if err = tx.Commit(ctx); err != nil { return PriceVersion{}, err }
 	return version, nil
 }
 

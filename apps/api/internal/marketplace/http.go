@@ -7,17 +7,30 @@ import (
  "net/http"
  "strings"
  "time"
+
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/marketplace/b2bintegration"
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/adapters"
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/marketconfig"
 )
+
+type SecurityTelemetry interface {
+	RecordSecurityEvent(category, outcome string)
+}
 
 type OTPDelivery interface { SendOTP(ctx context.Context,phone,code,idempotencyKey string) error }
 
 type Handler struct {
  Store *Store
+ B2BCredentials *b2bintegration.CredentialService
  Evidence *EvidenceService
+ SupportEscalationTemplates ApprovedTemplateResolver
  OTPCode string
  TestMode bool
  OTPPepper []byte
  SessionPepper []byte
+ OfflineSyncEncryptionKey []byte
+ OfflineSyncKeyRing *OfflineSyncKeyRing
+ SecurityTelemetry SecurityTelemetry
  OTPDelivery OTPDelivery
  AccessTTL time.Duration
  RefreshTTL time.Duration
@@ -25,13 +38,30 @@ type Handler struct {
  DefaultMarketCode string
  BootstrapOperatorPhone string
  CookieSecure bool
+ IdentityVerifiers map[adapters.IdentityProvider]adapters.IdentityTokenVerifier
+ IdentityMarketMatrix *marketconfig.Matrix
+ IdentityNonceStore IdentityNonceStore
+ GeocodingMatrix *marketconfig.Matrix
+ Geocoders map[string]adapters.Geocoder
+ GeocodingRunner adapters.Runner
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request) {
  w.Header().Set("Content-Type","application/json")
  if strings.HasPrefix(r.URL.Path,"/v1/auth/") { w.Header().Set("Cache-Control","no-store") }
+ if r.URL.Path==b2bCredentialRoute||strings.HasPrefix(r.URL.Path,b2bCredentialRoute+"/") { w.Header().Set("Cache-Control","no-store");w.Header().Set("Pragma","no-cache") }
  if !h.enforceCookieCSRF(w,r) { return }
+ if h.serveB2BCredentials(w,r) { return }
  if h.serveIncidentEvidence(w,r) { return }
+ if h.serveFinanceRules(w,r) { return }
+ if h.servePublicGrowthContent(w,r) { return }
+ if h.serveGrowthContent(w,r) { return }
+ if h.serveSupportEscalation(w,r) { return }
+ if h.serveProfessionalOfflineSync(w,r) { return }
+ if h.serveSupportAgentPermissions(w,r) { return }
+ if h.serveIdentityMemberships(w,r) { return }
+ if h.serveIdentityAddressRoutes(w,r) { return }
+ if h.serveSupportTeams(w,r) { return }
  if h.serveMVP(w,r) { return }
  switch {
  case r.Method==http.MethodGet&&r.URL.Path=="/healthz":
@@ -88,6 +118,12 @@ func (h *Handler) principal(r *http.Request)(SessionPrincipal,error){
  return h.Store.AuthenticateAccessToken(r.Context(),token,h.SessionPepper)
 }
 
+func (h *Handler) recordSecurityEvent(category, outcome string) {
+	if h != nil && h.SecurityTelemetry != nil {
+		h.SecurityTelemetry.RecordSecurityEvent(category, outcome)
+	}
+}
+
 func (h *Handler) requestOTP(w http.ResponseWriter,r *http.Request){
  if h.TestMode{writeError(w,http.StatusNotFound,"not found");return}
  if h.OTPDelivery==nil||len(h.OTPPepper)<otpPepperMinBytes{writeError(w,http.StatusServiceUnavailable,"OTP delivery is not configured");return}
@@ -139,9 +175,11 @@ func (h *Handler) verifyOTP(w http.ResponseWriter,r *http.Request){
  if err!=nil{writeError(w,http.StatusInternalServerError,"could not issue session");return}
  if r.Header.Get("X-Session-Transport")=="cookie" {
   if err=h.setSessionCookies(w,tokens);err!=nil{writeError(w,http.StatusInternalServerError,"could not establish session cookies");return}
+  h.recordSecurityEvent("session_refresh","success")
   writeJSON(w,http.StatusOK,map[string]any{"session_id":tokens.SessionID,"access_expires_at":tokens.AccessExpiresAt,"refresh_expires_at":tokens.RefreshExpiresAt})
   return
  }
+ h.recordSecurityEvent("session_refresh","success")
  writeJSON(w,http.StatusOK,tokens)
 }
 
@@ -150,18 +188,20 @@ func (h *Handler) refreshSession(w http.ResponseWriter,r *http.Request){
  var in struct{RefreshToken string `json:"refresh_token"`}
  refreshToken:=cookieValue(r,refreshCookieName)
  if refreshToken=="" && r.Header.Get("X-Session-Transport")!="cookie" {
-  if json.NewDecoder(r.Body).Decode(&in)!=nil { writeError(w,http.StatusBadRequest,"refresh token is required");return }
+  if json.NewDecoder(r.Body).Decode(&in)!=nil { h.recordSecurityEvent("session_refresh","invalid");writeError(w,http.StatusBadRequest,"refresh token is required");return }
   refreshToken=in.RefreshToken
  }
- if refreshToken==""{writeError(w,http.StatusBadRequest,"refresh token is required");return}
+ if refreshToken==""{h.recordSecurityEvent("session_refresh","invalid");writeError(w,http.StatusBadRequest,"refresh token is required");return}
  accessTTL,refreshTTL:=h.sessionTTLs()
  tokens,err:=h.Store.RotateSession(r.Context(),refreshToken,h.SessionPepper,accessTTL,refreshTTL)
- if err!=nil{h.clearSessionCookies(w);writeError(w,http.StatusUnauthorized,"refresh token is invalid or has been replayed");return}
+ if err!=nil{ outcome:="error";if errors.Is(err,ErrSessionReplay){outcome="replay"}else if errors.Is(err,ErrSessionInvalid){outcome="denied"};h.recordSecurityEvent("session_refresh",outcome);h.clearSessionCookies(w);writeError(w,http.StatusUnauthorized,"refresh token is invalid or has been replayed");return}
  if r.Header.Get("X-Session-Transport")=="cookie" || cookieValue(r,refreshCookieName)!="" {
-  if err=h.setSessionCookies(w,tokens);err!=nil{writeError(w,http.StatusInternalServerError,"could not rotate session cookies");return}
+  if err=h.setSessionCookies(w,tokens);err!=nil{h.recordSecurityEvent("session_refresh","error");writeError(w,http.StatusInternalServerError,"could not rotate session cookies");return}
+  h.recordSecurityEvent("session_refresh","success")
   writeJSON(w,http.StatusOK,map[string]any{"session_id":tokens.SessionID,"access_expires_at":tokens.AccessExpiresAt,"refresh_expires_at":tokens.RefreshExpiresAt})
   return
  }
+ h.recordSecurityEvent("session_refresh","success")
  writeJSON(w,http.StatusOK,tokens)
 }
 

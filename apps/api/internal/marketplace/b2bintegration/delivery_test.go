@@ -19,6 +19,7 @@ type fakeDeliveryRepo struct {
 	sub Subscription
 	delivered []Attempt
 	retried []Attempt
+	retryAt []time.Time
 	dead []Attempt
 	stopped []Attempt
 	replayReason string
@@ -34,12 +35,12 @@ func (r *fakeDeliveryRepo) GetSubscription(_ context.Context,tenant,id string)(S
 	if tenant!=r.sub.TenantID||id!=r.sub.ID{return Subscription{},ErrAccessDenied};return r.sub,nil
 }
 func (r *fakeDeliveryRepo) MarkDelivered(_ context.Context,_ Delivery,a Attempt)error{r.delivered=append(r.delivered,a);return nil}
-func (r *fakeDeliveryRepo) ScheduleRetry(_ context.Context,_ Delivery,a Attempt,_ time.Time)error{r.retried=append(r.retried,a);return nil}
+func (r *fakeDeliveryRepo) ScheduleRetry(_ context.Context,_ Delivery,a Attempt,next time.Time)error{r.retried=append(r.retried,a);r.retryAt=append(r.retryAt,next);return nil}
 func (r *fakeDeliveryRepo) MarkDeadLetter(_ context.Context,_ Delivery,a Attempt)error{r.dead=append(r.dead,a);return nil}
 func (r *fakeDeliveryRepo) MarkStopped(_ context.Context,_ Delivery,a Attempt)error{r.stopped=append(r.stopped,a);return nil}
 func (r *fakeDeliveryRepo) GetDelivery(_ context.Context,tenant,id string)(Delivery,error){for _,d:=range r.rows{if d.TenantID==tenant&&d.ID==id{return d,nil}};return Delivery{},ErrAccessDenied}
 func (r *fakeDeliveryRepo) ListAttempts(context.Context,string,string,int)([]Attempt,error){return []Attempt{{Number:1,Category:"transient_failure"}},nil}
-func (r *fakeDeliveryRepo) Replay(_ context.Context,tenant,actor,id,reason string,_ time.Time)error{r.replayReason=reason;for i:=range r.rows{if r.rows[i].ID==id&&r.rows[i].TenantID==tenant{r.rows[i].State="pending";return nil}};return ErrAccessDenied}
+func (r *fakeDeliveryRepo) Replay(_ context.Context,tenant,actor,id,reason string,_ time.Time)error{r.replayReason=reason;for i:=range r.rows{if r.rows[i].ID==id&&r.rows[i].TenantID==tenant{r.rows[i].State="pending";r.rows[i].Attempts=0;return nil}};return ErrAccessDenied}
 type fakeSecrets struct{ value []byte; version string; err error }
 func (s fakeSecrets) Current(context.Context,string)(Secret,error){return Secret{Version:s.version,Value:append([]byte(nil),s.value...)},s.err}
 type allowHTTPS struct{}
@@ -136,4 +137,54 @@ func TestDeliveryWorkerRejectsUnboundedConfigurationAndNonJSONPayload(t *testing
 	if _,err:=w.RunOnce(context.Background());err==nil{t.Fatal("zero max attempts accepted")}
 	d:=deliveryFixture("https://receiver.example/hook");d.State="leased";d.Payload=[]byte("not-json")
 	if validDelivery(d){t.Fatal("non-JSON payload accepted")}
+}
+
+
+func TestDeliveryReplayResetsRetryBudgetWithoutRewritingAttemptHistory(t *testing.T) {
+    row:=deliveryFixture("https://receiver.example.test/webhook")
+    row.State="dead_letter"
+    row.Attempts=3
+    row.TotalAttempts=8
+    repo:=&fakeDeliveryRepo{rows:[]Delivery{row},sub:Subscription{ID:"sub-1",TenantID:"tenant-1",Endpoint:row.EventType,Active:true}}
+    admin:=DeliveryAdmin{Repository:repo,Grants:fakeAdminGrants{"b2b:webhooks:manage":true}}
+    if err:=admin.Replay(context.Background(),"tenant-1","operator-1",row.ID,"retry after receiver remediation",time.Now().UTC());err!=nil{t.Fatal(err)}
+    if repo.rows[0].State!="pending"||repo.rows[0].Attempts!=0||repo.rows[0].TotalAttempts!=8 {
+        t.Fatalf("replay must reset only the retry budget and preserve lifetime attempts: %+v",repo.rows[0])
+    }
+}
+
+func TestDeliveryWorkerUsesMonotonicLifetimeAttemptNumbers(t *testing.T) {
+    secret:=[]byte("0123456789abcdef0123456789abcdef")
+    now:=time.Date(2026,11,30,10,0,0,0,time.UTC)
+    server:=httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter,_ *http.Request){w.WriteHeader(http.StatusAccepted)}))
+    defer server.Close()
+    row:=deliveryFixture(server.URL)
+    row.TotalAttempts=9
+    repo:=&fakeDeliveryRepo{rows:[]Delivery{row},sub:Subscription{ID:"sub-1",TenantID:"tenant-1",Endpoint:server.URL,Active:true}}
+    result,err:=workerFixture(repo,secret,server.Client(),now).RunOnce(context.Background())
+    if err!=nil||result.Delivered!=1||len(repo.delivered)!=1{t.Fatalf("delivery failed: result=%+v err=%v",result,err)}
+    if repo.delivered[0].Number!=10{t.Fatalf("lifetime attempt number must remain monotonic across replay: %+v",repo.delivered[0])}
+}
+
+func TestDeliveryWorkerBackoffUsesAttemptsSinceReplay(t *testing.T) {
+	secret:=[]byte("0123456789abcdef0123456789abcdef")
+	now:=time.Date(2026,11,30,10,0,0,0,time.UTC)
+	server:=httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter,_ *http.Request){w.WriteHeader(http.StatusServiceUnavailable)}))
+	defer server.Close()
+	row:=deliveryFixture(server.URL)
+	row.Attempts=0
+	row.TotalAttempts=9
+	repo:=&fakeDeliveryRepo{rows:[]Delivery{row},sub:Subscription{ID:"sub-1",TenantID:"tenant-1",Endpoint:server.URL,Active:true}}
+	result,err:=workerFixture(repo,secret,server.Client(),now).RunOnce(context.Background())
+	if err!=nil||result.Retried!=1||len(repo.retryAt)!=1{t.Fatalf("replayed delivery retry not scheduled: result=%+v err=%v",result,err)}
+	want:=now.Add(time.Second)
+	if !repo.retryAt[0].Equal(want){t.Fatalf("first retry after replay must use base backoff: got=%s want=%s",repo.retryAt[0],want)}
+}
+
+func TestRandomJitterDoesNotOverflowMaximumDuration(t *testing.T) {
+	max:=time.Duration(1<<63-1)
+	for i:=0;i<100;i++ {
+		got:=randomJitter(max)
+		if got<0||got>max { t.Fatalf("jitter overflowed duration: %d",got) }
+	}
 }

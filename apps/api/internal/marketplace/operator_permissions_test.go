@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -49,7 +50,7 @@ func TestOperatorPermissionGrantLifecycleAndRevocationLockPostgres(t *testing.T)
 		"001_walking_skeleton.sql", "002_identity.sql",
 		"022_identity_memberships.sql", "031_operator_action_grants.sql",
 		"032_operator_permission_event_integrity.sql",
-		"041_operator_audit_read_grant.sql",
+		"041_operator_audit_read_grant.sql", "052_identity_membership_lifecycle.sql", "062_immutable_order_audit_outbox.sql",
 	} {
 		raw, readErr := os.ReadFile(filepath.Join("..", "..", "migrations", name))
 		if readErr != nil {
@@ -218,9 +219,24 @@ func TestOperatorPermissionGrantLifecycleAndRevocationLockPostgres(t *testing.T)
 	if events != 2 {
 		t.Fatalf("grant and revoke must each append one event; got %d", events)
 	}
-	if _, err = pool.Exec(ctx, "UPDATE operator_permission_events SET reason='tampered' WHERE grant_id=$1", grant.ID); err == nil {
-		t.Fatal("permission event mutation unexpectedly succeeded")
+	var grantedReason,revokedReason,grantAfter,revokedBefore,revokedAfter string
+	if err=pool.QueryRow(ctx,`SELECT reason,after_state::text FROM operator_permission_events WHERE grant_id=$1 AND event_type='granted'`,grant.ID).Scan(&grantedReason,&grantAfter);err!=nil { t.Fatal(err) }
+	if err=pool.QueryRow(ctx,`SELECT reason,before_state::text,after_state::text FROM operator_permission_events WHERE grant_id=$1 AND event_type='revoked'`,grant.ID).Scan(&revokedReason,&revokedBefore,&revokedAfter);err!=nil { t.Fatal(err) }
+	if grantedReason!="Read operational orders" || revokedReason!="Access no longer required" ||
+		!strings.Contains(grantAfter,`"active": true`) || !strings.Contains(revokedBefore,`"active": true`) ||
+		!strings.Contains(revokedAfter,`"active": false`) {
+		t.Fatalf("permission audit before/after evidence is inconsistent: grant=%q %s revoke=%q %s %s",grantedReason,grantAfter,revokedReason,revokedBefore,revokedAfter)
 	}
+	if _, err = pool.Exec(ctx, "UPDATE operator_permission_events SET reason='tampered' WHERE grant_id=$1", grant.ID); err == nil {
+		t.Fatal("permission event UPDATE unexpectedly succeeded")
+	}
+	if _, err = pool.Exec(ctx, "DELETE FROM operator_permission_events WHERE grant_id=$1", grant.ID); err == nil {
+		t.Fatal("permission event DELETE unexpectedly succeeded")
+	}
+	if _, err = pool.Exec(ctx, "TRUNCATE operator_permission_events"); err == nil {
+		t.Fatal("permission event TRUNCATE unexpectedly succeeded")
+	}
+
 
 	// ADMIN-003 receives only the explicit read-only action; grant/revoke still
 	// uses the existing permission-manager authority and appends exact tuple evidence.
@@ -258,6 +274,16 @@ func TestOperatorPermissionGrantLifecycleAndRevocationLockPostgres(t *testing.T)
 	}
 }
 
+
+func TestGrowthContentActionsAreSeparateExplicitGrantablePermissions(t *testing.T) {
+	for _,action:=range []Action{ActionGrowthContentAuthor,ActionGrowthContentReview,ActionGrowthContentPublish} {
+		if !validOperatorGrantAction(action) { t.Fatalf("%s must be explicitly grantable",action) }
+	}
+	if validOperatorGrantAction(Action("growth:content:*")) { t.Fatal("wildcard growth permissions must not be grantable") }
+	if ActionGrowthContentAuthor==ActionGrowthContentReview || ActionGrowthContentReview==ActionGrowthContentPublish || ActionGrowthContentAuthor==ActionGrowthContentPublish {
+		t.Fatal("author, reviewer and publisher permissions must remain distinct")
+	}
+}
 
 func TestOperatorAuditReadGrantIsExplicitAndPurePolicyRemainsDenyByDefault(t *testing.T) {
 	if !validOperatorGrantAction(ActionOperatorAuditRead) {
@@ -297,4 +323,11 @@ func TestFinanceRuleGrantActionsAreExplicit(t *testing.T) {
 			t.Fatalf("unregistered finance action %q must not be grantable", action)
 		}
 	}
+}
+
+
+func TestB2BCredentialManagementActionIsExplicitlyGrantable(t *testing.T) {
+    if _,ok:=operatorGrantableActions[ActionB2BIntegrationCredentialsManage];!ok {
+        t.Fatal("B2B credential management action must be explicitly grantable")
+    }
 }

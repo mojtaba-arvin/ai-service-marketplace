@@ -2,6 +2,8 @@ package marketplace
 
 import (
 	"context"
+	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/outbox"
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/professionaloffline"
 )
 
 func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
@@ -23,13 +26,13 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	pool,err:=pgxpool.New(ctx,dsn)
 	if err!=nil { t.Fatal(err) }
 	defer pool.Close()
-	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","004_catalog.sql","005_pricing.sql","006_provider_eligibility.sql","007_market_config.sql","026_market_config_audit.sql","008_catalog_localization.sql","015_order_schedule.sql","022_identity_memberships.sql","023_order_tenant_scope.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","016_cancellation_policy.sql","017_provider_availability.sql","018_dispatch_offers.sql"} {
+	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","003_sessions.sql","004_catalog.sql","005_pricing.sql","006_provider_eligibility.sql","007_market_config.sql","026_market_config_audit.sql","008_catalog_localization.sql","015_order_schedule.sql","022_identity_memberships.sql","023_order_tenant_scope.sql","025_auth_devices.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","016_cancellation_policy.sql","017_provider_availability.sql","018_dispatch_offers.sql","049_professional_offline_commands.sql","051_professional_offline_command_key_ring.sql","064_identity_address_book.sql"} {
 		migration,readErr:=os.ReadFile(filepath.Join("..","..","migrations",name))
 		if readErr!=nil { t.Fatal(readErr) }
 		if _,err=execMigrationScript(ctx, pool, migration); err!=nil { t.Fatalf("apply %s: %v",name,err) }
 	}
 	store:=&Store{DB:pool}
-	ids:=make([]string,4)
+	ids:=make([]string,5)
 	for i:=range ids {
 		ids[i],err=newID()
 		if err!=nil { t.Fatal(err) }
@@ -40,6 +43,10 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	proA:=Actor{SubjectID:ids[1],TenantID:"market-dispatch",Role:RoleProfessional}
 	proB:=Actor{SubjectID:ids[2],TenantID:"market-dispatch",Role:RoleProfessional}
 	operator:=Actor{SubjectID:ids[3],TenantID:"market-dispatch",Role:RoleOperator}
+	proNoMembership:=Actor{SubjectID:ids[4],TenantID:"market-dispatch",Role:RoleProfessional}
+	for _,actor:=range []Actor{customer,proA,proB,operator} {
+		if err=store.EnsureIdentityMembership(ctx,actor.SubjectID,actor.TenantID,actor.Role);err!=nil { t.Fatal(err) }
+	}
 	marketOperator:=Actor{SubjectID:ids[3],TenantID:platformTenantID,Role:RoleOperator}
 	if err=ensureTestOperatorGrants(ctx,pool,marketOperator,ActionMarketConfigure); err!=nil { t.Fatal(err) }
 	if err=ensureTestOperatorGrants(ctx,pool,operator,ActionProviderVerify,ActionOrderAssign); err!=nil { t.Fatal(err) }
@@ -62,11 +69,33 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	}
 	providerA:=createProvider(proA,"Provider A")
 	providerB:=createProvider(proB,"Provider B")
+	providerNoMembership:=createProvider(proNoMembership,"Unassigned Provider")
 	loc,err:=time.LoadLocation("Asia/Muscat")
 	if err!=nil { t.Fatal(err) }
 	base:=time.Now().In(loc).Add(3*time.Hour).Truncate(time.Minute)
 	if _,err=store.SetProviderAvailability(ctx,proA,providerA.ID,"available",base.Add(-time.Hour),base.Add(4*time.Hour),loc.String()); err!=nil { t.Fatal(err) }
 	if _,err=store.SetProviderAvailability(ctx,proB,providerB.ID,"available",base.Add(-time.Hour),base.Add(4*time.Hour),loc.String()); err!=nil { t.Fatal(err) }
+
+	if _,err=store.SetProviderAvailability(ctx,proNoMembership,providerNoMembership.ID,"available",base.Add(-time.Hour),base.Add(4*time.Hour),loc.String());err!=nil { t.Fatal(err) }
+
+	suspendedOrder,createdSuspended,err:=store.CreateScheduledOrder(ctx,customer,"dispatch-unassigned-provider-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base.Add(2*time.Hour),"OM","Muscat","Muscat","Al-Khuwair")
+	if err!=nil || !createdSuspended { t.Fatalf("create suspended-provider order: %#v %v",suspendedOrder,err) }
+	if _,err=store.CreateDispatchOffers(ctx,operator,suspendedOrder.ID,[]string{providerNoMembership.ID},1,time.Now().UTC().Add(5*time.Minute));!errors.Is(err,ErrProviderUnavailable) {
+		t.Fatalf("professional without an active tenant membership must not receive dispatch offers: %v",err)
+	}
+	suspendedRoundID,err:=newID()
+	if err!=nil { t.Fatal(err) }
+	suspendedOfferID,err:=newID()
+	if err!=nil { t.Fatal(err) }
+	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_rounds(id,order_id,round_no,fanout_limit,offer_count,expires_at,created_by_identity_id) VALUES($1,$2,1,1,1,now()+interval '5 minutes',$3)`,suspendedRoundID,suspendedOrder.ID,operator.SubjectID);err!=nil { t.Fatal(err) }
+	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_offers(id,round_id,order_id,provider_id,start_at,end_at,timezone,expires_at) VALUES($1,$2,$3,$4,$5,$6,'Asia/Muscat',now()+interval '5 minutes')`,suspendedOfferID,suspendedRoundID,suspendedOrder.ID,providerNoMembership.ID,base.Add(90*time.Minute),base.Add(150*time.Minute));err!=nil { t.Fatal(err) }
+	if _,err=store.AcceptDispatchOffer(ctx,proNoMembership,suspendedOfferID);!errors.Is(err,ErrForbidden) {
+		t.Fatalf("professional without an active tenant membership must not accept a pre-existing offer: %v",err)
+	}
+	var suspendedOrderStatus string
+	if err=pool.QueryRow(ctx,`SELECT status FROM orders WHERE id=$1`,suspendedOrder.ID).Scan(&suspendedOrderStatus);err!=nil || suspendedOrderStatus!="requested" {
+		t.Fatalf("unauthorized professional acceptance must not mutate order: status=%q err=%v",suspendedOrderStatus,err)
+	}
 
 	order,created,err:=store.CreateScheduledOrder(ctx,customer,"dispatch-offer-race-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base,"OM","Muscat","Muscat","Al-Khuwair")
 	if err!=nil || !created { t.Fatalf("create scheduled order: %#v %v",order,err) }
@@ -82,6 +111,9 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	wrongTenantProfessional.TenantID="market-other"
 	if _,err=store.AcceptDispatchOffer(ctx,wrongTenantProfessional,offers[0].ID); !errors.Is(err,ErrForbidden) {
 		t.Fatalf("professional from another tenant must not accept an offer: %v",err)
+	}
+	if _,err=store.AcceptDispatchOffer(ctx,proB,offers[0].ID); !errors.Is(err,ErrForbidden) {
+		t.Fatalf("a different professional in the same tenant must not accept another professional's offer: %v",err)
 	}
 	if _,err=pool.Exec(ctx,`UPDATE dispatch_rounds SET round_no=round_no+1 WHERE id=$1`,offers[0].RoundID); err==nil {
 		t.Fatal("dispatch rounds must be immutable audit records")
@@ -120,6 +152,17 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM provider_bookings WHERE order_id=$1 AND status='booked'`,order.ID).Scan(&bookings); err!=nil { t.Fatal(err) }
 	if err=pool.QueryRow(ctx,`SELECT assigned_provider_id FROM orders WHERE id=$1 AND status='accepted'`,order.ID).Scan(&assignedProvider); err!=nil { t.Fatal(err) }
 	if assignments!=1 || bookings!=1 || assignedProvider=="" { t.Fatalf("single-winner invariants failed: assignments=%d bookings=%d provider=%q",assignments,bookings,assignedProvider) }
+	winnerActor,loserActor:=proA,proB
+	if assignedProvider==providerB.ID { winnerActor,loserActor=proB,proA }
+	winnerOrders,err:=store.ListProfessionalOrders(ctx,winnerActor)
+	if err!=nil || len(winnerOrders)!=1 || winnerOrders[0].ID!=order.ID {
+		t.Fatalf("only the assigned professional should see the active order: orders=%#v err=%v",winnerOrders,err)
+	}
+	loserOrders,err:=store.ListProfessionalOrders(ctx,loserActor)
+	if err!=nil { t.Fatal(err) }
+	for _,item:=range loserOrders {
+		if item.ID==order.ID { t.Fatalf("unassigned professional can read another professional's order: %#v",item) }
+	}
 	var superseded int
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM dispatch_offers WHERE order_id=$1 AND status='superseded'`,order.ID).Scan(&superseded); err!=nil { t.Fatal(err) }
 	if superseded!=1 { t.Fatalf("losing offer should be superseded, got %d",superseded) }
@@ -143,12 +186,174 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	if err!=nil { t.Fatal(err) }
 	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_rounds(id,order_id,round_no,fanout_limit,offer_count,expires_at,created_by_identity_id) VALUES($1,$2,2,1,1,now()-interval '1 minute',$3)`,expiredRound,declineOrder.ID,ids[3]); err!=nil { t.Fatal(err) }
 	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_offers(id,round_id,order_id,provider_id,start_at,end_at,timezone,expires_at) VALUES($1,$2,$3,$4,$5,$6,'Asia/Muscat',now()-interval '1 minute')`,expiredOffer,expiredRound,declineOrder.ID,providerB.ID,base,base.Add(30*time.Minute)); err!=nil { t.Fatal(err) }
+	if _,err=store.AcceptDispatchOffer(ctx,proB,expiredOffer); !errors.Is(err,ErrDispatchOfferExpired) {
+		t.Fatalf("an offer past its expiry must not be accepted even before the expiry worker runs: %v",err)
+	}
+	var expiredOrderStatus string
+	if err=pool.QueryRow(ctx,`SELECT status FROM orders WHERE id=$1`,declineOrder.ID).Scan(&expiredOrderStatus); err!=nil || expiredOrderStatus!="requested" {
+		t.Fatalf("expired offer acceptance must not mutate order status: status=%q err=%v",expiredOrderStatus,err)
+	}
 	expiredCount,err:=store.ExpireDispatchOffers(ctx,25)
 	if err!=nil || expiredCount!=1 { t.Fatalf("expire due offers: count=%d err=%v",expiredCount,err) }
 	var expiredStatus string
 	if err=pool.QueryRow(ctx,`SELECT status FROM dispatch_offers WHERE id=$1`,expiredOffer).Scan(&expiredStatus); err!=nil || expiredStatus!="expired" {
 		t.Fatalf("expired offer state mismatch: %q %v",expiredStatus,err)
 	}
+	// The same authenticated professional can replay only work against the
+	// currently accepted assignment and offer. The journal stores encrypted
+	// command payloads and status intent commits with the canonical outbox event.
+	var assignmentID, acceptedOfferID string
+	if err = pool.QueryRow(ctx, `SELECT id,offer_id FROM dispatch_assignments WHERE order_id=$1`, order.ID).Scan(&assignmentID,&acceptedOfferID); err != nil { t.Fatal(err) }
+	proIdentityID := proA.SubjectID
+	if assignedProvider == providerB.ID { proIdentityID = proB.SubjectID }
+	if err = store.EnsureIdentityMembership(ctx,proIdentityID,operator.TenantID,RoleProfessional); err != nil { t.Fatal(err) }
+	sessionID, err := newID()
+	if err != nil { t.Fatal(err) }
+	accessHash := bytes.Repeat([]byte{0x31},32)
+	refreshHash := bytes.Repeat([]byte{0x32},32)
+	if _,err = pool.Exec(ctx,`
+		INSERT INTO auth_sessions(id,family_id,phone_identity_id,access_token_hash,refresh_token_hash,access_expires_at,refresh_expires_at)
+		VALUES($1,$2,$3,$4,$5,now()+interval '1 hour',now()+interval '2 hours')
+	`,sessionID,"offline-family-"+sessionID,proIdentityID,accessHash,refreshHash); err != nil { t.Fatal(err) }
+	applier := postgresProfessionalOfflineApplier{store:store,encryptionKey:bytes.Repeat([]byte{7},32)}
+	principal := professionaloffline.Principal{IdentityID:proIdentityID,TenantID:operator.TenantID,SessionID:sessionID}
+	noteKey,err := professionaloffline.NewIdempotencyKey()
+	if err != nil { t.Fatal(err) }
+	statusKey,err := professionaloffline.NewIdempotencyKey()
+	if err != nil { t.Fatal(err) }
+	noteCommand := professionaloffline.Command{
+		IdempotencyKey:noteKey,OrderID:order.ID,AssignmentID:assignmentID,OfferID:acceptedOfferID,
+		Kind:professionaloffline.CommandNote,CreatedAt:time.Now().UTC(),Sequence:1,
+		Note:"Arrived and started the approved checklist",
+	}
+	statusCommand := professionaloffline.Command{
+		IdempotencyKey:statusKey,OrderID:order.ID,AssignmentID:assignmentID,OfferID:acceptedOfferID,
+		Kind:professionaloffline.CommandStatusIntent,CreatedAt:time.Now().UTC(),Sequence:2,
+		DependsOn:noteKey,TargetStatus:"in_progress",
+	}
+	syncResults,err := professionaloffline.SyncBatch(ctx,principal,[]professionaloffline.Command{noteCommand,statusCommand},applier)
+	if err != nil { t.Fatal(err) }
+	if len(syncResults)!=2 || syncResults[0].State!=professionaloffline.StateSynced || syncResults[1].State!=professionaloffline.StateSynced {
+		t.Fatalf("offline commands were not synced: %#v",syncResults)
+	}
+	var ciphertext []byte
+	if err=pool.QueryRow(ctx,`SELECT payload_ciphertext FROM professional_offline_commands WHERE tenant_id=$1 AND identity_id=$2 AND idempotency_key=$3`,operator.TenantID,proIdentityID,noteKey).Scan(&ciphertext);err!=nil { t.Fatal(err) }
+	if bytes.Contains(ciphertext,[]byte(noteCommand.Note)) { t.Fatal("offline note was persisted in plaintext") }
+	replayed,err := professionaloffline.SyncBatch(ctx,principal,[]professionaloffline.Command{noteCommand,statusCommand},applier)
+	if err != nil || len(replayed)!=2 || replayed[0].State!=professionaloffline.StateSynced || replayed[1].State!=professionaloffline.StateSynced {
+		t.Fatalf("exact replay did not return committed results: %#v %v",replayed,err)
+	}
+	changed := noteCommand
+	changed.Note = "Changed note with same idempotency key"
+	conflict,err := professionaloffline.SyncBatch(ctx,principal,[]professionaloffline.Command{changed},applier)
+	if err != nil || len(conflict)!=1 || conflict[0].State!=professionaloffline.StateConflict || conflict[0].Code!="idempotency_payload_conflict" {
+		t.Fatalf("changed-payload key reuse must conflict: %#v %v",conflict,err)
+	}
+	legacyKey := bytes.Repeat([]byte{7}, 32)
+	activeKey := bytes.Repeat([]byte{8}, 32)
+	encodedRing, err := json.Marshal(map[string]string{
+		"legacy": base64.StdEncoding.EncodeToString(legacyKey),
+		"2026-12-a": base64.StdEncoding.EncodeToString(activeKey),
+	})
+	if err != nil { t.Fatal(err) }
+	keyRing, err := ParseOfflineSyncKeyRing(string(encodedRing), "2026-12-a", legacyKey)
+	if err != nil { t.Fatal(err) }
+	rotationApplier := postgresProfessionalOfflineApplier{store:store,keyRing:keyRing}
+	rotationID := "rotation-" + sessionID
+	rotated, err := rotationApplier.ReencryptBatch(ctx, rotationID, 1)
+	if err != nil || rotated != 1 { t.Fatalf("first bounded key rotation batch: rows=%d err=%v",rotated,err) }
+	totalRotated := rotated
+	rotated, err = rotationApplier.ReencryptBatch(ctx, rotationID, 1)
+	if err != nil || rotated != 1 { t.Fatalf("resumed key rotation batch: rows=%d err=%v",rotated,err) }
+	totalRotated += rotated
+	for {
+		rotated, err = rotationApplier.ReencryptBatch(ctx, rotationID, 100)
+		if err != nil { t.Fatalf("continue key rotation after interruption: %v",err) }
+		if rotated == 0 { break }
+		totalRotated += rotated
+		if totalRotated > 10000 { t.Fatal("key rotation exceeded bounded integration-test row limit") }
+	}
+	if totalRotated < 2 { t.Fatalf("key rotation processed only %d rows",totalRotated) }
+	liveKeyIDs, err := OfflineSyncKeyIDsInUse(ctx, store)
+	if err != nil || len(liveKeyIDs) != 1 || liveKeyIDs[0] != "2026-12-a" {
+		t.Fatalf("live journal key IDs after rotation = %#v err=%v",liveKeyIDs,err)
+	}
+	var rotationAuditCount int
+	if err = pool.QueryRow(ctx, "SELECT count(*) FROM professional_offline_command_key_rotations WHERE rotation_id=$1", rotationID).Scan(&rotationAuditCount); err != nil || rotationAuditCount != totalRotated {
+		t.Fatalf("key rotation audit rows=%d rotated=%d err=%v",rotationAuditCount,totalRotated,err)
+	}
+	rollbackRing, err := ParseOfflineSyncKeyRing(string(encodedRing), "legacy", legacyKey)
+	if err != nil { t.Fatal(err) }
+	if _, err = (postgresProfessionalOfflineApplier{store:store,keyRing:rollbackRing}).ReencryptBatch(ctx, "rollback-"+sessionID, 1); err == nil {
+		t.Fatal("a key ID already rotated away must not be reactivated")
+	}
+
+	if _, err = pool.Exec(ctx, "UPDATE professional_offline_command_key_rotations SET reason='tampered' WHERE rotation_id=$1", rotationID); err == nil {
+		t.Fatal("offline sync key rotation audit must reject UPDATE")
+	}
+	if _, err = pool.Exec(ctx, "DELETE FROM professional_offline_command_key_rotations WHERE rotation_id=$1", rotationID); err == nil {
+		t.Fatal("offline sync key rotation audit must reject DELETE")
+	}
+	if _, err = pool.Exec(ctx, "TRUNCATE professional_offline_command_key_rotations"); err == nil {
+		t.Fatal("offline sync key rotation audit must reject TRUNCATE")
+	}
+	if _, err = pool.Exec(ctx, `UPDATE professional_offline_commands SET payload_ciphertext=$1 WHERE tenant_id=$2 AND identity_id=$3 AND idempotency_key=$4`, []byte("tampered"), operator.TenantID, proIdentityID, noteKey); err == nil {
+		t.Fatal("offline sync command ciphertext must reject unaudited mutation")
+	}
+	var rotatedKeyID string
+	var rotatedCiphertext []byte
+	if err = pool.QueryRow(ctx, `SELECT key_id,payload_ciphertext FROM professional_offline_commands WHERE tenant_id=$1 AND identity_id=$2 AND idempotency_key=$3`, operator.TenantID, proIdentityID, noteKey).Scan(&rotatedKeyID,&rotatedCiphertext); err != nil {
+		t.Fatal(err)
+	}
+	decodedCommand, err := keyRing.DecryptCommand(rotatedKeyID, rotatedCiphertext)
+	if err != nil || decodedCommand.Note != noteCommand.Note {
+		t.Fatalf("rotated ciphertext did not decrypt with its key ID: %#v err=%v",decodedCommand,err)
+	}
+	postRotationKey, err := professionaloffline.NewIdempotencyKey()
+	if err != nil { t.Fatal(err) }
+	postRotationCommand := professionaloffline.Command{
+		IdempotencyKey:postRotationKey,OrderID:order.ID,AssignmentID:assignmentID,OfferID:acceptedOfferID,
+		Kind:professionaloffline.CommandNote,CreatedAt:time.Now().UTC(),Sequence:3,
+		Note:"Recorded after active key rotation",
+	}
+	postRotationResults, err := professionaloffline.SyncBatch(ctx,principal,[]professionaloffline.Command{postRotationCommand},rotationApplier)
+	if err != nil || len(postRotationResults)!=1 || postRotationResults[0].State!=professionaloffline.StateSynced {
+		t.Fatalf("new command did not use active key ring: %#v err=%v",postRotationResults,err)
+	}
+	var postRotationKeyID string
+	if err = pool.QueryRow(ctx, `SELECT key_id FROM professional_offline_commands WHERE tenant_id=$1 AND identity_id=$2 AND idempotency_key=$3`, operator.TenantID, proIdentityID, postRotationKey).Scan(&postRotationKeyID); err != nil || postRotationKeyID != "2026-12-a" {
+		t.Fatalf("new command key ID=%q err=%v",postRotationKeyID,err)
+	}
+	rollbackWriteKey, err := professionaloffline.NewIdempotencyKey()
+	if err != nil { t.Fatal(err) }
+	rollbackWrite := professionaloffline.Command{IdempotencyKey:rollbackWriteKey,OrderID:order.ID,AssignmentID:assignmentID,OfferID:acceptedOfferID,Kind:professionaloffline.CommandNote,CreatedAt:time.Now().UTC(),Sequence:4,Note:"must not be written with retired key"}
+	if _, err = (postgresProfessionalOfflineApplier{store:store,keyRing:rollbackRing}).Apply(ctx,principal,rollbackWrite); err == nil {
+		t.Fatal("API writes must reject a key ID that was previously rotated away")
+	}
+	applier = rotationApplier
+	var status string
+	if err=pool.QueryRow(ctx,`SELECT status FROM orders WHERE id=$1`,order.ID).Scan(&status);err!=nil || status!="in_progress" {
+		t.Fatalf("status intent was not committed: status=%q err=%v",status,err)
+	}
+	var stateEvents int
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE event_type='order.state_changed' AND aggregate_id=$1`,order.ID).Scan(&stateEvents);err!=nil || stateEvents!=1 {
+		t.Fatalf("status intent must emit exactly one canonical event: count=%d err=%v",stateEvents,err)
+	}
+	if _,err=pool.Exec(ctx,`UPDATE auth_sessions SET revoked_at=now() WHERE id=$1`,sessionID);err!=nil { t.Fatal(err) }
+	revokedKey,err := professionaloffline.NewIdempotencyKey()
+	if err != nil { t.Fatal(err) }
+	revokedCommand := professionaloffline.Command{
+		IdempotencyKey:revokedKey,OrderID:order.ID,AssignmentID:assignmentID,OfferID:acceptedOfferID,
+		Kind:professionaloffline.CommandChecklist,CreatedAt:time.Now().UTC(),Sequence:5,
+		ChecklistItem:"arrival_check",
+	}
+	checked := true
+	revokedCommand.Checked = &checked
+	revoked,err := professionaloffline.SyncBatch(ctx,principal,[]professionaloffline.Command{revokedCommand},applier)
+	if err != nil || len(revoked)!=1 || revoked[0].State!=professionaloffline.StateRejected || revoked[0].Code!="session_revoked" {
+		t.Fatalf("revoked session must be rejected: %#v %v",revoked,err)
+	}
+
 	eventScopes:=map[string][]string{
 		"dispatch.offer_created":{offers[0].ID,offers[1].ID},
 		"order.provider_assigned":{order.ID},

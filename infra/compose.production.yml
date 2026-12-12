@@ -44,6 +44,9 @@ services:
       OTP_DELIVERY_TOKEN: ${OTP_DELIVERY_TOKEN:?set OTP_DELIVERY_TOKEN}
       OTP_PEPPER: ${OTP_PEPPER:?set OTP_PEPPER}
       SESSION_PEPPER: ${SESSION_PEPPER:?set SESSION_PEPPER}
+      OFFLINE_SYNC_ENCRYPTION_KEY: ${OFFLINE_SYNC_ENCRYPTION_KEY:-}
+      OFFLINE_SYNC_ACTIVE_KEY_ID: ${OFFLINE_SYNC_ACTIVE_KEY_ID:-legacy}
+      OFFLINE_SYNC_ENCRYPTION_KEYS: ${OFFLINE_SYNC_ENCRYPTION_KEYS:-}
       DEFAULT_TENANT_ID: ${DEFAULT_TENANT_ID:?set DEFAULT_TENANT_ID}
       DEFAULT_MARKET_CODE: ${DEFAULT_MARKET_CODE:?set DEFAULT_MARKET_CODE to a two-letter ISO country code}
       BOOTSTRAP_OPERATOR_PHONE: ${BOOTSTRAP_OPERATOR_PHONE:?set BOOTSTRAP_OPERATOR_PHONE in E.164 format}
@@ -112,6 +115,8 @@ services:
       NODE_ENV: production
       PORT: "3000"
       HOSTNAME: "0.0.0.0"
+      MARKETPLACE_PUBLIC_ORIGIN: ${MARKETPLACE_PUBLIC_ORIGIN:-https://${SITE_ADDRESS}}
+      MARKETPLACE_API_INTERNAL_URL: http://api:8080
     healthcheck:
       test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3000').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
       interval: 15s
@@ -143,6 +148,20 @@ services:
       OUTBOX_WORKER_ID: ${OUTBOX_WORKER_ID:-marketplace-outbox-1}
       OUTBOX_PUBLISH_URL: ${OUTBOX_PUBLISH_URL:-}
       OUTBOX_PUBLISH_TOKEN: ${OUTBOX_PUBLISH_TOKEN:-}
+      B2B_WEBHOOK_DELIVERY_ENABLED: ${B2B_WEBHOOK_DELIVERY_ENABLED:-false}
+      B2B_WEBHOOK_COMPATIBILITY_EVIDENCE_REF: ${B2B_WEBHOOK_COMPATIBILITY_EVIDENCE_REF:-}
+      B2B_WEBHOOK_SECRET_LIFECYCLE_EVIDENCE_REF: ${B2B_WEBHOOK_SECRET_LIFECYCLE_EVIDENCE_REF:-}
+      B2B_WEBHOOK_ALLOWED_EVENT_TYPES: ${B2B_WEBHOOK_ALLOWED_EVENT_TYPES:-}
+      B2B_WEBHOOK_SECRET_DIR: /run/secrets/b2b-webhooks
+      B2B_WEBHOOK_METRICS_ADDR: 127.0.0.1:9091
+    volumes:
+      - ${B2B_WEBHOOK_SECRET_HOST_DIR:-./b2b-webhook-secrets}:/run/secrets/b2b-webhooks:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:9091/readyz || exit 1"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+      start_period: 15s
     depends_on:
       postgres:
         condition: service_healthy
@@ -162,6 +181,27 @@ services:
       ANALYTICS_WORKER_ID: ${ANALYTICS_WORKER_ID:-marketplace-analytics-1}
       ANALYTICS_REBUILD_CONFIRM: ${ANALYTICS_REBUILD_CONFIRM:-}
       ANALYTICS_REBUILD_MODE: ${ANALYTICS_REBUILD_MODE:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    networks: [private]
+
+
+  offline-sync-key-rotation:
+    profiles: ["offline-sync-key-rotation"]
+    image: ai-service-marketplace-api:release
+    entrypoint: ["/app/offline-key-rotation"]
+    restart: "no"
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL}
+      OFFLINE_SYNC_ENCRYPTION_KEY: ${OFFLINE_SYNC_ENCRYPTION_KEY:-}
+      OFFLINE_SYNC_ACTIVE_KEY_ID: ${OFFLINE_SYNC_ACTIVE_KEY_ID:-legacy}
+      OFFLINE_SYNC_ENCRYPTION_KEYS: ${OFFLINE_SYNC_ENCRYPTION_KEYS:-}
+      OFFLINE_SYNC_ROTATION_CONFIRM: ${OFFLINE_SYNC_ROTATION_CONFIRM:-}
+      OFFLINE_SYNC_ROTATION_ID: ${OFFLINE_SYNC_ROTATION_ID:-}
+      OFFLINE_SYNC_ROTATION_BATCH_SIZE: ${OFFLINE_SYNC_ROTATION_BATCH_SIZE:-100}
     depends_on:
       postgres:
         condition: service_healthy

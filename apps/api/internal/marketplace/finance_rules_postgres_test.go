@@ -28,7 +28,14 @@ func financeRuleTestPool(t *testing.T) (*pgxpool.Pool, context.Context) {
 	config.ConnConfig.RuntimeParams["search_path"]=schema
 	pool,err:=pgxpool.NewWithConfig(ctx,config);if err!=nil{t.Fatal(err)}
 	t.Cleanup(pool.Close)
-	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","007_market_config.sql","022_identity_memberships.sql"} {
+	for _,name:=range []string{
+		"001_walking_skeleton.sql","002_identity.sql","003_sessions.sql","007_market_config.sql","009_ledger_accounts.sql","011_payment_adapter_contract.sql","012_settlement_reconciliation.sql","015_order_schedule.sql","022_identity_memberships.sql","023_order_tenant_scope.sql","025_auth_devices.sql",
+		"031_operator_action_grants.sql","032_operator_permission_event_integrity.sql",
+		"033_incident_report_intake.sql","034_incident_reviewer_workflow.sql","035_private_incident_evidence.sql","036_ledger_truncate_guard.sql",
+		"037_incident_evidence_lifecycle.sql","038_incident_evidence_deletion.sql","039_incident_evidence_orphan_inventory.sql",
+		"040_finance_rule_lifecycle.sql","041_operator_audit_read_grant.sql","042_order_payment_attribution.sql","043_finance_ledger_account_mappings.sql",
+		"044_finance_rule_applications.sql","057_finance_non_cash_entitlement_expiry_policy.sql",
+	} {
 		raw,readErr:=os.ReadFile(filepath.Join("..","..","migrations",name))
 		if readErr!=nil{t.Fatal(readErr)}
 		if _,applyErr:=execMigrationScript(ctx,pool,raw);applyErr!=nil{t.Fatalf("apply %s: %v",name,applyErr)}
@@ -110,9 +117,15 @@ func TestFinanceRuleLifecyclePostgresSerializesConcurrentApproval(t *testing.T) 
 	service:=financerules.Service{Repository:store,Grants:store,Markets:store,Now:func()time.Time{return now}}
 	ruleID,err:=newID();if err!=nil{t.Fatal(err)}
 	rule:=financerules.Rule{ID:ruleID,Version:1,MarketID:"OM",Currency:"OMR",Kind:financerules.Reward,
-		ValueClass:financerules.NonCashEntitlement,Status:financerules.StatusDraft,Basis:financerules.FixedMinor,
+		ValueClass:financerules.NonCashEntitlement,EntitlementExpiryPolicy:financerules.EntitlementExpiryNone,
+		Status:financerules.StatusDraft,Basis:financerules.FixedMinor,
 		Rate:0,Rounding:financerules.HalfUp,EffectiveFrom:now.Add(time.Hour),Provenance:"adopter-policy:FIN-008/race"}
 	if _,err=service.CreateDraft(ctx,financerules.Actor{TenantID:tenant,IdentityID:author.SubjectID},rule,"draft for concurrency test");err!=nil{t.Fatal(err)}
+	if _,err=pool.Exec(ctx,`UPDATE finance_rule_versions
+		SET entitlement_expiry_policy='after_duration',entitlement_expiry_duration_seconds=3600
+		WHERE tenant_id=$1 AND rule_id=$2 AND version=1`,tenant,ruleID);err==nil{
+		t.Fatal("immutable entitlement expiry policy update unexpectedly succeeded")
+	}
 
 	start:=make(chan struct{})
 	errs:=make(chan error,2)

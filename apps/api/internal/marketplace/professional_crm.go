@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -22,6 +23,7 @@ var (
 	ErrProfessionalExportTooLarge = errors.New("professional CRM export exceeds its row or byte limit")
 	ErrProfessionalExportAuditUnavailable = errors.New("professional export audit contract is unavailable")
 	ErrProfessionalExportIdempotencyConflict = errors.New("professional export idempotency key reused with different content")
+	ErrProfessionalIncomeTotalOverflow = errors.New("professional income total exceeds integer minor-unit range")
 )
 
 const (
@@ -62,11 +64,56 @@ type ProfessionalIncomeUnavailableOrder struct {
 	Reason string `json:"reason"`
 }
 
+type ProfessionalIncomeSource struct {
+	CaseID string `json:"finance_case_id"`
+	CaseType string `json:"finance_case_type"`
+	TenantID string `json:"tenant_id"`
+	ProfessionalIdentityID string `json:"professional_identity_id"`
+	ProviderID string `json:"provider_id"`
+	OrderID string `json:"order_id"`
+	PaymentOperationID string `json:"payment_operation_id"`
+	SourceAttributionID string `json:"source_attribution_id"`
+	SourceJournalID string `json:"source_capture_journal_id"`
+	PayoutJournalID string `json:"payout_journal_id"`
+	SettlementMappingID string `json:"settlement_mapping_id"`
+	ReversalOfCaseID string `json:"reversal_of_case_id,omitempty"`
+	AmountMinor int64 `json:"amount_minor"`
+	SignedAmountMinor int64 `json:"signed_amount_minor"`
+	Currency string `json:"currency"`
+	IsReversal bool `json:"is_reversal"`
+	ReconciledAt time.Time `json:"reconciled_at"`
+}
+
+type ProfessionalIncomeExcludedSource struct {
+	CaseID string `json:"finance_case_id"`
+	CaseType string `json:"finance_case_type"`
+	OrderID string `json:"order_id"`
+	PaymentOperationID string `json:"payment_operation_id"`
+	SourceAttributionID string `json:"source_attribution_id"`
+	SourceJournalID string `json:"source_capture_journal_id"`
+	PayoutJournalID string `json:"payout_journal_id,omitempty"`
+	SettlementMappingID string `json:"settlement_mapping_id,omitempty"`
+	ReversalOfCaseID string `json:"reversal_of_case_id,omitempty"`
+	ReconciledAt *time.Time `json:"reconciled_at,omitempty"`
+	AmountMinor int64 `json:"amount_minor"`
+	Currency string `json:"currency"`
+	Reason string `json:"reason"`
+}
+
+type ProfessionalIncomeCurrencyTotal struct {
+	Currency string `json:"currency"`
+	TotalMinor int64 `json:"total_minor"`
+	SourceCount int `json:"source_count"`
+}
+
 type ProfessionalIncomeReport struct {
 	From time.Time `json:"from"`
 	To time.Time `json:"to"`
 	IncomeAttributionAvailable bool `json:"income_attribution_available"`
 	IncludedSources int `json:"included_sources"`
+	Sources []ProfessionalIncomeSource `json:"sources"`
+	TotalsByCurrency []ProfessionalIncomeCurrencyTotal `json:"totals_by_currency"`
+	ExcludedSources []ProfessionalIncomeExcludedSource `json:"excluded_sources"`
 	ExcludedOrders []ProfessionalIncomeUnavailableOrder `json:"excluded_orders"`
 	ExcludedCount int `json:"excluded_count"`
 	Notice string `json:"notice"`
@@ -267,10 +314,9 @@ func validateProfessionalPeriod(from, to time.Time) error {
 	return nil
 }
 
-// GetProfessionalIncomeReport deliberately excludes orders from income totals
-// until Finance exposes professional payable/settlement allocations. Migration 042
-// records verified gross order-payment capture attribution; gross customer capture
-// is not professional income. Order price snapshots are not earnings evidence.
+// GetProfessionalIncomeReport uses Finance-owned reconciled payable allocations as
+// the only income-bearing evidence. Capture attribution is read only to distinguish
+// missing payment evidence from a gross capture that has no payable allocation.
 func (s *Store) GetProfessionalIncomeReport(ctx context.Context, actor Actor, from, to time.Time, limit int) (ProfessionalIncomeReport, error) {
 	if err := authorizeProfessionalCRM(actor); err != nil {
 		return ProfessionalIncomeReport{}, err
@@ -278,37 +324,135 @@ func (s *Store) GetProfessionalIncomeReport(ctx context.Context, actor Actor, fr
 	if validateProfessionalPeriod(from, to) != nil || limit < 1 || limit > professionalExportMaxRows {
 		return ProfessionalIncomeReport{}, ErrProfessionalCRMInput
 	}
+
+	allocations, err := s.ListFinanceProfessionalPayableAllocations(ctx, actor, from, to, limit)
+	if errors.Is(err, ErrFinanceProfessionalPayableAllocationTooLarge) {
+		return ProfessionalIncomeReport{}, ErrProfessionalExportTooLarge
+	}
+	if err != nil {
+		return ProfessionalIncomeReport{}, err
+	}
+
+	report := ProfessionalIncomeReport{
+		From: from.UTC(), To: to.UTC(), IncomeAttributionAvailable: true,
+		Sources: make([]ProfessionalIncomeSource, 0, len(allocations)),
+		TotalsByCurrency: make([]ProfessionalIncomeCurrencyTotal, 0),
+		ExcludedSources: make([]ProfessionalIncomeExcludedSource, 0),
+		ExcludedOrders: make([]ProfessionalIncomeUnavailableOrder, 0),
+		Notice: "Income totals include only Finance-owned reconciled payout allocations. Exact full payout reversals are separate negative source records and are netted in their original currency. Refunds, chargebacks, failed, unknown, unreconciled and incomplete sources are excluded with reasons. Gross customer captures and order price snapshots are never professional income. Finance case sources use the case update/reconciliation time window; orders without a Finance case in that window are listed separately using order creation time.",
+	}
+
+	caseOrders := make(map[string]struct{}, len(allocations))
+	totals := make(map[string]*ProfessionalIncomeCurrencyTotal)
+	const maxInt64 = int64(1<<63 - 1)
+	const minInt64 = -1 << 63
+	for _, allocation := range allocations {
+		if allocation.CaseID == "" || allocation.OrderID == "" {
+			return ProfessionalIncomeReport{}, ErrProfessionalCRMInput
+		}
+		caseOrders[allocation.OrderID] = struct{}{}
+		if !allocation.Included {
+			if allocation.ExclusionReason == "" {
+				return ProfessionalIncomeReport{}, ErrProfessionalCRMInput
+			}
+			report.ExcludedSources = append(report.ExcludedSources, ProfessionalIncomeExcludedSource{
+				CaseID: allocation.CaseID, CaseType: allocation.CaseType, OrderID: allocation.OrderID,
+				PaymentOperationID: allocation.SourcePaymentOperationID, SourceAttributionID: allocation.SourceAttributionID,
+				SourceJournalID: allocation.SourceJournalID, PayoutJournalID: allocation.ReconciledJournalID,
+				SettlementMappingID: allocation.SettlementMappingID, ReversalOfCaseID: allocation.ReversalOfCaseID,
+				ReconciledAt: allocation.ReconciledAt,
+				AmountMinor: allocation.AmountMinor, Currency: allocation.Currency, Reason: allocation.ExclusionReason,
+			})
+			continue
+		}
+		if allocation.AmountMinor <= 0 || allocation.Currency == "" || allocation.ReconciledAt == nil ||
+			(allocation.CaseType != FinanceCasePayout && allocation.CaseType != FinanceCasePayoutReversal) ||
+			allocation.IsReversal != (allocation.CaseType == FinanceCasePayoutReversal) ||
+			(allocation.IsReversal && allocation.ReversalOfCaseID == "") ||
+			allocation.TenantID != actor.TenantID || allocation.ProfessionalIdentityID != actor.SubjectID ||
+			allocation.ProviderID == "" || allocation.SourcePaymentOperationID == "" ||
+			allocation.SourceAttributionID == "" || allocation.SourceJournalID == "" ||
+			allocation.ReconciledJournalID == "" || allocation.SettlementMappingID == "" {
+			return ProfessionalIncomeReport{}, ErrProfessionalCRMInput
+		}
+		signedAmount := allocation.AmountMinor
+		if allocation.IsReversal {
+			signedAmount = -signedAmount
+		}
+		total := totals[allocation.Currency]
+		if total == nil {
+			total = &ProfessionalIncomeCurrencyTotal{Currency: allocation.Currency}
+			totals[allocation.Currency] = total
+		}
+		if signedAmount > 0 && total.TotalMinor > maxInt64-signedAmount ||
+			signedAmount < 0 && total.TotalMinor < minInt64-signedAmount {
+			return ProfessionalIncomeReport{}, ErrProfessionalIncomeTotalOverflow
+		}
+		total.TotalMinor += signedAmount
+		total.SourceCount++
+		report.Sources = append(report.Sources, ProfessionalIncomeSource{
+			CaseID: allocation.CaseID, CaseType: allocation.CaseType, TenantID: allocation.TenantID,
+			ProfessionalIdentityID: allocation.ProfessionalIdentityID, ProviderID: allocation.ProviderID,
+			OrderID: allocation.OrderID, PaymentOperationID: allocation.SourcePaymentOperationID,
+			SourceAttributionID: allocation.SourceAttributionID, SourceJournalID: allocation.SourceJournalID,
+			PayoutJournalID: allocation.ReconciledJournalID, SettlementMappingID: allocation.SettlementMappingID,
+			ReversalOfCaseID: allocation.ReversalOfCaseID, AmountMinor: allocation.AmountMinor,
+			SignedAmountMinor: signedAmount, Currency: allocation.Currency, IsReversal: allocation.IsReversal,
+			ReconciledAt: allocation.ReconciledAt.UTC(),
+		})
+	}
+
+	caseOrderIDs := make([]string, 0, len(caseOrders))
+	for orderID := range caseOrders {
+		caseOrderIDs = append(caseOrderIDs, orderID)
+	}
+	sort.Strings(caseOrderIDs)
+
 	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
 	if err != nil {
 		return ProfessionalIncomeReport{}, err
 	}
 	defer tx.Rollback(ctx)
 	rows, err := tx.Query(ctx, `
-		SELECT o.id,o.currency
+		SELECT o.id,o.currency,a.id,po.id
 		FROM orders o
 		JOIN provider_profiles p
 		  ON p.id=o.assigned_provider_id AND p.identity_id=$1 AND p.tenant_id=$2
+		LEFT JOIN payment_order_attributions a
+		  ON a.tenant_id=o.tenant_id AND a.order_id=o.id
+		LEFT JOIN payment_operations po
+		  ON po.id=a.operation_id AND po.tenant_id=a.tenant_id AND po.order_id=a.order_id
+			AND po.operation_type='capture' AND po.status='succeeded'
+			AND po.amount_minor=a.amount_minor AND po.currency=a.currency AND a.currency=o.currency
 		WHERE o.tenant_id=$2 AND o.created_at >= $3 AND o.created_at < $4
+			AND NOT (o.id=ANY($5::text[]))
 		ORDER BY o.created_at DESC,o.id DESC
-		LIMIT $5
-	`, actor.SubjectID, actor.TenantID, from.UTC(), to.UTC(), limit+1)
+		LIMIT $6
+	`, actor.SubjectID, actor.TenantID, from.UTC(), to.UTC(), caseOrderIDs, limit+1)
 	if err != nil {
 		return ProfessionalIncomeReport{}, err
 	}
-	unattributed := make([]ProfessionalIncomeUnavailableOrder, 0, limit)
 	for rows.Next() {
 		var item ProfessionalIncomeUnavailableOrder
-		if err = rows.Scan(&item.OrderID, &item.Currency); err != nil {
+		var attributionID, paymentOperationID *string
+		if err = rows.Scan(&item.OrderID, &item.Currency, &attributionID, &paymentOperationID); err != nil {
 			rows.Close()
 			return ProfessionalIncomeReport{}, err
 		}
-		if len(unattributed) == limit {
+		if len(report.ExcludedOrders) == limit {
 			rows.Close()
 			return ProfessionalIncomeReport{}, ErrProfessionalExportTooLarge
 		}
 		item.Status = "professional_income_unavailable"
-		item.Reason = "Finance has no professional payable/settlement allocation for this order; gross customer capture is not professional income"
-		unattributed = append(unattributed, item)
+		switch {
+		case attributionID == nil:
+			item.Reason = "missing_order_payment_attribution"
+		case paymentOperationID == nil:
+			item.Reason = "unverified_order_payment_capture"
+		default:
+			item.Reason = "verified_gross_capture_without_payable_allocation_in_report_window"
+		}
+		report.ExcludedOrders = append(report.ExcludedOrders, item)
 	}
 	if err = rows.Err(); err != nil {
 		rows.Close()
@@ -318,11 +462,21 @@ func (s *Store) GetProfessionalIncomeReport(ctx context.Context, actor Actor, fr
 	if err = tx.Commit(ctx); err != nil {
 		return ProfessionalIncomeReport{}, err
 	}
-	return ProfessionalIncomeReport{
-		From: from.UTC(), To: to.UTC(), IncomeAttributionAvailable: false,
-		IncludedSources: 0, ExcludedOrders: unattributed, ExcludedCount: len(unattributed),
-		Notice: "Income totals remain unavailable until Finance provides immutable professional payable/settlement allocations. Order-payment capture amounts are gross customer payments, not professional income; currencies are not aggregated.",
-	}, nil
+	if len(report.Sources)+len(report.ExcludedSources)+len(report.ExcludedOrders) > limit {
+		return ProfessionalIncomeReport{}, ErrProfessionalExportTooLarge
+	}
+
+	currencies := make([]string, 0, len(totals))
+	for currency := range totals {
+		currencies = append(currencies, currency)
+	}
+	sort.Strings(currencies)
+	for _, currency := range currencies {
+		report.TotalsByCurrency = append(report.TotalsByCurrency, *totals[currency])
+	}
+	report.IncludedSources = len(report.Sources)
+	report.ExcludedCount = len(report.ExcludedSources) + len(report.ExcludedOrders)
+	return report, nil
 }
 
 func normalizeProfessionalExportRequest(request ProfessionalCRMExportRequest) (ProfessionalCRMExportRequest, error) {
@@ -337,8 +491,8 @@ func normalizeProfessionalExportRequest(request ProfessionalCRMExportRequest) (P
 	if request.Limit < 1 || request.Limit > professionalExportMaxRows {
 		return ProfessionalCRMExportRequest{}, ErrProfessionalCRMInput
 	}
-	request.From = request.From.UTC()
-	request.To = request.To.UTC()
+	request.From = request.From.UTC().Truncate(time.Microsecond)
+	request.To = request.To.UTC().Truncate(time.Microsecond)
 	return request, nil
 }
 

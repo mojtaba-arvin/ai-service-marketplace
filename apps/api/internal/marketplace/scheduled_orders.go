@@ -45,6 +45,11 @@ func (s *Store) CreateScheduledOrder(ctx context.Context,actor Actor,idempotency
 // atomically stores its exact version and canonical answer snapshot with the order.
 func (s *Store) CreateScheduledOrderWithAnswers(ctx context.Context,actor Actor,idempotencyKey,menuID string,
  scheduledAt time.Time,country,region,city,area string,answersJSON []byte) (Order,bool,error) {
+ return s.CreateScheduledOrderWithAddressAndAnswers(ctx,actor,idempotencyKey,menuID,scheduledAt,country,region,city,area,"",answersJSON)
+}
+
+func (s *Store) CreateScheduledOrderWithAddressAndAnswers(ctx context.Context,actor Actor,idempotencyKey,menuID string,
+ scheduledAt time.Time,country,region,city,area,savedAddressID string,answersJSON []byte) (Order,bool,error) {
 	if actor.Role!=RoleCustomer || actor.SubjectID=="" || actor.TenantID=="" {
 		return Order{},false,ErrForbidden
 	}
@@ -71,17 +76,18 @@ func (s *Store) CreateScheduledOrderWithAnswers(ctx context.Context,actor Actor,
 	var prior Order
 	var priorMenuID string
  var priorAnswers *string
+ var priorSavedAddressID *string
 	err=tx.QueryRow(ctx,`
 		SELECT o.id,o.customer_id,o.amount_minor,o.currency,o.status,o.price_version_id,v.menu_id,
-			o.scheduled_at,o.country_code,o.region_code,o.city_code,o.area_code,a.answers::text
+			o.scheduled_at,o.country_code,o.region_code,o.city_code,o.area_code,a.answers::text,o.saved_address_id
 		FROM orders o JOIN service_price_versions v ON v.id=o.price_version_id
  LEFT JOIN order_service_form_answers a ON a.order_id=o.id
 		WHERE o.customer_id=$1 AND o.idempotency_key=$2 AND o.tenant_id=$3
 	`,actor.SubjectID,idempotencyKey,actor.TenantID).Scan(&prior.ID,&prior.CustomerID,&prior.AmountMinor,&prior.Currency,
 		&prior.Status,&prior.PriceVersionID,&priorMenuID,&prior.ScheduledAt,&prior.CountryCode,
-		&prior.RegionCode,&prior.CityCode,&prior.AreaCode,&priorAnswers)
+		&prior.RegionCode,&prior.CityCode,&prior.AreaCode,&priorAnswers,&priorSavedAddressID)
 	if err==nil {
-		if !sameScheduledOrder(prior,menuID,scheduledAt,country,region,city,area,priorMenuID) || !sameFormAnswers(priorAnswers,canonicalAnswers) {
+		if !sameScheduledOrder(prior,menuID,scheduledAt,country,region,city,area,priorMenuID) || !sameFormAnswers(priorAnswers,canonicalAnswers) || !sameSavedAddressID(priorSavedAddressID,savedAddressID) {
 			return Order{},false,ErrOrderIdempotencyConflict
 		}
 		if err=tx.Commit(ctx); err!=nil { return Order{},false,err }
@@ -105,8 +111,8 @@ func (s *Store) CreateScheduledOrderWithAnswers(ctx context.Context,actor Actor,
 	if err!=nil { return Order{},false,err }
 	if !enabled { return Order{},false,ErrPriceUnavailable }
 
-	var marketCurrency string
-	err=tx.QueryRow(ctx,`SELECT currency FROM markets WHERE code=$1 AND enabled=true`,country).Scan(&marketCurrency)
+	var marketCurrency,marketLocale string
+	err=tx.QueryRow(ctx,`SELECT currency,default_locale FROM markets WHERE code=$1 AND enabled=true`,country).Scan(&marketCurrency,&marketLocale)
 	if errors.Is(err,pgx.ErrNoRows) { return Order{},false,ErrMarketUnavailable }
 	if err!=nil { return Order{},false,err }
 	if marketCurrency!=version.Currency { return Order{},false,ErrPriceUnavailable }
@@ -143,31 +149,47 @@ func (s *Store) CreateScheduledOrderWithAnswers(ctx context.Context,actor Actor,
   if decodeErr!=nil{return Order{},false,fmt.Errorf("%w: published schema is invalid",ErrServiceFormAnswersInvalid)}
   if validateErr:=serviceforms.ValidateAnswers(definition,canonicalAnswers);validateErr!=nil{return Order{},false,fmt.Errorf("%w: %v",ErrServiceFormAnswersInvalid,validateErr)}
  }
+ var addressSnapshot []byte
+ if savedAddressID!="" {
+  err=tx.QueryRow(ctx,`
+   SELECT jsonb_build_object(
+    'id',id,'label',label,'address_line1',address_line1,'address_line2',address_line2,
+    'locality',locality,'region',region,'postal_code',postal_code,'country_code',country_code,
+    'formatted_address',formatted_address,'latitude',latitude,'longitude',longitude
+   )
+   FROM customer_addresses
+   WHERE id=$1 AND identity_id=$2 AND tenant_id=$3 AND market_code=$4 AND locale=$5
+   FOR SHARE
+  `,savedAddressID,actor.SubjectID,actor.TenantID,country,marketLocale).Scan(&addressSnapshot)
+  if errors.Is(err,pgx.ErrNoRows) { return Order{},false,ErrAddressNotFound }
+  if err!=nil { return Order{},false,err }
+ }
 	id,err:=newID()
 	if err!=nil { return Order{},false,err }
 	var createdID string
 	err=tx.QueryRow(ctx,`
 		INSERT INTO orders(id,customer_id,idempotency_key,amount_minor,currency,status,price_version_id,
-			scheduled_at,country_code,region_code,city_code,area_code,tenant_id)
-		VALUES($1,$2,$3,$4,$5,'requested',$6,$7,$8,$9,$10,$11,$12)
+			scheduled_at,country_code,region_code,city_code,area_code,tenant_id,saved_address_id,order_address_snapshot,order_address_snapshot_at)
+		VALUES($1,$2,$3,$4,$5,'requested',$6,$7,$8,$9,$10,$11,$12,NULLIF($13,''),$14::jsonb,CASE WHEN $13='' THEN NULL ELSE now() END)
 		ON CONFLICT(customer_id,idempotency_key) DO NOTHING
 		RETURNING id
 	`,id,actor.SubjectID,idempotencyKey,version.AmountMinor,version.Currency,version.ID,
-		scheduledAt,country,region,city,area,actor.TenantID).Scan(&createdID)
+		scheduledAt,country,region,city,area,actor.TenantID,savedAddressID,addressSnapshot).Scan(&createdID)
 	if errors.Is(err,pgx.ErrNoRows) {
 		var existing Order
 		var existingMenuID string
+  var existingSavedAddressID *string
 		err=tx.QueryRow(ctx,`
 			SELECT o.id,o.customer_id,o.amount_minor,o.currency,o.status,o.price_version_id,v.menu_id,
-				o.scheduled_at,o.country_code,o.region_code,o.city_code,o.area_code
+				o.scheduled_at,o.country_code,o.region_code,o.city_code,o.area_code,o.saved_address_id
 			FROM orders o JOIN service_price_versions v ON v.id=o.price_version_id
 			WHERE o.customer_id=$1 AND o.idempotency_key=$2 AND o.tenant_id=$3
 		`,actor.SubjectID,idempotencyKey,actor.TenantID).Scan(&existing.ID,&existing.CustomerID,&existing.AmountMinor,&existing.Currency,
 			&existing.Status,&existing.PriceVersionID,&existingMenuID,&existing.ScheduledAt,&existing.CountryCode,
-			&existing.RegionCode,&existing.CityCode,&existing.AreaCode)
+			&existing.RegionCode,&existing.CityCode,&existing.AreaCode,&existingSavedAddressID)
 		if errors.Is(err,pgx.ErrNoRows) { return Order{},false,ErrOrderIdempotencyConflict }
 		if err!=nil { return Order{},false,err }
-		if !sameScheduledOrder(existing,menuID,scheduledAt,country,region,city,area,existingMenuID) {
+		if !sameScheduledOrder(existing,menuID,scheduledAt,country,region,city,area,existingMenuID) || !sameSavedAddressID(existingSavedAddressID,savedAddressID) {
 			return Order{},false,ErrOrderIdempotencyConflict
 		}
 		if err=tx.Commit(ctx); err!=nil { return Order{},false,err }
@@ -201,3 +223,8 @@ func canonicalFormAnswers(raw []byte)([]byte,error){
  if len(raw)==0{return nil,nil};var value any;dec:=json.NewDecoder(strings.NewReader(string(raw)));dec.UseNumber();if err:=dec.Decode(&value);err!=nil{return nil,err};if err:=dec.Decode(new(any));!errors.Is(err,io.EOF){return nil,errors.New("trailing JSON")};return json.Marshal(value)
 }
 func sameFormAnswers(stored *string,submitted []byte)bool{if stored==nil{return len(submitted)==0};storedCanonical,storedErr:=canonicalFormAnswers([]byte(*stored));submittedCanonical,submittedErr:=canonicalFormAnswers(submitted);return storedErr==nil&&submittedErr==nil&&bytes.Equal(submittedCanonical,storedCanonical)}
+
+func sameSavedAddressID(stored *string, submitted string) bool {
+ if submitted=="" { return stored==nil || *stored=="" }
+ return stored!=nil && *stored==submitted
+}

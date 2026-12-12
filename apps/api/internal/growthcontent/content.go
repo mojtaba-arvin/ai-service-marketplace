@@ -38,28 +38,29 @@ var (
 )
 
 type Key struct {
-	Market  string
-	Locale  string
-	Service string
-	Region  string
+	Market string `json:"market"`
+	Locale string `json:"locale"`
+	Service string `json:"service"`
+	Region string `json:"region"`
 }
 
 type Page struct {
+	TenantID string `json:"-"`
 	Key
-	Version        int
-	ServiceSlug    string
-	RegionSlug     string
-	Title          string
-	Description    string
-	StructuredData json.RawMessage
-	Body           string
-	Status         Status
-	PublishedAt    time.Time
-	ScheduledFor   time.Time
-	MarketEnabled  bool
-	LocaleEnabled  bool
-	ServiceVisible bool
-	RegionEnabled  bool
+	Version int `json:"version"`
+	ServiceSlug string `json:"service_slug"`
+	RegionSlug string `json:"region_slug"`
+	Title string `json:"title"`
+	Description string `json:"description"`
+	StructuredData json.RawMessage `json:"structured_data,omitempty"`
+	Body string `json:"body"`
+	Status Status `json:"status"`
+	PublishedAt time.Time `json:"published_at,omitempty"`
+	ScheduledFor time.Time `json:"scheduled_for,omitempty"`
+	MarketEnabled bool `json:"-"`
+	LocaleEnabled bool `json:"-"`
+	ServiceVisible bool `json:"-"`
+	RegionEnabled bool `json:"-"`
 }
 
 // Eligible is deliberately strict: public visibility requires the exact
@@ -78,6 +79,9 @@ func Validate(p Page) error {
 		len(strings.TrimSpace(p.Title)) == 0 || len(p.Title) > 160 ||
 		len(strings.TrimSpace(p.Description)) == 0 || len(p.Description) > 320 ||
 		len(strings.TrimSpace(p.Body)) < 200 || len(strings.Fields(p.Body)) < 40 || len(p.Body) > 50000 {
+		return ErrInvalid
+	}
+	if len(p.StructuredData) > 16*1024 {
 		return ErrInvalid
 	}
 	if len(p.StructuredData) > 0 {

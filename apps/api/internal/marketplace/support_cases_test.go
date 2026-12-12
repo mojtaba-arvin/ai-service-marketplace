@@ -12,14 +12,21 @@ import (
  "github.com/jackc/pgx/v5/pgxpool"
 )
 
+func ensureSupportCaseMarketFixture(t *testing.T,ctx context.Context,pool *pgxpool.Pool) {
+	t.Helper()
+	if _,err:=pool.Exec(ctx,`INSERT INTO markets(code,default_locale,currency,timezone,policy_version,enabled) VALUES('QA','en','OMR','Asia/Muscat','test-v1',true) ON CONFLICT(code) DO NOTHING`);err!=nil{t.Fatal(err)}
+	if _,err:=pool.Exec(ctx,`INSERT INTO market_locales(market_code,locale,is_default) VALUES('QA','en',true) ON CONFLICT DO NOTHING`);err!=nil{t.Fatal(err)}
+}
+
 func TestSupportCaseLifecycleAndTenantPrivacyPostgres(t *testing.T){
  dsn:=os.Getenv("TEST_DATABASE_URL");if dsn==""{t.Skip("TEST_DATABASE_URL is not configured")}
  ctx,cancel:=context.WithTimeout(context.Background(),30*time.Second);defer cancel()
  pool,err:=pgxpool.New(ctx,dsn);if err!=nil{t.Fatal(err)};defer pool.Close()
- for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","021_support_cases.sql"}{
+ for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","004_catalog.sql","007_market_config.sql","008_catalog_localization.sql","021_support_cases.sql","046_support_escalation_workflow.sql"}{
   raw,e:=os.ReadFile(filepath.Join("..","..","migrations",name));if e!=nil{t.Fatal(e)}
   if _,e=execMigrationScript(ctx, pool, raw);e!=nil{t.Fatalf("apply %s: %v",name,e)}
  }
+ ensureSupportCaseMarketFixture(t,ctx,pool)
  store:=&Store{DB:pool}
  requester:=newTestIdentity(t,ctx,pool);agent:=newTestIdentity(t,ctx,pool);outsider:=newTestIdentity(t,ctx,pool)
  tenant:="support-tenant-"+newTestID(t)
@@ -27,7 +34,7 @@ func TestSupportCaseLifecycleAndTenantPrivacyPostgres(t *testing.T){
  if _,err=pool.Exec(ctx,`INSERT INTO support_agents(tenant_id,identity_id,active) VALUES($1,$2,false)`,tenant,outsider);err!=nil{t.Fatal(err)}
  customer:=Actor{SubjectID:requester,TenantID:tenant,Role:RoleCustomer}
  support:=Actor{SubjectID:agent,TenantID:tenant,Role:RoleSupport}
- created,err:=store.CreateSupportCase(ctx,customer,"billing","high","Refund status","Please review the refund timeline.",time.Now().Add(4*time.Hour))
+ created,err:=store.CreateSupportCase(ctx,customer,"billing","high","Refund status","Please review the refund timeline.",time.Now().Add(4*time.Hour),"QA","en")
  if err!=nil{t.Fatal(err)}
  if created.Status!="open"||created.SLADueAt.IsZero(){t.Fatalf("unexpected case: %+v",created)}
  inactiveSupport:=Actor{SubjectID:outsider,TenantID:tenant,Role:RoleSupport}
@@ -64,7 +71,7 @@ func TestSupportCaseAuditIsolationAndConcurrentTransitionsPostgres(t *testing.T)
 	}
 	defer pool.Close()
 
-	for _, name := range []string{"001_walking_skeleton.sql", "002_identity.sql", "021_support_cases.sql"} {
+	for _, name := range []string{"001_walking_skeleton.sql", "002_identity.sql", "004_catalog.sql", "007_market_config.sql", "008_catalog_localization.sql", "021_support_cases.sql", "046_support_escalation_workflow.sql"} {
 		raw, readErr := os.ReadFile(filepath.Join("..", "..", "migrations", name))
 		if readErr != nil {
 			t.Fatal(readErr)
@@ -74,6 +81,7 @@ func TestSupportCaseAuditIsolationAndConcurrentTransitionsPostgres(t *testing.T)
 		}
 	}
 
+	ensureSupportCaseMarketFixture(t,ctx,pool)
 	store := &Store{DB: pool}
 	requester := newTestIdentity(t, ctx, pool)
 	agent := newTestIdentity(t, ctx, pool)
@@ -94,7 +102,7 @@ func TestSupportCaseAuditIsolationAndConcurrentTransitionsPostgres(t *testing.T)
 	customer := Actor{SubjectID: requester, TenantID: tenant, Role: RoleCustomer}
 	support := Actor{SubjectID: agent, TenantID: tenant, Role: RoleSupport}
 	foreignSupport := Actor{SubjectID: otherTenantAgent, TenantID: otherTenant, Role: RoleSupport}
-	created, err := store.CreateSupportCase(ctx, customer, "billing", "high", "Audit verification", "Verify immutable audit evidence.", time.Now().Add(4*time.Hour))
+	created, err := store.CreateSupportCase(ctx, customer, "billing", "high", "Audit verification", "Verify immutable audit evidence.", time.Now().Add(4*time.Hour),"QA","en")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +189,7 @@ func TestSupportCaseAuditIsolationAndConcurrentTransitionsPostgres(t *testing.T)
 		t.Fatalf("audit rows changed after rejected mutation: %d", preserved)
 	}
 
-	concurrentCase, err := store.CreateSupportCase(ctx, customer, "billing", "normal", "Concurrent transition", "Only one transition may win.", time.Now().Add(4*time.Hour))
+	concurrentCase, err := store.CreateSupportCase(ctx, customer, "billing", "normal", "Concurrent transition", "Only one transition may win.", time.Now().Add(4*time.Hour),"QA","en")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,7 +220,7 @@ func TestSupportCaseAuditIsolationAndConcurrentTransitionsPostgres(t *testing.T)
 	}
 
 
-	assignCase, err := store.CreateSupportCase(ctx, customer, "billing", "normal", "Concurrent assignment", "Assignments must serialize with audit provenance.", time.Now().Add(4*time.Hour))
+	assignCase, err := store.CreateSupportCase(ctx, customer, "billing", "normal", "Concurrent assignment", "Assignments must serialize with audit provenance.", time.Now().Add(4*time.Hour),"QA","en")
 	if err != nil {
 		t.Fatal(err)
 	}

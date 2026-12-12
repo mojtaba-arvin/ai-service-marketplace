@@ -14,11 +14,11 @@ import (
 )
 
 func TestParseActions(t *testing.T) {
-	actions, err := parseActions("analytics:read, incident:review, incident:evidence:manage, order:assign,order:read")
+	actions, err := parseActions("analytics:read, incident:review, incident:evidence:manage, order:assign,order:read,b2b:integrations:credentials:manage")
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"analytics:read", "incident:evidence:manage", "incident:review", "order:assign", "order:read"}
+	want := []string{"analytics:read", "b2b:integrations:credentials:manage", "incident:evidence:manage", "incident:review", "order:assign", "order:read"}
 	if !reflect.DeepEqual(actions, want) {
 		t.Fatalf("parseActions() = %#v, want %#v", actions, want)
 	}
@@ -73,7 +73,7 @@ func TestBootstrapPostgresOneTimeAndImmutableAudit(t *testing.T) {
 	if _, err = pool.Exec(ctx, "ALTER TABLE orders ADD COLUMN IF NOT EXISTS tenant_id text"); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"002_identity.sql", "022_identity_memberships.sql", "031_operator_action_grants.sql", "032_operator_permission_event_integrity.sql", "033_incident_report_intake.sql", "034_incident_reviewer_workflow.sql", "035_private_incident_evidence.sql", "036_ledger_truncate_guard.sql", "037_incident_evidence_lifecycle.sql"} {
+	for _, name := range []string{"002_identity.sql", "022_identity_memberships.sql", "031_operator_action_grants.sql", "032_operator_permission_event_integrity.sql", "033_incident_report_intake.sql", "034_incident_reviewer_workflow.sql", "035_private_incident_evidence.sql", "036_ledger_truncate_guard.sql", "037_incident_evidence_lifecycle.sql", "052_identity_membership_lifecycle.sql"} {
 		raw, readErr := os.ReadFile(filepath.Join("..", "..", "migrations", name))
 		if readErr != nil {
 			t.Fatal(readErr)

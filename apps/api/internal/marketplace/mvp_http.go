@@ -111,6 +111,8 @@ func (s *Store) ListProfessionalOffers(ctx context.Context, actor Actor) ([]Disp
             off.timezone,off.status,off.expires_at,off.created_at
         FROM dispatch_offers off
         JOIN provider_profiles p ON p.id=off.provider_id
+        JOIN identity_memberships im ON im.identity_id=p.identity_id AND im.tenant_id=p.tenant_id
+          AND im.role='professional' AND im.status='active'
         WHERE p.identity_id=$1 AND p.tenant_id=$2
           AND off.status='offered' AND off.expires_at>now()
         ORDER BY off.expires_at,off.created_at
@@ -190,6 +192,8 @@ func (s *Store) ListProfessionalOrders(ctx context.Context, actor Actor) ([]Prof
             o.country_code,o.region_code,o.city_code,o.area_code
         FROM orders o
         JOIN provider_profiles p ON p.id=o.assigned_provider_id
+        JOIN identity_memberships im ON im.identity_id=p.identity_id AND im.tenant_id=p.tenant_id
+          AND im.role='professional' AND im.status='active'
         WHERE p.identity_id=$1 AND p.tenant_id=$2
           AND o.tenant_id=p.tenant_id
           AND o.status IN ('accepted','in_progress')
@@ -302,6 +306,7 @@ func (s *Store) TransitionOrderAsActor(ctx context.Context, actor Actor, orderID
         if err != nil || orderTenantID == nil || tenantID != *orderTenantID || tenantID != actor.TenantID {
             return Order{}, ErrForbidden
         }
+        if err=authorizeMembershipTx(ctx,tx,actor,RoleProfessional);err!=nil { return Order{},ErrForbidden }
         action := ActionOrderStart
         if target == "completed" {
             action = ActionOrderComplete
@@ -414,6 +419,28 @@ func (h *Handler) serveMVP(w http.ResponseWriter, r *http.Request) bool {
         h.getPublishedServiceForm(w,r); return true
     case r.Method == http.MethodGet && path == "/v1/catalog":
         h.publicCatalog(w,r); return true
+    case r.Method == http.MethodGet && path == "/v1/operator/pricing/menus":
+        h.operatorPriceMenus(w,r); return true
+    case r.Method == http.MethodPost && strings.HasPrefix(path,"/v1/operator/pricing/menus/") && strings.HasSuffix(path,"/publish"):
+        h.publishOperatorPriceVersion(w,r); return true
+    case r.Method == http.MethodPost && strings.HasPrefix(path,"/v1/professional/orders/") && strings.HasSuffix(path,"/quotes"):
+        h.createOrderQuote(w,r); return true
+    case r.Method == http.MethodGet && strings.HasPrefix(path,"/v1/professional/orders/") && strings.HasSuffix(path,"/quotes"):
+        h.listOrderQuotes(w,r); return true
+    case r.Method == http.MethodGet && strings.HasPrefix(path,"/v1/orders/") && strings.HasSuffix(path,"/quotes"):
+        h.listOrderQuotes(w,r); return true
+    case r.Method == http.MethodPost && strings.HasPrefix(path,"/v1/orders/") &&
+        strings.Contains(path,"/quotes/") && (strings.HasSuffix(path,"/approve") || strings.HasSuffix(path,"/reject")):
+        h.decideOrderQuote(w,r); return true
+    case r.Method == http.MethodPost && strings.HasPrefix(path,"/v1/professional/orders/") &&
+        strings.Contains(path,"/quotes/") && strings.HasSuffix(path,"/accept"):
+        h.acceptOrderQuote(w,r); return true
+    case r.Method == http.MethodPost && strings.HasPrefix(path,"/v1/professional/orders/") &&
+        strings.Contains(path,"/quotes/") && strings.HasSuffix(path,"/variations"):
+        h.proposeOrderQuoteVariation(w,r); return true
+    case r.Method == http.MethodGet && strings.HasPrefix(path,"/v1/professional/orders/") &&
+        strings.HasSuffix(path,"/variations"):
+        h.listOrderQuoteVariations(w,r); return true
     case r.Method == http.MethodPost && path == "/v1/orders":
         h.createScheduledOrder(w,r); return true
     case r.Method == http.MethodGet && path == "/v1/orders":
@@ -422,6 +449,16 @@ func (h *Handler) serveMVP(w http.ResponseWriter, r *http.Request) bool {
         h.reorderScheduledOrder(w,r); return true
     case r.Method == http.MethodPost && strings.HasPrefix(path,"/v1/orders/") && strings.HasSuffix(path,"/completion-approval"):
         h.approveOrderCompletion(w,r); return true
+    case r.Method == http.MethodGet && strings.HasPrefix(path,"/v1/orders/") && strings.HasSuffix(path,"/variations"):
+        h.listOrderQuoteVariations(w,r); return true
+    case r.Method == http.MethodPost && strings.HasPrefix(path,"/v1/orders/") &&
+        strings.Contains(path,"/variations/") &&
+        (strings.HasSuffix(path,"/approve") || strings.HasSuffix(path,"/reject")):
+        h.decideOrderQuoteVariation(w,r); return true
+    case r.Method == http.MethodGet && strings.HasPrefix(path,"/v1/orders/") && strings.HasSuffix(path,"/address"):
+        h.orderAddressSnapshot(w,r,RoleCustomer); return true
+    case r.Method == http.MethodGet && strings.HasPrefix(path,"/v1/professional/orders/") && strings.HasSuffix(path,"/address"):
+        h.orderAddressSnapshot(w,r,RoleProfessional); return true
     case r.Method == http.MethodGet && strings.HasPrefix(path,"/v1/orders/"):
         h.orderTimeline(w,r); return true
     case r.Method == http.MethodPost && strings.HasPrefix(path,"/v1/orders/") && strings.HasSuffix(path,"/cancel"):
@@ -517,6 +554,77 @@ func (h *Handler) publicCatalog(w http.ResponseWriter, r *http.Request) {
     })
 }
 
+func (h *Handler) operatorPriceMenus(w http.ResponseWriter, r *http.Request) {
+    w.Header().Set("Cache-Control","private, no-store")
+    if _, err := h.platformOperatorForRequest(r); err != nil {
+        writeError(w,http.StatusForbidden,"platform catalog operator membership is required")
+        return
+    }
+    market, err := h.Store.GetMarket(r.Context(),h.DefaultMarketCode)
+    if err != nil {
+        writeError(w,http.StatusServiceUnavailable,"configured market is unavailable")
+        return
+    }
+    items, err := h.Store.ListPublicCatalog(r.Context(),h.DefaultMarketCode)
+    if err != nil {
+        writeError(w,http.StatusServiceUnavailable,"market pricing catalog is unavailable")
+        return
+    }
+    writeJSON(w,http.StatusOK,map[string]any{"market":market.Code,"currency":market.Currency,"items":items})
+}
+
+func (h *Handler) publishOperatorPriceVersion(w http.ResponseWriter, r *http.Request) {
+    w.Header().Set("Cache-Control","private, no-store")
+    actor, err := h.platformOperatorForRequest(r)
+    if err != nil {
+        writeError(w,http.StatusForbidden,"platform catalog operator membership is required")
+        return
+    }
+    parts := strings.Split(strings.Trim(r.URL.Path,"/"),"/")
+    if len(parts) != 6 || parts[0] != "v1" || parts[1] != "operator" || parts[2] != "pricing" ||
+        parts[3] != "menus" || parts[4] == "" || parts[5] != "publish" {
+        writeError(w,http.StatusNotFound,"not found")
+        return
+    }
+    var in struct {
+        AmountMinor int64 `json:"amount_minor"`
+        Currency string `json:"currency"`
+        ExpectedActiveVersionID json.RawMessage `json:"expected_active_version_id"`
+    }
+    decoder := json.NewDecoder(r.Body)
+    decoder.DisallowUnknownFields()
+    if decoder.Decode(&in) != nil || decoder.Decode(new(any)) != io.EOF || len(in.ExpectedActiveVersionID) == 0 {
+        writeError(w,http.StatusBadRequest,"amount_minor, currency and expected_active_version_id are required")
+        return
+    }
+    var expected *string
+    if string(in.ExpectedActiveVersionID) != "null" {
+        var value string
+        if json.Unmarshal(in.ExpectedActiveVersionID,&value) != nil || strings.TrimSpace(value) == "" {
+            writeError(w,http.StatusBadRequest,"expected_active_version_id must be a version ID or null")
+            return
+        }
+        expected = &value
+    }
+    version, created, err := h.Store.PublishMarketPriceVersion(
+        r.Context(),actor,h.DefaultMarketCode,parts[4],r.Header.Get("Idempotency-Key"),
+        expected,in.AmountMinor,in.Currency,
+    )
+    if err != nil {
+        status := http.StatusUnprocessableEntity
+        if errors.Is(err,ErrForbidden) { status = http.StatusForbidden }
+        if errors.Is(err,ErrPriceMenuNotFound) { status = http.StatusNotFound }
+        if errors.Is(err,ErrPricePublishConflict) || errors.Is(err,ErrPricePublishIdempotencyConflict) { status = http.StatusConflict }
+        if errors.Is(err,ErrInvalidPricePublishInput) { status = http.StatusBadRequest }
+        if errors.Is(err,ErrMarketUnavailable) || errors.Is(err,ErrPriceUnavailable) { status = http.StatusUnprocessableEntity }
+        writeError(w,status,err.Error())
+        return
+    }
+    code := http.StatusOK
+    if created { code = http.StatusCreated }
+    writeJSON(w,code,map[string]any{"version":version,"created":created})
+}
+
 func (h *Handler) createScheduledOrder(w http.ResponseWriter, r *http.Request) {
     actor, err := h.actorForRole(r,RoleCustomer)
     if err != nil {
@@ -531,6 +639,7 @@ func (h *Handler) createScheduledOrder(w http.ResponseWriter, r *http.Request) {
         CityCode string `json:"city_code"`
         AreaCode string `json:"area_code"`
         Answers json.RawMessage `json:"answers"`
+        SavedAddressID string `json:"saved_address_id"`
     }
     if json.NewDecoder(r.Body).Decode(&in) != nil {
         writeError(w,http.StatusBadRequest,"invalid JSON")
@@ -540,13 +649,13 @@ func (h *Handler) createScheduledOrder(w http.ResponseWriter, r *http.Request) {
         writeError(w,http.StatusUnprocessableEntity,"orders are limited to the configured launch market")
         return
     }
-    order, created, err := h.Store.CreateScheduledOrderWithAnswers(r.Context(),actor,r.Header.Get("Idempotency-Key"),
-        in.MenuID,in.ScheduledAt,in.CountryCode,in.RegionCode,in.CityCode,in.AreaCode,in.Answers)
+    order, created, err := h.Store.CreateScheduledOrderWithAddressAndAnswers(r.Context(),actor,r.Header.Get("Idempotency-Key"),
+        in.MenuID,in.ScheduledAt,in.CountryCode,in.RegionCode,in.CityCode,in.AreaCode,in.SavedAddressID,in.Answers)
     if err != nil {
         status := http.StatusUnprocessableEntity
         if errors.Is(err,ErrForbidden) { status=http.StatusForbidden }
         if errors.Is(err,ErrOrderIdempotencyConflict) { status=http.StatusConflict }
-        if errors.Is(err,ErrPriceMenuNotFound) || errors.Is(err,ErrServiceFormNotFound) { status=http.StatusNotFound }
+        if errors.Is(err,ErrPriceMenuNotFound) || errors.Is(err,ErrServiceFormNotFound) || errors.Is(err,ErrAddressNotFound) { status=http.StatusNotFound }
         if errors.Is(err,ErrServiceFormAnswersRequired) || errors.Is(err,ErrServiceFormAnswersInvalid) { status=http.StatusUnprocessableEntity }
         writeError(w,status,err.Error())
         return
@@ -1309,3 +1418,28 @@ func (h *Handler) operatorIncidents(w http.ResponseWriter, r *http.Request) {
 	}
 	writeError(w, http.StatusNotFound, "not found")
 }
+
+func (h *Handler) orderAddressSnapshot(w http.ResponseWriter, r *http.Request, role Role) {
+ w.Header().Set("Cache-Control", "private, no-store")
+ w.Header().Set("Pragma", "no-cache")
+ actor,err:=h.actorForRole(r,role)
+ if err!=nil { writeError(w,http.StatusForbidden,"authorized order membership is required"); return }
+ parts:=strings.Split(strings.Trim(r.URL.Path,"/"),"/")
+ var orderID string
+ if role==RoleCustomer && len(parts)==4 && parts[0]=="v1" && parts[1]=="orders" && parts[3]=="address" {
+  orderID=parts[2]
+ } else if role==RoleProfessional && len(parts)==5 && parts[0]=="v1" && parts[1]=="professional" && parts[2]=="orders" && parts[4]=="address" {
+  orderID=parts[3]
+ } else {
+  writeError(w,http.StatusNotFound,"not found"); return
+ }
+ snapshot,err:=h.Store.GetOrderAddressSnapshot(r.Context(),actor,orderID)
+ if err!=nil {
+  if errors.Is(err,ErrOrderNotFound) { writeError(w,http.StatusNotFound,"order address not found"); return }
+  if errors.Is(err,ErrForbidden) { writeError(w,http.StatusForbidden,"order address access denied"); return }
+  writeError(w,http.StatusInternalServerError,"could not load order address"); return
+ }
+ w.Header().Set("Cache-Control","private, no-store")
+ writeJSON(w,http.StatusOK,map[string]any{"address":snapshot})
+}
+

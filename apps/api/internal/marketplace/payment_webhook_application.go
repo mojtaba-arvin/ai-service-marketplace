@@ -14,6 +14,40 @@ import (
 
 const maxPaymentWebhookPayloadBytes = 1 << 20
 
+// recordWebhookReceiptTx is the shared provider/event payload-deduplication
+// primitive used by payment-operation and finance-case webhook transactions.
+// Each aggregate supplies its own receipt table and keeps its own state/audit
+// transition in the same transaction.
+func recordWebhookReceiptTx(
+	ctx context.Context,
+	tx pgx.Tx,
+	insertSQL string,
+	lookupSQL string,
+	insertArgs []any,
+	lookupArgs []any,
+	payloadHash []byte,
+	conflict error,
+) (bool, error) {
+	if len(payloadHash) != sha256.Size || conflict == nil {
+		return false, ErrPaymentStateConflict
+	}
+	tag, err := tx.Exec(ctx, insertSQL, insertArgs...)
+	if err != nil {
+		return false, err
+	}
+	if tag.RowsAffected() != 0 {
+		return false, nil
+	}
+	var existingHash []byte
+	if err = tx.QueryRow(ctx, lookupSQL, lookupArgs...).Scan(&existingHash); err != nil {
+		return false, err
+	}
+	if len(existingHash) != sha256.Size || subtle.ConstantTimeCompare(existingHash, payloadHash) != 1 {
+		return false, conflict
+	}
+	return true, nil
+}
+
 func validPaymentProviderCode(value string) bool {
 	if len(value) < 2 || len(value) > 41 || value[0] < 'a' || value[0] > 'z' {
 		return false
@@ -79,28 +113,19 @@ func (s *Store) ApplyPaymentWebhook(
 	}
 	defer tx.Rollback(ctx)
 
-	tag, err := tx.Exec(ctx, `
-		INSERT INTO payment_webhook_receipts(id,provider_code,event_id,payload_hash)
-		VALUES($1,$2,$3,$4)
-		ON CONFLICT(provider_code,event_id) DO NOTHING
-	`, receiptID, providerCode, event.EventID, payloadHash[:])
+	_, err = recordWebhookReceiptTx(ctx, tx,
+		`INSERT INTO payment_webhook_receipts(id,provider_code,event_id,payload_hash)
+			VALUES($1,$2,$3,$4)
+			ON CONFLICT(provider_code,event_id) DO NOTHING`,
+		`SELECT payload_hash FROM payment_webhook_receipts
+			WHERE provider_code=$1 AND event_id=$2 FOR UPDATE`,
+			[]any{receiptID, providerCode, event.EventID, payloadHash[:]},
+			[]any{providerCode, event.EventID},
+			payloadHash[:],
+			ErrPaymentWebhookConflict,
+		)
 	if err != nil {
 		return PaymentOperation{}, false, err
-	}
-	if tag.RowsAffected() == 0 {
-		var existingHash []byte
-		err = tx.QueryRow(ctx, `
-			SELECT payload_hash
-			FROM payment_webhook_receipts
-			WHERE provider_code=$1 AND event_id=$2
-			FOR UPDATE
-		`, providerCode, event.EventID).Scan(&existingHash)
-		if err != nil {
-			return PaymentOperation{}, false, err
-		}
-		if len(existingHash) != sha256.Size || subtle.ConstantTimeCompare(existingHash, payloadHash[:]) != 1 {
-			return PaymentOperation{}, false, ErrPaymentWebhookConflict
-		}
 	}
 
 	// The provider code and exact provider operation key are the only lookup

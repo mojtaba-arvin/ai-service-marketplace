@@ -30,7 +30,7 @@ func TestProductionHTTPOTPAndSessionLifecyclePostgres(t *testing.T){
   "010_ledger_idempotency_reversal.sql","011_payment_adapter_contract.sql","012_settlement_reconciliation.sql",
   "013_inspection_quotes.sql","014_quote_variations.sql","015_order_schedule.sql","016_cancellation_policy.sql",
   "017_provider_availability.sql","018_dispatch_offers.sql","019_outbox_delivery.sql","020_professional_verification.sql",
-  "021_support_cases.sql","022_identity_memberships.sql","023_order_tenant_scope.sql","025_auth_devices.sql","029_order_completion_approval.sql",
+  "021_support_cases.sql","022_identity_memberships.sql","052_identity_membership_lifecycle.sql","023_order_tenant_scope.sql","025_auth_devices.sql","029_order_completion_approval.sql","065_inspection_quote_commands.sql",
  }{
   raw,e:=os.ReadFile(filepath.Join("..","..","migrations",name));if e!=nil{t.Fatal(e)}
   if _,e=execMigrationScript(ctx, pool, raw);e!=nil{t.Fatalf("apply %s: %v",name,e)}
@@ -170,4 +170,77 @@ func TestHTTPDeviceManagementIsIdentityScopedAndRevokesSessionsPostgres(t *testi
 	if revoked.Code != http.StatusNoContent { t.Fatalf("revoke device: status=%d body=%s", revoked.Code, revoked.Body.String()) }
 	me := request(http.MethodGet, "/v1/auth/me", "")
 	if me.Code != http.StatusUnauthorized { t.Fatalf("device-revoked session still authenticated: %d", me.Code) }
+}
+
+type recordingSecurityTelemetry struct {
+	events map[string]int
+}
+
+func (r *recordingSecurityTelemetry) RecordSecurityEvent(category, outcome string) {
+	if r.events == nil {
+		r.events = make(map[string]int)
+	}
+	r.events[category+":"+outcome]++
+}
+
+func TestRefreshTokenReplayIsRecordedWithoutCredentialDataPostgres(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_URL is not configured")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+
+	for _, name := range []string{"002_identity.sql", "003_sessions.sql"} {
+		raw, readErr := os.ReadFile(filepath.Join("..", "..", "migrations", name))
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		if _, applyErr := execMigrationScript(ctx, pool, raw); applyErr != nil {
+			t.Fatal(applyErr)
+		}
+	}
+
+	phone := fmt.Sprintf("+1994%011d", time.Now().UnixNano()%100000000000)
+	identityID, err := newID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = pool.Exec(ctx, "INSERT INTO phone_identities(id,phone_e164) VALUES($1,$2)", identityID, phone); err != nil {
+		t.Fatal(err)
+	}
+	pepper := []byte("refresh-replay-telemetry-pepper-at-least-32-bytes")
+	store := &Store{DB: pool}
+	tokens, err := store.IssueSession(ctx, VerifiedIdentity{phone: phone}, pepper, 15*time.Minute, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	telemetry := &recordingSecurityTelemetry{}
+	handler := &Handler{Store: store, SessionPepper: pepper, SecurityTelemetry: telemetry}
+
+	body, _ := json.Marshal(map[string]string{"refresh_token": tokens.RefreshToken})
+	first := httptest.NewRecorder()
+	handler.ServeHTTP(first, httptest.NewRequest(http.MethodPost, "/v1/auth/session/refresh", bytes.NewReader(body)))
+	if first.Code != http.StatusOK {
+		t.Fatalf("first refresh status=%d body=%s", first.Code, first.Body.String())
+	}
+
+	second := httptest.NewRecorder()
+	handler.ServeHTTP(second, httptest.NewRequest(http.MethodPost, "/v1/auth/session/refresh", bytes.NewReader(body)))
+	if second.Code != http.StatusUnauthorized {
+		t.Fatalf("replayed refresh status=%d body=%s", second.Code, second.Body.String())
+	}
+	if telemetry.events["session_refresh:success"] != 1 || telemetry.events["session_refresh:replay"] != 1 {
+		t.Fatalf("unexpected security telemetry events: %#v", telemetry.events)
+	}
+	for _, eventCount := range telemetry.events {
+		if eventCount != 1 {
+			t.Fatalf("unexpected event count: %#v", telemetry.events)
+		}
+	}
 }

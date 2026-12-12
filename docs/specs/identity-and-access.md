@@ -1,7 +1,7 @@
 # M1 — Identity and Access Specification
 
 **Feature IDs:** IDENT-001–IDENT-009  
-**Status:** core identity implementation exists; IDENT-008/009 module-private slices are documented below but are not integrated on `main`; feature acceptance remains pending.
+**Status:** core identity implementation exists. The IDENT-008/009 module-private slices are on `main` through merged PRs #518 and #520; their shared persistence/API integration is in Draft PR #781. Feature acceptance remains pending.
 
 ## Ownership
 
@@ -72,28 +72,28 @@ Additional required device trust/step-up tests: client-claim spoofing, missing p
 - IDENT-006 privacy export/deletion orchestration is not implemented. It requires module-owned export/deletion adapters, explicit adopter policy, private encrypted export artifacts, auditable resumable outcomes and backup/restore coordination.
 - IDENT-007 trusted-device/step-up enforcement is not implemented. It requires an explicit provider-neutral verifier contract, adopter policy and action declarations from owning modules. No attestation method, factor, risk threshold, assurance level or universal timeout is assumed.
 
-- IDENT-008 saved-address/geocoding and IDENT-009 external-identity provider flows are not integrated on `main`; see the module-private implementation boundaries and shared integration requirements below.
+- IDENT-008 saved-address/geocoding and IDENT-009 external-identity provider flows are not integrated end-to-end on `main`; the shared integration is in progress in PR #781.
 - Define explicit membership administration and revocation lifecycle.
 - Add abuse/rate-limit observability and retention/deletion controls for identity records.
 - Keep production OTP provider behavior behind a contract-tested adapter; test OTP capture remains test-only.
 
 
-## IDENT-008 / IDENT-009 module-private implementation slices (CMD-1722)
+## IDENT-008 / IDENT-009 module-private implementations (PRs #518 and #520)
 
-The source-level implementation slices described here exist on the reserved implementation branches for Issues #269 and #271. Their pull requests, #251 and #254, are closed without merging; these files are therefore **not part of `main`** and must not be described as integrated application capabilities.
+The module-private address and external identity implementations are now present on `main` through merged PRs #518 (external identity) and #520 (address book/geocoding). Their presence does not mean that the shared persistence, HTTP/OpenAPI, or order-address integration is complete.
 
-- **Saved addresses:** `marketplace/addresses.go` on the Issue #269 branch defines customer-Actor validation, exact market/locale registry validation, identity- and tenant-scoped create/list/update/default/delete operations, serialized default selection, and a typed conflict for referenced-address deletion. These operations issue SQL against `customer_addresses`; the shared migration creating that table is not integrated.
-- **Geocoding:** `adapters/geocoding.go` on the Issue #269 branch defines a provider-neutral `Geocoder`, bounded market/locale request validation, stable idempotency-key execution through the adapter runner, result/coordinate validation, and deterministic offline `FakeGeocoder`. The marketplace caller must resolve that exact adapter and its `geocode` capability through the version-bound market matrix. No production geocoder client or live credentials are supplied.
-- **External identity:** `adapters/identity_token.go` and `marketplace/addresses_identity.go` on the Issue #271 branch define provider-neutral verification and linking/login orchestration. The JWT verifier supports configured Apple, Google, and email-provider profiles using an injected `SigningKeyResolver`; it checks issuer, audience, allowed algorithm/key ID, signature, expiry, issued-at, optional not-before, nonce, and authorized party for multi-audience tokens. A non-JWT email proof provider may implement `IdentityTokenVerifier` separately. The key resolver owns signing-key discovery/rotation; no live JWKS client or provider credentials are included. Linking requires an existing authenticated identity, market capability, a verified assertion, and one-time nonce consumption in the same transaction as the unique provider-subject link. Login resolves an existing link only and does not create or merge phone identities.
-- **Persistence dependency:** these module-private operations refer to `customer_addresses`, `external_identity_links`, and `external_identity_link_nonces`. The corresponding shared migrations are absent from `main`; the SQL-backed slices cannot be treated as runnable end-to-end integration against the current main schema.
+- **Saved addresses:** `apps/api/internal/marketplace/addresses.go` defines customer-Actor validation, exact market/locale registry validation, identity- and tenant-scoped create/list/update/default/delete operations, serialized default selection, and a typed conflict for referenced-address deletion. These operations require the shared `customer_addresses` table, which is proposed in migration 064 in PR #781.
+- **Geocoding:** `apps/api/internal/adapters/geocoding.go` defines a provider-neutral `Geocoder`, bounded market/locale request validation, stable idempotency-key execution through the adapter runner, result/coordinate validation, and deterministic offline `FakeGeocoder`. The caller must resolve the exact adapter and its `geocode` capability through a version-bound market matrix. No production geocoder client or live credentials are supplied.
+- **External identity:** `apps/api/internal/adapters/identity_token.go` and `apps/api/internal/marketplace/addresses_identity.go` define provider-neutral verification and linking/login orchestration. The JWT verifier supports configured Apple, Google, and email-provider profiles using an injected `SigningKeyResolver`; it checks issuer, audience, allowed algorithm/key ID, signature, expiry, issued-at, optional not-before, nonce, and authorized party for multi-audience tokens. A non-JWT email proof provider may implement `IdentityTokenVerifier` separately. The key resolver owns signing-key discovery/rotation; no live JWKS client or provider credentials are included. Linking requires an existing authenticated identity, market capability, a verified assertion, and one-time nonce consumption in the same transaction as the unique provider-subject link. Login resolves an existing link only and does not create or merge phone identities.
+- **Persistence dependency:** the module-private operations refer to `customer_addresses`, `external_identity_links`, and `external_identity_link_nonces`. PR #781 proposes the shared migration, migration-runner registration, routes, OpenAPI contracts, and order-address snapshot integration. Until that PR is merged and verified, these SQL-backed operations are not end-to-end production capabilities.
 
 ### Address and provider privacy requirements
 
 - Address operations require a server-derived customer `Actor` and the exact configured market/locale. Reads and mutations are scoped by identity, tenant, market, and locale; exact coordinates are returned only through the owner's saved-address operations.
 - Raw address payloads must not be included in provider errors or application logs. Provider failures, unavailable capabilities, and invalid results fail closed.
 - Raw external-provider assertions and tokens are not persisted. One-time nonce persistence stores only SHA-256 digests. Account linking must not rely on matching email addresses; it requires proof through the configured provider flow and an already authenticated identity.
-- Do not expose customer address-book reads as a substitute for assignment-authorized order-address access. Historical order addresses must be immutable snapshots once shared integration is implemented.
-- These are documentation of the branch-local contracts and required integration behavior; they do not activate providers, add authorization checks, or change current runtime behavior.
+- Do not expose customer address-book reads as a substitute for assignment-authorized order-address access. Historical order addresses must be immutable snapshots.
+- Provider verifiers, market capability matrices, and geocoder adapters are injected. Missing configuration fails closed; no live provider credentials or automatic provider activation are included.
 
 ## Shared integration boundary
 
@@ -101,7 +101,7 @@ Issue #232 owns serialized integration of additive migrations, migration-runner 
 
 ### IDENT-008 / IDENT-009 application integration still outstanding
 
-For these two feature slices, CMD-1754 / issue #232 must coordinate:
+For these two feature slices, Issue #232 owns the shared paths. It has allocated migration 064 exclusively to Issue #273; the implementation is in Draft PR #781. The coordinator must revalidate the live runner and dependencies before any further shared allocation. Required integration work includes:
 
 - Additive shared migrations for saved addresses, external identity links, and one-time link nonces, including ownership constraints and indexes.
 - OpenAPI schemas and public HTTP route registration for address operations and provider link/login start/callback flows.
@@ -109,7 +109,7 @@ For these two feature slices, CMD-1754 / issue #232 must coordinate:
 - Assignment-authorized retrieval of the exact order address, with server-side tenant, order, and assignment checks.
 - PostgreSQL integration coverage for migration application, transactional order snapshots, authorization boundaries, concurrent default selection, nonce consumption/replay, and provider-subject uniqueness.
 
-On the inspected current `main`, the migration set ends at `035_private_incident_evidence.sql`; `packages/contracts/openapi.v1.json` has no address-book or external-identity provider paths, and `apps/api/internal/marketplace/http.go` does not register those routes. These are explicit integration gaps, not documentation-only omissions. Do not describe IDENT-008/009 as integrated or accepted until the shared work and required verification are complete.
+On the inspected current `main`, migrations 001–063 are registered; migration 064 and its runner entry are proposed in PR #781. The current default branch still lacks address-book/external-identity HTTP routes and their OpenAPI paths; PR #781 adds those contracts and route handlers, immutable order-address snapshots, and authorization-checked retrieval. Do not describe IDENT-008/009 as integrated or accepted until PR #781 is merged and its required exact-head verification is complete.
 
 
 ADR 0011 defines the proposed identity device trust and privacy request lifecycle. It is an architecture boundary, not evidence that IDENT-006/007 are implemented.
@@ -122,3 +122,10 @@ No separate independent QA operator, acceptance worker, or external sign-off is 
 ### Explicit operator audit-read grant (Issue #386)
 
 The module-private action identifier is `operator:audit:read` and is included in the closed grantable-action allowlist. Wildcard audit actions remain invalid, and pure policy authorization remains deny-by-default without a persisted grant. This code constant does not make the action grantable in the database: the shared operator-grant action constraint, migration 041, OpenAPI enum and bootstrap integration remain unimplemented until Issue #232 accepts the complete migration evidence. Do not seed or infer a grant from operator role membership.
+
+
+## Authentication abuse telemetry (Issue #661)
+
+The API records a closed set of aggregate authentication/security outcomes: OTP issuance and verification, session refresh (including refresh-token replay), session revocation, device revocation, and authorization denials. Counters use only fixed category/outcome labels; phone numbers, identities, tenants, IP addresses, tokens, request paths/IDs, provider messages and request bodies are never metric labels.
+
+The in-process counters are exposed at GET /internal/metrics only to loopback callers inside the API container. The endpoint is not a public monitoring API and returns 404 to non-loopback callers. Operators may inspect it through a local container exec/session; an external metrics exporter or monitoring service is not configured by this change. Telemetry is best-effort and must never alter authentication or authorization outcomes. Existing structured HTTP request logs continue to omit raw paths, query strings, headers and bodies.

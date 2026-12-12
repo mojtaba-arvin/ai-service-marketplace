@@ -40,7 +40,7 @@ func TestManualAddressEditClearsStaleGeocodeData(t *testing.T) {
 	if formatted!=strings.Join([]string{"2 New Street","Muscat","OM"},", ") {
 		t.Fatalf("manual address format = %q",formatted)
 	}
-	if latitude!=nil || longitude!=nil || provider!="" || version!="" {
+	if latitude!=nil || longitude!=nil || provider!=nil || version!=nil {
 		t.Fatalf("manual edit retained stale geocode data: lat=%v lon=%v provider=%q version=%q",latitude,longitude,provider,version)
 	}
 }

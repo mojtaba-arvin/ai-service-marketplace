@@ -27,27 +27,27 @@ type Actor struct {
 }
 
 type AIProvenance struct {
-	Origin string
-	Provider string
-	Model string
-	PromptVersion string
-	GeneratedAt time.Time
-	SourceReferences []string
+	Origin string `json:"origin"`
+	Provider string `json:"provider,omitempty"`
+	Model string `json:"model,omitempty"`
+	PromptVersion string `json:"prompt_version,omitempty"`
+	GeneratedAt time.Time `json:"generated_at,omitempty"`
+	SourceReferences []string `json:"source_references,omitempty"`
 }
 
 type Version struct {
-	ID string
-	TenantID string
-	Page Page
-	AuthorIdentityID string
-	ReviewerIdentityID string
-	PublisherIdentityID string
-	ApprovalReference string
-	AIProvenance AIProvenance
-	CreatedAt time.Time
-	SubmittedAt time.Time
-	ApprovedAt time.Time
-	PublishedAt time.Time
+	ID string `json:"id"`
+	TenantID string `json:"tenant_id"`
+	Page Page `json:"page"`
+	AuthorIdentityID string `json:"author_identity_id"`
+	ReviewerIdentityID string `json:"reviewer_identity_id,omitempty"`
+	PublisherIdentityID string `json:"publisher_identity_id,omitempty"`
+	ApprovalReference string `json:"approval_reference,omitempty"`
+	AIProvenance AIProvenance `json:"ai_provenance"`
+	CreatedAt time.Time `json:"created_at"`
+	SubmittedAt time.Time `json:"submitted_at,omitempty"`
+	ApprovedAt time.Time `json:"approved_at,omitempty"`
+	PublishedAt time.Time `json:"published_at,omitempty"`
 }
 
 type TransitionCommand struct {
@@ -56,6 +56,7 @@ type TransitionCommand struct {
 	ExpectedStatus Status
 	NextStatus Status
 	ActorIdentityID string
+	RequiredGrant Action
 	Reason string
 	At time.Time
 	ScheduledFor time.Time
@@ -110,12 +111,23 @@ func validActor(actor Actor) bool {
 }
 
 func (s Service) CreateDraft(ctx context.Context, actor Actor, page Page, provenance AIProvenance) (Version, error) {
+	page.TenantID = actor.TenantID
+	if page.Version==0 { page.Version=1 } // validation placeholder; repository allocates the authoritative version.
 	if err := s.authorize(ctx, actor, ActionAuthor); err != nil { return Version{}, err }
 	if s.Repository == nil { return Version{}, ErrInvalid }
 	if err := Validate(page); err != nil { return Version{}, err }
+	if provenance.Origin == "" { provenance.Origin = "human" }
+	if provenance.SourceReferences == nil { provenance.SourceReferences = []string{} }
+	if len(provenance.Provider)>120 || len(provenance.Model)>120 || len(provenance.PromptVersion)>120 || len(provenance.SourceReferences)>20 {
+		return Version{}, fmt.Errorf("%w: provenance exceeds bounds",ErrInvalid)
+	}
+	for _,reference:=range provenance.SourceReferences { if strings.TrimSpace(reference)=="" || len(reference)>500 { return Version{},fmt.Errorf("%w: invalid source reference",ErrInvalid) } }
+	if provenance.Origin == "human" && (provenance.Provider!="" || provenance.Model!="" || provenance.PromptVersion!="" || !provenance.GeneratedAt.IsZero()) {
+		return Version{},fmt.Errorf("%w: human drafts cannot carry AI generation fields",ErrInvalid)
+	}
 	if provenance.Origin == "ai" && (strings.TrimSpace(provenance.Provider) == "" ||
 		strings.TrimSpace(provenance.Model) == "" || strings.TrimSpace(provenance.PromptVersion) == "" ||
-		provenance.GeneratedAt.IsZero()) {
+		provenance.GeneratedAt.IsZero() || provenance.GeneratedAt.After(s.now().Add(time.Minute))) {
 		return Version{}, fmt.Errorf("%w: AI draft provenance is incomplete", ErrInvalid)
 	}
 	if provenance.Origin != "" && provenance.Origin != "human" && provenance.Origin != "ai" {
@@ -139,7 +151,7 @@ func (s Service) Submit(ctx context.Context, actor Actor, versionID string) (Ver
 	}
 	return s.Repository.Transition(ctx, TransitionCommand{
 		TenantID: actor.TenantID, VersionID: versionID, ExpectedStatus: StatusDraft,
-		NextStatus: StatusSubmitted, ActorIdentityID: actor.IdentityID, Reason: "author_submitted",
+		NextStatus: StatusSubmitted, ActorIdentityID: actor.IdentityID, RequiredGrant:ActionAuthor, Reason: "author_submitted",
 		At: s.now(),
 	})
 }
@@ -161,7 +173,7 @@ func (s Service) Review(ctx context.Context, actor Actor, versionID string, appr
 	return s.Repository.Transition(ctx, TransitionCommand{
 		TenantID: actor.TenantID, VersionID: versionID, ExpectedStatus: StatusSubmitted,
 		NextStatus: next, ActorIdentityID: actor.IdentityID, ReviewerIdentityID: actor.IdentityID,
-		Reason: reason, ApprovalReference: approvalReference, At: s.now(),
+		Reason: reason, ApprovalReference: approvalReference, At: s.now(), RequiredGrant:ActionReview,
 	})
 }
 
@@ -186,7 +198,7 @@ func (s Service) Publish(ctx context.Context, actor Actor, versionID string, sch
 	return s.Repository.Transition(ctx, TransitionCommand{
 		TenantID: actor.TenantID, VersionID: versionID, ExpectedStatus: StatusApproved,
 		NextStatus: next, ActorIdentityID: actor.IdentityID, PublisherIdentityID: actor.IdentityID,
-		Reason: reason, ScheduledFor: scheduleFor.UTC(), At: at,
+		Reason: reason, ScheduledFor: scheduleFor.UTC(), At: at, RequiredGrant:ActionPublish,
 	})
 }
 
@@ -200,7 +212,23 @@ func (s Service) Unpublish(ctx context.Context, actor Actor, versionID, reason s
 	return s.Repository.Transition(ctx, TransitionCommand{
 		TenantID: actor.TenantID, VersionID: versionID, ExpectedStatus: StatusPublished,
 		NextStatus: StatusUnpublished, ActorIdentityID: actor.IdentityID,
-		PublisherIdentityID: actor.IdentityID, Reason: reason, At: s.now(),
+		PublisherIdentityID: actor.IdentityID, Reason: reason, At: s.now(), RequiredGrant:ActionPublish,
+	})
+}
+
+
+// Retire permanently removes an editorial version from future publication while
+// preserving its immutable body, provenance and lifecycle history.
+func (s Service) Retire(ctx context.Context, actor Actor, versionID, reason string) (Version,error) {
+	if err:=s.authorize(ctx,actor,ActionPublish);err!=nil{return Version{},err}
+	current,err:=s.get(ctx,actor,versionID);if err!=nil{return Version{},err}
+	if current.AuthorIdentityID==actor.IdentityID{return Version{},ErrConflict}
+	if current.Page.Status!=StatusPublished&&current.Page.Status!=StatusUnpublished{return Version{},ErrConflict}
+	reason=strings.TrimSpace(reason);if reason==""||len(reason)>500{return Version{},ErrInvalid}
+	return s.Repository.Transition(ctx,TransitionCommand{
+		TenantID:actor.TenantID,VersionID:versionID,ExpectedStatus:current.Page.Status,
+		NextStatus:StatusRetired,ActorIdentityID:actor.IdentityID,RequiredGrant:ActionPublish,
+		Reason:reason,At:s.now(),
 	})
 }
 
@@ -226,13 +254,14 @@ func (s Service) ActivateDue(ctx context.Context, limit int) (int, error) {
 			next = StatusCancelled
 			reason = "scheduled_publication_cancelled_ineligible"
 		}
-		_, transitionErr := s.Repository.Transition(ctx, TransitionCommand{
+		transitioned, transitionErr := s.Repository.Transition(ctx, TransitionCommand{
 			TenantID: row.TenantID, VersionID: row.ID, ExpectedStatus: StatusScheduled,
 			NextStatus: next, ActorIdentityID: "system:growth-scheduler",
 			PublisherIdentityID: row.PublisherIdentityID, Reason: reason, At: now,
 		})
+		if errors.Is(transitionErr,ErrConflict) { continue }
 		if transitionErr != nil { return activated, transitionErr }
-		if next == StatusPublished { activated++ }
+		if transitioned.Page.Status == StatusPublished { activated++ }
 	}
 	return activated, nil
 }

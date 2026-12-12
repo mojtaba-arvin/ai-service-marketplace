@@ -22,6 +22,7 @@ type CredentialRecord struct {
 	Scopes []Scope
 	Digest string
 	CreatedBy string
+	Reason string
 	CreatedAt time.Time
 	ExpiresAt *time.Time
 	RevokedAt *time.Time
@@ -38,6 +39,11 @@ type CredentialRepository interface {
 	MarkUsed(context.Context,string,string,time.Time) error
 }
 
+type CredentialTenantResolver interface {
+    ResolveTenantForOrganization(context.Context,string,string)(string,error)
+    ResolveTenantForCredential(context.Context,string,string)(string,error)
+}
+
 type CredentialGrantChecker interface {
 	HasGrant(context.Context,string,string,string)(bool,error)
 }
@@ -45,6 +51,7 @@ type CredentialGrantChecker interface {
 type CredentialService struct {
 	Repository CredentialRepository
 	Grants CredentialGrantChecker
+	Tenants CredentialTenantResolver
 	Resolver AuthorizationResolver
 	Gates FeatureGateResolver
 	Pepper []byte
@@ -84,6 +91,16 @@ func (s CredentialService) authorizeManagement(ctx context.Context,tenantID,acto
 	return nil
 }
 
+func (s CredentialService) IssueForOrganization(ctx context.Context,actorID string,input IssueCredentialInput)(IssuedCredential,error){
+    if s.Tenants==nil||strings.TrimSpace(actorID)==""||strings.TrimSpace(input.OrganizationID)==""{
+        return IssuedCredential{},ErrCredentialManagementDenied
+    }
+    tenantID,err:=s.Tenants.ResolveTenantForOrganization(ctx,strings.TrimSpace(actorID),strings.TrimSpace(input.OrganizationID))
+    if err!=nil||strings.TrimSpace(tenantID)==""{return IssuedCredential{},ErrCredentialManagementDenied}
+    input.TenantID=tenantID
+    return s.Issue(ctx,actorID,input)
+}
+
 func (s CredentialService) Issue(ctx context.Context,actorID string,input IssueCredentialInput)(IssuedCredential,error){
 	input.TenantID=strings.TrimSpace(input.TenantID)
 	actorID=strings.TrimSpace(actorID)
@@ -119,13 +136,13 @@ func (s CredentialService) Issue(ctx context.Context,actorID string,input IssueC
 	var expiresAt *time.Time
 	if input.ExpiresAt!=nil { value:=input.ExpiresAt.UTC(); expiresAt=&value }
 	record:=CredentialRecord{ID:id,TenantID:input.TenantID,OrganizationID:input.OrganizationID,
-		PropertyIDs:properties,Scopes:scopes,Digest:digest,CreatedBy:actorID,CreatedAt:now,ExpiresAt:expiresAt}
+		PropertyIDs:properties,Scopes:scopes,Digest:digest,CreatedBy:actorID,Reason:input.Reason,CreatedAt:now,ExpiresAt:expiresAt}
 	if err:=s.Repository.Create(ctx,record);err!=nil{return IssuedCredential{},errors.New("persist integration credential")}
 	return IssuedCredential{ID:record.ID,Token:token,CreatedAt:now,ExpiresAt:expiresAt,
 		PropertyIDs:append([]string(nil),properties...),Scopes:append([]Scope(nil),scopes...)},nil
 }
 
-func (s CredentialService) Authenticate(ctx context.Context,token,propertyID string,scope Scope)(Credential,error){
+func (s CredentialService) Authenticate(ctx context.Context,identityID,token,propertyID string,scope Scope)(Credential,error){
 	if s.Repository==nil||len(s.Pepper)<minimumPepperBytes||
 		!strings.HasPrefix(token,tokenPrefix)||len(token)!=len(tokenPrefix)+43{return Credential{},ErrInvalidCredential}
 	digest:=tokenDigest(token,s.Pepper)
@@ -136,9 +153,18 @@ func (s CredentialService) Authenticate(ctx context.Context,token,propertyID str
 	credential:=Credential{TenantID:record.TenantID,OrganizationID:record.OrganizationID,
 		PropertyIDs:append([]string(nil),record.PropertyIDs...),Scopes:append([]Scope(nil),record.Scopes...),
 		ExpiresAt:record.ExpiresAt,RevokedAt:record.RevokedAt}
-	if err:=Authorize(ctx,credential,propertyID,scope,s.Resolver,s.Gates,now);err!=nil{return Credential{},err}
+	if err:=Authorize(ctx,credential,identityID,propertyID,scope,s.Resolver,s.Gates,now);err!=nil{return Credential{},err}
 	if err:=s.Repository.MarkUsed(ctx,record.TenantID,record.ID,now);err!=nil{return Credential{},ErrAccessDenied}
 	return credential,nil
+}
+
+func (s CredentialService) RevokeForIdentity(ctx context.Context,actorID,credentialID,reason string)error{
+    if s.Tenants==nil||strings.TrimSpace(actorID)==""||strings.TrimSpace(credentialID)==""{
+        return ErrCredentialManagementDenied
+    }
+    tenantID,err:=s.Tenants.ResolveTenantForCredential(ctx,strings.TrimSpace(actorID),strings.TrimSpace(credentialID))
+    if err!=nil||strings.TrimSpace(tenantID)==""{return ErrCredentialManagementDenied}
+    return s.Revoke(ctx,actorID,tenantID,credentialID,reason)
 }
 
 func (s CredentialService) Revoke(ctx context.Context,actorID,tenantID,credentialID,reason string)error{

@@ -2,6 +2,7 @@ package marketplace
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -22,6 +23,7 @@ func newFinanceApplicationPool(t *testing.T) (*pgxpool.Pool, context.Context) {
 	for _, name := range []string{
 		"031_operator_action_grants.sql",
 		"032_operator_permission_event_integrity.sql",
+		"033_incident_report_intake.sql",
 		"034_incident_reviewer_workflow.sql",
 		"035_private_incident_evidence.sql",
 		"036_ledger_truncate_guard.sql",
@@ -32,6 +34,7 @@ func newFinanceApplicationPool(t *testing.T) (*pgxpool.Pool, context.Context) {
 		"041_operator_audit_read_grant.sql",
 		"043_finance_ledger_account_mappings.sql",
 		"044_finance_rule_applications.sql",
+		"057_finance_non_cash_entitlement_expiry_policy.sql",
 	} {
 		raw, err := os.ReadFile(filepath.Join("..", "..", "migrations", name))
 		if err != nil { t.Fatal(err) }
@@ -64,34 +67,44 @@ func seedFinanceApplicationOperator(t *testing.T, ctx context.Context, pool *pgx
 }
 
 func createActiveFinanceApplicationRule(t *testing.T, ctx context.Context, store *Store, tenant, market string, valueClass financerules.ValueClass, now time.Time) string {
+	policy:=financerules.EntitlementExpiryPolicy("")
+	if valueClass==financerules.NonCashEntitlement{policy=financerules.EntitlementExpiryNone}
+	return createActiveFinanceApplicationRuleWithExpiry(t,ctx,store,tenant,market,valueClass,policy,nil,now)
+}
+
+func createActiveFinanceApplicationRuleWithExpiry(
+	t *testing.T,ctx context.Context,store *Store,tenant,market string,valueClass financerules.ValueClass,
+	policy financerules.EntitlementExpiryPolicy,durationSeconds *int64,now time.Time,
+) string {
 	t.Helper()
-	author := seedFinanceApplicationOperator(t, ctx, store.DB, tenant, ActionFinanceRulesAuthor)
-	reviewer := seedFinanceApplicationOperator(t, ctx, store.DB, tenant, ActionFinanceRulesApprove)
-	publisher := seedFinanceApplicationOperator(t, ctx, store.DB, tenant, ActionFinanceRulesPublish)
-	clock := now
-	service := financerules.Service{Repository: store, Grants: store, Markets: store, Now: func() time.Time { return clock }}
-	ruleID, err := newID()
-	if err != nil { t.Fatal(err) }
-	rule := financerules.Rule{
-		ID: ruleID, Version: 1, MarketID: market, Currency: "OMR",
-		Kind: financerules.Commission, ValueClass: valueClass, Status: financerules.StatusDraft,
-		Basis: financerules.FixedMinor, Rate: 125, Rounding: financerules.HalfUp,
-		EffectiveFrom: now.Add(time.Hour), Provenance: "adopter-policy:FIN-008/application-test-v1",
+	author:=seedFinanceApplicationOperator(t,ctx,store.DB,tenant,ActionFinanceRulesAuthor)
+	reviewer:=seedFinanceApplicationOperator(t,ctx,store.DB,tenant,ActionFinanceRulesApprove)
+	publisher:=seedFinanceApplicationOperator(t,ctx,store.DB,tenant,ActionFinanceRulesPublish)
+	clock:=now
+	service:=financerules.Service{Repository:store,Grants:store,Markets:store,Now:func()time.Time{return clock}}
+	ruleID,err:=newID()
+	if err!=nil{t.Fatal(err)}
+	rule:=financerules.Rule{
+		ID:ruleID,Version:1,MarketID:market,Currency:"OMR",
+		Kind:financerules.Commission,ValueClass:valueClass,Status:financerules.StatusDraft,
+		EntitlementExpiryPolicy:policy,EntitlementExpiryDurationSeconds:durationSeconds,
+		Basis:financerules.FixedMinor,Rate:125,Rounding:financerules.HalfUp,
+		EffectiveFrom:now.Add(time.Hour),Provenance:"adopter-policy:FIN-008/application-test-v1",
 	}
-	if _, err = service.CreateDraft(ctx, financerules.Actor{TenantID: tenant, IdentityID: author.SubjectID}, rule, "test policy reference"); err != nil {
-		t.Fatalf("create rule draft: %v", err)
+	if _,err=service.CreateDraft(ctx,financerules.Actor{TenantID:tenant,IdentityID:author.SubjectID},rule,"test policy reference");err!=nil{
+		t.Fatalf("create rule draft: %v",err)
 	}
-	if _, err = service.Approve(ctx, financerules.Actor{TenantID: tenant, IdentityID: reviewer.SubjectID}, ruleID, 1, "approval-"+ruleID, "reviewed test policy"); err != nil {
-		t.Fatalf("approve rule: %v", err)
+	if _,err=service.Approve(ctx,financerules.Actor{TenantID:tenant,IdentityID:reviewer.SubjectID},ruleID,1,"approval-"+ruleID,"reviewed test policy");err!=nil{
+		t.Fatalf("approve rule: %v",err)
 	}
-	if _, err = service.Schedule(ctx, financerules.Actor{TenantID: tenant, IdentityID: publisher.SubjectID}, ruleID, 1, now.Add(2 * time.Hour), "scheduled test rule"); err != nil {
-		t.Fatalf("schedule rule: %v", err)
+	if _,err=service.Schedule(ctx,financerules.Actor{TenantID:tenant,IdentityID:publisher.SubjectID},ruleID,1,now.Add(2*time.Hour),"scheduled test rule");err!=nil{
+		t.Fatalf("schedule rule: %v",err)
 	}
-	clock = now.Add(3 * time.Hour)
-	activated, err := service.ActivateDue(ctx, 10)
-	if err != nil || activated != 1 { t.Fatalf("activate rule: count=%d err=%v", activated, err) }
-	record, err := store.Get(ctx, tenant, ruleID, 1)
-	if err != nil || record.Rule.Status != financerules.StatusActive { t.Fatalf("rule not active: %+v err=%v", record, err) }
+	clock=now.Add(3*time.Hour)
+	activated,err:=service.ActivateDue(ctx,10)
+	if err!=nil||activated!=1{t.Fatalf("activate rule: count=%d err=%v",activated,err)}
+	record,err:=store.Get(ctx,tenant,ruleID,1)
+	if err!=nil||record.Rule.Status!=financerules.StatusActive{t.Fatalf("rule not active: %+v err=%v",record,err)}
 	return ruleID
 }
 
@@ -293,3 +306,50 @@ func TestFinanceRuleApplicationPostgresMissingMappingFailsWithoutPartialEffect(t
 	if applications != 0 || applicationEvents != 0 { t.Fatalf("partial application escaped transaction: apps=%d events=%d", applications, applicationEvents) }
 }
 
+
+func TestFinanceRuleApplicationPostgresNonCashExpiryUsesDatabaseIssuanceTime(t *testing.T) {
+	pool,ctx:=newFinanceApplicationPool(t)
+	store:=&Store{DB:pool}
+	tenant:="expiry-tenant-"+newTestID(t)
+	seedOrderPaymentAttributionMarket(t,ctx,pool,"OM","OMR",true)
+	now:=time.Now().UTC().Add(-2*time.Hour).Truncate(time.Microsecond)
+	orderID:=createFinanceApplicationSource(t,ctx,pool,store,tenant,"expiry-duration")
+	durationSeconds:=int64(90)
+	ruleID:=createActiveFinanceApplicationRuleWithExpiry(t,ctx,store,tenant,"OM",financerules.NonCashEntitlement,
+		financerules.EntitlementExpiryAfterDuration,&durationSeconds,now)
+	operator:=seedFinanceApplicationOperator(t,ctx,pool,tenant,ActionFinanceRulesApply)
+	service:=financerules.ApplicationService{Rules:store,Applications:store,Sources:store,Grants:store,Markets:store}
+	record,replayed,err:=service.Apply(ctx,financerules.ApplicationCommand{
+		Actor:financerules.Actor{TenantID:tenant,IdentityID:operator.SubjectID},
+		RuleID:ruleID,RuleVersion:1,SourceID:orderID,
+		IdempotencyKey:"expiry-duration-"+newTestID(t),Reason:"issue entitlement with explicit expiry",
+	})
+	if err!=nil{t.Fatal(err)}
+	if replayed||record.EntitlementID==""{t.Fatalf("expected a new entitlement application, replayed=%v: %+v",replayed,record)}
+	var issuedAt,expiresAt time.Time
+	if err=pool.QueryRow(ctx,`SELECT issued_at,expires_at FROM finance_entitlements WHERE id=$1 AND tenant_id=$2`,
+		record.EntitlementID,tenant).Scan(&issuedAt,&expiresAt);err!=nil{t.Fatal(err)}
+	if !issuedAt.Equal(record.AppliedAt){t.Fatalf("entitlement issued_at %s differs from application timestamp %s",issuedAt,record.AppliedAt)}
+	if !expiresAt.Equal(issuedAt.Add(time.Duration(durationSeconds)*time.Second)){
+		t.Fatalf("expiry %s, want issuance %s + %d seconds",expiresAt,issuedAt,durationSeconds)
+	}
+	var snapshot []byte
+	if err=pool.QueryRow(ctx,`SELECT rule_snapshot FROM finance_rule_applications WHERE id=$1 AND tenant_id=$2`,
+		record.ID,tenant).Scan(&snapshot);err!=nil{t.Fatal(err)}
+	var ruleSnapshot map[string]any
+	if err=json.Unmarshal(snapshot,&ruleSnapshot);err!=nil{t.Fatal(err)}
+	if ruleSnapshot["entitlement_expiry_policy"]!=string(financerules.EntitlementExpiryAfterDuration){
+		t.Fatalf("expiry policy missing from immutable rule snapshot: %s",snapshot)
+	}
+	if ruleSnapshot["entitlement_expiry_duration_seconds"]!=float64(durationSeconds){
+		t.Fatalf("expiry duration missing from immutable rule snapshot: %s",snapshot)
+	}
+	expiryActor:=seedFinanceApplicationOperator(t,ctx,pool,tenant,ActionFinanceEntitlementsExpire)
+	earlyService:=financerules.EntitlementService{Repository:store,Grants:store,Now:func()time.Time{return expiresAt.Add(-time.Nanosecond)}}
+	if _,err=earlyService.Expire(ctx,financerules.Actor{TenantID:tenant,IdentityID:expiryActor.SubjectID},record.EntitlementID,"early expiry must fail");
+		!errors.Is(err,financerules.ErrLifecycleConflict){t.Fatalf("entitlement expired before boundary: %v",err)}
+	boundaryService:=financerules.EntitlementService{Repository:store,Grants:store,Now:func()time.Time{return expiresAt}}
+	expired,err:=boundaryService.Expire(ctx,financerules.Actor{TenantID:tenant,IdentityID:expiryActor.SubjectID},record.EntitlementID,"expire at configured boundary")
+	if err!=nil{t.Fatal(err)}
+	if expired.State!=financerules.EntitlementStateExpired{t.Fatalf("entitlement state at expiry boundary: %s",expired.State)}
+}

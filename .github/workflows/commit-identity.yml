@@ -43,8 +43,8 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: python3 scripts/check_commit_identity.py
 
-  guard:
-    name: guard
+  bootstrap-guard:
+    name: bootstrap-guard
     if: github.event.pull_request.head.ref == 'chore/issue-562-pr-commit-identity-workflow-current-main-v3'
     runs-on: ubuntu-latest
     permissions:

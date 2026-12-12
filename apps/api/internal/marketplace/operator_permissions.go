@@ -43,6 +43,7 @@ var operatorGrantableActions = map[Action]struct{}{
 	ActionPolicyManage:               {},
 	ActionAnalyticsRead:              {},
 	ActionOperatorPermissionsManage:  {},
+	ActionIdentityMembershipManage:  {},
 	ActionFinanceRulesRead:            {},
 	ActionFinanceRulesAuthor:          {},
 	ActionFinanceRulesApprove:         {},
@@ -55,6 +56,17 @@ var operatorGrantableActions = map[Action]struct{}{
 	ActionFinanceEntitlementsExpire:    {},
 	ActionFinanceEntitlementsRevoke:    {},
 	ActionFinanceCaseManage:              {},
+	ActionFinanceCaseSettlementMappingsManage: {},
+	ActionB2BIntegrationCredentialsManage: {},
+	ActionGrowthContentAuthor:            {},
+	ActionGrowthContentReview:            {},
+	ActionGrowthContentPublish:           {},
+	ActionFinanceInvoiceIssue:             {},
+	ActionFinanceInvoiceRead:              {},
+	ActionFinanceInvoiceCorrect:           {},
+	ActionFinanceInvoiceExport:             {},
+	ActionFinanceTaxConfigManage:           {},
+	ActionFinanceTaxConfigApprove:          {},
 }
 
 func validOperatorGrantAction(action Action) bool {
@@ -77,7 +89,7 @@ func authorizeOperatorTx(ctx context.Context, tx pgx.Tx, actor Actor, resource R
 	err := tx.QueryRow(ctx, `
 		SELECT id
 		FROM identity_memberships
-		WHERE identity_id=$1 AND tenant_id=$2 AND role='operator'
+		WHERE identity_id=$1 AND tenant_id=$2 AND role='operator' AND status='active'
 		FOR SHARE
 	`, actor.SubjectID, actor.TenantID).Scan(&membershipID)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -128,7 +140,7 @@ func (s *Store) GrantOperatorAction(ctx context.Context, actor Actor, tenantID, 
 	var targetMembershipID string
 	err = tx.QueryRow(ctx, `
 		SELECT id FROM identity_memberships
-		WHERE identity_id=$1 AND tenant_id=$2 AND role='operator'
+		WHERE identity_id=$1 AND tenant_id=$2 AND role='operator' AND status='active'
 		FOR SHARE
 	`, targetIdentityID, tenantID).Scan(&targetMembershipID)
 	if errors.Is(err, pgx.ErrNoRows) {
