@@ -1144,7 +1144,7 @@ func (s *Store) CreateServiceSubscriptionBillingIntent(ctx context.Context, acto
 		return ServiceSubscriptionBillingIntent{}, false, err
 	}
 	if _, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1,0))",
-		"service-subscription-billing:"+tenantID+":"+hex.EncodeToString(keyHash)); err != nil {
+		"service-subscription-billing:"+tenantID+":"+actor.SubjectID+":"+hex.EncodeToString(keyHash)); err != nil {
 		return ServiceSubscriptionBillingIntent{}, false, err
 	}
 	var existing ServiceSubscriptionBillingIntent
