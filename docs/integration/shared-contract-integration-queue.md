@@ -115,8 +115,8 @@ These are coordination candidates, not additional migration assignments. Migrati
 
 | Item | Exact current state | Coordinator disposition |
 |---|---|---|
-| #276 cancellation producers | PR head `b9d947472c32e9198fbc95ef8c579ac45fedd055`; 17 ahead / 1 behind main; Draft | Preserve Draft. Do not merge until adopter-owned external consumer evidence #626 or an explicitly approved migration/rollback window exists. |
-| #266 scheduled-order producers | PR head `3c41223acf1c9fb886f04f4332ec73188f116b6d`; 26 ahead / 954 behind main; Draft | Preserve Draft. Do not replay, update or merge while #626 is unresolved. |
+| #276 cancellation producers | PR head `b0789ef5b2bc0135a2fcd8f77885b58cae9ea021`; 17 ahead / 0 behind current main `6f70132171ba49f601dd502c96058cbe55e166cc`; Draft; exact-head CI is rerunning after the Gateway update. | Preserve Draft. Do not merge until adopter-owned external consumer evidence #626 or an explicitly approved migration/rollback window exists. |
+| #266 scheduled-order producers | PR head `3c41223acf1c9fb886f04f4332ec73188f116b6d`; 26 ahead / 955 behind current main `6f70132171ba49f601dd502c96058cbe55e166cc`; Draft | Preserve Draft. Do not replay, update or merge while #626 is unresolved. |
 | #626 / #87 | No adopter-owned inventory of actual external sinks, owners, deployed consumer versions/schemas or consumer acceptance evidence is recorded. | Hard blocker for event producer merge or live sink activation; internal CI and placeholder receivers are insufficient. |
 | #502 | Retention, backup-expiry, coordinated-restore and key-retirement policy/evidence remain adopter-owned. | Keep destructive expiry/deletion disabled. |
 | #503 | Adopter tax configuration remains absent. | No invoice issuance or tax defaults. |
