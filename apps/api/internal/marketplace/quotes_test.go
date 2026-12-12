@@ -59,7 +59,7 @@ func TestInspectionQuoteRequiresCustomerApprovalPostgres(t *testing.T) {
 	if err=store.VerifyProviderProfile(ctx,operator,provider.ID); err!=nil { t.Fatal(err) }
 	if err=store.VerifyProviderSkill(ctx,operator,provider.ID,category.ID); err!=nil { t.Fatal(err) }
 	if err=store.SetProviderActive(ctx,operator,provider.ID,true); err!=nil { t.Fatal(err) }
-	if _,err=store.CreateQuote(ctx,professional,order.ID,"unassigned order",time.Now().UTC().Add(time.Hour),
+	if _,err=store.CreateQuoteWithIdempotency(ctx,professional,order.ID,"unassigned-order-"+order.ID,"unassigned order",time.Now().UTC().Add(time.Hour),
 		[]QuoteLineInput{{Code:"labor",Description:"Labor",Quantity:1,UnitAmountMinor:100}},nil); !errors.Is(err,ErrQuoteOrderNotReady) {
 		t.Fatalf("quote creation must require an accepted provider assignment: %v",err)
 	}
@@ -93,7 +93,7 @@ func TestInspectionQuoteRequiresCustomerApprovalPostgres(t *testing.T) {
 	if err=store.VerifyProviderProfile(ctx,operator,otherProvider.ID); err!=nil { t.Fatal(err) }
 	if err=store.VerifyProviderSkill(ctx,operator,otherProvider.ID,category.ID); err!=nil { t.Fatal(err) }
 	if err=store.SetProviderActive(ctx,operator,otherProvider.ID,true); err!=nil { t.Fatal(err) }
-	if _,err=store.CreateQuote(ctx,otherProfessional,order.ID,"wrong provider",time.Now().UTC().Add(time.Hour),
+	if _,err=store.CreateQuoteWithIdempotency(ctx,otherProfessional,order.ID,"wrong-provider-"+order.ID,"wrong provider",time.Now().UTC().Add(time.Hour),
 		[]QuoteLineInput{{Code:"labor",Description:"Labor",Quantity:1,UnitAmountMinor:100}},nil); !errors.Is(err,ErrForbidden) {
 		t.Fatalf("only the assigned professional may create an inspection quote: %v",err)
 	}
@@ -135,7 +135,7 @@ func TestInspectionQuoteRequiresCustomerApprovalPostgres(t *testing.T) {
 		t.Fatalf("same quote idempotency key with changed request must conflict: %v",err)
 	}
 	unlinkedProfessional:=Actor{SubjectID:"unlinked-professional",TenantID:"market-a",Role:RoleProfessional}
-	if _,err=store.CreateQuote(ctx,unlinkedProfessional,order.ID,"unlinked",time.Now().UTC().Add(time.Hour),[]QuoteLineInput{{Code:"labor",Description:"Labor",Quantity:1,UnitAmountMinor:100}},nil); !errors.Is(err,ErrForbidden) {
+	if _,err=store.CreateQuoteWithIdempotency(ctx,unlinkedProfessional,order.ID,"unlinked-professional-"+order.ID,"unlinked",time.Now().UTC().Add(time.Hour),[]QuoteLineInput{{Code:"labor",Description:"Labor",Quantity:1,UnitAmountMinor:100}},nil); !errors.Is(err,ErrForbidden) {
 		t.Fatalf("professional without active tenant membership must not create quote: %v",err)
 	}
 	unlinkedCustomer:=Actor{SubjectID:"unlinked-customer",TenantID:"market-a",Role:RoleCustomer}
@@ -356,11 +356,11 @@ func TestInspectionQuoteRequiresCustomerApprovalPostgres(t *testing.T) {
 	if _,err=store.RejectQuote(ctx,customer,quote.ID,"changed mind"); !errors.Is(err,ErrQuoteStateConflict) {
 		t.Fatalf("accepted quote cannot be rejected or rewritten: %v",err)
 	}
-	if _,err=store.CreateQuote(ctx,professional,order.ID,"second quote",time.Now().UTC().Add(time.Hour),
+	if _,err=store.CreateQuoteWithIdempotency(ctx,professional,order.ID,"second-quote-"+order.ID,"second quote",time.Now().UTC().Add(time.Hour),
 		[]QuoteLineInput{{Code:"labor",Description:"Labor",Quantity:1,UnitAmountMinor:100}},nil); !errors.Is(err,ErrQuoteStateConflict) {
 		t.Fatalf("accepted quote prevents a competing revision: %v",err)
 	}
-	if _,err=store.CreateQuote(ctx,professional,order.ID,"expired",time.Now().UTC().Add(-time.Minute),
+	if _,err=store.CreateQuoteWithIdempotency(ctx,professional,order.ID,"expired-quote-"+order.ID,"expired",time.Now().UTC().Add(-time.Minute),
 		[]QuoteLineInput{{Code:"labor",Description:"Labor",Quantity:1,UnitAmountMinor:100}},nil); !errors.Is(err,ErrInvalidQuote) {
 		t.Fatalf("expired quote must be rejected: %v",err)
 	}
