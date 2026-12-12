@@ -23,7 +23,7 @@ Run `go test ./internal/adapters` from `apps/api`. The tests use deterministic l
 
 The Issue #269 implementation branch defines a `Geocoder` interface with a stable `AdapterID`, bounded market/locale request, stable idempotency key, result validation, and deterministic offline `FakeGeocoder`. The marketplace caller must resolve that exact adapter and the `geocode` capability through the version-bound market matrix before invocation. This is a module-private adapter contract, not a production geocoding integration: no live provider client or credentials are included.
 
-The implementation source is on the Issue #269 branch / PR #251, which is closed without merge. It is not present on `main`. Its SQL-backed saved-address caller depends on the shared `customer_addresses` migration, which is also not present on `main`.
+The provider-neutral implementation is present on `main` through merged PRs #518 and #520. It still requires the shared `customer_addresses` migration and HTTP/OpenAPI integration proposed in Draft PR #781. No live geocoder client or credentials are included.
 
 ## External identity verification capability slice (Issue #271)
 
@@ -31,7 +31,7 @@ The Issue #271 implementation branch defines the provider-neutral `IdentityToken
 
 No live JWKS client, provider credentials, or network-dependent test behavior is included. Production wiring must use trusted provider-specific issuer, audience, algorithm, and signing-key configuration. The identity module consumes the verified subject only after market capability checks and one-time nonce consumption. Nonce/link persistence requires the shared `external_identity_links` and `external_identity_link_nonces` tables.
 
-The implementation source is on the Issue #271 branch / PR #254, which is closed without merge. It is not present on `main`. The module-private SQL operations therefore do not establish an integrated provider flow.
+The provider-neutral verifier and orchestration are present on `main` through merged PRs #518 and #520. Draft PR #781 proposes the shared nonce/link tables and API routes. The module-private SQL operations are not an end-to-end provider flow until that shared integration is merged and verified.
 
 
 ## Address and external identity privacy boundary
@@ -43,4 +43,4 @@ The implementation source is on the Issue #271 branch / PR #254, which is closed
 
 ## Shared integration boundary
 
-Neither capability slice adds shared migrations, OpenAPI schemas, HTTP route registration, immutable order-address snapshots/FKs, order-creation wiring, assignment-authorized exact-address retrieval, or the required PostgreSQL end-to-end/concurrency/replay coverage. Those remain CMD-1754 integration work (issue #232). Do not interpret these adapter contracts or their branch-local tests as completion or acceptance of the shared feature.
+The shared migration, migration-runner registration, OpenAPI schemas, HTTP routes, immutable order-address snapshots/FKs, order-creation wiring, assignment-authorized exact-address retrieval, and PostgreSQL migration/authorization/replay coverage are being delivered in Draft PR #781 under Issue #273 and coordinator Issue #232. Provider verifiers, market capability matrices, and geocoder adapters are injected; absent configuration fails closed. Do not interpret these adapter contracts or their unit tests as completion or acceptance of the shared feature.
