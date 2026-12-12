@@ -461,10 +461,10 @@ DECLARE
     command_type text;
     command_result_state text;
 BEGIN
-    SELECT tenant_id, subscription_id, actor_kind, actor_identity_id, command_type, result_state
+    SELECT c.tenant_id, c.subscription_id, c.actor_kind, c.actor_identity_id, c.command_type, c.result_state
       INTO command_tenant, command_subscription, command_actor_kind, command_actor_id, command_type, command_result_state
-      FROM service_subscription_commands
-     WHERE id = NEW.command_id;
+      FROM service_subscription_commands AS c
+     WHERE c.id = NEW.command_id;
     IF NOT FOUND
        OR command_tenant IS DISTINCT FROM NEW.tenant_id
        OR command_subscription IS DISTINCT FROM NEW.subscription_id
