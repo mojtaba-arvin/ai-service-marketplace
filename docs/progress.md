@@ -324,3 +324,44 @@ The GitHub-generated squash commit message for PR #790 contains a `Co-authored-b
 - **#243 / PRICE:** reconcile the remaining parent-feature scope and acceptance evidence after the quote API merge; do not infer acceptance from this PR alone.
 
 No feature acceptance flags, production credentials/data/activation, real-money operations, protected-main history or required CI controls were changed by this documentation update.
+
+
+## Current-main reconciliation — after PR #800 (2026-12-12)
+
+Source snapshot: protected `main` at `72b628158623d6886966de1b2e77294cdf5d1f4f`.
+
+### Integrated and allocated
+
+- **PR #800** merged as `72b628158623d6886966de1b2e77294cdf5d1f4f`. It refreshes `docs/integration/shared-contract-integration-queue.md` against current `main`, records migration 065 as merged, and mirrors the coordinator's exclusive migration-066 allocation to #340 / PRICE-004. The authoritative allocation is issue #232 comment #7655206503.
+- The main migration registry remains **001–065**; migration 066 and its runner registration exist only on Draft PR #801. Migration 067+ remains unallocated.
+- The merged PR #800 documentation branch is absent after merge. No branch deletion was requested or reported for that ref.
+
+### PRICE-004 implementation candidate
+
+- **PR #801** is the sole current implementation line for #340, remains Draft, and is based on the exact current main SHA above.
+- The candidate includes module-private versioned packages, immutable published versions, command-scoped idempotency, exact price-version snapshots, customer approval, tenant-scoped lifecycle and entitlements, append-only audit, disabled billing intent/outcome handling, migration 066 and PostgreSQL coverage.
+- Exact-head CI is still the merge gate. An earlier exact-head PostgreSQL run exposed an ambiguous `command_type` reference; the migration lookup was qualified and the new exact-head run is in progress. Do not mark PRICE-004 accepted from a Draft PR or from a successful subset of checks.
+- The design contract is reconciled in `docs/specs/versioned-packages-and-subscriptions.md`; no public HTTP/OpenAPI or downstream event contract is added by this implementation.
+
+### Remaining open implementation PRs and blockers
+
+| PR | Exact head | Relation to current main | Disposition |
+|---|---|---|---|
+| #276 — canonical cancellation producers | `b0789ef5b2bc0135a2fcd8f77885b58cae9ea021` | 18 ahead / 6 behind | Keep Draft. External adopter compatibility evidence #626 is still absent; do not update or merge while the gate is unresolved. |
+| #266 — canonical scheduled-order producers | `3c41223acf1c9fb886f04f4332ec73188f116b6d` | 26 ahead / 961 behind; diverged | Keep Draft and preserve. Do not update/rebase or merge while #626 is unresolved. |
+
+Issue #626 remains open. Internal CI and the checked-in placeholder receiver are not adopter-owned consumer evidence.
+
+### Branch-lifecycle snapshot
+
+- Branch inventory pagination is complete: **240 refs across 3 pages (100 + 100 + 40), including protected main**; page 4 is empty.
+- Open-PR inventory is complete: **3 PRs (#266, #276 and #801)**. Direct branch refs match all three current PR heads.
+- Of 239 non-default refs, 3 are open-PR heads and 236 have no open PR. The per-branch disposition audit is not complete; this is not a claim that every non-default ref is resolved.
+- Historical refs with unique or superseded tree content remain preserved unless exact-SHA, workflow/dependency, open-PR and Gateway GH-005 tree-content checks authorize deletion. Archive tags alone do not bypass the current tree-content guard.
+- No default-branch rewrite, force-push, direct push to `main`, required-check bypass, or deletion of a unique branch was performed in this reconciliation.
+
+### Acceptance boundary
+
+- `feature_list.json`: **95 entries, 0 accepted pass flags**.
+- Protected `main`: **65 migrations**, latest 065; migration 066 is not merged.
+- No production credentials/data/activation, real-money operations, feature acceptance mutation, or public subscription API was introduced.
