@@ -2,10 +2,10 @@
 
 **Feature:** PRICE-004  
 **Tracking:** [Issue #340](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/340)  
-**Status:** design prepared; implementation is dependency-gated  
+**Status:** implementation in review; PR #801 is Draft; feature not accepted  
 **Dependencies:** [#228](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/228), [#243](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/243), Finance specification and [#10](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/10)
 
-This document is a design contract, not implementation or acceptance evidence. The package/subscription implementation must not start until #228 and #243 are merged and their contracts are reconciled against the then-current `main`.
+This document remains the design contract; implementation evidence is tracked separately in [PR #801](https://github.com/mojtaba-arvin/ai-service-marketplace/pull/801). Dependencies #228 and #243 are merged and reconciled against current `main`. Coordinator approval for migration 066 is recorded in [issue #232 comment #7655206503](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/232#issuecomment-7655206503), and the shared queue reconciliation is merged in [PR #800](https://github.com/mojtaba-arvin/ai-service-marketplace/pull/800). PR #801 remains Draft pending exact-head verification and final review; a merged implementation PR will still not constitute feature acceptance.
 
 ## 1. Goals and non-goals
 
@@ -32,7 +32,7 @@ The existing Growth issue #287 already assigns package/plan definitions and immu
 
 ## 3. Domain model
 
-The following are logical records; final table names and migration ownership must be reconciled with current `main` before implementation.
+The following logical records are implemented in the module-private PRICE-004 candidate in PR #801. Migration 066 and its runner registration use the coordinator-approved exclusive allocation. This section does not authorize shared HTTP/OpenAPI or downstream event changes.
 
 ### 3.1 Service package
 
@@ -177,16 +177,16 @@ Record exact commit SHA and exact-head CI, Security and Work Item Guard results.
 
 ## 9. Implementation sequence and gates
 
-1. **Dependency gate:** merge #255 for #228; reconcile its catalog lifecycle/visibility behavior against current `main`. Then complete and merge #243 PRICE-001–003 against that updated `main`. Re-check all dependencies immediately before starting.
-2. **Contract gate:** coordinate any public API/OpenAPI/shared persistence needs with #232. Keep the module-private implementation boundary explicit.
-3. **Package versions:** implement package draft/publication, immutable versions, authorization and PostgreSQL tests.
-4. **Enrollment and approval:** implement canonical snapshot, explicit customer approval, stale approval rejection and idempotency.
-5. **Lifecycle and audit:** implement guarded transitions, serialization, append-only records and race tests.
-6. **Entitlements:** implement tenant-scoped derived projection and consistency tests.
-7. **Billing intent boundary:** add only the disabled-by-default intent/outcome boundary and offline fake tests; no real payment integration.
+1. **Dependency gate — complete:** #255 for #228 and #243 PRICE-001–003 are merged; catalog visibility and immutable price-version contracts were reconciled against current `main` before implementation.
+2. **Contract gate — complete for module-private scope:** #232 approved migration 066 exclusively for #340 (comment #7655206503); PR #800 merged the shared queue reconciliation. No public API/OpenAPI/event surface is added by PRICE-004.
+3. **Package versions — implemented in Draft PR #801:** package draft/publication, immutable versions, command idempotency, authorization and PostgreSQL tests.
+4. **Enrollment and approval — implemented in Draft PR #801:** canonical snapshot, explicit customer approval, stale approval rejection and idempotency.
+5. **Lifecycle and audit — implemented in Draft PR #801:** guarded transitions, serialization, append-only records and concurrency/rollback tests.
+6. **Entitlements — implemented in Draft PR #801:** tenant-scoped derived projection and consistency tests.
+7. **Billing intent boundary — implemented in Draft PR #801:** disabled-by-default intent/outcome boundary, source-scoped unknown outcomes and offline fake tests; no real payment integration.
 8. **Verification and delivery:** run required checks, self-review the complete diff, record exact-head evidence, open and merge the scoped PR only when repository rules and required checks permit.
 
-Until steps 1 and 2 are satisfied, do not create the implementation branch `feature/issue-340-versioned-package-subscription-lifecycle` or make implementation writes.
+Steps 1 and 2 were satisfied before implementation began. Keep PR #801 Draft until exact-head CI, PostgreSQL/browser integration, production image builds, Security, Work Item Guard and Commit Identity pass. Do not change `feature_list.json` acceptance fields; maintainer acceptance remains separate.
 
 ## 10. Explicitly deferred
 
