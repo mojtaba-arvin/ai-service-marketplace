@@ -129,8 +129,6 @@ func TestPostgresIdentityAddressMigrationInvariants(t *testing.T) {
 		FROM customer_addresses a WHERE a.id='address-1'`); err != nil {
 		t.Fatalf("insert immutable address snapshot: %v", err)
 	}
-	_ = snapshotSQL
-
 	store := &Store{DB: pool}
 	customerSnapshot, err := store.GetOrderAddressSnapshot(ctx, Actor{SubjectID: "identity-1", TenantID: "tenant-1", Role: RoleCustomer}, "order-1")
 	if err != nil || len(customerSnapshot) == 0 {
