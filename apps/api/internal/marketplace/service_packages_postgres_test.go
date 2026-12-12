@@ -288,7 +288,7 @@ func TestServicePackageAndSubscriptionLifecyclePostgres(t *testing.T) {
 		t.Fatalf("changed billing outcome must conflict: %v", err)
 	}
 	adapter := &servicePackageTestBillingAdapter{}
-	if err = store.RequestServiceSubscriptionBillingAttempt(ctx, intent.ID, adapter); !errors.Is(err, ErrServiceSubscriptionBillingDisabled) || adapter.called {
+	if err = store.requestServiceSubscriptionBillingAttempt(ctx, intent.ID, adapter); !errors.Is(err, ErrServiceSubscriptionBillingDisabled) || adapter.called {
 		t.Fatalf("real billing execution must remain disabled and must not call an adapter: err=%v called=%v", err, adapter.called)
 	}
 
