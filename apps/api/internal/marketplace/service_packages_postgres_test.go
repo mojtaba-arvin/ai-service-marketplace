@@ -232,6 +232,15 @@ func TestServicePackageAndSubscriptionLifecyclePostgres(t *testing.T) {
 	if err != nil || enrolled.Replayed || enrolled.Subscription.State != "pending_approval" {
 		t.Fatalf("enroll package: %#v %v", enrolled, err)
 	}
+	if enrolled.Subscription.AmountMinor != 4500 || enrolled.Subscription.Currency != "USD" || enrolled.Subscription.PriceVersionID != priceVersionID {
+		t.Fatalf("subscription snapshot lost exact price version or minor units: %#v", enrolled.Subscription)
+	}
+	if _, err = store.ApproveServiceSubscription(ctx, otherTenantCustomer, enrolled.Subscription.ID, enrolled.Subscription.SnapshotSHA256, "cross-tenant-approve"); !errors.Is(err, ErrServiceSubscriptionNotFound) {
+		t.Fatalf("cross-tenant approval must be hidden: %v", err)
+	}
+	if _, err = store.ListActiveServiceSubscriptionEntitlements(ctx, otherTenantCustomer, enrolled.Subscription.ID); !errors.Is(err, ErrServiceSubscriptionNotFound) {
+		t.Fatalf("cross-tenant entitlement lookup must be hidden: %v", err)
+	}
 	replay, err := store.EnrollServicePackage(ctx, customer, published.ID, "enroll-1", expiresAt)
 	if err != nil || !replay.Replayed || replay.Subscription.ID != enrolled.Subscription.ID {
 		t.Fatalf("enrollment replay: %#v %v", replay, err)
@@ -285,6 +294,9 @@ func TestServicePackageAndSubscriptionLifecyclePostgres(t *testing.T) {
 
 	periodStart := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
 	periodEnd := time.Date(2027, 2, 1, 0, 0, 0, 0, time.UTC)
+	if _, _, err = store.CreateServiceSubscriptionBillingIntent(ctx, otherTenantCustomer, enrolled.Subscription.ID, "billing-cross-tenant", periodStart, periodEnd); !errors.Is(err, ErrServiceSubscriptionNotFound) {
+		t.Fatalf("cross-tenant billing intent must be hidden: %v", err)
+	}
 	intent, created, err := store.CreateServiceSubscriptionBillingIntent(ctx, customer, enrolled.Subscription.ID, "billing-1", periodStart, periodEnd)
 	if err != nil || !created || intent.AmountMinor != 4500 || intent.Currency != "USD" {
 		t.Fatalf("create billing intent: %#v created=%v err=%v", intent, created, err)
