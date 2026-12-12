@@ -492,7 +492,8 @@ func TestPostgresIdentityAddressMigrationInvariants(t *testing.T) {
 		Security []map[string]json.RawMessage `json:"security"`
 		Paths map[string]map[string]json.RawMessage `json:"paths"`
 		Components struct {
-			Schemas map[string]json.RawMessage `json:"schemas"`
+			Schemas         map[string]json.RawMessage `json:"schemas"`
+			SecuritySchemes map[string]json.RawMessage `json:"securitySchemes"`
 		} `json:"components"`
 	}
 	if err = json.Unmarshal(openapiBytes, &openapi); err != nil {
@@ -548,14 +549,29 @@ func TestPostgresIdentityAddressMigrationInvariants(t *testing.T) {
 		if decodeErr := json.Unmarshal(op["security"], &entries); decodeErr != nil {
 			t.Fatalf("decode security for %s %s: %v", strings.ToUpper(method), path, decodeErr)
 		}
-		hasBearer, hasCookie, hasAnonymous := false, false, false
+		bearerAlternatives, cookieAlternatives, anonymousAlternatives := 0, 0, 0
 		for _, entry := range entries {
-			if _, ok := entry["bearerAuth"]; ok { hasBearer = true }
-			if _, ok := entry["cookieAuth"]; ok { hasCookie = true }
-			if len(entry) == 0 { hasAnonymous = true }
+			switch {
+			case len(entry) == 0:
+				anonymousAlternatives++
+			case len(entry) == 1:
+				if _, ok := entry["bearerAuth"]; ok {
+					bearerAlternatives++
+				} else if _, ok := entry["cookieAuth"]; ok {
+					cookieAlternatives++
+				} else {
+					t.Fatalf("security for %s %s contains an unknown scheme: %#v", strings.ToUpper(method), path, entry)
+				}
+			default:
+				t.Fatalf("security for %s %s must express alternatives, not combined schemes: %#v", strings.ToUpper(method), path, entry)
+			}
 		}
-		if !hasBearer || (!allowAnonymous && !hasCookie) || (allowAnonymous && hasCookie) || (allowAnonymous && !hasAnonymous) || (!allowAnonymous && hasAnonymous) {
-			t.Fatalf("security for %s %s = %#v; bearer=%v cookie=%v anonymous=%v", strings.ToUpper(method), path, entries, hasBearer, hasCookie, hasAnonymous)
+		if allowAnonymous {
+			if len(entries) != 2 || bearerAlternatives != 1 || anonymousAlternatives != 1 || cookieAlternatives != 0 {
+				t.Fatalf("security for %s %s must be bearerAuth OR anonymous; got %#v", strings.ToUpper(method), path, entries)
+			}
+		} else if len(entries) != 2 || bearerAlternatives != 1 || cookieAlternatives != 1 || anonymousAlternatives != 0 {
+			t.Fatalf("security for %s %s must be bearerAuth OR cookieAuth; got %#v", strings.ToUpper(method), path, entries)
 		}
 	}
 	assertRequestSchema("/v1/customer/addresses", "post", "#/components/schemas/SavedAddressInput")
@@ -607,6 +623,28 @@ func TestPostgresIdentityAddressMigrationInvariants(t *testing.T) {
 	assertSecurity("/v1/auth/identity-links/nonce", "post", true)
 	if len(loginOperation["security"]) != 0 || len(openapi.Security) != 0 {
 		t.Fatal("provider login must remain publicly reachable only through a verified provider assertion")
+	}
+	var cookieScheme struct {
+		Description string `json:"description"`
+	}
+	if err = json.Unmarshal(openapi.Components.SecuritySchemes["cookieAuth"], &cookieScheme); err != nil || !strings.Contains(cookieScheme.Description, "X-CSRF-Token") {
+		t.Fatal("cookieAuth must document the CSRF token requirement for mutating browser requests")
+	}
+	var externalRequestSchema struct {
+		Properties map[string]struct {
+			WriteOnly bool `json:"writeOnly"`
+		} `json:"properties"`
+	}
+	if err = json.Unmarshal(openapi.Components.Schemas["ExternalIdentityRequest"], &externalRequestSchema); err != nil || !externalRequestSchema.Properties["token"].WriteOnly {
+		t.Fatal("ExternalIdentityRequest.token must be writeOnly")
+	}
+	var sessionTokenSchema struct {
+		Properties map[string]struct {
+			ReadOnly bool `json:"readOnly"`
+		} `json:"properties"`
+	}
+	if err = json.Unmarshal(openapi.Components.Schemas["SessionTokens"], &sessionTokenSchema); err != nil || !sessionTokenSchema.Properties["access_token"].ReadOnly || !sessionTokenSchema.Properties["refresh_token"].ReadOnly {
+		t.Fatal("SessionTokens access and refresh tokens must be readOnly response fields")
 	}
 
 }
