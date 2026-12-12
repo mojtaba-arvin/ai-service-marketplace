@@ -365,3 +365,38 @@ Issue #626 remains open. Internal CI and the checked-in placeholder receiver are
 - `feature_list.json`: **95 entries, 0 accepted pass flags**.
 - Protected `main`: **65 migrations**, latest 065; migration 066 is not merged.
 - No production credentials/data/activation, real-money operations, feature acceptance mutation, or public subscription API was introduced.
+
+## Branch lifecycle audit snapshot — 2026-12-12
+
+This detailed snapshot supersedes the older high-level branch-lifecycle snapshot earlier in this file.
+
+The full branch and PR inventories have been reconciled independently and recorded in [`docs/branch-lifecycle-audit.md`](branch-lifecycle-audit.md).
+
+- Snapshot main: `1c66b3d4bb6bd3fcede27c00db5cdc2768defcdf`.
+- 239 branch refs and 239 direct Git refs; 610 PR records across 7 pages; 585 distinct PR head refs.
+- PR-level reconciliation: 220 matched, 379 absent direct refs, 11 stale head observations. These are PR-record counts, not unique branch counts.
+- 16 current refs have no PR-head association; all 16 existing active/historical refs have explicit preservation dispositions. The Issue #802 audit branch is now associated with open PR #803.
+- The 3 open PRs are #266, #276 and #803. #800 merged at `72b628158623d6886966de1b2e77294cdf5d1f4f`; #801 merged at `1c66b3d4bb6bd3fcede27c00db5cdc2768defcdf`.
+- The issue-337 prior empty reservation is explicitly preserved by Issue #337. A temporary GH-005 deletion was reversed by GH-003; the original ref/SHA is restored. Do not retry deletion or rewrite it.
+- Full per-branch disposition review of 217 matched closed/unmerged PR records and 11 stale PR-head observations remains in progress. Closed PRs alone are not deletion evidence.
+
+
+## Post-merge PRICE-004 verification — 2026-12-12
+
+PR #801 merged at `1c66b3d4bb6bd3fcede27c00db5cdc2768defcdf` from exact head `1062bbe8f46610217ee36fac5aa7059ad9fb5c92`. Exact-head CI, Security, Work Item Guard and Commit Identity checks passed; post-merge CI run `49000061197` and Security run `48999479503` also passed. Migration 066 is now on protected main and is registered exactly once. Migration 067+ remains unallocated.
+
+Issue #340 remains open for separate maintainer acceptance. `feature_list.json` acceptance flags were not changed; PRICE-004 remains unaccepted. The direct active/paused subscription INSERT regression and cross-tenant test are present. The previously raised `service_price_menus.category_id` / `service_code` identity-immutability concern remains a post-merge review item; resolve it or record an explicit maintainer decision before treating PRICE-004 as accepted.
+## Latest status after PR #805 — 2026-12-12
+
+Protected `main` is now `d4116a38a468b999c09c81eb1a01d868e9309184` after PR #805 merged from exact head `c78f12fafd4ea654de1fb240ee13501bea1d7dd5`.
+
+- **PR #805** merged a documentation-only PRICE-004 specification update. It records that `service_price_menus.category_id` and `service_code` become immutable after either a `service_price_versions` or `service_packages` reference, and specifies the PostgreSQL locking/concurrency regression contract. No migration, runner, runtime or feature-acceptance change was made.
+- **Issue #804** owns the post-merge identity-immutability guard. Exclusive migration 067 has been requested through coordinator #232 comments #7655993371 and #7656013440, but allocation is still pending. Do not create migration 067 or edit the shared migration runner before #232 records approval; migration 068+ remains unallocated.
+- **PR #800** remains the shared integration queue source of truth; migration 066 is allocated to #340 and is registered on `main` exactly once. Migration 001–066 is the current registered range.
+- **Issue #340 / PRICE-004 remains unaccepted.** The merged implementation and passing CI do not change `feature_list.json`; it still contains 95 entries with 0 accepted pass flags. Maintainer acceptance and the separate #804 guard remain outstanding.
+- **Open PRs:** #266 and #276 remain Draft pending adopter-owned #626 compatibility evidence; #803 remains Draft for the branch-lifecycle audit. Do not merge the event-producer PRs without #626 evidence.
+- **Branch #803** was updated from exact previous head `d714104eef89143ce3e9ca1b66a4b84b04157642` to `c1485f54609a7fe76883084e5869ec5142e3ab05` by Gateway GH-020, incorporating base `d4116a38a468b999c09c81eb1a01d868e9309184` without rewriting history. The audit remains incomplete; this is not a merge or acceptance claim.
+- **Fresh branch/PR inventory after verified retirements:** 235 branch refs (234 non-default), 235 direct Git refs, 611 PR records, 586 distinct PR head refs, 218 current refs with PR associations and 17 without (16 non-default). PR records reconcile as 215 matched (3 open + 212 closed/unmerged), 11 stale across 9 refs (9 closed/unmerged + 2 merged), and 385 absent (134 closed/unmerged + 251 merged).
+- **Verified GH-005 retirements:** archived and deleted the superseded #731/PR #745, #641/PR #651, #619-v1/PR #701, and #792/PR #792 refs. Each exact original head remains recoverable through its annotated archive tag; each working ref was tree-reconciled and independently read back as absent after deletion.
+- **Explicitly preserved history:** #308 v2 remains because Issue #308 preserves its branch/history; #712 and #719 remain because their replacement PRs explicitly preserve the original branches/history. The #308 deletion request was closed before execution. The remaining stale/closed PR heads are not bulk-delete candidates.
+- **Audit remaining:** 212 matched closed/unmerged PR records still need issue-level and tree-level disposition review; 9 stale branch refs / 11 stale PR-head records remain. The no-PR inventory has 16 non-default refs, all individually preserved under their linked issue/history contracts.
