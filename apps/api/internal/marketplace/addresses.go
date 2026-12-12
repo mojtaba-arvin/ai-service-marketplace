@@ -21,13 +21,13 @@ var (
 )
 
 type SavedAddressInput struct {
-	Label string
-	AddressLine1 string
-	AddressLine2 string
-	Locality string
-	Region string
-	PostalCode string
-	CountryCode string
+	Label string `json:"label"`
+	AddressLine1 string `json:"address_line1"`
+	AddressLine2 string `json:"address_line2"`
+	Locality string `json:"locality"`
+	Region string `json:"region"`
+	PostalCode string `json:"postal_code"`
+	CountryCode string `json:"country_code"`
 }
 
 type SavedAddress struct {
