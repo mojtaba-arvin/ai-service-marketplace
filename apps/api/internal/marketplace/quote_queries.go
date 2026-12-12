@@ -29,7 +29,7 @@ func (s *Store) ListOrderQuotes(ctx context.Context, actor Actor, orderID string
 	var assignedProviderID *string
 	err = tx.QueryRow(ctx, `
 		SELECT customer_id,tenant_id,assigned_provider_id
-		FROM orders WHERE id=$1
+		FROM orders WHERE id=$1 FOR SHARE
 	`, orderID).Scan(&customerID, &tenantID, &assignedProviderID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrOrderNotFound
@@ -55,6 +55,7 @@ func (s *Store) ListOrderQuotes(ctx context.Context, actor Actor, orderID string
 			SELECT identity_id,tenant_id
 			FROM provider_profiles
 			WHERE id=$1 AND active=true AND verified_at IS NOT NULL
+			FOR SHARE
 		`, *assignedProviderID).Scan(&providerIdentity, &providerTenant)
 		if err != nil || providerIdentity != actor.SubjectID || providerTenant != actor.TenantID {
 			return nil, ErrForbidden
