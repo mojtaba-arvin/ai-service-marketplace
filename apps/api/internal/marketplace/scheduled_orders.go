@@ -159,6 +159,7 @@ func (s *Store) CreateScheduledOrderWithAddressAndAnswers(ctx context.Context,ac
    )
    FROM customer_addresses
    WHERE id=$1 AND identity_id=$2 AND tenant_id=$3 AND market_code=$4 AND locale=$5
+   FOR KEY SHARE
   `,savedAddressID,actor.SubjectID,actor.TenantID,country,marketLocale).Scan(&addressSnapshot)
   if errors.Is(err,pgx.ErrNoRows) { return Order{},false,ErrAddressNotFound }
   if err!=nil { return Order{},false,err }
