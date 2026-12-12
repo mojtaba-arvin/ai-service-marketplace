@@ -675,8 +675,8 @@ func lockServiceSubscriptionCommandTx(ctx context.Context, tx pgx.Tx, tenantID, 
 func findServiceSubscriptionCommandTx(ctx context.Context, tx pgx.Tx, tenantID, actorKind, actorID, commandType string,
 	keyHash, requestHash []byte) (ServiceSubscription, bool, error) {
 	var storedHash []byte
-	var subscriptionID string
-	err := tx.QueryRow(ctx, "SELECT request_hash,subscription_id FROM service_subscription_commands WHERE tenant_id=$1 AND actor_kind=$2 AND command_type=$3 AND actor_identity_id IS NOT DISTINCT FROM NULLIF($4,'') AND idempotency_key_hash=$5 FOR SHARE", tenantID, actorKind, commandType, actorID, keyHash).Scan(&storedHash, &subscriptionID)
+	var subscriptionID, resultState string
+	err := tx.QueryRow(ctx, "SELECT request_hash,subscription_id,result_state FROM service_subscription_commands WHERE tenant_id=$1 AND actor_kind=$2 AND command_type=$3 AND actor_identity_id IS NOT DISTINCT FROM NULLIF($4,'') AND idempotency_key_hash=$5 FOR SHARE", tenantID, actorKind, commandType, actorID, keyHash).Scan(&storedHash, &subscriptionID, &resultState)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ServiceSubscription{}, false, nil
 	}
@@ -690,6 +690,8 @@ func findServiceSubscriptionCommandTx(ctx context.Context, tx pgx.Tx, tenantID, 
 	if err != nil {
 		return ServiceSubscription{}, false, err
 	}
+	// Replays return the command's original state, not a later subscription state.
+	result.State = resultState
 	return result, true, nil
 }
 
