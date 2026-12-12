@@ -121,7 +121,7 @@ func (s *Store) CreateQuoteWithIdempotency(
 		return InspectionQuote{}, false, err
 	}
 	keyHash := sha256.Sum256([]byte(key))
-	lockMaterial := actor.TenantID + "\x00" + actor.SubjectID + "\x00" + hex.EncodeToString(keyHash[:])
+	lockMaterial := fmt.Sprintf("%d:%s|%d:%s|%s", len(actor.TenantID), actor.TenantID, len(actor.SubjectID), actor.SubjectID, hex.EncodeToString(keyHash[:]))
 
 	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
