@@ -291,6 +291,12 @@ expiresAt := time.Now().UTC().Add(time.Hour)
 	if _, err = store.CancelServiceSubscription(ctx, otherTenantCustomer, enrolled.Subscription.ID, "cross-tenant-cancel", "unauthorized"); !errors.Is(err, ErrServiceSubscriptionNotFound) {
 		t.Fatalf("cross-tenant cancel must be hidden: %v", err)
 	}
+	if _, err = store.PauseServiceSubscription(ctx, otherTenantCustomer, enrolled.Subscription.ID, "cross-tenant-pause", "unauthorized"); !errors.Is(err, ErrServiceSubscriptionNotFound) {
+		t.Fatalf("cross-tenant pause must be hidden: %v", err)
+	}
+	if _, err = store.CancelServiceSubscription(ctx, otherTenantCustomer, enrolled.Subscription.ID, "cross-tenant-cancel", "unauthorized"); !errors.Is(err, ErrServiceSubscriptionNotFound) {
+		t.Fatalf("cross-tenant cancel must be hidden: %v", err)
+	}
 	if _, err = store.ListActiveServiceSubscriptionEntitlements(ctx, otherTenantCustomer, enrolled.Subscription.ID); !errors.Is(err, ErrServiceSubscriptionNotFound) {
 		t.Fatalf("cross-tenant entitlement lookup must be hidden: %v", err)
 	}
@@ -445,6 +451,38 @@ expiresAt := time.Now().UTC().Add(time.Hour)
 	var raceTransitions int
 	if err = pool.QueryRow(ctx, "SELECT count(*) FROM service_subscription_transitions WHERE subscription_id=$1", racing.Subscription.ID).Scan(&raceTransitions); err != nil || raceTransitions < 1 || raceTransitions > 2 {
 		t.Fatalf("transition race audit count must be 1 or 2, count=%d err=%v", raceTransitions, err)
+	}
+
+	resumeRace, err := store.EnrollServicePackage(ctx, customer, published.ID, "enroll-resume-race", time.Now().UTC().Add(time.Hour))
+	if err != nil { t.Fatalf("create resume-race subscription: %v", err) }
+	if _, err = store.ApproveServiceSubscription(ctx, customer, resumeRace.Subscription.ID, resumeRace.Subscription.SnapshotSHA256, "approve-resume-race"); err != nil { t.Fatalf("approve resume-race subscription: %v", err) }
+	if _, err = store.PauseServiceSubscription(ctx, customer, resumeRace.Subscription.ID, "pause-before-race", "race_setup"); err != nil { t.Fatalf("pause resume-race subscription: %v", err) }
+	var resumeErr, pauseAgainErr error
+	var resumePauseWG sync.WaitGroup
+	resumePauseWG.Add(2)
+	go func() { defer resumePauseWG.Done(); _, resumeErr = store.ResumeServiceSubscription(ctx, customer, resumeRace.Subscription.ID, "resume-pause-race", "race_resume") }()
+	go func() { defer resumePauseWG.Done(); _, pauseAgainErr = store.PauseServiceSubscription(ctx, customer, resumeRace.Subscription.ID, "pause-pause-race", "race_pause") }()
+	resumePauseWG.Wait()
+	if resumeErr != nil && !errors.Is(resumeErr, ErrServiceSubscriptionStateConflict) { t.Fatalf("resume/pause race resume result: %v", resumeErr) }
+	if pauseAgainErr != nil && !errors.Is(pauseAgainErr, ErrServiceSubscriptionStateConflict) { t.Fatalf("resume/pause race pause result: %v", pauseAgainErr) }
+	var resumePauseState string
+	if err = pool.QueryRow(ctx, "SELECT state FROM service_subscriptions WHERE id=$1", resumeRace.Subscription.ID).Scan(&resumePauseState); err != nil || (resumePauseState != "active" && resumePauseState != "paused") {
+		t.Fatalf("resume/pause race must preserve a valid nonterminal state, state=%q err=%v", resumePauseState, err)
+	}
+	if resumePauseState == "active" {
+		if _, err = store.PauseServiceSubscription(ctx, customer, resumeRace.Subscription.ID, "pause-before-cancel-race", "race_setup"); err != nil { t.Fatalf("re-pause before cancel/resume race: %v", err) }
+	}
+	var cancelResumeErr, resumeCancelErr error
+	var cancelResumeWG sync.WaitGroup
+	cancelResumeWG.Add(2)
+	go func() { defer cancelResumeWG.Done(); _, cancelResumeErr = store.CancelServiceSubscription(ctx, customer, resumeRace.Subscription.ID, "cancel-resume-race", "race_cancel") }()
+	go func() { defer cancelResumeWG.Done(); _, resumeCancelErr = store.ResumeServiceSubscription(ctx, customer, resumeRace.Subscription.ID, "resume-cancel-race", "race_resume") }()
+	cancelResumeWG.Wait()
+	if cancelResumeErr != nil { t.Fatalf("cancel/resume race cancellation must commit: %v", cancelResumeErr) }
+	if resumeCancelErr != nil && !errors.Is(resumeCancelErr, ErrServiceSubscriptionStateConflict) { t.Fatalf("cancel/resume race resume result: %v", resumeCancelErr) }
+	var cancelResumeState string
+	if err = pool.QueryRow(ctx, "SELECT state FROM service_subscriptions WHERE id=$1", resumeRace.Subscription.ID).Scan(&cancelResumeState); err != nil || cancelResumeState != "cancelled" {
+		t.Fatalf("cancel/resume race must end cancelled, state=%q err=%v", cancelResumeState, err)
 	}
 	paused, err := store.PauseServiceSubscription(ctx, customer, enrolled.Subscription.ID, "approve-1", "customer_requested")
 	if err != nil || paused.Subscription.State != "paused" {
