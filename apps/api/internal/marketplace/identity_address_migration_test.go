@@ -373,6 +373,10 @@ func TestPostgresIdentityAddressMigrationInvariants(t *testing.T) {
 	if defaultResponse.Code != http.StatusOK {
 		t.Fatalf("HTTP default address status=%d body=%s", defaultResponse.Code, defaultResponse.Body.String())
 	}
+	var defaultPayload struct { IsDefault bool `json:"is_default"` }
+	if err = json.Unmarshal(defaultResponse.Body.Bytes(), &defaultPayload); err != nil || !defaultPayload.IsDefault {
+		t.Fatalf("decode HTTP default response: %#v err=%v", defaultPayload, err)
+	}
 	listResponse = doHTTP(http.MethodGet, addressPath, "", customerToken)
 	var listedPayload struct { Addresses []SavedAddress `json:"addresses"` }
 	if err = json.Unmarshal(listResponse.Body.Bytes(), &listedPayload); err != nil {
@@ -393,8 +397,11 @@ func TestPostgresIdentityAddressMigrationInvariants(t *testing.T) {
 	if linkNonceResponse.Code != http.StatusCreated {
 		t.Fatalf("HTTP link nonce status=%d body=%s", linkNonceResponse.Code, linkNonceResponse.Body.String())
 	}
-	var linkNoncePayload struct { Nonce string `json:"nonce"` }
-	if err = json.Unmarshal(linkNonceResponse.Body.Bytes(), &linkNoncePayload); err != nil || linkNoncePayload.Nonce == "" {
+	var linkNoncePayload struct {
+		Nonce string `json:"nonce"`
+		ExpiresInSeconds int `json:"expires_in_seconds"`
+	}
+	if err = json.Unmarshal(linkNonceResponse.Body.Bytes(), &linkNoncePayload); err != nil || linkNoncePayload.Nonce == "" || linkNoncePayload.ExpiresInSeconds <= 0 {
 		t.Fatalf("decode HTTP link nonce: nonce=%q err=%v", linkNoncePayload.Nonce, err)
 	}
 	now = time.Now().UTC()
@@ -406,6 +413,10 @@ func TestPostgresIdentityAddressMigrationInvariants(t *testing.T) {
 	linkResponse := doHTTP(http.MethodPost, "/v1/auth/identity-links", string(linkBody), customerToken)
 	if linkResponse.Code != http.StatusCreated {
 		t.Fatalf("HTTP identity link status=%d body=%s", linkResponse.Code, linkResponse.Body.String())
+	}
+	var linkPayload struct { Linked bool `json:"linked"` }
+	if err = json.Unmarshal(linkResponse.Body.Bytes(), &linkPayload); err != nil || !linkPayload.Linked {
+		t.Fatalf("decode HTTP identity-link response: %#v err=%v", linkPayload, err)
 	}
 
 	loginNonceBody, _ := json.Marshal(map[string]string{"provider":"google","purpose":"login","market_code":"OM","locale":"en-US"})
@@ -450,6 +461,10 @@ func TestPostgresIdentityAddressMigrationInvariants(t *testing.T) {
 	customerAddressResponse := doHTTP(http.MethodGet, "/v1/orders/order-1/address", "", customerToken)
 	if customerAddressResponse.Code != http.StatusOK || !strings.Contains(customerAddressResponse.Body.String(), "1 Example Street") {
 		t.Fatalf("owning customer HTTP order-address status=%d body=%s", customerAddressResponse.Code, customerAddressResponse.Body.String())
+	}
+	var customerOrderAddress struct { Address map[string]any `json:"address"` }
+	if err = json.Unmarshal(customerAddressResponse.Body.Bytes(), &customerOrderAddress); err != nil || customerOrderAddress.Address["address_line1"] != "1 Example Street" {
+		t.Fatalf("decode owning customer order-address response: %#v err=%v", customerOrderAddress, err)
 	}
 	assignedAddressResponse := doHTTP(http.MethodGet, "/v1/professional/orders/order-1/address", "", assignedProfessionalToken)
 	if assignedAddressResponse.Code != http.StatusOK || !strings.Contains(assignedAddressResponse.Body.String(), "1 Example Street") {
@@ -539,7 +554,7 @@ func TestPostgresIdentityAddressMigrationInvariants(t *testing.T) {
 			if _, ok := entry["cookieAuth"]; ok { hasCookie = true }
 			if len(entry) == 0 { hasAnonymous = true }
 		}
-		if !hasBearer || !hasCookie || (allowAnonymous && !hasAnonymous) || (!allowAnonymous && hasAnonymous) {
+		if !hasBearer || (!allowAnonymous && !hasCookie) || (allowAnonymous && hasCookie) || (allowAnonymous && !hasAnonymous) || (!allowAnonymous && hasAnonymous) {
 			t.Fatalf("security for %s %s = %#v; bearer=%v cookie=%v anonymous=%v", strings.ToUpper(method), path, entries, hasBearer, hasCookie, hasAnonymous)
 		}
 	}
