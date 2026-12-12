@@ -24,8 +24,8 @@ CREATE TABLE IF NOT EXISTS customer_addresses (
     CHECK (market_code ~ '^[A-Z]{2}        REFERENCES market_locales(market_code, locale) ON DELETE RESTRICT,
     UNIQUE (id, identity_id, tenant_id, market_code, locale),
     CHECK ((latitude IS NULL) = (longitude IS NULL)),
-    CHECK (latitude IS NULL OR (latitude BETWEEN -90 AND 90 AND latitude NOT IN ('Infinity'::float8, '-Infinity'::float8) AND latitude = latitude)),
-    CHECK (longitude IS NULL OR (longitude BETWEEN -180 AND 180 AND longitude NOT IN ('Infinity'::float8, '-Infinity'::float8) AND longitude = longitude)),
+    CHECK (latitude IS NULL OR latitude BETWEEN -90 AND 90),
+    CHECK (longitude IS NULL OR longitude BETWEEN -180 AND 180),
     CHECK ((geocoder IS NULL) = (geocoder_version IS NULL)),
     CHECK (geocoder IS NULL OR (length(btrim(geocoder)) BETWEEN 1 AND 64 AND length(btrim(geocoder_version)) BETWEEN 1 AND 80))
 );
