@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -36,13 +37,16 @@ func TestCustomerScheduledOrderAggregatePostgres(t *testing.T) {
 	if err!=nil { t.Fatal(err) }
 	if _,err=pool.Exec(ctx,`INSERT INTO markets(code,default_locale,currency,timezone,policy_version,enabled) VALUES('OM','en','OMR','Asia/Muscat','mvp-1',true) ON CONFLICT(code) DO UPDATE SET enabled=true`);err!=nil { t.Fatal(err) }
 	if _,err=pool.Exec(ctx,`INSERT INTO market_locales(market_code,locale,is_default) VALUES('OM','en',true) ON CONFLICT(market_code,locale) DO NOTHING`);err!=nil { t.Fatal(err) }
+	addressID:="scheduled-address-"+fmt.Sprint(time.Now().UnixNano())
+	if _,err=pool.Exec(ctx,`INSERT INTO customer_addresses(id,identity_id,tenant_id,market_code,locale,label,address_line1,locality,country_code,formatted_address,is_default)
+	 VALUES($1,$2,$3,'OM','en','Home','1 Example Street','Muscat','OM','1 Example Street, Muscat, OM',true)`,addressID,identityID,customer.TenantID);err!=nil { t.Fatal(err) }
 	if _,err=pool.Exec(ctx,`INSERT INTO market_category_visibility(market_code,category_id,visible) VALUES('OM',$1,true)`,category.ID);err!=nil { t.Fatal(err) }
 	menu,err:=store.CreatePriceMenu(ctx,category.ID,"scheduled-cleaning")
 	if err!=nil { t.Fatal(err) }
 	if _,err=store.CreatePriceVersion(ctx,menu.ID,4500,"OMR"); err!=nil { t.Fatal(err) }
 	scheduled:=time.Now().UTC().Add(2*time.Hour).Truncate(time.Microsecond)
 	key:="scheduled-order-"+fmt.Sprint(time.Now().UnixNano())
-	order,created,err:=store.CreateScheduledOrder(ctx,customer,key,menu.ID,scheduled,"om","Muscat","Muscat","Al-Khuwair")
+	order,created,err:=store.CreateScheduledOrderWithAddressAndAnswers(ctx,customer,key,menu.ID,scheduled,"om","Muscat","Muscat","Al-Khuwair",addressID,nil)
 	if err!=nil || !created { t.Fatalf("create scheduled order: %#v created=%v err=%v",order,created,err) }
 	var simulatedJournalCount int
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM ledger_journals WHERE id=$1`,order.ID).Scan(&simulatedJournalCount);err!=nil { t.Fatal(err) }
@@ -56,8 +60,14 @@ func TestCustomerScheduledOrderAggregatePostgres(t *testing.T) {
 		order.PriceVersionID==nil {
 		t.Fatalf("scheduled order snapshot incomplete: %#v",order)
 	}
-	replay,created,err:=store.CreateScheduledOrder(ctx,customer,key,menu.ID,scheduled,"OM","Muscat","Muscat","Al-Khuwair")
+	if _,err=pool.Exec(ctx,`UPDATE customer_addresses SET address_line1='2 Example Street',formatted_address='2 Example Street, Muscat, OM',updated_at=now() WHERE id=$1`,addressID);err!=nil { t.Fatal(err) }
+	replay,created,err:=store.CreateScheduledOrderWithAddressAndAnswers(ctx,customer,key,menu.ID,scheduled,"OM","Muscat","Muscat","Al-Khuwair",addressID,nil)
 	if err!=nil || created || replay.ID!=order.ID { t.Fatalf("exact replay must return original order: %#v created=%v err=%v",replay,created,err) }
+	var snapshot []byte
+	if err=pool.QueryRow(ctx,`SELECT order_address_snapshot FROM orders WHERE id=$1`,order.ID).Scan(&snapshot);err!=nil { t.Fatal(err) }
+	if !strings.Contains(string(snapshot),"1 Example Street") || strings.Contains(string(snapshot),"2 Example Street") {
+		t.Fatalf("order address snapshot changed after saved-address update: %s",snapshot)
+	}
 
 	// Concurrent exact retries must converge on one durable order and return
 	// the same original result to both callers.
@@ -93,10 +103,10 @@ func TestCustomerScheduledOrderAggregatePostgres(t *testing.T) {
 	if sameCreated!=1 || sameReplayed!=1 || sameOrderCount!=1 || sameCreateEventCount!=1 {
 		t.Fatalf("concurrent exact retries must create once and replay once: created=%d replayed=%d orders=%d events=%d",sameCreated,sameReplayed,sameOrderCount,sameCreateEventCount)
 	}
-	if _,_,err=store.CreateScheduledOrder(ctx,customer,key,menu.ID,scheduled.Add(time.Hour),"OM","Muscat","Muscat","Al-Khuwair"); !errors.Is(err,ErrOrderIdempotencyConflict) {
+	if _,_,err=store.CreateScheduledOrderWithAddressAndAnswers(ctx,customer,key,menu.ID,scheduled.Add(time.Hour),"OM","Muscat","Muscat","Al-Khuwair",addressID,nil); !errors.Is(err,ErrOrderIdempotencyConflict) {
 		t.Fatalf("changed schedule under same key must fail: %v",err)
 	}
-	if _,_,err=store.CreateScheduledOrder(ctx,customer,key,menu.ID,scheduled,"OM","Muscat","Seeb","Al-Khuwair"); !errors.Is(err,ErrOrderIdempotencyConflict) {
+	if _,_,err=store.CreateScheduledOrderWithAddressAndAnswers(ctx,customer,key,menu.ID,scheduled,"OM","Muscat","Seeb","Al-Khuwair",addressID,nil); !errors.Is(err,ErrOrderIdempotencyConflict) {
 		t.Fatalf("changed area under same key must fail: %v",err)
 	}
 
@@ -179,7 +189,7 @@ func TestCustomerScheduledOrderAggregatePostgres(t *testing.T) {
 	}
 	if _,err=pool.Exec(ctx,`UPDATE market_category_visibility SET visible=true WHERE market_code='OM' AND category_id=$1`,category.ID);err!=nil { t.Fatal(err) }
 	if err=store.SetCategoryEnabled(ctx,category.ID,false); err!=nil { t.Fatal(err) }
-	replay,created,err=store.CreateScheduledOrder(ctx,customer,key,menu.ID,scheduled,"OM","Muscat","Muscat","Al-Khuwair")
+	replay,created,err=store.CreateScheduledOrderWithAddressAndAnswers(ctx,customer,key,menu.ID,scheduled,"OM","Muscat","Muscat","Al-Khuwair",addressID,nil)
 	if err!=nil || created || replay.ID!=order.ID { t.Fatalf("idempotent replay must survive catalog disable: %#v %v",replay,err) }
 	if _,_,err=store.CreateScheduledOrder(ctx,customer,"new-after-disable",menu.ID,scheduled,"OM","Muscat","Muscat","Al-Khuwair"); !errors.Is(err,ErrPriceUnavailable) {
 		t.Fatalf("disabled category must reject new orders: %v",err)
