@@ -1408,6 +1408,8 @@ func (h *Handler) operatorIncidents(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) orderAddressSnapshot(w http.ResponseWriter, r *http.Request, role Role) {
+ w.Header().Set("Cache-Control", "private, no-store")
+ w.Header().Set("Pragma", "no-cache")
  actor,err:=h.actorForRole(r,role)
  if err!=nil { writeError(w,http.StatusForbidden,"authorized order membership is required"); return }
  parts:=strings.Split(strings.Trim(r.URL.Path,"/"),"/")
