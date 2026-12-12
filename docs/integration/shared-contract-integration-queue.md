@@ -1,8 +1,8 @@
 # Shared integration and migration queue
 
 **Coordinator:** Issue #232  
-**Default branch at refresh:** `main` — `6bffc6a2fde446b6c80bb98e99134b94ab6a7921`  
-**Migration registry:** 001–053 present and registered  
+**Default branch at refresh:** `main` — `d032e4c45a61e8b3d52d0bea325035606b5052b6` (2026-12-12)  
+**Migration registry:** 001–064 present and registered in `apps/api/cmd/migrate/main.go`  
 **Policy:** one shared migration/HTTP registration/OpenAPI integration at a time; module-private work may proceed in parallel only outside coordinator-owned paths.
 
 ## Shared-path ownership
@@ -21,41 +21,59 @@ Issue #232 owns migration numbering and runner registration, shared HTTP route r
 | 051 | #657 | Offline-sync key ring rotation — merged |
 | 052 | #639 | Tenant membership lifecycle — merged in PR #683 |
 | 053 | #654 | Signed permission-manager recovery — merged in PR #685 |
-| 054 | #631 | Source-capture exposure index — allocated; implementation in PR #689 |
+| 054 | #631 | Finance source-capture exposure index — merged in PR #691 |
+| 055 | #536 | B2B integration credentials — merged in PR #694 |
+| 056 | #633 | Finance case settlement mappings — merged in PR #699 |
+| 057 | #619 | Non-cash entitlement expiry policy — merged in PR #704 |
+| 058 | #707 | Chargeback terminal reversal mapping — merged in PR #708 |
+| 059 | #537 | B2B webhook delivery persistence/replay evidence — merged in PR #721 |
+| 060 | #712 | Immutable invoice and tax snapshots — merged in PR #724 |
+| 061 | #693 | Finance case terminal evidence — merged in PR #746 |
+| 062 | #57 | Immutable order audit outbox — merged in PR #761 |
+| 063 | #337 | Customer-approved order variation commands — merged in PR #780 |
+| 064 | #273 | Identity address book and provider links — merged in PR #781 |
 
-## Latest integrations: #639 / migration 052 and #654 / migration 053 — complete
+## Historical integration checkpoints: #639 / migration 052 and #654 / migration 053
 
 PR #683 replayed the 53-commit #639 implementation linearly onto main and merged migration 052 at `e587c4a5d37066a1a0669dced20965a35e827951`. Exact-head CI, Security, Work Item Guard and Commit identity passed. Issue #639 is closed completed; the original PR #679 history was preserved.
 
 PR #685 merged #654 and migration 053 at `2f894a7ccb22754aa8a97ed7ede729fe967d1c6d`. It adds the deployment-only signed recovery command, persistent replay protection, separate append-only evidence and PostgreSQL tests for preview, replay-after-revocation, concurrent attempts, cross-tenant denial, audit rollback and immutability. Exact-head repository verification, PostgreSQL/browser integration, production image builds, Security/CodeQL, Work Item Guard and Commit identity passed. Issue #654 is closed completed. The migration runner registers 053.
 
-## Current serialized integration: #631 / migration 054 — in progress
+## Current serialized migration allocation — none (2026-12-12)
 
-Migration 054 is allocated exclusively to #631 because cumulative payout/refund/chargeback exposure is the highest-priority financial safety gate before any future live provider execution or available-balance use. PR #689 is a Draft implementation on the exact branch contract `fix/issue-631-finance-case-exposure-cap-current-main`.
+The current default branch contains migrations 001–064, and the ordered runner registers all 64 files. Migrations 054–064 are merged. There is no active shared migration allocation.
 
-The implementation locks the immutable successful-capture attribution row `FOR UPDATE`, resolves idempotency before reservation, and calculates aggregate exposure in the same PostgreSQL transaction. Requested/accepted/unknown/confirmed/reconciled payout/refund/chargeback amounts remain reserved; authenticated failed payout/refund outcomes release only when no external effect is proven; chargebacks remain reserved because the case model cannot represent authoritative withdrawal/win evidence; only a reconciled exact payout reversal offsets its original payout. Migration 054 adds only a covering index; it adds no case columns or money-movement capability. Exact-head CI, PostgreSQL integration, Security, Work Item Guard and Commit identity are pending.
+- Migration 064 is the latest registered migration, owned by #273 and merged in PR #781 as `b56e42bf09161e9734a938d65c07ba7c80d103fd`.
+- Shared public Growth resolver route/OpenAPI work is merged in PR #725; B2B outbox worker registration is merged in PR #748; Growth editorial queue/history HTTP/OpenAPI is merged in PR #758.
+- Do not allocate migration 065+ from this snapshot. Before any new allocation, #232 must re-read the exact main SHA, migration files and runner, integration fixtures, grants/action allowlists, route registry, OpenAPI, and the current dependency graph.
+- A merged migration or route does not imply adopter acceptance, external consumer compatibility, production activation, or a feature pass flag.
 
-No migration 055+ is allocated.
+## Next shared integration candidates — no migration allocated
 
-## Next shared integration candidates — revalidate before allocation
+| Workstream | Integrated baseline | Remaining gate / coordinator action |
+|---|---|---|
+| #537 / #718 B2B webhooks | Persistence/replay migration 059 merged in PR #721; gated outbox worker merged in PR #748. | External consumer compatibility #626 and canonical event policy #87 remain. No new migration or live sink/credential activation. |
+| #719 / #731 Growth public/editorial APIs | Exact-key public resolver route merged in PR #725; tenant-scoped editorial queue/history merged in PR #758. | Continue only module-private work outside shared paths; revalidate #523 dependencies before any further Web integration. No migration. |
+| #712 Finance invoices | Immutable invoice/tax snapshots and migration 060 merged in PR #724. | Adopter tax configuration #503 is required before issuance. No live tax defaults or issuance enablement. |
+| #234 Identity | Address book/provider-link implementation and migration 064 merged in PR #781 through child #273. | Parent identity/privacy scope remains open; external provider/geocoder activation stays fail-closed without explicit configuration. No new migration allocated. |
+| #318 / #662 Evidence retention | Retryable deletion, tombstones, orphan inventory and retention-management software are integrated. | Adopter policy #502, backup expiry, coordinated restore and key-retirement evidence remain; automatic destructive cleanup stays disabled. No new migration. |
+| #314 Analytics event-time finality | Historical PR #354 remains Draft/non-mergeable; migration 036 is already occupied. | Reconcile provenance #87 and metric-family contracts #297/#299/#301 on current main before any new shared schema proposal. Do not reuse migration 036. |
+| #266 / #276 Canonical order events | Internal implementation is in two open Draft PRs. PR #276 is 13 ahead / 0 behind with green exact-head checks; PR #266 is 26 ahead / 947 behind and its exact-head guard failed on 2026-12-05. | External consumer inventory/version/schema and migration-window evidence #626 is still absent. Keep both Draft; do not merge or update #266 while the external gate remains unresolved. |
 
-1. **#536 — property-scoped B2B integration credentials.** Module-private Draft PR #686 adds a PostgreSQL repository and resolver, and corrects the missing authenticated identity parameter in the resolver interface. Its recorded CI/Security passed, but the branch is behind main after PRs #685/#687 and needs a current-main replay before merge. Coordinator work still required later: credential/property/scope/audit tables, operator grant/action allowlist, shared auth/routes and OpenAPI. Migration 055 is not allocated. #88's underlying resolver implementation is on main; parent acceptance remains gated by #57/#10/#87.
-2. **#537 — durable B2B webhooks.** Module-private Draft PR #688 adds the delivery repository and receiver replay-claim store. Its shared subscription/delivery/attempt/replay schema, canonical outbox linkage and worker registration remain coordinator-owned. #87/#626 external consumer compatibility gates remain; no live sink or credentials. Migration 056 is not allocated.
-3. **#314 — analytics event-time finality.** PR #354 remains Draft/non-mergeable and its branch is stale. Its proposed migration 036 is already occupied by ledger truncate guard. Rebuild on current main only after #87 provenance and #297/#299/#301 metric-family contracts are reconciled; do not reuse migration 036.
-4. **#662 — adopter-governed retention/cleanup.** Design contract merged in PR #678. Bounded worker remains blocked on adopter-approved retention/deletion policy #502. No default retention period or destructive cleanup.
-
-These are priority candidates, not migration assignments. Do not reserve 055+ until #232 revalidates the live registry, runner, fixtures, grants, routes and OpenAPI for the chosen candidate.
+These are coordination candidates, not migration assignments. No migration number after 064 is reserved.
 
 ## Independent work that may proceed in parallel
 
-- Module-private B2B credential and webhook service work may proceed only within their owned package paths and without editing shared migrations, outbox, HTTP registration or OpenAPI.
-- Analytics metric-family contract work (#297/#299/#301) may proceed independently of shared event-time schema allocation.
-- Adoption-owned policy/evidence collection (#502, #626, #653) may proceed without code branches or production mutations.
-- Web rendering #523 remains dependent on Growth API #522, market configuration #224, catalog visibility #228 and shared route contracts.
+- Module-private work may continue in package-owned paths when it does not touch coordinator-owned migrations, shared routes, grants, action allowlists or OpenAPI. B2B credentials (#536, PR #694), webhook persistence (#537, PR #721) and the gated outbox worker (#718, PR #748) are already integrated; do not describe them as pending Draft work.
+- Analytics metric-family contracts #297/#299/#301 may proceed in their own scope. Event-time finality #314 remains blocked on canonical provenance #87; migration 036 is already occupied and must not be reused.
+- Web rendering #523 may proceed only after its market configuration #224, catalog visibility #228 and Growth API #522 dependencies are reconciled. The shared public resolver route is already merged in PR #725.
+- Retention/cleanup work must remain bounded and non-destructive until adopter policy #502, backup expiry, coordinated restore and key-retirement evidence are supplied. No default retention or automatic destructive cleanup.
 
 ## External and governance gates
 
 - **#626:** adopter-owned external outbox consumer inventory/version/schema/evidence is absent. PRs #266/#276 remain open and blocked; internal CI and placeholder receivers are not external compatibility proof.
+- **#87:** canonical event provenance and downstream compatibility policy remain prerequisites for expanding event producers/consumers; do not infer acceptance from additive internal tests.
+- **#503:** adopter tax configuration remains required before invoice issuance; migration 060 is storage/contract infrastructure, not authorization to issue invoices.
 - **#562/#623:** active `protect main` ruleset has not yet been verified to require `commit-identity`. #623 cleanup must wait for the owner-side required-check update.
 - **#581:** no reusable trusted maintainer-authorized protected-workflow path is established; do not simulate review or bypass the base-branch guard.
 - **#653:** key-ring software is merged, but no deployment target/secret owner or live provisioning evidence is available.
