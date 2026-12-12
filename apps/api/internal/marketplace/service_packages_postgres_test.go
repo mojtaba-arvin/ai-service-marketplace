@@ -157,41 +157,61 @@ func TestServicePackageAndSubscriptionLifecyclePostgres(t *testing.T) {
 	}
 
 	store := &Store{DB: pool}
-	pkg, err := store.CreateServicePackage(ctx, operator, marketCode, menuID)
+	pkg, err := store.CreateServicePackage(ctx, operator, marketCode, menuID, "package-create-1")
 	if err != nil {
 		t.Fatalf("create package: %v", err)
 	}
 	if pkg.CategoryID != categoryID || pkg.ServiceCode != "home-cleaning" {
 		t.Fatalf("package scope was not derived from its price menu: %#v", pkg)
 	}
+	packageReplay, err := store.CreateServicePackage(ctx, operator, marketCode, menuID, "package-create-1")
+	if err != nil || packageReplay.ID != pkg.ID { t.Fatalf("package create replay: %#v %v", packageReplay, err) }
+	if _, err = store.CreateServicePackage(ctx, operator, marketCode, menuID+"-changed", "package-create-1"); !errors.Is(err, ErrServicePackageIdempotencyConflict) {
+		t.Fatalf("package create key with changed request must conflict: %v", err)
+	}
 	entitlements := []ServicePackageEntitlement{
 		{Code: "cleaning-visits", Quantity: 2, Unit: "visit"},
 		{Code: "priority-support", Quantity: 1, Unit: "case", Limit: int64Ptr(1)},
 	}
-	draft, err := store.CreateServicePackageVersionDraft(ctx, operator, pkg.ID, priceVersionID, "month", 1, entitlements)
+	draft, err := store.CreateServicePackageVersionDraft(ctx, operator, pkg.ID, priceVersionID, "package-create-1", "month", 1, entitlements)
 	if err != nil {
 		t.Fatalf("create package draft: %v", err)
 	}
 	if draft.Status != "draft" || draft.VersionNo != 1 || draft.AmountMinor != 4500 || draft.Currency != "USD" {
 		t.Fatalf("unexpected package draft: %#v", draft)
 	}
+	draftReplay, err := store.CreateServicePackageVersionDraft(ctx, operator, pkg.ID, priceVersionID, "package-create-1", "month", 1, entitlements)
+	if err != nil || draftReplay.ID != draft.ID { t.Fatalf("package version create replay: %#v %v", draftReplay, err) }
+	if _, err = store.CreateServicePackageVersionDraft(ctx, operator, pkg.ID, priceVersionID, "package-create-1", "month", 2, entitlements); !errors.Is(err, ErrServicePackageIdempotencyConflict) {
+		t.Fatalf("package version create key with changed request must conflict: %v", err)
+	}
 	entitlements[0].Quantity = 3
-	draft, err = store.UpdateServicePackageVersionDraft(ctx, operator, draft.ID, priceVersionID, "month", 1, entitlements)
+	draft, err = store.UpdateServicePackageVersionDraft(ctx, operator, draft.ID, priceVersionID, "update-1", "month", 1, entitlements)
 	if err != nil {
 		t.Fatalf("update package draft: %v", err)
 	}
-	published, err := store.PublishServicePackageVersion(ctx, operator, draft.ID)
+	updatedReplay, err := store.UpdateServicePackageVersionDraft(ctx, operator, draft.ID, priceVersionID, "update-1", "month", 1, entitlements)
+	if err != nil || updatedReplay.ID != draft.ID { t.Fatalf("package draft update replay: %#v %v", updatedReplay, err) }
+	if _, err = store.UpdateServicePackageVersionDraft(ctx, operator, draft.ID, priceVersionID, "update-1", "month", 2, entitlements); !errors.Is(err, ErrServicePackageIdempotencyConflict) {
+		t.Fatalf("package draft update key with changed request must conflict: %v", err)
+	}
+	published, err := store.PublishServicePackageVersion(ctx, operator, draft.ID, "publish-1")
 	if err != nil {
 		t.Fatalf("publish package version: %v", err)
 	}
 	if published.Status != "published" || published.PublishedAt == nil || published.Entitlements[0].Quantity != 3 {
 		t.Fatalf("published package version did not freeze the final draft: %#v", published)
 	}
-	if _, err = store.UpdateServicePackageVersionDraft(ctx, operator, published.ID, priceVersionID, "month", 1, entitlements); !errors.Is(err, ErrServicePackageVersionConflict) {
+	publishedReplay, err := store.PublishServicePackageVersion(ctx, operator, draft.ID, "publish-1")
+	if err != nil || publishedReplay.ID != published.ID || publishedReplay.Status != "published" { t.Fatalf("package publish replay: %#v %v", publishedReplay, err) }
+	if _, err = store.UpdateServicePackageVersionDraft(ctx, operator, published.ID, priceVersionID, "published-update", "month", 1, entitlements); !errors.Is(err, ErrServicePackageVersionConflict) {
 		t.Fatalf("published version must not be editable: %v", err)
 	}
 	if _, err = pool.Exec(ctx, "UPDATE service_package_versions SET amount_minor=1 WHERE id=$1", published.ID); err == nil {
 		t.Fatal("database must reject mutation of a published package version")
+	}
+	if _, err = pool.Exec(ctx, "DELETE FROM service_package_versions WHERE id=$1", published.ID); err == nil {
+		t.Fatal("database must reject deletion of a published package version")
 	}
 
 	expiresAt := time.Now().UTC().Add(time.Hour)
@@ -252,7 +272,7 @@ func TestServicePackageAndSubscriptionLifecyclePostgres(t *testing.T) {
 
 	periodStart := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
 	periodEnd := time.Date(2027, 2, 1, 0, 0, 0, 0, time.UTC)
-	intent, created, err := store.CreateServiceSubscriptionBillingIntent(ctx, enrolled.Subscription.ID, "billing-1", periodStart, periodEnd)
+	intent, created, err := store.CreateServiceSubscriptionBillingIntent(ctx, customer, enrolled.Subscription.ID, "billing-1", periodStart, periodEnd)
 	if err != nil || !created || intent.AmountMinor != 4500 || intent.Currency != "USD" {
 		t.Fatalf("create billing intent: %#v created=%v err=%v", intent, created, err)
 	}
@@ -263,7 +283,7 @@ func TestServicePackageAndSubscriptionLifecyclePostgres(t *testing.T) {
 	if _, _, err = store.CreateServiceSubscriptionBillingIntent(ctx, enrolled.Subscription.ID, "billing-2", periodStart, periodEnd); !errors.Is(err, ErrServiceSubscriptionBillingIntentConflict) {
 		t.Fatalf("duplicate subscription period must conflict: %v", err)
 	}
-	outcome, err := store.RecordServiceSubscriptionUnknownBillingOutcome(ctx, intent.ID, "provider_timeout", nil)
+	outcome, err := store.recordServiceSubscriptionUnknownBillingOutcome(ctx, intent.ID, "provider_timeout", nil)
 	if err != nil || outcome.Outcome != "unknown" {
 		t.Fatalf("record unknown billing outcome: %#v %v", outcome, err)
 	}
@@ -271,14 +291,15 @@ func TestServicePackageAndSubscriptionLifecyclePostgres(t *testing.T) {
 	if err != nil || outcomeReplay.ID != outcome.ID {
 		t.Fatalf("unknown billing outcome replay: %#v %v", outcomeReplay, err)
 	}
-	if _, err = store.RecordServiceSubscriptionUnknownBillingOutcome(ctx, intent.ID, "provider_declined", nil); !errors.Is(err, ErrServiceSubscriptionBillingOutcomeConflict) {
+	if _, err = store.recordServiceSubscriptionUnknownBillingOutcome(ctx, intent.ID, "provider_declined", nil); !errors.Is(err, ErrServiceSubscriptionBillingOutcomeConflict) {
 		t.Fatalf("changed billing outcome must conflict: %v", err)
 	}
-	if err = store.RequestServiceSubscriptionBillingAttempt(ctx, intent.ID); !errors.Is(err, ErrServiceSubscriptionBillingDisabled) {
-		t.Fatalf("real billing execution must remain disabled: %v", err)
+	adapter := &servicePackageTestBillingAdapter{}
+	if err = store.RequestServiceSubscriptionBillingAttempt(ctx, intent.ID, adapter); !errors.Is(err, ErrServiceSubscriptionBillingDisabled) || adapter.called {
+		t.Fatalf("real billing execution must remain disabled and must not call an adapter: err=%v called=%v", err, adapter.called)
 	}
 
-	paused, err := store.PauseServiceSubscription(ctx, customer, enrolled.Subscription.ID, "pause-1", "customer_requested")
+	paused, err := store.PauseServiceSubscription(ctx, customer, enrolled.Subscription.ID, "approve-1", "customer_requested")
 	if err != nil || paused.Subscription.State != "paused" {
 		t.Fatalf("pause subscription: %#v %v", paused, err)
 	}
@@ -300,11 +321,11 @@ func TestServicePackageAndSubscriptionLifecyclePostgres(t *testing.T) {
 		t.Fatal("database must reject state changes without a new transition record")
 	}
 
-	expiring, err := store.EnrollServicePackage(ctx, customer, published.ID, "enroll-expiring", time.Now().UTC().Add(100*time.Millisecond))
+	expiring, err := store.EnrollServicePackage(ctx, customer, published.ID, "enroll-expiring", time.Now().UTC().Add(1200*time.Millisecond))
 	if err != nil {
 		t.Fatalf("create expiring subscription: %v", err)
 	}
-	time.Sleep(150 * time.Millisecond)
+	time.Sleep(1300 * time.Millisecond)
 	if _, err = store.ApproveServiceSubscription(ctx, customer, expiring.Subscription.ID, expiring.Subscription.SnapshotSHA256, "approve-expired"); !errors.Is(err, ErrServiceSubscriptionApprovalExpired) {
 		t.Fatalf("expired approval must fail closed: %v", err)
 	}
@@ -346,6 +367,13 @@ func TestServicePackageAndSubscriptionLifecyclePostgres(t *testing.T) {
 	if _, err = pool.Exec(ctx, "TRUNCATE service_subscription_snapshots"); err == nil {
 		t.Fatal("subscription snapshots must reject TRUNCATE")
 	}
+}
+
+type servicePackageTestBillingAdapter struct { called bool }
+
+func (a *servicePackageTestBillingAdapter) Attempt(context.Context, ServiceSubscriptionBillingIntent) (string, error) {
+	a.called = true
+	return "succeeded", nil
 }
 
 func int64Ptr(value int64) *int64 {
