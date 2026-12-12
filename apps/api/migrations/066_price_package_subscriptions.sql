@@ -284,7 +284,7 @@ CREATE INDEX IF NOT EXISTS service_subscription_transitions_history_idx
 ALTER TABLE service_subscriptions
     ADD COLUMN IF NOT EXISTS last_transition_id text;
 
-DO $
+DO $migration$
 BEGIN
     IF NOT EXISTS (
         SELECT 1 FROM pg_constraint
@@ -296,7 +296,7 @@ BEGIN
             FOREIGN KEY (last_transition_id)
             REFERENCES service_subscription_transitions(id) ON DELETE RESTRICT;
     END IF;
-END $;
+END $migration$;
 
 CREATE TABLE IF NOT EXISTS service_subscription_approvals (
     id text PRIMARY KEY,
@@ -522,7 +522,7 @@ CREATE TRIGGER service_subscription_billing_outcomes_no_truncate
 BEFORE TRUNCATE ON service_subscription_billing_outcomes
 FOR EACH STATEMENT EXECUTE FUNCTION reject_service_subscription_append_only_mutation();
 
-CREATE OR REPLACE FUNCTION validate_service_subscription_billing_outcome() RETURNS trigger LANGUAGE plpgsql AS $
+CREATE OR REPLACE FUNCTION validate_service_subscription_billing_outcome() RETURNS trigger LANGUAGE plpgsql AS $function$
 DECLARE
     previous_sequence integer;
     previous_outcome text;
@@ -548,7 +548,7 @@ BEGIN
         END IF;
     END IF;
     RETURN NEW;
-END $;
+END $function$;
 
 DROP TRIGGER IF EXISTS service_subscription_billing_outcomes_validate ON service_subscription_billing_outcomes;
 CREATE TRIGGER service_subscription_billing_outcomes_validate
