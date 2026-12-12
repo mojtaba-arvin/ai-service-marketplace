@@ -67,12 +67,12 @@ func (s *Store) LinkExternalIdentity(ctx context.Context, actor Actor, matrix *m
 		return fmt.Errorf("consume identity nonce: %w",err)
 	}
 	_,err=tx.Exec(ctx,`
-		INSERT INTO external_identity_links(provider,provider_subject,phone_identity_id)
-		VALUES($1,$2,$3) ON CONFLICT(provider,provider_subject) DO NOTHING
+		INSERT INTO external_identity_links("provider",provider_subject,phone_identity_id)
+		VALUES($1,$2,$3) ON CONFLICT("provider",provider_subject) DO NOTHING
 	`,string(assertion.Provider),assertion.Subject,identityID)
 	if err!=nil{return err}
 	var linkedIdentity string
-	err=tx.QueryRow(ctx,`SELECT phone_identity_id FROM external_identity_links WHERE provider=$1 AND provider_subject=$2 FOR UPDATE`,string(assertion.Provider),assertion.Subject).Scan(&linkedIdentity)
+	err=tx.QueryRow(ctx,`SELECT phone_identity_id FROM external_identity_links WHERE "provider"=$1 AND provider_subject=$2 FOR UPDATE`,string(assertion.Provider),assertion.Subject).Scan(&linkedIdentity)
 	if err!=nil{return err}
 	if linkedIdentity!=identityID {
 		if err=tx.Commit(ctx);err!=nil{return err}
@@ -90,7 +90,7 @@ func (s *Store) ResolveExternalIdentity(ctx context.Context, matrix *marketconfi
 	if err=matrix.Require(marketID,locale,"identity."+string(assertion.Provider),"login");err!=nil{return VerifiedIdentity{},err}
 	tx,err:=s.DB.BeginTx(ctx,pgx.TxOptions{});if err!=nil{return VerifiedIdentity{},err};defer tx.Rollback(ctx)
 	var identityID,phone string
-	err=tx.QueryRow(ctx,`SELECT p.id,p.phone_e164 FROM external_identity_links l JOIN phone_identities p ON p.id=l.phone_identity_id WHERE l.provider=$1 AND l.provider_subject=$2 FOR UPDATE OF l,p`,string(assertion.Provider),assertion.Subject).Scan(&identityID,&phone)
+	err=tx.QueryRow(ctx,`SELECT p.id,p.phone_e164 FROM external_identity_links l JOIN phone_identities p ON p.id=l.phone_identity_id WHERE l."provider"=$1 AND l.provider_subject=$2 FOR UPDATE OF l,p`,string(assertion.Provider),assertion.Subject).Scan(&identityID,&phone)
 	if errors.Is(err,pgx.ErrNoRows) { return VerifiedIdentity{},ErrExternalIdentityNotFound }
 	if err!=nil{return VerifiedIdentity{},err}
 	// Resolve the existing provider link before consuming the login nonce.
@@ -108,7 +108,7 @@ func (PostgresIdentityNonceStore) Consume(ctx context.Context, tx pgx.Tx, identi
 	if tx==nil || nonce=="" || !expiresAt.After(time.Now()) {return ErrIdentityNonceReplay}
 	digest:=sha256.Sum256([]byte(nonce))
 	tag,err:=tx.Exec(ctx,`UPDATE external_identity_link_nonces SET consumed_at=now()
-		WHERE COALESCE(identity_id,'')=$1 AND provider=$2 AND nonce_hash=$3 AND consumed_at IS NULL
+		WHERE COALESCE(identity_id,'')=$1 AND "provider"=$2 AND nonce_hash=$3 AND consumed_at IS NULL
 		AND expires_at>now()`,identityID,provider,digest[:])
 	if err!=nil{return err}
 	if tag.RowsAffected()!=1{return ErrIdentityNonceReplay}
@@ -127,7 +127,7 @@ func (s *Store) CreateIdentityNonce(ctx context.Context, identityID string, prov
 	digest:=sha256.Sum256([]byte(nonce))
 	var owner any
 	if identityID!="" {owner=identityID}
-	_,err:=s.DB.Exec(ctx,`INSERT INTO external_identity_link_nonces(identity_id,provider,nonce_hash,expires_at)
+	_,err:=s.DB.Exec(ctx,`INSERT INTO external_identity_link_nonces(identity_id,"provider",nonce_hash,expires_at)
 		VALUES($1,$2,$3,now()+($4 * interval '1 second'))`,owner,string(provider),digest[:],ttl.Seconds())
 	if err!=nil{return "",fmt.Errorf("persist identity nonce: %w",err)}
 	return nonce,nil
