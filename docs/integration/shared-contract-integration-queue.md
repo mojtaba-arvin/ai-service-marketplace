@@ -2,7 +2,7 @@
 
 **Coordinator:** Issue #232  
 **Default branch at refresh:** `main` — `93e3453eed6b183070c73e6c628075e22f1e2b4c` (2026-12-12)  
-**Migration registry:** 001–064 present on main; migration 065 is reserved to #789 on its feature branch and is not merged  
+**Migration registry at refresh:** 001–064 are on main; migration 065 is allocated to #789 and proposed in PR #790  
 **Policy:** one shared migration/HTTP registration/OpenAPI integration at a time; module-private work may proceed in parallel only outside coordinator-owned paths.
 
 ## Shared-path ownership
@@ -41,7 +41,7 @@ PR #685 merged #654 and migration 053 at `2f894a7ccb22754aa8a97ed7ede729fe967d1c
 
 ## Current serialized migration allocation — #789 / migration 065 (2026-12-12)
 
-The current default branch contains migrations 001–064, and the ordered runner registers all 64 files. Migrations 054–064 are merged. Migration 065 is allocated to #789 and is present only on `feature/issue-789-inspection-quote-http-lifecycle` until its PR merges.
+At this refresh, main contains migrations 001–064 and the ordered runner registers all 64. Migrations 054–064 are merged. Migration 065 is allocated to #789 and proposed on `feature/issue-789-inspection-quote-http-lifecycle` in PR #790. After merge, #232 must refresh this queue before any migration 066 allocation.
 
 - Migration 064 is the latest registered migration, owned by #273 and merged in PR #781 as `b56e42bf09161e9734a938d65c07ba7c80d103fd`.
 - Shared public Growth resolver route/OpenAPI work is merged in PR #725; B2B outbox worker registration is merged in PR #748; Growth editorial queue/history HTTP/OpenAPI is merged in PR #758.
