@@ -464,6 +464,36 @@ expiresAt := time.Now().UTC().Add(time.Hour)
 	if _, err = pool.Exec(ctx, "TRUNCATE service_subscription_snapshots"); err == nil {
 		t.Fatal("subscription snapshots must reject TRUNCATE")
 	}
+	priceVersion2ID, err := newID()
+	if err != nil { t.Fatal(err) }
+	if _, err = pool.Exec(ctx, "INSERT INTO service_price_versions(id,menu_id,version_no,amount_minor,currency) VALUES($1,$2,2,5000,$3)", priceVersion2ID, menuID, "USD"); err != nil { t.Fatal(err) }
+	if _, err = pool.Exec(ctx, "UPDATE service_price_menus SET active_version_id=$2 WHERE id=$1", menuID, priceVersion2ID); err != nil { t.Fatal(err) }
+	if _, err = store.EnrollServicePackage(ctx, customer, published.ID, "stale-price-enroll", time.Now().UTC().Add(time.Hour)); !errors.Is(err, ErrPriceUnavailable) {
+		t.Fatalf("inactive price-version package must not accept new enrollment: %v", err)
+	}
+	staleDraft, err := store.CreateServicePackageVersionDraft(ctx, operator, pkg.ID, priceVersionID, "stale-price-draft", "month", 1, entitlements)
+	if err != nil { t.Fatalf("create stale price draft: %v", err) }
+	if _, err = store.PublishServicePackageVersion(ctx, operator, staleDraft.ID, "stale-price-publish"); !errors.Is(err, ErrPriceUnavailable) {
+		t.Fatalf("inactive price version must not be published: %v", err)
+	}
+	newPriceDraft, err := store.CreateServicePackageVersionDraft(ctx, operator, pkg.ID, priceVersion2ID, "new-price-draft", "month", 1, entitlements)
+	if err != nil { t.Fatalf("create package version for new price: %v", err) }
+	newPricePublished, err := store.PublishServicePackageVersion(ctx, operator, newPriceDraft.ID, "new-price-publish")
+	if err != nil || newPricePublished.Status != "published" { t.Fatalf("publish package version for new price: %#v %v", newPricePublished, err) }
+	newPriceEnrollment, err := store.EnrollServicePackage(ctx, customer, newPricePublished.ID, "new-price-enroll", time.Now().UTC().Add(time.Hour))
+	if err != nil { t.Fatalf("enroll new package price version: %v", err) }
+	if newPriceEnrollment.Subscription.AmountMinor != 5000 || newPriceEnrollment.Subscription.Currency != "USD" || newPriceEnrollment.Subscription.PriceVersionID != priceVersion2ID {
+		t.Fatalf("new enrollment must pin new price snapshot: %#v", newPriceEnrollment.Subscription)
+	}
+	if _, err = store.ListActiveServiceSubscriptionEntitlements(ctx, customer, newPriceEnrollment.Subscription.ID); !errors.Is(err, ErrServiceSubscriptionStateConflict) {
+		t.Fatalf("pending subscription must not grant entitlements: %v", err)
+	}
+	var oldSnapshotAmount int64
+	var oldSnapshotCurrency, oldSnapshotPriceVersion string
+	if err = pool.QueryRow(ctx, "SELECT amount_minor,currency,price_version_id FROM service_subscription_snapshots WHERE subscription_id=$1", enrolled.Subscription.ID).Scan(&oldSnapshotAmount, &oldSnapshotCurrency, &oldSnapshotPriceVersion); err != nil { t.Fatal(err) }
+	if oldSnapshotAmount != 4500 || oldSnapshotCurrency != "USD" || oldSnapshotPriceVersion != priceVersionID {
+		t.Fatalf("later price publication must not reprice existing subscription: amount=%d currency=%s price_version=%s", oldSnapshotAmount, oldSnapshotCurrency, oldSnapshotPriceVersion)
+	}
 }
 
 type servicePackageTestBillingAdapter struct { called bool }
