@@ -444,7 +444,7 @@ CREATE TABLE IF NOT EXISTS service_subscription_billing_outcomes (
     id text PRIMARY KEY,
     intent_id text NOT NULL REFERENCES service_subscription_billing_intents(id) ON DELETE RESTRICT,
     sequence_no integer NOT NULL CHECK (sequence_no > 0),
-    outcome text NOT NULL CHECK (outcome IN ('unknown','succeeded','failed','cancelled')),
+    outcome text NOT NULL CHECK (outcome = 'unknown'),
     reason_code text NOT NULL CHECK (length(btrim(reason_code)) BETWEEN 1 AND 80),
     source_kind text NOT NULL CHECK (source_kind IN ('offline_fake','system_reconciliation')),
     evidence_sha256 bytea CHECK (evidence_sha256 IS NULL OR octet_length(evidence_sha256) = 32),
