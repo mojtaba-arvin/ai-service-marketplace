@@ -9151,7 +9151,13 @@
         ],
         "parameters": [
           {
-            "$ref": "#/components/parameters/OrderID"
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
           },
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -9230,7 +9236,13 @@
         ],
         "parameters": [
           {
-            "$ref": "#/components/parameters/OrderID"
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
           }
         ],
         "responses": {
@@ -9285,7 +9297,13 @@
         ],
         "parameters": [
           {
-            "$ref": "#/components/parameters/OrderID"
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
           }
         ],
         "responses": {
@@ -9340,10 +9358,22 @@
         ],
         "parameters": [
           {
-            "$ref": "#/components/parameters/OrderID"
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
           },
           {
-            "$ref": "#/components/parameters/QuoteID"
+            "name": "quote_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
           },
           {
             "$ref": "#/components/parameters/CSRFToken"
@@ -9401,10 +9431,22 @@
         ],
         "parameters": [
           {
-            "$ref": "#/components/parameters/OrderID"
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
           },
           {
-            "$ref": "#/components/parameters/QuoteID"
+            "name": "quote_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
           },
           {
             "$ref": "#/components/parameters/CSRFToken"
@@ -9472,10 +9514,22 @@
         ],
         "parameters": [
           {
-            "$ref": "#/components/parameters/OrderID"
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
           },
           {
-            "$ref": "#/components/parameters/QuoteID"
+            "name": "quote_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
           },
           {
             "$ref": "#/components/parameters/CSRFToken"
