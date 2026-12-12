@@ -276,6 +276,15 @@ func validatePackageMarketScopeTx(ctx context.Context, tx pgx.Tx, marketCode, me
 	return currency, categoryID, serviceCode, nil
 }
 
+func requireCurrentPackagePriceVersionTx(ctx context.Context, tx pgx.Tx, menuID, priceVersionID string) error {
+	var current bool
+	if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM service_price_menus WHERE id=$1 AND active_version_id=$2)", menuID, priceVersionID).Scan(&current); err != nil {
+		return err
+	}
+	if !current { return ErrPriceUnavailable }
+	return nil
+}
+
 func (s *Store) CreateServicePackage(ctx context.Context, actor Actor, marketCode, priceMenuID, idempotencyKey string) (ServicePackage, error) {
 	marketCode = strings.ToUpper(strings.TrimSpace(marketCode))
 	priceMenuID = strings.TrimSpace(priceMenuID)
@@ -613,6 +622,9 @@ func (s *Store) PublishServicePackageVersion(ctx context.Context, actor Actor, v
 	if err != nil {
 		return ServicePackageVersion{}, err
 	}
+	if err = requireCurrentPackagePriceVersionTx(ctx, tx, version.PriceMenuID, version.PriceVersionID); err != nil {
+		return ServicePackageVersion{}, err
+	}
 	if marketCurrency != version.Currency {
 		return ServicePackageVersion{}, ErrPriceUnavailable
 	}
@@ -772,6 +784,9 @@ func (s *Store) EnrollServicePackage(ctx context.Context, actor Actor, packageVe
 	}
 	marketCurrency, _, _, err := validatePackageMarketScopeTx(ctx, tx, version.MarketCode, version.PriceMenuID)
 	if err != nil {
+		return ServiceSubscriptionCommandResult{}, err
+	}
+	if err = requireCurrentPackagePriceVersionTx(ctx, tx, version.PriceMenuID, version.PriceVersionID); err != nil {
 		return ServiceSubscriptionCommandResult{}, err
 	}
 	if marketCurrency != version.Currency {
