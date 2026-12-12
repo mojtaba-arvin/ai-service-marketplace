@@ -198,6 +198,15 @@ func TestServicePackageAndSubscriptionLifecyclePostgres(t *testing.T) {
 	if _, err = store.UpdateServicePackageVersionDraft(ctx, operator, draft.ID, priceVersionID, "update-1", "month", 2, entitlements); !errors.Is(err, ErrServicePackageIdempotencyConflict) {
 		t.Fatalf("package draft update key with changed request must conflict: %v", err)
 	}
+	if _, err = pool.Exec(ctx, "UPDATE markets SET currency='EUR' WHERE code=$1", marketCode); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = store.PublishServicePackageVersion(ctx, operator, draft.ID, "publish-currency-mismatch"); !errors.Is(err, ErrPriceUnavailable) {
+		t.Fatalf("publication must reject a market currency mismatch: %v", err)
+	}
+	if _, err = pool.Exec(ctx, "UPDATE markets SET currency='USD' WHERE code=$1", marketCode); err != nil {
+		t.Fatal(err)
+	}
 	published, err := store.PublishServicePackageVersion(ctx, operator, draft.ID, "publish-1")
 	if err != nil {
 		t.Fatalf("publish package version: %v", err)
@@ -276,6 +285,12 @@ expiresAt := time.Now().UTC().Add(time.Hour)
 	if _, err = store.ApproveServiceSubscription(ctx, otherTenantCustomer, enrolled.Subscription.ID, enrolled.Subscription.SnapshotSHA256, "cross-tenant-approve"); !errors.Is(err, ErrServiceSubscriptionNotFound) {
 		t.Fatalf("cross-tenant approval must be hidden: %v", err)
 	}
+	if _, err = store.PauseServiceSubscription(ctx, otherTenantCustomer, enrolled.Subscription.ID, "cross-tenant-pause", "unauthorized"); !errors.Is(err, ErrServiceSubscriptionNotFound) {
+		t.Fatalf("cross-tenant pause must be hidden: %v", err)
+	}
+	if _, err = store.CancelServiceSubscription(ctx, otherTenantCustomer, enrolled.Subscription.ID, "cross-tenant-cancel", "unauthorized"); !errors.Is(err, ErrServiceSubscriptionNotFound) {
+		t.Fatalf("cross-tenant cancel must be hidden: %v", err)
+	}
 	if _, err = store.ListActiveServiceSubscriptionEntitlements(ctx, otherTenantCustomer, enrolled.Subscription.ID); !errors.Is(err, ErrServiceSubscriptionNotFound) {
 		t.Fatalf("cross-tenant entitlement lookup must be hidden: %v", err)
 	}
@@ -328,6 +343,39 @@ expiresAt := time.Now().UTC().Add(time.Hour)
 	entitlementResult, err := store.ListActiveServiceSubscriptionEntitlements(ctx, customer, enrolled.Subscription.ID)
 	if err != nil || len(entitlementResult) != 2 || entitlementResult[0].Quantity != 3 {
 		t.Fatalf("active entitlements must derive from the approved immutable snapshot: %#v %v", entitlementResult, err)
+	}
+
+	if _, err = pool.Exec(ctx, `
+		CREATE OR REPLACE FUNCTION reject_test_subscription_transition() RETURNS trigger
+		LANGUAGE plpgsql AS $
+		BEGIN
+			RAISE EXCEPTION 'test audit persistence unavailable';
+		END $;
+		CREATE TRIGGER zz_test_reject_subscription_transition
+		BEFORE INSERT ON service_subscription_transitions
+		FOR EACH ROW EXECUTE FUNCTION reject_test_subscription_transition();
+	`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = store.PauseServiceSubscription(ctx, customer, enrolled.Subscription.ID, "pause-audit-failure", "audit_failure"); err == nil {
+		t.Fatal("transition persistence failure must abort pause")
+	}
+	if _, err = pool.Exec(ctx, `
+		DROP TRIGGER zz_test_reject_subscription_transition ON service_subscription_transitions;
+		DROP FUNCTION reject_test_subscription_transition();
+	`); err != nil {
+		t.Fatal(err)
+	}
+	var afterAuditFailureState string
+	if err = pool.QueryRow(ctx, "SELECT state FROM service_subscriptions WHERE id=$1", enrolled.Subscription.ID).Scan(&afterAuditFailureState); err != nil || afterAuditFailureState != "active" {
+		t.Fatalf("failed audit write must roll back subscription state, state=%q err=%v", afterAuditFailureState, err)
+	}
+	var failedPauseCommandCount int
+	if err = pool.QueryRow(ctx, `
+		SELECT count(*) FROM service_subscription_commands
+		WHERE tenant_id=$1 AND actor_identity_id=$2 AND command_type='pause' AND idempotency_key_hash=$3
+	`, tenantID, customerID, serviceKeyHash("pause-audit-failure")).Scan(&failedPauseCommandCount); err != nil || failedPauseCommandCount != 0 {
+		t.Fatalf("failed audit write must roll back idempotency command, count=%d err=%v", failedPauseCommandCount, err)
 	}
 
 	periodStart := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -463,6 +511,34 @@ expiresAt := time.Now().UTC().Add(time.Hour)
 	}
 	if _, err = pool.Exec(ctx, "TRUNCATE service_subscription_snapshots"); err == nil {
 		t.Fatal("subscription snapshots must reject TRUNCATE")
+	}
+
+	for _, statement := range []struct {
+		name string
+		sql string
+		args []any
+	}{
+		{"snapshot delete", "DELETE FROM service_subscription_snapshots WHERE subscription_id=$1", []any{enrolled.Subscription.ID}},
+		{"command delete", "DELETE FROM service_subscription_commands WHERE subscription_id=$1", []any{enrolled.Subscription.ID}},
+		{"transition delete", "DELETE FROM service_subscription_transitions WHERE subscription_id=$1", []any{enrolled.Subscription.ID}},
+		{"approval delete", "DELETE FROM service_subscription_approvals WHERE subscription_id=$1", []any{enrolled.Subscription.ID}},
+		{"billing intent delete", "DELETE FROM service_subscription_billing_intents WHERE id=$1", []any{intent.ID}},
+		{"billing outcome delete", "DELETE FROM service_subscription_billing_outcomes WHERE intent_id=$1", []any{intent.ID}},
+	} {
+		if _, err = pool.Exec(ctx, statement.sql, statement.args...); err == nil {
+			t.Fatalf("%s must be rejected", statement.name)
+		}
+	}
+	for _, table := range []string{
+		"service_subscription_commands",
+		"service_subscription_transitions",
+		"service_subscription_approvals",
+		"service_subscription_billing_intents",
+		"service_subscription_billing_outcomes",
+	} {
+		if _, err = pool.Exec(ctx, "TRUNCATE "+table); err == nil {
+			t.Fatalf("%s must reject TRUNCATE", table)
+		}
 	}
 	priceVersion2ID, err := newID()
 	if err != nil { t.Fatal(err) }
