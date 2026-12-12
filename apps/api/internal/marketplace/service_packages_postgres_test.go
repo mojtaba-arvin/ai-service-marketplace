@@ -303,6 +303,17 @@ func TestServicePackageAndSubscriptionLifecyclePostgres(t *testing.T) {
 	if err != nil || paused.Subscription.State != "paused" {
 		t.Fatalf("pause subscription: %#v %v", paused, err)
 	}
+
+	approvalReplayAfterPause, err := store.ApproveServiceSubscription(
+		ctx, customer, enrolled.Subscription.ID, enrolled.Subscription.SnapshotSHA256, "approve-1",
+	)
+	if err != nil || !approvalReplayAfterPause.Replayed || approvalReplayAfterPause.Subscription.State != "active" {
+		t.Fatalf("approval replay must return its original active result after pause: %#v %v", approvalReplayAfterPause, err)
+	}
+	enrollmentReplayAfterApproval, err := store.EnrollServicePackage(ctx, customer, published.ID, "enroll-1", expiresAt)
+	if err != nil || !enrollmentReplayAfterApproval.Replayed || enrollmentReplayAfterApproval.Subscription.State != "pending_approval" {
+		t.Fatalf("enrollment replay must return its original pending result after approval: %#v %v", enrollmentReplayAfterApproval, err)
+	}
 	if _, err = store.ListActiveServiceSubscriptionEntitlements(ctx, customer, enrolled.Subscription.ID); !errors.Is(err, ErrServiceSubscriptionStateConflict) {
 		t.Fatalf("paused subscription must not grant entitlements: %v", err)
 	}
