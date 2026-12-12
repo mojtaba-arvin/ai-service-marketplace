@@ -12657,7 +12657,9 @@
           "locality",
           "country_code",
           "formatted_address",
-          "is_default"
+          "is_default",
+          "created_at",
+          "updated_at"
         ],
         "properties": {
           "id": {
@@ -12703,10 +12705,12 @@
             "type": "boolean"
           },
           "created_at": {
-            "type": "string"
+            "type": "string",
+            "format": "date-time"
           },
           "updated_at": {
-            "type": "string"
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
