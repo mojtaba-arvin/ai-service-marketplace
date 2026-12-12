@@ -38,18 +38,18 @@ CREATE INDEX IF NOT EXISTS customer_addresses_owner_scope_idx
     ON customer_addresses(identity_id, tenant_id, market_code, locale, is_default DESC, created_at, id);
 
 CREATE TABLE IF NOT EXISTS external_identity_links (
-    provider text NOT NULL CHECK (provider IN ('apple','google','email')),
+    "provider" text NOT NULL CHECK ("provider" IN ('apple','google','email')),
     provider_subject text NOT NULL CHECK (length(btrim(provider_subject)) BETWEEN 1 AND 255),
     phone_identity_id text NOT NULL REFERENCES phone_identities(id) ON DELETE RESTRICT,
     created_at timestamptz NOT NULL DEFAULT now(),
-    PRIMARY KEY (provider, provider_subject)
+    PRIMARY KEY ("provider", provider_subject)
 );
 CREATE INDEX IF NOT EXISTS external_identity_links_identity_idx
-    ON external_identity_links(phone_identity_id, provider);
+    ON external_identity_links(phone_identity_id, "provider");
 
 CREATE TABLE IF NOT EXISTS external_identity_link_nonces (
     identity_id text REFERENCES phone_identities(id) ON DELETE RESTRICT,
-    provider text NOT NULL CHECK (provider IN ('apple','google','email')),
+    "provider" text NOT NULL CHECK ("provider" IN ('apple','google','email')),
     nonce_hash bytea NOT NULL CHECK (octet_length(nonce_hash) = 32),
     expires_at timestamptz NOT NULL,
     consumed_at timestamptz,
@@ -58,7 +58,7 @@ CREATE TABLE IF NOT EXISTS external_identity_link_nonces (
     CHECK (consumed_at IS NULL OR consumed_at >= created_at)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS external_identity_link_nonces_unique_idx
-    ON external_identity_link_nonces(COALESCE(identity_id, ''), provider, nonce_hash);
+    ON external_identity_link_nonces(COALESCE(identity_id, ''), "provider", nonce_hash);
 CREATE INDEX IF NOT EXISTS external_identity_link_nonces_expiry_idx
     ON external_identity_link_nonces(expires_at)
     WHERE consumed_at IS NULL;
@@ -174,18 +174,18 @@ CREATE INDEX IF NOT EXISTS customer_addresses_owner_scope_idx
     ON customer_addresses(identity_id, tenant_id, market_code, locale, is_default DESC, created_at, id);
 
 CREATE TABLE IF NOT EXISTS external_identity_links (
-    provider text NOT NULL CHECK (provider IN ('apple','google','email')),
+    "provider" text NOT NULL CHECK ("provider" IN ('apple','google','email')),
     provider_subject text NOT NULL CHECK (length(btrim(provider_subject)) BETWEEN 1 AND 255),
     phone_identity_id text NOT NULL REFERENCES phone_identities(id) ON DELETE RESTRICT,
     created_at timestamptz NOT NULL DEFAULT now(),
-    PRIMARY KEY (provider, provider_subject)
+    PRIMARY KEY ("provider", provider_subject)
 );
 CREATE INDEX IF NOT EXISTS external_identity_links_identity_idx
-    ON external_identity_links(phone_identity_id, provider);
+    ON external_identity_links(phone_identity_id, "provider");
 
 CREATE TABLE IF NOT EXISTS external_identity_link_nonces (
     identity_id text REFERENCES phone_identities(id) ON DELETE RESTRICT,
-    provider text NOT NULL CHECK (provider IN ('apple','google','email')),
+    "provider" text NOT NULL CHECK ("provider" IN ('apple','google','email')),
     nonce_hash bytea NOT NULL CHECK (octet_length(nonce_hash) = 32),
     expires_at timestamptz NOT NULL,
     consumed_at timestamptz,
@@ -194,7 +194,7 @@ CREATE TABLE IF NOT EXISTS external_identity_link_nonces (
     CHECK (consumed_at IS NULL OR consumed_at >= created_at)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS external_identity_link_nonces_unique_idx
-    ON external_identity_link_nonces(COALESCE(identity_id, ''), provider, nonce_hash);
+    ON external_identity_link_nonces(COALESCE(identity_id, ''), "provider", nonce_hash);
 CREATE INDEX IF NOT EXISTS external_identity_link_nonces_expiry_idx
     ON external_identity_link_nonces(expires_at)
     WHERE consumed_at IS NULL;
