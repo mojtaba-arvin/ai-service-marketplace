@@ -100,20 +100,20 @@ func TestPostgresIdentityAddressMigrationInvariants(t *testing.T) {
 		t.Fatal("a second default in another locale of the same market was accepted")
 	}
 
-	if _, err = pool.Exec(ctx, `INSERT INTO external_identity_links(provider,provider_subject,phone_identity_id)
+	if _, err = pool.Exec(ctx, `INSERT INTO external_identity_links("provider",provider_subject,phone_identity_id)
 		VALUES('google','provider-subject-1','identity-1')`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = pool.Exec(ctx, `INSERT INTO external_identity_links(provider,provider_subject,phone_identity_id)
+	if _, err = pool.Exec(ctx, `INSERT INTO external_identity_links("provider",provider_subject,phone_identity_id)
 		VALUES('google','provider-subject-1','identity-2')`); err == nil {
 		t.Fatal("duplicate provider-subject link was accepted")
 	}
 	digest := sha256.Sum256([]byte("one-time-login-nonce"))
-	if _, err = pool.Exec(ctx, `INSERT INTO external_identity_link_nonces(identity_id,provider,nonce_hash,expires_at)
+	if _, err = pool.Exec(ctx, `INSERT INTO external_identity_link_nonces(identity_id,"provider",nonce_hash,expires_at)
 		VALUES(NULL,'google',$1,now()+interval '5 minutes')`, digest[:]); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = pool.Exec(ctx, `INSERT INTO external_identity_link_nonces(identity_id,provider,nonce_hash,expires_at)
+	if _, err = pool.Exec(ctx, `INSERT INTO external_identity_link_nonces(identity_id,"provider",nonce_hash,expires_at)
 		VALUES(NULL,'google',$1,now()+interval '5 minutes')`, digest[:]); err == nil {
 		t.Fatal("duplicate provider-scoped nonce digest was accepted")
 	}
