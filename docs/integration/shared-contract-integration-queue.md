@@ -58,16 +58,16 @@ The current default branch contains migrations 001–064, and the ordered runner
 | #234 Identity | Address book/provider-link implementation and migration 064 merged in PR #781 through child #273. | Parent identity/privacy scope remains open; external provider/geocoder activation stays fail-closed without explicit configuration. No new migration allocated. |
 | #318 / #662 Evidence retention | Retryable deletion, tombstones, orphan inventory and retention-management software are integrated. | Adopter policy #502, backup expiry, coordinated restore and key-retirement evidence remain; automatic destructive cleanup stays disabled. No new migration. |
 | #314 Analytics event-time finality | Historical PR #354 remains Draft/non-mergeable; migration 036 is already occupied. | Reconcile provenance #87 and metric-family contracts #297/#299/#301 on current main before any new shared schema proposal. Do not reuse migration 036. |
-| #266 / #276 Canonical order events | Internal implementation and exact-head checks exist on the two open Draft PRs. | External consumer inventory/version/schema and migration-window evidence #626 is still absent. Keep both Draft; do not merge or update the stale branch while the external gate remains unresolved. |
+| #266 / #276 Canonical order events | Internal implementation is in two open Draft PRs. PR #276 is 13 ahead / 0 behind with green exact-head checks; PR #266 is 26 ahead / 947 behind and its exact-head guard failed on 2026-12-05. | External consumer inventory/version/schema and migration-window evidence #626 is still absent. Keep both Draft; do not merge or update #266 while the external gate remains unresolved. |
 
 These are coordination candidates, not migration assignments. No migration number after 064 is reserved.
 
 ## Independent work that may proceed in parallel
 
-- Module-private B2B credential and webhook service work may proceed only within their owned package paths and without editing shared migrations, outbox, HTTP registration or OpenAPI.
-- Analytics metric-family contract work (#297/#299/#301) may proceed independently of shared event-time schema allocation.
-- Adoption-owned policy/evidence collection (#502, #626, #653) may proceed without code branches or production mutations.
-- Web rendering #523 remains dependent on Growth API #522, market configuration #224, catalog visibility #228 and shared route contracts.
+- Module-private work may continue in package-owned paths when it does not touch coordinator-owned migrations, shared routes, grants, action allowlists or OpenAPI. B2B credentials (#536, PR #694), webhook persistence (#537, PR #721) and the gated outbox worker (#718, PR #748) are already integrated; do not describe them as pending Draft work.
+- Analytics metric-family contracts #297/#299/#301 may proceed in their own scope. Event-time finality #314 remains blocked on canonical provenance #87; migration 036 is already occupied and must not be reused.
+- Web rendering #523 may proceed only after its market configuration #224, catalog visibility #228 and Growth API #522 dependencies are reconciled. The shared public resolver route is already merged in PR #725.
+- Retention/cleanup work must remain bounded and non-destructive until adopter policy #502, backup expiry, coordinated restore and key-retirement evidence are supplied. No default retention or automatic destructive cleanup.
 
 ## External and governance gates
 
