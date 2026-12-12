@@ -241,8 +241,8 @@ Source snapshot: `main` at `155e7caf3a70f92b62a9afd360624c0a07d28c1a`. The live 
 
 | PR | Exact head | Current relation to main | Exact-head checks | Disposition |
 |---|---|---|---|---|
-| #276 | `7db0e63cf773c7bb50a9b9226cbd8a0cb8d3e7c9` | Draft; 14 ahead / 0 behind; mergeable | CI, CodeQL, Security and Commit identity passed | Keep Draft. External consumer compatibility evidence #626 is still absent. |
-| #266 | `3c41223acf1c9fb886f04f4332ec73188f116b6d` | Draft; 26 ahead / 948 behind; diverged | CI, CodeQL, Security, Commit identity and Work Item Guard passed on the exact head | Keep Draft. Do not rebase/update or merge while #626 remains unresolved. The 2026-12-05 Work Item Guard failure was superseded by the passing exact-head rerun on 2026-12-12. |
+| #276 | `7db0e63cf773c7bb50a9b9226cbd8a0cb8d3e7c9` | Draft; 14 ahead / 0 behind; mergeable | CI, Security and Commit identity passed | Keep Draft. External consumer compatibility evidence #626 is still absent. |
+| #266 | `3c41223acf1c9fb886f04f4332ec73188f116b6d` | Draft; 26 ahead / 948 behind; diverged | CI, Security and Work Item Guard passed on the exact head | Keep Draft. Do not rebase/update or merge while #626 remains unresolved. The 2026-12-05 Work Item Guard failure was superseded by the passing exact-head rerun on 2026-12-12. |
 
 ### Guarded branch cleanup
 
