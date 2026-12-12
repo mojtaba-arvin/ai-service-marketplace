@@ -634,6 +634,13 @@ func assertIdentityAddressOpenAPIContract(t *testing.T, data []byte) {
 			t.Fatalf("OpenAPI schema %s.%s ref = %q, want %s", schemaName, propertyName, property.Ref, want)
 		}
 	}
+	assertItemsRef := func(schemaName, propertyName, want string) {
+		t.Helper()
+		property, ok := spec.Components.Schemas[schemaName].Properties[propertyName]
+		if !ok || property.Items.Ref != "#/components/schemas/"+want {
+			t.Fatalf("OpenAPI schema %s.%s items ref = %q, want %s", schemaName, propertyName, property.Items.Ref, want)
+		}
+	}
 	assertRequiredParameter := func(path, method, name, location string) {
 		t.Helper()
 		for _, parameter := range operation(path, method).Parameters {
@@ -756,7 +763,7 @@ func assertIdentityAddressOpenAPIContract(t *testing.T, data []byte) {
 	assertRequired("OrderAddressSnapshot", "id", "label", "address_line1", "address_line2", "locality", "region", "postal_code", "country_code", "formatted_address", "latitude", "longitude")
 	assertRequired("OrderAddressSnapshotResponse", "address")
 	assertPropertyRef("SavedAddressResponse", "address", "SavedAddress")
-	assertPropertyRef("SavedAddressList", "addresses", "SavedAddress")
+	assertItemsRef("SavedAddressList", "addresses", "SavedAddress")
 	assertPropertyRef("OrderAddressSnapshotResponse", "address", "OrderAddressSnapshot")
 	assertPropertyType("IdentityNonceResponse", "expires_in_seconds", "integer")
 	assertPropertyType("IdentityLinkedResponse", "linked", "boolean")
