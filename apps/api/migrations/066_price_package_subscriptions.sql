@@ -496,6 +496,12 @@ DECLARE
     transition_exists boolean;
     approval_exists boolean;
 BEGIN
+    IF TG_OP = 'INSERT' THEN
+        IF NEW.state <> 'pending_approval' OR NEW.last_transition_id IS NOT NULL THEN
+            RAISE EXCEPTION 'new service subscriptions must begin pending approval';
+        END IF;
+        RETURN NEW;
+    END IF;
     IF TG_OP = 'UPDATE' THEN
         IF OLD.id IS DISTINCT FROM NEW.id
            OR OLD.tenant_id IS DISTINCT FROM NEW.tenant_id
@@ -551,7 +557,7 @@ END $$;
 
 DROP TRIGGER IF EXISTS service_subscriptions_state_guard ON service_subscriptions;
 CREATE TRIGGER service_subscriptions_state_guard
-BEFORE UPDATE ON service_subscriptions
+BEFORE INSERT OR UPDATE ON service_subscriptions
 FOR EACH ROW EXECUTE FUNCTION guard_service_subscription_state();
 
 CREATE OR REPLACE FUNCTION reject_service_subscription_append_only_mutation() RETURNS trigger LANGUAGE plpgsql AS $$
