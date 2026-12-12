@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -164,6 +165,9 @@ func TestPostgresIdentityAddressMigrationInvariants(t *testing.T) {
 	customerSnapshot, err := store.GetOrderAddressSnapshot(ctx, Actor{SubjectID: "identity-1", TenantID: "tenant-1", Role: RoleCustomer}, "order-1")
 	if err != nil || len(customerSnapshot) == 0 {
 		t.Fatalf("owning customer could not retrieve order snapshot: %s %v", customerSnapshot, err)
+	}
+	if !strings.Contains(string(customerSnapshot), "1 Example Street") || strings.Contains(string(customerSnapshot), "2 Example Street") {
+		t.Fatalf("order snapshot changed after the address-book default changed: %s", customerSnapshot)
 	}
 	professionalSnapshot, err := store.GetOrderAddressSnapshot(ctx, Actor{SubjectID: "professional-1", TenantID: "tenant-1", Role: RoleProfessional}, "order-1")
 	if err != nil || len(professionalSnapshot) == 0 {
