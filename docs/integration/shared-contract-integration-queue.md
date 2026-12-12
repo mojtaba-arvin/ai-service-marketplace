@@ -39,7 +39,7 @@ PR #683 replayed the 53-commit #639 implementation linearly onto main and merged
 
 PR #685 merged #654 and migration 053 at `2f894a7ccb22754aa8a97ed7ede729fe967d1c6d`. It adds the deployment-only signed recovery command, persistent replay protection, separate append-only evidence and PostgreSQL tests for preview, replay-after-revocation, concurrent attempts, cross-tenant denial, audit rollback and immutability. Exact-head repository verification, PostgreSQL/browser integration, production image builds, Security/CodeQL, Work Item Guard and Commit identity passed. Issue #654 is closed completed. The migration runner registers 053.
 
-## Current serialized integration — none (2026-12-12)
+## Current serialized migration allocation — none (2026-12-12)
 
 The current default branch contains migrations 001–064, and the ordered runner registers all 64 files. Migrations 054–064 are merged. There is no active shared migration allocation.
 
