@@ -203,3 +203,11 @@ No separate independent QA operator, acceptance worker, or external sign-off is 
 - PRs #266/#276 remain blocked on external consumer compatibility evidence #626; internal CI is not a substitute. Keep their branches and do not merge them without the adopter-owned evidence.
 - The shared integration queue document is still an older snapshot and must be reconciled by coordinator Issue #232 against the live migration registry and current default-branch SHA before allocating any later shared migration. Migration 064 is already allocated to #273; do not allocate 065+ from the stale queue snapshot.
 - No `feature_list.json` acceptance fields changed.
+
+
+## Branch lifecycle reconciliation — 2026-12-12
+
+- Completed a paginated inventory: 257 branches remain after cleanup, 3 open pull requests, and 100 open issues. Branch, PR, and issue pagination was checked through empty terminal pages.
+- Resolved all three open PR head refs to their exact current commits; no open PR branch was treated as a deletion candidate.
+- Deleted `test/issue-326-finance-concurrency` through Gateway capability GH-005 using expected SHA `7242a99a34f410ccce2ea5cedb18f5bc7123c300`. Gateway returned `status=ok` with the expected-SHA guard satisfied. The branch's two changed test files are already represented on `main` by merged PR #411; issue #326 is closed and its earlier PR #348 was closed unmerged.
+- `test/issue-326-outbox-isolation` points to the same SHA and has no active workflow or open PR; its separate guarded deletion remains queued for Gateway execution.
