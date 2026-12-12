@@ -345,12 +345,13 @@ func packageVersionHash(packageID string, versionNo int, marketCode, categoryID,
 	})
 }
 
-func (s *Store) CreateServicePackageVersionDraft(ctx context.Context, actor Actor, packageID, priceVersionID,
+func (s *Store) CreateServicePackageVersionDraft(ctx context.Context, actor Actor, packageID, priceVersionID, idempotencyKey,
 	intervalUnit string, intervalCount int, entitlements []ServicePackageEntitlement) (ServicePackageVersion, error) {
 	packageID = strings.TrimSpace(packageID)
 	priceVersionID = strings.TrimSpace(priceVersionID)
+	idempotencyKey = strings.TrimSpace(idempotencyKey)
 	intervalUnit = strings.TrimSpace(intervalUnit)
-	if packageID == "" || priceVersionID == "" || validateServiceBillingInterval(intervalUnit, intervalCount) != nil {
+	if packageID == "" || priceVersionID == "" || idempotencyKey == "" || len(idempotencyKey) > 200 || validateServiceBillingInterval(intervalUnit, intervalCount) != nil {
 		return ServicePackageVersion{}, ErrServicePackageInput
 	}
 	normalized := append([]ServicePackageEntitlement(nil), entitlements...)
@@ -365,6 +366,18 @@ func (s *Store) CreateServicePackageVersionDraft(ctx context.Context, actor Acto
 	defer tx.Rollback(ctx)
 	if err = authorizePlatformCatalogManagerTx(ctx, tx, actor); err != nil {
 		return ServicePackageVersion{}, err
+	}
+	keyHash := serviceKeyHash(idempotencyKey)
+	requestHash, err := serviceHash(struct { PackageID string `json:"package_id"`; PriceVersionID string `json:"price_version_id"`; IntervalUnit string `json:"interval_unit"`; IntervalCount int `json:"interval_count"`; Entitlements []ServicePackageEntitlement `json:"entitlements"` }{packageID, priceVersionID, intervalUnit, intervalCount, normalized})
+	if err != nil { return ServicePackageVersion{}, err }
+	if err = lockServicePackageCommandTx(ctx, tx, actor, "create_version", keyHash); err != nil { return ServicePackageVersion{}, err }
+	if _, priorVersionID, found, lookupErr := findServicePackageCommandTx(ctx, tx, actor, "create_version", keyHash, requestHash); lookupErr != nil {
+		return ServicePackageVersion{}, lookupErr
+	} else if found {
+		result, loadErr := loadServicePackageVersionTx(ctx, tx, priorVersionID, false)
+		if loadErr != nil { return ServicePackageVersion{}, loadErr }
+		if err = tx.Commit(ctx); err != nil { return ServicePackageVersion{}, err }
+		return result, nil
 	}
 	var marketCode, menuID string
 	err = tx.QueryRow(ctx, `
@@ -424,18 +437,22 @@ func (s *Store) CreateServicePackageVersionDraft(ctx context.Context, actor Acto
 	if err != nil {
 		return ServicePackageVersion{}, err
 	}
+	if err = insertServicePackageCommandTx(ctx, tx, actor, "create_version", keyHash, requestHash, packageID, id); err != nil {
+		return ServicePackageVersion{}, err
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return ServicePackageVersion{}, err
 	}
 	return result, nil
 }
 
-func (s *Store) UpdateServicePackageVersionDraft(ctx context.Context, actor Actor, versionID, priceVersionID,
+func (s *Store) UpdateServicePackageVersionDraft(ctx context.Context, actor Actor, versionID, priceVersionID, idempotencyKey,
 	intervalUnit string, intervalCount int, entitlements []ServicePackageEntitlement) (ServicePackageVersion, error) {
 	versionID = strings.TrimSpace(versionID)
 	priceVersionID = strings.TrimSpace(priceVersionID)
+	idempotencyKey = strings.TrimSpace(idempotencyKey)
 	intervalUnit = strings.TrimSpace(intervalUnit)
-	if versionID == "" || priceVersionID == "" || validateServiceBillingInterval(intervalUnit, intervalCount) != nil {
+	if versionID == "" || priceVersionID == "" || idempotencyKey == "" || len(idempotencyKey) > 200 || validateServiceBillingInterval(intervalUnit, intervalCount) != nil {
 		return ServicePackageVersion{}, ErrServicePackageInput
 	}
 	normalized := append([]ServicePackageEntitlement(nil), entitlements...)
@@ -450,6 +467,18 @@ func (s *Store) UpdateServicePackageVersionDraft(ctx context.Context, actor Acto
 	defer tx.Rollback(ctx)
 	if err = authorizePlatformCatalogManagerTx(ctx, tx, actor); err != nil {
 		return ServicePackageVersion{}, err
+	}
+	keyHash := serviceKeyHash(idempotencyKey)
+	requestHash, err := serviceHash(struct { VersionID string `json:"version_id"`; PriceVersionID string `json:"price_version_id"`; IntervalUnit string `json:"interval_unit"`; IntervalCount int `json:"interval_count"`; Entitlements []ServicePackageEntitlement `json:"entitlements"` }{versionID, priceVersionID, intervalUnit, intervalCount, normalized})
+	if err != nil { return ServicePackageVersion{}, err }
+	if err = lockServicePackageCommandTx(ctx, tx, actor, "update_version", keyHash); err != nil { return ServicePackageVersion{}, err }
+	if _, priorVersionID, found, lookupErr := findServicePackageCommandTx(ctx, tx, actor, "update_version", keyHash, requestHash); lookupErr != nil {
+		return ServicePackageVersion{}, lookupErr
+	} else if found {
+		result, loadErr := loadServicePackageVersionTx(ctx, tx, priorVersionID, false)
+		if loadErr != nil { return ServicePackageVersion{}, loadErr }
+		if err = tx.Commit(ctx); err != nil { return ServicePackageVersion{}, err }
+		return result, nil
 	}
 	current, err := loadServicePackageVersionTx(ctx, tx, versionID, true)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -498,6 +527,9 @@ func (s *Store) UpdateServicePackageVersionDraft(ctx context.Context, actor Acto
 	if err != nil {
 		return ServicePackageVersion{}, err
 	}
+	if err = insertServicePackageCommandTx(ctx, tx, actor, "update_version", keyHash, requestHash, current.PackageID, versionID); err != nil {
+		return ServicePackageVersion{}, err
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return ServicePackageVersion{}, err
 	}
@@ -535,9 +567,10 @@ func loadServicePackageVersionTx(ctx context.Context, tx pgx.Tx, versionID strin
 	return result, nil
 }
 
-func (s *Store) PublishServicePackageVersion(ctx context.Context, actor Actor, versionID string) (ServicePackageVersion, error) {
+func (s *Store) PublishServicePackageVersion(ctx context.Context, actor Actor, versionID, idempotencyKey string) (ServicePackageVersion, error) {
 	versionID = strings.TrimSpace(versionID)
-	if versionID == "" {
+	idempotencyKey = strings.TrimSpace(idempotencyKey)
+	if versionID == "" || idempotencyKey == "" || len(idempotencyKey) > 200 {
 		return ServicePackageVersion{}, ErrServicePackageInput
 	}
 	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
@@ -547,6 +580,18 @@ func (s *Store) PublishServicePackageVersion(ctx context.Context, actor Actor, v
 	defer tx.Rollback(ctx)
 	if err = authorizePlatformCatalogManagerTx(ctx, tx, actor); err != nil {
 		return ServicePackageVersion{}, err
+	}
+	keyHash := serviceKeyHash(idempotencyKey)
+	requestHash, err := serviceHash(struct { VersionID string `json:"version_id"` }{versionID})
+	if err != nil { return ServicePackageVersion{}, err }
+	if err = lockServicePackageCommandTx(ctx, tx, actor, "publish_version", keyHash); err != nil { return ServicePackageVersion{}, err }
+	if _, priorVersionID, found, lookupErr := findServicePackageCommandTx(ctx, tx, actor, "publish_version", keyHash, requestHash); lookupErr != nil {
+		return ServicePackageVersion{}, lookupErr
+	} else if found {
+		result, loadErr := loadServicePackageVersionTx(ctx, tx, priorVersionID, false)
+		if loadErr != nil { return ServicePackageVersion{}, loadErr }
+		if err = tx.Commit(ctx); err != nil { return ServicePackageVersion{}, err }
+		return result, nil
 	}
 	version, err := loadServicePackageVersionTx(ctx, tx, versionID, true)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -578,6 +623,9 @@ func (s *Store) PublishServicePackageVersion(ctx context.Context, actor Actor, v
 	}
 	result, err := loadServicePackageVersionTx(ctx, tx, versionID, false)
 	if err != nil {
+		return ServicePackageVersion{}, err
+	}
+	if err = insertServicePackageCommandTx(ctx, tx, actor, "publish_version", keyHash, requestHash, version.PackageID, versionID); err != nil {
 		return ServicePackageVersion{}, err
 	}
 	if err = tx.Commit(ctx); err != nil {
