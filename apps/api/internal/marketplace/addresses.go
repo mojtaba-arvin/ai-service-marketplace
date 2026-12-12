@@ -75,9 +75,11 @@ func validateAddressActor(actor Actor) error {
 
 func validateGeocodeResult(result *adapters.GeocodeResult) error {
 	if result==nil{return nil}
-	if strings.TrimSpace(result.FormattedAddress)=="" || result.Latitude < -90 || result.Latitude > 90 ||
-		result.Longitude < -180 || result.Longitude > 180 || math.IsNaN(result.Latitude) || math.IsNaN(result.Longitude) ||
-		math.IsInf(result.Latitude,0) || math.IsInf(result.Longitude,0) || result.Provider=="" || result.ProviderVersion=="" {
+	if strings.TrimSpace(result.FormattedAddress)=="" || len(result.FormattedAddress)>600 ||
+		result.Latitude < -90 || result.Latitude > 90 || result.Longitude < -180 || result.Longitude > 180 ||
+		math.IsNaN(result.Latitude) || math.IsNaN(result.Longitude) || math.IsInf(result.Latitude,0) ||
+		math.IsInf(result.Longitude,0) || strings.TrimSpace(result.Provider)=="" || len(result.Provider)>64 ||
+		strings.TrimSpace(result.ProviderVersion)=="" || len(result.ProviderVersion)>80 {
 		return ErrInvalidAddress
 	}
 	return nil
