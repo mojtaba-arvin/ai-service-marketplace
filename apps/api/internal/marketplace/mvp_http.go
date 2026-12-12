@@ -643,7 +643,7 @@ func (h *Handler) createScheduledOrder(w http.ResponseWriter, r *http.Request) {
         status := http.StatusUnprocessableEntity
         if errors.Is(err,ErrForbidden) { status=http.StatusForbidden }
         if errors.Is(err,ErrOrderIdempotencyConflict) { status=http.StatusConflict }
-        if errors.Is(err,ErrPriceMenuNotFound) || errors.Is(err,ErrServiceFormNotFound) { status=http.StatusNotFound }
+        if errors.Is(err,ErrPriceMenuNotFound) || errors.Is(err,ErrServiceFormNotFound) || errors.Is(err,ErrAddressNotFound) { status=http.StatusNotFound }
         if errors.Is(err,ErrServiceFormAnswersRequired) || errors.Is(err,ErrServiceFormAnswersInvalid) { status=http.StatusUnprocessableEntity }
         writeError(w,status,err.Error())
         return
