@@ -1,8 +1,9 @@
 # Shared integration and migration queue
 
 **Coordinator:** Issue #232  
-**Default branch at refresh:** `main` — `93e3453eed6b183070c73e6c628075e22f1e2b4c` (2026-12-12)  
-**Migration registry at refresh:** 001–064 are on main; migration 065 is allocated to #789 and proposed in PR #790  
+**Default branch at refresh:** `main` — `6f70132171ba49f601dd502c96058cbe55e166cc` (2026-12-12, after PR #795)  
+**Current protected main for this refresh:** `6f70132171ba49f601dd502c96058cbe55e166cc`  
+**Migration registry at refresh:** 001–065 are on main and registered; migration 066 is allocated exclusively to #340 and its implementation is in progress on the reserved #340 branch (not yet merged to main); migration 067+ is unallocated  
 **Policy:** one shared migration/HTTP registration/OpenAPI integration at a time; module-private work may proceed in parallel only outside coordinator-owned paths.
 
 ## Shared-path ownership
@@ -32,6 +33,7 @@ Issue #232 owns migration numbering and runner registration, shared HTTP route r
 | 062 | #57 | Immutable order audit outbox — merged in PR #761 |
 | 063 | #337 | Customer-approved order variation commands — merged in PR #780 |
 | 064 | #273 | Identity address book and provider links — merged in PR #781 |
+| 065 | #789 | Inspection quote HTTP lifecycle and durable idempotency — merged in PR #790 |
 
 ## Historical integration checkpoints: #639 / migration 052 and #654 / migration 053
 
@@ -39,7 +41,7 @@ PR #683 replayed the 53-commit #639 implementation linearly onto main and merged
 
 PR #685 merged #654 and migration 053 at `2f894a7ccb22754aa8a97ed7ede729fe967d1c6d`. It adds the deployment-only signed recovery command, persistent replay protection, separate append-only evidence and PostgreSQL tests for preview, replay-after-revocation, concurrent attempts, cross-tenant denial, audit rollback and immutability. Exact-head repository verification, PostgreSQL/browser integration, production image builds, Security/CodeQL, Work Item Guard and Commit identity passed. Issue #654 is closed completed. The migration runner registers 053.
 
-## Current serialized migration allocation — #789 / migration 065 (2026-12-12)
+## Historical allocation snapshot — #789 / migration 065 (pre-merge, 2026-12-12)
 
 At this refresh, main contains migrations 001–064 and the ordered runner registers all 64. Migrations 054–064 are merged. Migration 065 is allocated to #789 and proposed on `feature/issue-789-inspection-quote-http-lifecycle` in PR #790. After merge, #232 must refresh this queue before any migration 066 allocation.
 
@@ -48,7 +50,7 @@ At this refresh, main contains migrations 001–064 and the ordered runner regis
 - Migration 065 is reserved to #789 for durable inspection-quote creation idempotency. Do not allocate migration 066+ until #789 merges and #232 re-reads the exact main SHA, migration files and runner, integration fixtures, grants/action allowlists, route registry, OpenAPI, and the current dependency graph.
 - A merged migration or route does not imply adopter acceptance, external consumer compatibility, production activation, or a feature pass flag.
 
-## Next shared integration candidates — migration 065 allocated to #789
+## Historical next-candidate snapshot — migration 065 allocated to #789 (pre-merge)
 
 | Workstream | Integrated baseline | Remaining gate / coordinator action |
 |---|---|---|
@@ -88,3 +90,40 @@ These are coordination candidates, not additional migration assignments. Migrati
 - Preserve existing commit history. No force-push, reset, squash or required-check bypass.
 - A merged module-private PR or a passing CI run is not maintainer acceptance or production evidence.
 - Do not change `feature_list.json` acceptance fields.
+
+
+## Historical reconciliation after PR #790 (before PR #795) — 2026-12-12
+
+**Main immediately after PR #790, before PR #795:** `a049b7e80552432dba293f795be45200229d73bc`.
+
+### Migration 065 — completed
+
+- PR #790 merged as `a049b7e80552432dba293f795be45200229d73bc` from exact PR head `f3666d516820586ba1f380bfabf52dcb400aab75`.
+- `apps/api/migrations/065_inspection_quote_commands.sql` is present and `apps/api/cmd/migrate/main.go` registers it after migration 064.
+- A fresh tree inventory contains exactly 65 numbered SQL migrations (001–065); migration 066 has an approved exclusive allocation to #340, but its file and runner entry are not yet present.
+- The merged slice provides authenticated inspection-quote create/read/approve/reject/accept HTTP routes, PostgreSQL-backed quote queries and durable actor/tenant-scoped idempotency, OpenAPI contracts and integration tests.
+- Exact-head CI, PostgreSQL/browser integration, production container builds, repository verification, Security/CodeQL, dependency review, Work Item Guard and Commit Identity passed. The bootstrap guard was skipped because no bootstrap-managed files changed.
+- This implementation merge does not mark parent feature #243 accepted and does not authorize payment movement, production activation or external event delivery.
+
+### Next serialized integration slot
+
+- **Migration 066 is allocated exclusively to #340 / PRICE-004** as `066_price_package_subscriptions.sql` for package versions, immutable subscription snapshots, guarded lifecycle/idempotency and append-only audit. The migration file and runner registration are present on the reserved branch `feature/issue-340-versioned-package-subscription-lifecycle` (PR #801, Draft) but are not yet on main. Before merging, #340 must re-read the exact current main SHA and migration runner, confirm the allocation remains exclusive, and ensure the registration occurs exactly once.
+- **Exact implementation checkpoint:** PR #801 currently points to `e4a68ee6d5dfd98861bd5850434c9c69e8e53d69` against main `6f70132171ba49f601dd502c96058cbe55e166cc`. The branch now includes idempotent package/subscription commands, content-fingerprint verification, active-price-version enforcement, cross-tenant authorization tests, concurrent version allocation/publication and transition-race coverage. The exact-head CI/security/Work Item Guard run is queued/in progress; no merge or production billing activation is claimed.
+- **Coordinator approval source:** issue #232 comment #7655206503 (2026-12-12 16:05 UTC) explicitly approves the exclusive 066 → #340 allocation; this queue entry mirrors that decision.
+- **Migration 067+ is unallocated.** Do not preallocate future slots. Before any later allocation, re-read the migration directory/runner, shared-path queue, fixtures, grants/action allowlists, route registry, OpenAPI, active PRs and dependency graph.
+- Module-private work may continue only outside coordinator-owned shared paths. Keep one shared migration/HTTP/OpenAPI integration active at a time.
+- Do not use the historical pre-merge queue entries above as current allocation authority.
+
+### Event compatibility and remaining gates
+
+| Item | Exact current state | Coordinator disposition |
+|---|---|---|
+| #276 cancellation producers | PR head `b0789ef5b2bc0135a2fcd8f77885b58cae9ea021`; 17 ahead / 0 behind current main `6f70132171ba49f601dd502c96058cbe55e166cc`; Draft; exact-head CI is rerunning after the Gateway update. | Preserve Draft. Do not merge until adopter-owned external consumer evidence #626 or an explicitly approved migration/rollback window exists. |
+| #266 scheduled-order producers | PR head `3c41223acf1c9fb886f04f4332ec73188f116b6d`; 26 ahead / 955 behind current main `6f70132171ba49f601dd502c96058cbe55e166cc`; Draft | Preserve Draft. Do not replay, update or merge while #626 is unresolved. |
+| #626 / #87 | No adopter-owned inventory of actual external sinks, owners, deployed consumer versions/schemas or consumer acceptance evidence is recorded. | Hard blocker for event producer merge or live sink activation; internal CI and placeholder receivers are insufficient. |
+| #502 | Retention, backup-expiry, coordinated-restore and key-retirement policy/evidence remain adopter-owned. | Keep destructive expiry/deletion disabled. |
+| #503 | Adopter tax configuration remains absent. | No invoice issuance or tax defaults. |
+| #57 / #653 | Public deployment/restore evidence and deployment-owned key provisioning remain outstanding. | No production activation or credential provisioning is inferred. |
+| #562 / #623 | Owner-side required-check ruleset update and live verification remain outstanding. | Do not delete historical governance branches or change protection as a substitute. |
+
+No migration 067+, feature acceptance flag, production credential, production data, live external sink, tax default or real-money operation is authorized by this queue refresh.
