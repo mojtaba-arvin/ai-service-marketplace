@@ -324,3 +324,16 @@ The GitHub-generated squash commit message for PR #790 contains a `Co-authored-b
 - **#243 / PRICE:** reconcile the remaining parent-feature scope and acceptance evidence after the quote API merge; do not infer acceptance from this PR alone.
 
 No feature acceptance flags, production credentials/data/activation, real-money operations, protected-main history or required CI controls were changed by this documentation update.
+
+
+## Branch lifecycle audit snapshot — 2026-12-12
+
+The full branch and PR inventories have been reconciled independently and recorded in [`docs/branch-lifecycle-audit.md`](branch-lifecycle-audit.md).
+
+- Snapshot main: `72b628158623d6886966de1b2e77294cdf5d1f4f`.
+- 240 branch refs and 240 direct Git refs; 609 PR records across 7 pages; 584 distinct PR head refs.
+- PR-level reconciliation: 220 matched, 378 absent direct refs, 11 stale head observations. These are PR-record counts, not unique branch counts.
+- 17 current refs have no PR-head association: 16 existing active/historical refs with explicit preservation dispositions, plus the active audit branch for Issue #802.
+- The 3 open PRs are #266, #276 and #801. #800 merged at `72b628158623d6886966de1b2e77294cdf5d1f4f`.
+- The issue-337 prior empty reservation is explicitly preserved by Issue #337. A temporary GH-005 deletion was reversed by GH-003; the original ref/SHA is restored. Do not retry deletion or rewrite it.
+- Full per-branch disposition review of 217 matched closed/unmerged PR records and 11 stale PR-head observations remains in progress. Closed PRs alone are not deletion evidence.
