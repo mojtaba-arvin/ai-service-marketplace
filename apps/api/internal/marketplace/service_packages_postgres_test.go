@@ -324,6 +324,25 @@ func TestServicePackageAndSubscriptionLifecyclePostgres(t *testing.T) {
 		t.Fatalf("real billing execution must remain disabled and must not call an adapter: err=%v called=%v", err, adapter.called)
 	}
 
+	racing, err := store.EnrollServicePackage(ctx, customer, published.ID, "enroll-race", time.Now().UTC().Add(time.Hour))
+	if err != nil { t.Fatalf("create transition-race subscription: %v", err) }
+	if _, err = store.ApproveServiceSubscription(ctx, customer, racing.Subscription.ID, racing.Subscription.SnapshotSHA256, "approve-race"); err != nil { t.Fatalf("approve transition-race subscription: %v", err) }
+	var racePauseErr, raceCancelErr error
+	var raceWG sync.WaitGroup
+	raceWG.Add(2)
+	go func() { defer raceWG.Done(); _, racePauseErr = store.PauseServiceSubscription(ctx, customer, racing.Subscription.ID, "race-pause", "race_pause") }()
+	go func() { defer raceWG.Done(); _, raceCancelErr = store.CancelServiceSubscription(ctx, customer, racing.Subscription.ID, "race-cancel", "race_cancel") }()
+	raceWG.Wait()
+	if raceCancelErr != nil { t.Fatalf("cancel must win or follow pause in transition race: %v", raceCancelErr) }
+	if racePauseErr != nil && !errors.Is(racePauseErr, ErrServiceSubscriptionStateConflict) { t.Fatalf("pause race returned unexpected error: %v", racePauseErr) }
+	var raceState string
+	if err = pool.QueryRow(ctx, "SELECT state FROM service_subscriptions WHERE id=$1", racing.Subscription.ID).Scan(&raceState); err != nil || raceState != "cancelled" {
+		t.Fatalf("transition race must end cancelled, state=%q err=%v", raceState, err)
+	}
+	var raceTransitions int
+	if err = pool.QueryRow(ctx, "SELECT count(*) FROM service_subscription_transitions WHERE subscription_id=$1", racing.Subscription.ID).Scan(&raceTransitions); err != nil || raceTransitions < 1 || raceTransitions > 2 {
+		t.Fatalf("transition race audit count must be 1 or 2, count=%d err=%v", raceTransitions, err)
+	}
 	paused, err := store.PauseServiceSubscription(ctx, customer, enrolled.Subscription.ID, "approve-1", "customer_requested")
 	if err != nil || paused.Subscription.State != "paused" {
 		t.Fatalf("pause subscription: %#v %v", paused, err)
