@@ -40,6 +40,26 @@ CREATE TABLE IF NOT EXISTS service_package_versions (
     )
 );
 
+CREATE TABLE IF NOT EXISTS service_package_commands (
+    id text PRIMARY KEY,
+    market_code text NOT NULL REFERENCES markets(code) ON DELETE RESTRICT,
+    actor_identity_id text NOT NULL REFERENCES phone_identities(id) ON DELETE RESTRICT,
+    command_type text NOT NULL CHECK (command_type IN ('create_package','create_version','update_version','publish_version')),
+    idempotency_key_hash bytea NOT NULL CHECK (octet_length(idempotency_key_hash) = 32),
+    request_hash bytea NOT NULL CHECK (octet_length(request_hash) = 32),
+    package_id text NOT NULL REFERENCES service_packages(id) ON DELETE RESTRICT,
+    package_version_id text REFERENCES service_package_versions(id) ON DELETE RESTRICT,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CHECK (
+        (command_type = 'create_package' AND package_version_id IS NULL)
+        OR (command_type <> 'create_package' AND package_version_id IS NOT NULL)
+    )
+);
+CREATE UNIQUE INDEX IF NOT EXISTS service_package_commands_idempotency_idx
+    ON service_package_commands(market_code, actor_identity_id, idempotency_key_hash);
+CREATE INDEX IF NOT EXISTS service_package_commands_package_idx
+    ON service_package_commands(package_id, created_at, id);
+
 CREATE INDEX IF NOT EXISTS service_package_versions_package_idx
     ON service_package_versions(package_id, version_no DESC);
 CREATE INDEX IF NOT EXISTS service_package_versions_price_idx
@@ -114,10 +134,22 @@ CREATE TRIGGER service_package_versions_guard
 BEFORE INSERT OR UPDATE OR DELETE ON service_package_versions
 FOR EACH ROW EXECUTE FUNCTION guard_service_package_version();
 
-CREATE OR REPLACE FUNCTION reject_service_package_mutation() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION reject_service_package_mutation() RETURNS trigger LANGUAGE plpgsql AS $
 BEGIN
     RAISE EXCEPTION 'service package identities are immutable';
-END $$;
+END $;
+CREATE OR REPLACE FUNCTION reject_service_package_command_mutation() RETURNS trigger LANGUAGE plpgsql AS $package$
+BEGIN
+    RAISE EXCEPTION 'service package command records are append-only';
+END $package$;
+DROP TRIGGER IF EXISTS service_package_commands_immutable ON service_package_commands;
+CREATE TRIGGER service_package_commands_immutable
+BEFORE UPDATE OR DELETE ON service_package_commands
+FOR EACH ROW EXECUTE FUNCTION reject_service_package_command_mutation();
+DROP TRIGGER IF EXISTS service_package_commands_no_truncate ON service_package_commands;
+CREATE TRIGGER service_package_commands_no_truncate
+BEFORE TRUNCATE ON service_package_commands
+FOR EACH STATEMENT EXECUTE FUNCTION reject_service_package_command_mutation();
 DROP TRIGGER IF EXISTS service_packages_immutable ON service_packages;
 CREATE TRIGGER service_packages_immutable
 BEFORE UPDATE OR DELETE ON service_packages
@@ -428,6 +460,7 @@ FOR EACH ROW EXECUTE FUNCTION validate_service_subscription_transition();
 CREATE OR REPLACE FUNCTION guard_service_subscription_state() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
     transition_exists boolean;
+    approval_exists boolean;
 BEGIN
     IF TG_OP = 'UPDATE' THEN
         IF OLD.id IS DISTINCT FROM NEW.id
@@ -460,6 +493,18 @@ BEGIN
             ) INTO transition_exists;
             IF NOT transition_exists THEN
                 RAISE EXCEPTION 'subscription state change requires its exact immutable transition record';
+            END IF;
+            IF OLD.state = 'pending_approval' AND NEW.state IN ('active','rejected') THEN
+                SELECT EXISTS (
+                    SELECT 1 FROM service_subscription_approvals a
+                     WHERE a.subscription_id = OLD.id
+                       AND a.tenant_id = OLD.tenant_id
+                       AND a.customer_identity_id = OLD.customer_identity_id
+                       AND a.decision = CASE WHEN NEW.state = 'active' THEN 'approved' ELSE 'rejected' END
+                ) INTO approval_exists;
+                IF NOT approval_exists THEN
+                    RAISE EXCEPTION 'approval or rejection state requires its immutable customer decision';
+                END IF;
             END IF;
         ELSE
             IF NEW.last_transition_id IS DISTINCT FROM OLD.last_transition_id THEN
