@@ -805,7 +805,7 @@ func (s *Store) EnrollServicePackage(ctx context.Context, actor Actor, packageVe
 	if err != nil {
 		return ServiceSubscriptionCommandResult{}, err
 	}
-	result, err := loadServiceSubscriptionTx(ctx, tx, subscriptionID, false)
+	result, err := loadServiceSubscriptionTx(ctx, tx, subscriptionID, actor.TenantID, false)
 	if err != nil {
 		return ServiceSubscriptionCommandResult{}, err
 	}
