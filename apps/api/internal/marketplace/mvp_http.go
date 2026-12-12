@@ -443,6 +443,10 @@ func (h *Handler) serveMVP(w http.ResponseWriter, r *http.Request) bool {
         strings.Contains(path,"/variations/") &&
         (strings.HasSuffix(path,"/approve") || strings.HasSuffix(path,"/reject")):
         h.decideOrderQuoteVariation(w,r); return true
+    case r.Method == http.MethodGet && strings.HasPrefix(path,"/v1/orders/") && strings.HasSuffix(path,"/address"):
+        h.orderAddressSnapshot(w,r,RoleCustomer); return true
+    case r.Method == http.MethodGet && strings.HasPrefix(path,"/v1/professional/orders/") && strings.HasSuffix(path,"/address"):
+        h.orderAddressSnapshot(w,r,RoleProfessional); return true
     case r.Method == http.MethodGet && strings.HasPrefix(path,"/v1/orders/"):
         h.orderTimeline(w,r); return true
     case r.Method == http.MethodPost && strings.HasPrefix(path,"/v1/orders/") && strings.HasSuffix(path,"/cancel"):
@@ -623,6 +627,7 @@ func (h *Handler) createScheduledOrder(w http.ResponseWriter, r *http.Request) {
         CityCode string `json:"city_code"`
         AreaCode string `json:"area_code"`
         Answers json.RawMessage `json:"answers"`
+        SavedAddressID string `json:"saved_address_id"`
     }
     if json.NewDecoder(r.Body).Decode(&in) != nil {
         writeError(w,http.StatusBadRequest,"invalid JSON")
@@ -632,8 +637,8 @@ func (h *Handler) createScheduledOrder(w http.ResponseWriter, r *http.Request) {
         writeError(w,http.StatusUnprocessableEntity,"orders are limited to the configured launch market")
         return
     }
-    order, created, err := h.Store.CreateScheduledOrderWithAnswers(r.Context(),actor,r.Header.Get("Idempotency-Key"),
-        in.MenuID,in.ScheduledAt,in.CountryCode,in.RegionCode,in.CityCode,in.AreaCode,in.Answers)
+    order, created, err := h.Store.CreateScheduledOrderWithAddressAndAnswers(r.Context(),actor,r.Header.Get("Idempotency-Key"),
+        in.MenuID,in.ScheduledAt,in.CountryCode,in.RegionCode,in.CityCode,in.AreaCode,in.SavedAddressID,in.Answers)
     if err != nil {
         status := http.StatusUnprocessableEntity
         if errors.Is(err,ErrForbidden) { status=http.StatusForbidden }
@@ -1401,3 +1406,26 @@ func (h *Handler) operatorIncidents(w http.ResponseWriter, r *http.Request) {
 	}
 	writeError(w, http.StatusNotFound, "not found")
 }
+
+func (h *Handler) orderAddressSnapshot(w http.ResponseWriter, r *http.Request, role Role) {
+ actor,err:=h.actorForRole(r,role)
+ if err!=nil { writeError(w,http.StatusForbidden,"authorized order membership is required"); return }
+ parts:=strings.Split(strings.Trim(r.URL.Path,"/"),"/")
+ var orderID string
+ if role==RoleCustomer && len(parts)==4 && parts[0]=="v1" && parts[1]=="orders" && parts[3]=="address" {
+  orderID=parts[2]
+ } else if role==RoleProfessional && len(parts)==5 && parts[0]=="v1" && parts[1]=="professional" && parts[2]=="orders" && parts[4]=="address" {
+  orderID=parts[3]
+ } else {
+  writeError(w,http.StatusNotFound,"not found"); return
+ }
+ snapshot,err:=h.Store.GetOrderAddressSnapshot(r.Context(),actor,orderID)
+ if err!=nil {
+  if errors.Is(err,ErrOrderNotFound) { writeError(w,http.StatusNotFound,"order address not found"); return }
+  if errors.Is(err,ErrForbidden) { writeError(w,http.StatusForbidden,"order address access denied"); return }
+  writeError(w,http.StatusInternalServerError,"could not load order address"); return
+ }
+ w.Header().Set("Cache-Control","private, no-store")
+ writeJSON(w,http.StatusOK,map[string]any{"address":snapshot})
+}
+
