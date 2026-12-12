@@ -237,7 +237,35 @@ func TestServicePackageAndSubscriptionLifecyclePostgres(t *testing.T) {
 		}
 	}
 
-	expiresAt := time.Now().UTC().Add(time.Hour)
+	var concurrentDrafts [2]ServicePackageVersion
+var concurrentDraftErrors [2]error
+var draftWG sync.WaitGroup
+for i := range concurrentDrafts {
+		draftWG.Add(1)
+		go func(i int) {
+			defer draftWG.Done()
+			concurrentDrafts[i], concurrentDraftErrors[i] = store.CreateServicePackageVersionDraft(ctx, operator, pkg.ID, priceVersionID, fmt.Sprintf("concurrent-draft-%d", i), "month", 1, entitlements)
+		}(i)
+	}
+	draftWG.Wait()
+	for i, draftErr := range concurrentDraftErrors { if draftErr != nil { t.Fatalf("concurrent package draft %d: %v", i, draftErr) } }
+	if concurrentDrafts[0].VersionNo == concurrentDrafts[1].VersionNo { t.Fatalf("concurrent drafts reused version number: %#v", concurrentDrafts) }
+	var concurrentPublished [2]ServicePackageVersion
+	var concurrentPublishErrors [2]error
+	var publishWG sync.WaitGroup
+	for i := range concurrentDrafts {
+		publishWG.Add(1)
+		go func(i int) {
+			defer publishWG.Done()
+			concurrentPublished[i], concurrentPublishErrors[i] = store.PublishServicePackageVersion(ctx, operator, concurrentDrafts[i].ID, fmt.Sprintf("concurrent-publish-%d", i))
+		}(i)
+	}
+	publishWG.Wait()
+	for i, publishErr := range concurrentPublishErrors {
+		if publishErr != nil || concurrentPublished[i].Status != "published" { t.Fatalf("concurrent package publish %d: %#v %v", i, concurrentPublished[i], publishErr) }
+	}
+
+expiresAt := time.Now().UTC().Add(time.Hour)
 	enrolled, err := store.EnrollServicePackage(ctx, customer, published.ID, "enroll-1", expiresAt)
 	if err != nil || enrolled.Replayed || enrolled.Subscription.State != "pending_approval" {
 		t.Fatalf("enroll package: %#v %v", enrolled, err)
