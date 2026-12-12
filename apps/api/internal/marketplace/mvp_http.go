@@ -423,6 +423,18 @@ func (h *Handler) serveMVP(w http.ResponseWriter, r *http.Request) bool {
         h.operatorPriceMenus(w,r); return true
     case r.Method == http.MethodPost && strings.HasPrefix(path,"/v1/operator/pricing/menus/") && strings.HasSuffix(path,"/publish"):
         h.publishOperatorPriceVersion(w,r); return true
+    case r.Method == http.MethodPost && strings.HasPrefix(path,"/v1/professional/orders/") && strings.HasSuffix(path,"/quotes"):
+        h.createOrderQuote(w,r); return true
+    case r.Method == http.MethodGet && strings.HasPrefix(path,"/v1/professional/orders/") && strings.HasSuffix(path,"/quotes"):
+        h.listOrderQuotes(w,r); return true
+    case r.Method == http.MethodGet && strings.HasPrefix(path,"/v1/orders/") && strings.HasSuffix(path,"/quotes"):
+        h.listOrderQuotes(w,r); return true
+    case r.Method == http.MethodPost && strings.HasPrefix(path,"/v1/orders/") &&
+        strings.Contains(path,"/quotes/") && (strings.HasSuffix(path,"/approve") || strings.HasSuffix(path,"/reject")):
+        h.decideOrderQuote(w,r); return true
+    case r.Method == http.MethodPost && strings.HasPrefix(path,"/v1/professional/orders/") &&
+        strings.Contains(path,"/quotes/") && strings.HasSuffix(path,"/accept"):
+        h.acceptOrderQuote(w,r); return true
     case r.Method == http.MethodPost && strings.HasPrefix(path,"/v1/professional/orders/") &&
         strings.Contains(path,"/quotes/") && strings.HasSuffix(path,"/variations"):
         h.proposeOrderQuoteVariation(w,r); return true
