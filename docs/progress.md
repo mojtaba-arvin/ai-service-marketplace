@@ -372,10 +372,17 @@ This detailed snapshot supersedes the older high-level branch-lifecycle snapshot
 
 The full branch and PR inventories have been reconciled independently and recorded in [`docs/branch-lifecycle-audit.md`](branch-lifecycle-audit.md).
 
-- Snapshot main: `72b628158623d6886966de1b2e77294cdf5d1f4f`.
-- 240 branch refs and 240 direct Git refs; 610 PR records across 7 pages; 585 distinct PR head refs.
-- PR-level reconciliation: 221 matched, 378 absent direct refs, 11 stale head observations. These are PR-record counts, not unique branch counts.
+- Snapshot main: `1c66b3d4bb6bd3fcede27c00db5cdc2768defcdf`.
+- 239 branch refs and 239 direct Git refs; 610 PR records across 7 pages; 585 distinct PR head refs.
+- PR-level reconciliation: 220 matched, 379 absent direct refs, 11 stale head observations. These are PR-record counts, not unique branch counts.
 - 16 current refs have no PR-head association; all 16 existing active/historical refs have explicit preservation dispositions. The Issue #802 audit branch is now associated with open PR #803.
-- The 4 open PRs are #266, #276, #801 and #803. #800 merged at `72b628158623d6886966de1b2e77294cdf5d1f4f`.
+- The 3 open PRs are #266, #276 and #803. #800 merged at `72b628158623d6886966de1b2e77294cdf5d1f4f`; #801 merged at `1c66b3d4bb6bd3fcede27c00db5cdc2768defcdf`.
 - The issue-337 prior empty reservation is explicitly preserved by Issue #337. A temporary GH-005 deletion was reversed by GH-003; the original ref/SHA is restored. Do not retry deletion or rewrite it.
 - Full per-branch disposition review of 217 matched closed/unmerged PR records and 11 stale PR-head observations remains in progress. Closed PRs alone are not deletion evidence.
+
+
+## Post-merge PRICE-004 verification — 2026-12-12
+
+PR #801 merged at `1c66b3d4bb6bd3fcede27c00db5cdc2768defcdf` from exact head `1062bbe8f46610217ee36fac5aa7059ad9fb5c92`. Exact-head CI, Security, Work Item Guard and Commit Identity checks passed; post-merge CI run `49000061197` and Security run `48999479503` also passed. Migration 066 is now on protected main and is registered exactly once. Migration 067+ remains unallocated.
+
+Issue #340 remains open for separate maintainer acceptance. `feature_list.json` acceptance flags were not changed; PRICE-004 remains unaccepted. The direct active/paused subscription INSERT regression and cross-tenant test are present. The previously raised `service_price_menus.category_id` / `service_code` identity-immutability concern remains a post-merge review item; resolve it or record an explicit maintainer decision before treating PRICE-004 as accepted.
