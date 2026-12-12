@@ -119,6 +119,7 @@ type ServiceSubscriptionBillingOutcome struct {
 	SequenceNo int `json:"sequence_no"`
 	Outcome string `json:"outcome"`
 	ReasonCode string `json:"reason_code"`
+	SourceKind string `json:"source_kind"`
 	CreatedAt time.Time `json:"created_at"`
 }
 
@@ -1206,10 +1207,10 @@ func (s *Store) CreateServiceSubscriptionBillingIntent(ctx context.Context, acto
 	return existing, true, nil
 }
 
-func (s *Store) recordServiceSubscriptionUnknownBillingOutcome(ctx context.Context, intentID, reasonCode string, evidenceSHA256 []byte) (ServiceSubscriptionBillingOutcome, error) {
+func (s *Store) recordServiceSubscriptionUnknownBillingOutcome(ctx context.Context, intentID, sourceKind, reasonCode string, evidenceSHA256 []byte) (ServiceSubscriptionBillingOutcome, error) {
 	intentID = strings.TrimSpace(intentID)
 	reasonCode = strings.TrimSpace(reasonCode)
-	if intentID == "" || !serviceBillingReasonPattern.MatchString(reasonCode) ||
+	if intentID == "" || (sourceKind != "offline_fake" && sourceKind != "system_reconciliation") || !serviceBillingReasonPattern.MatchString(reasonCode) ||
 		(len(evidenceSHA256) != 0 && len(evidenceSHA256) != sha256.Size) {
 		return ServiceSubscriptionBillingOutcome{}, ErrServicePackageInput
 	}
@@ -1231,13 +1232,13 @@ func (s *Store) recordServiceSubscriptionUnknownBillingOutcome(ctx context.Conte
 	var existing ServiceSubscriptionBillingOutcome
 	var existingEvidence []byte
 	err = tx.QueryRow(ctx, `
-		SELECT id,intent_id,sequence_no,outcome,reason_code,evidence_sha256,created_at
+		SELECT id,intent_id,sequence_no,outcome,reason_code,source_kind,evidence_sha256,created_at
 		FROM service_subscription_billing_outcomes
 		WHERE intent_id=$1 ORDER BY sequence_no DESC LIMIT 1
 	`, intentID).Scan(&existing.ID, &existing.IntentID, &existing.SequenceNo, &existing.Outcome,
-		&existing.ReasonCode, &existingEvidence, &existing.CreatedAt)
+		&existing.ReasonCode, &existing.SourceKind, &existingEvidence, &existing.CreatedAt)
 	if err == nil {
-		if existing.Outcome != "unknown" || existing.ReasonCode != reasonCode || !bytes.Equal(existingEvidence, evidenceSHA256) {
+		if existing.Outcome != "unknown" || existing.ReasonCode != reasonCode || existing.SourceKind != sourceKind || !bytes.Equal(existingEvidence, evidenceSHA256) {
 			return ServiceSubscriptionBillingOutcome{}, ErrServiceSubscriptionBillingOutcomeConflict
 		}
 		if err = tx.Commit(ctx); err != nil {
@@ -1257,10 +1258,10 @@ func (s *Store) recordServiceSubscriptionUnknownBillingOutcome(ctx context.Conte
 		storedEvidence = evidenceSHA256
 	}
 	err = tx.QueryRow(ctx, `
-		INSERT INTO service_subscription_billing_outcomes(id,intent_id,sequence_no,outcome,reason_code,evidence_sha256)
-		VALUES($1,$2,1,'unknown',$3,$4)
+		INSERT INTO service_subscription_billing_outcomes(id,intent_id,sequence_no,outcome,reason_code,source_kind,evidence_sha256)
+		VALUES($1,$2,1,'unknown',$3,$4,$5)
 		RETURNING created_at
-	`, id, intentID, reasonCode, storedEvidence).Scan(&existing.CreatedAt)
+	`, id, intentID, reasonCode, sourceKind, storedEvidence).Scan(&existing.CreatedAt)
 	if err != nil {
 		return ServiceSubscriptionBillingOutcome{}, err
 	}
@@ -1269,6 +1270,7 @@ func (s *Store) recordServiceSubscriptionUnknownBillingOutcome(ctx context.Conte
 	existing.SequenceNo = 1
 	existing.Outcome = "unknown"
 	existing.ReasonCode = reasonCode
+	existing.SourceKind = sourceKind
 	if err = tx.Commit(ctx); err != nil {
 		return ServiceSubscriptionBillingOutcome{}, err
 	}
