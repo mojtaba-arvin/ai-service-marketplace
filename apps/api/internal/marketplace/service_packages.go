@@ -23,6 +23,7 @@ var (
 	ErrServicePackageVersionNotFound = errors.New("service package version not found")
 	ErrServicePackageVersionConflict = errors.New("service package version is not an editable draft")
 	ErrServicePackageInput = errors.New("invalid service package input")
+	ErrServicePackageIdempotencyConflict = errors.New("service package idempotency key reused with different request")
 	ErrServiceSubscriptionNotFound = errors.New("service subscription not found")
 	ErrServiceSubscriptionStateConflict = errors.New("service subscription state conflict")
 	ErrServiceSubscriptionIdempotencyConflict = errors.New("service subscription idempotency key reused with different request")
@@ -201,6 +202,37 @@ func authorizePlatformCatalogManagerTx(ctx context.Context, tx pgx.Tx, actor Act
 	return authorizeOperatorTx(ctx, tx, actor, Resource{TenantID: platformTenantID}, ActionCatalogManage)
 }
 
+func lockServicePackageCommandTx(ctx context.Context, tx pgx.Tx, actor Actor, commandType string, keyHash []byte) error {
+	scope := actor.TenantID + ":" + actor.SubjectID + ":" + commandType + ":" + hex.EncodeToString(keyHash)
+	_, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1,0))", "service-package-command:"+scope)
+	return err
+}
+
+func findServicePackageCommandTx(ctx context.Context, tx pgx.Tx, actor Actor, commandType string, keyHash, requestHash []byte) (string, string, bool, error) {
+	var storedHash []byte
+	var packageID, versionID string
+	err := tx.QueryRow(ctx, "SELECT request_hash,package_id,COALESCE(package_version_id,'') FROM service_package_commands WHERE tenant_id=$1 AND actor_identity_id=$2 AND command_type=$3 AND idempotency_key_hash=$4 FOR SHARE", actor.TenantID, actor.SubjectID, commandType, keyHash).Scan(&storedHash, &packageID, &versionID)
+	if errors.Is(err, pgx.ErrNoRows) { return "", "", false, nil }
+	if err != nil { return "", "", false, err }
+	if !bytes.Equal(storedHash, requestHash) { return "", "", false, ErrServicePackageIdempotencyConflict }
+	return packageID, versionID, true, nil
+}
+
+func insertServicePackageCommandTx(ctx context.Context, tx pgx.Tx, actor Actor, commandType string, keyHash, requestHash []byte, packageID, versionID string) error {
+	id, err := newID()
+	if err != nil { return err }
+	var version any
+	if versionID != "" { version = versionID }
+	_, err = tx.Exec(ctx, "INSERT INTO service_package_commands(id,tenant_id,actor_identity_id,command_type,idempotency_key_hash,request_hash,package_id,package_version_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8)", id, actor.TenantID, actor.SubjectID, commandType, keyHash, requestHash, packageID, version)
+	return err
+}
+
+func loadServicePackageTx(ctx context.Context, tx pgx.Tx, packageID string) (ServicePackage, error) {
+	var result ServicePackage
+	err := tx.QueryRow(ctx, "SELECT p.id,p.market_code,p.price_menu_id,m.category_id,m.service_code,p.created_at FROM service_packages p JOIN service_price_menus m ON m.id=p.price_menu_id WHERE p.id=$1", packageID).Scan(&result.ID,&result.MarketCode,&result.PriceMenuID,&result.CategoryID,&result.ServiceCode,&result.CreatedAt)
+	return result, err
+}
+
 func validatePackageMarketScopeTx(ctx context.Context, tx pgx.Tx, marketCode, menuID string) (string, string, string, error) {
 	var currency, categoryID, serviceCode string
 	var activeVersionID *string
@@ -242,10 +274,11 @@ func validatePackageMarketScopeTx(ctx context.Context, tx pgx.Tx, marketCode, me
 	return currency, categoryID, serviceCode, nil
 }
 
-func (s *Store) CreateServicePackage(ctx context.Context, actor Actor, marketCode, priceMenuID string) (ServicePackage, error) {
+func (s *Store) CreateServicePackage(ctx context.Context, actor Actor, marketCode, priceMenuID, idempotencyKey string) (ServicePackage, error) {
 	marketCode = strings.ToUpper(strings.TrimSpace(marketCode))
 	priceMenuID = strings.TrimSpace(priceMenuID)
-	if marketCode == "" || priceMenuID == "" {
+	idempotencyKey = strings.TrimSpace(idempotencyKey)
+	if marketCode == "" || priceMenuID == "" || idempotencyKey == "" || len(idempotencyKey) > 200 {
 		return ServicePackage{}, ErrServicePackageInput
 	}
 	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
@@ -255,6 +288,18 @@ func (s *Store) CreateServicePackage(ctx context.Context, actor Actor, marketCod
 	defer tx.Rollback(ctx)
 	if err = authorizePlatformCatalogManagerTx(ctx, tx, actor); err != nil {
 		return ServicePackage{}, err
+	}
+	keyHash := serviceKeyHash(idempotencyKey)
+	requestHash, err := serviceHash(struct { MarketCode string `json:"market_code"`; PriceMenuID string `json:"price_menu_id"` }{marketCode, priceMenuID})
+	if err != nil { return ServicePackage{}, err }
+	if err = lockServicePackageCommandTx(ctx, tx, actor, "create_package", keyHash); err != nil { return ServicePackage{}, err }
+	if priorPackageID, _, found, lookupErr := findServicePackageCommandTx(ctx, tx, actor, "create_package", keyHash, requestHash); lookupErr != nil {
+		return ServicePackage{}, lookupErr
+	} else if found {
+		result, loadErr := loadServicePackageTx(ctx, tx, priorPackageID)
+		if loadErr != nil { return ServicePackage{}, loadErr }
+		if err = tx.Commit(ctx); err != nil { return ServicePackage{}, err }
+		return result, nil
 	}
 	_, categoryID, serviceCode, err := validatePackageMarketScopeTx(ctx, tx, marketCode, priceMenuID)
 	if err != nil {
@@ -281,6 +326,9 @@ func (s *Store) CreateServicePackage(ctx context.Context, actor Actor, marketCod
 	}
 	result.CategoryID = categoryID
 	result.ServiceCode = serviceCode
+	if err = insertServicePackageCommandTx(ctx, tx, actor, "create_package", keyHash, requestHash, result.ID, ""); err != nil {
+		return ServicePackage{}, err
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return ServicePackage{}, err
 	}
