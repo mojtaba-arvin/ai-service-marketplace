@@ -319,14 +319,18 @@ func TestServicePackageAndSubscriptionLifecyclePostgres(t *testing.T) {
 		t.Fatalf("duplicate subscription period must conflict: %v", err)
 	}
 	outcome, err := store.recordServiceSubscriptionUnknownBillingOutcome(ctx, intent.ID, "offline_fake", "provider_timeout", nil)
-	if err != nil || outcome.Outcome != "unknown" {
+	if err != nil || outcome.Outcome != "unknown" || outcome.SourceKind != "offline_fake" {
 		t.Fatalf("record unknown billing outcome: %#v %v", outcome, err)
 	}
-	outcomeReplay, err := store.recordServiceSubscriptionUnknownBillingOutcome(ctx, intent.ID, "provider_timeout", nil)
-	if err != nil || outcomeReplay.ID != outcome.ID {
+	outcomeReplay, err := store.recordServiceSubscriptionUnknownBillingOutcome(ctx, intent.ID, "offline_fake", "provider_timeout", nil)
+	if err != nil || outcomeReplay.ID != outcome.ID || outcomeReplay.SourceKind != "offline_fake" {
 		t.Fatalf("unknown billing outcome replay: %#v %v", outcomeReplay, err)
 	}
 	if _, err = store.recordServiceSubscriptionUnknownBillingOutcome(ctx, intent.ID, "offline_fake", "provider_declined", nil); !errors.Is(err, ErrServiceSubscriptionBillingOutcomeConflict) {
+	if _, err = store.recordServiceSubscriptionUnknownBillingOutcome(ctx, intent.ID, "system_reconciliation", "provider_timeout", nil); !errors.Is(err, ErrServiceSubscriptionBillingOutcomeConflict) {
+		t.Fatalf("changed billing outcome source must conflict: %v", err)
+	}
+
 		t.Fatalf("changed billing outcome must conflict: %v", err)
 	}
 	adapter := &servicePackageTestBillingAdapter{}
