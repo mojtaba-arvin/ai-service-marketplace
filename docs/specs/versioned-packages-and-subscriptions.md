@@ -2,10 +2,10 @@
 
 **Feature:** PRICE-004  
 **Tracking:** [Issue #340](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/340)  
-**Status:** implementation in review; PR #801 is Draft; feature not accepted  
+**Status:** implementation merged in PR #801; maintainer acceptance pending; follow-up #804 open  
 **Dependencies:** [#228](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/228), [#243](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/243), Finance specification and [#10](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/10)
 
-This document remains the design contract; implementation evidence is tracked separately in [PR #801](https://github.com/mojtaba-arvin/ai-service-marketplace/pull/801). Dependencies #228 and #243 are merged and reconciled against current `main`. Coordinator approval for migration 066 is recorded in [issue #232 comment #7655206503](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/232#issuecomment-7655206503), and the shared queue reconciliation is merged in [PR #800](https://github.com/mojtaba-arvin/ai-service-marketplace/pull/800). PR #801 remains Draft pending exact-head verification and final review; a merged implementation PR will still not constitute feature acceptance.
+This document remains the design contract. The module-private implementation and migration 066 are merged in [PR #801](https://github.com/mojtaba-arvin/ai-service-marketplace/pull/801) at protected `main` SHA `1c66b3d4bb6bd3fcede27c00db5cdc2768defcdf`. Dependencies #228 and #243 are merged and reconciled against current `main`; coordinator approval for migration 066 is recorded in [issue #232 comment #7655206503](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/232#issuecomment-7655206503), and the shared queue reconciliation is merged in [PR #800](https://github.com/mojtaba-arvin/ai-service-marketplace/pull/800). PR #801's merge does not constitute maintainer acceptance. The post-merge referenced-price-menu identity gap is tracked separately by [Issue #804](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/804); migration 067 has been requested from coordinator #232 but is not yet allocated.
 
 ## 1. Goals and non-goals
 
@@ -32,7 +32,7 @@ The existing Growth issue #287 already assigns package/plan definitions and immu
 
 ## 3. Domain model
 
-The following logical records are implemented in the module-private PRICE-004 candidate in PR #801. Migration 066 and its runner registration use the coordinator-approved exclusive allocation. This section does not authorize shared HTTP/OpenAPI or downstream event changes.
+The following logical records are implemented in the module-private PRICE-004 implementation merged in PR #801. Migration 066 and its runner registration use the coordinator-approved exclusive allocation. This section does not authorize shared HTTP/OpenAPI or downstream event changes.
 
 ### 3.1 Service package
 
@@ -137,6 +137,20 @@ Preserve `unknown` when an adapter outcome is indeterminate. Never interpret tim
 
 Implementation may add module-private package/subscription tables and narrowly scoped indexes/constraints after inspecting current migrations and #232's queue. Do not modify shared migration ownership or create duplicate shared tables.
 
+### 7.1 Referenced price-menu identity — follow-up #804
+
+The stable identity of a referenced `service_price_menus` row is part of every immutable price/package/subscription record that resolves through it. Once either `service_price_versions.menu_id` or `service_packages.price_menu_id` references a menu, its `category_id` and `service_code` must not change. A different category/service identity requires a new price menu; it must not rewrite the identity returned for historical price versions, package versions or subscriptions.
+
+Issue #804 owns this bounded integrity follow-up. The intended database contract is:
+
+- Reject `UPDATE` of `service_price_menus.category_id` or `service_code` when either `service_price_versions` or `service_packages` already references that menu.
+- Serialize the reference-creation race: `BEFORE INSERT` guards on both `service_price_versions` and `service_packages` acquire a `FOR SHARE` lock on the referenced menu row. The menu identity update takes the conflicting row lock before checking references, so an insert and identity change cannot both commit based on an empty-reference observation.
+- Leave unrelated menu updates, including `active_version_id`, unaffected unless a separate invariant requires otherwise.
+- Test both reference paths, both identity columns, unchanged-identity updates, and both concurrent orderings (reference insert first and identity update first) using real PostgreSQL.
+- Prefer the database guard over duplicate snapshot columns. Add snapshot columns only if tests prove the trigger/locking contract cannot preserve historical identity; do not implement both without evidence.
+
+Migration `067_service_package_menu_identity_guard.sql` has been requested exclusively for #804 in [coordinator issue #232 comment #7655993371](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/232#issuecomment-7655993371), with the concurrency clarification in [comment #7656013440](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/232#issuecomment-7656013440). **The allocation is pending**: do not create migration 067 or edit the shared migration runner until #232 records approval. Runner registration remains coordinator-owned; migration 068+ stays unallocated.
+
 Required database invariants:
 - unique (package_id, version_number);
 - published package version immutable;
@@ -179,14 +193,14 @@ Record exact commit SHA and exact-head CI, Security and Work Item Guard results.
 
 1. **Dependency gate — complete:** #255 for #228 and #243 PRICE-001–003 are merged; catalog visibility and immutable price-version contracts were reconciled against current `main` before implementation.
 2. **Contract gate — complete for module-private scope:** #232 approved migration 066 exclusively for #340 (comment #7655206503); PR #800 merged the shared queue reconciliation. No public API/OpenAPI/event surface is added by PRICE-004.
-3. **Package versions — implemented in Draft PR #801:** package draft/publication, immutable versions, command idempotency, authorization and PostgreSQL tests.
-4. **Enrollment and approval — implemented in Draft PR #801:** canonical snapshot, explicit customer approval, stale approval rejection and idempotency.
-5. **Lifecycle and audit — implemented in Draft PR #801:** guarded transitions, serialization, append-only records and concurrency/rollback tests.
-6. **Entitlements — implemented in Draft PR #801:** tenant-scoped derived projection and consistency tests.
-7. **Billing intent boundary — implemented in Draft PR #801:** disabled-by-default intent/outcome boundary, source-scoped unknown outcomes and offline fake tests; no real payment integration.
-8. **Verification and delivery:** run required checks, self-review the complete diff, record exact-head evidence, open and merge the scoped PR only when repository rules and required checks permit.
+3. **Package versions — merged in PR #801:** package draft/publication, immutable versions, command idempotency, authorization and PostgreSQL tests.
+4. **Enrollment and approval — merged in PR #801:** canonical snapshot, explicit customer approval, stale approval rejection and idempotency.
+5. **Lifecycle and audit — merged in PR #801:** guarded transitions, serialization, append-only records and concurrency/rollback tests.
+6. **Entitlements — merged in PR #801:** tenant-scoped derived projection and consistency tests.
+7. **Billing intent boundary — merged in PR #801:** disabled-by-default intent/outcome boundary, source-scoped unknown outcomes and offline fake tests; no real payment integration.
+8. **Post-merge verification and acceptance:** confirm post-merge CI/Security evidence for #340, complete the separate #804 identity guard only after migration 067 is allocated, and obtain maintainer acceptance. A merged PR or passing CI alone does not set feature acceptance.
 
-Steps 1 and 2 were satisfied before implementation began. Keep PR #801 Draft until exact-head CI, PostgreSQL/browser integration, production image builds, Security, Work Item Guard and Commit Identity pass. Do not change `feature_list.json` acceptance fields; maintainer acceptance remains separate.
+Steps 1 and 2 were satisfied before implementation began. PR #801 merged at `1c66b3d4bb6bd3fcede27c00db5cdc2768defcdf`; its merge is not feature acceptance. Issue #340 remains open for post-merge verification and maintainer review. Issue #804 is a separate integrity follow-up; migration 067 is pending coordinator allocation and must not be written before approval. Do not change `feature_list.json` acceptance fields.
 
 ## 10. Explicitly deferred
 
