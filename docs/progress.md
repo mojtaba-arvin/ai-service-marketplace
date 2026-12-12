@@ -190,3 +190,24 @@ No separate independent QA operator, acceptance worker, or external sign-off is 
 - Draft PR #689 locks the immutable capture attribution row, resolves idempotency before reservation, enforces the aggregate in the same PostgreSQL transaction, and adds a covering index only. Pending/unknown cases stay reserved; failed payout/refund releases require authenticated no-effect evidence; chargebacks remain reserved because the current model cannot represent authoritative withdrawal/win evidence; only a reconciled exact payout reversal offsets its original payout.
 - #536 / Draft PR #686 and #537 / Draft PR #688 module-private repositories can continue in parallel. Their shared schemas/routes/outbox remain later coordinator slots; migration 055+ is unallocated.
 - No provider submission, production credential, available-balance feature, feature acceptance flag or live financial data was changed.
+
+
+## Latest delivery — 2026-12-12 (IDENT-008/009 shared integration in progress)
+
+- Issue #273 now reserves the exact worker branch `feature/issue-273-address-book-identity-providers-current-main` with base `main`. Draft PR #781 is the current implementation line; the historical recovery branch remains unchanged.
+- PR #781 proposes migration 064 and migration-runner registration for tenant/market/locale-scoped saved addresses, unique provider-subject links, SHA-256-only one-time nonces, and immutable order-address snapshots.
+- The API implementation adds customer address CRUD/default selection, capability-gated provider nonce/link/login routes, optional injected geocoder adapters, saved-address selection during order creation, and exact order-address retrieval for only the owning customer or currently assigned professional.
+- Default address uniqueness is per identity/tenant/market across locales. Order address snapshots are immutable and excluded from general order lists and event payloads. Address deletion is restricted while referenced by order history.
+- Provider verifiers, market capability matrices and geocoder adapters remain explicit injected configuration. No live credentials, live provider clients, or production provider activation are included; missing configuration fails closed.
+- Exact-head CI, PostgreSQL migration/integration tests, Security/CodeQL, Work Item Guard and Commit Identity must pass before merge. The PR remains Draft and no maintainer acceptance or feature pass flag is claimed.
+- PRs #266/#276 remain blocked on external consumer compatibility evidence #626; internal CI is not a substitute. Keep their branches and do not merge them without the adopter-owned evidence.
+- The shared integration queue document is still an older snapshot and must be reconciled by coordinator Issue #232 against the live migration registry and current default-branch SHA before allocating any later shared migration. Migration 064 is already allocated to #273; do not allocate 065+ from the stale queue snapshot.
+- No `feature_list.json` acceptance fields changed.
+
+
+## Branch lifecycle reconciliation — 2026-12-12
+
+- Completed a paginated inventory: 257 branches remain after cleanup, 3 open pull requests, and 100 open issues. Branch, PR, and issue pagination was checked through empty terminal pages.
+- Resolved all three open PR head refs to their exact current commits; no open PR branch was treated as a deletion candidate.
+- Deleted `test/issue-326-finance-concurrency` through Gateway capability GH-005 using expected SHA `7242a99a34f410ccce2ea5cedb18f5bc7123c300`. Gateway returned `status=ok` with the expected-SHA guard satisfied. The branch's two changed test files are already represented on `main` by merged PR #411; issue #326 is closed and its earlier PR #348 was closed unmerged.
+- `test/issue-326-outbox-isolation` points to the same SHA and has no active workflow or open PR; its separate guarded deletion is pending a dedicated Gateway request.
