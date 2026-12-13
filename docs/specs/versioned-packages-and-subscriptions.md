@@ -149,8 +149,17 @@ Issue #804 owns this bounded integrity follow-up. The intended database contract
 - Test both reference paths, both identity columns, unchanged-identity updates, and both concurrent orderings (reference insert first and identity update first) using real PostgreSQL.
 - Prefer the database guard over duplicate snapshot columns. Add snapshot columns only if tests prove the trigger/locking contract cannot preserve historical identity; do not implement both without evidence.
 
-Migration `067_service_package_menu_identity_guard.sql` has been requested exclusively for #804 in [coordinator issue #232 comment #7655993371](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/232#issuecomment-7655993371), with the concurrency clarification in [comment #7656013440](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/232#issuecomment-7656013440). **Allocation complete**: PR #806 merged the #232 coordinator decision, reserving migration 067 exclusively for #804. The #804 implementation branch contains the additive migration and exactly one runner registration, as explicitly authorized by the allocation. Do not allocate 068+.
+Migration `067_service_package_menu_identity_guard.sql` was requested exclusively for #804 in [coordinator issue #232 comment #7655993371](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/232#issuecomment-7655993371), with the concurrency clarification in [comment #7656013440](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/232#issuecomment-7656013440). **Allocation complete**: PR #806 merged the #232 coordinator decision, reserving migration 067 exclusively for #804. **Implementation is now merged on protected `main` through PR #817** at `96e94bf6f2c871372e596e7cdda3fdbf5de23291`; the migration is registered exactly once in `apps/api/cmd/migrate/main.go` and referenced exactly once by the PostgreSQL test fixture. The historical #804/#813 branches are preserved; the implementation is on main. Do not allocate 068+.
 
+
+### Implementation status — merged on main
+
+- PR #817 merged the bounded identity guard by squash at `96e94bf6f2c871372e596e7cdda3fdbf5de23291`; its four-file diff added the migration, one runner registration, PostgreSQL fixture application and dedicated concurrency/immutability tests.
+- The migration prevents changing a referenced `service_price_menus.category_id/service_code` identity after either `service_price_versions` or `service_packages` references the menu. Reference INSERT guards acquire `FOR SHARE`; the identity UPDATE takes the conflicting row lock before checking both reference tables.
+- PostgreSQL tests cover both reference tables, both concurrent insert/update orderings, identity immutability, unchanged-identity updates and the unrelated `active_version_id` update. The migration runner and test fixture each reference migration 067 exactly once.
+- Exact-head PR CI [#49137434420](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49137434420), Gateway GH-001 `workflow_dispatch.verify_full=true` [#49137702777](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49137702777), and post-merge main CI/Security [#49138109325](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49138109325) / [#49138109310](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49138109310) passed.
+- Migration 067 is one of 67 SQL migrations on main. It remains exclusively allocated to #804; migration 068+ remains unallocated.
+- This is implementation and verification completion, not product acceptance. Issue #340 remains open for authorized maintainer acceptance; `feature_list.json` remains 95 entries / 0 accepted pass flags. No live PSP, charge/capture/refund/payout, ledger posting, or production activation is implied.
 Required database invariants:
 - unique (package_id, version_number);
 - published package version immutable;
@@ -198,9 +207,9 @@ Record exact commit SHA and exact-head CI, Security and Work Item Guard results.
 5. **Lifecycle and audit — merged in PR #801:** guarded transitions, serialization, append-only records and concurrency/rollback tests.
 6. **Entitlements — merged in PR #801:** tenant-scoped derived projection and consistency tests.
 7. **Billing intent boundary — merged in PR #801:** disabled-by-default intent/outcome boundary, source-scoped unknown outcomes and offline fake tests; no real payment integration.
-8. **Post-merge verification and acceptance:** confirm post-merge CI/Security evidence for #340, complete the separate #804 identity guard under the merged migration-067 allocation, and obtain maintainer acceptance. A merged PR or passing CI alone does not set feature acceptance.
+8. **Post-merge verification — complete; product acceptance remains open:** the separate #804 identity guard is merged through PR #817 under the migration-067 allocation, and exact-head/Gateway/post-merge CI and Security evidence passed. Obtain authorized maintainer acceptance for #340 separately; a merged PR or passing CI alone does not set feature acceptance.
 
-Steps 1 and 2 were satisfied before implementation began. PR #801 merged at `1c66b3d4bb6bd3fcede27c00db5cdc2768defcdf`; its merge is not feature acceptance. Issue #340 remains open for post-merge verification and maintainer review. Issue #804 is a separate integrity follow-up; migration 067 is allocated exclusively by merged PR #806 and is being implemented on `fix/issue-804-price-menu-identity-guard`. Do not change `feature_list.json` acceptance fields.
+Steps 1 and 2 were satisfied before implementation began. PR #801 merged at `1c66b3d4bb6bd3fcede27c00db5cdc2768defcdf`; its merge is not feature acceptance. Issue #340 remains open for authorized maintainer product acceptance. The separate #804 integrity follow-up is implemented on main through PR #817 at `96e94bf6f2c871372e596e7cdda3fdbf5de23291`; PR #804/#813 remain closed historical records and child Issue #812 is closed. Migration 067 remains exclusively allocated to #804 by PR #806; 068+ remains unallocated. Do not change `feature_list.json` acceptance fields.
 
 ## 10. Explicitly deferred
 
