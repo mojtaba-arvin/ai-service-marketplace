@@ -1,3 +1,15 @@
+## Latest execution snapshot — 2026-12-13 (after PR #822)
+
+- Protected `main`: `c77dfaee187b7821f499a3b2e2925e02192dfdd4`.
+- PR #822 merged by squash at `c77dfaee187b7821f499a3b2e2925e02192dfdd4` from exact head `c6e2f7263e2d5e43fd8f55343170d92aa362ee39`. It reconciles the shared migration queue after PRICE-004 migration 067, preserves the #87/#626 external consumer gates, and keeps #714 pending coordinator allocation. Source branch was automatically removed.
+- Current branch inventory: **19 refs including main / 18 non-default**. Branch page 1 returned 19; page 2 returned 0. Open-PR inventory: **#266 and #276 only**; page 1 returned 2; page 2 returned 0. The full per-branch disposition and exact SHAs are in [branch-lifecycle-audit.md](branch-lifecycle-audit.md).
+- Three target Actions runs were in progress on the exact new main SHA at snapshot: push runs [49146768719](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49146768719) and [49146768666](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49146768666), plus scheduled run [49146831663](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49146831663). Their terminal outcomes must be read back before reporting main's post-merge CI/Security as complete.
+- PR #822 exact-head required contexts passed: `verify`, `detect`, `guard`, Commit Identity, dependency review and CodeQL Go/Python/JavaScript. PostgreSQL/browser integration, full Compose and production image builds were path-skipped for its documentation-only diff. No required context was bypassed.
+- PR #266 remains Draft at `3c41223acf1c9fb886f04f4332ec73188f116b6d` (26 ahead / 973 behind); its exact-head `guard` failed. PR #276 remains Draft at `f7a01b3b41a5d5aaa67c071d6221be1e87cf252e` (11 ahead / 0 behind by live compare); its internal exact-head CI, PostgreSQL/browser, production image, Security/CodeQL, dependency, Guard and Commit Identity checks passed. Both remain blocked by missing adopter-owned evidence in #626; do not merge or activate external event producers.
+- Migration 067 is implemented on main via PR #817 and registered exactly once. Migration 068+ remains unallocated. #714 awaits explicit #232 coordinator allocation. #753 invoice routes remain gated by #232 and #503.
+- Historical branches with explicit preservation instructions remain untouched. No force-push, history rewrite, deletion, ruleset bypass or feature acceptance update occurred.
+- Issue #823 owns this documentation-only refresh; implementation/runtime state and `feature_list.json` acceptance fields are unchanged.
+
 # Development Progress
 
 > Rolling evidence snapshot: 2026-12-13 (refreshed after live branch-lifecycle reconciliation). Earlier snapshots remain historical evidence. Never mark a feature accepted without reproducible evidence reviewed and recorded by the authorized maintainer.
