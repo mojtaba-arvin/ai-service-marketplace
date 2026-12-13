@@ -617,3 +617,11 @@ The protected default branch remains `main` at `d4116a38a468b999c09c81eb1a01d868
 - Invoice/tax module-private domain branches #352/#456/#462 are superseded by merged PR #471. Main's `invoices.go` and `invoices_test.go` blobs match the former issue branch.
 - Issue #310 remains open for durable persistence, append-only constraints, tenant-scoped issue/correction/export operations and authoritative source attribution. Child #712 and #232 own shared migration/HTTP/OpenAPI work; #503 owns adopter-approved issuer/tax inputs; #308 owns payment attribution. No tax/legal defaults are inferred.
 - No push-event runs were returned for these three superseded heads.
+
+
+## Branch lifecycle follow-up — FIN-008 rule evaluator and application (2026-12-13)
+
+- Reviewed six additional exact matched closed/unmerged PR heads; total reviewed is now 110 of 212, leaving 102 matched records plus 11 stale observations.
+- FIN-008 pure evaluator branches #350/#485/#499/#514/#530/#540 are superseded by merged #548. Rule application/idempotency merged via #576, persistence/reversals via #624, and explicit non-cash expiry via #704.
+- Corrected Issue #311. Migration 036 in the original branch must not be replayed; main already owns it. Issue #311 remains open for shared migration/grant/ledger/outbox/HTTP/OpenAPI and cross-feature integration via #232, #308 and #310. No policy rates are invented.
+- No push-event runs were returned for these six superseded heads.
