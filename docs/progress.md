@@ -2,38 +2,34 @@
 
 > Rolling evidence snapshot: 2026-12-13 (refreshed after live branch-lifecycle reconciliation). Earlier snapshots remain historical evidence. Never mark a feature accepted without reproducible evidence reviewed and recorded by the authorized maintainer.
 
-## Latest execution snapshot — 2026-12-13 (post PRICE-004 clean port)
+## Latest execution snapshot — 2026-12-13 (after PR #817 and PR #816)
 
-- Protected `main`: `0bc77fea529d6d058c7a18f06ff9fa8549908b3f`.
-- Complete branch and matching-ref inventories: **18 refs including main / 17 non-default**; both independent inventories returned 18 and their ref/SHA sets match exactly.
-- Complete open-PR inventory: #266, #276 and #813; all three head refs directly resolve to exact PR head SHAs. Historical PR inventory: **616 records over 7 pages; 591 distinct head refs**.
-- Deterministic branch reconciliation: `inventory_complete=true`; all three open PRs are `MATCHED`. No active queued/in-progress/waiting/pending/requested Actions runs at this snapshot.
-- Nine terminal refs are recorded in `docs/branch-lifecycle-audit.md`: seven Gateway GH-005 deletions with exact-ref 404 read-backs, plus the source branches of merged PRs #809 and #811 auto-deleted by GitHub.
-- PR #809 merged by squash at `599e3f055ed1c89f30fdc7db52ffbe900274e1d1`; its source head `945bf1b991b41a934113a5d8b091ddb398055ea6` now returns 404; Issue #808 is closed.
-- PR #811 merged by squash at `0bc77fea529d6d058c7a18f06ff9fa8549908b3f`; its source head `7b06e6e77597f99b15db2e3bcfde2c175d929c45` now returns 404; Issue #810 is closed. It also brought the PRICE-004 migration-067 allocation note into the main spec.
-- The temporary empty #807 branch was deleted through Gateway GH-005 #5047. It had no unique commits/tree paths; `expected_sha_guard=true`, `atomic_sha_guard=false`, `changed_path_count=0`; direct exact-ref read-back returned 404.
-- PR #266 remains Draft and divergent (26 ahead / 965 behind); its Work Item Guard check failed. It is preserved and not replayed while adopter-owned compatibility evidence in #626 is absent.
-- PR #276 remains Draft at head `f7a01b3b41a5d5aaa67c071d6221be1e87cf252e`, 14 ahead / 1 behind current main; the only intervening commit is documentation PR #811. Exact-head CI/Security/CodeQL/Guard/DB integration and Commit Identity passed. #626 remains a hard merge/activation gate.
-- PR #804 is closed as superseded after Gateway GH-020 #5074 introduced bot-authored merge commit `da12b59cc90dba74812aaa90167e4c7cb3840e7e`, rejected by Commit Identity. Its original branch is preserved with full history; no rewrite or force-push was used. Parent Issue #804 remains open.
-- Child Issue #812 / Draft PR #813 contains the four unique PRICE-004 implementation files on a clean current-main branch: `fix/issue-812-port-menu-identity-guard`, head `8772dcdb0fe32d4d1dd8bb1b0ca5786e5231074c`, 4 commits ahead / 0 behind. All exact-head required checks passed, including CI, Security, CodeQL, PostgreSQL/browser/backup-restore integration, production images, Work Item Guard and Commit Identity.
-- `make verify-full` remains **not run**. The current CI workflow has no dispatch input for that command, and `.github/workflows/ci.yml` is a protected path; the current guard authorization only permits a previous issue-specific exception for #581. No workflow or guard policy was changed. PR #813 remains Draft until an authorized execution path runs the exact command successfully.
-- Main contains **66 SQL migrations (001–066)** with 66 runner registrations. Migration 067 is allocated exclusively to parent #804 by coordinator #232 / merged PR #806, and is present only on the #813 implementation branch; 068+ is unallocated.
-- `feature_list.json` remains **95 entries / 0 accepted pass flags**. No feature acceptance flag or production configuration was changed.
+- Protected `main`: `96e94bf6f2c871372e596e7cdda3fdbf5de23291`.
+- Branch inventory: **18 refs including main / 17 non-default**. The branches endpoint and matching-refs endpoint each returned 18; their complete ref/SHA sets match exactly.
+- Open-PR inventory: **#266 and #276 only**. Both remain Draft. #266 is 26 ahead / 970 behind; #276 is 14 ahead / 4 behind. Both remain gated by adopter-owned compatibility evidence in #626.
+- PR #816 merged at `98d5c4d84bf533f80fa7711bd86e910eb98bc54d`. It adds the `workflow_dispatch.verify_full` boolean input, Gateway request-ID correlation through `gateway_request_id` / `run-name`, a dedicated `make verify-full` job, automatic full verification for migration/Compose/verification/CI inputs, and aggregate-check enforcement. Its source branch is no longer present in the live branch inventory.
+- PR #817 merged by squash at `96e94bf6f2c871372e596e7cdda3fdbf5de23291` from exact head `8608d2916dcccdf04c1bcfca7553ca18f59cef76`. It contains exactly four implementation files; its source branch is no longer present after merge.
+- PR #813 is closed unmerged as superseded by #817. Its branch `fix/issue-812-port-menu-identity-guard` is deliberately retained as historical evidence at `8d66f0a85f38d0d01083de8b26d1fde0956a215c`. Its tree `415e391eefbabb1451e12c9036c51207c1bebeff` equals the post-merge main tree; its four implementation blobs are identical to the merged #817 blobs. No force-push or history rewrite was used.
+- Exact-head PR #817 CI run [#49137434420](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49137434420) passed. Gateway-dispatched `workflow_dispatch.verify_full=true` run [#49137702777](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49137702777) also passed on the exact PR head.
+- Post-merge main CI run [#49138109325](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49138109325) passed, including `make verify-full`, repository verification, PostgreSQL/browser/backup-restore integration, production image builds and aggregate `verify`. Main Security run [#49138109310](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49138109310) passed CodeQL Go, Python and JavaScript/TypeScript.
+- Main contains **67 SQL migrations (001–067)**. Migration 067 appears exactly once in the migration runner and once in the PostgreSQL test fixture. It remains exclusively allocated to PRICE-004 / #804 through coordinator #232 and merged PR #806; migration 068+ remains unallocated.
+- `feature_list.json` remains **95 entries / 0 accepted pass flags**. No feature acceptance flag, production configuration or runtime activation was changed by these merges.
 
-## Current roadmap execution — PRICE-004 follow-up (#804)
+## Current roadmap execution — PRICE-004 identity integrity (#804)
 
-- Allocation source: #232 coordinator decision, merged in PR #806 at `4b9e3d272390d0de6b31e9bb02183da5e14ff556`. Migration 067 remains allocated exclusively to parent Issue #804; the child port under #812 consumes that same allocation, with no new migration number.
-- Original branch `fix/issue-804-price-menu-identity-guard` ended at `da12b59cc90dba74812aaa90167e4c7cb3840e7e`. Its Gateway-generated merge commit was rejected by the exact-head Commit Identity check. PR #804 is closed as superseded; the branch remains preserved and is not rewritten or deleted.
-- Clean implementation branch: `fix/issue-812-port-menu-identity-guard`, PR #813, head `8772dcdb0fe32d4d1dd8bb1b0ca5786e5231074c`, 4 maintainer-authored commits / 4 files / 0 behind. It contains:
+- Allocation source: coordinator #232, recorded in merged PR #806 at `4b9e3d272390d0de6b31e9bb02183da5e14ff556`. Migration 067 remains exclusively assigned to the PRICE-004 identity-integrity follow-up; no new migration number was allocated.
+- Implementation merged through PR #817 at `96e94bf6f2c871372e596e7cdda3fdbf5de23291`. The merged files are:
   - `apps/api/cmd/migrate/main.go` — one migration-067 runner registration.
   - `apps/api/internal/marketplace/service_packages_postgres_test.go`.
   - `apps/api/internal/marketplace/service_price_menu_identity_guard_postgres_test.go`.
   - `apps/api/migrations/067_service_package_menu_identity_guard.sql`.
-- Migration 067 is additive. It guards referenced `service_price_menus.category_id/service_code` identity through immutable price-version and package references, with `FOR SHARE` reference-insert locks and a conflicting identity-update lock.
-- Tests cover both reference tables, both concurrent orderings, identity immutability, unchanged identity updates and the unrelated `active_version_id` update. The migration runner and test fixture each reference migration 067 exactly once.
-- The PRICE-004 spec now records migration 067 as allocated to #804 by merged PR #806; 068+ remains unallocated.
-- No new HTTP/OpenAPI route, payment-provider call, ledger posting, invoice issuance, event emission or production activation.
-- PR #813's exact-head CI, Security, CodeQL, dependency review, Work Item Guard and Commit Identity checks all passed. `make verify-full` has **not** run; the PR remains Draft until the exact full Compose health verification succeeds under an authorized execution path.
+- Migration 067 is additive. It prevents changing a referenced `service_price_menus.category_id/service_code` identity after either an immutable price-version or service-package reference exists. Reference INSERTs take `FOR SHARE` locks; identity UPDATEs take the conflicting row lock before checking both reference tables.
+- PostgreSQL tests cover both reference tables, both concurrent insert/update orderings, identity immutability, unchanged-identity updates and the unrelated `active_version_id` update. The migration runner and test fixture each reference migration 067 exactly once.
+- Exact-head validation passed: `make verify-full`, repository verification including Go race tests and Compose validation, PostgreSQL/browser/backup-restore E2E, production API/Web image builds, CodeQL Go/Python/JavaScript, dependency review, Work Item Guard and Commit Identity. The Gateway-dispatched run and post-merge main CI are linked above.
+- PR #813 was closed as superseded; its original branch remains preserved as historical evidence. PR #817 is the sole merged implementation line. PR #812 is closed by the merge.
+- PRICE-004 product acceptance remains separate: Issue #340 is still open and `feature_list.json` still has zero accepted pass flags. Do not infer product acceptance or production activation from the migration merge and green CI.
+- No new HTTP/OpenAPI route, payment-provider call, ledger posting, invoice issuance, event emission or production activation was added by this identity guard.
+- Remaining repository blockers are #266/#276, which stay Draft until adopter-owned #626 compatibility evidence is supplied. Do not merge or activate those event-producer changes without that evidence.
 
 ## Product direction
 
