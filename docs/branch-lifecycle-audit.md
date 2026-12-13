@@ -114,7 +114,7 @@ PR #805 merged the PRICE-004 specification-only follow-up at `d4116a38a468b999c0
 
 ## Next work
 
-1. Finish the remaining 141 matched closed/unmerged PR-record reviews, grouped by issue and replacement PR; do not bulk-delete.
+1. Finish the remaining 135 matched closed/unmerged PR-record reviews, grouped by issue and replacement PR; do not bulk-delete.
 2. Resolve the 9 stale closed/unmerged PR-head records and 2 stale merged PR-head records across 9 current refs against their issue contracts and branch histories.
 3. The #792 archive sequence is complete: the original head is preserved by `archive/branch-lifecycle-pr792-reconciled-1933546`; the current head was reconciled to main with a non-force two-parent merge; GH-005 request #4429 deleted the exact ref and direct read-back returned 404.
 4. Keep #266/#276 Draft until adopter-owned #626 evidence is available. Keep #803 Draft until all 212 matched closed/unmerged records and remaining stale refs have explicit dispositions and exact-head checks pass.
@@ -165,6 +165,12 @@ The live inventory was re-read against protected `main` SHA `d4116a38a468b999c09
 | `feature/issue-522-persist-localized-content-publication-lifecycle-current-main-v3` | `b5bd001cc1c96c670910fa609bf40e48e5434229` | #578 | `PRESERVE_HISTORICAL` | Two ahead / 682 behind; same two lifecycle files. Its exact-SHA GH-005 deletion attempt was rejected because tree content differs from current main; the issue explicitly says do not retry. |
 | `feature/issue-522-persist-localized-content-publication-lifecycle-current-main-v4` | `67ec0c827ec7612d62bbb0dd125ba1b497cd44e5` | #583 | `PRESERVE_HISTORICAL` | Two ahead / 675 behind; same two lifecycle files and same tree as PR #594's original head. Current main has later #647 persistence/grant/route changes; do not retry deletion. |
 | `feature/issue-522-persist-localized-content-publication-lifecycle-current-main-v5` | `782b69c7bd2a016e921c89d8c7889acf977d9fcf` | #585 | `PRESERVE_HISTORICAL` | Two ahead / 671 behind; same two lifecycle files and same tree as PR #594's original head. Current main has later #647 persistence/grant/route changes; do not retry deletion. |
+| `feature/issue-537-b2b-webhook-durable-delivery` | `8225f42d38d0cd7a4a9239d180439eb80c5936bb` | #564 | `PRESERVE_HISTORICAL` | 15 ahead / 714 behind; six service/docs paths. Module-private delivery orchestration superseded by merged #568; persistence and receiver claims later merged by #721. |
+| `feature/issue-537-b2b-webhook-durable-delivery-current-main-v2` | `128a45006551bb814cd06e154880efa9dddcae86` | #565 | `PRESERVE_HISTORICAL` | Three ahead / 711 behind; three module-private service paths. Superseded by #568 and later #721; preserve replay history. |
+| `feature/issue-537-b2b-webhook-postgres-repository-current-main-v2` | `4d81258d72441260e07556c8549bb5215c6d62d2` | #688 | `PRESERVE_HISTORICAL` | 12 ahead / 367 behind; four repository/service paths. Draft implementation passed its required checks after hardening; superseded by #695/#698/#700 and merged #721. |
+| `feature/issue-537-b2b-webhook-postgres-repository-current-main-v3` | `9d5e47875b19eb8da6d23508fb311715ab98eb1b` | #695 | `PRESERVE_HISTORICAL` | Six ahead / 357 behind; same four repository/service paths. Superseded by #698/#700 and merged #721. |
+| `feature/issue-537-b2b-webhook-postgres-repository-current-main-v4` | `202fed4b3e6a6bf47ea7898015a63e9ff2da1e84` | #698 | `PRESERVE_HISTORICAL` | Four ahead / 315 behind; same four repository/service paths. Superseded by #700/#702 and merged #721. |
+| `feature/issue-537-b2b-webhook-postgres-repository-current-main-v5` | `0efa13eadda471000cacfd6bfb1e9316c22fa903` | #700 | `PRESERVE_HISTORICAL` | Four ahead / 312 behind; same four repository/service paths. Superseded by PR #702, then consolidated into merged #721. |
 | `ci/issue-581-align-bootstrap-no-bot-commit` | `fce0876521c68ea47208d090fc760a710633ee3c` | #752 | `PRESERVE_HISTORICAL` | Nine ahead / 38 behind; protected workflow, runner and test changes. PR #752 says the same file contents were transferred to the exact reserved #581 branch/PR #756. PR #756 is also closed unmerged and #581 remains open; retain this duplicate history until the canonical #581 disposition is settled. |
 | `fix/issue-734-align-diagnostics-and-provider-tests` | `8632453485302a697c5b9ac655c980404cdce16a` | #743 | `PRESERVE_HISTORICAL` | 28 ahead / 38 behind; unique runner and tests. PR #743 closed without merge. Issue #750 supersedes its older live-provider acceptance wording and defers the work; preserve rather than merge. |
 | `docs/align-ci-live-validation` | `1e5c80f5f44522e54ecd946480088bcb60d785c2` | #741 | `PRESERVE_HISTORICAL` | One ahead / 38 behind; documentation-only live Align validation plan. PR #741 was deliberately not merged pending live provider evidence; Issue #734 now says future reintroduction requires a new issue-linked branch. |
@@ -208,7 +214,7 @@ The live inventory was re-read against protected `main` SHA `d4116a38a468b999c09
 | `docs/issue-662-identity-retention-policy-current-main` | `7b7f865764cdae1f045d28877bf8819b626e596d` | #669 | `PRESERVE_HISTORICAL` | One ahead / 464 behind; one design document. Superseded by #674/#677 and merged #678; preserve the old policy draft while #662 awaits adopter inputs. |
 | `feature/issue-661-auth-abuse-telemetry-current-main` | `546999e0456191d2eae9135f43302fa94657c3ad` | #668 | `PRESERVE_HISTORICAL` | Seven ahead / 469 behind; seven paths. Superseded by #672 and merged PR #673; preserve its original implementation/check history. |
 
-No branch in this pass met the DELETE preconditions. These are historical unique-tree snapshots; GH-005 was not dispatched against them. Seventy-one matched closed/unmerged PR records have now been reviewed, reducing the 212 matched records to 141 remaining. The 11 stale PR-head observations (9 closed/unmerged and 2 merged) remain separate and unresolved.
+No branch in this pass met the DELETE preconditions. These are historical unique-tree snapshots; GH-005 was not dispatched against them. Seventy-seven matched closed/unmerged PR records have now been reviewed, reducing the 212 matched records to 135 remaining. The 11 stale PR-head observations (9 closed/unmerged and 2 merged) remain separate and unresolved.
 
 
 ## Deterministic open-PR reconciliation — 2026-12-13
@@ -232,3 +238,8 @@ The first GraphQL branch-tree page identified two non-default refs with the same
 - `feature/issue-289-add-privacy-safe-campaign-attribution-and-experiments` — the same exact commit and tree.
 
 Both Issues #286 and #289 are open, neither branch has an associated PR, and the shared head is an ancestor of main (0 ahead / 880 behind, no changed paths). The shared commit contains no unique delta to merge, but does not complete either issue's separate acceptance scope. Both remain `PRESERVE_ACTIVE`; do not delete one as a duplicate alias.
+
+
+### B2B delivery consolidation
+
+PR #702's exact head `231b1232ef40b8c11af24e4f2caa716c3082911f` is no longer a live branch ref. Its body records that its unique history was preserved through merge commit `47d8f7c3f73489b4989b1b0b30f8dd9825e2eb8f` on the consolidated `feature/issue-537-b2b-delivery-persistence-current-main` branch. That consolidated branch merged as PR #721 at `d89f0d0341c8322aa16ac34bbeb88a940efd5dc1`; migration 059 and the PostgreSQL delivery/attempt/receiver-claim persistence are now on main. Do not treat #702 as a live branch or recreate its ref.
