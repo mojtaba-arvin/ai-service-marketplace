@@ -127,3 +127,20 @@ These are coordination candidates, not additional migration assignments. Migrati
 | #562 / #623 | Owner-side required-check ruleset update and live verification remain outstanding. | Do not delete historical governance branches or change protection as a substitute. |
 
 No migration 067+, feature acceptance flag, production credential, production data, live external sink, tax default or real-money operation is authorized by this queue refresh.
+
+
+## Current-main allocation — migration 067 / PRICE-004 menu identity guard (#804) — 2026-12-13
+
+Current protected main at allocation review: d4116a38a468b999c09c81eb1a01d868e9309184. The live migration directory contains 001–066, and apps/api/cmd/migrate/main.go registers 066_price_package_subscriptions.sql exactly once. No 067 file or runner entry exists. The current queue has no competing 067 allocation.
+
+**Exclusive allocation: migration 067 → Issue #804 (PRICE-004 follow-up).** Reserved filename: 067_service_package_menu_identity_guard.sql. Keep 068+ unallocated.
+
+Approved shared contract:
+- Reject updates to service_price_menus.category_id or service_code once either service_price_versions.menu_id or service_packages.price_menu_id references that menu. A new identity requires a new menu; historical price/package identity must not be rewritten.
+- Serialize reference creation against identity mutation. BEFORE INSERT guards on service_price_versions and service_packages must acquire FOR SHARE on the referenced service_price_menus row. The menu identity UPDATE path takes the conflicting row lock before checking both reference tables. If an insert obtains the share lock first, the update waits and then rejects; if the update obtains its lock first, the insert waits and observes the committed identity. Tests must cover both race orders for both reference tables.
+- Keep package/subscription read paths unchanged if the database guard proves the identity contract. Add immutable snapshot columns only if tests demonstrate the trigger contract is insufficient; do not implement both without evidence.
+- Migration 067 is additive only. No backfill, destructive migration, new HTTP/OpenAPI route, canonical event, PSP integration, ledger posting, invoice issuance, or real-money movement.
+- The migration runner is coordinator-owned by #232. The allocation authorizes exactly one runner registration for 067 in the #804 implementation PR after this queue allocation is merged; verify registration exactly once. Do not edit the runner in this queue-only PR.
+- #804 owns the migration body and PostgreSQL regression tests. The feature remains unaccepted until its full acceptance evidence and exact-head checks are reviewed; do not change feature_list.json.
+
+Allocation source: #804 requests in #232 comments #7655993371 and #7656013440. This queue update records the coordinator decision; it does not create the migration file or runner entry.
