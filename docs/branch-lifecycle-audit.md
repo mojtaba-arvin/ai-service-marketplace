@@ -1,6 +1,65 @@
-## Live branch-lifecycle reconciliation — 2026-12-13
+## Current live branch-lifecycle snapshot — 2026-12-13, after PR #803 merge and #804 kickoff
 
-**Status:** Current inventory is complete and every non-default ref has an explicit disposition. This section supersedes the 2026-12-12 snapshot retained below; that earlier snapshot remains historical evidence, not the current branch count.
+**Status:** Current inventory is complete. This post-merge snapshot supersedes the immediately preceding pre-merge inventory below.
+
+- Protected `main`: `fc47b705c82adc0876146be1f3450e00edbce446`. PR #803 was squash-merged at this SHA, Issue #802 closed, and GitHub automatically deleted `docs/issue-802-complete-branch-lifecycle-audit-current-main` (former head `816ce84d28a8dc76b255d0144bd8c451b1948b0d`).
+- Branch inventory: **17 refs including main / 16 non-default**. The branch-list endpoint and direct matching-ref inventory agree exactly, one page each.
+- Open PR inventory: **2 PRs**, #266 and #276. Both head refs directly resolve to their exact PR head SHAs. No in-progress workflow runs at this snapshot.
+- #266: head `3c41223acf1c9fb886f04f4332ec73188f116b6d`, 26 ahead / 964 behind current main, Draft, still blocked by adopter-owned compatibility evidence #626.
+- #276: head `390a66b23960d3609de7659eff8ffedbba141d59`, 12 ahead / 1 behind current main, Draft, still blocked by #626. The one-behind state is due to the documentation-only PR #803 merge; do not rebase or merge while #626 remains unresolved.
+- Issue #804 implementation branch: `fix/issue-804-price-menu-identity-guard`, head at inventory time `e2bd7711916588f2930c829e55486aa77c842483`, created from `main` `fc47b705c82adc0876146be1f3450e00edbce446`. It contains migration 067 and exactly one migration-runner registration; the implementation PR has not yet been opened.
+- Main contains **66 numbered migrations (001–066)**. Migration 067 is allocated exclusively to #804 by coordinator decision #232, merged through PR #806 at `4b9e3d272390d0de6b31e9bb02183da5e14ff556`; the 067 file/runner entry is currently only on the #804 branch. Migration 068+ remains unallocated.
+- `feature_list.json` remains 95 entries / 0 accepted pass flags. No feature acceptance or production billing activation is inferred.
+
+### Ref retirements
+
+Six terminal refs were deleted through Gateway GH-005 with exact expected-SHA guards and post-delete 404 read-backs; the seventh was automatically deleted by GitHub after PR #803 merged.
+
+| Retired ref | Expected SHA | Disposition | Evidence |
+|---|---|---|---|
+| `docs/issue-798-reconcile-pricing-and-branch-lifecycle-20261212` | `4e7190b912ad183357c0ae879af6136fc633d30a` | GH-005 DISCARD; PR #798 was explicitly withdrawn and its unique `feature_list.json` note was withdrawn. | [Gateway #4919](https://github.com/mojtaba-arvin/github-agent-gateway/issues/4919) |
+| `test/issue-612-responsive-workspace-loading-mobile-verification` | `0821d38bf623e82500aacecd6af8f599602e3b74` | GH-005 DISCARD; superseded by merged PR #622. | [Gateway #4922](https://github.com/mojtaba-arvin/github-agent-gateway/issues/4922) |
+| `test/issue-612-responsive-workspace-loading-mobile-verification-current-main-v2` | `5eaf920a83a276695fff7543d65063752ba66665` | GH-005 DISCARD; same responsive/loading patch as merged PR #622; stale snapshot discarded. | [Gateway #4924](https://github.com/mojtaba-arvin/github-agent-gateway/issues/4924) |
+| `test/issue-612-responsive-workspace-loading-mobile-verification-current-main-v3` | `8b70b153d143fb3098331ebe405584aed3a6d963` | GH-005 DISCARD; same responsive/loading patch as merged PR #622; stale snapshot discarded. | [Gateway #4926](https://github.com/mojtaba-arvin/github-agent-gateway/issues/4926) |
+| `ci/issue-734-selective-align-checks-rerun` | `0ee9e3f8e224c2560f64d1fced3378830d110843` | GH-005 DISCARD; PR #738's three-file patch matched merged PR #739; future Align work requires a new issue-linked branch. | [Gateway #4927](https://github.com/mojtaba-arvin/github-agent-gateway/issues/4927) |
+| `feature/issue-386-operator-audit-read-permission-linear-20261130` | `f10c5ff7bf588654051ee91ac9b384d87c3bb2de` | GH-005 DISCARD; PR #466's code matched merged PR #531 and the remaining migration/OpenAPI work merged in #605. | [Gateway #4928](https://github.com/mojtaba-arvin/github-agent-gateway/issues/4928) |
+| `docs/issue-802-complete-branch-lifecycle-audit-current-main` | `816ce84d28a8dc76b255d0144bd8c451b1948b0d` | GitHub automatic source-branch deletion after squash merge of PR #803 at `fc47b705c82adc0876146be1f3450e00edbce446`; audit content retained in main. | [PR #803](https://github.com/mojtaba-arvin/ai-service-marketplace/pull/803) |
+
+For the six GH-005 operations, the gateway reported `expected_sha_guard=true` and `atomic_sha_guard=false`; each deletion was followed by an exact-ref 404 read-back. The PR #803 branch was deleted by GitHub's configured post-merge behavior, not by GH-005.
+
+### Current non-default refs
+
+| Ref | Exact head SHA at inventory time | Related work | Disposition |
+|---|---|---|---|
+| `chore/issue-562-pr-commit-identity-workflow` | `d6a13bde256a30a592b7088d1a1be459574dcc3c` | PR #575 / Issue #562 | PRESERVE_HISTORICAL. Issue #562 explicitly preserves the original six-commit history; replacement implementation merged in #621. |
+| `chore/issue-562-pr-commit-identity-workflow-current-main` | `5320d47b30a6bb755e19194c98ede53db886b801` | PR #609 / Issue #562 | PRESERVE_HISTORICAL. Issue #562 explicitly says the old branch/PR #609 remain untouched; final implementation merged in #621. |
+| `ci/issue-581-align-bootstrap-no-bot-commit` | `fce0876521c68ea47208d090fc760a710633ee3c` | PR #752 / Issue #581 | PRESERVE_HISTORICAL. Unique Align CLI/runner work is deferred and not required CI after #757; retain for a future product decision. |
+| `docs/align-ci-live-validation` | `1e5c80f5f44522e54ecd946480088bcb60d785c2` | PR #741 / Issue #734 | PRESERVE_HISTORICAL. Unique validation documentation remains useful for a deferred provider-gate reintroduction; no provider PASS is claimed. |
+| `feature/issue-263-emit-canonical-tenant-scoped-scheduled-order-events` | `3c41223acf1c9fb886f04f4332ec73188f116b6d` | PR #266 / Issues #263/#626 | PRESERVE_ACTIVE. Draft; 26 ahead / 964 behind; external consumer evidence #626 is a hard gate. |
+| `feature/issue-314-analytics-event-time-finality` | `014af4915784334888b1ee1fcf4d260d7cdec041` | PR #354 / Issue #314 | PRESERVE_ACTIVE. Issue remains open; migration 036 is occupied. Wait for #87 provenance and a future migration allocation; 067 belongs to #804 and 068+ is unallocated. |
+| `feature/issue-337-order-approved-variations` | `efd320e45da6438eca91dae0ccd408324979f079` | Issue #337 / no PR | PRESERVE_HISTORICAL. Explicit empty reservation; no implementation or PR was inferred. |
+| `feature/issue-598-finance-rule-lifecycle-http-openapi-current-main-v2` | `d2f522015f66ca927e07fb111f14ebd77f8ac9e7` | PR #636 / Issue #598 | PRESERVE_HISTORICAL. V2 branch/history is explicitly retained; do not merge its stale snapshot. |
+| `feature/issue-657-offline-sync-key-ring-rotation-current-main-v2` | `79d9d6b6a95c9b0e0971b24d1ffb62a495291121` | PR #675 / Issue #657 | PRESERVE_HISTORICAL. Unique offline key-rotation implementation is absent from main; issue explicitly prohibits deletion. Needs current-main integration and migration-slot review. |
+| `feature/issue-712-finance-invoice-persistence-current-main` | `781387845f061e69be419bd9d38689f42a28f578` | PR #716 / Issue #712 | PRESERVE_HISTORICAL. Migration 059 was superseded by migration 060 in #724; issue preserves the original branch/history. |
+| `feature/issue-719-public-growth-resolver-contract` | `8223b6aff5df4fd50ccac53c66c133000bf11352` | PR #722 / Issue #719 | PRESERVE_HISTORICAL. Issue explicitly preserves original branch/commits; current-main resolver work was superseded by merged PR #725. |
+| `fix/issue-275-migrate-cancellation-producers-to-canonical-tenant` | `390a66b23960d3609de7659eff8ffedbba141d59` | PR #276 / Issues #275/#626 | PRESERVE_ACTIVE. Draft; 12 ahead / 1 behind current main; do not update or merge until #626 is satisfied. |
+| `fix/issue-627-work-item-guard-execution` | `51fdd369dfdce7c73983c9b6a5854f7d0e620b1a` | PR #632 / Issue #627 | PRESERVE_HISTORICAL. Issue explicitly says preserve this historical branch unchanged; later current-main path merged via #634. |
+| `fix/issue-734-align-diagnostics-and-provider-tests` | `8632453485302a697c5b9ac655c980404cdce16a` | PR #743 / Issues #734/#750 | PRESERVE_HISTORICAL. Unique runner/provider tests are not merged; Align is deferred pending explicit product decision. |
+| `fix/issue-750-align-ci-diagnostics` | `05242db2692b902f9419f23f4aec75650bf2ba7c` | PR #754 / Issue #750 | PRESERVE_HISTORICAL. Distinct diagnostic categorization is not in main; keep as a future candidate, not an active required CI gate. |
+| `fix/issue-804-price-menu-identity-guard` | `e2bd7711916588f2930c829e55486aa77c842483` | Issue #804 / PRICE-004 | PRESERVE_ACTIVE. Current-main implementation branch; migration 067 and exactly one runner registration are present, with PostgreSQL immutability/concurrency tests in progress. |
+
+### Guardrails and remaining blockers
+
+- No protected default-branch rewrite, direct write to `main`, force-push, required-check bypass, CI weakening, feature acceptance mutation, or migration renumbering occurred.
+- #266 and #276 remain blocked by adopter-owned external compatibility evidence in #626. #314 remains blocked by #87 and must not consume migration 067 or an unallocated 068+ slot.
+- Migration 067 is exclusively assigned to #804; 068+ remains unallocated. The #804 branch is the only place where the 067 file and runner registration exist until its PR is reviewed and merged.
+- The remaining 16 non-default refs have explicit active or historical preservation reasons. No branch was deleted solely because its PR was closed or because it was old.
+
+---
+
+## Historical pre-PR #803 snapshot — 2026-12-13
+
+**Historical status:** This inventory was captured before PR #803 merged and before the #804 implementation branch was created. Its 17-ref / three-open-PR count is retained for audit provenance; the post-merge live snapshot is above.
 
 - Repository: `mojtaba-arvin/ai-service-marketplace`
 - Default branch: `main`; exact SHA: `4b9e3d272390d0de6b31e9bb02183da5e14ff556` (unchanged throughout this reconciliation).
@@ -8,7 +67,7 @@
 - Open-PR inventory: **3 PRs**, complete on one page. All three PR head refs were directly resolved and matched the branch inventory. The pure reconciliation contract from `github-repository-bootstrap` commit `fbf48d14ce377ff484311d9ca6a8e72b22de9fea` returned `inventory_complete=true` and `MATCHED` for #266, #276 and #803.
 - Active workflow inventory: **0 in-progress runs** at the snapshot.
 - Historical PR inventory: 612 PR records across 7 pages; current open PRs are #266, #276 and #803.
-- `feature_list.json`: 95 entries, 0 accepted pass flags. Protected main has 65 migrations; migration 066 is not merged. No acceptance flag or migration was changed.
+- `feature_list.json`: 95 entries, 0 accepted pass flags. At this snapshot main already contained migrations 001–066; migration 067 was allocated exclusively to #804 by PR #806 but its file/runner entry had not yet been created. No acceptance flag or migration was changed.
 
 ### Open PRs
 
