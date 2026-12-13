@@ -201,3 +201,12 @@ The canonical pure reconciler was sourced from `mojtaba-arvin/github-repository-
 - Open PR heads: #266 `3c41223acf1c9fb886f04f4332ec73188f116b6d`; #276 `5e788e1c06e57345c664177e99e5f04a17e55f12`; #803 `e7588cb14754fcf29755623a2933b688479f25d1`.
 
 The reconciler proves only open-PR head/ref consistency. It does not imply that the 231 independent refs are safe to delete; closed PRs, open-issue references, unique tree content, archive tags, active work and workflow dependencies remain separate disposition gates.
+
+
+### Shared-tree active reservations
+
+The first GraphQL branch-tree page identified two non-default refs with the same exact commit and tree:
+- `feature/issue-286-attribute-eligible-first-orders` — `fabd68d434d2d07e85566d13e9c89577953e1e83`, tree `321a3cfd567dcda2d0088b57d74a6357049420f5`.
+- `feature/issue-289-add-privacy-safe-campaign-attribution-and-experiments` — the same exact commit and tree.
+
+Both Issues #286 and #289 are open, neither branch has an associated PR, and the shared head does not establish that either issue's separate acceptance scope is complete. Both remain `PRESERVE_ACTIVE`; do not delete one as a duplicate alias.
