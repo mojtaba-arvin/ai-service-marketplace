@@ -519,3 +519,9 @@ The protected default branch remains `main` at `d4116a38a468b999c09c81eb1a01d868
 
 - The first complete GraphQL tree page found that the active #286 and #289 issue branches share the exact same commit SHA `fabd68d434d2d07e85566d13e9c89577953e1e83` and tree SHA `321a3cfd567dcda2d0088b57d74a6357049420f5`.
 - Both issues remain open and neither branch has a PR; preserve both issue reservations rather than deleting one as a duplicate.
+
+
+## Active ancestor branch clarification — 2026-12-13
+
+- #286 and #289 share one exact head/tree, and both refs compare to main as 0 ahead / 880 behind with no changed paths. Their commit is already in main; there is no unique diff to merge.
+- Both issues remain open and neither has a PR, so retain both issue reservations rather than deleting an active branch alias. The shared old head is not evidence that either feature's acceptance criteria are complete.
