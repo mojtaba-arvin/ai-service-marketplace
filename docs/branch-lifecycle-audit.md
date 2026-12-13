@@ -209,4 +209,4 @@ The first GraphQL branch-tree page identified two non-default refs with the same
 - `feature/issue-286-attribute-eligible-first-orders` — `fabd68d434d2d07e85566d13e9c89577953e1e83`, tree `321a3cfd567dcda2d0088b57d74a6357049420f5`.
 - `feature/issue-289-add-privacy-safe-campaign-attribution-and-experiments` — the same exact commit and tree.
 
-Both Issues #286 and #289 are open, neither branch has an associated PR, and the shared head does not establish that either issue's separate acceptance scope is complete. Both remain `PRESERVE_ACTIVE`; do not delete one as a duplicate alias.
+Both Issues #286 and #289 are open, neither branch has an associated PR, and the shared head is an ancestor of main (0 ahead / 880 behind, no changed paths). The shared commit contains no unique delta to merge, but does not complete either issue's separate acceptance scope. Both remain `PRESERVE_ACTIVE`; do not delete one as a duplicate alias.
