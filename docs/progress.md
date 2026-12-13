@@ -682,3 +682,11 @@ The protected default branch remains `main` at `d4116a38a468b999c09c81eb1a01d868
 
 - `feature/issue-341-professional-academy-assessments` is an empty ancestor reservation (0 ahead / 936 behind, no changed paths, no PR); preserve it because Issue #341 remains open.
 - The module-private academy/assessment implementation already merged through PR #713 at `0944092fa4368805bfe952c48fc3f35064bad7c8`; its implementation branch auto-deleted. The remaining work is child #714: durable persistence, concurrency, Trust qualification evidence, and shared API integration. No qualification or dispatch eligibility is claimed.
+
+
+## Complete branch tree inventory — 2026-12-13
+
+- Completed all three GraphQL pages: 235 unique refs (100 + 100 + 35), 229 distinct tree OIDs.
+- Main SHA `d4116a38a468b999c09c81eb1a01d868e9309184` has tree `c98bcc98e6444147ed38783812304ed650f66896`; no non-default branch has an identical tree.
+- Duplicate-tree groups: #286/#289; #335–#339; and B2B delivery #564/#565. All are separately preserved based on issue/PR ownership.
+- No current branch qualifies for GH-005 tree-equality deletion. Do not retry deletion for stale/ancestor branches; the #318 GH-005 rejection is consistent with the full inventory.
