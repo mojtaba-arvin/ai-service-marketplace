@@ -445,3 +445,12 @@ The protected default branch remains `main` at `d4116a38a468b999c09c81eb1a01d868
 - ADMIN-002 shell/UX branches #432/#433/#434 are superseded by merged PR #435. The older feature-flag domain and spec branches are likewise superseded by #437/#400.
 - #314 remains an active issue branch at exact head `014af4915784334888b1ee1fcf4d260d7cdec041` (104 ahead / 936 behind, 17 paths). Its migration-036 proposal conflicts with the already occupied mainline migration 036; preserve it and do not merge until #232 resolves shared ownership and producer-provenance gates.
 - All seven branch refs exactly match their associated closed/unmerged PR head SHAs; no push-event runs were returned for those heads. No destructive operation was attempted.
+
+
+## Branch lifecycle follow-up — FIN-008 / ADMIN-002 / analytics (2026-12-13)
+
+- Reviewed seven additional exact matched closed/unmerged PR heads; total reviewed is now 27 of 212, leaving 185 matched records plus 11 stale observations.
+- FIN-008 evaluator branches #530/#540 are superseded by merged PR #548; #350's proposed finance migration 036 conflicts with the current mainline migration 036 and remains historical.
+- ADMIN-002 shell/UX branches #432/#433/#434 are superseded by merged PR #435. Their unique snapshots remain historical; do not merge duplicates.
+- #314 remains an active issue branch at exact head `014af4915784334888b1ee1fcf4d260d7cdec041` (104 ahead / 936 behind, 17 paths). Its proposed migration 036 conflicts with current mainline migration 036; #232 must resolve shared ownership/provenance before integration.
+- All seven reviewed branch refs exactly match their associated PR head SHAs; no push-event runs were returned. No branch met deletion preconditions.
