@@ -114,7 +114,7 @@ PR #805 merged the PRICE-004 specification-only follow-up at `d4116a38a468b999c0
 
 ## Next work
 
-1. Finish the remaining 124 matched closed/unmerged PR-record reviews, grouped by issue and replacement PR; do not bulk-delete.
+1. Finish the remaining 121 matched closed/unmerged PR-record reviews, grouped by issue and replacement PR; do not bulk-delete.
 2. Resolve the 9 stale closed/unmerged PR-head records and 2 stale merged PR-head records across 9 current refs against their issue contracts and branch histories.
 3. The #792 archive sequence is complete: the original head is preserved by `archive/branch-lifecycle-pr792-reconciled-1933546`; the current head was reconciled to main with a non-force two-parent merge; GH-005 request #4429 deleted the exact ref and direct read-back returned 404.
 4. Keep #266/#276 Draft until adopter-owned #626 evidence is available. Keep #803 Draft until all 212 matched closed/unmerged records and remaining stale refs have explicit dispositions and exact-head checks pass.
@@ -182,6 +182,9 @@ The live inventory was re-read against protected `main` SHA `d4116a38a468b999c09
 | `feature/issue-296-property-scoped-building-manager-integrations-current-main-v2` | `3d30205e1d40a86f966a8892c75e2079d368bbb9` | #544 | `PRESERVE_HISTORICAL` | Three ahead / 758 behind; same three paths. Superseded by #552/#559 and merged #560. |
 | `feature/issue-296-property-scoped-building-manager-integrations-current-main-v3` | `f0fdb5dd8db60203719c45432fa6c09ba0c4c629` | #552 | `PRESERVE_HISTORICAL` | Three ahead / 722 behind; same three paths. Superseded by #559 and merged #560. |
 | `feature/issue-296-property-scoped-building-manager-integrations-current-main-v4` | `1f2dae475ba1b68e24429bf731aacb7a97816419` | #559 | `PRESERVE_HISTORICAL` | Three ahead / 714 behind; same three paths. Superseded by merged #560; preserve the replay history. |
+| `feature/issue-271-add-external-identity-verification-and-linking` | `14b21a3ec8e10e4f5a7fc9eabb25a486f4eeac83` | #272 | `PRESERVE_HISTORICAL` | 27 ahead / 947 behind; four identity verifier/linking files. Superseded by merged current-main PR #518 (`2f4e639bda873e619b7d4651b8341e26eb537469`) and later address-book integration #781. |
+| `feature/issue-271-external-identity-after-invoice-merge` | `092dfbf81c81b1e82cbc3017cd5260b4fb45dfd1` | #498 | `PRESERVE_HISTORICAL` | One ahead / 775 behind; same four identity files. Superseded by #513 and merged #518; preserve the replay history. |
+| `feature/issue-271-external-identity-after-playbook-merge` | `0d978334cc0c66c800438ab5dc1bf0c2ea88172b` | #513 | `PRESERVE_HISTORICAL` | One ahead / 774 behind; four identity files. Token verifier and tests plus identity test are byte-identical to main; the only code delta is an older unquoted SQL variant in `addresses_identity.go`. Superseded by merged #518/#781; do not replay. |
 | `ci/issue-581-align-bootstrap-no-bot-commit` | `fce0876521c68ea47208d090fc760a710633ee3c` | #752 | `PRESERVE_HISTORICAL` | Nine ahead / 38 behind; protected workflow, runner and test changes. PR #752 says the same file contents were transferred to the exact reserved #581 branch/PR #756. PR #756 is also closed unmerged and #581 remains open; retain this duplicate history until the canonical #581 disposition is settled. |
 | `fix/issue-734-align-diagnostics-and-provider-tests` | `8632453485302a697c5b9ac655c980404cdce16a` | #743 | `PRESERVE_HISTORICAL` | 28 ahead / 38 behind; unique runner and tests. PR #743 closed without merge. Issue #750 supersedes its older live-provider acceptance wording and defers the work; preserve rather than merge. |
 | `docs/align-ci-live-validation` | `1e5c80f5f44522e54ecd946480088bcb60d785c2` | #741 | `PRESERVE_HISTORICAL` | One ahead / 38 behind; documentation-only live Align validation plan. PR #741 was deliberately not merged pending live provider evidence; Issue #734 now says future reintroduction requires a new issue-linked branch. |
@@ -225,7 +228,7 @@ The live inventory was re-read against protected `main` SHA `d4116a38a468b999c09
 | `docs/issue-662-identity-retention-policy-current-main` | `7b7f865764cdae1f045d28877bf8819b626e596d` | #669 | `PRESERVE_HISTORICAL` | One ahead / 464 behind; one design document. Superseded by #674/#677 and merged #678; preserve the old policy draft while #662 awaits adopter inputs. |
 | `feature/issue-661-auth-abuse-telemetry-current-main` | `546999e0456191d2eae9135f43302fa94657c3ad` | #668 | `PRESERVE_HISTORICAL` | Seven ahead / 469 behind; seven paths. Superseded by #672 and merged PR #673; preserve its original implementation/check history. |
 
-No branch in this pass met the DELETE preconditions. These are historical unique-tree snapshots; GH-005 was not dispatched against them. Eighty-eight matched closed/unmerged PR records have now been reviewed, reducing the 212 matched records to 124 remaining. The 11 stale PR-head observations (9 closed/unmerged and 2 merged) remain separate and unresolved.
+No branch in this pass met the DELETE preconditions. These are historical unique-tree snapshots; GH-005 was not dispatched against them. Ninety-one matched closed/unmerged PR records have now been reviewed, reducing the 212 matched records to 121 remaining. The 11 stale PR-head observations (9 closed/unmerged and 2 merged) remain separate and unresolved.
 
 
 ## Deterministic open-PR reconciliation — 2026-12-13
