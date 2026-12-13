@@ -552,3 +552,12 @@ The protected default branch remains `main` at `d4116a38a468b999c09c81eb1a01d868
 - The issue's previous GH-005 deletion attempt for v3 was rejected because its tree differs from current main. The issue explicitly forbids retrying v3-v5 deletion; preserve all historical snapshots.
 - Issue #522 is closed. Web rendering/editorial UI and sitemap consumption remain #523-owned; no SEO indexing/deployment claim is made.
 - No push-event workflow runs were returned for these five old heads.
+
+
+## Branch lifecycle follow-up — B2B durable webhook delivery (2026-12-13)
+
+- Reviewed six additional exact matched closed/unmerged PR heads; total reviewed is now 77 of 212, leaving 135 matched records plus 11 stale observations.
+- B2B module-private delivery orchestration and PostgreSQL repository branches #564/#565/#688/#695/#698/#700 are superseded by merged PR #721. Migration 059, tenant-scoped delivery state, attempts, replay evidence, receiver claims and ordered migration registration are on main.
+- PR #702's v6 head is no longer a live ref; its unique history was preserved in the consolidated branch through merge commit `47d8f7c3f73489b4989b1b0b30f8dd9825e2eb8f`, then PR #721 merged. Do not recreate or delete the absent ref.
+- Issue #537 remains open for #718 canonical outbox publisher/worker/process/HTTP integration; #87/#626 adopter compatibility and #703 credential-owner/recovery evidence remain hard activation gates. No live endpoint or real secret is enabled.
+- No push-event runs were returned for the six superseded heads.
