@@ -568,3 +568,11 @@ The protected default branch remains `main` at `d4116a38a468b999c09c81eb1a01d868
 - Reviewed one additional exact matched closed/unmerged PR head; total reviewed is now 78 of 212, leaving 134 matched records plus 11 stale observations.
 - PR #636's v2 branch is historical; its route handler and HTTP test blobs already match main. The issue-reserved v3 route/OpenAPI implementation merged through #638, while the separate #635 effective-window guard merged through #637.
 - The v3 ref was removed after merge. The original and current-main no-PR branches are stale historical snapshots; no active #598 worker branch remains. Corrected the stale branch-contract note on Issue #598.
+
+
+## Branch lifecycle follow-up — B2B credential persistence (2026-12-13)
+
+- Reviewed two additional exact matched closed/unmerged PR heads; total reviewed is now 80 of 212, leaving 132 matched records plus 11 stale observations.
+- B2B credential service branch #567 is superseded by merged #569. PostgreSQL credential repository/current-state authorization branch #686 is superseded by merged current-main PR #694 with migration 055.
+- Corrected Issue #536: PR #694 is the credential merge; PR #695 belongs to the separate #537 webhook repository work. Issue #536 is closed; no active implementation branch or production credential is enabled.
+- No push-event runs were returned for the two superseded heads.
