@@ -454,3 +454,11 @@ The protected default branch remains `main` at `d4116a38a468b999c09c81eb1a01d868
 - ADMIN-002 shell/UX branches #432/#433/#434 are superseded by merged PR #435. Their unique snapshots remain historical; do not merge duplicates.
 - #314 remains an active issue branch at exact head `014af4915784334888b1ee1fcf4d260d7cdec041` (104 ahead / 936 behind, 17 paths). Its proposed migration 036 conflicts with current mainline migration 036; #232 must resolve shared ownership/provenance before integration.
 - All seven reviewed branch refs exactly match their associated PR head SHAs; no push-event runs were returned. No branch met deletion preconditions.
+
+
+## Branch lifecycle follow-up — CI and ADMIN-002 historical paths (2026-12-13)
+
+- Reviewed three additional exact matched closed/unmerged PR heads; total reviewed is now 23 of 212, leaving 189 matched records plus 11 stale observations.
+- #670's protected `.github/workflows/ci.yml` approach was not merged; the supported clean-cache Playwright fix was implemented in script scope and merged through #671. Preserve the old workflow branch as history; do not merge its protected-path change.
+- ADMIN-002 docs branches #391/#426 are superseded by #400 and the final #435 shell/UX implementation. Preserve their snapshots; no duplicate spec merge is needed.
+- All three branch refs exactly match their associated PR head SHAs; no push-event runs were returned. No deletion was authorized by the tree-content guard.
