@@ -1,6 +1,17 @@
 # Development Progress
 
-> Rolling evidence snapshot: 2026-11-26 (updated after PR #220 acceptance matrix merge and evidence HTTP regression-test work). Git history and PRs retain detailed history. Never mark a feature accepted without reproducible evidence reviewed and recorded by the authorized maintainer.
+> Rolling evidence snapshot: 2026-12-13 (refreshed after live branch-lifecycle reconciliation). Earlier snapshots remain historical evidence. Never mark a feature accepted without reproducible evidence reviewed and recorded by the authorized maintainer.
+
+## Latest execution snapshot — 2026-12-13
+
+- Protected `main` remains at `4b9e3d272390d0de6b31e9bb02183da5e14ff556`.
+- Complete branch inventory: **17 refs including main / 16 non-default**. Branch-list and direct matching-ref inventories agree.
+- Complete open-PR inventory: #266, #276 and #803; all three head refs directly resolve to the exact PR head SHAs. No in-progress workflow runs at the snapshot.
+- Six terminal/superseded refs were deleted through Gateway GH-005 with expected-SHA guards and post-delete 404 read-backs: PR #798's withdrawn branch; PR #613/#618/#620 branches superseded by merged #622; PR #738 branch superseded by merged #739; and PR #466 branch superseded by merged #531/#605. Full evidence is in `docs/branch-lifecycle-audit.md`.
+- The other 16 non-default branches remain explicitly classified as active or historical; no branch with an explicit preservation instruction or unresolved unique implementation was deleted.
+- PR #266 and #276 remain Draft and blocked by adopter-owned compatibility evidence in #626. Internal CI/placeholder receivers do not satisfy that gate.
+- PR #803 carries the refreshed branch audit and this progress update; it must pass exact-head required checks before merge.
+- `feature_list.json` remains 95 entries / 0 accepted pass flags; main remains at 65 migrations, with migration 066 not merged. No acceptance mutation or migration renumbering occurred.
 
 ## Product direction
 
@@ -347,21 +358,369 @@ Source snapshot: protected `main` at `72b628158623d6886966de1b2e77294cdf5d1f4f`.
 
 | PR | Exact head | Relation to current main | Disposition |
 |---|---|---|---|
-| #276 — canonical cancellation producers | `b0789ef5b2bc0135a2fcd8f77885b58cae9ea021` | 18 ahead / 6 behind | Keep Draft. External adopter compatibility evidence #626 is still absent; do not update or merge while the gate is unresolved. |
-| #266 — canonical scheduled-order producers | `3c41223acf1c9fb886f04f4332ec73188f116b6d` | 26 ahead / 961 behind; diverged | Keep Draft and preserve. Do not update/rebase or merge while #626 is unresolved. |
+| #276 — canonical cancellation producers | `390a66b23960d3609de7659eff8ffedbba141d59` | 18 ahead / 0 behind; clean/mergeable | Keep Draft. External adopter compatibility evidence #626 is still absent; do not merge or activate. |
+| #266 — canonical scheduled-order producers | `3c41223acf1c9fb886f04f4332ec73188f116b6d` | 26 ahead / 955 behind; diverged | Keep Draft and preserve. Do not update/rebase or merge while #626 is unresolved. |
+| #803 — branch lifecycle audit | `436546209a56d7a14bc3e3d92146bd15f2000a72` at inventory time | Documentation-only audit branch | Refreshing this document and `docs/progress.md`; exact-head checks must pass before merge. |
 
 Issue #626 remains open. Internal CI and the checked-in placeholder receiver are not adopter-owned consumer evidence.
 
-### Branch-lifecycle snapshot
+### Branch-lifecycle snapshot — 2026-12-13
 
-- Branch inventory pagination is complete: **240 refs across 3 pages (100 + 100 + 40), including protected main**; page 4 is empty.
-- Open-PR inventory is complete: **3 PRs (#266, #276 and #801)**. Direct branch refs match all three current PR heads.
-- Of 239 non-default refs, 3 are open-PR heads and 236 have no open PR. The per-branch disposition audit is not complete; this is not a claim that every non-default ref is resolved.
-- Historical refs with unique or superseded tree content remain preserved unless exact-SHA, workflow/dependency, open-PR and Gateway GH-005 tree-content checks authorize deletion. Archive tags alone do not bypass the current tree-content guard.
-- No default-branch rewrite, force-push, direct push to `main`, required-check bypass, or deletion of a unique branch was performed in this reconciliation.
+- Branch inventory is complete: **17 refs across 1 page, including protected main**; direct matching refs independently return the same 17 names and SHAs.
+- Open-PR inventory is complete: **3 PRs (#266, #276 and #803)**. Direct branch refs match all three current PR heads; the pure reconciliation contract reports all three as MATCHED.
+- Six terminal/superseded refs were deleted with Gateway GH-005 after exact-SHA, workflow/dependency and tree-content review; each exact ref was verified absent. See `docs/branch-lifecycle-audit.md` for refs, SHAs and Gateway records.
+- The remaining 16 non-default refs have explicit PRESERVE_ACTIVE or PRESERVE_HISTORICAL dispositions. No deletion was inferred from age or closed-PR state alone.
+- No default-branch rewrite, force-push, direct push to `main`, required-check bypass or CI weakening occurred. Gateway's expected-SHA guard was verified as non-atomic and is reported as such.
 
 ### Acceptance boundary
 
 - `feature_list.json`: **95 entries, 0 accepted pass flags**.
 - Protected `main`: **65 migrations**, latest 065; migration 066 is not merged.
 - No production credentials/data/activation, real-money operations, feature acceptance mutation, or public subscription API was introduced.
+
+## Branch lifecycle audit snapshot — 2026-12-12
+
+This detailed snapshot supersedes the older high-level branch-lifecycle snapshot earlier in this file.
+
+The full branch and PR inventories have been reconciled independently and recorded in [`docs/branch-lifecycle-audit.md`](branch-lifecycle-audit.md).
+
+- Snapshot main: `1c66b3d4bb6bd3fcede27c00db5cdc2768defcdf`.
+- 239 branch refs and 239 direct Git refs; 610 PR records across 7 pages; 585 distinct PR head refs.
+- PR-level reconciliation: 220 matched, 379 absent direct refs, 11 stale head observations. These are PR-record counts, not unique branch counts.
+- 16 current refs have no PR-head association; all 16 existing active/historical refs have explicit preservation dispositions. The Issue #802 audit branch is now associated with open PR #803.
+- The 3 open PRs are #266, #276 and #803. #800 merged at `72b628158623d6886966de1b2e77294cdf5d1f4f`; #801 merged at `1c66b3d4bb6bd3fcede27c00db5cdc2768defcdf`.
+- The issue-337 prior empty reservation is explicitly preserved by Issue #337. A temporary GH-005 deletion was reversed by GH-003; the original ref/SHA is restored. Do not retry deletion or rewrite it.
+- Full per-branch disposition review of 217 matched closed/unmerged PR records and 11 stale PR-head observations remains in progress. Closed PRs alone are not deletion evidence.
+
+
+## Post-merge PRICE-004 verification — 2026-12-12
+
+PR #801 merged at `1c66b3d4bb6bd3fcede27c00db5cdc2768defcdf` from exact head `1062bbe8f46610217ee36fac5aa7059ad9fb5c92`. Exact-head CI, Security, Work Item Guard and Commit Identity checks passed; post-merge CI run `49000061197` and Security run `48999479503` also passed. Migration 066 is now on protected main and is registered exactly once. Migration 067+ remains unallocated.
+
+Issue #340 remains open for separate maintainer acceptance. `feature_list.json` acceptance flags were not changed; PRICE-004 remains unaccepted. The direct active/paused subscription INSERT regression and cross-tenant test are present. The previously raised `service_price_menus.category_id` / `service_code` identity-immutability concern remains a post-merge review item; resolve it or record an explicit maintainer decision before treating PRICE-004 as accepted.
+## Latest status after PR #805 — 2026-12-12
+
+Protected `main` is now `d4116a38a468b999c09c81eb1a01d868e9309184` after PR #805 merged from exact head `c78f12fafd4ea654de1fb240ee13501bea1d7dd5`.
+
+- **PR #805** merged a documentation-only PRICE-004 specification update. It records that `service_price_menus.category_id` and `service_code` become immutable after either a `service_price_versions` or `service_packages` reference, and specifies the PostgreSQL locking/concurrency regression contract. No migration, runner, runtime or feature-acceptance change was made.
+- **Issue #804** owns the post-merge identity-immutability guard. Exclusive migration 067 has been requested through coordinator #232 comments #7655993371 and #7656013440, but allocation is still pending. Do not create migration 067 or edit the shared migration runner before #232 records approval; migration 068+ remains unallocated.
+- **PR #800** remains the shared integration queue source of truth; migration 066 is allocated to #340 and is registered on `main` exactly once. Migration 001–066 is the current registered range.
+- **Issue #340 / PRICE-004 remains unaccepted.** The merged implementation and passing CI do not change `feature_list.json`; it still contains 95 entries with 0 accepted pass flags. Maintainer acceptance and the separate #804 guard remain outstanding.
+- **Open PRs:** #266 and #276 remain Draft pending adopter-owned #626 compatibility evidence; #803 remains Draft for the branch-lifecycle audit. Do not merge the event-producer PRs without #626 evidence.
+- **Branch #803** was updated from exact previous head `d714104eef89143ce3e9ca1b66a4b84b04157642` to `c1485f54609a7fe76883084e5869ec5142e3ab05` by Gateway GH-020, incorporating base `d4116a38a468b999c09c81eb1a01d868e9309184` without rewriting history. The audit remains incomplete; this is not a merge or acceptance claim.
+- **Fresh branch/PR inventory after verified retirements:** 235 branch refs (234 non-default), 235 direct Git refs, 611 PR records, 586 distinct PR head refs, 218 current refs with PR associations and 17 without (16 non-default). PR records reconcile as 215 matched (3 open + 212 closed/unmerged), 11 stale across 9 refs (9 closed/unmerged + 2 merged), and 385 absent (134 closed/unmerged + 251 merged).
+- **Verified GH-005 retirements:** archived and deleted the superseded #731/PR #745, #641/PR #651, #619-v1/PR #701, and #792/PR #792 refs. Each exact original head remains recoverable through its annotated archive tag; each working ref was tree-reconciled and independently read back as absent after deletion.
+- **Explicitly preserved history:** #308 v2 remains because Issue #308 preserves its branch/history; #712 and #719 remain because their replacement PRs explicitly preserve the original branches/history. The #308 deletion request was closed before execution. The remaining stale/closed PR heads are not bulk-delete candidates.
+- **Audit remaining:** 212 matched closed/unmerged PR records still need issue-level and tree-level disposition review; 9 stale branch refs / 11 stale PR-head records remain. The no-PR inventory has 16 non-default refs, all individually preserved under their linked issue/history contracts.
+
+
+## Branch lifecycle execution update — 2026-12-13
+
+- Re-read protected `main` at `d4116a38a468b999c09c81eb1a01d868e9309184`; branch inventory is complete at 235 refs (100 + 100 + 35), independent Git refs contain 235 unique refs, and all 611 PR records were paginated across seven pages.
+- Reviewed ten exact matched closed/unmerged PR-head records and recorded their individual dispositions in `docs/branch-lifecycle-audit.md`. Nine are preserved as historical snapshots; the #700 B2B repository branch remains unresolved pending file-level comparison with merged PR #721. No branch met deletion preconditions.
+- Gateway GH-022 qualification succeeded for this public target using the repository-pinned Gateway `4e860a14efc0376661e05930d1394481d61162fd`, Skill `0.1.0-dev.19`, App installation `189590100`, and the verified `contents:write`, `administration:read`, `pull_requests:read` permission set.
+- PR #803 commit-identity failure was traced to its genuine Gateway GH-020 merge commit. The PR now documents the automation provenance and carries `allow-automation-commits`; exact-head Commit Identity, CI and Security checks pass at the reviewed head before this report refresh.
+- No default-branch writes, force pushes, protection bypasses, acceptance-flag edits, or destructive ref mutations were performed.
+
+
+## Branch lifecycle follow-up — 2026-12-13
+
+- Extended the evidence-backed disposition pass from 10 to 13 matched closed/unmerged PR records; 199 matched records remain for review, plus 11 stale PR-head observations.
+- Confirmed #436's module-private feature-flag domain was superseded by merged PR #437; #375's design spec was superseded by merged PR #400 and current ADMIN-002 documentation; #696 is an older commit-identity policy snapshot for closed Issue #282.
+- Compared #700's B2B repository code with current main after PR #721: the old branch lacks canonical outbox fan-out, expired receiver-claim reclamation, and the stricter lease-expiry completion predicate. Reclassified it as historical; do not merge older code over the stronger mainline implementation.
+- All 13 reviewed branch refs exactly match their associated closed/unmerged PR head SHAs. No push-event workflow runs were returned for these exact heads. No delete request was submitted because each reviewed branch still has unique tree content or unresolved archive reconciliation.
+
+
+## Current roadmap gates — 2026-12-13
+
+The repository has no root `ROADMAP.md`; the active feature inventory is `feature_list.json` (95 entries, 0 accepted pass flags), with implementation and dependency status tracked in Issues and this progress log. This section reconciles the currently authoritative open gates without changing feature acceptance.
+
+| Workstream | Current state | Remaining gate / next safe action |
+|---|---|---|
+| PRICE-004 / #340 | Implementation merged in PR #801; migration 066 is on main and registered once. Issue #340 remains open; `feature_list.json` still has 0 accepted pass flags. | Maintainer acceptance remains separate. Do not set `passes=true` from merge/CI alone. |
+| PRICE-004 identity integrity / #804 | Open post-merge finding: referenced `service_price_menus.category_id` / `service_code` can still be changed. | Migration 067 must first be exclusively allocated by #232. Then implement the database guard and concurrent insert/update tests; do not write migration 067 or alter the runner before allocation. |
+| ADMIN-002 / #313 | Domain model merged in PR #437; design spec merged through PR #400. Production flag registry remains empty; no persistence, migration, Go route registry or management API is complete. | Continue module-private work only where safe. Shared route, permission allowlist, migration and OpenAPI integration remain #232-owned; do not invent production flag keys or migration numbers. |
+| Canonical events / #87, #626 | #626 remains open and explicitly BLOCKED / needs-human. No adopter-owned inventory of configured sinks, owner, deployed consumer version/schema or consumer acceptance evidence exists. | Adopter must provide non-secret sink/consumer evidence or an approved versioned migration/rollback window. Do not send test events or activate external sinks. Keep #266/#276 Draft and do not merge. |
+| Evidence retention / #502 | Open; adopter/legal policy is absent. | Obtain approved evidence classes, retention start/interval, legal-hold authority, deletion approval, backup expiry and key-retirement provenance. Do not invent durations or enable destructive cleanup. |
+| Invoice/tax configuration / #503 | Open; approved issuer and jurisdiction/tax inputs are absent. | Obtain adopter/product/legal-approved issuer, tax, rounding, numbering and effective-date configuration. Invoice issuance stays fail-closed. |
+| Analytics event-time / #314 | Open; depends on canonical event provenance #87. Migration 036 is already allocated to another feature and must not be reused. | Reconcile producer provenance and metric-family contracts first; any persistence work requires a fresh #232 allocation. |
+| Deployment and recovery / #57, #653 | Open; production deployment/restore evidence and deployment-owned offline-sync key provisioning are absent. | Human deployment owner must identify target and secret owner, provision through the actual secret manager, and document backup/rotation/restore evidence. No credentials are requested or stored here. |
+| Commit identity governance / #562, #623 | #562 is closed under its fallback criterion, but its own checkpoint confirms the active `protect main` ruleset still does not require `commit-identity`. #623 remains open and blocks removal of bootstrap exceptions until owner-side ruleset read-back verifies the context is required. | The target Gateway installation currently qualifies with `administration:read`, not `administration:write`; GH-014 ruleset mutation is therefore not authorized by the current installation grant. Do not remove bootstrap exceptions or bypass protections. |
+
+The protected default branch remains `main` at `d4116a38a468b999c09c81eb1a01d868e9309184`. No feature acceptance flag, migration allocation, external sink, production secret, tax policy, retention policy or branch protection was changed in this roadmap reconciliation.
+
+
+## Branch lifecycle follow-up — finance and admin slices (2026-12-13)
+
+- Reviewed seven additional exact matched closed/unmerged PR heads; total reviewed is now 20 of 212, leaving 192 matched records plus 11 stale observations.
+- FIN-008 domain evaluator branches #530/#540 are superseded by merged PR #548. The old #350 branch includes a conflicting migration-036 proposal; current main's migration 036 is `036_ledger_truncate_guard.sql`, and #232 remains the exclusive migration allocator.
+- ADMIN-002 shell/UX branches #432/#433/#434 are superseded by merged PR #435. The older feature-flag domain and spec branches are likewise superseded by #437/#400.
+- #314 remains an active issue branch at exact head `014af4915784334888b1ee1fcf4d260d7cdec041` (104 ahead / 936 behind, 17 paths). Its migration-036 proposal conflicts with the already occupied mainline migration 036; preserve it and do not merge until #232 resolves shared ownership and producer-provenance gates.
+- All seven branch refs exactly match their associated closed/unmerged PR head SHAs; no push-event runs were returned for those heads. No destructive operation was attempted.
+
+
+## Branch lifecycle follow-up — FIN-008 / ADMIN-002 / analytics (2026-12-13)
+
+- Revalidated the seven FIN-008 / ADMIN-002 / analytics records already included in the disposition table; total reviewed remains 20 of 212, leaving 192 matched records plus 11 stale observations.
+- FIN-008 evaluator branches #530/#540 are superseded by merged PR #548; #350's proposed finance migration 036 conflicts with the current mainline migration 036 and remains historical.
+- ADMIN-002 shell/UX branches #432/#433/#434 are superseded by merged PR #435. Their unique snapshots remain historical; do not merge duplicates.
+- #314 remains an active issue branch at exact head `014af4915784334888b1ee1fcf4d260d7cdec041` (104 ahead / 936 behind, 17 paths). Its proposed migration 036 conflicts with current mainline migration 036; #232 must resolve shared ownership/provenance before integration.
+- All seven reviewed branch refs exactly match their associated PR head SHAs; no push-event runs were returned. No branch met deletion preconditions.
+
+
+## Branch lifecycle follow-up — CI and ADMIN-002 historical paths (2026-12-13)
+
+- Reviewed three additional exact matched closed/unmerged PR heads; total reviewed is now 23 of 212, leaving 189 matched records plus 11 stale observations.
+- #670's protected `.github/workflows/ci.yml` approach was not merged; the supported clean-cache Playwright fix was implemented in script scope and merged through #671. Preserve the old workflow branch as history; do not merge its protected-path change.
+- ADMIN-002 docs branches #391/#426 are superseded by #400 and the final #435 shell/UX implementation. Preserve their snapshots; no duplicate spec merge is needed.
+- All three branch refs exactly match their associated PR head SHAs; no push-event runs were returned. No deletion was authorized by the tree-content guard.
+
+
+## Branch lifecycle follow-up — identity and retention branches (2026-12-13)
+
+- Reviewed eight additional exact matched closed/unmerged PR heads; total reviewed is now 31 of 212, leaving 181 matched records plus 11 stale observations.
+- #639's original 52-commit implementation branch is superseded by merged current-main replay #683; preserve the original history, do not merge the stale-base branch.
+- #654's old recovery-manifest branch #682 is superseded by merged #685 and already has a verified annotated archive tag pointing to its exact head. GH-005 previously refused deletion because the branch tree differs from main; do not retry.
+- #657's old key-ring branch #675 contains unique but stale snapshots; Issue #657's own comparison says replay would regress main's stricter migration-051 and key-ID protections. Keep it historical; production key provisioning/rotation remains #653-owned.
+- #661 telemetry branches #668/#672 are superseded by merged #673. #662 retention design branches #669/#674/#677 are superseded by merged #678, while Issue #662 remains open for adopter policy and runtime work.
+- All eight branch refs exactly match their associated PR head SHAs; no push-event runs were returned. No branch was deleted or force-updated.
+
+
+## Branch lifecycle follow-up — ADMIN-001 / web verification (2026-12-13)
+
+- Reviewed six additional exact matched closed/unmerged PR heads; total reviewed is now 37 of 212, leaving 175 matched records plus 11 stale observations.
+- ADMIN-003 audit-read permission branch #604 is superseded by merged #605. ADMIN-002 UX/shell branches #383/#427/#430 are superseded by the merged #400/#435 documentation and shell/UX path.
+- ADMIN-001 dispatch branch #384 has the same implementation blob as main; its test fixture is older than main (missing migration 064) and its documentation is superseded. Issue #312 is closed through #389; preserve the stale branch because its history is referenced by open parent #14, but do not merge its stale test/docs.
+- Workspace-loading branch #370 is historical: its E2E test file is byte-identical to main and main already contains the loading states; its page snapshot is older. Issue #55 is closed.
+- All six PR head SHAs match their current branch refs. No push-event workflow runs were returned. No deletion or force update was attempted.
+
+
+## Deterministic branch/PR inventory reconciliation — 2026-12-13
+
+- Ran the canonical pure `reconcile_inventory(snapshot)` from Bootstrap commit `fbf48d14ce377ff484311d9ca6a8e72b22de9fea` after validating the v1 snapshot structure.
+- Complete branch pages 100 + 100 + 35 and independent direct refs both resolve to 235 unique refs (234 non-default); the paginated and direct-ref sets match.
+- The complete open-PR page contains #266, #276 and #803; each of their exact head refs was directly resolved and the helper returned `MATCHED` for all three. 231 non-default refs are not current open-PR heads.
+- The helper and schema referenced by the target's branch-lifecycle skill are absent from this consumer repository; the canonical source was used from Bootstrap. This packaging/reference gap is recorded for follow-up.
+- This is not deletion authorization: closed-PR history, open-issue mentions, tree differences, archive tags and workflow dependencies still govern each branch's disposition.
+
+
+## Branch lifecycle follow-up — coordinator queue and identity policy (2026-12-13)
+
+- Reviewed four additional exact matched closed/unmerged PR heads; total reviewed is now 41 of 212, leaving 171 matched records plus 11 stale observations.
+- Queue snapshots #587/#603 are superseded by later coordinator refreshes and current main's #800 queue state. Do not merge stale queue text over the current migration-066/067 allocation ledger.
+- Commit-identity policy snapshots #589/#602 are older revisions; Issue #282 is closed and main carries the current policy. Preserve history, do not merge older verifier/workflow versions.
+- All four branch refs exactly match their associated PR head SHAs; no push-event runs were returned.
+
+
+## Branch lifecycle follow-up — workspace loading chain (2026-12-13)
+
+- Reviewed four additional exact matched closed/unmerged PR heads; total reviewed is now 45 of 212, leaving 167 matched records plus 11 stale observations.
+- Workspace-loading branches #606/#613/#618/#620 are superseded by merged PR #622. Issue #612 explicitly records the final branch contract as merged to main with no active branch; preserve the earlier replay history and avoid duplicate UI/test changes.
+- All four branch refs exactly match their associated PR head SHAs; no push-event runs were returned.
+
+
+## Branch lifecycle follow-up — auth telemetry and deployment keys (2026-12-13)
+
+- Reviewed four additional exact matched closed/unmerged PR heads; total reviewed is now 49 of 212, leaving 163 matched records plus 11 stale observations.
+- Auth-abuse telemetry PR #664 is superseded by the merged #673 replay; retention-policy draft #667 is superseded by merged #678.
+- Offline-sync deployment-key branches #658/#660 are superseded by merged #666. Issue #653 remains open for owner-controlled production secret provisioning and recovery evidence; no secret was provisioned or changed.
+- All four branch refs exactly match their associated PR head SHAs; no push-event runs were returned.
+
+
+## Shared-tree active branch finding — 2026-12-13
+
+- The first complete GraphQL tree page found that the active #286 and #289 issue branches share the exact same commit SHA `fabd68d434d2d07e85566d13e9c89577953e1e83` and tree SHA `321a3cfd567dcda2d0088b57d74a6357049420f5`.
+- Both issues remain open and neither branch has a PR; preserve both issue reservations rather than deleting one as a duplicate.
+
+
+## Active ancestor branch clarification — 2026-12-13
+
+- #286 and #289 share one exact head/tree, and both refs compare to main as 0 ahead / 880 behind with no changed paths. Their commit is already in main; there is no unique diff to merge.
+- Both issues remain open and neither has a PR, so retain both issue reservations rather than deleting an active branch alias. The shared old head is not evidence that either feature's acceptance criteria are complete.
+
+
+## Branch lifecycle follow-up — FIN-004 and AI-008 (2026-12-13)
+
+- Reviewed 12 additional exact matched closed/unmerged PR heads; total reviewed is now 61 of 212, leaving 151 matched records plus 11 stale observations.
+- FIN-004 payment webhook branches #453/#457 are historical; their four-file module-private implementation was merged through current-main PR #461. The old two-parent branch was not rewritten.
+- AI-008 fraud-signal branches #385/#458/#463/#472/#490/#505/#528/#533/#541/#549 are historical. The current-main-v6 implementation merged via PR #551; the v6 branch ref is absent after merge.
+- Rechecked all eight `apps/api/internal/fraudsignals` files at v5 head versus main: all eight blob SHAs match. Added a correction comment to closed Issue #374 because its previous statement that three files were still missing from main had become stale. Cross-module attribution/case wiring remains #415/#232; AI-008 acceptance remains separate.
+- No push-event workflow runs were returned for the 12 old heads. No old branch was merged or deleted.
+
+
+## Branch lifecycle follow-up — ADMIN-003 authorization prerequisite (2026-12-13)
+
+- Reviewed five additional exact matched closed/unmerged PR heads; total reviewed is now 66 of 212, leaving 146 matched records plus 11 stale observations.
+- ADMIN-003 permission branches #396/#448/#450/#466/#475 are historical replays. The module-private guard and migration 041/OpenAPI/PostgreSQL integration are already on main through merged PR #605.
+- The stale PR #387 head remains separately recorded among the 11 stale observations; it must not be double-counted as a matched branch record.
+- Issue #386 is closed; the current mainline permission prerequisite is present. ADMIN-003's audit-search route/query work remains separately owned by #315.
+- No push-event runs were returned for these five old heads.
+
+
+## Branch lifecycle follow-up — GROW-003 publication service (2026-12-13)
+
+- Reviewed five additional exact matched closed/unmerged PR heads; total reviewed is now 71 of 212, leaving 141 matched records plus 11 stale observations.
+- GROW-003 module-private lifecycle branches #556/#570/#578/#583/#585 are superseded by merged PR #594; shared persistence, grants, audit, eligibility transaction and routes merged separately in #647.
+- The issue's previous GH-005 deletion attempt for v3 was rejected because its tree differs from current main. The issue explicitly forbids retrying v3-v5 deletion; preserve all historical snapshots.
+- Issue #522 is closed. Web rendering/editorial UI and sitemap consumption remain #523-owned; no SEO indexing/deployment claim is made.
+- No push-event workflow runs were returned for these five old heads.
+
+
+## Branch lifecycle follow-up — B2B durable webhook delivery (2026-12-13)
+
+- Reviewed six additional exact matched closed/unmerged PR heads; total reviewed is now 77 of 212, leaving 135 matched records plus 11 stale observations.
+- B2B module-private delivery orchestration and PostgreSQL repository branches #564/#565/#688/#695/#698/#700 are superseded by merged PR #721. Migration 059, tenant-scoped delivery state, attempts, replay evidence, receiver claims and ordered migration registration are on main.
+- PR #702's v6 head is no longer a live ref; its unique history was preserved in the consolidated branch through merge commit `47d8f7c3f73489b4989b1b0b30f8dd9825e2eb8f`, then PR #721 merged. Do not recreate or delete the absent ref.
+- Issue #537 remains open for #718 canonical outbox publisher/worker/process/HTTP integration; #87/#626 adopter compatibility and #703 credential-owner/recovery evidence remain hard activation gates. No live endpoint or real secret is enabled.
+- No push-event runs were returned for the six superseded heads.
+
+
+## Branch lifecycle follow-up — FIN-008 rule lifecycle routes (2026-12-13)
+
+- Reviewed one additional exact matched closed/unmerged PR head; total reviewed is now 78 of 212, leaving 134 matched records plus 11 stale observations.
+- PR #636's v2 branch is historical; its route handler and HTTP test blobs already match main. The issue-reserved v3 route/OpenAPI implementation merged through #638, while the separate #635 effective-window guard merged through #637.
+- The v3 ref was removed after merge. The original and current-main no-PR branches are stale historical snapshots; no active #598 worker branch remains. Corrected the stale branch-contract note on Issue #598.
+
+
+## Branch lifecycle follow-up — B2B credential persistence (2026-12-13)
+
+- Reviewed two additional exact matched closed/unmerged PR heads; total reviewed is now 80 of 212, leaving 132 matched records plus 11 stale observations.
+- B2B credential service branch #567 is superseded by merged #569. PostgreSQL credential repository/current-state authorization branch #686 is superseded by merged current-main PR #694 with migration 055.
+- Corrected Issue #536: PR #694 is the credential merge; PR #695 belongs to the separate #537 webhook repository work. Issue #536 is closed; no active implementation branch or production credential is enabled.
+- No push-event runs were returned for the two superseded heads.
+
+
+## Branch lifecycle follow-up — B2B-005 integration primitives (2026-12-13)
+
+- Reviewed eight additional exact matched closed/unmerged PR heads; total reviewed is now 88 of 212, leaving 124 matched records plus 11 stale observations.
+- B2B-005 module-private token/HMAC/tenant-property resolver branches #382/#487/#501/#516/#538/#544/#552/#559 are superseded by merged PR #560. The merged primitives are on main.
+- Issue #296 remains open for #232 route/UI/shared registration. Financial reporting, billing and property-level order attribution remain disabled until #57, #10, #87 and explicit attribution evidence are independently satisfied; do not treat these historical branches as permission to enable them.
+- No push-event runs were returned for these eight superseded heads.
+
+
+## Branch lifecycle follow-up — IDENT-009 external identity (2026-12-13)
+
+- Reviewed three additional exact matched closed/unmerged PR heads; total reviewed is now 91 of 212, leaving 121 matched records plus 11 stale observations.
+- External identity verifier/linking branches #272/#498/#513 are superseded by merged PR #518; address-book integration later merged through #781.
+- Compared #513 to main: token verifier, verifier tests and identity test are identical; its only code delta is an older SQL variant without the quoted `provider` identifiers now present on main. Do not replay.
+- Corrected Issue #271. Shared nonce/link tables, callback routes and OpenAPI remain #232-owned; no live provider credentials are enabled.
+- No push-event runs were returned for these three superseded heads.
+
+
+## Branch lifecycle follow-up — GROW-003 localized content resolver (2026-12-13)
+
+- Reviewed five additional exact matched closed/unmerged PR heads; total reviewed is now 96 of 212, leaving 116 matched records plus 11 stale observations.
+- GROW-003 module-private resolver/spec branches #381/#486/#500/#515/#524 are superseded by merged PR #526. The resolver, exact market/locale/service/region matching and deterministic canonical/sitemap contract are on main.
+- Issue #288 remains open for persistence-backed publication lifecycle (#522), web editorial/public rendering (#523), and shared migration/HTTP/OpenAPI registration (#232). Do not treat resolver merge as complete feature acceptance.
+- No push-event runs were returned for these five superseded heads.
+
+
+## Branch lifecycle follow-up — PRO-002 CRM/reporting (2026-12-13)
+
+- Reviewed five additional exact matched closed/unmerged PR heads; total reviewed is now 101 of 212, leaving 111 matched records plus 11 stale observations.
+- CRM/reporting domain branches #360/#469/#478/#494/#509 are historical. The current main CRM code/tests are newer than #509; Finance-backed professional income reconciliation merged through #711, with exact-head CI/Security/Guard/Commit Identity evidence recorded on that PR.
+- Issue #342 remains open for Finance-owned invoice integration #611, dependent on #712/#720 and shared contract coordination #232. No CRM-owned invoice persistence or journal writes are introduced.
+- No push-event runs were returned for these five superseded heads.
+
+
+## Branch lifecycle follow-up — FIN-007 invoice/tax domain (2026-12-13)
+
+- Reviewed three additional exact matched closed/unmerged PR heads; total reviewed is now 104 of 212, leaving 108 matched records plus 11 stale observations.
+- Invoice/tax module-private domain branches #352/#456/#462 are superseded by merged PR #471. Main's `invoices.go` and `invoices_test.go` blobs match the former issue branch.
+- Issue #310 remains open for durable persistence, append-only constraints, tenant-scoped issue/correction/export operations and authoritative source attribution. Child #712 and #232 own shared migration/HTTP/OpenAPI work; #503 owns adopter-approved issuer/tax inputs; #308 owns payment attribution. No tax/legal defaults are inferred.
+- No push-event runs were returned for these three superseded heads.
+
+
+## Branch lifecycle follow-up — FIN-008 rule evaluator and application (2026-12-13)
+
+- Reviewed six additional exact matched closed/unmerged PR heads; total reviewed is now 110 of 212, leaving 102 matched records plus 11 stale observations.
+- FIN-008 pure evaluator branches #350/#485/#499/#514/#530/#540 are superseded by merged #548. Rule application/idempotency merged via #576, persistence/reversals via #624, and explicit non-cash expiry via #704.
+- Corrected Issue #311. Migration 036 in the original branch must not be replayed; main already owns it. Issue #311 remains open for shared migration/grant/ledger/outbox/HTTP/OpenAPI and cross-feature integration via #232, #308 and #310. No policy rates are invented.
+- No push-event runs were returned for these six superseded heads.
+
+
+## Branch lifecycle follow-up — ADMIN-003 and TRUST-002 (2026-12-13)
+
+- Reviewed seven additional exact matched closed/unmerged PR heads; total reviewed is now 117 of 212, leaving 95 matched records plus 11 stale observations.
+- ADMIN-003 documentation branches #388/#397/#402/#405 are superseded by merged docs-only PR #408. Issue #315 remains blocked on #313's route registry, #386's persisted `operator:audit:read` grant and #232 shared registration; no runtime search endpoint/UI was added.
+- TRUST-002 branches #351/#555/#561 are historical and archived. Independently dereferenced all three annotated tags and verified each resolves to the exact recorded commit. Their unique tree/history means no branch deletion is authorized; #566 merged the current-main worker implementation.
+- Issue #318 remains open for adopter-approved policy #502 and coordinated DB/evidence-volume/key-ring restore evidence. Automatic deletion remains disabled without the approved policy bundle.
+- No push-event runs were returned for these seven old heads.
+
+
+## Branch lifecycle follow-up — ADMIN-002 shell and feature flags (2026-12-13)
+
+- Reviewed eight additional exact matched closed/unmerged PR heads; total reviewed is now 125 of 212, leaving 87 matched records plus 11 stale observations.
+- Admin shell/UX branches #432/#434/#426/#433 are superseded by merged #435. Feature-flag spec branches #375/#394/#391 are superseded by merged docs #400/#426; module-private domain branch #436 is superseded by merged #437.
+- Issue #313 remains open and unaccepted: the production registry is empty pending capability-owner approval; shared persistence/migration/grant/HTTP/OpenAPI and route registry remain #232-owned. The admin npm build/typecheck remains an explicit CI verification gap; green repository checks are not admin build evidence.
+- No push-event runs were returned for these eight superseded heads.
+
+
+## Branch lifecycle follow-up — evidence lifecycle authorization (2026-12-13)
+
+- Reviewed one additional exact matched closed/unmerged PR head; total reviewed is now 126 of 212, leaving 86 matched records plus 11 stale observations.
+- The legacy #217 branch is retained with a verified annotated archive tag pointing to exact SHA `0a7080ded95162e9298cf1f417e536cca6c59699`; the current-main implementation merged through #550. Preserve the legacy tree; do not retry deletion.
+- Issue #217 is closed. Separate `incident:evidence:manage` authorization remains distinct from #318's retryable byte-deletion workflow and does not imply any automatic deletion policy.
+
+
+## Branch lifecycle follow-up — Analytics and order reservations (2026-12-13)
+
+- Reviewed one additional exact matched closed/unmerged PR head; total reviewed is now 127 of 212, leaving 85 matched records plus 11 stale observations.
+- Analytics PR #354 remains historical/Draft: 104 ahead / 936 behind, migration 036 conflicts with main's existing ledger guard, and #87/#297/#299/#301 plus a fresh #232 migration allocation are prerequisites. Do not merge or replay it.
+- Active order issues #335 and #336 share the exact same ancestor commit/tree, 0 ahead / 961 behind, with no changed paths and no PRs. Preserve both issue reservations; no unique code is available to merge.
+
+
+## Branch lifecycle follow-up — ADMIN-004 step-up approval (2026-12-13)
+
+- Reviewed one additional exact matched closed/unmerged PR head; total reviewed is now 128 of 212, leaving 84 matched records plus 11 stale observations.
+- ADMIN-004 docs-only branch #378 is superseded by merged contract PR #395. Issue #316 remains open for runtime second-approver proof, atomic one-time consumption, route/UI implementation and #232 migration/route allocation; no step-up runtime is claimed.
+
+
+## Branch lifecycle follow-up — release verification (#57) (2026-12-13)
+
+- Reviewed four additional exact matched closed/unmerged PR heads; total reviewed is now 132 of 212, leaving 80 matched records plus 11 stale observations.
+- Release-verification branches #452/#468/#545/#554 are historical. The OTP-unavailable regression is already byte-identical on main; the branch v3 release-evidence doc is older (82 lines) than main's current 119-line version.
+- Issue #57 remains open only for adopter-side evidence: real non-test OTP delivery, deployed SHA/HTTPS smoke, and off-host backup/restore. Repository CI success does not satisfy those external gates.
+- No push-event runs were returned for these four superseded heads.
+
+
+## Shared-tree order and B2B branch refinement — 2026-12-13
+
+- Expanded the shared active-order head group: #335/#336/#337/#338/#339 all point to commit `efd320e45da6438eca91dae0ccd408324979f079` and tree `0e6a6d79eba6622fc4452ab6805a645e13d1aff2`. #335/#336/#338/#339 remain open; #337 is closed; none has a PR. Preserve all five refs because active issues share the exact ancestor head and the tree is not main's tree.
+- The B2B delivery branches #564/#565 share tree `6f603173d7693dfef46f6b7980c9418caeb65499` but have distinct commit histories; both are superseded by merged #721.
+
+
+## Professional academy branch reservation — PRO-001 (2026-12-13)
+
+- `feature/issue-341-professional-academy-assessments` is an empty ancestor reservation (0 ahead / 936 behind, no changed paths, no PR); preserve it because Issue #341 remains open.
+- The module-private academy/assessment implementation already merged through PR #713 at `0944092fa4368805bfe952c48fc3f35064bad7c8`; its implementation branch auto-deleted. The remaining work is child #714: durable persistence, concurrency, Trust qualification evidence, and shared API integration. No qualification or dispatch eligibility is claimed.
+
+
+## Complete branch tree inventory — 2026-12-13
+
+- Completed all three GraphQL pages: 235 unique refs (100 + 100 + 35), 229 distinct tree OIDs.
+- Main SHA `d4116a38a468b999c09c81eb1a01d868e9309184` has tree `c98bcc98e6444147ed38783812304ed650f66896`; no non-default branch has an identical tree.
+- Duplicate-tree groups: #286/#289; #335–#339; and B2B delivery #564/#565. All are separately preserved based on issue/PR ownership.
+- No current branch qualifies for GH-005 tree-equality deletion. Do not retry deletion for stale/ancestor branches; the #318 GH-005 rejection is consistent with the full inventory.
+
+
+## Branch lifecycle follow-up — M14 AI safety evaluation (#89) (2026-12-13)
+
+- Reviewed ten additional exact matched closed/unmerged PR heads; total reviewed is now 142 of 212, leaving 70 matched records plus 11 stale observations.
+- M14 product-wide offline evaluation branches #346/#459/#464/#473/#489/#504/#519/#521/#525/#532 are superseded by merged PR #539 at `6a4051fc29c8fb376528f0051150f4a85d566891`. Main contains the seven-capability deterministic evaluation, prompt/dataset governance and redaction-before-inference tests.
+- Compared all 15 v4 paths against main: 13 blobs are identical; the two differing docs/verify files are older and main contains later project/B2B/identity verification content. No unique implementation remains.
+- Issue #89 is closed. No live model provider, paid inference, production AI behavior or model-quality claim is enabled by these synthetic offline fixtures.
+- No push-event runs were returned for these ten superseded heads.
+
+
+## Branch lifecycle correction — 2026-12-13
+
+- Audit snapshot anchored to main d4116a38a468b999c09c81eb1a01d868e9309184 before PR #806 branch creation: 235 refs (234 non-default), 611 PR records, 215 exact matched PR heads (3 open, 212 closed/unmerged), 11 stale PR-head observations, 385 absent PR-head records, and 16 no-PR refs. After creating the migration-067 coordinator branch and PR #806, current live inventory is 236 refs / 612 PR records / 216 exact matches (4 open PR heads, 212 closed/unmerged); #806 is a post-snapshot active branch.
+- Corrected the previous 142/70 disposition arithmetic: 126 unique PR numbers were in the first-pass table, but one head was stale; the 16 no-PR reservations must not be counted as PR records. Thus 125 current matched closed/unmerged PR records were covered and 87 remained.
+- Reviewed all 87 remaining closed/unmerged exact-head branches. Compared each against current main and fetched each branch commit tree: 0/87 trees equal main. No queued or in-progress Actions runs were present.
+- All 212 exact matched closed/unmerged PR records now have a branch-level disposition. The 87 new historical branches are retained as UNRESOLVED for deletion because GH-005 tree eligibility and per-ref non-atomic race acknowledgement are not satisfied. No branch was force-pushed or deleted.
+- feature_list.json still contains 95 records with 0 accepted (passes=true) and 0 verified_by attestations. Issue Tracker currently has 98 open and 95 closed issues. Branch cleanup is not product-feature acceptance.
+
+## Post-snapshot coordinator branch — 2026-12-13
+
+After the audit snapshot at base main d4116a38a468b999c09c81eb1a01d868e9309184 (235 refs / 611 PR records), the migration-067 coordinator task created branch docs/issue-232-migration-067-allocation and draft PR #806 from that same base. This 236-ref / 612-PR count was an interim 2026-12-13 snapshot before the subsequent six-ref cleanup. It is superseded by the latest live inventory at the top of this file: 17 refs including main and 3 open PRs (#266, #276 and #803). PR #806 is not an open PR or live branch in the current inventory.
