@@ -576,3 +576,11 @@ The protected default branch remains `main` at `d4116a38a468b999c09c81eb1a01d868
 - B2B credential service branch #567 is superseded by merged #569. PostgreSQL credential repository/current-state authorization branch #686 is superseded by merged current-main PR #694 with migration 055.
 - Corrected Issue #536: PR #694 is the credential merge; PR #695 belongs to the separate #537 webhook repository work. Issue #536 is closed; no active implementation branch or production credential is enabled.
 - No push-event runs were returned for the two superseded heads.
+
+
+## Branch lifecycle follow-up — B2B-005 integration primitives (2026-12-13)
+
+- Reviewed eight additional exact matched closed/unmerged PR heads; total reviewed is now 88 of 212, leaving 124 matched records plus 11 stale observations.
+- B2B-005 module-private token/HMAC/tenant-property resolver branches #382/#487/#501/#516/#538/#544/#552/#559 are superseded by merged PR #560. The merged primitives are on main.
+- Issue #296 remains open for #232 route/UI/shared registration. Financial reporting, billing and property-level order attribution remain disabled until #57, #10, #87 and explicit attribution evidence are independently satisfied; do not treat these historical branches as permission to enable them.
+- No push-event runs were returned for these eight superseded heads.
