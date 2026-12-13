@@ -649,3 +649,10 @@ The protected default branch remains `main` at `d4116a38a468b999c09c81eb1a01d868
 - Reviewed one additional exact matched closed/unmerged PR head; total reviewed is now 126 of 212, leaving 86 matched records plus 11 stale observations.
 - The legacy #217 branch is retained with a verified annotated archive tag pointing to exact SHA `0a7080ded95162e9298cf1f417e536cca6c59699`; the current-main implementation merged through #550. Preserve the legacy tree; do not retry deletion.
 - Issue #217 is closed. Separate `incident:evidence:manage` authorization remains distinct from #318's retryable byte-deletion workflow and does not imply any automatic deletion policy.
+
+
+## Branch lifecycle follow-up — Analytics and order reservations (2026-12-13)
+
+- Reviewed one additional exact matched closed/unmerged PR head; total reviewed is now 127 of 212, leaving 85 matched records plus 11 stale observations.
+- Analytics PR #354 remains historical/Draft: 104 ahead / 936 behind, migration 036 conflicts with main's existing ledger guard, and #87/#297/#299/#301 plus a fresh #232 migration allocation are prerequisites. Do not merge or replay it.
+- Active order issues #335 and #336 share the exact same ancestor commit/tree, 0 ahead / 961 behind, with no changed paths and no PRs. Preserve both issue reservations; no unique code is available to merge.
