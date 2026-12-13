@@ -200,7 +200,7 @@ Record exact commit SHA and exact-head CI, Security and Work Item Guard results.
 7. **Billing intent boundary — merged in PR #801:** disabled-by-default intent/outcome boundary, source-scoped unknown outcomes and offline fake tests; no real payment integration.
 8. **Post-merge verification and acceptance:** confirm post-merge CI/Security evidence for #340, complete the separate #804 identity guard under the merged migration-067 allocation, and obtain maintainer acceptance. A merged PR or passing CI alone does not set feature acceptance.
 
-Steps 1 and 2 were satisfied before implementation began. PR #801 merged at `1c66b3d4bb6bd3fcede27c00db5cdc2768defcdf`; its merge is not feature acceptance. Issue #340 remains open for post-merge verification and maintainer review. Issue #804 is a separate integrity follow-up; migration 067 is allocated exclusively by merged PR #806 and is being implemented on `fix/issue-804-price-menu-identity-guard`. Do not change `feature_list.json` acceptance fields. Do not change `feature_list.json` acceptance fields.
+Steps 1 and 2 were satisfied before implementation began. PR #801 merged at `1c66b3d4bb6bd3fcede27c00db5cdc2768defcdf`; its merge is not feature acceptance. Issue #340 remains open for post-merge verification and maintainer review. Issue #804 is a separate integrity follow-up; migration 067 is allocated exclusively by merged PR #806 and is being implemented on `fix/issue-804-price-menu-identity-guard`. Do not change `feature_list.json` acceptance fields.
 
 ## 10. Explicitly deferred
 
