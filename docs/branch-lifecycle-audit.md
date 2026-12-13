@@ -114,7 +114,7 @@ PR #805 merged the PRICE-004 specification-only follow-up at `d4116a38a468b999c0
 
 ## Next work
 
-1. Finish the remaining 192 matched closed/unmerged PR-record reviews, grouped by issue and replacement PR; do not bulk-delete.
+1. Finish the remaining 189 matched closed/unmerged PR-record reviews, grouped by issue and replacement PR; do not bulk-delete.
 2. Resolve the 9 stale closed/unmerged PR-head records and 2 stale merged PR-head records across 9 current refs against their issue contracts and branch histories.
 3. The #792 archive sequence is complete: the original head is preserved by `archive/branch-lifecycle-pr792-reconciled-1933546`; the current head was reconciled to main with a non-force two-parent merge; GH-005 request #4429 deleted the exact ref and direct read-back returned 404.
 4. Keep #266/#276 Draft until adopter-owned #626 evidence is available. Keep #803 Draft until all 212 matched closed/unmerged records and remaining stale refs have explicit dispositions and exact-head checks pass.
@@ -160,5 +160,8 @@ The live inventory was re-read against protected `main` SHA `d4116a38a468b999c09
 | `docs/issue-313-admin-002-ux-final` | `6ce03aa81fe23a68a890f623909caa61c792aab9` | #433 | `PRESERVE_HISTORICAL` | Two ahead / 832 behind; one UX specification. PR #433 was superseded by #434 and the final current-main implementation #435. |
 | `feature/issue-313-admin-console-current-main` | `da903b1b6a244642c6533f2b3668b7b0d2a794cd` | #434 | `PRESERVE_HISTORICAL` | Nine ahead / 824 behind; combined admin shell and UX. PR #434 was superseded by merged PR #435 at `ad1751b78ae8292a5451ecc15bf32665c29d105d`. |
 | `feature/issue-314-analytics-event-time-finality` | `014af4915784334888b1ee1fcf4d260d7cdec041` | #354 | `PRESERVE_ACTIVE` | 104 ahead / 936 behind with 17 changed paths. Issue #314 remains open and names this exact branch; its migration-036 proposal conflicts with current main's occupied migration 036. Keep the issue branch; #232 must resolve shared migration/provenance ownership before any integration. |
+| `ci/issue-665-playwright-clean-cache-proof` | `024e9f6a93ffcf3342125f3b64907ec838e0eb8d` | #670 | `PRESERVE_HISTORICAL` | One ahead / 464 behind; only `.github/workflows/ci.yml` differs. PR #670's protected workflow approach was superseded by merged #671's script-based clean-browser install; do not merge the guarded workflow change. |
+| `docs/issue-313-admin-002-ux-current-main` | `c3ad0ea0c0f0a492344043bf6cb07de266bb463e` | #426 | `PRESERVE_HISTORICAL` | One ahead / 835 behind; one UX spec. PR #426 was superseded by #430/#433 and the final current-main admin shell/UX PR #435. |
+| `docs/issue-313-admin-002-contracts-current-main` | `278a856239e1d6d97105f90fd6bf7cc5ee92964a` | #391 | `PRESERVE_HISTORICAL` | Two ahead / 879 behind; two ADMIN-002 specs. PR #391 was superseded by merged #400 for the domain spec and the #426/#433/#435 UX consolidation; retain the old combined snapshot. |
 
-No branch in this pass met the DELETE preconditions. These are historical unique-tree snapshots; GH-005 was not dispatched against them. Twenty matched closed/unmerged PR records have now been reviewed, reducing the 212 matched records to 192 remaining. The 11 stale PR-head observations (9 closed/unmerged and 2 merged) remain separate and unresolved.
+No branch in this pass met the DELETE preconditions. These are historical unique-tree snapshots; GH-005 was not dispatched against them. Twenty-three matched closed/unmerged PR records have now been reviewed, reducing the 212 matched records to 189 remaining. The 11 stale PR-head observations (9 closed/unmerged and 2 merged) remain separate and unresolved.
