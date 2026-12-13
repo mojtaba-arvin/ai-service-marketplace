@@ -472,3 +472,12 @@ The protected default branch remains `main` at `d4116a38a468b999c09c81eb1a01d868
 - #657's old key-ring branch #675 contains unique but stale snapshots; Issue #657's own comparison says replay would regress main's stricter migration-051 and key-ID protections. Keep it historical; production key provisioning/rotation remains #653-owned.
 - #661 telemetry branches #668/#672 are superseded by merged #673. #662 retention design branches #669/#674/#677 are superseded by merged #678, while Issue #662 remains open for adopter policy and runtime work.
 - All eight branch refs exactly match their associated PR head SHAs; no push-event runs were returned. No branch was deleted or force-updated.
+
+
+## Branch lifecycle follow-up — ADMIN-001 / web verification (2026-12-13)
+
+- Reviewed six additional exact matched closed/unmerged PR heads; total reviewed is now 37 of 212, leaving 175 matched records plus 11 stale observations.
+- ADMIN-003 audit-read permission branch #604 is superseded by merged #605. ADMIN-002 UX/shell branches #383/#427/#430 are superseded by the merged #400/#435 documentation and shell/UX path.
+- ADMIN-001 dispatch branch #384 has the same implementation blob as main; its test fixture is older than main (missing migration 064) and its documentation is superseded. Issue #312 is closed through #389; preserve the stale branch because its history is referenced by open parent #14, but do not merge its stale test/docs.
+- Workspace-loading branch #370 is historical: its E2E test file is byte-identical to main and main already contains the loading states; its page snapshot is older. Issue #55 is closed.
+- All six PR head SHAs match their current branch refs. No push-event workflow runs were returned. No deletion or force update was attempted.
