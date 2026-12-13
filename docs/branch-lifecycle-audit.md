@@ -308,3 +308,11 @@ PR #636's v2 ref is historical. The issue-reserved v3 branch merged through PR #
 ### Shared-tree active order reservations
 
 `feature/issue-335-bilateral-order-reviews`, `feature/issue-336-privacy-scoped-order-tracking`, `feature/issue-337-order-approved-variations`, `feature/issue-338-customer-mobile-workflows` and `feature/issue-339-professional-mobile-workspace` all point to the same exact commit `efd320e45da6438eca91dae0ccd408324979f079` and tree `0e6a6d79eba6622fc4452ab6805a645e13d1aff2`. Issues #335/#336/#338/#339 are open; #337 is closed; none has a PR. The shared commit is an ancestor of main (0 ahead / 961 behind, no changed paths). Preserve all five refs: four active issue reservations share the head, and the closed #337 ref is only an alias to that shared history; the tree is not equal to main, so do not attempt deletion.
+
+
+### Complete GraphQL tree inventory — 2026-12-13
+
+- Queried all 235 refs in three bounded GraphQL pages (100 + 100 + 35); 235 unique ref names and 229 distinct tree OIDs were returned.
+- Main commit `d4116a38a468b999c09c81eb1a01d868e9309184` has tree `c98bcc98e6444147ed38783812304ed650f66896`. No non-default branch has that exact tree.
+- The only repeated non-default tree groups are: #286/#289 (2 refs); #335–#339 (5 refs); and B2B delivery #564/#565 (2 refs). Their issue/PR ownership and dispositions are recorded above.
+- Because no non-default tree equals main, no current branch qualifies for GH-005 tree-equality deletion. Do not attempt branch deletion by age, closed-PR state, or ancestor relationship. This is consistent with the explicit GH-005 rejection for #318's v3 tree; retain archived/active histories.
