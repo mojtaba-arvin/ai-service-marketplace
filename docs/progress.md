@@ -2,21 +2,30 @@
 
 > Rolling evidence snapshot: 2026-12-13 (refreshed after live branch-lifecycle reconciliation). Earlier snapshots remain historical evidence. Never mark a feature accepted without reproducible evidence reviewed and recorded by the authorized maintainer.
 
-## Latest execution snapshot — 2026-12-13 (post #803/#806)
+## Latest execution snapshot — 2026-12-13 (post #809 merge)
 
-- Protected `main`: `fc47b705c82adc0876146be1f3450e00edbce446`.
-- Complete branch and matching-ref inventories: **18 refs including main / 17 non-default**; both independent inventories returned 18 and their ref/SHA sets match exactly.
-- Complete open-PR inventory: #266, #276, #804 and #809; all four head refs directly resolve to exact PR head SHAs. Historical PR inventory: **614 records over 7 pages; 589 distinct head refs**.
-- Deterministic branch reconciliation: `inventory_complete=true`; all four open PRs are `MATCHED`. Active target Actions inventory at this snapshot: 3 queued runs for PR #809 (CI, Security and Commit Identity); no in-progress/waiting/pending/requested Actions runs. CodeQL Go/JavaScript check-runs are in progress and repository verification/Python CodeQL are queued.
-- Seven terminal/superseded refs have now been deleted through Gateway GH-005 with expected-SHA guards and post-delete 404 read-backs; full evidence and exact SHAs are in `docs/branch-lifecycle-audit.md`. GH-005 reports a non-atomic SHA precondition; no atomicity is claimed.
-- PR #266 remains Draft and divergent (26 ahead / 965 behind); its current Work Item Guard check failed. It is preserved and not replayed while adopter-owned compatibility evidence in #626 is absent.
-- PR #276 remains Draft at head `bdc4cd2cf19597ea73dda8e6a40d2894142c1028`, 13 ahead / 0 behind current main. Gateway GH-020 #5044 completed successfully: old head `390a66b23960d3609de7659eff8ffedbba141d59` was updated from main `fc47b705c82adc0876146be1f3450e00edbce446`; Gateway verified the new head/base. All required exact-head CI/Security/Guard/DB integration checks passed. #626 remains a hard merge/activation gate.
-- PR #804 remains Draft at head `1f5833c201d0a24f964eda0e201ae6ad7b3ad868`; all required contexts pass on that exact head, but `make verify-full` has not run. Migration 067 is reserved exclusively to #804 but is not merged.
-- Issue #807 was closed as not planned after file-level comparison proved the offline key-ring, re-encryption worker, maintenance command and tests are already on main; main's migration 051 and integration files are newer/stricter. Its historical #657 source branch remains preserved as explicitly required. No migration 068 was allocated.
-- The temporary empty #807 branch was deleted by Gateway GH-005 #5047. Gateway verified `ahead_by=0`, `behind_by=0`, `changed_path_count=0`, `expected_sha_guard=true`, `atomic_sha_guard=false`; direct exact-ref read-back returned 404.
-- Issue #808 is tracked by documentation PR #809. The audit branch was created from exact main SHA `fc47b705c82adc0876146be1f3450e00edbce446`; before this final audit update PR #809 was 6 commits ahead / 0 behind with exactly two documentation files changed. The update advances its head again; exact-head checks must pass before merge.
-- Main contains **66 SQL migrations (001–066)** with 66 runner registrations. Migration 067 is allocated to #804 but remains on its PR branch; 068+ is unallocated.
+- Protected `main`: `599e3f055ed1c89f30fdc7db52ffbe900274e1d1` (squash merge of documentation PR #809).
+- Complete branch and matching-ref inventories: **18 refs including main / 17 non-default**; both independent inventories returned 18 and their ref/SHA sets match exactly. This snapshot includes the active Issue #810 documentation branch at its initial main SHA.
+- Complete open-PR inventory: #266, #276 and #804; all three head refs directly resolve to exact PR head SHAs. Historical PR inventory: **614 records over 7 pages; 589 distinct head refs**.
+- Deterministic branch reconciliation: `inventory_complete=true`; all three open PRs are `MATCHED`. Active target Actions inventory: two in-progress runs for PR #276's current head (CI and Security); no other queued/in-progress/waiting/pending/requested runs.
+- Eight terminal refs are recorded in `docs/branch-lifecycle-audit.md`: seven Gateway GH-005 deletions with exact-ref 404 read-backs, plus PR #809's source branch auto-deleted by GitHub after merge.
+- PR #809 merged by squash at `599e3f055ed1c89f30fdc7db52ffbe900274e1d1`; its source head was `945bf1b991b41a934113a5d8b091ddb398055ea6`, the branch ref now returns 404, and Issue #808 is closed.
+- The temporary empty #807 branch was deleted through Gateway GH-005 #5047. It had no unique commits/tree paths; `expected_sha_guard=true`, `atomic_sha_guard=false`, `changed_path_count=0`; direct exact-ref read-back returned 404.
+- PR #266 remains Draft and divergent (26 ahead / 965 behind); its Work Item Guard check failed. It is preserved and not replayed while adopter-owned compatibility evidence in #626 is absent.
+- PR #276 remains Draft at head `f7a01b3b41a5d5aaa67c071d6221be1e87cf252e`, 14 ahead / 0 behind current main. Gateway GH-020 #5066 updated previous head `bdc4cd2cf19597ea73dda8e6a40d2894142c1028` from current main and verified the exact new head/base. New-head CI/Security are running; previous exact-head checks passed. #626 remains a hard merge/activation gate.
+- PR #804 remains Draft at head `1f5833c201d0a24f964eda0e201ae6ad7b3ad868`, 11 ahead / 1 behind; GitHub reports `mergeable_state=dirty` because its branch contains stale conflicting copies of `docs/branch-lifecycle-audit.md` and `docs/progress.md`. Its unique PRICE-004 execution note and allocated-migration spec update are retained below and in `docs/specs/versioned-packages-and-subscriptions.md`; port current docs to the branch after this PR merges. `make verify-full` remains outstanding.
+- Main contains **66 SQL migrations (001–066)** with 66 runner registrations. Migration 067 is allocated exclusively to #804 by coordinator #232 / merged PR #806, and exists only on the #804 branch; 068+ is unallocated.
 - `feature_list.json` remains **95 entries / 0 accepted pass flags**. No feature acceptance flag or production configuration was changed.
+
+## Current roadmap execution — PRICE-004 follow-up (#804)
+
+- Allocation source: #232 coordinator decision, merged in PR #806 at `4b9e3d272390d0de6b31e9bb02183da5e14ff556`.
+- Branch: `fix/issue-804-price-menu-identity-guard`, created from `main` `fc47b705c82adc0876146be1f3450e00edbce446`; current head is `1f5833c201d0a24f964eda0e201ae6ad7b3ad868`. It is 11 commits ahead / 1 behind current main and has documentation conflicts with the post-#809 audit/progress files.
+- Migration: `067_service_package_menu_identity_guard.sql`; additive only. It guards referenced `service_price_menus.category_id/service_code` identity through immutable price-version and package references, with `FOR SHARE` reference-insert locks and a conflicting identity-update lock.
+- Tests cover both reference tables, both concurrent orderings, identity immutability, unchanged identity updates and the unrelated `active_version_id` update.
+- The updated PRICE-004 spec records migration 067 as allocated exclusively to #804 by merged PR #806; 068+ remains unallocated.
+- No new HTTP/OpenAPI route, payment-provider call, ledger posting, invoice issuance, event emission or production activation.
+- PR #804 remains Draft until its docs conflicts are resolved, its branch is synchronized to current main, and `make verify-full` succeeds. Passing ordinary CI alone does not satisfy the full-stack gate.
 
 ## Product direction
 
