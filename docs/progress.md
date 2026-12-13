@@ -525,3 +525,12 @@ The protected default branch remains `main` at `d4116a38a468b999c09c81eb1a01d868
 
 - #286 and #289 share one exact head/tree, and both refs compare to main as 0 ahead / 880 behind with no changed paths. Their commit is already in main; there is no unique diff to merge.
 - Both issues remain open and neither has a PR, so retain both issue reservations rather than deleting an active branch alias. The shared old head is not evidence that either feature's acceptance criteria are complete.
+
+
+## Branch lifecycle follow-up — FIN-004 and AI-008 (2026-12-13)
+
+- Reviewed 12 additional exact matched closed/unmerged PR heads; total reviewed is now 61 of 212, leaving 151 matched records plus 11 stale observations.
+- FIN-004 payment webhook branches #453/#457 are historical; their four-file module-private implementation was merged through current-main PR #461. The old two-parent branch was not rewritten.
+- AI-008 fraud-signal branches #385/#458/#463/#472/#490/#505/#528/#533/#541/#549 are historical. The current-main-v6 implementation merged via PR #551; the v6 branch ref is absent after merge.
+- Rechecked all eight `apps/api/internal/fraudsignals` files at v5 head versus main: all eight blob SHAs match. Added a correction comment to closed Issue #374 because its previous statement that three files were still missing from main had become stale. Cross-module attribution/case wiring remains #415/#232; AI-008 acceptance remains separate.
+- No push-event workflow runs were returned for the 12 old heads. No old branch was merged or deleted.
