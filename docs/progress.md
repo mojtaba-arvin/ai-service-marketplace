@@ -481,3 +481,12 @@ The protected default branch remains `main` at `d4116a38a468b999c09c81eb1a01d868
 - ADMIN-001 dispatch branch #384 has the same implementation blob as main; its test fixture is older than main (missing migration 064) and its documentation is superseded. Issue #312 is closed through #389; preserve the stale branch because its history is referenced by open parent #14, but do not merge its stale test/docs.
 - Workspace-loading branch #370 is historical: its E2E test file is byte-identical to main and main already contains the loading states; its page snapshot is older. Issue #55 is closed.
 - All six PR head SHAs match their current branch refs. No push-event workflow runs were returned. No deletion or force update was attempted.
+
+
+## Deterministic branch/PR inventory reconciliation — 2026-12-13
+
+- Ran the canonical pure `reconcile_inventory(snapshot)` from Bootstrap commit `fbf48d14ce377ff484311d9ca6a8e72b22de9fea` after validating the v1 snapshot structure.
+- Complete branch pages 100 + 100 + 35 and independent direct refs both resolve to 235 unique refs (234 non-default); the paginated and direct-ref sets match.
+- The complete open-PR page contains #266, #276 and #803; each of their exact head refs was directly resolved and the helper returned `MATCHED` for all three. 231 non-default refs are not current open-PR heads.
+- The helper and schema referenced by the target's branch-lifecycle skill are absent from this consumer repository; the canonical source was used from Bootstrap. This packaging/reference gap is recorded for follow-up.
+- This is not deletion authorization: closed-PR history, open-issue mentions, tree differences, archive tags and workflow dependencies still govern each branch's disposition.
