@@ -114,7 +114,7 @@ PR #805 merged the PRICE-004 specification-only follow-up at `d4116a38a468b999c0
 
 ## Next work
 
-1. Finish the remaining 171 matched closed/unmerged PR-record reviews, grouped by issue and replacement PR; do not bulk-delete.
+1. Finish the remaining 167 matched closed/unmerged PR-record reviews, grouped by issue and replacement PR; do not bulk-delete.
 2. Resolve the 9 stale closed/unmerged PR-head records and 2 stale merged PR-head records across 9 current refs against their issue contracts and branch histories.
 3. The #792 archive sequence is complete: the original head is preserved by `archive/branch-lifecycle-pr792-reconciled-1933546`; the current head was reconciled to main with a non-force two-parent merge; GH-005 request #4429 deleted the exact ref and direct read-back returned 404.
 4. Keep #266/#276 Draft until adopter-owned #626 evidence is available. Keep #803 Draft until all 212 matched closed/unmerged records and remaining stale refs have explicit dispositions and exact-head checks pass.
@@ -170,6 +170,10 @@ The live inventory was re-read against protected `main` SHA `d4116a38a468b999c09
 | `chore/issue-282-commit-identity-policy-current-main-v4` | `2ccc8f4cd1fd765d1f9e84d63a459155090be8b9` | #602 | `PRESERVE_HISTORICAL` | Four ahead / 648 behind; identity guidance, verifier and workflow paths. Superseded by later v5/current-main policy work; Issue #282 is closed and main has the current policy. |
 | `chore/issue-282-commit-identity-policy-current-main-v3` | `f6826bd3ae98cdefd943855a68210f5410e9328d` | #589 | `PRESERVE_HISTORICAL` | Four ahead / 671 behind; same four identity-policy paths. Superseded by #602 and later v5/current-main policy work; do not merge older policy snapshots. |
 | `docs/issue-232-integration-queue-current-main-v5` | `1946039fdee8d8242640e71f4f4286eda83061ca` | #587 | `PRESERVE_HISTORICAL` | Two ahead / 671 behind; one shared queue document. Superseded by #603 and the later #800 queue refresh; retain as an earlier coordinator snapshot. |
+| `test/issue-55-workspace-loading-mobile-verification-current-main-v2` | `295d77a0b4a3effaf02d07939d603f7904c57748` | #606 | `PRESERVE_HISTORICAL` | Two ahead / 636 behind; web page and E2E paths. The responsive/loading implementation was reworked under Issue #612 and merged by #622; this earlier current-main replay is superseded. |
+| `test/issue-612-responsive-workspace-loading-mobile-verification` | `0821d38bf623e82500aacecd6af8f599602e3b74` | #613 | `PRESERVE_HISTORICAL` | Two ahead / 627 behind; same two web paths. Superseded by current-main refreshes #618/#620 and merged #622; Issue #612 confirms no active branch. |
+| `test/issue-612-responsive-workspace-loading-mobile-verification-current-main-v2` | `5eaf920a83a276695fff7543d65063752ba66665` | #618 | `PRESERVE_HISTORICAL` | Two ahead / 609 behind; same web paths. Superseded by #620 and merged #622; preserve the earlier replay history. |
+| `test/issue-612-responsive-workspace-loading-mobile-verification-current-main-v3` | `8b70b153d143fb3098331ebe405584aed3a6d963` | #620 | `PRESERVE_HISTORICAL` | Two ahead / 605 behind; same web paths. Superseded by merged #622 at `da237269e2eee935785be8cb7c0d8f4c2a7e0a73`; do not merge duplicate UI/tests. |
 | `ci/issue-665-playwright-clean-cache-proof` | `024e9f6a93ffcf3342125f3b64907ec838e0eb8d` | #670 | `PRESERVE_HISTORICAL` | One ahead / 464 behind; only `.github/workflows/ci.yml` differs. PR #670's protected workflow approach was superseded by merged #671's script-based clean-browser install; do not merge the guarded workflow change. |
 | `docs/issue-313-admin-002-ux-current-main` | `c3ad0ea0c0f0a492344043bf6cb07de266bb463e` | #426 | `PRESERVE_HISTORICAL` | One ahead / 835 behind; one UX spec. PR #426 was superseded by #430/#433 and the final current-main admin shell/UX PR #435. |
 | `docs/issue-313-admin-002-contracts-current-main` | `278a856239e1d6d97105f90fd6bf7cc5ee92964a` | #391 | `PRESERVE_HISTORICAL` | Two ahead / 879 behind; two ADMIN-002 specs. PR #391 was superseded by merged #400 for the domain spec and the #426/#433/#435 UX consolidation; retain the old combined snapshot. |
@@ -182,7 +186,7 @@ The live inventory was re-read against protected `main` SHA `d4116a38a468b999c09
 | `docs/issue-662-identity-retention-policy-current-main` | `7b7f865764cdae1f045d28877bf8819b626e596d` | #669 | `PRESERVE_HISTORICAL` | One ahead / 464 behind; one design document. Superseded by #674/#677 and merged #678; preserve the old policy draft while #662 awaits adopter inputs. |
 | `feature/issue-661-auth-abuse-telemetry-current-main` | `546999e0456191d2eae9135f43302fa94657c3ad` | #668 | `PRESERVE_HISTORICAL` | Seven ahead / 469 behind; seven paths. Superseded by #672 and merged PR #673; preserve its original implementation/check history. |
 
-No branch in this pass met the DELETE preconditions. These are historical unique-tree snapshots; GH-005 was not dispatched against them. Forty-one matched closed/unmerged PR records have now been reviewed, reducing the 212 matched records to 171 remaining. The 11 stale PR-head observations (9 closed/unmerged and 2 merged) remain separate and unresolved.
+No branch in this pass met the DELETE preconditions. These are historical unique-tree snapshots; GH-005 was not dispatched against them. Forty-five matched closed/unmerged PR records have now been reviewed, reducing the 212 matched records to 167 remaining. The 11 stale PR-head observations (9 closed/unmerged and 2 merged) remain separate and unresolved.
 
 
 ## Deterministic open-PR reconciliation — 2026-12-13
