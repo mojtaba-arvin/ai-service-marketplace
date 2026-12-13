@@ -23,6 +23,7 @@ func applyServicePackageTestMigrations(t *testing.T, ctx context.Context, pool *
 		"007_market_config.sql",
 		"008_catalog_localization.sql",
 		"066_price_package_subscriptions.sql",
+		"067_service_package_menu_identity_guard.sql",
 	} {
 		raw, err := os.ReadFile(filepath.Join("..", "..", "migrations", name))
 		if err != nil {
