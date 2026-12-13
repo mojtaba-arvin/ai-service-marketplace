@@ -288,7 +288,7 @@ The reconciler proves only open-PR head/ref consistency. It does not imply that 
 
 ### Shared-tree active reservations
 
-The first GraphQL branch-tree page identified two non-default refs with the same exact commit and tree:
+The first GraphQL branch-tree pages identified non-default refs with repeated exact trees. The #286/#289 and #335–#339 shared heads are recorded above. The B2B durable-delivery branches #564 and #565 also share tree `6f603173d7693dfef46f6b7980c9418caeb65499` while retaining distinct commit histories; both are superseded by merged #721 and remain historical. 
 - `feature/issue-286-attribute-eligible-first-orders` — `fabd68d434d2d07e85566d13e9c89577953e1e83`, tree `321a3cfd567dcda2d0088b57d74a6357049420f5`.
 - `feature/issue-289-add-privacy-safe-campaign-attribution-and-experiments` — the same exact commit and tree.
 
@@ -307,4 +307,4 @@ PR #636's v2 ref is historical. The issue-reserved v3 branch merged through PR #
 
 ### Shared-tree active order reservations
 
-`feature/issue-335-bilateral-order-reviews` and `feature/issue-336-privacy-scoped-order-tracking` point to the same exact commit `efd320e45da6438eca91dae0ccd408324979f079` and tree `0e6a6d79eba6622fc4452ab6805a645e13d1aff2`. Both Issues #335 and #336 remain open, neither has a PR, and the shared commit is an ancestor of main (0 ahead / 961 behind, no changed paths). Preserve both active issue reservations; there is no unique diff to merge and the shared head does not satisfy either acceptance contract.
+`feature/issue-335-bilateral-order-reviews`, `feature/issue-336-privacy-scoped-order-tracking`, `feature/issue-337-order-approved-variations`, `feature/issue-338-customer-mobile-workflows` and `feature/issue-339-professional-mobile-workspace` all point to the same exact commit `efd320e45da6438eca91dae0ccd408324979f079` and tree `0e6a6d79eba6622fc4452ab6805a645e13d1aff2`. Issues #335/#336/#338/#339 are open; #337 is closed; none has a PR. The shared commit is an ancestor of main (0 ahead / 961 behind, no changed paths). Preserve all five refs: four active issue reservations share the head, and the closed #337 ref is only an alias to that shared history; the tree is not equal to main, so do not attempt deletion.
