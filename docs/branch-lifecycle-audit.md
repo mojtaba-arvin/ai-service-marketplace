@@ -1,26 +1,37 @@
-## Live branch-lifecycle reconciliation — 2026-12-13 (post PRICE-004 clean port)
+## Live branch-lifecycle reconciliation — 2026-12-13 (after PR #817)
 
-**Snapshot:** Main `0bc77fea529d6d058c7a18f06ff9fa8549908b3f`, captured immediately before creating the Issue #814 documentation branch. That temporary audit branch is intentionally outside this snapshot.
+**Snapshot:** Protected `main` at `96e94bf6f2c871372e596e7cdda3fdbf5de23291`, after the PRICE-004 identity guard and full-verification CI changes merged.
 
-- Repository: `mojtaba-arvin/ai-service-marketplace`
-- Default branch: `main`; exact SHA: `0bc77fea529d6d058c7a18f06ff9fa8549908b3f`.
-- Branch inventory: **18 refs including main / 17 non-default**. `GET /branches?per_page=100&page=1` returned 18; independent `GET /git/matching-refs/heads/` returned 18. Ref/SHA sets match exactly; one page, complete.
-- Open-PR inventory: **3 PRs** (#266, #276, #813), one page, complete. Each head ref was independently resolved and matched the branch inventory and PR head SHA.
-- Historical PR inventory: **616 PR records across 7 pages** (100 + 100 + 100 + 100 + 100 + 100 + 16); 591 distinct head refs.
-- Active target workflow inventory: **0 queued/in-progress/waiting/pending/requested Actions runs** at this snapshot.
-- Deterministic reconciliation: `reconcile_inventory(snapshot)` from `mojtaba-arvin/github-repository-bootstrap/scripts/github-repository-bootstrap/branch_reconciliation.py`, Bootstrap main `f14629e02d866a8e97cf2cae9d20b5e2ba41a0e0` (file SHA `3f09c5de0db788ea5b02c88c66747b568c8585a7`), schema file SHA `6107ad4381d524a09ff7fba6787b88aaf2e1da95`. Branch and open-PR inventories are complete; all 3 open PRs reconcile as `MATCHED`; `inventory_complete=true`.
-- Main has **66 SQL migrations (001–066)** and 66 runner registrations. Migration 067 is reserved exclusively to parent #804 by coordinator #232 / merged PR #806, and is not merged to main; 068+ remains unallocated.
-- `feature_list.json`: **95 entries / 0 accepted pass flags**. No acceptance flag was changed.
+- Repository: `mojtaba-arvin/ai-service-marketplace`.
+- Branch inventory: **18 refs including main / 17 non-default**. `GET /branches?per_page=100&page=1` and `GET /git/matching-refs/heads/` each returned 18; the complete ref/SHA sets match exactly.
+- Open-PR inventory: **2 PRs**, #266 and #276. Both head refs resolve to their exact PR head SHAs. No PRICE-004 implementation PR remains open.
+- Main contains **67 SQL migrations (001–067)**. Migration 067 is present in main, registered exactly once in `apps/api/cmd/migrate/main.go`, and referenced exactly once by the PostgreSQL test fixture. Migration 067 remains exclusively allocated to PRICE-004 / #804 through coordinator #232 and merged PR #806; 068+ remains unallocated.
+- `feature_list.json` remains **95 entries / 0 accepted pass flags**. Merge and CI evidence do not establish product-feature acceptance.
+- PR #816 merged the CI capability at `98d5c4d84bf533f80fa7711bd86e910eb98bc54d`. The workflow now has `workflow_dispatch.verify_full`, Gateway request-ID correlation, the dedicated `make verify-full` job, automatic path selection for migration/Compose/verification/CI inputs, and aggregate `verify` enforcement.
+- PR #817 merged by squash at `96e94bf6f2c871372e596e7cdda3fdbf5de23291`, from exact head `8608d2916dcccdf04c1bcfca7553ca18f59cef76`. Its diff was exactly four implementation files; its source branch `fix/issue-812-port-menu-identity-guard-current-main` is absent from the live branch inventory after merge.
+- PR #817 exact-head PR CI [#49137434420](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49137434420) passed. Gateway-dispatched `workflow_dispatch.verify_full=true` [#49137702777](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49137702777) passed on the exact head, including full Compose verification, repository verification, PostgreSQL/browser/backup-restore E2E, production image builds and aggregate `verify`.
+- Post-merge main CI [#49138109325](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49138109325) and Security [#49138109310](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49138109310) both passed. The main CI included `make verify-full`, repository verification, PostgreSQL/browser integration and production image builds; Security passed CodeQL Go, Python and JavaScript/TypeScript.
+- PR #813 is closed unmerged as superseded by #817. Its branch `fix/issue-812-port-menu-identity-guard` remains intentionally preserved as historical evidence at `8d66f0a85f38d0d01083de8b26d1fde0956a215c`. Its tree `415e391eefbabb1451e12c9036c51207c1bebeff` equals the post-merge main tree, and its four implementation blobs are identical to the merged #817 blobs. No force-push, rebase or history rewrite was used.
+- The former #817 implementation branch was retired by GitHub after merge; the original #813 branch is preserved rather than deleted because its history documents the superseded merge attempt. No GH-005 deletion request was made for that historical ref.
 
 ### Open PRs
 
-| PR | Head SHA | Base SHA | State and disposition |
+| PR | Head SHA | Relation to current main | State and disposition |
 |---|---|---|---|
-| #266 — scheduled-order canonical events | `3c41223acf1c9fb886f04f4332ec73188f116b6d` | `1e844de40c53b585eeb8c67c7bb76fb51c007f37` | Draft; 26 ahead / 965 behind; mergeable=false; Work Item Guard failed on exact head. PRESERVE_ACTIVE. #626 adopter-owned compatibility evidence is absent; do not replay, merge or activate. |
-| #276 — cancellation canonical events | `f7a01b3b41a5d5aaa67c071d6221be1e87cf252e` | `599e3f055ed1c89f30fdc7db52ffbe900274e1d1` | Draft; 14 ahead / 1 behind current main (the only intervening commit is documentation PR #811); exact-head CI, Security, CodeQL, DB/browser integration, images, Guard and Commit Identity passed. PRESERVE_ACTIVE; #626 remains a hard merge/activation gate. No external sink was contacted. |
-| #813 — PRICE-004 clean implementation port | `8772dcdb0fe32d4d1dd8bb1b0ca5786e5231074c` | `0bc77fea529d6d058c7a18f06ff9fa8549908b3f` | Draft; 4 commits ahead / 0 behind; exactly 4 implementation files; mergeable=true. All exact-head required checks passed, including Commit Identity, Guard, CodeQL, PostgreSQL/browser/backup-restore integration and production images. `make verify-full` has not run; keep Draft. Child Issue #812; parent feature/allocation Issue #804. |
+| #266 — scheduled-order canonical events | `3c41223acf1c9fb886f04f4332ec73188f116b6d` | 26 ahead / 970 behind | Draft; Work Item Guard failed on exact head. PRESERVE_ACTIVE. #626 adopter-owned compatibility evidence is absent; do not replay, merge or activate. |
+| #276 — cancellation canonical events | `f7a01b3b41a5d5aaa67c071d6221be1e87cf252e` | 14 ahead / 4 behind | Draft; exact-head CI/Security/CodeQL/DB-browser integration and Commit Identity passed. PRESERVE_ACTIVE; #626 remains a hard merge/activation gate. No external sink was contacted. |
 
-### Terminal refs deleted or superseded
+### PRICE-004 branch dispositions
+
+| PR / branch | Exact head | Disposition |
+|---|---|---|
+| #817 / `fix/issue-812-port-menu-identity-guard-current-main` | `8608d2916dcccdf04c1bcfca7553ca18f59cef76` | MERGED by squash into main at `96e94bf6f2c871372e596e7cdda3fdbf5de23291`; source branch absent after merge. |
+| #813 / `fix/issue-812-port-menu-identity-guard` | `8d66f0a85f38d0d01083de8b26d1fde0956a215c` | CLOSED_UNMERGED / PRESERVE_HISTORICAL. Tree equals main; identical feature blobs are integrated by #817. Retain the original branch/PR record as evidence; no force-push or deletion. |
+| #804 / `fix/issue-804-price-menu-identity-guard` | `da12b59cc90dba74812aaa90167e4c7cb3840e7e` | CLOSED_UNMERGED / PRESERVE_HISTORICAL. Earlier Gateway-authored merge commit failed Commit Identity; the original branch/history remains untouched. |
+
+Older inventory and disposition sections below are historical snapshots. This live snapshot supersedes their open-PR counts, main SHA, migration count and PRICE-004 status.
+
+## Terminal refs deleted or superseded
 
 Seven Gateway GH-005 deletions used exact expected-SHA guards and post-operation exact-ref 404 read-backs. Gateway reports `expected_sha_guard=true` and `atomic_sha_guard=false`; the guard is not atomic. Two merged documentation branches were separately auto-deleted by GitHub after squash merges.
 
