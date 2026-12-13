@@ -498,3 +498,10 @@ The protected default branch remains `main` at `d4116a38a468b999c09c81eb1a01d868
 - Queue snapshots #587/#603 are superseded by later coordinator refreshes and current main's #800 queue state. Do not merge stale queue text over the current migration-066/067 allocation ledger.
 - Commit-identity policy snapshots #589/#602 are older revisions; Issue #282 is closed and main carries the current policy. Preserve history, do not merge older verifier/workflow versions.
 - All four branch refs exactly match their associated PR head SHAs; no push-event runs were returned.
+
+
+## Branch lifecycle follow-up — workspace loading chain (2026-12-13)
+
+- Reviewed four additional exact matched closed/unmerged PR heads; total reviewed is now 45 of 212, leaving 167 matched records plus 11 stale observations.
+- Workspace-loading branches #606/#613/#618/#620 are superseded by merged PR #622. Issue #612 explicitly records the final branch contract as merged to main with no active branch; preserve the earlier replay history and avoid duplicate UI/test changes.
+- All four branch refs exactly match their associated PR head SHAs; no push-event runs were returned.
