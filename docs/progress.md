@@ -2,16 +2,19 @@
 
 > Rolling evidence snapshot: 2026-12-13 (refreshed after live branch-lifecycle reconciliation). Earlier snapshots remain historical evidence. Never mark a feature accepted without reproducible evidence reviewed and recorded by the authorized maintainer.
 
-## Latest execution snapshot — 2026-12-13 (after PR #817 and PR #816)
+## Latest execution snapshot — 2026-12-13 (after PR #819)
 
-- Protected `main`: `96e94bf6f2c871372e596e7cdda3fdbf5de23291`.
-- Branch inventory: **18 refs including main / 17 non-default**. The branches endpoint and matching-refs endpoint each returned 18; their complete ref/SHA sets match exactly.
-- Open-PR inventory: **#266 and #276 only**. Both remain Draft. #266 is 26 ahead / 970 behind; #276 is 14 ahead / 4 behind. Both remain gated by adopter-owned compatibility evidence in #626.
+- Protected `main`: `2b36d1983a4262168110b12a88516ec93b0b9d03`. The 18-ref snapshot below is immediately before creating Issue #820's temporary audit branch; that branch is intentionally excluded.
+- Branch inventory: **18 refs including main / 17 non-default**. Page 1 returned 18, page 2 returned 0, and the complete matching-refs set is identical. The Issue #820 audit branch was created after this snapshot and is intentionally excluded.
+- Open-PR inventory: **#266 and #276 only**; page 1 returned 2 and page 2 returned 0. Both remain Draft. #266 is 26 ahead / 970 behind; #276 is 14 ahead / 4 behind. Both remain gated by adopter-owned compatibility evidence in #626.
+- Deterministic branch reconciliation from Bootstrap `reconcile_inventory(snapshot)`: `inventory_complete=true`; both open PR heads are `MATCHED`; 18 branch records reconciled. No queued/in-progress/waiting/pending/requested target Actions runs remained at this snapshot.
 - PR #816 merged at `98d5c4d84bf533f80fa7711bd86e910eb98bc54d`. It adds the `workflow_dispatch.verify_full` boolean input, Gateway request-ID correlation through `gateway_request_id` / `run-name`, a dedicated `make verify-full` job, automatic full verification for migration/Compose/verification/CI inputs, and aggregate-check enforcement. Its source branch is no longer present in the live branch inventory.
 - PR #817 merged by squash at `96e94bf6f2c871372e596e7cdda3fdbf5de23291` from exact head `8608d2916dcccdf04c1bcfca7553ca18f59cef76`. It contains exactly four implementation files; its source branch is no longer present after merge.
-- PR #813 is closed unmerged as superseded by #817. Its branch `fix/issue-812-port-menu-identity-guard` is deliberately retained as historical evidence at `8d66f0a85f38d0d01083de8b26d1fde0956a215c`. Its tree `415e391eefbabb1451e12c9036c51207c1bebeff` equals the post-merge main tree; its four implementation blobs are identical to the merged #817 blobs. No force-push or history rewrite was used.
+- PR #819 merged by squash at `2b36d1983a4262168110b12a88516ec93b0b9d03`; it refreshed `docs/branch-lifecycle-audit.md` and `docs/progress.md`, and its source branch was auto-deleted.
+- PR #813 is closed unmerged as superseded by #817. Its branch `fix/issue-812-port-menu-identity-guard` is deliberately retained at `8d66f0a85f38d0d01083de8b26d1fde0956a215c`; it is 5 ahead / 2 behind current main. Its tree differs from current main only in the two docs files merged by #819; all four implementation blobs are identical to the merged #817 blobs. No force-push or history rewrite was used.
 - Exact-head PR #817 CI run [#49137434420](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49137434420) passed. Gateway-dispatched `workflow_dispatch.verify_full=true` run [#49137702777](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49137702777) also passed on the exact PR head.
 - Post-merge main CI run [#49138109325](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49138109325) passed, including `make verify-full`, repository verification, PostgreSQL/browser/backup-restore integration, production image builds and aggregate `verify`. Main Security run [#49138109310](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49138109310) passed CodeQL Go, Python and JavaScript/TypeScript.
+- Post-merge docs-refresh CI [#49138965963](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49138965963) and Security [#49138965951](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49138965951) also passed on main SHA `2b36d1983a4262168110b12a88516ec93b0b9d03`.
 - Main contains **67 SQL migrations (001–067)**. Migration 067 appears exactly once in the migration runner and once in the PostgreSQL test fixture. It remains exclusively allocated to PRICE-004 / #804 through coordinator #232 and merged PR #806; migration 068+ remains unallocated.
 - `feature_list.json` remains **95 entries / 0 accepted pass flags**. No feature acceptance flag, production configuration or runtime activation was changed by these merges.
 
