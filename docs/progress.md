@@ -513,3 +513,9 @@ The protected default branch remains `main` at `d4116a38a468b999c09c81eb1a01d868
 - Auth-abuse telemetry PR #664 is superseded by the merged #673 replay; retention-policy draft #667 is superseded by merged #678.
 - Offline-sync deployment-key branches #658/#660 are superseded by merged #666. Issue #653 remains open for owner-controlled production secret provisioning and recovery evidence; no secret was provisioned or changed.
 - All four branch refs exactly match their associated PR head SHAs; no push-event runs were returned.
+
+
+## Shared-tree active branch finding — 2026-12-13
+
+- The first complete GraphQL tree page found that the active #286 and #289 issue branches share the exact same commit SHA `fabd68d434d2d07e85566d13e9c89577953e1e83` and tree SHA `321a3cfd567dcda2d0088b57d74a6357049420f5`.
+- Both issues remain open and neither branch has a PR; preserve both issue reservations rather than deleting one as a duplicate.
