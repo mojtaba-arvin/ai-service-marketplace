@@ -1,17 +1,25 @@
 # Development Progress
 
-> Rolling evidence snapshot: 2026-12-13 (refreshed after live branch-lifecycle reconciliation). Earlier snapshots remain historical evidence. Never mark a feature accepted without reproducible evidence reviewed and recorded by the authorized maintainer.
+> Rolling evidence snapshot: 2026-12-13 (post-PR #803 merge and #804 implementation kickoff). Earlier snapshots remain historical evidence. Never mark a feature accepted without reproducible evidence reviewed and recorded by the authorized maintainer.
 
 ## Latest execution snapshot — 2026-12-13
 
-- Protected `main` remains at `4b9e3d272390d0de6b31e9bb02183da5e14ff556`.
-- Complete branch inventory: **17 refs including main / 16 non-default**. Branch-list and direct matching-ref inventories agree.
-- Complete open-PR inventory: #266, #276 and #803; all three head refs directly resolve to the exact PR head SHAs. No in-progress workflow runs at the snapshot.
-- Six terminal/superseded refs were deleted through Gateway GH-005 with expected-SHA guards and post-delete 404 read-backs: PR #798's withdrawn branch; PR #613/#618/#620 branches superseded by merged #622; PR #738 branch superseded by merged #739; and PR #466 branch superseded by merged #531/#605. Full evidence is in `docs/branch-lifecycle-audit.md`.
-- The other 16 non-default branches remain explicitly classified as active or historical; no branch with an explicit preservation instruction or unresolved unique implementation was deleted.
-- PR #266 and #276 remain Draft and blocked by adopter-owned compatibility evidence in #626. Internal CI/placeholder receivers do not satisfy that gate.
-- PR #803 carries the refreshed branch audit and this progress update; it must pass exact-head required checks before merge.
-- `feature_list.json` remains 95 entries / 0 accepted pass flags; main remains at 65 migrations, with migration 066 not merged. No acceptance mutation or migration renumbering occurred.
+- Protected `main` is `fc47b705c82adc0876146be1f3450e00edbce446`; PR #803 is squash-merged at this SHA, Issue #802 is closed, and its source branch was automatically deleted.
+- Complete branch inventory after the merge and #804 kickoff: **17 refs including main / 16 non-default**. Branch-list and direct matching-ref inventories agree.
+- Complete open-PR inventory: #266 and #276. Both exact head refs resolve; no in-progress workflow runs at the snapshot.
+- Six terminal/superseded refs were deleted through Gateway GH-005 with exact expected-SHA guards and post-delete 404 read-backs; PR #803's branch was automatically deleted after merge. Full evidence is in `docs/branch-lifecycle-audit.md`.
+- The 16 remaining non-default refs have explicit active or historical preservation reasons. The new active implementation branch is `fix/issue-804-price-menu-identity-guard`, created from this main SHA; its current head is recorded in GitHub.
+- PR #266 remains Draft at 26 ahead / 964 behind; PR #276 remains Draft at 12 ahead / 1 behind. Both remain blocked by adopter-owned external consumer evidence in #626. Do not rebase, merge or activate them while the gate is unresolved.
+- PRICE-004 follow-up #804 is now actionable: PR #806 merged the exclusive migration-067 allocation through coordinator #232. Main has **66 numbered migrations (001–066)**; migration 067 is being implemented only on the #804 branch, with exactly one runner registration. Migration 068+ remains unallocated.
+- `feature_list.json` remains 95 entries / 0 accepted pass flags. No acceptance mutation, public route, PSP integration, ledger posting, invoice issuance or real-money movement is authorized by this implementation.
+
+## Current roadmap execution — PRICE-004 follow-up (#804)
+
+- Allocation source: #232 coordinator decision, merged in PR #806 at `4b9e3d272390d0de6b31e9bb02183da5e14ff556`.
+- Branch: `fix/issue-804-price-menu-identity-guard`, created from `main` `fc47b705c82adc0876146be1f3450e00edbce446`; implementation work is in progress.
+- Migration: `067_service_package_menu_identity_guard.sql`; additive only. It guards referenced `service_price_menus.category_id/service_code` identity through immutable price-version and package references, with `FOR SHARE` reference-insert locks and a conflicting identity-update lock.
+- Tests cover both reference tables, both concurrent orderings, identity immutability, unchanged identity updates and the unrelated `active_version_id` update.
+- No new HTTP/OpenAPI route, payment-provider call, ledger posting, invoice issuance, event emission or production activation.
 
 ## Product direction
 
@@ -356,21 +364,19 @@ Source snapshot: protected `main` at `72b628158623d6886966de1b2e77294cdf5d1f4f`.
 
 ### Remaining open implementation PRs and blockers
 
-| PR | Exact head | Relation to current main | Disposition |
-|---|---|---|---|
-| #276 — canonical cancellation producers | `390a66b23960d3609de7659eff8ffedbba141d59` | 18 ahead / 0 behind; clean/mergeable | Keep Draft. External adopter compatibility evidence #626 is still absent; do not merge or activate. |
-| #266 — canonical scheduled-order producers | `3c41223acf1c9fb886f04f4332ec73188f116b6d` | 26 ahead / 955 behind; diverged | Keep Draft and preserve. Do not update/rebase or merge while #626 is unresolved. |
-| #803 — branch lifecycle audit | `436546209a56d7a14bc3e3d92146bd15f2000a72` at inventory time | Documentation-only audit branch | Refreshing this document and `docs/progress.md`; exact-head checks must pass before merge. |
+| Work | Exact head / relation | Current disposition |
+|---|---|---|
+| PR #266 — canonical scheduled-order producers | `3c41223acf1c9fb886f04f4332ec73188f116b6d`; 26 ahead / 964 behind current main | Keep Draft. External adopter compatibility evidence #626 is absent; do not rebase, merge or activate. |
+| PR #276 — canonical cancellation producers | `390a66b23960d3609de7659eff8ffedbba141d59`; 12 ahead / 1 behind current main | Keep Draft. External adopter compatibility evidence #626 is absent; do not update or merge. |
+| Issue #804 — PRICE-004 identity guard | Branch `fix/issue-804-price-menu-identity-guard`; migration 067 allocated by merged PR #806 | Active implementation. Migration body, one runner registration and PostgreSQL regression/concurrency tests are in progress on the issue-linked branch. |
 
-Issue #626 remains open. Internal CI and the checked-in placeholder receiver are not adopter-owned consumer evidence.
-
-### Branch-lifecycle snapshot — 2026-12-13
+### Branch-lifecycle snapshot — post-PR #803 merge
 
 - Branch inventory is complete: **17 refs across 1 page, including protected main**; direct matching refs independently return the same 17 names and SHAs.
-- Open-PR inventory is complete: **3 PRs (#266, #276 and #803)**. Direct branch refs match all three current PR heads; the pure reconciliation contract reports all three as MATCHED.
-- Six terminal/superseded refs were deleted with Gateway GH-005 after exact-SHA, workflow/dependency and tree-content review; each exact ref was verified absent. See `docs/branch-lifecycle-audit.md` for refs, SHAs and Gateway records.
-- The remaining 16 non-default refs have explicit PRESERVE_ACTIVE or PRESERVE_HISTORICAL dispositions. No deletion was inferred from age or closed-PR state alone.
-- No default-branch rewrite, force-push, direct push to `main`, required-check bypass or CI weakening occurred. Gateway's expected-SHA guard was verified as non-atomic and is reported as such.
+- Open-PR inventory is complete: **2 PRs (#266 and #276)**. Both head refs match their current branch refs; no in-progress workflows at the snapshot.
+- Six terminal/superseded refs were deleted with Gateway GH-005 and exact-ref 404 read-backs. PR #803's source branch was separately removed by GitHub's automatic delete-after-merge setting.
+- The remaining 16 non-default refs have explicit PRESERVE_ACTIVE or PRESERVE_HISTORICAL dispositions, including the new #804 implementation branch. No deletion was inferred from age or closed-PR state alone.
+- No default-branch rewrite, force-push, direct push to `main`, required-check bypass or CI weakening occurred. Gateway's expected-SHA guard was non-atomic and is reported as such.
 
 ### Acceptance boundary
 
