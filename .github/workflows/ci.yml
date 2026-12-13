@@ -7,6 +7,12 @@ on:
   merge_group:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      verify_full:
+        description: "Run the full local Compose health verification"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -24,6 +30,7 @@ jobs:
       api_image: ${{ steps.paths.outputs.api_image }}
       web_image: ${{ steps.paths.outputs.web_image }}
       images: ${{ steps.paths.outputs.images }}
+      full_verify: ${{ steps.paths.outputs.full_verify }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -45,6 +52,7 @@ jobs:
           integration=true
           api_image=true
           web_image=true
+          full_verify=false
           if [[ "$EVENT_NAME" != "workflow_dispatch" ]]; then
             case "$EVENT_NAME" in
               pull_request)
@@ -85,6 +93,11 @@ jobs:
                     ;;
                 esac
                 case "$path" in
+                  apps/api/migrations/*|apps/api/cmd/migrate/*|infra/compose*.yml|compose.yml|scripts/verify.sh|Makefile)
+                    full_verify=true
+                    ;;
+                esac
+                case "$path" in
                   apps/api/*|.dockerignore|.github/workflows/ci.yml)
                     api_image=true
                     ;;
@@ -102,10 +115,10 @@ jobs:
           if [[ "$api_image" == "true" || "$web_image" == "true" ]]; then
             images=true
           fi
-          printf 'integration=%s\napi_image=%s\nweb_image=%s\nimages=%s\n' \
-            "$integration" "$api_image" "$web_image" "$images" >> "$GITHUB_OUTPUT"
-          printf 'Integration: %s\nAPI image: %s\nWeb image: %s\n' \
-            "$integration" "$api_image" "$web_image"
+          printf 'integration=%s\napi_image=%s\nweb_image=%s\nimages=%s\nfull_verify=%s\n' \
+            "$integration" "$api_image" "$web_image" "$images" "$full_verify" >> "$GITHUB_OUTPUT"
+          printf 'Integration: %s\nAPI image: %s\nWeb image: %s\nFull Compose verification: %s\n' \
+            "$integration" "$api_image" "$web_image" "$full_verify"
 
   repository:
     name: Repository verification
@@ -242,10 +255,28 @@ jobs:
           cache-from: type=gha,scope=web-image
           cache-to: ${{ github.event_name == 'push' && 'type=gha,scope=web-image,mode=max' || '' }}
 
+  full:
+    name: Full Compose verification
+    needs: changes
+    if: needs.changes.outputs.full_verify == 'true' || (github.event_name == 'workflow_dispatch' && inputs.verify_full)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+          cache-dependency-path: apps/api/go.mod
+      - name: Run full repository and Compose health verification
+        run: make verify-full
+
   verify:
     name: verify
     if: always()
-    needs: [changes, repository, integration, images]
+    needs: [changes, repository, integration, images, full]
     runs-on: ubuntu-latest
     steps:
       - name: Require all applicable verification lanes
@@ -256,6 +287,9 @@ jobs:
           INTEGRATION_REQUIRED: ${{ needs.changes.outputs.integration }}
           IMAGES_RESULT: ${{ needs.images.result }}
           IMAGES_REQUIRED: ${{ needs.changes.outputs.images }}
+          FULL_RESULT: ${{ needs.full.result }}
+          FULL_REQUIRED: ${{ needs.changes.outputs.full_verify }}
+          FULL_DISPATCHED: ${{ github.event_name == 'workflow_dispatch' && inputs.verify_full }}
         shell: bash
         run: |
           set -euo pipefail
@@ -263,6 +297,7 @@ jobs:
           printf 'Repository verification: %s\n' "$REPOSITORY_RESULT"
           printf 'PostgreSQL/browser integration: %s (required=%s)\n' "$INTEGRATION_RESULT" "$INTEGRATION_REQUIRED"
           printf 'Production image builds: %s (required=%s)\n' "$IMAGES_RESULT" "$IMAGES_REQUIRED"
+          printf 'Full Compose verification: %s (required=%s, manual=%s)\n' "$FULL_RESULT" "$FULL_REQUIRED" "$FULL_DISPATCHED"
           [[ "$CHANGES_RESULT" == "success" ]]
           [[ "$REPOSITORY_RESULT" == "success" ]]
           if [[ "$INTEGRATION_REQUIRED" == "true" ]]; then
@@ -276,4 +311,10 @@ jobs:
           else
             [[ "$IMAGES_RESULT" == "skipped" ]]
             echo "Container builds explicitly skipped: no image inputs changed."
+          fi
+          if [[ "$FULL_REQUIRED" == "true" || "$FULL_DISPATCHED" == "true" ]]; then
+            [[ "$FULL_RESULT" == "success" ]]
+          else
+            [[ "$FULL_RESULT" == "skipped" ]]
+            echo "Full Compose verification explicitly skipped: no migration or Compose verification inputs changed."
           fi
