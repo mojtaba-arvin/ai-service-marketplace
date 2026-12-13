@@ -429,3 +429,7 @@ The branch lifecycle Skill's valid primary dispositions are used here: UNRESOLVE
 | #441 | test/issue-57-release-verification-mainline-2026-11-30 | 3d9ec7de0ba4291502e6c28b53af01c8bf51e728 | #57 OPEN | HISTORICAL | UNRESOLVED | Closed PR; no active workflow; exact tree differs from main. Preserve this ref and PR evidence; GH-005 deletion eligibility is not met. |
 
 Second-pass result: 87 additional exact matched closed/unmerged branch heads reviewed; 87/87 tree comparisons differ from main; 0 deletion attempts; 0 active workflow runs. All 212 exact matched closed/unmerged PR records are now accounted for (125 previously documented current matches + 87 in this pass). The 11 stale observations and 16 no-PR refs remain separately tracked above.
+
+## Post-snapshot coordinator branch — 2026-12-13
+
+After the audit snapshot at base main d4116a38a468b999c09c81eb1a01d868e9309184 (235 refs / 611 PR records), the migration-067 coordinator task created branch docs/issue-232-migration-067-allocation and draft PR #806 from that same base. Current live inventory is therefore 236 refs / 612 PR records, with 216 exact matched PR heads (4 open PR heads: #266, #276, #803 and #806; 212 closed/unmerged). PR #806 is a new active coordinator branch after the audit snapshot; it is not part of the 87 historical branches reviewed above.
