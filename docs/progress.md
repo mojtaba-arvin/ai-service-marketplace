@@ -634,3 +634,11 @@ The protected default branch remains `main` at `d4116a38a468b999c09c81eb1a01d868
 - TRUST-002 branches #351/#555/#561 are historical and archived. Independently dereferenced all three annotated tags and verified each resolves to the exact recorded commit. Their unique tree/history means no branch deletion is authorized; #566 merged the current-main worker implementation.
 - Issue #318 remains open for adopter-approved policy #502 and coordinated DB/evidence-volume/key-ring restore evidence. Automatic deletion remains disabled without the approved policy bundle.
 - No push-event runs were returned for these seven old heads.
+
+
+## Branch lifecycle follow-up — ADMIN-002 shell and feature flags (2026-12-13)
+
+- Reviewed eight additional exact matched closed/unmerged PR heads; total reviewed is now 125 of 212, leaving 87 matched records plus 11 stale observations.
+- Admin shell/UX branches #432/#434/#426/#433 are superseded by merged #435. Feature-flag spec branches #375/#394/#391 are superseded by merged docs #400/#426; module-private domain branch #436 is superseded by merged #437.
+- Issue #313 remains open and unaccepted: the production registry is empty pending capability-owner approval; shared persistence/migration/grant/HTTP/OpenAPI and route registry remain #232-owned. The admin npm build/typecheck remains an explicit CI verification gap; green repository checks are not admin build evidence.
+- No push-event runs were returned for these eight superseded heads.
