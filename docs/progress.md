@@ -690,3 +690,12 @@ The protected default branch remains `main` at `d4116a38a468b999c09c81eb1a01d868
 - Main SHA `d4116a38a468b999c09c81eb1a01d868e9309184` has tree `c98bcc98e6444147ed38783812304ed650f66896`; no non-default branch has an identical tree.
 - Duplicate-tree groups: #286/#289; #335–#339; and B2B delivery #564/#565. All are separately preserved based on issue/PR ownership.
 - No current branch qualifies for GH-005 tree-equality deletion. Do not retry deletion for stale/ancestor branches; the #318 GH-005 rejection is consistent with the full inventory.
+
+
+## Branch lifecycle follow-up — M14 AI safety evaluation (#89) (2026-12-13)
+
+- Reviewed ten additional exact matched closed/unmerged PR heads; total reviewed is now 142 of 212, leaving 70 matched records plus 11 stale observations.
+- M14 product-wide offline evaluation branches #346/#459/#464/#473/#489/#504/#519/#521/#525/#532 are superseded by merged PR #539 at `6a4051fc29c8fb376528f0051150f4a85d566891`. Main contains the seven-capability deterministic evaluation, prompt/dataset governance and redaction-before-inference tests.
+- Compared all 15 v4 paths against main: 13 blobs are identical; the two differing docs/verify files are older and main contains later project/B2B/identity verification content. No unique implementation remains.
+- Issue #89 is closed. No live model provider, paid inference, production AI behavior or model-quality claim is enabled by these synthetic offline fixtures.
+- No push-event runs were returned for these ten superseded heads.
