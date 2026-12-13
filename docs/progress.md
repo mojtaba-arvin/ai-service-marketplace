@@ -642,3 +642,10 @@ The protected default branch remains `main` at `d4116a38a468b999c09c81eb1a01d868
 - Admin shell/UX branches #432/#434/#426/#433 are superseded by merged #435. Feature-flag spec branches #375/#394/#391 are superseded by merged docs #400/#426; module-private domain branch #436 is superseded by merged #437.
 - Issue #313 remains open and unaccepted: the production registry is empty pending capability-owner approval; shared persistence/migration/grant/HTTP/OpenAPI and route registry remain #232-owned. The admin npm build/typecheck remains an explicit CI verification gap; green repository checks are not admin build evidence.
 - No push-event runs were returned for these eight superseded heads.
+
+
+## Branch lifecycle follow-up — evidence lifecycle authorization (2026-12-13)
+
+- Reviewed one additional exact matched closed/unmerged PR head; total reviewed is now 126 of 212, leaving 86 matched records plus 11 stale observations.
+- The legacy #217 branch is retained with a verified annotated archive tag pointing to exact SHA `0a7080ded95162e9298cf1f417e536cca6c59699`; the current-main implementation merged through #550. Preserve the legacy tree; do not retry deletion.
+- Issue #217 is closed. Separate `incident:evidence:manage` authorization remains distinct from #318's retryable byte-deletion workflow and does not imply any automatic deletion policy.
