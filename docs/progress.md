@@ -5,16 +5,16 @@
 ## Latest execution snapshot — 2026-12-13 (post #803/#806)
 
 - Protected `main`: `fc47b705c82adc0876146be1f3450e00edbce446`.
-- Complete branch and matching-ref inventories: **19 refs including main / 18 non-default**; independent API inventories match exactly on one page. This snapshot includes the temporary empty #807 ref (GH-005 deletion queued) and the active documentation branch for Issue #808.
-- Complete open-PR inventory: #266, #276 and #804; all three head refs directly resolve to exact PR head SHAs. Historical PR inventory: 613 records over 7 pages; 588 distinct PR head refs.
-- The deterministic branch reconciler reports `inventory_complete=true` and `MATCHED` for all three open PR heads. No active target workflow runs were observed at the pre-mutation snapshot.
+- Complete branch and matching-ref inventories: **19 refs including main / 18 non-default**; both independent inventories returned 19 and their ref/SHA sets match exactly.
+- Complete open-PR inventory: #266, #276, #804 and #809; all four head refs directly resolve to exact PR head SHAs. Historical PR inventory: **614 records over 7 pages; 589 distinct head refs**.
+- Deterministic branch reconciliation: `inventory_complete=true`; all four open PRs are `MATCHED`. Active target workflow inventory: 2 in progress (#276 CI/Security) and 3 queued (#809 CI/Security/Commit Identity); no waiting/pending/requested runs.
 - Six terminal/superseded refs were previously deleted through Gateway GH-005 with expected-SHA guards and post-delete 404 read-backs; full evidence and exact SHAs are in `docs/branch-lifecycle-audit.md`. GH-005 reports a non-atomic SHA precondition; no atomicity is claimed.
 - PR #266 remains Draft and divergent (26 ahead / 965 behind); its current Work Item Guard check failed. It is preserved and not replayed while adopter-owned compatibility evidence in #626 is absent.
-- PR #276 remains Draft; current head `390a66b23960d3609de7659eff8ffedbba141d59` is 12 ahead / 1 behind current main and all observed required checks pass on that exact head. Gateway GH-020 request #5044 is queued/dispatching to update from main with an expected-head guard. No update is claimed until terminal result and read-back. #626 remains a hard merge/activation gate.
+- PR #276 remains Draft at head `bdc4cd2cf19597ea73dda8e6a40d2894142c1028`, 13 ahead / 0 behind current main. Gateway GH-020 #5044 completed successfully: old head `390a66b23960d3609de7659eff8ffedbba141d59` was updated from main `fc47b705c82adc0876146be1f3450e00edbce446`; Gateway verified the new head/base. Exact-head CI/Security are running; other observed required checks have passed. #626 remains a hard merge/activation gate.
 - PR #804 remains Draft at head `1f5833c201d0a24f964eda0e201ae6ad7b3ad868`; all required contexts pass on that exact head, but `make verify-full` has not run. Migration 067 is reserved exclusively to #804 but is not merged.
 - Issue #807 was closed as not planned after file-level comparison proved the offline key-ring, re-encryption worker, maintenance command and tests are already on main; main's migration 051 and integration files are newer/stricter. Its historical #657 source branch remains preserved as explicitly required. No migration 068 was allocated.
-- The temporary empty #807 branch points exactly to main and has no unique tree content. Gateway GH-005 request #5047 is queued; deletion is not claimed until terminal result and exact-ref 404 read-back.
-- Issue #808 owns this post-merge audit refresh on `docs/issue-808-branch-lifecycle-post-merge-refresh`; the branch was created from exact main SHA `fc47b705c82adc0876146be1f3450e00edbce446`.
+- The temporary empty #807 branch points exactly to main and has no unique tree content. Gateway GH-005 #5047 is queued; deletion is not claimed until terminal result and exact-ref 404 read-back.
+- Issue #808 is tracked by documentation PR #809. The audit branch was created from exact main SHA `fc47b705c82adc0876146be1f3450e00edbce446`; PR #809 is 2 commits ahead / 0 behind with exactly two documentation files changed. CI, Security and Commit Identity are queued on its current head.
 - Main contains **66 SQL migrations (001–066)** with 66 runner registrations. Migration 067 is allocated to #804 but remains on its PR branch; 068+ is unallocated.
 - `feature_list.json` remains **95 entries / 0 accepted pass flags**. No feature acceptance flag or production configuration was changed.
 
