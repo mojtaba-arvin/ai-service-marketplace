@@ -543,3 +543,12 @@ The protected default branch remains `main` at `d4116a38a468b999c09c81eb1a01d868
 - The stale PR #387 head remains separately recorded among the 11 stale observations; it must not be double-counted as a matched branch record.
 - Issue #386 is closed; the current mainline permission prerequisite is present. ADMIN-003's audit-search route/query work remains separately owned by #315.
 - No push-event runs were returned for these five old heads.
+
+
+## Branch lifecycle follow-up — GROW-003 publication service (2026-12-13)
+
+- Reviewed five additional exact matched closed/unmerged PR heads; total reviewed is now 71 of 212, leaving 141 matched records plus 11 stale observations.
+- GROW-003 module-private lifecycle branches #556/#570/#578/#583/#585 are superseded by merged PR #594; shared persistence, grants, audit, eligibility transaction and routes merged separately in #647.
+- The issue's previous GH-005 deletion attempt for v3 was rejected because its tree differs from current main. The issue explicitly forbids retrying v3-v5 deletion; preserve all historical snapshots.
+- Issue #522 is closed. Web rendering/editorial UI and sitemap consumption remain #523-owned; no SEO indexing/deployment claim is made.
+- No push-event workflow runs were returned for these five old heads.
