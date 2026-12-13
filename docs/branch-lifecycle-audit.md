@@ -5,10 +5,10 @@
 - Repository: `mojtaba-arvin/ai-service-marketplace`
 - Default branch: `main`; exact SHA: `fc47b705c82adc0876146be1f3450e00edbce446`.
 - Branch inventory: **19 refs including main / 18 non-default**. `GET /branches?per_page=100&page=1` returned 19; independent `GET /git/matching-refs/heads/` returned 19. Ref/SHA sets match exactly; one page, complete.
-- Open-PR inventory: **3 PRs** (#266, #276, #804), one page, complete. Each head ref was independently resolved and matched the branch inventory and PR head SHA.
-- Historical PR inventory: **613 PR records across 7 pages** (100 + 100 + 100 + 100 + 100 + 100 + 13); 588 distinct head refs.
-- Active target workflow inventory: **0** queued/in-progress/waiting/pending/requested runs at the pre-mutation snapshot.
-- Deterministic reconciliation: `reconcile_inventory(snapshot)` from `mojtaba-arvin/github-repository-bootstrap/scripts/github-repository-bootstrap/branch_reconciliation.py`, Bootstrap main `f14629e02d866a8e97cf2cae9d20b5e2ba41a0e0` (file SHA `3f09c5de0db788ea5b02c88c66747b568c8585a7`), schema file SHA `6107ad4381d524a09ff7fba6787b88aaf2e1da95`. Open-PR inventory is complete (one page), branch inventory is complete, and all 3 open PRs reconcile as `MATCHED`; `inventory_complete=true`.
+- Open-PR inventory: **4 PRs** (#266, #276, #804, #809), one page, complete. Each head ref was independently resolved and matched the branch inventory and PR head SHA.
+- Historical PR inventory: **614 PR records across 7 pages** (100 + 100 + 100 + 100 + 100 + 100 + 14); 589 distinct head refs.
+- Active target workflow inventory: **2 in progress and 3 queued** at this snapshot; 0 waiting/pending/requested. #276 CI/Security are in progress; #809 CI/Security/Commit Identity are queued.
+- Deterministic reconciliation: `reconcile_inventory(snapshot)` from `mojtaba-arvin/github-repository-bootstrap/scripts/github-repository-bootstrap/branch_reconciliation.py`, Bootstrap main `f14629e02d866a8e97cf2cae9d20b5e2ba41a0e0` (file SHA `3f09c5de0db788ea5b02c88c66747b568c8585a7`), schema file SHA `6107ad4381d524a09ff7fba6787b88aaf2e1da95`. Open-PR inventory is complete (one page), branch inventory is complete, and all 4 open PRs reconcile as `MATCHED`; `inventory_complete=true`.
 - Main has **66 SQL migrations (001–066)** and exactly 66 runner registrations. Migration 067 is reserved exclusively to #804 but is not merged; 068+ remains unallocated.
 - `feature_list.json`: **95 entries / 0 accepted pass flags**. No acceptance flag was changed.
 
@@ -17,8 +17,9 @@
 | PR | Head SHA | Base SHA | State and disposition |
 |---|---|---|---|
 | #266 — scheduled-order canonical events | `3c41223acf1c9fb886f04f4332ec73188f116b6d` | `1e844de40c53b585eeb8c67c7bb76fb51c007f37` | Draft; 26 ahead / 965 behind; mergeable=false; Work Item Guard failed on exact head. PRESERVE_ACTIVE. #626 adopter-owned compatibility evidence is absent; do not replay, merge or activate. |
-| #276 — cancellation canonical events | `390a66b23960d3609de7659eff8ffedbba141d59` | `4b9e3d272390d0de6b31e9bb02183da5e14ff556` | Draft; 12 ahead / 1 behind current main; mergeable=true; all observed required checks pass on this exact head. Gateway GH-020 request #5044 is queued/dispatching to update from current main with expected head SHA; no update is claimed until terminal result and read-back. PRESERVE_ACTIVE; #626 remains a hard merge/activation gate. |
+| #276 — cancellation canonical events | `bdc4cd2cf19597ea73dda8e6a40d2894142c1028` | `fc47b705c82adc0876146be1f3450e00edbce446` | Draft; 13 ahead / 0 behind current main; mergeable=true. Gateway GH-020 #5044 completed successfully: previous head `390a66b...` updated to `bdc4cd2...`, base `fc47b...`, verified=true. Exact-head CI/Security are running; dependency review, Commit Identity, Guard and path checks have passed; Bootstrap-only guard skipped because no bootstrap-managed files changed. PRESERVE_ACTIVE; #626 remains a hard merge/activation gate. |
 | #804 — PRICE-004 menu identity integrity | `1f5833c201d0a24f964eda0e201ae6ad7b3ad868` | `fc47b705c82adc0876146be1f3450e00edbce446` | Draft; 11 commits, 7 files; mergeable=true; all required contexts pass on exact head. `make verify-full` has not run, so the PR remains Draft. PRESERVE_ACTIVE. |
+| #809 — branch-lifecycle audit refresh | `b5458dea3f6e4011a65c5417b4ff04d08683fe95` (pre-refresh commit) | `fc47b705c82adc0876146be1f3450e00edbce446` | Ready for review; 2 commits, 2 documentation files; 2 ahead / 0 behind; mergeable=true. CI, Security and Commit Identity are queued on this exact head. PRESERVE_ACTIVE; this audit commit advances its own branch. |
 
 ### Terminal refs deleted in the previous verified pass
 
@@ -49,8 +50,8 @@ All six deletions used Gateway GH-005, exact expected branch/default SHAs, compl
 | `feature/issue-712-finance-invoice-persistence-current-main` | `781387845f061e69be419bd9d38689f42a28f578` | PR #716; Issue #712 | PRESERVE_HISTORICAL. Migration 059 was superseded by migration 060 in #724; issue preserves original branch/history. |
 | `feature/issue-719-public-growth-resolver-contract` | `8223b6aff5df4fd50ccac53c66c133000bf11352` | PR #722; Issue #719 | PRESERVE_HISTORICAL. Issue preserves original branch/commits; current-main resolver work was superseded by merged PR #725. |
 | `feature/issue-807-offline-sync-key-ring-current-main` | `fc47b705c82adc0876146be1f3450e00edbce446` | Closed Issue #807; no PR | DELETE authorized; GH-005 request #5047 is queued, not terminal. This temporary ref points exactly to main and has no unique commits/tree content. Issue #807 was closed as not planned after deeper comparison proved the key-ring implementation already exists on main. No deletion is claimed until Gateway result and exact-ref 404 read-back. |
-| `docs/issue-808-branch-lifecycle-post-merge-refresh` | `fc47b705c82adc0876146be1f3450e00edbce446` (pre-audit-update head) | Issue #808; PR not yet opened | PRESERVE_ACTIVE. This documentation branch owns the post-#803/#806 audit and progress refresh; this commit advances its head. |
-| `fix/issue-275-migrate-cancellation-producers-to-canonical-tenant` | `390a66b23960d3609de7659eff8ffedbba141d59` | PR #276; Issues #275/#626 | PRESERVE_ACTIVE. Draft, 12 ahead / 1 behind current main; all observed required checks pass on exact head. GH-020 #5044 is queued/dispatching with expected head SHA; no update is claimed until read-back. #626 blocks merge/activation. |
+| `docs/issue-808-branch-lifecycle-post-merge-refresh` | `b5458dea3f6e4011a65c5417b4ff04d08683fe95` (pre-refresh commit) | PR #809; Issue #808 | PRESERVE_ACTIVE. Documentation-only post-#803/#806 audit refresh; this commit advances its head. |
+| `fix/issue-275-migrate-cancellation-producers-to-canonical-tenant` | `bdc4cd2cf19597ea73dda8e6a40d2894142c1028` | PR #276; Issues #275/#626 | PRESERVE_ACTIVE. Draft, 13 ahead / 0 behind current main. GH-020 #5044 updated the branch from `390a66b...` and verified the exact new head/base; CI/Security are running on the new SHA. #626 blocks merge/activation. |
 | `fix/issue-627-work-item-guard-execution` | `51fdd369dfdce7c73983c9b6a5854f7d0e620b1a` | PR #632; Issue #627 | PRESERVE_HISTORICAL. Issue explicitly preserves this historical branch unchanged; later current-main path merged via #634. |
 | `fix/issue-734-align-diagnostics-and-provider-tests` | `8632453485302a697c5b9ac655c980404cdce16a` | PR #743; Issues #734/#750 | PRESERVE_HISTORICAL. Unique runner/provider tests are not merged; Align is deferred and requires an explicit product decision before reintroduction. |
 | `fix/issue-750-align-ci-diagnostics` | `05242db2692b902f9419f23f4aec75650bf2ba7c` | PR #754; Issue #750 | PRESERVE_HISTORICAL. Distinct diagnostic categorization is not in main; keep as a future candidate, not an active required CI gate. |
@@ -62,7 +63,7 @@ All six deletions used Gateway GH-005, exact expected branch/default SHAs, compl
 - #314 remains dependent on #232/#87 and its historical migration 036 conflicts with main.
 - #804 remains Draft until `make verify-full` succeeds; green CI does not substitute for the explicit full-stack Compose health check.
 - #657's old branch is a preserved historical snapshot, not an integration candidate. Current main already contains the key-ring/re-encryption implementation and a stricter migration 051.
-- #807 deletion and #276 branch update are Gateway operations still pending terminal result/read-back at this snapshot.
+- #276 branch update is complete via Gateway GH-020 #5044 and exact head read-back matches. #807 deletion remains queued via GH-005 #5047; no deletion is claimed until terminal result and exact-ref 404 read-back.
 - No protected default-branch rewrite, direct write to main, force-push, required-check bypass, CI weakening, feature acceptance mutation, migration renumbering, or production event/key operation occurred.
 - All six prior deletions were guarded but non-atomic (`atomic_sha_guard=false`); each was followed by an authoritative exact-ref 404 read-back. No other branch deletion is reported complete.
 
