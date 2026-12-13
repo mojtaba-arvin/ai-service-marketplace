@@ -114,7 +114,7 @@ PR #805 merged the PRICE-004 specification-only follow-up at `d4116a38a468b999c0
 
 ## Next work
 
-1. Finish the remaining 116 matched closed/unmerged PR-record reviews, grouped by issue and replacement PR; do not bulk-delete.
+1. Finish the remaining 111 matched closed/unmerged PR-record reviews, grouped by issue and replacement PR; do not bulk-delete.
 2. Resolve the 9 stale closed/unmerged PR-head records and 2 stale merged PR-head records across 9 current refs against their issue contracts and branch histories.
 3. The #792 archive sequence is complete: the original head is preserved by `archive/branch-lifecycle-pr792-reconciled-1933546`; the current head was reconciled to main with a non-force two-parent merge; GH-005 request #4429 deleted the exact ref and direct read-back returned 404.
 4. Keep #266/#276 Draft until adopter-owned #626 evidence is available. Keep #803 Draft until all 212 matched closed/unmerged records and remaining stale refs have explicit dispositions and exact-head checks pass.
@@ -190,6 +190,11 @@ The live inventory was re-read against protected `main` SHA `d4116a38a468b999c09
 | `feature/issue-288-localized-growth-content-after-invoice-merge` | `b122a0e2f4cac3ea0930ed8809c9a0e2beecd126` | #500 | `PRESERVE_HISTORICAL` | One ahead / 775 behind; same three paths. Superseded by #515 and merged #526. |
 | `feature/issue-288-localized-growth-content-after-playbook-merge` | `74c2b21c95a7483aef65de3a020d0d9ef5ac6134` | #515 | `PRESERVE_HISTORICAL` | One ahead / 774 behind; same three paths. Superseded by #524 and merged #526. |
 | `feature/issue-288-publish-localized-service-region-content-current-main` | `d02f433cafae09403711945f3fc30675894bee22` | #524 | `PRESERVE_HISTORICAL` | Three ahead / 769 behind; same three resolver/spec paths. Superseded by merged current-main-v2 PR #526; preserve replay history. |
+| `feature/issue-342-professional-crm-business-reporting` | `8915e525d8ef85ce6379989bddb0f53ed9956628` | #360 | `PRESERVE_HISTORICAL` | 13 ahead / 778 behind; professional CRM/reporting implementation and tests. Superseded by current-main replay chain and Finance-backed #610/#711. |
+| `feature/issue-342-professional-crm-business-reporting-current-main-20261130` | `025f2e657555e220c34f7d1b484cc65b058cea39` | #469 | `PRESERVE_HISTORICAL` | One ahead / 777 behind; two CRM/report files. Superseded by #478/#494/#509 and merged #711. |
+| `feature/issue-342-professional-crm-business-reporting-after-payment-merge` | `b9cd3e63439513194139903b8658b874f652b42d` | #478 | `PRESERVE_HISTORICAL` | One ahead / 776 behind; same two files. Superseded by #494/#509 and merged #711. |
+| `feature/issue-342-professional-crm-business-reporting-after-invoice-merge` | `9437081dc9a470be6b1397e1953e2247ac434c96` | #494 | `PRESERVE_HISTORICAL` | One ahead / 775 behind; same two files. Superseded by #509 and merged #711. |
+| `feature/issue-342-professional-crm-business-reporting-after-playbook-merge` | `ee20016cc7815f4bf7381fcbc4277fc9ea6fa761` | #509 | `PRESERVE_HISTORICAL` | One ahead / 636 behind; same two CRM/report files. Main's `professional_crm.go` and test are newer (639/650 lines vs 485/307); #610/#711 now provide Finance-backed income reconciliation. Do not merge this older snapshot. |
 | `ci/issue-581-align-bootstrap-no-bot-commit` | `fce0876521c68ea47208d090fc760a710633ee3c` | #752 | `PRESERVE_HISTORICAL` | Nine ahead / 38 behind; protected workflow, runner and test changes. PR #752 says the same file contents were transferred to the exact reserved #581 branch/PR #756. PR #756 is also closed unmerged and #581 remains open; retain this duplicate history until the canonical #581 disposition is settled. |
 | `fix/issue-734-align-diagnostics-and-provider-tests` | `8632453485302a697c5b9ac655c980404cdce16a` | #743 | `PRESERVE_HISTORICAL` | 28 ahead / 38 behind; unique runner and tests. PR #743 closed without merge. Issue #750 supersedes its older live-provider acceptance wording and defers the work; preserve rather than merge. |
 | `docs/align-ci-live-validation` | `1e5c80f5f44522e54ecd946480088bcb60d785c2` | #741 | `PRESERVE_HISTORICAL` | One ahead / 38 behind; documentation-only live Align validation plan. PR #741 was deliberately not merged pending live provider evidence; Issue #734 now says future reintroduction requires a new issue-linked branch. |
@@ -233,7 +238,7 @@ The live inventory was re-read against protected `main` SHA `d4116a38a468b999c09
 | `docs/issue-662-identity-retention-policy-current-main` | `7b7f865764cdae1f045d28877bf8819b626e596d` | #669 | `PRESERVE_HISTORICAL` | One ahead / 464 behind; one design document. Superseded by #674/#677 and merged #678; preserve the old policy draft while #662 awaits adopter inputs. |
 | `feature/issue-661-auth-abuse-telemetry-current-main` | `546999e0456191d2eae9135f43302fa94657c3ad` | #668 | `PRESERVE_HISTORICAL` | Seven ahead / 469 behind; seven paths. Superseded by #672 and merged PR #673; preserve its original implementation/check history. |
 
-No branch in this pass met the DELETE preconditions. These are historical unique-tree snapshots; GH-005 was not dispatched against them. Ninety-six matched closed/unmerged PR records have now been reviewed, reducing the 212 matched records to 116 remaining. The 11 stale PR-head observations (9 closed/unmerged and 2 merged) remain separate and unresolved.
+No branch in this pass met the DELETE preconditions. These are historical unique-tree snapshots; GH-005 was not dispatched against them. One hundred and one matched closed/unmerged PR records have now been reviewed, reducing the 212 matched records to 111 remaining. The 11 stale PR-head observations (9 closed/unmerged and 2 merged) remain separate and unresolved.
 
 
 ## Deterministic open-PR reconciliation — 2026-12-13
