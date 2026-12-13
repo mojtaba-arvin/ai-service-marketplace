@@ -561,3 +561,10 @@ The protected default branch remains `main` at `d4116a38a468b999c09c81eb1a01d868
 - PR #702's v6 head is no longer a live ref; its unique history was preserved in the consolidated branch through merge commit `47d8f7c3f73489b4989b1b0b30f8dd9825e2eb8f`, then PR #721 merged. Do not recreate or delete the absent ref.
 - Issue #537 remains open for #718 canonical outbox publisher/worker/process/HTTP integration; #87/#626 adopter compatibility and #703 credential-owner/recovery evidence remain hard activation gates. No live endpoint or real secret is enabled.
 - No push-event runs were returned for the six superseded heads.
+
+
+## Branch lifecycle follow-up — FIN-008 rule lifecycle routes (2026-12-13)
+
+- Reviewed one additional exact matched closed/unmerged PR head; total reviewed is now 78 of 212, leaving 134 matched records plus 11 stale observations.
+- PR #636's v2 branch is historical; its route handler and HTTP test blobs already match main. The issue-reserved v3 route/OpenAPI implementation merged through #638, while the separate #635 effective-window guard merged through #637.
+- The v3 ref was removed after merge. The original and current-main no-PR branches are stale historical snapshots; no active #598 worker branch remains. Corrected the stale branch-contract note on Issue #598.
