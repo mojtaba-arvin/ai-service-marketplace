@@ -625,3 +625,12 @@ The protected default branch remains `main` at `d4116a38a468b999c09c81eb1a01d868
 - FIN-008 pure evaluator branches #350/#485/#499/#514/#530/#540 are superseded by merged #548. Rule application/idempotency merged via #576, persistence/reversals via #624, and explicit non-cash expiry via #704.
 - Corrected Issue #311. Migration 036 in the original branch must not be replayed; main already owns it. Issue #311 remains open for shared migration/grant/ledger/outbox/HTTP/OpenAPI and cross-feature integration via #232, #308 and #310. No policy rates are invented.
 - No push-event runs were returned for these six superseded heads.
+
+
+## Branch lifecycle follow-up — ADMIN-003 and TRUST-002 (2026-12-13)
+
+- Reviewed seven additional exact matched closed/unmerged PR heads; total reviewed is now 117 of 212, leaving 95 matched records plus 11 stale observations.
+- ADMIN-003 documentation branches #388/#397/#402/#405 are superseded by merged docs-only PR #408. Issue #315 remains blocked on #313's route registry, #386's persisted `operator:audit:read` grant and #232 shared registration; no runtime search endpoint/UI was added.
+- TRUST-002 branches #351/#555/#561 are historical and archived. Independently dereferenced all three annotated tags and verified each resolves to the exact recorded commit. Their unique tree/history means no branch deletion is authorized; #566 merged the current-main worker implementation.
+- Issue #318 remains open for adopter-approved policy #502 and coordinated DB/evidence-volume/key-ring restore evidence. Automatic deletion remains disabled without the approved policy bundle.
+- No push-event runs were returned for these seven old heads.
