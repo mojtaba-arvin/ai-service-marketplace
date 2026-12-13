@@ -593,3 +593,11 @@ The protected default branch remains `main` at `d4116a38a468b999c09c81eb1a01d868
 - Compared #513 to main: token verifier, verifier tests and identity test are identical; its only code delta is an older SQL variant without the quoted `provider` identifiers now present on main. Do not replay.
 - Corrected Issue #271. Shared nonce/link tables, callback routes and OpenAPI remain #232-owned; no live provider credentials are enabled.
 - No push-event runs were returned for these three superseded heads.
+
+
+## Branch lifecycle follow-up — GROW-003 localized content resolver (2026-12-13)
+
+- Reviewed five additional exact matched closed/unmerged PR heads; total reviewed is now 96 of 212, leaving 116 matched records plus 11 stale observations.
+- GROW-003 module-private resolver/spec branches #381/#486/#500/#515/#524 are superseded by merged PR #526. The resolver, exact market/locale/service/region matching and deterministic canonical/sitemap contract are on main.
+- Issue #288 remains open for persistence-backed publication lifecycle (#522), web editorial/public rendering (#523), and shared migration/HTTP/OpenAPI registration (#232). Do not treat resolver merge as complete feature acceptance.
+- No push-event runs were returned for these five superseded heads.
