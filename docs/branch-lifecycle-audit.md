@@ -114,7 +114,7 @@ PR #805 merged the PRICE-004 specification-only follow-up at `d4116a38a468b999c0
 
 ## Next work
 
-1. Finish the 212 matched closed/unmerged PR-record review, grouped by issue and replacement PR; do not bulk-delete.
+1. Finish the remaining 202 matched closed/unmerged PR-record reviews, grouped by issue and replacement PR; do not bulk-delete.
 2. Resolve the 9 stale closed/unmerged PR-head records and 2 stale merged PR-head records across 9 current refs against their issue contracts and branch histories.
 3. The #792 archive sequence is complete: the original head is preserved by `archive/branch-lifecycle-pr792-reconciled-1933546`; the current head was reconciled to main with a non-force two-parent merge; GH-005 request #4429 deleted the exact ref and direct read-back returned 404.
 4. Keep #266/#276 Draft until adopter-owned #626 evidence is available. Keep #803 Draft until all 212 matched closed/unmerged records and remaining stale refs have explicit dispositions and exact-head checks pass.
@@ -127,3 +127,27 @@ PR #805 merged the PRICE-004 specification-only follow-up at `d4116a38a468b999c0
 - Use Gateway GH-005 for deletions and GH-003/GH-007 for approved ref/tag operations.
 - An archive tag preserves a commit but does not, by itself, satisfy GH-005's tree-equality guard.
 - A missing PR head ref is not a branch deletion candidate; it is already absent.
+
+
+## 2026-12-13 first disposition pass
+
+The live inventory was re-read against protected `main` SHA `d4116a38a468b999c09c81eb1a01d868e9309184`:
+- Branch listing pagination: 100 + 100 + 35; terminal cursor exhausted; 235 refs (234 non-default).
+- Independent direct Git refs: 235 unique refs.
+- Pull requests: 611 records across 7 pages (100 + 100 + 100 + 100 + 100 + 100 + 11); 3 open PRs (#266, #276, #803).
+- The ten PR-head records below were directly resolved in their head repository. Each observed ref SHA exactly matched its PR head SHA. No push-event workflow runs were returned for these ten exact SHAs; closed-PR workflow history is not treated as active work.
+
+| Branch | Exact head SHA | PR | Disposition | Evidence / reason |
+|---|---|---:|---|---|
+| `docs/issue-232-refresh-migration-065-queue` | `e5cab73696775a43f1c437728d0a1cf53710eae0` | #799 | `PRESERVE_HISTORICAL` | One ahead / nine behind; only the shared integration queue document differs. Its migration-065 snapshot is superseded by the later #800 queue refresh and current migration-066 state. Preserve the old checkpoint; do not merge stale queue text. |
+| `docs/issue-232-integration-queue-post-065-current-main` | `b05c52e05e9c10b606141cdbdf9d848c88bfe4d9` | #796 | `PRESERVE_HISTORICAL` | Two ahead / nine behind; only the shared integration queue document differs. PR #796 explicitly says #800 reapplies the reviewed refresh on current main and retains this branch pending exact-SHA lifecycle reconciliation. |
+| `docs/issue-798-reconcile-pricing-and-branch-lifecycle-20261212` | `4e7190b912ad183357c0ae879af6136fc633d30a` | #798 | `PRESERVE_HISTORICAL` | One ahead / nine behind; the only changed path is `feature_list.json`. PR #798 was withdrawn after Work Item Guard rejected edits to existing PRICE-001/002/003 records. Do not merge this change or alter acceptance flags. |
+| `fix/issue-750-align-ci-diagnostics` | `05242db2692b902f9419f23f4aec75650bf2ba7c` | #754 | `PRESERVE_HISTORICAL` | Four ahead / 38 behind; runner diagnostics only. PR #754 is a duplicate of #743. Issue #750 explicitly defers Gemini/Mistral credential validation and future Align reintroduction; do not merge or treat this as a current release gate. |
+| `ci/issue-581-align-bootstrap-no-bot-commit` | `fce0876521c68ea47208d090fc760a710633ee3c` | #752 | `PRESERVE_HISTORICAL` | Nine ahead / 38 behind; protected workflow, runner and test changes. PR #752 says the same file contents were transferred to the exact reserved #581 branch/PR #756. PR #756 is also closed unmerged and #581 remains open; retain this duplicate history until the canonical #581 disposition is settled. |
+| `fix/issue-734-align-diagnostics-and-provider-tests` | `8632453485302a697c5b9ac655c980404cdce16a` | #743 | `PRESERVE_HISTORICAL` | 28 ahead / 38 behind; unique runner and tests. PR #743 closed without merge. Issue #750 supersedes its older live-provider acceptance wording and defers the work; preserve rather than merge. |
+| `docs/align-ci-live-validation` | `1e5c80f5f44522e54ecd946480088bcb60d785c2` | #741 | `PRESERVE_HISTORICAL` | One ahead / 38 behind; documentation-only live Align validation plan. PR #741 was deliberately not merged pending live provider evidence; Issue #734 now says future reintroduction requires a new issue-linked branch. |
+| `ci/issue-734-selective-align-checks-rerun` | `0ee9e3f8e224c2560f64d1fced3378830d110843` | #738 | `PRESERVE_HISTORICAL` | 20 ahead / 51 behind; unique Align runner/test changes. PR #738 closed without merge; Issue #734 has no active implementation branch and requires a new branch if reintroduced. |
+| `feature/issue-719-public-growth-resolver-contract` | `8223b6aff5df4fd50ccac53c66c133000bf11352` | #722 | `PRESERVE_HISTORICAL` | Nine ahead / 202 behind; module-private resolver code. PR #722 closed without merge; the public resolver was subsequently integrated through PR #725 and Issue #719 is closed. Retain the old implementation history pending the separate tree/archive review. |
+| `feature/issue-537-b2b-webhook-postgres-repository-current-main-v5` | `0efa13eadda471000cacfd6bfb1e9316c22fa903` | #700 | `UNRESOLVED` | Four ahead / 312 behind with four unique B2B repository paths. Issue #537 remains open and PR #721 later merged a repository slice, but equivalence of this branch's exact code to the merged implementation has not yet been established. Preserve; do not merge or delete until file-level comparison is complete. |
+
+No branch in this pass met the DELETE preconditions. These are historical or unresolved unique-tree snapshots; GH-005 was not dispatched against them. The 212 matched closed/unmerged PR records are reduced by ten reviewed records to 202 remaining; the 11 stale PR-head observations (9 closed/unmerged and 2 merged) remain separate and unresolved.
