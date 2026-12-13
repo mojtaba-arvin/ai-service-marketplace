@@ -93,7 +93,7 @@ jobs:
                     ;;
                 esac
                 case "$path" in
-                  apps/api/migrations/*|apps/api/cmd/migrate/*|infra/compose*.yml|compose.yml|scripts/verify.sh|Makefile)
+                  apps/api/migrations/*|apps/api/cmd/migrate/*|infra/compose*.yml|compose.yml|scripts/verify.sh|Makefile|.github/workflows/ci.yml)
                     full_verify=true
                     ;;
                 esac
