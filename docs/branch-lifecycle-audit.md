@@ -114,7 +114,7 @@ PR #805 merged the PRICE-004 specification-only follow-up at `d4116a38a468b999c0
 
 ## Next work
 
-1. Finish the remaining 84 matched closed/unmerged PR-record reviews, grouped by issue and replacement PR; do not bulk-delete.
+1. Finish the remaining 80 matched closed/unmerged PR-record reviews, grouped by issue and replacement PR; do not bulk-delete.
 2. Resolve the 9 stale closed/unmerged PR-head records and 2 stale merged PR-head records across 9 current refs against their issue contracts and branch histories.
 3. The #792 archive sequence is complete: the original head is preserved by `archive/branch-lifecycle-pr792-reconciled-1933546`; the current head was reconciled to main with a non-force two-parent merge; GH-005 request #4429 deleted the exact ref and direct read-back returned 404.
 4. Keep #266/#276 Draft until adopter-owned #626 evidence is available. Keep #803 Draft until all 212 matched closed/unmerged records and remaining stale refs have explicit dispositions and exact-head checks pass.
@@ -219,6 +219,10 @@ The live inventory was re-read against protected `main` SHA `d4116a38a468b999c09
 | `feature/issue-217-add-separately-authorized-evidence-lifecycle-management` | `0a7080ded95162e9298cf1f417e536cca6c59699` | #249 | `PRESERVE_HISTORICAL` | 46 ahead / 837 behind; unique legacy evidence-lifecycle tree. Verified archive tag `archive-issue-217-legacy-branch-20261212` resolves to this exact SHA. Superseded by merged current-main PR #550; preserve the archived branch and do not retry deletion. |
 | `feature/issue-314-analytics-event-time-finality` | `014af4915784334888b1ee1fcf4d260d7cdec041` | #354 | `PRESERVE_HISTORICAL` | 104 ahead / 936 behind; 17 analytics/projector/worker/migration/OpenAPI paths. Migration 036 is already occupied by main's ledger guard; upstream #87/#297/#299/#301 contracts and a fresh #232 migration slot are prerequisites. Do not merge or replay this stale branch. |
 | `feature/issue-316-operator-step-up-approval` | `b8c18166f82b1cc4a9bcad6429899fc05ad55b6c` | #378 | `PRESERVE_HISTORICAL` | One ahead / 880 behind; documentation-only ADMIN-004 step-up contract. Superseded by merged current-main docs PR #395 (`043a0d93e581433d98991d18aefa0f53ea31ebad`); no runtime, migration or route was implemented. |
+| `test/issue-57-marketplace-release-verification` | `cc99e5009b147e6dc19bfc7323ee94bee32eb777` | #452 | `PRESERVE_HISTORICAL` | Ten ahead / 778 behind; OTP-unavailable regression and release evidence checklist. Superseded by #468/#545/#554 and current main's expanded evidence matrix. |
+| `test/issue-57-marketplace-release-verification-current-main-20261130` | `53f717676b84e8b6cc2a53cb45930e8e1b52c035` | #468 | `PRESERVE_HISTORICAL` | One ahead / 777 behind; same two paths. Superseded by #545/#554 and current main. |
+| `test/issue-57-marketplace-release-verification-current-main-v2` | `09d45d88837e41ba82cb13916fce8be5d6e38283` | #545 | `PRESERVE_HISTORICAL` | Two ahead / 758 behind; same two paths. Superseded by #554 and current main. |
+| `test/issue-57-marketplace-release-verification-current-main-v3` | `27475f866d6173d534334d90deaef41d6bec29fc` | #554 | `PRESERVE_HISTORICAL` | Two ahead / 722 behind; OTP test blob is byte-identical to main; its 82-line evidence doc is older than main's 119-line version. No unique diff remains. |
 | `docs/issue-313-admin-002-contracts-current-main` | `278a856239e1d6d97105f90fd6bf7cc5ee92964a` | #391 | `PRESERVE_HISTORICAL` | Two ahead / 879 behind; feature-flag and UX contracts. Superseded by #400/#426 and the merged #435/#437 paths. |
 | `docs/issue-313-admin-002-ux-current-main` | `c3ad0ea0c0f0a492344043bf6cb07de266bb463e` | #426 | `PRESERVE_HISTORICAL` | One ahead / 835 behind; UX contract only. Superseded by #430/#433 and merged shell/UX PR #435. |
 | `docs/issue-313-admin-002-ux-final` | `6ce03aa81fe23a68a890f623909caa61c792aab9` | #433 | `PRESERVE_HISTORICAL` | Two ahead / 832 behind; UX contract only. Superseded by merged consolidated shell/UX PR #435. |
@@ -265,7 +269,7 @@ The live inventory was re-read against protected `main` SHA `d4116a38a468b999c09
 | `docs/issue-662-identity-retention-policy-current-main` | `7b7f865764cdae1f045d28877bf8819b626e596d` | #669 | `PRESERVE_HISTORICAL` | One ahead / 464 behind; one design document. Superseded by #674/#677 and merged #678; preserve the old policy draft while #662 awaits adopter inputs. |
 | `feature/issue-661-auth-abuse-telemetry-current-main` | `546999e0456191d2eae9135f43302fa94657c3ad` | #668 | `PRESERVE_HISTORICAL` | Seven ahead / 469 behind; seven paths. Superseded by #672 and merged PR #673; preserve its original implementation/check history. |
 
-No branch in this pass met the DELETE preconditions. These are historical unique-tree snapshots; GH-005 was not dispatched against them. One hundred and twenty-eight matched closed/unmerged PR records have now been reviewed, reducing the 212 matched records to 84 remaining. The 11 stale PR-head observations (9 closed/unmerged and 2 merged) remain separate and unresolved.
+No branch in this pass met the DELETE preconditions. These are historical unique-tree snapshots; GH-005 was not dispatched against them. One hundred and thirty-two matched closed/unmerged PR records have now been reviewed, reducing the 212 matched records to 80 remaining. The 11 stale PR-head observations (9 closed/unmerged and 2 merged) remain separate and unresolved.
 
 
 ## Deterministic open-PR reconciliation — 2026-12-13
