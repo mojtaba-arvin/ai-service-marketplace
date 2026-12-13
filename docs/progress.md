@@ -699,3 +699,12 @@ The protected default branch remains `main` at `d4116a38a468b999c09c81eb1a01d868
 - Compared all 15 v4 paths against main: 13 blobs are identical; the two differing docs/verify files are older and main contains later project/B2B/identity verification content. No unique implementation remains.
 - Issue #89 is closed. No live model provider, paid inference, production AI behavior or model-quality claim is enabled by these synthetic offline fixtures.
 - No push-event runs were returned for these ten superseded heads.
+
+
+## Branch lifecycle correction — 2026-12-13
+
+- Revalidated the complete branch and PR inventories: 235 refs (234 non-default), 611 PR records, 215 exact matched PR heads (3 open, 212 closed/unmerged), 11 stale PR-head observations, 385 absent PR-head records, and 16 no-PR refs.
+- Corrected the previous 142/70 disposition arithmetic: 126 unique PR numbers were in the first-pass table, but one head was stale; the 16 no-PR reservations must not be counted as PR records. Thus 125 current matched closed/unmerged PR records were covered and 87 remained.
+- Reviewed all 87 remaining closed/unmerged exact-head branches. Compared each against current main and fetched each branch commit tree: 0/87 trees equal main. No queued or in-progress Actions runs were present.
+- All 212 exact matched closed/unmerged PR records now have a branch-level disposition. The 87 new historical branches are retained as UNRESOLVED for deletion because GH-005 tree eligibility and per-ref non-atomic race acknowledgement are not satisfied. No branch was force-pushed or deleted.
+- feature_list.json still contains 95 records with 0 accepted (passes=true) and 0 verified_by attestations. Issue Tracker currently has 98 open and 95 closed issues. Branch cleanup is not product-feature acceptance.
