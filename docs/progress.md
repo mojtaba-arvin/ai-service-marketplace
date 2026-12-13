@@ -400,3 +400,12 @@ Protected `main` is now `d4116a38a468b999c09c81eb1a01d868e9309184` after PR #805
 - **Verified GH-005 retirements:** archived and deleted the superseded #731/PR #745, #641/PR #651, #619-v1/PR #701, and #792/PR #792 refs. Each exact original head remains recoverable through its annotated archive tag; each working ref was tree-reconciled and independently read back as absent after deletion.
 - **Explicitly preserved history:** #308 v2 remains because Issue #308 preserves its branch/history; #712 and #719 remain because their replacement PRs explicitly preserve the original branches/history. The #308 deletion request was closed before execution. The remaining stale/closed PR heads are not bulk-delete candidates.
 - **Audit remaining:** 212 matched closed/unmerged PR records still need issue-level and tree-level disposition review; 9 stale branch refs / 11 stale PR-head records remain. The no-PR inventory has 16 non-default refs, all individually preserved under their linked issue/history contracts.
+
+
+## Branch lifecycle execution update — 2026-12-13
+
+- Re-read protected `main` at `d4116a38a468b999c09c81eb1a01d868e9309184`; branch inventory is complete at 235 refs (100 + 100 + 35), independent Git refs contain 235 unique refs, and all 611 PR records were paginated across seven pages.
+- Reviewed ten exact matched closed/unmerged PR-head records and recorded their individual dispositions in `docs/branch-lifecycle-audit.md`. Nine are preserved as historical snapshots; the #700 B2B repository branch remains unresolved pending file-level comparison with merged PR #721. No branch met deletion preconditions.
+- Gateway GH-022 qualification succeeded for this public target using the repository-pinned Gateway `4e860a14efc0376661e05930d1394481d61162fd`, Skill `0.1.0-dev.19`, App installation `189590100`, and the verified `contents:write`, `administration:read`, `pull_requests:read` permission set.
+- PR #803 commit-identity failure was traced to its genuine Gateway GH-020 merge commit. The PR now documents the automation provenance and carries `allow-automation-commits`; exact-head Commit Identity, CI and Security checks pass at the reviewed head before this report refresh.
+- No default-branch writes, force pushes, protection bypasses, acceptance-flag edits, or destructive ref mutations were performed.
