@@ -1,15 +1,15 @@
-## Live branch-lifecycle reconciliation — 2026-12-13 (post #809 merge)
+## Live branch-lifecycle reconciliation — 2026-12-13 (post PRICE-004 clean port)
 
-**Status:** Complete branch and PR inventories for the post-#809 state. All 17 non-default refs have an explicit disposition. The temporary #807 ref and merged #809 documentation ref are absent; all explicitly preserved historical refs remain.
+**Snapshot:** Main `0bc77fea529d6d058c7a18f06ff9fa8549908b3f`, captured immediately before creating the Issue #814 documentation branch. That temporary audit branch is intentionally outside this snapshot.
 
 - Repository: `mojtaba-arvin/ai-service-marketplace`
-- Default branch: `main`; exact SHA: `599e3f055ed1c89f30fdc7db52ffbe900274e1d1` (squash merge of PR #809).
+- Default branch: `main`; exact SHA: `0bc77fea529d6d058c7a18f06ff9fa8549908b3f`.
 - Branch inventory: **18 refs including main / 17 non-default**. `GET /branches?per_page=100&page=1` returned 18; independent `GET /git/matching-refs/heads/` returned 18. Ref/SHA sets match exactly; one page, complete.
-- Open-PR inventory: **3 PRs** (#266, #276, #804), one page, complete. Each head ref was independently resolved and matched the branch inventory and PR head SHA.
-- Historical PR inventory: **614 PR records across 7 pages** (100 + 100 + 100 + 100 + 100 + 100 + 14); 589 distinct head refs.
-- Active target workflow inventory: **2 in-progress Actions runs**, both for PR #276's current head `f7a01b3b41a5d5aaa67c071d6221be1e87cf252e` (CI and Security); no queued/waiting/pending/requested Actions runs at this snapshot.
+- Open-PR inventory: **3 PRs** (#266, #276, #813), one page, complete. Each head ref was independently resolved and matched the branch inventory and PR head SHA.
+- Historical PR inventory: **616 PR records across 7 pages** (100 + 100 + 100 + 100 + 100 + 100 + 16); 591 distinct head refs.
+- Active target workflow inventory: **0 queued/in-progress/waiting/pending/requested Actions runs** at this snapshot.
 - Deterministic reconciliation: `reconcile_inventory(snapshot)` from `mojtaba-arvin/github-repository-bootstrap/scripts/github-repository-bootstrap/branch_reconciliation.py`, Bootstrap main `f14629e02d866a8e97cf2cae9d20b5e2ba41a0e0` (file SHA `3f09c5de0db788ea5b02c88c66747b568c8585a7`), schema file SHA `6107ad4381d524a09ff7fba6787b88aaf2e1da95`. Branch and open-PR inventories are complete; all 3 open PRs reconcile as `MATCHED`; `inventory_complete=true`.
-- Main has **66 SQL migrations (001–066)** and 66 runner registrations. Migration 067 is reserved exclusively to #804 by the coordinator decision merged in PR #806, but is not merged to main; 068+ remains unallocated.
+- Main has **66 SQL migrations (001–066)** and 66 runner registrations. Migration 067 is reserved exclusively to parent #804 by coordinator #232 / merged PR #806, and is not merged to main; 068+ remains unallocated.
 - `feature_list.json`: **95 entries / 0 accepted pass flags**. No acceptance flag was changed.
 
 ### Open PRs
@@ -17,12 +17,12 @@
 | PR | Head SHA | Base SHA | State and disposition |
 |---|---|---|---|
 | #266 — scheduled-order canonical events | `3c41223acf1c9fb886f04f4332ec73188f116b6d` | `1e844de40c53b585eeb8c67c7bb76fb51c007f37` | Draft; 26 ahead / 965 behind; mergeable=false; Work Item Guard failed on exact head. PRESERVE_ACTIVE. #626 adopter-owned compatibility evidence is absent; do not replay, merge or activate. |
-| #276 — cancellation canonical events | `f7a01b3b41a5d5aaa67c071d6221be1e87cf252e` | `599e3f055ed1c89f30fdc7db52ffbe900274e1d1` | Draft; 14 ahead / 0 behind current main; mergeable=true. Gateway GH-020 #5066 updated the previous head `bdc4cd2...` from current main and verified the exact new head/base. New-head CI and Security are in progress; the previous exact-head checks passed. PRESERVE_ACTIVE; #626 remains a hard merge/activation gate. |
-| #804 — PRICE-004 menu identity integrity | `1f5833c201d0a24f964eda0e201ae6ad7b3ad868` | `fc47b705c82adc0876146be1f3450e00edbce446` | Draft; 11 commits, 7 files; 11 ahead / 1 behind; mergeable=false (`dirty`). Its branch has stale conflicting copies of `docs/branch-lifecycle-audit.md` and `docs/progress.md` from before #809. The unique PRICE-004 execution note and allocated-migration spec update are retained in this refresh; port the current docs back to the PR branch after this PR merges, then update the branch from main. `make verify-full` has not run, so keep Draft. PRESERVE_ACTIVE. |
+| #276 — cancellation canonical events | `f7a01b3b41a5d5aaa67c071d6221be1e87cf252e` | `599e3f055ed1c89f30fdc7db52ffbe900274e1d1` | Draft; 14 ahead / 1 behind current main (the only intervening commit is documentation PR #811); exact-head CI, Security, CodeQL, DB/browser integration, images, Guard and Commit Identity passed. PRESERVE_ACTIVE; #626 remains a hard merge/activation gate. No external sink was contacted. |
+| #813 — PRICE-004 clean implementation port | `8772dcdb0fe32d4d1dd8bb1b0ca5786e5231074c` | `0bc77fea529d6d058c7a18f06ff9fa8549908b3f` | Draft; 4 commits ahead / 0 behind; exactly 4 implementation files; mergeable=true. All exact-head required checks passed, including Commit Identity, Guard, CodeQL, PostgreSQL/browser/backup-restore integration and production images. `make verify-full` has not run; keep Draft. Child Issue #812; parent feature/allocation Issue #804. |
 
-### Terminal refs deleted or merged
+### Terminal refs deleted or superseded
 
-All seven Gateway GH-005 deletions used exact expected-SHA guards and post-operation exact-ref 404 read-backs. Gateway reports `expected_sha_guard=true` and `atomic_sha_guard=false`; the guard is not atomic. PR #809's source branch was auto-deleted by GitHub after its squash merge.
+Seven Gateway GH-005 deletions used exact expected-SHA guards and post-operation exact-ref 404 read-backs. Gateway reports `expected_sha_guard=true` and `atomic_sha_guard=false`; the guard is not atomic. Two merged documentation branches were separately auto-deleted by GitHub after squash merges.
 
 | Terminal ref | Exact head SHA | Outcome and evidence |
 |---|---|---|
@@ -34,6 +34,7 @@ All seven Gateway GH-005 deletions used exact expected-SHA guards and post-opera
 | `feature/issue-386-operator-audit-read-permission-linear-20261130` | `f10c5ff7bf588654051ee91ac9b384d87c3bb2de` | PR #466 code patches matched merged PR #531; migration/OpenAPI follow-through merged in #605. Gateway [#4928](https://github.com/mojtaba-arvin/github-agent-gateway/issues/4928). |
 | `feature/issue-807-offline-sync-key-ring-current-main` | `fc47b705c82adc0876146be1f3450e00edbce446` | Temporary ref had no unique commits or tree paths; closed Issue #807 after comparison showed implementation already on main. Gateway GH-005 [#5047](https://github.com/mojtaba-arvin/github-agent-gateway/issues/5047); `ahead_by=0`, `behind_by=0`, `changed_path_count=0`; exact-ref read-back 404. |
 | `docs/issue-808-branch-lifecycle-post-merge-refresh` | `945bf1b991b41a934113a5d8b091ddb398055ea6` | PR #809 merged by squash at `599e3f055ed1c89f30fdc7db52ffbe900274e1d1`; GitHub auto-deleted the source branch and exact-ref read-back returned 404. [PR #809](https://github.com/mojtaba-arvin/ai-service-marketplace/pull/809); Issue #808 closed. |
+| `docs/issue-810-branch-lifecycle-after-pr809-merge` | `7b06e6e77597f99b15db2e3bcfde2c175d929c45` | PR #811 merged by squash at `0bc77fea529d6d058c7a18f06ff9fa8549908b3f`; GitHub auto-deleted the source branch and exact-ref read-back returned 404. [PR #811](https://github.com/mojtaba-arvin/ai-service-marketplace/pull/811); Issue #810 closed. |
 
 ### Remaining non-default branches
 
@@ -43,7 +44,6 @@ All seven Gateway GH-005 deletions used exact expected-SHA guards and post-opera
 | `chore/issue-562-pr-commit-identity-workflow-current-main` | `5320d47b30a6bb755e19194c98ede53db886b801` | PR #609; Issue #562 | PRESERVE_HISTORICAL. Issue #562 explicitly says the old branch/PR #609 remain untouched; final implementation merged in #621. |
 | `ci/issue-581-align-bootstrap-no-bot-commit` | `fce0876521c68ea47208d090fc760a710633ee3c` | PR #752; Issue #581 | PRESERVE_HISTORICAL. Unique Align CLI/runner work is not required CI after #757; Align remains deferred pending a new product decision. |
 | `docs/align-ci-live-validation` | `1e5c80f5f44522e54ecd946480088bcb60d785c2` | PR #741; Issue #734 | PRESERVE_HISTORICAL. Unique validation documentation remains useful for a deferred provider-gate reintroduction; no provider PASS is claimed. |
-| `docs/issue-810-branch-lifecycle-after-pr809-merge` | `599e3f055ed1c89f30fdc7db52ffbe900274e1d1` (pre-update head) | Issue #810; PR not yet opened | PRESERVE_ACTIVE. This branch owns the post-#809 audit/progress refresh and migration-067 documentation reconciliation; this commit advances its head. |
 | `feature/issue-263-emit-canonical-tenant-scoped-scheduled-order-events` | `3c41223acf1c9fb886f04f4332ec73188f116b6d` | PR #266; Issues #263/#626 | PRESERVE_ACTIVE. Draft, 26 ahead / 965 behind, mergeable=false, Guard failure. External consumer evidence #626 is a hard gate; no replay/merge/activation. |
 | `feature/issue-314-analytics-event-time-finality` | `014af4915784334888b1ee1fcf4d260d7cdec041` | PR #354; Issue #314 | PRESERVE_ACTIVE. Issue remains open; migration 036 conflicts with main. Wait for #232 migration allocation and #87 canonical event/provenance prerequisites; do not merge stale branch. |
 | `feature/issue-337-order-approved-variations` | `efd320e45da6438eca91dae0ccd408324979f079` | Issue #337; no PR | PRESERVE_HISTORICAL. Explicit empty reservation; prior accidental deletion was restored by GH-003 to this exact SHA. Never delete, rewrite, rebase or reuse. |
@@ -51,21 +51,24 @@ All seven Gateway GH-005 deletions used exact expected-SHA guards and post-opera
 | `feature/issue-657-offline-sync-key-ring-rotation-current-main-v2` | `79d9d6b6a95c9b0e0971b24d1ffb62a495291121` | PR #675; Issue #657 | PRESERVE_HISTORICAL. File-level comparison shows `offline_sync_keys.go`, `offline_sync_reencrypt.go`, the rotation command and key tests are byte-identical on main. Main's migration 051 is stricter and its API/runner/Compose/validator/runbook are newer. No missing implementation, no port and no migration 068; retain the historical branch exactly as #657 requires. |
 | `feature/issue-712-finance-invoice-persistence-current-main` | `781387845f061e69be419bd9d38689f42a28f578` | PR #716; Issue #712 | PRESERVE_HISTORICAL. Migration 059 was superseded by migration 060 in #724; issue preserves original branch/history. |
 | `feature/issue-719-public-growth-resolver-contract` | `8223b6aff5df4fd50ccac53c66c133000bf11352` | PR #722; Issue #719 | PRESERVE_HISTORICAL. Issue preserves original branch/commits; current-main resolver work was superseded by merged PR #725. |
-| `fix/issue-275-migrate-cancellation-producers-to-canonical-tenant` | `f7a01b3b41a5d5aaa67c071d6221be1e87cf252e` | PR #276; Issues #275/#626 | PRESERVE_ACTIVE. Draft, 14 ahead / 0 behind current main. Gateway GH-020 #5066 updated from #809's merge SHA and verified exact head/base. New-head CI/Security are running; #626 blocks merge/activation. |
+| `fix/issue-275-migrate-cancellation-producers-to-canonical-tenant` | `f7a01b3b41a5d5aaa67c071d6221be1e87cf252e` | PR #276; Issues #275/#626 | PRESERVE_ACTIVE. Draft, 14 ahead / 1 behind current main; the only intervening commit is documentation PR #811. Exact-head CI/Security/Guard/DB integration passed; #626 blocks merge/activation. |
 | `fix/issue-627-work-item-guard-execution` | `51fdd369dfdce7c73983c9b6a5854f7d0e620b1a` | PR #632; Issue #627 | PRESERVE_HISTORICAL. Issue explicitly preserves this historical branch unchanged; later current-main path merged via #634. |
 | `fix/issue-734-align-diagnostics-and-provider-tests` | `8632453485302a697c5b9ac655c980404cdce16a` | PR #743; Issues #734/#750 | PRESERVE_HISTORICAL. Unique runner/provider tests are not merged; Align is deferred and requires an explicit product decision before reintroduction. |
 | `fix/issue-750-align-ci-diagnostics` | `05242db2692b902f9419f23f4aec75650bf2ba7c` | PR #754; Issue #750 | PRESERVE_HISTORICAL. Distinct diagnostic categorization is not in main; keep as a future candidate, not an active required CI gate. |
-| `fix/issue-804-price-menu-identity-guard` | `1f5833c201d0a24f964eda0e201ae6ad7b3ad868` | PR #804; Issue #804 | PRESERVE_ACTIVE. Migration 067 is allocated by merged PR #806 and exists only on this branch; PostgreSQL tests and runner registration are unique. Two stale docs files conflict with current main; preserve the unique PRICE-004 progress note/spec update and resolve by porting current docs after #810. `make verify-full` remains outstanding; keep Draft. |
+| `fix/issue-804-price-menu-identity-guard` | `da12b59cc90dba74812aaa90167e4c7cb3840e7e` | Closed PR #804; parent Issue #804 | PRESERVE_HISTORICAL. Gateway GH-020 #5074 added a bot-authored merge commit rejected by Commit Identity ([run](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49126885007)). Do not rewrite/force-push or delete; the unique implementation was ported to child Issue #812 / PR #813. |
+| `fix/issue-812-port-menu-identity-guard` | `8772dcdb0fe32d4d1dd8bb1b0ca5786e5231074c` | Draft PR #813; child Issue #812; parent #804 | PRESERVE_ACTIVE. Clean current-main port with four maintainer-authored commits and exactly four implementation files. All required exact-head checks pass; `make verify-full` remains not run. Migration 067 continues to be allocated to parent #804; no new allocation. |
 
 ### Remaining blockers and safety
 
 - #266 and #276 remain blocked by missing adopter-owned external compatibility evidence in #626. Internal analytics, local HTTPPublisher fixtures, and `events.example.test` do not satisfy that gate.
-- #314 remains dependent on #232/#87 and its historical migration 036 conflicts with main.
-- #804 remains Draft until its documentation conflicts are resolved, the branch is updated to current main, and `make verify-full` succeeds. Its migration 067 allocation is exclusive and valid; 068+ remains unallocated.
+- #276 is one documentation-only commit behind main after PR #811; no source conflict exists. Its exact-head checks passed; it remains Draft until #626 is satisfied.
+- #804 remains the parent feature/acceptance issue. Its old PR is closed as superseded; its branch is preserved. The clean implementation port is child Issue #812 / PR #813.
+- PR #813's required CI, Security, CodeQL, dependency review, Work Item Guard and Commit Identity checks passed. `make verify-full` has **not** been run. The existing CI workflow exposes no dispatch input for that command, and `.github/workflows/ci.yml` is a protected path; the current work-item guard only grants a prior issue-specific exception for Issue #581. No workflow or guard policy was changed. Keep PR #813 Draft until the exact full-stack command succeeds under an authorized execution path.
+- Migration 067 remains exclusively allocated to #804 by #232 / PR #806; the child port uses that allocation. Migration 068+ remains unallocated.
 - #657's old branch is a preserved historical snapshot, not an integration candidate. Current main already contains the key-ring/re-encryption implementation and a stricter migration 051.
-- PR #809 merged at `599e3f055ed1c89f30fdc7db52ffbe900274e1d1`; its source branch was auto-deleted. Issue #808 is closed.
+- PR #809 merged at `599e3f055ed1c89f30fdc7db52ffbe900274e1d1`; PR #811 merged at `0bc77fea529d6d058c7a18f06ff9fa8549908b3f`. Both source branches were auto-deleted.
 - No protected default-branch rewrite, direct write to main, force-push, required-check bypass, CI weakening, feature acceptance mutation, migration renumbering, or production event/key operation occurred.
-- All seven Gateway GH-005 deletions were guarded but non-atomic (`atomic_sha_guard=false`) and followed by authoritative exact-ref 404 read-backs. PR #809's source branch was separately auto-deleted by GitHub after merge.
+- All seven Gateway GH-005 deletions were guarded but non-atomic (`atomic_sha_guard=false`) and followed by authoritative exact-ref 404 read-backs. The two merged documentation branches were separately auto-deleted by GitHub.
 
 ---
 
