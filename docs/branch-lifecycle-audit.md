@@ -114,7 +114,7 @@ PR #805 merged the PRICE-004 specification-only follow-up at `d4116a38a468b999c0
 
 ## Next work
 
-1. Finish the remaining 80 matched closed/unmerged PR-record reviews, grouped by issue and replacement PR; do not bulk-delete.
+1. Finish the remaining 70 matched closed/unmerged PR-record reviews, grouped by issue and replacement PR; do not bulk-delete.
 2. Resolve the 9 stale closed/unmerged PR-head records and 2 stale merged PR-head records across 9 current refs against their issue contracts and branch histories.
 3. The #792 archive sequence is complete: the original head is preserved by `archive/branch-lifecycle-pr792-reconciled-1933546`; the current head was reconciled to main with a non-force two-parent merge; GH-005 request #4429 deleted the exact ref and direct read-back returned 404.
 4. Keep #266/#276 Draft until adopter-owned #626 evidence is available. Keep #803 Draft until all 212 matched closed/unmerged records and remaining stale refs have explicit dispositions and exact-head checks pass.
@@ -223,6 +223,16 @@ The live inventory was re-read against protected `main` SHA `d4116a38a468b999c09
 | `test/issue-57-marketplace-release-verification-current-main-20261130` | `53f717676b84e8b6cc2a53cb45930e8e1b52c035` | #468 | `PRESERVE_HISTORICAL` | One ahead / 777 behind; same two paths. Superseded by #545/#554 and current main. |
 | `test/issue-57-marketplace-release-verification-current-main-v2` | `09d45d88837e41ba82cb13916fce8be5d6e38283` | #545 | `PRESERVE_HISTORICAL` | Two ahead / 758 behind; same two paths. Superseded by #554 and current main. |
 | `test/issue-57-marketplace-release-verification-current-main-v3` | `27475f866d6173d534334d90deaef41d6bec29fc` | #554 | `PRESERVE_HISTORICAL` | Two ahead / 722 behind; OTP test blob is byte-identical to main; its 82-line evidence doc is older than main's 119-line version. No unique diff remains. |
+| `test/issue-89-ai-safety-evaluation` | `ea726e0d01cd4d0548360208c2139449a95467fd` | #346 | `PRESERVE_HISTORICAL` | 30 ahead / 880 behind; original 14-file product-wide M14 evaluation. Superseded by linear/current-main replay chain and merged #539 (`6a4051fc29c8fb376528f0051150f4a85d566891`). |
+| `test/issue-89-ai-safety-evaluation-linear` | `ac9d3b52300a06ec857ae2b5bda29322b082b9e9` | #459 | `PRESERVE_HISTORICAL` | Four ahead / 778 behind; linear 14-file evaluation diff. Superseded by #464 and merged #539. |
+| `test/issue-89-ai-safety-evaluation-current-main` | `441a9d0122ae47281338f5c1d3f9b715f9d55976` | #464 | `PRESERVE_HISTORICAL` | One ahead / 777 behind; same 14-file evaluation paths. Superseded by #473 and merged #539. |
+| `test/issue-89-ai-safety-evaluation-after-payment-merge` | `111627fd8ab87ff938c51814dbd65208b619313a` | #473 | `PRESERVE_HISTORICAL` | One ahead / 776 behind; current-main replay after #461. Superseded by #489/#504 and merged #539. |
+| `test/issue-89-ai-safety-evaluation-after-invoice-merge` | `9199bfe1ccd0adf6377ab75021c1b8edf6d03d49` | #489 | `PRESERVE_HISTORICAL` | One ahead / 775 behind; replay after #471. Superseded by #504 and merged #539. |
+| `test/issue-89-ai-safety-evaluation-after-playbook-merge` | `d1733576855194a05632ff9ffd092f3cd9e207d5` | #504 | `PRESERVE_HISTORICAL` | One ahead / 774 behind; replay after #488. Superseded by #519/#521/#525/#532 and merged #539. |
+| `test/issue-89-ai-safety-evaluation-current-main-20261130` | `cac0ef6023930fa081e13ca59cdb1c96ce4374e9` | #519 | `PRESERVE_HISTORICAL` | 14 ahead / 773 behind; current-main evaluation replay. Superseded by #521/#525/#532 and merged #539. |
+| `test/issue-89-ai-safety-evaluation-current-main-20261130-v2` | `95f141e18a41e3c5083aa00ff79cfc2ca3140fed` | #521 | `PRESERVE_HISTORICAL` | 14 ahead / 769 behind; current-main replay after #518. Superseded by #525/#532 and merged #539. |
+| `test/issue-89-ai-safety-evaluation-current-main-20261130-v3` | `f3bab093a8ed331054654f6880aa58030b389dcf` | #525 | `PRESERVE_HISTORICAL` | 19 ahead / 765 behind; adds synthetic prediction fixture. Superseded by #532 and merged #539. |
+| `test/issue-89-ai-safety-evaluation-current-main-20261130-v4` | `9a52d76b9eb66d21e20a0f4a0e0adfc0554ec9e8` | #532 | `PRESERVE_HISTORICAL` | 15 ahead / 762 behind; code, tests, fixtures and README blobs match main. Its two differing files are older than main's current product spec and verification script; no unique evaluation implementation remains. |
 | `docs/issue-313-admin-002-contracts-current-main` | `278a856239e1d6d97105f90fd6bf7cc5ee92964a` | #391 | `PRESERVE_HISTORICAL` | Two ahead / 879 behind; feature-flag and UX contracts. Superseded by #400/#426 and the merged #435/#437 paths. |
 | `docs/issue-313-admin-002-ux-current-main` | `c3ad0ea0c0f0a492344043bf6cb07de266bb463e` | #426 | `PRESERVE_HISTORICAL` | One ahead / 835 behind; UX contract only. Superseded by #430/#433 and merged shell/UX PR #435. |
 | `docs/issue-313-admin-002-ux-final` | `6ce03aa81fe23a68a890f623909caa61c792aab9` | #433 | `PRESERVE_HISTORICAL` | Two ahead / 832 behind; UX contract only. Superseded by merged consolidated shell/UX PR #435. |
@@ -269,7 +279,7 @@ The live inventory was re-read against protected `main` SHA `d4116a38a468b999c09
 | `docs/issue-662-identity-retention-policy-current-main` | `7b7f865764cdae1f045d28877bf8819b626e596d` | #669 | `PRESERVE_HISTORICAL` | One ahead / 464 behind; one design document. Superseded by #674/#677 and merged #678; preserve the old policy draft while #662 awaits adopter inputs. |
 | `feature/issue-661-auth-abuse-telemetry-current-main` | `546999e0456191d2eae9135f43302fa94657c3ad` | #668 | `PRESERVE_HISTORICAL` | Seven ahead / 469 behind; seven paths. Superseded by #672 and merged PR #673; preserve its original implementation/check history. |
 
-No branch in this pass met the DELETE preconditions. These are historical unique-tree snapshots; GH-005 was not dispatched against them. One hundred and thirty-two matched closed/unmerged PR records have now been reviewed, reducing the 212 matched records to 80 remaining. The 11 stale PR-head observations (9 closed/unmerged and 2 merged) remain separate and unresolved.
+No branch in this pass met the DELETE preconditions. These are historical unique-tree snapshots; GH-005 was not dispatched against them. One hundred and forty-two matched closed/unmerged PR records have now been reviewed, reducing the 212 matched records to 70 remaining. The 11 stale PR-head observations (9 closed/unmerged and 2 merged) remain separate and unresolved.
 
 
 ## Deterministic open-PR reconciliation — 2026-12-13
