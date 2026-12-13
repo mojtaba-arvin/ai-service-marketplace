@@ -409,3 +409,11 @@ Protected `main` is now `d4116a38a468b999c09c81eb1a01d868e9309184` after PR #805
 - Gateway GH-022 qualification succeeded for this public target using the repository-pinned Gateway `4e860a14efc0376661e05930d1394481d61162fd`, Skill `0.1.0-dev.19`, App installation `189590100`, and the verified `contents:write`, `administration:read`, `pull_requests:read` permission set.
 - PR #803 commit-identity failure was traced to its genuine Gateway GH-020 merge commit. The PR now documents the automation provenance and carries `allow-automation-commits`; exact-head Commit Identity, CI and Security checks pass at the reviewed head before this report refresh.
 - No default-branch writes, force pushes, protection bypasses, acceptance-flag edits, or destructive ref mutations were performed.
+
+
+## Branch lifecycle follow-up — 2026-12-13
+
+- Extended the evidence-backed disposition pass from 10 to 13 matched closed/unmerged PR records; 199 matched records remain for review, plus 11 stale PR-head observations.
+- Confirmed #436's module-private feature-flag domain was superseded by merged PR #437; #375's design spec was superseded by merged PR #400 and current ADMIN-002 documentation; #696 is an older commit-identity policy snapshot for closed Issue #282.
+- Compared #700's B2B repository code with current main after PR #721: the old branch lacks canonical outbox fan-out, expired receiver-claim reclamation, and the stricter lease-expiry completion predicate. Reclassified it as historical; do not merge older code over the stronger mainline implementation.
+- All 13 reviewed branch refs exactly match their associated closed/unmerged PR head SHAs. No push-event workflow runs were returned for these exact heads. No delete request was submitted because each reviewed branch still has unique tree content or unresolved archive reconciliation.
