@@ -584,3 +584,12 @@ The protected default branch remains `main` at `d4116a38a468b999c09c81eb1a01d868
 - B2B-005 module-private token/HMAC/tenant-property resolver branches #382/#487/#501/#516/#538/#544/#552/#559 are superseded by merged PR #560. The merged primitives are on main.
 - Issue #296 remains open for #232 route/UI/shared registration. Financial reporting, billing and property-level order attribution remain disabled until #57, #10, #87 and explicit attribution evidence are independently satisfied; do not treat these historical branches as permission to enable them.
 - No push-event runs were returned for these eight superseded heads.
+
+
+## Branch lifecycle follow-up — IDENT-009 external identity (2026-12-13)
+
+- Reviewed three additional exact matched closed/unmerged PR heads; total reviewed is now 91 of 212, leaving 121 matched records plus 11 stale observations.
+- External identity verifier/linking branches #272/#498/#513 are superseded by merged PR #518; address-book integration later merged through #781.
+- Compared #513 to main: token verifier, verifier tests and identity test are identical; its only code delta is an older SQL variant without the quoted `provider` identifiers now present on main. Do not replay.
+- Corrected Issue #271. Shared nonce/link tables, callback routes and OpenAPI remain #232-owned; no live provider credentials are enabled.
+- No push-event runs were returned for these three superseded heads.
