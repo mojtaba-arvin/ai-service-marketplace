@@ -11,7 +11,7 @@
 - The 16 remaining non-default refs have explicit active or historical preservation reasons. The new active implementation branch is `fix/issue-804-price-menu-identity-guard`, created from this main SHA; its current head is recorded in GitHub.
 - PR #266 remains Draft at 26 ahead / 964 behind; PR #276 remains Draft at 12 ahead / 1 behind. Both remain blocked by adopter-owned external consumer evidence in #626. Do not rebase, merge or activate them while the gate is unresolved.
 - PRICE-004 follow-up #804 is now actionable: PR #806 merged the exclusive migration-067 allocation through coordinator #232. Main has **66 numbered migrations (001–066)**; migration 067 is being implemented only on the #804 branch, with exactly one runner registration. Migration 068+ remains unallocated.
-- `feature_list.json` remains 95 entries / 0 accepted pass flags. No acceptance mutation, public route, PSP integration, ledger posting, invoice issuance or real-money movement is authorized by this implementation.
+- `feature_list.json` remains 95 entries / 0 accepted pass flags. No acceptance mutation, public route, PSP integration, ledger posting, invoice issuance, event emission or production activation is authorized by this implementation.
 
 ## Current roadmap execution — PRICE-004 follow-up (#804)
 
