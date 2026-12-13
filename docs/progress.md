@@ -670,3 +670,9 @@ The protected default branch remains `main` at `d4116a38a468b999c09c81eb1a01d868
 - Release-verification branches #452/#468/#545/#554 are historical. The OTP-unavailable regression is already byte-identical on main; the branch v3 release-evidence doc is older (82 lines) than main's current 119-line version.
 - Issue #57 remains open only for adopter-side evidence: real non-test OTP delivery, deployed SHA/HTTPS smoke, and off-host backup/restore. Repository CI success does not satisfy those external gates.
 - No push-event runs were returned for these four superseded heads.
+
+
+## Shared-tree order and B2B branch refinement — 2026-12-13
+
+- Expanded the shared active-order head group: #335/#336/#337/#338/#339 all point to commit `efd320e45da6438eca91dae0ccd408324979f079` and tree `0e6a6d79eba6622fc4452ab6805a645e13d1aff2`. #335/#336/#338/#339 remain open; #337 is closed; none has a PR. Preserve all five refs because active issues share the exact ancestor head and the tree is not main's tree.
+- The B2B delivery branches #564/#565 share tree `6f603173d7693dfef46f6b7980c9418caeb65499` but have distinct commit histories; both are superseded by merged #721.
