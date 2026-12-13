@@ -703,8 +703,12 @@ The protected default branch remains `main` at `d4116a38a468b999c09c81eb1a01d868
 
 ## Branch lifecycle correction — 2026-12-13
 
-- Revalidated the complete branch and PR inventories: 235 refs (234 non-default), 611 PR records, 215 exact matched PR heads (3 open, 212 closed/unmerged), 11 stale PR-head observations, 385 absent PR-head records, and 16 no-PR refs.
+- Audit snapshot anchored to main d4116a38a468b999c09c81eb1a01d868e9309184 before PR #806 branch creation: 235 refs (234 non-default), 611 PR records, 215 exact matched PR heads (3 open, 212 closed/unmerged), 11 stale PR-head observations, 385 absent PR-head records, and 16 no-PR refs. After creating the migration-067 coordinator branch and PR #806, current live inventory is 236 refs / 612 PR records / 216 exact matches (4 open PR heads, 212 closed/unmerged); #806 is a post-snapshot active branch.
 - Corrected the previous 142/70 disposition arithmetic: 126 unique PR numbers were in the first-pass table, but one head was stale; the 16 no-PR reservations must not be counted as PR records. Thus 125 current matched closed/unmerged PR records were covered and 87 remained.
 - Reviewed all 87 remaining closed/unmerged exact-head branches. Compared each against current main and fetched each branch commit tree: 0/87 trees equal main. No queued or in-progress Actions runs were present.
 - All 212 exact matched closed/unmerged PR records now have a branch-level disposition. The 87 new historical branches are retained as UNRESOLVED for deletion because GH-005 tree eligibility and per-ref non-atomic race acknowledgement are not satisfied. No branch was force-pushed or deleted.
 - feature_list.json still contains 95 records with 0 accepted (passes=true) and 0 verified_by attestations. Issue Tracker currently has 98 open and 95 closed issues. Branch cleanup is not product-feature acceptance.
+
+## Post-snapshot coordinator branch — 2026-12-13
+
+After the audit snapshot at base main d4116a38a468b999c09c81eb1a01d868e9309184 (235 refs / 611 PR records), the migration-067 coordinator task created branch docs/issue-232-migration-067-allocation and draft PR #806 from that same base. Current live inventory is therefore 236 refs / 612 PR records, with 216 exact matched PR heads (4 open PR heads: #266, #276, #803 and #806; 212 closed/unmerged). PR #806 is a new active coordinator branch after the audit snapshot; it is not part of the 87 historical branches reviewed above.
