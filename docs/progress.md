@@ -505,3 +505,11 @@ The protected default branch remains `main` at `d4116a38a468b999c09c81eb1a01d868
 - Reviewed four additional exact matched closed/unmerged PR heads; total reviewed is now 45 of 212, leaving 167 matched records plus 11 stale observations.
 - Workspace-loading branches #606/#613/#618/#620 are superseded by merged PR #622. Issue #612 explicitly records the final branch contract as merged to main with no active branch; preserve the earlier replay history and avoid duplicate UI/test changes.
 - All four branch refs exactly match their associated PR head SHAs; no push-event runs were returned.
+
+
+## Branch lifecycle follow-up — auth telemetry and deployment keys (2026-12-13)
+
+- Reviewed four additional exact matched closed/unmerged PR heads; total reviewed is now 49 of 212, leaving 163 matched records plus 11 stale observations.
+- Auth-abuse telemetry PR #664 is superseded by the merged #673 replay; retention-policy draft #667 is superseded by merged #678.
+- Offline-sync deployment-key branches #658/#660 are superseded by merged #666. Issue #653 remains open for owner-controlled production secret provisioning and recovery evidence; no secret was provisioned or changed.
+- All four branch refs exactly match their associated PR head SHAs; no push-event runs were returned.
