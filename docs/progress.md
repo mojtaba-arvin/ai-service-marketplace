@@ -534,3 +534,12 @@ The protected default branch remains `main` at `d4116a38a468b999c09c81eb1a01d868
 - AI-008 fraud-signal branches #385/#458/#463/#472/#490/#505/#528/#533/#541/#549 are historical. The current-main-v6 implementation merged via PR #551; the v6 branch ref is absent after merge.
 - Rechecked all eight `apps/api/internal/fraudsignals` files at v5 head versus main: all eight blob SHAs match. Added a correction comment to closed Issue #374 because its previous statement that three files were still missing from main had become stale. Cross-module attribution/case wiring remains #415/#232; AI-008 acceptance remains separate.
 - No push-event workflow runs were returned for the 12 old heads. No old branch was merged or deleted.
+
+
+## Branch lifecycle follow-up — ADMIN-003 authorization prerequisite (2026-12-13)
+
+- Reviewed five additional exact matched closed/unmerged PR heads; total reviewed is now 66 of 212, leaving 146 matched records plus 11 stale observations.
+- ADMIN-003 permission branches #396/#448/#450/#466/#475 are historical replays. The module-private guard and migration 041/OpenAPI/PostgreSQL integration are already on main through merged PR #605.
+- The stale PR #387 head remains separately recorded among the 11 stale observations; it must not be double-counted as a matched branch record.
+- Issue #386 is closed; the current mainline permission prerequisite is present. ADMIN-003's audit-search route/query work remains separately owned by #315.
+- No push-event runs were returned for these five old heads.
