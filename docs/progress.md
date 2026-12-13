@@ -490,3 +490,11 @@ The protected default branch remains `main` at `d4116a38a468b999c09c81eb1a01d868
 - The complete open-PR page contains #266, #276 and #803; each of their exact head refs was directly resolved and the helper returned `MATCHED` for all three. 231 non-default refs are not current open-PR heads.
 - The helper and schema referenced by the target's branch-lifecycle skill are absent from this consumer repository; the canonical source was used from Bootstrap. This packaging/reference gap is recorded for follow-up.
 - This is not deletion authorization: closed-PR history, open-issue mentions, tree differences, archive tags and workflow dependencies still govern each branch's disposition.
+
+
+## Branch lifecycle follow-up — coordinator queue and identity policy (2026-12-13)
+
+- Reviewed four additional exact matched closed/unmerged PR heads; total reviewed is now 41 of 212, leaving 171 matched records plus 11 stale observations.
+- Queue snapshots #587/#603 are superseded by later coordinator refreshes and current main's #800 queue state. Do not merge stale queue text over the current migration-066/067 allocation ledger.
+- Commit-identity policy snapshots #589/#602 are older revisions; Issue #282 is closed and main carries the current policy. Preserve history, do not merge older verifier/workflow versions.
+- All four branch refs exactly match their associated PR head SHAs; no push-event runs were returned.
