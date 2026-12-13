@@ -179,3 +179,17 @@ The live inventory was re-read against protected `main` SHA `d4116a38a468b999c09
 | `feature/issue-661-auth-abuse-telemetry-current-main` | `546999e0456191d2eae9135f43302fa94657c3ad` | #668 | `PRESERVE_HISTORICAL` | Seven ahead / 469 behind; seven paths. Superseded by #672 and merged PR #673; preserve its original implementation/check history. |
 
 No branch in this pass met the DELETE preconditions. These are historical unique-tree snapshots; GH-005 was not dispatched against them. Thirty-seven matched closed/unmerged PR records have now been reviewed, reducing the 212 matched records to 175 remaining. The 11 stale PR-head observations (9 closed/unmerged and 2 merged) remain separate and unresolved.
+
+
+## Deterministic open-PR reconciliation — 2026-12-13
+
+The canonical pure reconciler was sourced from `mojtaba-arvin/github-repository-bootstrap` at `fbf48d14ce377ff484311d9ca6a8e72b22de9fea` (`scripts/github-repository-bootstrap/branch_reconciliation.py`, schema v1). The target repository's branch-lifecycle skill references this helper and schema, but neither file is present in the target tree; this is a skill-packaging/reference gap. The canonical helper was run against the complete target snapshot after correcting the copied inventory to include all 235 refs.
+
+- Branch pagination: 100 + 100 + 35; 235 unique branches including `main` (234 non-default).
+- Independent `refs/heads` enumeration: 235 unique refs; set equality with the paginated branch inventory.
+- Open PR pagination: one complete page with 3 PRs.
+- Direct head-ref lookups: 3 exact lookups.
+- Reconciler result: `inventory_complete=true`; all 3 open PR heads are `MATCHED`; 231 non-default branches have no currently open PR head.
+- Open PR heads: #266 `3c41223acf1c9fb886f04f4332ec73188f116b6d`; #276 `5e788e1c06e57345c664177e99e5f04a17e55f12`; #803 `e7588cb14754fcf29755623a2933b688479f25d1`.
+
+The reconciler proves only open-PR head/ref consistency. It does not imply that the 231 independent refs are safe to delete; closed PRs, open-issue references, unique tree content, archive tags, active work and workflow dependencies remain separate disposition gates.
