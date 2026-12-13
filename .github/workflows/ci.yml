@@ -1,4 +1,5 @@
 name: CI
+run-name: CI ${{ inputs.gateway_request_id || github.run_id }}
 
 on:
   push:
@@ -8,6 +9,10 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      gateway_request_id:
+        description: "Gateway request correlation ID; populated by Gateway"
+        required: false
+        type: string
       verify_full:
         description: "Run the full local Compose health verification"
         required: false
