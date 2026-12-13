@@ -662,3 +662,11 @@ The protected default branch remains `main` at `d4116a38a468b999c09c81eb1a01d868
 
 - Reviewed one additional exact matched closed/unmerged PR head; total reviewed is now 128 of 212, leaving 84 matched records plus 11 stale observations.
 - ADMIN-004 docs-only branch #378 is superseded by merged contract PR #395. Issue #316 remains open for runtime second-approver proof, atomic one-time consumption, route/UI implementation and #232 migration/route allocation; no step-up runtime is claimed.
+
+
+## Branch lifecycle follow-up — release verification (#57) (2026-12-13)
+
+- Reviewed four additional exact matched closed/unmerged PR heads; total reviewed is now 132 of 212, leaving 80 matched records plus 11 stale observations.
+- Release-verification branches #452/#468/#545/#554 are historical. The OTP-unavailable regression is already byte-identical on main; the branch v3 release-evidence doc is older (82 lines) than main's current 119-line version.
+- Issue #57 remains open only for adopter-side evidence: real non-test OTP delivery, deployed SHA/HTTPS smoke, and off-host backup/restore. Repository CI success does not satisfy those external gates.
+- No push-event runs were returned for these four superseded heads.
