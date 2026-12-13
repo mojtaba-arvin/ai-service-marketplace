@@ -609,3 +609,11 @@ The protected default branch remains `main` at `d4116a38a468b999c09c81eb1a01d868
 - CRM/reporting domain branches #360/#469/#478/#494/#509 are historical. The current main CRM code/tests are newer than #509; Finance-backed professional income reconciliation merged through #711, with exact-head CI/Security/Guard/Commit Identity evidence recorded on that PR.
 - Issue #342 remains open for Finance-owned invoice integration #611, dependent on #712/#720 and shared contract coordination #232. No CRM-owned invoice persistence or journal writes are introduced.
 - No push-event runs were returned for these five superseded heads.
+
+
+## Branch lifecycle follow-up — FIN-007 invoice/tax domain (2026-12-13)
+
+- Reviewed three additional exact matched closed/unmerged PR heads; total reviewed is now 104 of 212, leaving 108 matched records plus 11 stale observations.
+- Invoice/tax module-private domain branches #352/#456/#462 are superseded by merged PR #471. Main's `invoices.go` and `invoices_test.go` blobs match the former issue branch.
+- Issue #310 remains open for durable persistence, append-only constraints, tenant-scoped issue/correction/export operations and authoritative source attribution. Child #712 and #232 own shared migration/HTTP/OpenAPI work; #503 owns adopter-approved issuer/tax inputs; #308 owns payment attribution. No tax/legal defaults are inferred.
+- No push-event runs were returned for these three superseded heads.
