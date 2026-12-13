@@ -656,3 +656,9 @@ The protected default branch remains `main` at `d4116a38a468b999c09c81eb1a01d868
 - Reviewed one additional exact matched closed/unmerged PR head; total reviewed is now 127 of 212, leaving 85 matched records plus 11 stale observations.
 - Analytics PR #354 remains historical/Draft: 104 ahead / 936 behind, migration 036 conflicts with main's existing ledger guard, and #87/#297/#299/#301 plus a fresh #232 migration allocation are prerequisites. Do not merge or replay it.
 - Active order issues #335 and #336 share the exact same ancestor commit/tree, 0 ahead / 961 behind, with no changed paths and no PRs. Preserve both issue reservations; no unique code is available to merge.
+
+
+## Branch lifecycle follow-up — ADMIN-004 step-up approval (2026-12-13)
+
+- Reviewed one additional exact matched closed/unmerged PR head; total reviewed is now 128 of 212, leaving 84 matched records plus 11 stale observations.
+- ADMIN-004 docs-only branch #378 is superseded by merged contract PR #395. Issue #316 remains open for runtime second-approver proof, atomic one-time consumption, route/UI implementation and #232 migration/route allocation; no step-up runtime is claimed.
