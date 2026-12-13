@@ -462,3 +462,13 @@ The protected default branch remains `main` at `d4116a38a468b999c09c81eb1a01d868
 - #670's protected `.github/workflows/ci.yml` approach was not merged; the supported clean-cache Playwright fix was implemented in script scope and merged through #671. Preserve the old workflow branch as history; do not merge its protected-path change.
 - ADMIN-002 docs branches #391/#426 are superseded by #400 and the final #435 shell/UX implementation. Preserve their snapshots; no duplicate spec merge is needed.
 - All three branch refs exactly match their associated PR head SHAs; no push-event runs were returned. No deletion was authorized by the tree-content guard.
+
+
+## Branch lifecycle follow-up — identity and retention branches (2026-12-13)
+
+- Reviewed eight additional exact matched closed/unmerged PR heads; total reviewed is now 31 of 212, leaving 181 matched records plus 11 stale observations.
+- #639's original 52-commit implementation branch is superseded by merged current-main replay #683; preserve the original history, do not merge the stale-base branch.
+- #654's old recovery-manifest branch #682 is superseded by merged #685 and already has a verified annotated archive tag pointing to its exact head. GH-005 previously refused deletion because the branch tree differs from main; do not retry.
+- #657's old key-ring branch #675 contains unique but stale snapshots; Issue #657's own comparison says replay would regress main's stricter migration-051 and key-ID protections. Keep it historical; production key provisioning/rotation remains #653-owned.
+- #661 telemetry branches #668/#672 are superseded by merged #673. #662 retention design branches #669/#674/#677 are superseded by merged #678, while Issue #662 remains open for adopter policy and runtime work.
+- All eight branch refs exactly match their associated PR head SHAs; no push-event runs were returned. No branch was deleted or force-updated.
