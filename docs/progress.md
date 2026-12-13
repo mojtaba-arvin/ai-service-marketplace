@@ -676,3 +676,9 @@ The protected default branch remains `main` at `d4116a38a468b999c09c81eb1a01d868
 
 - Expanded the shared active-order head group: #335/#336/#337/#338/#339 all point to commit `efd320e45da6438eca91dae0ccd408324979f079` and tree `0e6a6d79eba6622fc4452ab6805a645e13d1aff2`. #335/#336/#338/#339 remain open; #337 is closed; none has a PR. Preserve all five refs because active issues share the exact ancestor head and the tree is not main's tree.
 - The B2B delivery branches #564/#565 share tree `6f603173d7693dfef46f6b7980c9418caeb65499` but have distinct commit histories; both are superseded by merged #721.
+
+
+## Professional academy branch reservation — PRO-001 (2026-12-13)
+
+- `feature/issue-341-professional-academy-assessments` is an empty ancestor reservation (0 ahead / 936 behind, no changed paths, no PR); preserve it because Issue #341 remains open.
+- The module-private academy/assessment implementation already merged through PR #713 at `0944092fa4368805bfe952c48fc3f35064bad7c8`; its implementation branch auto-deleted. The remaining work is child #714: durable persistence, concurrency, Trust qualification evidence, and shared API integration. No qualification or dispatch eligibility is claimed.
