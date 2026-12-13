@@ -1,10 +1,12 @@
 # Shared integration and migration queue
 
 **Coordinator:** Issue #232  
-**Default branch at refresh:** `main` — `6f70132171ba49f601dd502c96058cbe55e166cc` (2026-12-12, after PR #795)  
-**Current protected main for this refresh:** `6f70132171ba49f601dd502c96058cbe55e166cc`  
-**Migration registry at refresh:** 001–065 are on main and registered; migration 066 is allocated exclusively to #340 and its implementation is in progress on the reserved #340 branch (not yet merged to main); migration 067+ is unallocated  
+**Current protected main at refresh (2026-12-13):** `main` — `d0ad11506e0620d2cc20fd0ed5907c2476d3e188`  
+**Verified migration registry:** migrations 001–067 are present on main; `apps/api/cmd/migrate/main.go` registers migrations 066 and 067 exactly once. Migration 066 (`066_price_package_subscriptions.sql`) was completed through PR #801 / #340. Migration 067 (`067_service_package_menu_identity_guard.sql`) was completed through PR #817 / #804.  
+**Next allocation:** migration 068+ remains unallocated. No migration number, runner entry, shared route, grant, action identifier, or OpenAPI change is authorized until #232 records a new exclusive allocation after a fresh live-state review.  
 **Policy:** one shared migration/HTTP registration/OpenAPI integration at a time; module-private work may proceed in parallel only outside coordinator-owned paths.
+
+> The dated sections below are retained as historical coordination records. Their pre-merge migration counts and allocation statements are not current authority; use this header and the latest dated authoritative reconciliation section.
 
 ## Shared-path ownership
 
@@ -34,6 +36,8 @@ Issue #232 owns migration numbering and runner registration, shared HTTP route r
 | 063 | #337 | Customer-approved order variation commands — merged in PR #780 |
 | 064 | #273 | Identity address book and provider links — merged in PR #781 |
 | 065 | #789 | Inspection quote HTTP lifecycle and durable idempotency — merged in PR #790 |
+| 066 | #340 | Versioned package subscriptions — merged in PR #801; `066_price_package_subscriptions.sql` registered exactly once |
+| 067 | #804 | Service package menu identity guard — merged in PR #817; `067_service_package_menu_identity_guard.sql` registered exactly once |
 
 ## Historical integration checkpoints: #639 / migration 052 and #654 / migration 053
 
