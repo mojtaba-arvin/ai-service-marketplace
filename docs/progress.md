@@ -1,6 +1,17 @@
 # Development Progress
 
-> Rolling evidence snapshot: 2026-11-26 (updated after PR #220 acceptance matrix merge and evidence HTTP regression-test work). Git history and PRs retain detailed history. Never mark a feature accepted without reproducible evidence reviewed and recorded by the authorized maintainer.
+> Rolling evidence snapshot: 2026-12-13 (refreshed after live branch-lifecycle reconciliation). Earlier snapshots remain historical evidence. Never mark a feature accepted without reproducible evidence reviewed and recorded by the authorized maintainer.
+
+## Latest execution snapshot — 2026-12-13
+
+- Protected `main` remains at `4b9e3d272390d0de6b31e9bb02183da5e14ff556`.
+- Complete branch inventory: **17 refs including main / 16 non-default**. Branch-list and direct matching-ref inventories agree.
+- Complete open-PR inventory: #266, #276 and #803; all three head refs directly resolve to the exact PR head SHAs. No in-progress workflow runs at the snapshot.
+- Six terminal/superseded refs were deleted through Gateway GH-005 with expected-SHA guards and post-delete 404 read-backs: PR #798's withdrawn branch; PR #613/#618/#620 branches superseded by merged #622; PR #738 branch superseded by merged #739; and PR #466 branch superseded by merged #531/#605. Full evidence is in `docs/branch-lifecycle-audit.md`.
+- The other 16 non-default branches remain explicitly classified as active or historical; no branch with an explicit preservation instruction or unresolved unique implementation was deleted.
+- PR #266 and #276 remain Draft and blocked by adopter-owned compatibility evidence in #626. Internal CI/placeholder receivers do not satisfy that gate.
+- PR #803 carries the refreshed branch audit and this progress update; it must pass exact-head required checks before merge.
+- `feature_list.json` remains 95 entries / 0 accepted pass flags; main remains at 65 migrations, with migration 066 not merged. No acceptance mutation or migration renumbering occurred.
 
 ## Product direction
 
@@ -347,18 +358,19 @@ Source snapshot: protected `main` at `72b628158623d6886966de1b2e77294cdf5d1f4f`.
 
 | PR | Exact head | Relation to current main | Disposition |
 |---|---|---|---|
-| #276 — canonical cancellation producers | `b0789ef5b2bc0135a2fcd8f77885b58cae9ea021` | 18 ahead / 6 behind | Keep Draft. External adopter compatibility evidence #626 is still absent; do not update or merge while the gate is unresolved. |
-| #266 — canonical scheduled-order producers | `3c41223acf1c9fb886f04f4332ec73188f116b6d` | 26 ahead / 961 behind; diverged | Keep Draft and preserve. Do not update/rebase or merge while #626 is unresolved. |
+| #276 — canonical cancellation producers | `390a66b23960d3609de7659eff8ffedbba141d59` | 18 ahead / 0 behind; clean/mergeable | Keep Draft. External adopter compatibility evidence #626 is still absent; do not merge or activate. |
+| #266 — canonical scheduled-order producers | `3c41223acf1c9fb886f04f4332ec73188f116b6d` | 26 ahead / 955 behind; diverged | Keep Draft and preserve. Do not update/rebase or merge while #626 is unresolved. |
+| #803 — branch lifecycle audit | `436546209a56d7a14bc3e3d92146bd15f2000a72` at inventory time | Documentation-only audit branch | Refreshing this document and `docs/progress.md`; exact-head checks must pass before merge. |
 
 Issue #626 remains open. Internal CI and the checked-in placeholder receiver are not adopter-owned consumer evidence.
 
-### Branch-lifecycle snapshot
+### Branch-lifecycle snapshot — 2026-12-13
 
-- Branch inventory pagination is complete: **240 refs across 3 pages (100 + 100 + 40), including protected main**; page 4 is empty.
-- Open-PR inventory is complete: **3 PRs (#266, #276 and #801)**. Direct branch refs match all three current PR heads.
-- Of 239 non-default refs, 3 are open-PR heads and 236 have no open PR. The per-branch disposition audit is not complete; this is not a claim that every non-default ref is resolved.
-- Historical refs with unique or superseded tree content remain preserved unless exact-SHA, workflow/dependency, open-PR and Gateway GH-005 tree-content checks authorize deletion. Archive tags alone do not bypass the current tree-content guard.
-- No default-branch rewrite, force-push, direct push to `main`, required-check bypass, or deletion of a unique branch was performed in this reconciliation.
+- Branch inventory is complete: **17 refs across 1 page, including protected main**; direct matching refs independently return the same 17 names and SHAs.
+- Open-PR inventory is complete: **3 PRs (#266, #276 and #803)**. Direct branch refs match all three current PR heads; the pure reconciliation contract reports all three as MATCHED.
+- Six terminal/superseded refs were deleted with Gateway GH-005 after exact-SHA, workflow/dependency and tree-content review; each exact ref was verified absent. See `docs/branch-lifecycle-audit.md` for refs, SHAs and Gateway records.
+- The remaining 16 non-default refs have explicit PRESERVE_ACTIVE or PRESERVE_HISTORICAL dispositions. No deletion was inferred from age or closed-PR state alone.
+- No default-branch rewrite, force-push, direct push to `main`, required-check bypass or CI weakening occurred. Gateway's expected-SHA guard was verified as non-atomic and is reported as such.
 
 ### Acceptance boundary
 
@@ -711,4 +723,4 @@ The protected default branch remains `main` at `d4116a38a468b999c09c81eb1a01d868
 
 ## Post-snapshot coordinator branch — 2026-12-13
 
-After the audit snapshot at base main d4116a38a468b999c09c81eb1a01d868e9309184 (235 refs / 611 PR records), the migration-067 coordinator task created branch docs/issue-232-migration-067-allocation and draft PR #806 from that same base. Current live inventory is therefore 236 refs / 612 PR records, with 216 exact matched PR heads (4 open PR heads: #266, #276, #803 and #806; 212 closed/unmerged). PR #806 is a new active coordinator branch after the audit snapshot; it is not part of the 87 historical branches reviewed above.
+After the audit snapshot at base main d4116a38a468b999c09c81eb1a01d868e9309184 (235 refs / 611 PR records), the migration-067 coordinator task created branch docs/issue-232-migration-067-allocation and draft PR #806 from that same base. This 236-ref / 612-PR count was an interim 2026-12-13 snapshot before the subsequent six-ref cleanup. It is superseded by the latest live inventory at the top of this file: 17 refs including main and 3 open PRs (#266, #276 and #803). PR #806 is not an open PR or live branch in the current inventory.
