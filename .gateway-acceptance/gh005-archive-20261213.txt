@@ -1,0 +1,2 @@
+Disposable GH-005 archive acceptance fixture.
+This file exists only on a temporary branch and is not part of main.
