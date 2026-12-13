@@ -144,3 +144,19 @@ Approved shared contract:
 - #804 owns the migration body and PostgreSQL regression tests. The feature remains unaccepted until its full acceptance evidence and exact-head checks are reviewed; do not change feature_list.json.
 
 Allocation source: #804 requests in #232 comments #7655993371 and #7656013440. This queue update records the coordinator decision; it does not create the migration file or runner entry.
+
+
+## Authoritative reconciliation after PRICE-004 migration 067 merge — 2026-12-13
+
+This section supersedes the pre-merge migration-067 checkpoint above. Earlier checkpoints are retained as history and must not be used as current allocation state.
+
+- Protected `main` at this refresh: `dc51ea373d89fde1f13560ef291bb1d55405d746`.
+- Migration files `001–067` are present on main. `apps/api/cmd/migrate/main.go` registers `067_service_package_menu_identity_guard.sql` exactly once.
+- Migration 067 / PRICE-004 menu identity guard is **merged and implemented**. The clean current-main implementation port merged in PR #817 at `96e94bf6f2c871372e596e7cdda3fdbf5de23291`. Its exact-head CI, full Compose verification, Security/CodeQL/dependency review, Work Item Guard and Commit Identity evidence is recorded in PR #817.
+- The migration-067 allocation is consumed. Do not describe #804 as awaiting migration 067, do not replay the migration or add a second runner registration, and do not reopen the superseded historical PR/branch to continue implementation.
+- Migration `068+` remains **unallocated**. The historical #807 request for 068 was explicitly withdrawn after confirming the implementation was already present on main; #807 is closed as not planned. No new migration slot is authorized by this refresh.
+- #714 / Professional Academy persistence and Trust-owned qualification evidence has a complete proposal recorded in #232 comment [#7677219432](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/232#issuecomment-7677219432). It is **pending coordinator allocation**: no migration number, shared route/OpenAPI slot, permission/action identifier or implementation branch is assigned. Do not start migration/runner/grant/route/OpenAPI edits until the coordinator records the exact allocation and branch contract. Module-private work may proceed only if it avoids all coordinator-owned shared paths and does not imply durable persistence or qualification activation.
+- The external event-consumer gates #87/#626 remain independent and unresolved for PRs #266/#276. Keep both Draft; do not merge or activate live sinks based on internal CI.
+- Re-read the live migration directory and runner, fixtures, grants/action allowlists, route registry, OpenAPI, active PRs and dependency graph before any subsequent shared integration allocation.
+
+No feature acceptance flag, production credential, live external sink, tax default, payment movement, Trust qualification, or dispatch eligibility is authorized by this reconciliation.
