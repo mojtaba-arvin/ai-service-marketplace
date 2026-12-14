@@ -2,9 +2,13 @@ package outbox
 
 import (
  "context"
+ "encoding/json"
  "errors"
  "testing"
  "time"
+ "strings"
+
+ "github.com/jackc/pgx/v5"
 )
 
 func TestRetryDelayIsCappedAndMonotonic(t *testing.T) {
@@ -54,4 +58,56 @@ func TestCanonicalDomainEventFailsClosedForMissingTenantAndSensitiveFields(t *te
   {"camel case metadata",func(e *DomainEvent){e.Metadata=map[string]string{"privateEvidenceRef":"private://document/12345678"}}},
  }
  for _,tc:=range cases {t.Run(tc.name,func(t *testing.T){event:=base;tc.mutate(&event);if err:=ValidateDomainEvent(event);!errors.Is(err,ErrInvalidPolicy){t.Fatalf("expected fail-closed validation, got %v",err)}})}
+}
+
+
+type captureOutboxRow struct { id int64 }
+func (r captureOutboxRow) Scan(dest ...any) error {
+ if len(dest) != 1 { return errors.New("unexpected scan destination count") }
+ value, ok := dest[0].(*int64)
+ if !ok { return errors.New("unexpected scan destination type") }
+ *value = r.id
+ return nil
+}
+
+type captureOutboxTransaction struct {
+ query string
+ args []any
+}
+func (tx *captureOutboxTransaction) QueryRow(_ context.Context, query string, args ...any) pgx.Row {
+ tx.query = query
+ tx.args = append([]any(nil), args...)
+ return captureOutboxRow{id: 42}
+}
+
+func TestAppendDomainEventPreservesCanonicalV1ExternalEnvelope(t *testing.T) {
+ tx := &captureOutboxTransaction{}
+ event := DomainEvent{
+  ID: "evt-compat-01",
+  Type: "order.created",
+  Version: 1,
+  OccurredAt: time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC),
+  TenantID: "tenant-a",
+  Aggregate: EventAggregate{Type: "order", ID: "order-01"},
+  Data: json.RawMessage(`{"status":"requested","market_code":"OM"}`),
+ }
+ id, err := AppendDomainEvent(context.Background(), tx, event)
+ if err != nil { t.Fatalf("append canonical event: %v", err) }
+ if id != 42 { t.Fatalf("got id %d, want 42", id) }
+ if !strings.Contains(tx.query, "created_at") || !strings.Contains(tx.query, "clock_timestamp()") {
+  t.Fatalf("outbox insert must capture database ingestion time: %s", tx.query)
+ }
+ if len(tx.args) != 5 { t.Fatalf("got %d insert args, want 5", len(tx.args)) }
+ payload, ok := tx.args[3].([]byte)
+ if !ok { t.Fatalf("payload arg has type %T", tx.args[3]) }
+ var got map[string]json.RawMessage
+ if err := json.Unmarshal(payload, &got); err != nil { t.Fatalf("decode outbox payload: %v", err) }
+ wantKeys := []string{"id", "type", "version", "occurred_at", "tenant_id", "aggregate", "data"}
+ if len(got) != len(wantKeys) { t.Fatalf("canonical envelope fields changed: %v", got) }
+ for _, key := range wantKeys {
+  if len(got[key]) == 0 { t.Errorf("canonical envelope missing %q", key) }
+ }
+ for _, key := range []string{"ingested_at", "event_time_policy", "projection_generation", "source_coverage"} {
+  if _, exists := got[key]; exists { t.Errorf("internal analytics field %q leaked into external outbox payload", key) }
+ }
 }
