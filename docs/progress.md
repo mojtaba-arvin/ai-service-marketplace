@@ -811,3 +811,15 @@ The protected default branch remains `main` at `d4116a38a468b999c09c81eb1a01d868
 ## Post-snapshot coordinator branch — 2026-12-13
 
 After the audit snapshot at base main d4116a38a468b999c09c81eb1a01d868e9309184 (235 refs / 611 PR records), the migration-067 coordinator task created branch docs/issue-232-migration-067-allocation and draft PR #806 from that same base. This 236-ref / 612-PR count was an interim 2026-12-13 snapshot before the subsequent six-ref cleanup. It is superseded by the latest live inventory at the top of this file: 17 refs including main and 3 open PRs (#266, #276 and #803). PR #806 is not an open PR or live branch in the current inventory.
+
+
+## Event-time policy foundation and branch lifecycle — 2026-12-14 (Issue #834)
+
+- PR #833 merged to protected main at `12f654f0ff105661b7a10600f57a002a1999addf` from exact head `1a68ab5b54e91899f906c9f23bff439edaf0d94e`.
+- The merged Analytics slice adds versioned order-funnel/provider-supply lateness policy, deterministic event-time classification, database-clock watermark and period maturity helpers, and unit tests. Exact-head CI #49262466255, Security/CodeQL/dependency review #49262466158 and Commit Identity #49262466126 passed.
+- Post-merge CI #49265539088 and Security #49265539106 were queued at snapshot time; verify their terminal conclusions before treating the merge as fully post-merge verified.
+- #314 remains open and unaccepted. Its historical branch `feature/issue-314-analytics-event-time-finality` remains preserved because it contains additional unique projector/rebuild/summary work. Do not merge it wholesale or replay its conflicting migration 036. Continue only after #232 allocates a fresh migration and #87/#297/#299/#301 prerequisites are met.
+- #266/#276 remain Draft and gated by adopter-owned compatibility evidence in #626; do not update or merge them. #337 remains an explicit no-delete/no-rewrite/no-reuse reservation.
+- Complete branch inventory after creating the Issue #834 audit branch: 6 refs total (main + 5 non-default); open PR inventory before opening this documentation PR: #266 and #276 only.
+- `feature_list.json` remains 95/95 unaccepted; no `passes` or `verified_by` fields were changed.
+- No implementation branch was deleted or rewritten. PR #833's source branch was auto-deleted after merge.
