@@ -201,7 +201,7 @@ def self_test():
     assert any("CONSENT_POLICIES_JSON is required" in e for e in validate({**sample, "CONSENT_POLICIES_JSON": ""}))
     assert any("CONSENT_POLICIES_JSON must be valid JSON" in e for e in validate({**sample, "CONSENT_POLICIES_JSON": "{"}))
     assert any("CONSENT_POLICIES_JSON must be a JSON array of policy objects" in e for e in validate({**sample, "CONSENT_POLICIES_JSON": "{}"}))
-    assert any("CONSENT_POLICIES_JSON must be a JSON array of policy objects" in e for e in validate({**sample, "CONSENT_POLICIES_JSON": "[\\"not-a-policy\\"]"}))
+    assert any("CONSENT_POLICIES_JSON must be a JSON array of policy objects" in e for e in validate({**sample, "CONSENT_POLICIES_JSON": '["not-a-policy"]'}))
     assert not validate({**sample, "CONSENT_POLICIES_JSON": json.dumps([{"purpose": "example"}])})
     assert any("OTP_PEPPER" in e for e in validate({**sample, "OTP_PEPPER": "short"}))
     assert any("OFFLINE_SYNC_ENCRYPTION_KEY" in e for e in validate({**sample, "OFFLINE_SYNC_ENCRYPTION_KEY": "not-base64"}))
