@@ -202,9 +202,10 @@ func (h *Handler) getCurrentConsent(w http.ResponseWriter, r *http.Request) {
 	policyAvailable := false
 	active := false
 	if h.consentMarketAvailableWithContext(r.Context(), scope) {
-		if policy, policyErr := h.Consent.CurrentPolicy(r.Context(), scope); policyErr == nil {
+		if _, policyErr := h.Consent.CurrentPolicy(r.Context(), scope); policyErr == nil {
 			policyAvailable = true
-			active = current.ActiveFor(scope, actor.IdentityID, policy, time.Now().UTC())
+			_, requireErr := h.Consent.Require(r.Context(), scope, actor.IdentityID)
+			active = requireErr == nil
 		}
 	}
 	writeJSON(w, http.StatusOK, consentRecordResponse{ID: current.ID, Purpose: current.Purpose,
