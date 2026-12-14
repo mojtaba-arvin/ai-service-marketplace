@@ -1,0 +1,90 @@
+package growth
+
+import (
+	"errors"
+	"math"
+	"time"
+)
+
+type OccurrenceStatus string
+
+const (
+	OccurrencePending         OccurrenceStatus = "pending"
+	OccurrenceCreated         OccurrenceStatus = "created"
+	OccurrenceRetryableFailed OccurrenceStatus = "retryable_failed"
+	OccurrenceTerminalFailed  OccurrenceStatus = "terminal_failed"
+	OccurrenceConsentBlocked  OccurrenceStatus = "consent_blocked"
+)
+
+var (
+	ErrCursorNotDue                  = errors.New("recurrence occurrence is not due")
+	ErrCursorAdvanceRequiresCreation = errors.New("recurrence cursor advances only after order creation")
+	ErrCursorExhausted               = errors.New("recurrence cursor exhausted")
+)
+
+type ScheduleCursor struct {
+	SubscriptionID string
+	Policy         RecurrencePolicy
+	AnchorAt       time.Time
+	NextOrdinal    uint64
+}
+
+type Occurrence struct {
+	SubscriptionID string
+	PolicyReference string
+	PolicyVersion   int
+	Ordinal         uint64
+	ScheduledAt     time.Time
+	IdempotencyKey  string
+	Status          OccurrenceStatus
+}
+
+// Current returns the same occurrence identity until the cursor is advanced.
+// Retrying a failed or consent-blocked occurrence therefore reuses its key.
+func (c ScheduleCursor) Current() (Occurrence, error) {
+	if c.SubscriptionID == "" || c.NextOrdinal == 0 {
+		return Occurrence{}, ErrInvalidOccurrence
+	}
+	scheduledAt, err := c.Policy.OccurrenceAt(c.AnchorAt, c.NextOrdinal)
+	if err != nil {
+		return Occurrence{}, err
+	}
+	key, err := OccurrenceIdempotencyKey(c.SubscriptionID, c.Policy, scheduledAt)
+	if err != nil {
+		return Occurrence{}, err
+	}
+	return Occurrence{
+		SubscriptionID:  c.SubscriptionID,
+		PolicyReference: c.Policy.Reference,
+		PolicyVersion:   c.Policy.Version,
+		Ordinal:         c.NextOrdinal,
+		ScheduledAt:     scheduledAt,
+		IdempotencyKey:  key,
+		Status:          OccurrencePending,
+	}, nil
+}
+
+func (c ScheduleCursor) Due(now time.Time) (Occurrence, error) {
+	occurrence, err := c.Current()
+	if err != nil {
+		return Occurrence{}, err
+	}
+	if occurrence.ScheduledAt.After(now.UTC()) {
+		return Occurrence{}, ErrCursorNotDue
+	}
+	return occurrence, nil
+}
+
+// AdvanceAfter records the only state that permits cursor advancement. A
+// retryable failure, terminal failure or consent block keeps the same
+// occurrence ordinal and idempotency key.
+func (c *ScheduleCursor) AdvanceAfter(status OccurrenceStatus) error {
+	if c == nil || status != OccurrenceCreated {
+		return ErrCursorAdvanceRequiresCreation
+	}
+	if c.NextOrdinal == math.MaxUint64 {
+		return ErrCursorExhausted
+	}
+	c.NextOrdinal++
+	return nil
+}
