@@ -217,7 +217,7 @@ func (c Consent) ActiveFor(scope Scope, subjectID string, policy Policy, now tim
 // Current must read the latest committed grant/revocation state on every call.
 type Repository interface {
 	Grant(context.Context, Consent, string, string) (Consent, bool, error)
-	Revoke(context.Context, Scope, string, string, string, time.Time, string, string) (Consent, bool, error)
+	Revoke(context.Context, Scope, string, string, string, string, time.Time, string, string) (Consent, bool, error)
 	Current(context.Context, Scope, string) (Consent, error)
 	Events(context.Context, Scope, string) ([]Event, error)
 }
