@@ -70,12 +70,14 @@ type idempotencyOutcome struct {
 
 func loadIdempotencyOutcome(ctx context.Context, tx pgx.Tx, tenantID, actorID, key string) (idempotencyOutcome, error) {
 	var outcome idempotencyOutcome
+	var action string
 	err := tx.QueryRow(ctx, `
 		SELECT consent_id, action, request_sha256
 		FROM consent_events
 		WHERE tenant_id=$1 AND actor_identity_id=$2 AND idempotency_key=$3
 		FOR UPDATE
-	`, tenantID, actorID, key).Scan(&outcome.ConsentID, &outcome.Action, &outcome.RequestSHA256)
+	`, tenantID, actorID, key).Scan(&outcome.ConsentID, &action, &outcome.RequestSHA256)
+	outcome.Action = EventAction(action)
 	return outcome, err
 }
 
@@ -352,14 +354,16 @@ func (r *PostgresRepository) Events(ctx context.Context, scope Scope, subjectID 
 	events := make([]Event, 0)
 	for rows.Next() {
 		var event Event
+		var action string
 		var source, reason pgtype.Text
 		if err = rows.Scan(
 			&event.ID, &event.ConsentID, &event.TenantID, &event.SubjectID, &event.MarketID,
 			&event.Locale, &event.Purpose, &event.PolicyVersion, &event.PolicyPublishedAt,
-			&event.DocumentSHA256, &event.Action, &event.ActorID, &source, &reason, &event.At,
+			&event.DocumentSHA256, &action, &event.ActorID, &source, &reason, &event.At,
 		); err != nil {
 			return nil, err
 		}
+		event.Action = EventAction(action)
 		if source.Valid {
 			event.Source = source.String
 		}
