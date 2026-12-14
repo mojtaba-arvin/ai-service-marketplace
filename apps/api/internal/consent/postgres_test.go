@@ -214,6 +214,9 @@ func TestPostgresRepositoryGrantRevokeAndImmutableAudit(t *testing.T) {
 	if _, err = pool.Exec(ctx, "DELETE FROM consent_grants WHERE id=$1", first.ID); err == nil {
 		t.Fatal("consent grant DELETE was not rejected")
 	}
+	if _, err = pool.Exec(ctx, "TRUNCATE consent_grants"); err == nil {
+		t.Fatal("consent grant TRUNCATE was not rejected")
+	}
 }
 
 func TestPostgresRepositoryConcurrentGrantAndRevokeReplay(t *testing.T) {
