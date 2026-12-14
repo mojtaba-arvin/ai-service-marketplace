@@ -157,12 +157,12 @@ func (a Actor) valid() bool {
 // history. A PostgreSQL repository must append revocation events rather than
 // mutate or delete the original grant/audit record.
 type Consent struct {
-	ID string
-	TenantID string
-	SubjectID string
-	MarketID string
-	Locale string
-	Purpose string
+	ID string `json:"id"`
+	TenantID string `json:"tenant_id"`
+	SubjectID string `json:"subject_id"`
+	MarketID string `json:"market_id"`
+	Locale string `json:"locale"`
+	Purpose string `json:"purpose"`
 	PolicyVersion string `json:"policy_version"`
 	PolicyPublishedAt time.Time `json:"policy_published_at"`
 	DocumentSHA256 string `json:"document_sha256"`
@@ -184,17 +184,21 @@ const (
 // Event is an immutable audit fact. Repositories append one event per grant or
 // revocation and derive the current Consent projection from the event stream.
 type Event struct {
-	ID string
-	ConsentID string
-	TenantID string
-	SubjectID string
-	Purpose string
-	PolicyVersion string
-	Action EventAction
-	ActorID string
-	Source string
-	Reason string
-	At time.Time
+	ID string `json:"id"`
+	ConsentID string `json:"consent_id"`
+	TenantID string `json:"tenant_id"`
+	SubjectID string `json:"subject_id"`
+	MarketID string `json:"market_id"`
+	Locale string `json:"locale"`
+	Purpose string `json:"purpose"`
+	PolicyVersion string `json:"policy_version"`
+	PolicyPublishedAt time.Time `json:"policy_published_at"`
+	DocumentSHA256 string `json:"document_sha256"`
+	Action EventAction `json:"action"`
+	ActorID string `json:"actor_id"`
+	Source string `json:"source,omitempty"`
+	Reason string `json:"reason,omitempty"`
+	At time.Time `json:"at"`
 }
 
 func (c Consent) ActiveFor(scope Scope, subjectID string, policy Policy, now time.Time) bool {
