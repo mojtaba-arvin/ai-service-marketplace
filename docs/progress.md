@@ -841,7 +841,7 @@ After the audit snapshot at base main d4116a38a468b999c09c81eb1a01d868e9309184 (
 
 - Protected `main`: `5e2187997de04021a5a354b2b827c446fe4e43d0`.
 - Complete branch inventory: 6 refs total / 5 non-default. Search page 1 returned all six refs with cursor `Ng`; page 2 returned zero refs and terminal cursor `null`.
-- Open PRs: Draft #266 and Draft #276. The current #232 documentation branch is not yet a PR; it is 2 commits ahead / 0 behind at `7f649a6c3b907812e483171607e29b7476e92da7`.
+- Open PRs: Draft #266, Draft #276, and documentation PR #846. The #232 documentation branch is 4 commits ahead / 0 behind at the PR head; PR #846 is open and exact-head CI/Security are running while Commit Identity has passed.
 - PR #839 merged event-time finality and migration 068 at the current main SHA. Issue #314 is closed completed. Its historical branch still exists at `014af4915784334888b1ee1fcf4d260d7cdec041`; Gateway GH-005 request #5856 failed terminally with `BRANCH_CONTENT_NOT_PRESERVED`. Do not retry the same deletion. The branch contains the obsolete migration 036, replaced by migration 068, plus stale versions of files now present on main. The pinned Gateway source is dev.19 and does not accept archive-tag proof; preserve the branch until its tree is reconciled or the target's Gateway pin is upgraded through a reviewed path.
 - PR #836/#841/#843 merged provider-supply, service-quality and finance metric contracts. These are contract deliverables, not feature acceptance; no `feature_list.json` acceptance fields changed.
 - PRs #840/#844 completed the exact protected-path authorization and read-only Branch Maintenance workflow. Issue #825 is closed; the workflow no longer rebases or force-pushes open PR branches.
