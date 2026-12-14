@@ -55,8 +55,9 @@ func (r *memoryRepository) Grant(_ context.Context, consent Consent, key, hash s
 	r.nextEvent++
 	r.events = append(r.events, Event{ID: fmt.Sprintf("event-%d", r.nextEvent), ConsentID: consent.ID,
 		TenantID: consent.TenantID, SubjectID: consent.SubjectID, Purpose: consent.Purpose,
-		PolicyVersion: consent.PolicyVersion, Action: EventGranted, ActorID: consent.GrantActorID,
-		Source: consent.GrantSource, At: consent.GrantedAt})
+		MarketID: consent.MarketID, Locale: consent.Locale, PolicyVersion: consent.PolicyVersion,
+		PolicyPublishedAt: consent.PolicyPublishedAt, DocumentSHA256: consent.DocumentSHA256,
+		Action: EventGranted, ActorID: consent.GrantActorID, Source: consent.GrantSource, At: consent.GrantedAt})
 	return consent, false, nil
 }
 
@@ -88,8 +89,9 @@ func (r *memoryRepository) Revoke(_ context.Context, scope Scope, subjectID, con
 	r.nextEvent++
 	r.events = append(r.events, Event{ID: fmt.Sprintf("event-%d", r.nextEvent), ConsentID: consent.ID,
 		TenantID: consent.TenantID, SubjectID: consent.SubjectID, Purpose: consent.Purpose,
-		PolicyVersion: consent.PolicyVersion, Action: EventRevoked, ActorID: actorID,
-		Reason: reason, At: at})
+		MarketID: consent.MarketID, Locale: consent.Locale, PolicyVersion: consent.PolicyVersion,
+		PolicyPublishedAt: consent.PolicyPublishedAt, DocumentSHA256: consent.DocumentSHA256,
+		Action: EventRevoked, ActorID: actorID, Reason: reason, At: at})
 	return consent, false, nil
 }
 
@@ -173,7 +175,7 @@ func TestGrantAndRequireUseExactPurposeAndPolicyVersion(t *testing.T) {
 	}
 	if grant.SubjectID != actor.IdentityID || grant.TenantID != actor.TenantID ||
 		grant.GrantActorID != actor.IdentityID || grant.GrantSource != GrantSourceCustomerExplicit ||
-		grant.PolicyVersion != "v1" || grant.DocumentSHA256 == "" || !grant.GrantedAt.Equal(now) {
+		grant.PolicyVersion != "v1" || grant.DocumentSHA256 == "" || !grant.PolicyPublishedAt.Equal(now.Add(-time.Hour)) || !grant.GrantedAt.Equal(now) {
 		t.Fatalf("grant lost actor, scope, policy or timestamp provenance: %#v", grant)
 	}
 	if _, err := service.Require(context.Background(), scope, actor.IdentityID); err != nil {
