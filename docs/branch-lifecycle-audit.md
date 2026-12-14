@@ -764,11 +764,11 @@ Snapshot default branch: main at `6989b27660d14c6b71a17d61fa001673d2c56426`. Com
 
 ## Current live branch-lifecycle inventory — 2026-12-14
 
-Snapshot default branch: `main` at `5e2187997de04021a5a354b2b827c446fe4e43d0`. Complete inventory: 6 refs total (main + 5 non-default); search pagination exhausted. Open PRs: #266 and #276, both Draft.
+Snapshot default branch: `main` at `5e2187997de04021a5a354b2b827c446fe4e43d0`. Complete inventory: 6 refs total (main + 5 non-default); search pagination exhausted. Open PRs: Draft #266, Draft #276, and documentation PR #846.
 
 | Ref | Exact head SHA | Linked PR / issue | Current disposition | Evidence / next action |
 |---|---|---|---|---|
-| `docs/issue-232-refresh-after-839` | `7f649a6c3b907812e483171607e29b7476e92da7` | #232 | PRESERVE_ACTIVE | 2 commits ahead / 0 behind; documentation-only coordinator refresh. Issue #232 now reserves this exact Branch value with Base `main`. Open a normal PR after this documentation correction; no direct main write. |
+| `docs/issue-232-refresh-after-839` | PR #846 / Issue #232 | PRESERVE_ACTIVE | 4 commits ahead / 0 behind before this follow-up; PR #846 is open and targets `main`. Issue #232 reserves this exact Branch value. Documentation-only; no direct main write. |
 | `feature/issue-263-emit-canonical-tenant-scoped-scheduled-order-events` | `3c41223acf1c9fb886f04f4332ec73188f116b6d` | Draft PR #266 / Issue #263 / gate #626 | PRESERVE_ACTIVE | 26 ahead / 987 behind. Adopter-owned external outbox consumer compatibility remains absent. Do not update, merge or activate. |
 | `feature/issue-314-analytics-event-time-finality` | `014af4915784334888b1ee1fcf4d260d7cdec041` | Issue #314 closed; PR #833 and #839 merged | UNRESOLVED | 104 ahead / 960 behind. PR #833 merged policy primitives; PR #839 merged projector, summary, rebuild, migration 068, PostgreSQL tests and OpenAPI. Historical migration 036 is superseded, not replayable. Gateway GH-005 #5856 returned terminal `BRANCH_CONTENT_NOT_PRESERVED`; do not retry. Keep the branch until exact archive-tag preservation is supported by the configured Gateway pin or its tree is otherwise reconciled. |
 | `feature/issue-337-order-approved-variations` | `efd320e45da6438eca91dae0ccd408324979f079` | Issue #337 | PRESERVE_ACTIVE | 0 ahead / 985 behind; explicit no-delete / no-rewrite / no-reuse reservation remains in force. |
