@@ -1,3 +1,17 @@
+## Latest live execution checkpoint — 2026-12-14 (post-PR #851)
+
+- Protected `main`: `2fc2c5cd087b6261701c0fc3a42eefadcd389e96` (PR #851 squash merge).
+- PR #851 delivered the purpose-specific consent source for #850: explicit fail-closed policy registry, PostgreSQL grant/revocation projections with append-only event history and idempotency, authenticated policy/current/grant/revoke endpoints, OpenAPI contracts, migration 069 and migration-runner registration. Exact-head verify, PostgreSQL/browser integration, Full Compose, production image builds, CodeQL (Go/JavaScript/Python), dependency review, Work Item Guard, Commit Identity and path classification were successful before merge. Issue #850 is closed completed.
+- #287 is now the next consumer: Growth must use `consent.Service.Require` immediately before every recurring schedule generation. It must not create another consent store, use marketing/transactional preferences, or introduce payment/ledger behavior. Migration 070 and shared HTTP/OpenAPI paths remain coordinator-owned and require explicit #232 allocation.
+- Live branch inventory: 4 refs total / 3 non-default. #266 (scheduled-order event producer) and #276 (cancellation producer) remain Draft and must be preserved while #626 lacks adopter-owned external consumer evidence or an approved migration/rollback window. Internal CI is not external-consumer acceptance.
+- `feature/issue-337-order-approved-variations` remains the explicit empty no-delete/no-rewrite/no-reuse reservation. Issue #337 implementation was already delivered by PR #780; do not repurpose this ref.
+- The #851 source branch `feature/issue-850-purpose-specific-consent` was automatically deleted after merge and is absent from the live branch inventory. No other branch was deleted or rewritten in this checkpoint.
+- No feature acceptance fields were changed. PR #851 does not close broader PLAT-007 retention or secret-lifecycle work and does not complete GROW-002.
+
+This checkpoint supersedes older branch counts and main SHA snapshots below; historical audit entries remain historical evidence.
+
+---
+
 ## Latest live branch-lifecycle checkpoint — 2026-12-14 (post-PR #848)
 
 - Protected `main`: `6b582bcf6536dac6ca1bad4465728abd716ddcda` (direct ref read-back; PR #848 is merged).
