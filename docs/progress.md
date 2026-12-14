@@ -1,3 +1,17 @@
+## Latest live branch and roadmap checkpoint — 2026-12-14 (Issue #831)
+
+- Live protected `main`: `1af1262bdd2a4e4689f4b028fc5abd98079153de`.
+- Complete current inventory: 5 refs including main / 4 non-default; 2 open PRs (#266, #276); 96 open issues at repository metadata read. Branch and open-PR collections each fit in one 100-item page, and direct ref reads verified every non-default SHA.
+- All four non-default branches remain justified and must be preserved: #266 and #276 are Draft and blocked by adopter-owned compatibility evidence in #626; #314 has unique code but a stale migration-036 collision and dependencies #87/#297/#299/#301; #337 is an explicitly preserved empty reservation. No merge or deletion is safe on the evidence currently available.
+- Exact-head workflow results returned successful terminal Work Item Guard/Security/CI for #266, and Commit Identity/Security/CI for #276. These are repository checks, not external-consumer acceptance. No active runs were returned for the inspected heads.
+- #314 must be rebuilt from current main only after #232 allocates a fresh migration slot (068+ currently unallocated) and the metric-family prerequisites are resolved. Do not merge its stale 036 migration branch.
+- #825 protects the branch-maintenance workflow path; do not allow scheduled rebases or force-with-lease updates to rewrite externally gated Draft PR heads.
+- No branch was changed or deleted; no feature acceptance fields, protected settings, migrations, or production configuration were modified.
+
+This checkpoint supersedes earlier live-inventory counts and SHA snapshots below; historical audit evidence remains intact.
+
+---
+
 ## Marketplace branch cleanup — final live state, 2026-12-14
 
 Protected main is `333fcbf8271659d8f6ccb458fcd8280dc78d36cb` (PR #828). The seven exact refs in Gateway batch authorization #5385 were retired, plus the separate deferred Align source ref under #5405. Successful GH-005 terminal requests: #5402, #5388, #5389, #5390, #5391, #5415, #5419 and #5406. The #562 initial request #5387 and the initial #804/#812 requests #5392/#5393 failed closed; retries/corrected DELETE dispositions succeeded. All successful results verified the expected SHA and ref deletion. No archive tags, force-pushes, direct main writes, ruleset changes or required-check changes were used.
