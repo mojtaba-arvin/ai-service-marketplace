@@ -2,7 +2,6 @@ package growth
 
 import (
 	"errors"
-	"math"
 	"time"
 )
 
@@ -82,13 +81,19 @@ func (c *ScheduleCursor) AdvanceAfter(occurrence Occurrence) error {
 	if c == nil || occurrence.Status != OccurrenceCreated {
 		return ErrCursorAdvanceRequiresCreation
 	}
+	current, err := c.Current()
+	if err != nil {
+		return err
+	}
 	if c.SubscriptionID != occurrence.SubscriptionID ||
 		c.Policy.Reference != occurrence.PolicyReference ||
 		c.Policy.Version != occurrence.PolicyVersion ||
-		c.NextOrdinal != occurrence.Ordinal {
+		c.NextOrdinal != occurrence.Ordinal ||
+		!current.ScheduledAt.Equal(occurrence.ScheduledAt) ||
+		current.IdempotencyKey != occurrence.IdempotencyKey {
 		return ErrInvalidOccurrence
 	}
-	if c.NextOrdinal == math.MaxUint64 {
+	if c.NextOrdinal == ^uint64(0) {
 		return ErrCursorExhausted
 	}
 	c.NextOrdinal++
