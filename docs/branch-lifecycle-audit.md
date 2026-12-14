@@ -32,7 +32,7 @@ Live read-back after the eight deletions and while this documentation PR branch 
 
 | Ref | SHA | Disposition |
 |---|---|---|
-| docs/issue-829-reconcile-superseded-branch-audit | 4db9a0abd2943d4ba4802b34288c9f1b0998165e | Temporary documentation branch for PR #829; expected to auto-delete on merge. |
+| docs/issue-829-reconcile-superseded-branch-audit | 333fcbf8271659d8f6ccb458fcd8280dc78d36cb | Temporary documentation branch based on this main commit for PR #829; expected to auto-delete on merge. |
 | feature/issue-263-emit-canonical-tenant-scoped-scheduled-order-events | 3c41223acf1c9fb886f04f4332ec73188f116b6d | Active Draft PR #266; keep until adopter-owned compatibility evidence in #626. |
 | feature/issue-314-analytics-event-time-finality | 014af4915784334888b1ee1fcf4d260d7cdec041 | Active Issue #314; keep pending fresh migration allocation and metric-family dependencies #297/#299/#301. |
 | feature/issue-337-order-approved-variations | efd320e45da6438eca91dae0ccd408324979f079 | Explicit empty reservation; do not delete, rewrite, or reuse. |
