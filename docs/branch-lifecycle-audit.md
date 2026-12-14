@@ -1,3 +1,20 @@
+## Superseding live inventory — 2026-12-14 (post-PR #848)
+
+**Protected main:** `6b582bcf6536dac6ca1bad4465728abd716ddcda`.
+**Completeness:** one branch page returned exactly four refs; no second page. Independent direct-ref reads confirmed main and every non-default SHA. Open-PR inventory returned exactly two PRs (#266 and #276), both Draft. No in-progress workflow runs were found on the three non-default refs.
+
+| Ref | Exact head SHA | Linked work | Disposition | Evidence and next action |
+|---|---|---|---|---|
+| `feature/issue-263-emit-canonical-tenant-scoped-scheduled-order-events` | `3c41223acf1c9fb886f04f4332ec73188f116b6d` | Draft PR #266 / Issue #263 / gate #626 | PRESERVE_ACTIVE | 26 ahead / 989 behind; diverged; nine changed paths. Preserve until adopter-owned compatibility evidence is recorded in #626. Do not update, merge or activate. |
+| `fix/issue-275-migrate-cancellation-producers-to-canonical-tenant` | `a89d79b5123d10df9081cc844ce7585670ad201d` | Draft PR #276 / Issue #275 / gate #626 | PRESERVE_ACTIVE | 11 ahead / 16 behind; diverged; three changed paths. Latest exact-head CI, Security and Commit Identity runs succeeded; external consumer evidence is still absent. Do not update, merge or activate. |
+| `feature/issue-337-order-approved-variations` | `efd320e45da6438eca91dae0ccd408324979f079` | Issue #337 explicit reservation | PRESERVE_HISTORICAL_RESERVATION | 0 ahead / 987 behind; no changed paths. Explicit no-delete/no-rewrite/no-reuse reservation. The implementation already merged through PR #780 at `38bdbfebe63b5f3d43a280004fc6345c75b935cb`; retain this old empty reservation unchanged as required by the Issue branch contract. |
+
+**Disposition summary:** 3 non-default refs; 2 active Draft PR heads gated by #626; 1 explicitly reserved empty ref; 0 merge candidates; 0 terminal deletion candidates; 0 deletions. The #314 source ref is absent after PRs #833/#839 and verified GH-005 request #5889; migration 068 is the current implementation and migration 036 was intentionally not replayed. PR #848 restored the canonical branch-lifecycle skill/playbook. No protected branch was rewritten, no branch was force-pushed, and no required check or feature acceptance state was changed.
+
+This inventory supersedes earlier snapshots below. Historical counts and records are retained for audit chronology.
+
+---
+
 ## Superseding live inventory after PR #833 — 2026-12-14 (Issue #834)
 
 **Protected main:** `12f654f0ff105661b7a10600f57a002a1999addf` (PR #833).
