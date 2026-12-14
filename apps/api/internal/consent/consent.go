@@ -110,6 +110,7 @@ func NewRegistry(policies []Policy, now time.Time) (*Registry, error) {
 	current := make(map[string]Policy)
 	versions := make(map[string]struct{}, len(policies))
 	for _, policy := range policies {
+		policy.PublishedAt = policy.PublishedAt.UTC().Truncate(time.Microsecond)
 		if !policy.valid(now) {
 			return nil, ErrInvalidPolicy
 		}
