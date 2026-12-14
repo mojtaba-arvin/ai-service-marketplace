@@ -823,3 +823,14 @@ After the audit snapshot at base main d4116a38a468b999c09c81eb1a01d868e9309184 (
 - Complete branch inventory after creating the Issue #834 audit branch: 6 refs total (main + 5 non-default); open PR inventory before opening this documentation PR: #266 and #276 only.
 - `feature_list.json` remains 95/95 unaccepted; no `passes` or `verified_by` fields were changed.
 - No implementation branch was deleted or rewritten. PR #833's source branch was auto-deleted after merge.
+
+
+
+## Branch lifecycle and analytics execution — 2026-12-14
+
+- Main snapshot: `6989b27660d14c6b71a17d61fa001673d2c56426`; 9 refs total, 3 open PRs (#839, #276, #266).
+- PR #840 merged the exact #825 protected-path authorization contract; PR #844 merged the read-only Branch Maintenance workflow. Issue #825 is closed. Scheduled maintenance no longer rebases or force-pushes branches; it reports lifecycle dispositions only.
+- Provider-supply, service-quality and finance metric contracts merged through PRs #836, #841 and #843. No feature acceptance flags changed.
+- PR #839 is the current-main implementation for event-time finality and migration 068; pending exact-head CI/PostgreSQL/browser verification. The old migration-036 branch remains preserved until this extraction merges.
+- External compatibility #626 remains open; internal envelope tests are not consumer-owned evidence.
+- Gateway deletion requests #5849–#5851 cover three obsolete documentation branches whose content is already merged. #266/#276 and reserved #337 are preserved.

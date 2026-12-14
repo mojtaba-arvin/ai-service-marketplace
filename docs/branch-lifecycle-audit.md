@@ -735,3 +735,28 @@ Second-pass result: 87 additional exact matched closed/unmerged branch heads rev
 ## Post-snapshot coordinator branch — 2026-12-13
 
 After the audit snapshot at base main d4116a38a468b999c09c81eb1a01d868e9309184 (235 refs / 611 PR records), the migration-067 coordinator task created branch docs/issue-232-migration-067-allocation and draft PR #806 from that same base. Current live inventory is therefore 236 refs / 612 PR records, with 216 exact matched PR heads (4 open PR heads: #266, #276, #803 and #806; 212 closed/unmerged). PR #806 is a new active coordinator branch after the audit snapshot; it is not part of the 87 historical branches reviewed above.
+
+
+## Live branch-lifecycle refresh — 2026-12-14 (coordinator #232)
+
+Snapshot default branch: main at `6989b27660d14c6b71a17d61fa001673d2c56426`. Complete live inventory: 9 refs (main + 8 non-default) and 3 open PRs (#839, #276, #266).
+
+| Ref | Exact SHA | Linked PR / issue | Current disposition |
+|---|---|---|---|
+| `docs/issue-301-finance-current-main` | `b798942bba3eb7db1a476154c5b79513658f3244` | #842 closed; #301 open | Contract content merged in #843; Gateway deletion request #5849 submitted. |
+| `feature/issue-263-emit-canonical-tenant-scoped-scheduled-order-events` | `3c41223acf1c9fb886f04f4332ec73188f116b6d` | Draft #266 / #263 | 26 ahead / 985 behind; preserve under adopter-owned compatibility gate #626. No update or merge. |
+| `feature/issue-299-service-quality-analytics` | `1d36db52a7db6a3a09a2020e836bc6e0c987cd2a` | #837 closed; #299 open | Contract content merged in #841; Gateway deletion request #5850 submitted. |
+| `feature/issue-301-finance-analytics` | `57d98e3076b4d4460436166dfb313c14ff13d650` | #838 closed; #301 open | Contract content merged in #843; Gateway deletion request #5851 submitted. |
+| `feature/issue-314-analytics-event-time-finality` | `014af4915784334888b1ee1fcf4d260d7cdec041` | #314 open | 104 ahead / 958 behind; its unique event-time implementation is extracted to current-main PR #839. Preserve until #839 merges and post-merge verification completes; migration 036 is not reused. |
+| `feature/issue-314-analytics-event-time-finality-mainline` | `e4f172f62235dc9fb10e81e578fdee09541a3fe7` | Active PR #839 / #314 | 34 ahead / 0 behind at snapshot; preserve as the active current-main implementation branch. |
+| `feature/issue-337-order-approved-variations` | `efd320e45da6438eca91dae0ccd408324979f079` | #337 open | 0 ahead / 983 behind; explicit no-delete / no-rewrite / no-reuse reservation remains in force. |
+| `fix/issue-275-migrate-cancellation-producers-to-canonical-tenant` | `a89d79b5123d10df9081cc844ce7585670ad201d` | Draft #276 / #275 | 11 ahead / 12 behind; preserve under #626 external consumer compatibility gate. No producer change or merge. |
+
+## Merged work and remaining gates
+
+- PR #836 merged provider-supply contract; PR #841 merged service-quality contract; PR #843 merged ledger-backed finance contract. These define metric semantics but do not mark the 95 feature records accepted.
+- PR #840 merged the exact issue/path authorization extension for #825. PR #844 merged the read-only Branch Maintenance workflow and regression tests; Issue #825 is closed completed. Post-merge CI/Security/CodeQL and repository verification on #844 merge SHA `f166118881d6b3a7300553602bfe3343f46a57ca` passed.
+- PR #839 carries the event-time projector, migration `068_analytics_event_time_finality.sql`, summary/OpenAPI completeness, late-arrival/replay tests and a regression test pinning the canonical external outbox envelope. It is not merged at this snapshot; exact-head CI, PostgreSQL/browser and CodeQL remain the gate.
+- Migration 068 is exclusively allocated to #314 by coordinator #232. Migration 069+ remains unallocated.
+- #626 remains an adopter-owned evidence gate: deployed consumer inventory/version/schema and consumer-owned proof are still absent. No external sink was contacted and no test event was sent.
+- Three obsolete documentation branches have exact Gateway `rest.refs.delete` requests #5849, #5850 and #5851. Their content is already present in merged PRs; deletion is pending the Gateway's terminal response. The historical #314 branch is retained until #839 merges. #266, #276 and #337 remain preserved.
