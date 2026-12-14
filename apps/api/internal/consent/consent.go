@@ -38,7 +38,47 @@ const (
 var (
 	identifierPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._:-]{0,119}$`)
 	marketPattern = regexp.MustCompile(`^[A-Z]{2,8}$`)
-	localePattern = regexp.MustCompile(`^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$`)
+	localePattern = regexp.MustCompile(`^[a-z]{2,3}(?:-[A-Z]{2})?// Package consent provides the platform-owned, purpose-specific consent
+// contract. It deliberately contains no legal policy defaults or marketing
+// preference semantics. Persistence and HTTP wiring are supplied by the
+// application boundary after coordinator allocation.
+package consent
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"regexp"
+	"strings"
+	"time"
+)
+
+var (
+	ErrInvalidPolicy = errors.New("invalid consent policy")
+	ErrPolicyUnavailable = errors.New("consent policy is not explicitly published and current")
+	ErrPolicyVersionMismatch = errors.New("consent policy version is not current")
+	ErrInvalidRequest = errors.New("invalid consent request")
+	ErrUnauthorized = errors.New("consent action is not authorized")
+	ErrConsentRequired = errors.New("current purpose-specific consent is required")
+	ErrConflict = errors.New("consent idempotency or lifecycle conflict")
+	ErrNotFound = errors.New("consent record not found")
+)
+
+const GrantSourceCustomerExplicit = "customer_explicit"
+
+type PolicyStatus string
+
+const (
+	PolicyPublished PolicyStatus = "published"
+	PolicyRetired PolicyStatus = "retired"
+)
+
+var (
+	identifierPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._:-]{0,119}$`)
+	marketPattern = regexp.MustCompile(`^[A-Z]{2,8}$`)
+	localePattern = regexp.MustCompile()
 	purposePattern = regexp.MustCompile(`^[a-z][a-z0-9._-]{0,63}$`)
 	versionPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 	digestPattern = regexp.MustCompile(`^[a-f0-9]{64}$`)
