@@ -1,6 +1,7 @@
 package marketplace
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -117,18 +118,22 @@ func (h *Handler) consentRevocationActor(r *http.Request) (consent.Actor, error)
 	return consent.Actor{TenantID: tenantID, IdentityID: principal.IdentityID}, nil
 }
 
-func (h *Handler) consentMarketAvailable(scope consent.Scope) bool {
+func (h *Handler) consentMarketAvailableWithContext(ctx context.Context, scope consent.Scope) bool {
+	if strings.TrimSpace(scope.TenantID) == "" || strings.TrimSpace(scope.MarketID) == "" ||
+		strings.TrimSpace(scope.Locale) == "" || strings.TrimSpace(scope.Purpose) == "" {
+		return false
+	}
 	if h.TestMode {
 		return true
 	}
 	if h.Store == nil || h.Store.DB == nil {
 		return false
 	}
-	if _, err := h.Store.GetMarket(rContext{}, scope.MarketID); err != nil {
+	if _, err := h.Store.GetMarket(ctx, scope.MarketID); err != nil {
 		return false
 	}
 	var localeEnabled bool
-	if err := h.Store.DB.QueryRow(rContext{}, `
+	if err := h.Store.DB.QueryRow(ctx, `
 		SELECT EXISTS(
 			SELECT 1 FROM market_locales WHERE market_code=$1 AND locale=$2
 		)
@@ -238,15 +243,23 @@ func (h *Handler) revokeConsent(w http.ResponseWriter, r *http.Request, consentI
 		h.writeConsentError(w, err)
 		return
 	}
+	scope := consent.Scope{TenantID: actor.TenantID, MarketID: command.MarketID,
+		Locale: command.Locale, Purpose: command.Purpose}
+	policyAvailable := false
+	if _, policyErr := h.Consent.CurrentPolicy(r.Context(), scope); policyErr == nil {
+		policyAvailable = true
+	}
 	writeJSON(w, http.StatusOK, consentRecordResponse{ID: record.ID, Purpose: record.Purpose,
 		PolicyVersion: record.PolicyVersion, PolicyPublishedAt: record.PolicyPublishedAt,
 		DocumentSHA256: record.DocumentSHA256, GrantedAt: record.GrantedAt,
 		RevokedAt: record.RevokedAt, RevocationReason: record.RevocationReason,
-		PolicyAvailable: false, Active: false})
+		PolicyAvailable: policyAvailable, Active: false})
 }
 
 func (h *Handler) writeConsentError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, ErrSessionInvalid):
+		writeError(w, http.StatusUnauthorized, "unauthorized")
 	case errors.Is(err, consent.ErrInvalidRequest):
 		writeError(w, http.StatusBadRequest, "invalid consent request")
 	case errors.Is(err, consent.ErrUnauthorized):
