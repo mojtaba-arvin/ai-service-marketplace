@@ -1,3 +1,29 @@
+## Superseding live inventory — 2026-12-14 (Issue #831)
+
+This snapshot is read from the live repository after main advanced beyond the previous #829 audit. It supersedes the older inventory counts below; prior deletion evidence remains historical and is not reinterpreted.
+
+**Default branch:** `main` at `1af1262bdd2a4e4689f4b028fc5abd98079153de`.
+**Inventory completeness:** branches endpoint returned 5 refs in its first 100-item page (terminal page); open-PR endpoint returned 2 records in its first 100-item page (terminal page). Direct `git/ref/heads` reads confirmed all four non-default refs at the exact SHAs below.
+**Live inventory:** 5 refs total / 4 non-default; 2 open PRs (#266 and #276); 96 open issues at repository metadata read. No active workflow runs were returned for the inspected implementation heads; all returned runs were terminal.
+
+| Ref | Exact head SHA | Linked work | Current disposition | Evidence / next safe action |
+|---|---|---|---|---|
+| `feature/issue-263-emit-canonical-tenant-scoped-scheduled-order-events` | `3c41223acf1c9fb886f04f4332ec73188f116b6d` | Draft PR #266 / Issue #263 | PRESERVE_ACTIVE — externally gated | 26 commits ahead / 977 behind current main. Work Item Guard, Security and CI runs on the exact head are successful. Do not update, merge or activate until adopter-owned evidence in #626 is recorded. |
+| `fix/issue-275-migrate-cancellation-producers-to-canonical-tenant` | `a89d79b5123d10df9081cc844ce7585670ad201d` | Draft PR #276 / Issue #275 | PRESERVE_ACTIVE — externally gated | 11 commits ahead / 4 behind current main. Commit Identity, Security and CI runs on the exact head are successful. #626 remains unsatisfied; do not merge or activate. Avoid scheduled history rewrites per #825. |
+| `feature/issue-314-analytics-event-time-finality` | `014af4915784334888b1ee1fcf4d260d7cdec041` | Issue #314 | PRESERVE_ACTIVE — dependency/migration gated | 104 commits ahead / 950 behind current main; unique implementation remains. Its proposed migration `036_analytics_event_time_policy.sql` collides with main's migration history, and #297/#299/#301 plus #87 semantics remain dependencies. Do not merge this stale branch; rebuild only after #232 allocates a fresh migration slot and prerequisites are satisfied. Existing old-head CI results are not current-main verification. |
+| `feature/issue-337-order-approved-variations` | `efd320e45da6438eca91dae0ccd408324979f079` | Closed Issue #337 reservation | PRESERVE_ACTIVE — explicit empty reservation | 0 commits ahead / 975 behind; tree is identical to its merge base and contains no unique change. Issue #337 explicitly says preserve unchanged; do not delete, rewrite or reuse it. |
+
+### PR and workflow reconciliation
+
+- PR #266 is Draft and remains blocked by the adopter-owned external-consumer compatibility decision in #626. Exact-head Work Item Guard, Security and CI returned success; these checks do not replace adopter evidence.
+- PR #276 is Draft and remains blocked by #626. Exact-head Commit Identity, Security and CI returned success; it is 4 commits behind current main. Do not use the scheduled branch-maintenance rebase/force-with-lease path tracked by #825.
+- The current open-PR inventory contains only #266 and #276. No PR or branch is eligible for merge/deletion based on the current evidence. All four non-default refs have explicit preservation reasons; no branch was mutated in this audit.
+- #232 remains the shared integration coordinator. Migration 067 was separately allocated for #804; migration 068+ is not yet allocated. #314 cannot safely claim a migration slot or proceed past its outstanding metric-family dependencies.
+
+No direct write to protected main, force-push, archive tag, deletion, ruleset change, required-check bypass, or feature acceptance mutation occurred.
+
+---
+
 ## Superseding live inventory and GH-005 cleanup — 2026-12-14 (Issue #829)
 
 This section supersedes every older live-inventory count and branch-retention statement below. Historical audit tables remain historical evidence; they are not current instructions to preserve every ref.
