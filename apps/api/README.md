@@ -34,3 +34,19 @@ The ledger posting is simulated test data. It does not authorize, capture, hold,
 - Order idempotency is enforced by a database unique constraint scoped to customer.
 - Outbox records are inserted in the same transaction as order state changes.
 - `processed_events` provides a unique consumer/event key for a future idempotent consumer; publisher/consumer worker and end-to-end harness remain outstanding.
+
+
+## Purpose-specific consent configuration
+
+The API accepts an optional `CONSENT_POLICIES_JSON` environment variable containing an explicit JSON array of published consent policies. Each entry must include `tenant_id`, `market_id`, `locale`, `purpose`, `version`, `document_sha256`, `status`, `current`, and `published_at` (RFC 3339 timestamp). The document hash must identify the exact customer-facing policy text presented by the client.
+
+There are no built-in policy versions, default consent text, legal bases, locale fallbacks, or automatic opt-ins. If the variable is absent or contains an empty array, the service starts with no current policies and all grants fail closed. A new policy revision must use a new version and an explicit publication timestamp. Keep policy text and jurisdictional decisions under the adopter's governance; this configuration stores only the version and content fingerprint.
+
+The authenticated endpoints are:
+
+- `GET /v1/consents/policy?market_id=...&locale=...&purpose=...`
+- `GET /v1/consents/current?market_id=...&locale=...&purpose=...`
+- `POST /v1/consents` with `Idempotency-Key`
+- `POST /v1/consents/{consent_id}/revoke` with `Idempotency-Key`
+
+Tenant scope is selected by the authenticated membership context (or the configured default tenant), never by a request-body `tenant_id`. Revocation remains available to the authenticated subject after market or membership deactivation. Downstream modules must re-read current consent immediately before each purpose-limited operation.
