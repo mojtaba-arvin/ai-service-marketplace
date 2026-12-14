@@ -1,3 +1,15 @@
+## Latest execution snapshot — 2026-12-14 (historical branch retention reset)
+
+- Protected main: 47b1f58dd22fc4aa4a543d80ebff6f0b61a585fc (PR #826 merge SHA).
+- The maintainer revoked the blanket historical-branch retention rule from Issue #802. Issue #827 tracks the durable documentation update; #802 remains closed as the completed audit.
+- Gateway GH-022 qualification verified the exact public target and App installation 6081322 / 189590100 with the full GH-005 permission set.
+- GH-005 deleted #719's superseded public resolver branch and #741's obsolete Align validation documentation branch through requests #5364 and #5365. Both were explicit DISCARD dispositions in batch authorization #5362; exact SHAs and terminal evidence are recorded at the top of docs/branch-lifecycle-audit.md.
+- The #712 historical branch deletion was initially refused because active coordinator #232 still mentioned its old ref. The stale identifiers were removed from #232 while retaining the coordinator's historical decision; GH-005 retry #5370 then deleted the exact branch SHA and verified the disposition.
+- Current live inventory after five deletions and creation of the #827 documentation branch: 14 refs including main / 13 non-default. Live read-back confirmed all five deleted refs are absent. The complete branch inventory is in docs/branch-lifecycle-audit.md.
+- Open implementation PRs #266 and #276 remain Draft and blocked by adopter-owned compatibility evidence in #626. Documentation PR #828 carries the revised branch-retention policy and exact cleanup evidence. No producer activation or external sink test is authorized.
+- Active work #314, #734, #750 and #825 remains open. The obsolete #734/#750 diagnostic branches were discarded; their remaining Issues are still open with no branch reserved. Independent branch-preservation instructions for #337, #562, #598, #627, #657, #804 and #812 remain in force.
+- No feature acceptance flag, migration allocation, production configuration, protected workflow, ruleset or required check changed. No direct write or history rewrite was made to main.
+
 ## Latest execution snapshot — 2026-12-13 (after PR #822)
 
 - Protected `main`: `c77dfaee187b7821f499a3b2e2925e02192dfdd4`.
