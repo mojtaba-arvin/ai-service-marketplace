@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
+	"fmt"
 	"log"
 	"log/slog"
 	"net/http"
@@ -11,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/consent"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/marketplace"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/marketplace/b2bintegration"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/observability"
@@ -56,6 +59,17 @@ func requiredValue(name string) string {
 	return value
 }
 
+func consentRegistryFromEnv() (*consent.Registry, error) {
+	raw := strings.TrimSpace(os.Getenv("CONSENT_POLICIES_JSON"))
+	var policies []consent.Policy
+	if raw != "" {
+		if err := json.Unmarshal([]byte(raw), &policies); err != nil {
+			return nil, fmt.Errorf("decode CONSENT_POLICIES_JSON: %w", err)
+		}
+	}
+	return consent.NewRegistry(policies, time.Now().UTC())
+}
+
 func main() {
 	dsn := os.Getenv("DATABASE_URL")
 	if dsn == "" {
@@ -73,6 +87,14 @@ func main() {
 		log.Fatal(err)
 	}
 
+	consentPolicies, err := consentRegistryFromEnv()
+	if err != nil {
+		log.Fatalf("configure consent policy registry: %v", err)
+	}
+	consentService := &consent.Service{Policies: consentPolicies, Repository: consent.NewPostgresRepository(pool)}
+	if strings.TrimSpace(os.Getenv("CONSENT_POLICIES_JSON")) == "" {
+		log.Printf("CONSENT_POLICIES_JSON is not configured; purpose-specific consent operations fail closed")
+	}
 	store := &marketplace.Store{DB: pool}
 	appEnv := os.Getenv("APP_ENV")
 	var handler *marketplace.Handler
@@ -112,7 +134,7 @@ func main() {
 			}
 		}
 		handler = &marketplace.Handler{
-			Store: store, Evidence: evidence, B2BCredentials: b2bCredentials, OTPPepper: requiredSecret("OTP_PEPPER"), SessionPepper: requiredSecret("SESSION_PEPPER"),
+			Store: store, Consent: consentService, Evidence: evidence, B2BCredentials: b2bCredentials, OTPPepper: requiredSecret("OTP_PEPPER"), SessionPepper: requiredSecret("SESSION_PEPPER"),
 			OfflineSyncEncryptionKey: optional32ByteSecret("OFFLINE_SYNC_ENCRYPTION_KEY"), OfflineSyncKeyRing: optionalOfflineSyncKeyRing(), SecurityTelemetry: observability.NewSecurityMetrics(),
 			OTPDelivery: delivery, AccessTTL: 15 * time.Minute, RefreshTTL: 30 * 24 * time.Hour,
 			DefaultTenantID: tenantID, DefaultMarketCode: marketCode,
@@ -132,7 +154,7 @@ func main() {
 			marketCode = "OM"
 		}
 		handler = &marketplace.Handler{
-			Store: store, OTPCode: code, TestMode: true,
+			Store: store, Consent: consentService, OTPCode: code, TestMode: true,
 			DefaultTenantID: tenantID, DefaultMarketCode: marketCode,
 			BootstrapOperatorPhone: os.Getenv("BOOTSTRAP_OPERATOR_PHONE"),
 		}
