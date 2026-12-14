@@ -82,6 +82,7 @@ var migrationFiles = []string{
 	"065_inspection_quote_commands.sql",
 	"066_price_package_subscriptions.sql",
 	"067_service_package_menu_identity_guard.sql",
+	"068_analytics_event_time_finality.sql",
 }
 
 const advisoryLockID int64 = 824713921734
