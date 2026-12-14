@@ -52,6 +52,9 @@ func (h *Handler) serveConsent(w http.ResponseWriter, r *http.Request) bool {
 		h.grantConsent(w, r)
 	case consentRevokeID(r.URL.Path) != "" && r.Method == http.MethodPost:
 		h.revokeConsent(w, r, consentRevokeID(r.URL.Path))
+	case consentRevokeID(r.URL.Path) != "":
+		w.Header().Set("Allow", http.MethodPost)
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 	case r.URL.Path == "/v1/consents/policy" || r.URL.Path == "/v1/consents/current" || r.URL.Path == "/v1/consents":
 		w.Header().Set("Allow", allowedConsentMethods(r.URL.Path))
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -81,12 +84,20 @@ func consentRevokeID(path string) string {
 	return parts[2]
 }
 
+func (h *Handler) consentTenantID(r *http.Request) string {
+	tenantID := strings.TrimSpace(r.Header.Get("X-Tenant-ID"))
+	if tenantID == "" {
+		tenantID = strings.TrimSpace(h.DefaultTenantID)
+	}
+	return tenantID
+}
+
 func (h *Handler) consentActor(r *http.Request) (consent.Actor, error) {
 	principal, err := h.principal(r)
 	if err != nil {
 		return consent.Actor{}, err
 	}
-	tenantID := h.organizationTenant(r)
+	tenantID := h.consentTenantID(r)
 	if tenantID == "" {
 		return consent.Actor{}, consent.ErrInvalidRequest
 	}
