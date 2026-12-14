@@ -764,21 +764,31 @@ Snapshot default branch: main at `6989b27660d14c6b71a17d61fa001673d2c56426`. Com
 
 ## Current live branch-lifecycle inventory — 2026-12-14
 
-Snapshot default branch: `main` at `5e2187997de04021a5a354b2b827c446fe4e43d0`. Complete inventory: 6 refs total (main + 5 non-default); search pagination exhausted. Open PRs: Draft #266, Draft #276, and documentation PR #846.
+Snapshot default branch: `main` at `5e2187997de04021a5a354b2b827c446fe4e43d0`. Complete inventory after deletion: 5 refs total (main + 4 non-default); search pagination exhausted. Open PRs: Draft #266, Draft #276, and documentation PR #846.
 
-| Ref | Exact head SHA | Linked PR / issue | Current disposition | Evidence / next action |
+| Ref | Snapshot head SHA | Linked PR / issue | Current disposition | Evidence / next action |
 |---|---|---|---|---|
-| `docs/issue-232-refresh-after-839` | PR #846 / Issue #232 | PRESERVE_ACTIVE | 4 commits ahead / 0 behind before this follow-up; PR #846 is open and targets `main`. Issue #232 reserves this exact Branch value. Documentation-only; no direct main write. |
+| `docs/issue-232-refresh-after-839` | `9b255c59c38889aa956a3e20d58b151360fb6513` (pre-refresh snapshot; PR #846 head advances with this audit commit) | PR #846 / Issue #232 | PRESERVE_ACTIVE | Documentation-only coordinator refresh; exact Branch reservation and Base `main` recorded in #232. PR #846 is open and targets `main`; no direct main write. |
 | `feature/issue-263-emit-canonical-tenant-scoped-scheduled-order-events` | `3c41223acf1c9fb886f04f4332ec73188f116b6d` | Draft PR #266 / Issue #263 / gate #626 | PRESERVE_ACTIVE | 26 ahead / 987 behind. Adopter-owned external outbox consumer compatibility remains absent. Do not update, merge or activate. |
-| `feature/issue-314-analytics-event-time-finality` | `014af4915784334888b1ee1fcf4d260d7cdec041` | Issue #314 closed; PR #833 and #839 merged | UNRESOLVED | 104 ahead / 960 behind. PR #833 merged policy primitives; PR #839 merged projector, summary, rebuild, migration 068, PostgreSQL tests and OpenAPI. Historical migration 036 is superseded, not replayable. Gateway GH-005 #5856 returned terminal `BRANCH_CONTENT_NOT_PRESERVED`; do not retry. Keep the branch until exact archive-tag preservation is supported by the configured Gateway pin or its tree is otherwise reconciled. |
 | `feature/issue-337-order-approved-variations` | `efd320e45da6438eca91dae0ccd408324979f079` | Issue #337 | PRESERVE_ACTIVE | 0 ahead / 985 behind; explicit no-delete / no-rewrite / no-reuse reservation remains in force. |
 | `fix/issue-275-migrate-cancellation-producers-to-canonical-tenant` | `a89d79b5123d10df9081cc844ce7585670ad201d` | Draft PR #276 / Issue #275 / gate #626 | PRESERVE_ACTIVE | 11 ahead / 14 behind. Exact-head repository checks are recorded in #276, but adopter-owned compatibility evidence is still missing. Do not update, merge or activate. |
 
+## Retired branch evidence — Issue #314
+
+- Ref: `feature/issue-314-analytics-event-time-finality`.
+- Retired head: `014af4915784334888b1ee1fcf4d260d7cdec041`; expected default SHA: `5e2187997de04021a5a354b2b827c446fe4e43d0`.
+- Issue #314 is closed completed. PR #833 merged event-time policy primitives; PR #839 merged the still-valid projector, summary, rebuild, migration 068, PostgreSQL coverage, worker documentation and OpenAPI. Migration 036 was obsolete and intentionally not replayed.
+- Initial Gateway GH-005 request #5856 failed closed with `BRANCH_CONTENT_NOT_PRESERVED`. After inspecting the exact differences and removing the branch SHA from the open coordinator Issue #232, the user-authorized follow-up request #5889 completed with `lifecycle_disposition=DISCARD` and `confirm_unique_content_discard=true`.
+- Gateway result: [request #5889](https://github.com/mojtaba-arvin/github-agent-gateway/issues/5889), [Apply run #49284694243](https://github.com/mojtaba-arvin/github-agent-gateway/actions/runs/49284694243). It reported `status=ok`, `expected_sha_guard=true`, `atomic_sha_guard=false`, `branch_inventory_complete=true`, `open_issue_inventory_complete=true`, `active_workflow_inventory_complete=true`, `unique_content_discarded=true`, `history_only=true`, `archive_tag_used=false`, and `deleted_ref=...`.
+- The 12 discarded unique paths were: `apps/api/cmd/analytics-rebuild/main_test.go`, `apps/api/cmd/analytics-worker/main_test.go`, `apps/api/cmd/migrate/main.go`, `apps/api/internal/analytics/time_policy.go`, `apps/api/internal/analytics/time_policy_test.go`, `apps/api/internal/analytics/worker.md`, `apps/api/internal/marketplace/analytics_event_time_test.go`, `apps/api/internal/marketplace/analytics_projection_test.go`, `apps/api/internal/marketplace/mvp_http_test.go`, `apps/api/migrations/036_analytics_event_time_policy.sql`, `docs/analytics/api-v1.md`, and `packages/contracts/openapi.v1.json`. These are superseded branch snapshots; migration 068 and the current-main implementation remain intact.
+- Independent read-back: the complete branch list contains no such ref; page 2 is empty; fetching `README.md` at that ref returns 404. No active workflow or open PR depended on the branch.
+
 ## Merged work and remaining gates
 
-- PR #839 merged at `5e2187997de04021a5a354b2b827c446fe4e43d0`; Issue #314 is closed. Migration 068 is registered and allocated exclusively to #314 by coordinator #232. The stale branch's migration 036 must not be replayed.
-- The #314 historical branch was not deleted: Gateway GH-005 request #5856 returned terminal `BRANCH_CONTENT_NOT_PRESERVED`. The configured Gateway source pin is `4e860a14efc0376661e05930d1394481d61162fd` / `0.1.0-dev.19`; its GH-005 contract accepts only ref and expected SHA and does not accept archive-tag proof. No retry or alternate direct deletion was attempted.
+- PR #839 merged at `5e2187997de04021a5a354b2b827c446fe4e43d0`; Issue #314 is closed and the historical branch is retired.
 - PRs #836/#841/#843 define provider-supply, service-quality and finance metric contracts. They do not mark any feature accepted.
-- PRs #840/#844 merged the exact protected-path authorization and read-only Branch Maintenance fix. Issue #825 is closed. No scheduled branch rebase or force-push remains.
+- PRs #840/#844 merged the exact protected-path authorization and read-only Branch Maintenance fix. Issue #825 is closed.
 - #626 remains an adopter-owned evidence gate. No production sink was contacted and no test event was sent. Preserve #266/#276.
 - #337 remains protected by its explicit no-delete/no-rewrite/no-reuse reservation.
+- PRICE-004 / #340 implementation is merged and post-merge verification is complete; maintainer feature acceptance remains separate.
+
