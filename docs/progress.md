@@ -1,3 +1,20 @@
+## Latest live branch-lifecycle checkpoint — 2026-12-14 (post-PR #848)
+
+- Protected `main`: `6b582bcf6536dac6ca1bad4465728abd716ddcda` (direct ref read-back; PR #848 is merged).
+- Complete branch inventory: **4 refs total / 3 non-default**. The first 100-ref page returned all four refs; there is no second page. Independent direct-ref reads matched all four names and SHAs. Open PR inventory: exactly **2** (#266 and #276); both are Draft.
+- `feature/issue-263-emit-canonical-tenant-scoped-scheduled-order-events` — `3c41223acf1c9fb886f04f4332ec73188f116b6d`, Draft PR #266 / Issue #263. Compare to current main: 26 ahead / 989 behind, diverged; nine changed paths. Preserve while #626 lacks adopter-owned consumer compatibility evidence. Do not merge, activate, or update/rewrite this branch before the gate is satisfied.
+- `fix/issue-275-migrate-cancellation-producers-to-canonical-tenant` — `a89d79b5123d10df9081cc844ce7585670ad201d`, Draft PR #276 / Issue #275. Compare to current main: 11 ahead / 16 behind, diverged; three changed paths. Its latest exact-head CI, Security and Commit Identity runs are successful, but #626 remains a hard external compatibility gate. Preserve without update, merge or activation until that evidence exists.
+- `feature/issue-337-order-approved-variations` — `efd320e45da6438eca91dae0ccd408324979f079`, explicit Issue #337 no-delete/no-rewrite/no-reuse reservation. Compare to main: 0 ahead / 987 behind and no changed paths. Preserve exactly as reserved; do not repurpose it. Issue #337's implementation is already delivered by merged PR #780 (merge SHA `38bdbfebe63b5f3d43a280004fc6345c75b935cb`); this ref is only the old empty reservation, which the Issue explicitly says to leave unchanged.
+- Direct refs for all three non-default branches and main were read back independently. No in-progress workflow runs were returned for the three non-default refs.
+- No branch meets terminal DELETE/DISCARD criteria. No deletion was attempted; the user's standing deletion authorization does not override the explicit #337 reservation or the active #626 dependencies.
+- The earlier #314 branch is no longer present: its implementation was carried to main through PRs #833/#839, Issue #314 is complete, and the historical source ref was retired through verified Gateway GH-005 request #5889. Migration 068 is in main; migration 036 was not replayed.
+- PR #848 restored the canonical Bootstrap dev27 branch-lifecycle skill and disposition playbook. PR #846 already refreshed the coordinator record. The current live coordinator checkpoint is Issue #232; #626 remains the only external evidence gate for #266/#276.
+- No protected-main write, force-push, ruleset bypass, required-check weakening, migration change, production configuration change, or feature acceptance mutation occurred in this inventory pass.
+
+This checkpoint supersedes older branch counts and SHA snapshots below; older entries remain historical evidence only.
+
+---
+
 ## Latest live branch and roadmap checkpoint — 2026-12-14 (Issue #831)
 
 - Live protected `main`: `1af1262bdd2a4e4689f4b028fc5abd98079153de`.
