@@ -48,8 +48,26 @@ func (s *Store) CreateScheduledOrderWithAnswers(ctx context.Context,actor Actor,
  return s.CreateScheduledOrderWithAddressAndAnswers(ctx,actor,idempotencyKey,menuID,scheduledAt,country,region,city,area,"",answersJSON)
 }
 
-func (s *Store) CreateScheduledOrderWithAddressAndAnswers(ctx context.Context,actor Actor,idempotencyKey,menuID string,
- scheduledAt time.Time,country,region,city,area,savedAddressID string,answersJSON []byte) (Order,bool,error) {
+func (s *Store) CreateScheduledOrderWithAddressAndAnswers(ctx context.Context, actor Actor, idempotencyKey, menuID string,
+ scheduledAt time.Time, country, region, city, area, savedAddressID string, answersJSON []byte) (Order, bool, error) {
+	return s.createScheduledOrderWithPriceVersionAndAddressAndAnswers(ctx, actor, idempotencyKey, menuID, "", scheduledAt, country, region, city, area, savedAddressID, answersJSON)
+}
+
+// CreateScheduledOrderFromSubscription creates an occurrence using the exact
+// immutable price version approved in the customer's subscription snapshot.
+// It revalidates current market/catalog eligibility but never substitutes the
+// menu's latest active price version.
+func (s *Store) CreateScheduledOrderFromSubscription(ctx context.Context, actor Actor, idempotencyKey, menuID, priceVersionID string,
+ scheduledAt time.Time, country, region, city, area, savedAddressID string, answersJSON []byte) (Order, bool, error) {
+	priceVersionID = strings.TrimSpace(priceVersionID)
+	if priceVersionID == "" {
+		return Order{}, false, ErrInvalidOrderRequest
+	}
+	return s.createScheduledOrderWithPriceVersionAndAddressAndAnswers(ctx, actor, idempotencyKey, menuID, priceVersionID, scheduledAt, country, region, city, area, savedAddressID, answersJSON)
+}
+
+func (s *Store) createScheduledOrderWithPriceVersionAndAddressAndAnswers(ctx context.Context, actor Actor, idempotencyKey, menuID, pinnedPriceVersionID string,
+ scheduledAt time.Time, country, region, city, area, savedAddressID string, answersJSON []byte) (Order, bool, error) {
 	if actor.Role!=RoleCustomer || actor.SubjectID=="" || actor.TenantID=="" {
 		return Order{},false,ErrForbidden
 	}
@@ -87,7 +105,7 @@ func (s *Store) CreateScheduledOrderWithAddressAndAnswers(ctx context.Context,ac
 		&prior.Status,&prior.PriceVersionID,&priorMenuID,&prior.ScheduledAt,&prior.CountryCode,
 		&prior.RegionCode,&prior.CityCode,&prior.AreaCode,&priorAnswers,&priorSavedAddressID)
 	if err==nil {
-		if !sameScheduledOrder(prior,menuID,scheduledAt,country,region,city,area,priorMenuID) || !sameFormAnswers(priorAnswers,canonicalAnswers) || !sameSavedAddressID(priorSavedAddressID,savedAddressID) {
+		if !sameScheduledOrder(prior,menuID,scheduledAt,country,region,city,area,priorMenuID) || !samePinnedPriceVersion(prior,pinnedPriceVersionID) || !sameFormAnswers(priorAnswers,canonicalAnswers) || !sameSavedAddressID(priorSavedAddressID,savedAddressID) {
 			return Order{},false,ErrOrderIdempotencyConflict
 		}
 		if err=tx.Commit(ctx); err!=nil { return Order{},false,err }
@@ -96,13 +114,28 @@ func (s *Store) CreateScheduledOrderWithAddressAndAnswers(ctx context.Context,ac
 	if !errors.Is(err,pgx.ErrNoRows) { return Order{},false,err }
 
 	var version PriceVersion
-	err=tx.QueryRow(ctx,`
-		SELECT v.id,v.menu_id,v.version_no,v.amount_minor,v.currency,v.created_at
-		FROM service_price_menus m JOIN service_price_versions v ON v.id=m.active_version_id
-		WHERE m.id=$1 FOR SHARE OF m
-	`,menuID).Scan(&version.ID,&version.MenuID,&version.VersionNo,&version.AmountMinor,&version.Currency,&version.CreatedAt)
-	if errors.Is(err,pgx.ErrNoRows) { return Order{},false,ErrPriceMenuNotFound }
-	if err!=nil { return Order{},false,err }
+	if pinnedPriceVersionID == "" {
+		err = tx.QueryRow(ctx, `
+			SELECT v.id,v.menu_id,v.version_no,v.amount_minor,v.currency,v.created_at
+			FROM service_price_menus m JOIN service_price_versions v ON v.id=m.active_version_id
+			WHERE m.id=$1 FOR SHARE OF m
+		`, menuID).Scan(&version.ID, &version.MenuID, &version.VersionNo, &version.AmountMinor, &version.Currency, &version.CreatedAt)
+	} else {
+		err = tx.QueryRow(ctx, `
+			SELECT v.id,v.menu_id,v.version_no,v.amount_minor,v.currency,v.created_at
+			FROM service_price_menus m JOIN service_price_versions v ON v.menu_id=m.id
+			WHERE m.id=$1 AND v.id=$2 FOR SHARE OF m,v
+		`, menuID, pinnedPriceVersionID).Scan(&version.ID, &version.MenuID, &version.VersionNo, &version.AmountMinor, &version.Currency, &version.CreatedAt)
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		if pinnedPriceVersionID != "" {
+			return Order{}, false, ErrPriceUnavailable
+		}
+		return Order{}, false, ErrPriceMenuNotFound
+	}
+	if err != nil {
+		return Order{}, false, err
+	}
 	var categoryID string
 	if err=tx.QueryRow(ctx,`SELECT category_id FROM service_price_menus WHERE id=$1`,menuID).Scan(&categoryID); err!=nil {
 		return Order{},false,err
@@ -189,7 +222,7 @@ func (s *Store) CreateScheduledOrderWithAddressAndAnswers(ctx context.Context,ac
 			&existing.RegionCode,&existing.CityCode,&existing.AreaCode,&existingSavedAddressID)
 		if errors.Is(err,pgx.ErrNoRows) { return Order{},false,ErrOrderIdempotencyConflict }
 		if err!=nil { return Order{},false,err }
-		if !sameScheduledOrder(existing,menuID,scheduledAt,country,region,city,area,existingMenuID) || !sameSavedAddressID(existingSavedAddressID,savedAddressID) {
+		if !sameScheduledOrder(existing,menuID,scheduledAt,country,region,city,area,existingMenuID) || !samePinnedPriceVersion(existing,pinnedPriceVersionID) || !sameSavedAddressID(existingSavedAddressID,savedAddressID) {
 			return Order{},false,ErrOrderIdempotencyConflict
 		}
 		if err=tx.Commit(ctx); err!=nil { return Order{},false,err }
@@ -217,6 +250,13 @@ payload,_:=json.Marshal(eventData)
 		CountryCode:&country,RegionCode:&region,CityCode:&city,AreaCode:&area},true,nil
 }
 
+
+func samePinnedPriceVersion(existing Order, pinnedPriceVersionID string) bool {
+	if pinnedPriceVersionID == "" {
+		return true
+	}
+	return existing.PriceVersionID != nil && *existing.PriceVersionID == pinnedPriceVersionID
+}
 
 // canonicalFormAnswers normalizes JSON key ordering for semantic idempotency.
 func canonicalFormAnswers(raw []byte)([]byte,error){
