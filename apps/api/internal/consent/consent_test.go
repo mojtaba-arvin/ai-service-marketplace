@@ -317,7 +317,12 @@ func TestMarketingGrantCannotAuthorizeRecurringScheduling(t *testing.T) {
 	policy := Policy{Scope: marketingScope, Version: "marketing-v1",
 		DocumentSHA256: "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
 		Status: PolicyPublished, Current: true, PublishedAt: now.Add(-time.Hour)}
-	registry, err := NewRegistry([]Policy{policy}, now)
+	recurringScope := marketingScope
+	recurringScope.Purpose = "recurring_service_scheduling"
+	recurringPolicy := Policy{Scope: recurringScope, Version: "schedule-v1",
+		DocumentSHA256: "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+		Status: PolicyPublished, Current: true, PublishedAt: now.Add(-time.Hour)}
+	registry, err := NewRegistry([]Policy{policy, recurringPolicy}, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -330,9 +335,7 @@ func TestMarketingGrantCannotAuthorizeRecurringScheduling(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	recurringScope := marketingScope
-	recurringScope.Purpose = "recurring_service_scheduling"
-	if _, err := service.Require(context.Background(), recurringScope, actor.IdentityID); !errors.Is(err, ErrPolicyUnavailable) {
+	if _, err := service.Require(context.Background(), recurringScope, actor.IdentityID); !errors.Is(err, ErrConsentRequired) {
 		t.Fatalf("marketing grant substituted for recurring-service consent: %v", err)
 	}
 }
