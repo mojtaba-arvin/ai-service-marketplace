@@ -834,3 +834,14 @@ After the audit snapshot at base main d4116a38a468b999c09c81eb1a01d868e9309184 (
 - PR #839 is the current-main implementation for event-time finality and migration 068; pending exact-head CI/PostgreSQL/browser verification. The old migration-036 branch remains preserved until this extraction merges.
 - External compatibility #626 remains open; internal envelope tests are not consumer-owned evidence.
 - Gateway deletion requests #5849–#5851 cover three obsolete documentation branches whose content is already merged. #266/#276 and reserved #337 are preserved.
+
+
+
+## Post-merge lifecycle snapshot — 2026-12-14
+
+- Main is `5e2187997de04021a5a354b2b827c446fe4e43d0`; 7 refs remain and only Draft PRs #266/#276 are open.
+- PR #839 merged event-time finality and migration 068; Issue #314 is closed. The historical branch is queued for GH-005 deletion after its replacement was merged.
+- Gateway #5853 deleted the superseded finance documentation branch with no unique content discarded; requests #5854–#5856 are queued for the remaining obsolete branches.
+- Preserve #266/#276 under #626 and preserve #337 under its explicit no-delete reservation.
+- Provider-supply, service-quality and finance contracts are merged (#836/#841/#843); no feature acceptance fields changed.
+- Branch Maintenance remains read-only after #844; #581/#825 are closed.
