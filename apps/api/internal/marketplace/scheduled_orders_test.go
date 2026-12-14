@@ -96,6 +96,18 @@ func TestCustomerScheduledOrderAggregatePostgres(t *testing.T) {
 		subscriptionSchedule,"OM","Muscat","Muscat","Al-Khuwair",addressID,nil); !errors.Is(err,ErrOrderIdempotencyConflict) {
 		t.Fatalf("same occurrence key with a different pinned price version must conflict: %v",err)
 	}
+	if _,_,err=store.CreateScheduledOrderFromSubscription(ctx,customer,"missing-pinned-version",menu.ID,"missing-price-version",
+		subscriptionSchedule,"OM","Muscat","Muscat","Al-Khuwair",addressID,nil); !errors.Is(err,ErrPriceUnavailable) {
+		t.Fatalf("unknown pinned price version must fail closed: %v",err)
+	}
+	var missingPinnedOrders int
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM orders WHERE tenant_id=$1 AND customer_id=$2 AND idempotency_key=$3`,customer.TenantID,customer.SubjectID,"missing-pinned-version").Scan(&missingPinnedOrders);err!=nil { t.Fatal(err) }
+	if missingPinnedOrders!=0 { t.Fatalf("unknown pinned price version must not create an order: %d",missingPinnedOrders) }
+	activePriceKey:="active-price-after-subscription-"+fmt.Sprint(time.Now().UnixNano())
+	activePriceOrder,activePriceCreated,err:=store.CreateScheduledOrder(ctx,customer,activePriceKey,menu.ID,subscriptionSchedule.Add(time.Hour),"OM","Muscat","Muscat","Al-Khuwair")
+	if err!=nil || !activePriceCreated || activePriceOrder.PriceVersionID==nil || *activePriceOrder.PriceVersionID!=secondPriceVersion.ID || activePriceOrder.AmountMinor!=5200 {
+		t.Fatalf("existing scheduled-order callers must continue using the active price version: %#v created=%v err=%v",activePriceOrder,activePriceCreated,err)
+	}
 		// Concurrent exact retries must converge on one durable order and return
 	// the same original result to both callers.
 	sameKey := "scheduled-order-same-payload-race-" + fmt.Sprint(time.Now().UnixNano())
