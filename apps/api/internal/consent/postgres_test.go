@@ -180,6 +180,34 @@ func TestPostgresRepositoryGrantRevokeAndImmutableAudit(t *testing.T) {
 	if _, err = pool.Exec(ctx, "TRUNCATE consent_events"); err == nil {
 		t.Fatal("consent event TRUNCATE was not rejected")
 	}
+	if _, err = pool.Exec(ctx, `
+		UPDATE consent_grants
+		SET revoked_at=$1, revoked_by_identity_id=$2, revocation_reason=$3
+		WHERE id=$4
+	`, revokeAt, "customer-1", "unaudited", first.ID); err == nil {
+		t.Fatal("consent grant revocation without a matching audit event was not rejected")
+	}
+	if _, err = pool.Exec(ctx, `
+		INSERT INTO consent_grants
+			(id, tenant_id, subject_identity_id, subject_membership_id, market_id, locale, purpose,
+			 policy_version, policy_published_at, document_sha256, grant_actor_identity_id,
+			 grant_source, granted_at)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'customer_explicit',$12)
+	`, "unlogged-consent-1", "tenant-1", "customer-1", "membership-1", "OM", "en-OM",
+		"marketing", "v1", now.Add(-time.Hour), strings.Repeat("c", 64), "customer-1", now); err == nil {
+		t.Fatal("consent grant projection without a matching audit event was not rejected")
+	}
+	if _, err = pool.Exec(ctx, `
+		INSERT INTO consent_events
+			(id, consent_id, tenant_id, subject_identity_id, market_id, locale, purpose,
+			 policy_version, policy_published_at, document_sha256, action, actor_identity_id,
+			 source, reason, idempotency_key, request_sha256, created_at)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'granted',$4,'customer_explicit',NULL,$11,$12,$13)
+	`, "unmatched-event-1", first.ID, "tenant-1", "customer-1", "OM", "en-OM",
+		scope.Purpose, "v2", now.Add(-time.Hour), strings.Repeat("b", 64),
+		"unmatched-event-key", strings.Repeat("8", 64), now); err == nil {
+		t.Fatal("consent audit event with mismatched policy provenance was not rejected")
+	}
 	if _, err = pool.Exec(ctx, "UPDATE consent_grants SET policy_version='tampered' WHERE id=$1", first.ID); err == nil {
 		t.Fatal("consent grant provenance UPDATE was not rejected")
 	}
