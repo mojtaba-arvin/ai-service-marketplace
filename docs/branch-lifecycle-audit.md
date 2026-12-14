@@ -1,3 +1,34 @@
+## Superseding live inventory after PR #833 — 2026-12-14 (Issue #834)
+
+**Protected main:** `12f654f0ff105661b7a10600f57a002a1999addf` (PR #833).
+**Inventory completeness:** branch search returned 5 refs on the first page with cursor `NQ`; the next page returned 0 refs and terminal cursor `null`. The current snapshot below includes the separately created Issue #834 documentation branch, so live inventory is 6 refs total / 5 non-default. Open-PR search returned exactly 2 open PRs (#266 and #276); no additional page was indicated.
+**Issue #834 documentation branch:** `docs/issue-834-refresh-post-833-branch-audit` at base SHA `12f654f0ff105661b7a10600f57a002a1999addf`; active only for this audit PR.
+
+| Ref | Exact head SHA | Linked work | Current disposition | Evidence / next safe action |
+|---|---|---|---|---|
+| `feature/issue-263-emit-canonical-tenant-scoped-scheduled-order-events` | `3c41223acf1c9fb886f04f4332ec73188f116b6d` | Draft PR #266 / Issue #263 / gate #626 | PRESERVE_ACTIVE — external compatibility gate | 26 ahead / 979 behind main. Historical exact-head CI #46082586220, Security #46082586191 and Work Item Guard #46082586194 passed. Do not update, merge, or activate until adopter-owned evidence is recorded in #626. |
+| `feature/issue-314-analytics-event-time-finality` | `014af4915784334888b1ee1fcf4d260d7cdec041` | Issue #314 | PRESERVE_ACTIVE — unique source work; migration/dependency gated | 104 ahead / 952 behind main; 17 changed paths. Its migration `036_analytics_event_time_policy.sql` conflicts with the already-used mainline migration 036. Do not merge this stale branch wholesale or replay migration 036. PR #833 extracted only the module-private policy primitives into current main; port remaining work only after #232 allocates a fresh migration and #87/#297/#299/#301 prerequisites are satisfied. |
+| `feature/issue-337-order-approved-variations` | `efd320e45da6438eca91dae0ccd408324979f079` | Explicit Issue #337 reservation | PRESERVE_HISTORICAL_RESERVATION | 0 ahead / 977 behind; no changed paths and no unique tree content. Issue #337 explicitly prohibits delete, rewrite, or reuse. |
+| `fix/issue-275-migrate-cancellation-producers-to-canonical-tenant` | `a89d79b5123d10df9081cc844ce7585670ad201d` | Draft PR #276 / Issue #275 / gate #626 | PRESERVE_ACTIVE — external compatibility gate | 11 ahead / 6 behind main. Historical exact-head CI #49146863582, Security #49146863578 and Commit Identity #49146863533 passed. Do not update, merge, or activate until #626 is satisfied; avoid the scheduled rewrite path tracked by #825. |
+| `docs/issue-834-refresh-post-833-branch-audit` | `12f654f0ff105661b7a10600f57a002a1999addf` | Issue #834 | PRESERVE_ACTIVE — audit PR in progress | Documentation-only branch created from current main; this PR updates this audit and docs/progress. Merge after exact-head checks pass; branch should auto-delete. |
+
+### PR #833 merge evidence
+
+- PR #833 merged by squash at `12f654f0ff105661b7a10600f57a002a1999addf`; exact PR head was `1a68ab5b54e91899f906c9f23bff439edaf0d94e`.
+- Exact-head CI run [49262466255](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49262466255), Security/CodeQL/dependency review [49262466158](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49262466158), and Commit Identity [49262466126](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49262466126) all passed. No review threads remained; repository merge policy requires zero approving reviews.
+- The PR head branch `feature/issue-314-event-time-policy-domain-20261214` was automatically deleted and no longer appears in the live branch inventory.
+- Post-merge CI [49265539088](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49265539088) and Security [49265539106](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49265539106) were queued at the time of this snapshot; do not describe post-merge workflows as passed until terminal success is read back.
+- Merge scope is only versioned order-funnel/provider-supply policy primitives, deterministic classification, database-clock watermark/period maturity and unit tests. No migration, projector, worker, API/OpenAPI, producer, production activation or feature acceptance changed.
+- Current `feature_list.json` contains 95 records and 0 accepted (`passes=true`); the PR merge does not alter that acceptance state.
+
+### Branch disposition summary
+
+- No implementation branch met safe merge/delete criteria in this snapshot: #266/#276 remain externally gated; #314 retains unique source work and migration/dependency conflicts; #337 is explicitly reserved.
+- The only completed lifecycle mutation in this cycle was merging PR #833; its head branch was automatically deleted and verified absent from the complete branch inventory.
+- No direct write to protected main, force-push, archive tag, implementation-branch deletion, ruleset change, required-check bypass, or feature acceptance mutation occurred.
+
+---
+
 ## Superseding live inventory — 2026-12-14 (Issue #831)
 
 This snapshot is read from the live repository after main advanced beyond the previous #829 audit. It supersedes the older inventory counts below; prior deletion evidence remains historical and is not reinterpreted.
