@@ -760,3 +760,27 @@ Snapshot default branch: main at `6989b27660d14c6b71a17d61fa001673d2c56426`. Com
 - Migration 068 is exclusively allocated to #314 by coordinator #232. Migration 069+ remains unallocated.
 - #626 remains an adopter-owned evidence gate: deployed consumer inventory/version/schema and consumer-owned proof are still absent. No external sink was contacted and no test event was sent.
 - Three obsolete documentation branches have exact Gateway `rest.refs.delete` requests #5849, #5850 and #5851. Their content is already present in merged PRs; deletion is pending the Gateway's terminal response. The historical #314 branch is retained until #839 merges. #266, #276 and #337 remain preserved.
+
+
+## Live branch-lifecycle refresh after event-time merge — 2026-12-14
+
+Snapshot default branch: main at `5e2187997de04021a5a354b2b827c446fe4e43d0`. Live inventory: 7 refs total (main + 6 non-default) and 2 open PRs (#266 and #276).
+
+| Ref | Exact SHA | Linked PR / issue | Current disposition |
+|---|---|---|---|
+| `feature/issue-263-emit-canonical-tenant-scoped-scheduled-order-events` | `3c41223acf1c9fb886f04f4332ec73188f116b6d` | Draft #266 / #263 | 26 ahead / 987 behind; preserve under adopter-owned compatibility gate #626. No update or merge. |
+| `feature/issue-299-service-quality-analytics` | `1d36db52a7db6a3a09a2020e836bc6e0c987cd2a` | #837 closed; #299 open | Contract content merged in #841; Gateway deletion request #5854 is queued. |
+| `feature/issue-301-finance-analytics` | `57d98e3076b4d4460436166dfb313c14ff13d650` | #838 closed; #301 open | Contract content merged in #843; Gateway deletion request #5855 is queued. |
+| `feature/issue-314-analytics-event-time-finality` | `014af4915784334888b1ee1fcf4d260d7cdec041` | #314 closed | 104 ahead / 960 behind; all valid event-time work is merged in #839, migration 036 was replaced by allocated migration 068, and Gateway deletion request #5856 is queued. |
+| `feature/issue-337-order-approved-variations` | `efd320e45da6438eca91dae0ccd408324979f079` | #337 open | 0 ahead / 985 behind; explicit no-delete / no-rewrite / no-reuse reservation remains in force. |
+| `fix/issue-275-migrate-cancellation-producers-to-canonical-tenant` | `a89d79b5123d10df9081cc844ce7585670ad201d` | Draft #276 / #275 | 11 ahead / 14 behind; preserve under #626 external consumer compatibility gate. No producer change or merge. |
+
+## Merged event-time and cleanup evidence
+
+- PR #839 merged at `5e2187997de04021a5a354b2b827c446fe4e43d0`; Issue #314 is closed. Migration 068 is registered and allocated exclusively to #314 by #232. Exact-head required checks, CodeQL, repository verification, PostgreSQL/browser, production image and Full Compose lanes passed before merge. Post-merge main verification is still running at this snapshot.
+- The replacement current-main branch for #314 was automatically deleted after merge. The historical branch is retained only until Gateway GH-005 request #5856 reaches terminal success.
+- Gateway GH-005 request #5853 successfully deleted `docs/issue-301-finance-current-main` at expected SHA `b798942bba3eb7db1a476154c5b79513658f3244`; result confirmed `changed_paths_preserved=true`, `unique_content_discarded=false`, and exact default-branch SHA guard.
+- Gateway requests #5854, #5855 and #5856 are queued for the three remaining superseded branches. The rejected first attempts #5849–#5851 were closed and not retried.
+- Only Draft PRs #266 and #276 remain open. #626 remains an adopter-owned evidence gate; internal envelope tests do not substitute for consumer-owned proof.
+- PRs #836/#841/#843 define provider-supply, service-quality and finance metric contracts. These are contract merges, not feature acceptance; the 95 feature records remain unchanged.
+- PRs #840/#844 merged the exact protected-path authorization and read-only Branch Maintenance fix. Issues #581 and #825 are closed. No scheduled branch rebase or force-push remains.
