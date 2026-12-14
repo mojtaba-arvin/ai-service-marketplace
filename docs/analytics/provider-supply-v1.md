@@ -13,7 +13,7 @@ Parent: #87. Owner: Analytics projection. Producer owner: Provider/Trust.
 - Dimensions: tenant_id, market_code, snapshot date, production traffic class. Do not expose provider contact or credential data.
 - Deactivation/revocation removes a provider from subsequent snapshots; re-verification/reactivation restores supply only from its effective event time. Missing lifecycle transitions make the affected snapshot incomplete.
 - Re-verification is idempotent by event ID. Duplicate ID with identical payload is a no-op; duplicate ID with conflicting payload is quarantined. Reordered delivery and replay must reproduce the same snapshot.
-- Late-arrival behavior: use the versioned provider_supply policy (provider-supply-event-v1) and its currently implemented 72-hour allowed-lateness starting value. Within-window events update their original event-time snapshot. Older arrivals set correction_required and require deterministic shadow-generation replay; they are not silently dropped. This is not a retention or legal rule.
+- Late-arrival behavior: use the versioned provider_supply policy (provider-supply-event-time-v1) and its currently implemented 72-hour allowed-lateness starting value. Within-window events update their original event-time snapshot. Older arrivals set correction_required and require deterministic shadow-generation replay; they are not silently dropped. This is not a retention or legal rule.
 - Readiness: missing provider lifecycle source coverage, tenant/market/traffic metadata, quarantined events, untrusted ingestion timestamps or unresolved duplicate conflicts means unavailable/incomplete, never zero supply.
 
 ## Separate metrics — not implied by verified supply

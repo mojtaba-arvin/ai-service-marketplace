@@ -10,7 +10,7 @@ Machine-readable source: [metrics-v1.json](metrics-v1.json)
 - Use canonical event `id` for delivery deduplication and `occurred_at` for event time.
 - Only events with `metadata.traffic_class = production` enter production metrics. Missing, demo, and test classifications are excluded rather than guessed.
 - Resolve daily buckets using the IANA timezone of the event's market configuration, not the worker or database session timezone.
-- The 72-hour watermark is a proposed v1 policy, not implemented runtime behavior. Until #314 is complete, do not claim event-time finality or silently discard late events; affected historical metrics remain potentially revisable.
+- The versioned 72-hour allowed-lateness policy is enforced for order_funnel and provider_supply by the #314 event-time implementation. Late facts are retained; out-of-policy arrivals are excluded from normal reads and require an explicit correction generation. Service-quality and finance policies remain family-specific and fail closed until their runtime maturity/late-posting rules are implemented (#299/#301). This is not a retention rule or financial-close signal.
 - Replay in stable `occurred_at, event.id` order. Duplicate deliveries must not change totals.
 - Unknown schema versions and events with prohibited personal-data fields are quarantined or rejected.
 - Keep currency-separated dimensions; never sum monetary amounts across currencies.
@@ -40,4 +40,4 @@ Machine-readable source: [metrics-v1.json](metrics-v1.json)
 2. Add the event consumer with transactional deduplication, quarantine, and deterministic replay.
 3. Implement tenant-partitioned read models from these contracts.
 4. Reconcile every projection against source events and adversarial replay fixtures before exposing an API.
-5. Implement and verify the event-time completeness/late-arrival contract in [#314](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/314).
+5. Enforce event-time completeness for order_funnel/provider_supply in [#314](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/314); keep service-quality and finance unavailable until their family contracts and runtime policies are complete in [#299](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/299) and [#301](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/301).
