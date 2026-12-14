@@ -47,10 +47,10 @@ var (
 // Scope is derived by the trusted application boundary. TenantID must never
 // come from a request body or query parameter.
 type Scope struct {
-	TenantID string
-	MarketID string
-	Locale string
-	Purpose string
+	TenantID string `json:"tenant_id"`
+	MarketID string `json:"market_id"`
+	Locale string `json:"locale"`
+	Purpose string `json:"purpose"`
 }
 
 func (s Scope) valid() bool {
@@ -67,11 +67,11 @@ func (s Scope) key() string {
 // legal wording, legal basis, jurisdictional rules, or retention periods.
 type Policy struct {
 	Scope
-	Version string
-	DocumentSHA256 string
-	Status PolicyStatus
-	Current bool
-	PublishedAt time.Time
+	Version string `json:"version"`
+	DocumentSHA256 string `json:"document_sha256"`
+	Status PolicyStatus `json:"status"`
+	Current bool `json:"current"`
+	PublishedAt time.Time `json:"published_at"`
 }
 
 func (p Policy) valid(now time.Time) bool {
@@ -163,14 +163,15 @@ type Consent struct {
 	MarketID string
 	Locale string
 	Purpose string
-	PolicyVersion string
-	DocumentSHA256 string
-	GrantActorID string
-	GrantSource string
-	GrantedAt time.Time
-	RevokedAt *time.Time
-	RevokedBy string
-	RevocationReason string
+	PolicyVersion string `json:"policy_version"`
+	PolicyPublishedAt time.Time `json:"policy_published_at"`
+	DocumentSHA256 string `json:"document_sha256"`
+	GrantActorID string `json:"grant_actor_id"`
+	GrantSource string `json:"grant_source"`
+	GrantedAt time.Time `json:"granted_at"`
+	RevokedAt *time.Time `json:"revoked_at,omitempty"`
+	RevokedBy string `json:"revoked_by,omitempty"`
+	RevocationReason string `json:"revocation_reason,omitempty"`
 }
 
 type EventAction string
@@ -199,7 +200,8 @@ type Event struct {
 func (c Consent) ActiveFor(scope Scope, subjectID string, policy Policy, now time.Time) bool {
 	return c.ID != "" && c.TenantID == scope.TenantID && c.SubjectID == subjectID &&
 		c.MarketID == scope.MarketID && c.Locale == scope.Locale && c.Purpose == scope.Purpose &&
-		c.PolicyVersion == policy.Version && c.DocumentSHA256 == policy.DocumentSHA256 &&
+		c.PolicyVersion == policy.Version && c.PolicyPublishedAt.Equal(policy.PublishedAt) && c.DocumentSHA256 == policy.DocumentSHA256 &&
+		!c.GrantedAt.Before(policy.PublishedAt) &&
 		c.GrantActorID == subjectID && c.GrantSource == GrantSourceCustomerExplicit &&
 		!c.GrantedAt.IsZero() && !c.GrantedAt.After(now) && c.RevokedAt == nil &&
 		c.RevokedBy == "" && c.RevocationReason == ""
@@ -219,17 +221,17 @@ type GrantCommand struct {
 	MarketID string
 	Locale string
 	Purpose string
-	PolicyVersion string
-	IdempotencyKey string
+	PolicyVersion string `json:"policy_version"`
+	IdempotencyKey string `json:"-"`
 }
 
 type RevokeCommand struct {
 	MarketID string
 	Locale string
 	Purpose string
-	ConsentID string
-	Reason string
-	IdempotencyKey string
+	ConsentID string `json:"consent_id"`
+	Reason string `json:"reason"`
+	IdempotencyKey string `json:"-"`
 }
 
 type Service struct {
@@ -274,6 +276,7 @@ func (s Service) Grant(ctx context.Context, actor Actor, command GrantCommand) (
 		Locale: command.Locale,
 		Purpose: command.Purpose,
 		PolicyVersion: policy.Version,
+		PolicyPublishedAt: policy.PublishedAt,
 		DocumentSHA256: policy.DocumentSHA256,
 		GrantActorID: actor.IdentityID,
 		GrantSource: GrantSourceCustomerExplicit,
@@ -283,10 +286,11 @@ func (s Service) Grant(ctx context.Context, actor Actor, command GrantCommand) (
 		Scope Scope
 		SubjectID string
 		PolicyVersion string
+		PolicyPublishedAt time.Time
 		DocumentSHA256 string
 		GrantActorID string
 		GrantSource string
-	}{scope, actor.IdentityID, policy.Version, policy.DocumentSHA256, actor.IdentityID, GrantSourceCustomerExplicit})
+	}{scope, actor.IdentityID, policy.Version, policy.PublishedAt, policy.DocumentSHA256, actor.IdentityID, GrantSourceCustomerExplicit})
 	if err != nil {
 		return Consent{}, false, err
 	}
@@ -325,19 +329,42 @@ func (s Service) Revoke(ctx context.Context, actor Actor, command RevokeCommand)
 // Require re-reads current consent for every consequential use. Downstream
 // modules must call it immediately before each schedule generation or other
 // purpose-limited operation; consent is never cached as durable authority.
+// CurrentPolicy exposes the exact configured policy that a customer must
+// review. It never falls back to another market, locale, purpose or version.
+func (s Service) CurrentPolicy(ctx context.Context, scope Scope) (Policy, error) {
+	if !scope.valid() || s.Policies == nil {
+		return Policy{}, ErrPolicyUnavailable
+	}
+	policy, err := s.Policies.ResolveCurrent(ctx, scope)
+	if err != nil {
+		return Policy{}, err
+	}
+	if !policy.valid(s.now()) || !policy.Current || policy.Status != PolicyPublished || policy.Scope != scope {
+		return Policy{}, ErrPolicyUnavailable
+	}
+	return policy, nil
+}
+
+// Current returns the latest tenant/subject/scope projection, including a
+// revoked record. It is an authenticated read; callers must supply the
+// tenant-scoped subject resolved from the current session.
+func (s Service) Current(ctx context.Context, scope Scope, subjectID string) (Consent, error) {
+	if !scope.valid() || !validIdentifier(subjectID) || s.Repository == nil {
+		return Consent{}, ErrInvalidRequest
+	}
+	return s.Repository.Current(ctx, scope, subjectID)
+}
+
 func (s Service) Require(ctx context.Context, scope Scope, subjectID string) (Consent, error) {
 	if !scope.valid() || !validIdentifier(subjectID) || s.Policies == nil || s.Repository == nil {
 		return Consent{}, ErrInvalidRequest
 	}
 	now := s.now()
-	policy, err := s.Policies.ResolveCurrent(ctx, scope)
+	policy, err := s.CurrentPolicy(ctx, scope)
 	if err != nil {
 		return Consent{}, err
 	}
-	if !policy.valid(now) || !policy.Current || policy.Status != PolicyPublished || policy.Scope != scope {
-		return Consent{}, ErrPolicyUnavailable
-	}
-	consent, err := s.Repository.Current(ctx, scope, subjectID)
+	consent, err := s.Current(ctx, scope, subjectID)
 	if errors.Is(err, ErrNotFound) {
 		return Consent{}, ErrConsentRequired
 	}
