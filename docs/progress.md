@@ -837,11 +837,15 @@ After the audit snapshot at base main d4116a38a468b999c09c81eb1a01d868e9309184 (
 
 
 
-## Post-merge lifecycle snapshot — 2026-12-14
+## Current branch-lifecycle snapshot — 2026-12-14 (supersedes prior post-merge snapshot)
 
-- Main is `5e2187997de04021a5a354b2b827c446fe4e43d0`; 7 refs remain and only Draft PRs #266/#276 are open.
-- PR #839 merged event-time finality and migration 068; Issue #314 is closed. The historical branch is queued for GH-005 deletion after its replacement was merged.
-- Gateway #5853 deleted the superseded finance documentation branch with no unique content discarded; requests #5854–#5856 are queued for the remaining obsolete branches.
-- Preserve #266/#276 under #626 and preserve #337 under its explicit no-delete reservation.
-- Provider-supply, service-quality and finance contracts are merged (#836/#841/#843); no feature acceptance fields changed.
-- Branch Maintenance remains read-only after #844; #581/#825 are closed.
+- Protected `main`: `5e2187997de04021a5a354b2b827c446fe4e43d0`.
+- Complete branch inventory: 6 refs total / 5 non-default. Search page 1 returned all six refs with cursor `Ng`; page 2 returned zero refs and terminal cursor `null`.
+- Open PRs: Draft #266 and Draft #276. The current #232 documentation branch is not yet a PR; it is 2 commits ahead / 0 behind at `7f649a6c3b907812e483171607e29b7476e92da7`.
+- PR #839 merged event-time finality and migration 068 at the current main SHA. Issue #314 is closed completed. Its historical branch still exists at `014af4915784334888b1ee1fcf4d260d7cdec041`; Gateway GH-005 request #5856 failed terminally with `BRANCH_CONTENT_NOT_PRESERVED`. Do not retry the same deletion. The branch contains the obsolete migration 036, replaced by migration 068, plus stale versions of files now present on main. The pinned Gateway source is dev.19 and does not accept archive-tag proof; preserve the branch until its tree is reconciled or the target's Gateway pin is upgraded through a reviewed path.
+- PR #836/#841/#843 merged provider-supply, service-quality and finance metric contracts. These are contract deliverables, not feature acceptance; no `feature_list.json` acceptance fields changed.
+- PRs #840/#844 completed the exact protected-path authorization and read-only Branch Maintenance workflow. Issue #825 is closed; the workflow no longer rebases or force-pushes open PR branches.
+- #266/#276 remain Draft and gated by adopter-owned compatibility evidence in #626. Preserve both branches without updates or merge until that external evidence is recorded.
+- #337 remains an explicit no-delete / no-rewrite / no-reuse reservation. #275 remains preserved under #626.
+- No feature acceptance fields, protected settings, migration history, production configuration, or real-money behavior were changed by this cleanup.
+
