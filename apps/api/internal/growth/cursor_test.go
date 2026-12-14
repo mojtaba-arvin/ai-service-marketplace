@@ -24,7 +24,9 @@ func TestScheduleCursorKeepsSameOccurrenceAcrossFailures(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, status := range []OccurrenceStatus{OccurrenceRetryableFailed, OccurrenceTerminalFailed, OccurrenceConsentBlocked} {
-		if err := cursor.AdvanceAfter(status); !errors.Is(err, ErrCursorAdvanceRequiresCreation) {
+		failed := first
+		failed.Status = status
+		if err := cursor.AdvanceAfter(failed); !errors.Is(err, ErrCursorAdvanceRequiresCreation) {
 			t.Fatalf("advance after %q error = %v", status, err)
 		}
 		retry, err := cursor.Current()
@@ -54,8 +56,13 @@ func TestScheduleCursorAdvancesOnlyAfterCreatedOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := cursor.AdvanceAfter(OccurrenceCreated); err != nil {
+	created := first
+	created.Status = OccurrenceCreated
+	if err := cursor.AdvanceAfter(created); err != nil {
 		t.Fatal(err)
+	}
+	if err := cursor.AdvanceAfter(created); !errors.Is(err, ErrInvalidOccurrence) {
+		t.Fatalf("duplicate advance error = %v, want ErrInvalidOccurrence", err)
 	}
 	second, err := cursor.Current()
 	if err != nil {
