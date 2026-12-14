@@ -21,7 +21,7 @@ func TestPostgresWalkingSkeleton(t *testing.T) {
 	if _,err=admin.Exec(ctx,"CREATE SCHEMA "+schema); err!=nil { admin.Close(); t.Fatal(err) }
 	config,err:=pgxpool.ParseConfig(dsn)
 	if err!=nil { _,_=admin.Exec(context.Background(),"DROP SCHEMA "+schema+" CASCADE"); admin.Close(); t.Fatal(err) }
-	config.ConnConfig.RuntimeParams["search_path"]=schema
+	config.ConnConfig.RuntimeParams["search_path"]=schema+",public"
 	pool,err:=pgxpool.NewWithConfig(ctx,config)
 	if err!=nil { _,_=admin.Exec(context.Background(),"DROP SCHEMA "+schema+" CASCADE"); admin.Close(); t.Fatal(err) }
 	defer func() {
