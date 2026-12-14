@@ -24,6 +24,9 @@ from bootstrap_adoption_authorization import (
 AUTHORIZATION_LABEL = "needs-human"
 AUTHORIZED_BRANCH = "ci/issue-581-maintainer-authorized-workflow-change-path"
 AUTHORIZED_ISSUE = 581
+BRANCH_MAINTENANCE_BRANCH = "ci/issue-825-branch-maintenance-lifecycle-guard"
+BRANCH_MAINTENANCE_ISSUE = 825
+BRANCH_MAINTENANCE_PATH = ".github/workflows/branch-maintenance.yml"
 ALLOWED_PROTECTED_PATHS = frozenset({
     ".github/workflows/work-item-guard.yml",
     ".github/workflows/ci.yml",
@@ -96,9 +99,17 @@ def authorized_paths(repository: str, pr_number: int, head_ref: str, base_ref: s
             repository, pr_number, head_ref, base_ref, changed, token, get_json,
             base_sha=base_sha, head_sha=head_sha,
         )
-    if head_ref != AUTHORIZED_BRANCH or base_ref != "main":
+    if base_ref != "main":
         return []
-    if any(path not in ALLOWED_PROTECTED_PATHS for path in protected):
+    if head_ref == AUTHORIZED_BRANCH:
+        authorized_issue = AUTHORIZED_ISSUE
+        allowed_for_branch = ALLOWED_PROTECTED_PATHS
+    elif head_ref == BRANCH_MAINTENANCE_BRANCH:
+        authorized_issue = BRANCH_MAINTENANCE_ISSUE
+        allowed_for_branch = frozenset({BRANCH_MAINTENANCE_PATH})
+    else:
+        return []
+    if any(path not in allowed_for_branch for path in protected):
         return []
 
     pr = get_json(
@@ -119,9 +130,9 @@ def authorized_paths(repository: str, pr_number: int, head_ref: str, base_ref: s
         return []
     body = pr.get("body") or ""
     if not any(marker in body for marker in (
-        f"Refs #{AUTHORIZED_ISSUE}",
-        f"Closes #{AUTHORIZED_ISSUE}",
-        f"Fixes #{AUTHORIZED_ISSUE}",
+        f"Refs #{authorized_issue}",
+        f"Closes #{authorized_issue}",
+        f"Fixes #{authorized_issue}",
     )):
         return []
     labels = {
