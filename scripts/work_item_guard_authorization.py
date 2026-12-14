@@ -123,7 +123,7 @@ def authorized_paths(repository: str, pr_number: int, head_ref: str, base_ref: s
     head = pr.get("head")
     if not isinstance(base, dict) or base.get("ref") != "main":
         return []
-    if not isinstance(head, dict) or head.get("ref") != AUTHORIZED_BRANCH:
+    if not isinstance(head, dict) or head.get("ref") != head_ref:
         return []
     head_repo = head.get("repo")
     if not isinstance(head_repo, dict) or head_repo.get("full_name") != repository:
