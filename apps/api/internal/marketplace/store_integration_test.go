@@ -2,6 +2,7 @@ package marketplace
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -14,7 +15,20 @@ func TestPostgresWalkingSkeleton(t *testing.T) {
 	dsn:=os.Getenv("TEST_DATABASE_URL")
 	if dsn=="" { t.Skip("TEST_DATABASE_URL is not configured") }
 	ctx,cancel:=context.WithTimeout(context.Background(),20*time.Second); defer cancel()
-	pool,err:=pgxpool.New(ctx,dsn); if err!=nil { t.Fatal(err) }; defer pool.Close()
+	admin,err:=pgxpool.New(ctx,dsn)
+	if err!=nil { t.Fatal(err) }
+	schema:=fmt.Sprintf("walking_skeleton_%d",time.Now().UnixNano())
+	if _,err=admin.Exec(ctx,"CREATE SCHEMA "+schema); err!=nil { admin.Close(); t.Fatal(err) }
+	config,err:=pgxpool.ParseConfig(dsn)
+	if err!=nil { _,_=admin.Exec(context.Background(),"DROP SCHEMA "+schema+" CASCADE"); admin.Close(); t.Fatal(err) }
+	config.ConnConfig.RuntimeParams["search_path"]=schema
+	pool,err:=pgxpool.NewWithConfig(ctx,config)
+	if err!=nil { _,_=admin.Exec(context.Background(),"DROP SCHEMA "+schema+" CASCADE"); admin.Close(); t.Fatal(err) }
+	defer func() {
+		pool.Close()
+		_,_=admin.Exec(context.Background(),"DROP SCHEMA "+schema+" CASCADE")
+		admin.Close()
+	}()
 	if err=pool.Ping(ctx); err!=nil { t.Fatal(err) }
 	for _, name := range []string{"001_walking_skeleton.sql", "004_catalog.sql", "005_pricing.sql","015_order_schedule.sql"} {
 		migration, readErr := os.ReadFile(filepath.Join("..", "..", "migrations", name))
@@ -42,24 +56,16 @@ func TestPostgresWalkingSkeleton(t *testing.T) {
 	if events!=2 { t.Fatalf("expected order-created and state-changed events, got %d",events) }
 	if _,err=pool.Exec(ctx,`UPDATE ledger_entries SET amount_minor=1 WHERE journal_id=$1`,first.ID); err==nil { t.Fatal("ledger mutation must be rejected") }
 
-	calls, ownEvents, processedTotal := 0, 0, 0
-	for batch := 0; batch < 100 && ownEvents < 2; batch++ {
-		processed, processErr := ProcessOutboxBatch(ctx,pool,"integration-test",100,func(_ context.Context,event OutboxEvent) error {
-			calls++
-			if event.AggregateID==first.ID { ownEvents++ }
-			return nil
-		})
-		if processErr != nil { t.Fatalf("outbox processing batch %d: %v",batch,processErr) }
-		processedTotal += processed
-		var ownPending int
-		if err = pool.QueryRow(ctx,"SELECT COUNT(*) FROM outbox_events WHERE aggregate_id=$1 AND published_at IS NULL",first.ID).Scan(&ownPending); err != nil { t.Fatal(err) }
-		if ownPending == 0 { break }
-	}
-	if calls != processedTotal || ownEvents != 2 { t.Fatalf("outbox processing: processed=%d calls=%d own_events=%d",processedTotal,calls,ownEvents) }
-	replayedOwnEvents := 0
-	_, err = ProcessOutboxBatch(ctx,pool,"integration-test",100,func(_ context.Context,event OutboxEvent) error {
-		if event.AggregateID==first.ID { replayedOwnEvents++ }
+	calls, ownEvents := 0, 0
+	processed,err:=ProcessOutboxBatch(ctx,pool,"integration-test",100,func(_ context.Context,event OutboxEvent) error {
+		calls++
+		if event.AggregateID==first.ID { ownEvents++ }
 		return nil
 	})
-	if err != nil || replayedOwnEvents != 0 { t.Fatalf("outbox replay delivered own events %d times: err=%v",replayedOwnEvents,err) }
+	if err!=nil || processed<2 || calls!=processed || ownEvents!=2 { t.Fatalf("outbox processing: processed=%d calls=%d own_events=%d err=%v",processed,calls,ownEvents,err) }
+	processed,err=ProcessOutboxBatch(ctx,pool,"integration-test",100,func(context.Context,OutboxEvent) error {
+		t.Fatal("already processed event was delivered twice")
+		return nil
+	})
+	if err!=nil || processed!=0 { t.Fatalf("outbox replay: processed=%d err=%v",processed,err) }
 }
