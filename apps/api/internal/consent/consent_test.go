@@ -98,7 +98,7 @@ func (r *memoryRepository) Events(_ context.Context, scope Scope, subjectID stri
 	defer r.mu.Unlock()
 	out := make([]Event, 0)
 	for _, event := range r.events {
-		if event.TenantID == scope.TenantID && event.SubjectID == subjectID && event.Purpose == scope.Purpose {
+		if event.TenantID == scope.TenantID && event.SubjectID == subjectID && event.MarketID == scope.MarketID && event.Locale == scope.Locale && event.Purpose == scope.Purpose {
 			out = append(out, event)
 		}
 	}
@@ -192,7 +192,20 @@ func TestGrantAndRequireUseExactPurposeAndPolicyVersion(t *testing.T) {
 }
 
 func TestGrantRequiresExactCurrentPolicyAndReplaysIdempotently(t *testing.T) {
-	service, scope, actor, _ := testService(t, "v2")
+	service, scope, actor, now := testService(t, "v2")
+	marketingScope := scope
+	marketingScope.Purpose = "marketing"
+	marketingPolicy := Policy{Scope: marketingScope, Version: "marketing-v1",
+		DocumentSHA256: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+		Status: PolicyPublished, Current: true, PublishedAt: now.Add(-time.Hour)}
+	recurringPolicy := Policy{Scope: scope, Version: "v2",
+		DocumentSHA256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		Status: PolicyPublished, Current: true, PublishedAt: now.Add(-time.Hour)}
+	registry, err := NewRegistry([]Policy{recurringPolicy, marketingPolicy}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service.Policies = registry
 	command := GrantCommand{MarketID: scope.MarketID, Locale: scope.Locale, Purpose: scope.Purpose,
 		PolicyVersion: "v1", IdempotencyKey: "grant-key-0002"}
 	if _, _, err := service.Grant(context.Background(), actor, command); !errors.Is(err, ErrPolicyVersionMismatch) {
@@ -208,8 +221,9 @@ func TestGrantRequiresExactCurrentPolicyAndReplaysIdempotently(t *testing.T) {
 		t.Fatalf("idempotent replay = %#v replayed=%v err=%v", second, replayed, err)
 	}
 	command.Purpose = "marketing"
-	if _, _, err := service.Grant(context.Background(), actor, command); !errors.Is(err, ErrPolicyUnavailable) {
-		t.Fatalf("same key could cross purpose: %v", err)
+	command.PolicyVersion = "marketing-v1"
+	if _, _, err := service.Grant(context.Background(), actor, command); !errors.Is(err, ErrConflict) {
+		t.Fatalf("same idempotency key was reused for a different purpose: %v", err)
 	}
 }
 
