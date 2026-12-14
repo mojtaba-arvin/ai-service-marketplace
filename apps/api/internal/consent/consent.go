@@ -173,6 +173,29 @@ type Consent struct {
 	RevocationReason string
 }
 
+type EventAction string
+
+const (
+	EventGranted EventAction = "granted"
+	EventRevoked EventAction = "revoked"
+)
+
+// Event is an immutable audit fact. Repositories append one event per grant or
+// revocation and derive the current Consent projection from the event stream.
+type Event struct {
+	ID string
+	ConsentID string
+	TenantID string
+	SubjectID string
+	Purpose string
+	PolicyVersion string
+	Action EventAction
+	ActorID string
+	Source string
+	Reason string
+	At time.Time
+}
+
 func (c Consent) ActiveFor(scope Scope, subjectID string, policy Policy, now time.Time) bool {
 	return c.ID != "" && c.TenantID == scope.TenantID && c.SubjectID == subjectID &&
 		c.MarketID == scope.MarketID && c.Locale == scope.Locale && c.Purpose == scope.Purpose &&
@@ -189,6 +212,7 @@ type Repository interface {
 	Grant(context.Context, Consent, string, string) (Consent, bool, error)
 	Revoke(context.Context, Scope, string, string, string, time.Time, string, string) (Consent, bool, error)
 	Current(context.Context, Scope, string) (Consent, error)
+	Events(context.Context, Scope, string) ([]Event, error)
 }
 
 type GrantCommand struct {
