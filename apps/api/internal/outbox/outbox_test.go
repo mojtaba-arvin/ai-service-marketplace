@@ -97,7 +97,7 @@ func TestAppendDomainEventPreservesCanonicalV1ExternalEnvelope(t *testing.T) {
  if !strings.Contains(tx.query, "created_at") || !strings.Contains(tx.query, "clock_timestamp()") {
   t.Fatalf("outbox insert must capture database ingestion time: %s", tx.query)
  }
- if len(tx.args) != 5 { t.Fatalf("got %d insert args, want 5", len(tx.args)) }
+ if len(tx.args) != 4 { t.Fatalf("got %d insert args, want 4", len(tx.args)) }
  payload, ok := tx.args[3].([]byte)
  if !ok { t.Fatalf("payload arg has type %T", tx.args[3]) }
  var got map[string]json.RawMessage
