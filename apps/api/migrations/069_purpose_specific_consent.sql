@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS consent_grants (
         OR
         (revoked_at IS NOT NULL AND revoked_by_identity_id = subject_identity_id
             AND revoked_at >= granted_at
-            AND length(btrim(revocation_reason)) BETWEEN 1 AND 500)
+            AND revocation_reason IS NOT NULL AND length(btrim(revocation_reason)) BETWEEN 1 AND 500)
     )
 );
 
@@ -59,9 +59,9 @@ CREATE TABLE IF NOT EXISTS consent_events (
     UNIQUE (tenant_id, actor_identity_id, idempotency_key),
     CHECK (actor_identity_id = subject_identity_id),
     CHECK (
-        (action = 'granted' AND source = 'customer_explicit' AND reason IS NULL)
+        (action = 'granted' AND source IS NOT NULL AND source = 'customer_explicit' AND reason IS NULL)
         OR
-        (action = 'revoked' AND source IS NULL AND length(btrim(reason)) BETWEEN 1 AND 500)
+        (action = 'revoked' AND source IS NULL AND reason IS NOT NULL AND length(btrim(reason)) BETWEEN 1 AND 500)
     )
 );
 
@@ -106,7 +106,7 @@ BEGIN
 
     IF OLD.revoked_at IS NOT NULL OR NEW.revoked_at IS NULL
        OR NEW.revoked_by_identity_id IS DISTINCT FROM OLD.subject_identity_id
-       OR length(btrim(NEW.revocation_reason)) NOT BETWEEN 1 AND 500
+       OR NEW.revocation_reason IS NULL OR length(btrim(NEW.revocation_reason)) NOT BETWEEN 1 AND 500
        OR NEW.revoked_at < OLD.granted_at THEN
         RAISE EXCEPTION 'consent grants allow one subject-owned revocation transition only';
     END IF;
