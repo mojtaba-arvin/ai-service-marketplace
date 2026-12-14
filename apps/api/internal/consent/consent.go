@@ -38,7 +38,7 @@ const (
 var (
 	identifierPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._:-]{0,119}$`)
 	marketPattern = regexp.MustCompile(`^[A-Z]{2,8}$`)
-	localePattern = regexp.MustCompile(`^[a-z]{2,3}(?:-[A-Z]{2})?$`)
+	localePattern = regexp.MustCompile(`^[a-z]{2,3}(-[A-Z]{2})?$`)
 	purposePattern = regexp.MustCompile(`^[a-z][a-z0-9._-]{0,63}$`)
 	versionPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 	digestPattern = regexp.MustCompile(`^[a-f0-9]{64}$`)
