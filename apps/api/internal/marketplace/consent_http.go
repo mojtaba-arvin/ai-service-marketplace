@@ -140,7 +140,8 @@ func (h *Handler) consentMarketAvailableWithContext(ctx context.Context, scope c
 	if h.Store == nil || h.Store.DB == nil {
 		return false
 	}
-	if _, err := h.Store.GetMarket(ctx, scope.MarketID); err != nil {
+	market, err := h.Store.GetMarket(ctx, scope.MarketID)
+	if err != nil || !market.Enabled {
 		return false
 	}
 	var localeEnabled bool
