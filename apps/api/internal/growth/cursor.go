@@ -78,9 +78,15 @@ func (c ScheduleCursor) Due(now time.Time) (Occurrence, error) {
 // AdvanceAfter records the only state that permits cursor advancement. A
 // retryable failure, terminal failure or consent block keeps the same
 // occurrence ordinal and idempotency key.
-func (c *ScheduleCursor) AdvanceAfter(status OccurrenceStatus) error {
-	if c == nil || status != OccurrenceCreated {
+func (c *ScheduleCursor) AdvanceAfter(occurrence Occurrence) error {
+	if c == nil || occurrence.Status != OccurrenceCreated {
 		return ErrCursorAdvanceRequiresCreation
+	}
+	if c.SubscriptionID != occurrence.SubscriptionID ||
+		c.Policy.Reference != occurrence.PolicyReference ||
+		c.Policy.Version != occurrence.PolicyVersion ||
+		c.NextOrdinal != occurrence.Ordinal {
+		return ErrInvalidOccurrence
 	}
 	if c.NextOrdinal == math.MaxUint64 {
 		return ErrCursorExhausted
