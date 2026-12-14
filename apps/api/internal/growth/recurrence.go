@@ -123,13 +123,17 @@ func OccurrenceIdempotencyKey(subscriptionID string, policy RecurrencePolicy, sc
 
 func addMonthsClamped(anchor time.Time, months int) (time.Time, error) {
 	year, month, day := anchor.Date()
-	targetMonth := int(month) + months
-	targetYear := year + (targetMonth-1)/12
-	targetMonth = (targetMonth-1)%12 + 1
-	if targetYear < year {
+	baseMonth := int(month) - 1
+	if months > math.MaxInt-baseMonth {
 		return time.Time{}, ErrInvalidOccurrence
 	}
-	monthValue := time.Month(targetMonth)
+	totalMonths := baseMonth + months
+	yearsToAdd := totalMonths / 12
+	if year > math.MaxInt-yearsToAdd {
+		return time.Time{}, ErrInvalidOccurrence
+	}
+	targetYear := year + yearsToAdd
+	monthValue := time.Month(totalMonths%12 + 1)
 	lastDay := time.Date(targetYear, monthValue+1, 0, 0, 0, 0, 0, anchor.Location()).Day()
 	if day > lastDay {
 		day = lastDay
