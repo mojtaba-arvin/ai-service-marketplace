@@ -11,7 +11,7 @@
     }
   ],
   "x-contract-status": "initial-source-snapshot",
-  "x-last-reviewed-commit": "8c5162bbfa375757ceb477cbae02e088874dccd4",
+  "x-last-reviewed-commit": "5843d9ab6069945bba919c4dffeeea28444b4cad",
   "paths": {
     "/healthz": {
       "get": {
@@ -9569,6 +9569,338 @@
           }
         }
       }
+    },
+    "/v1/consents/policy": {
+      "get": {
+        "summary": "Get the exact current purpose-specific consent policy",
+        "operationId": "get_current_consent_policy",
+        "tags": [
+          "Consent"
+        ],
+        "description": "Returns only an explicitly configured, currently published policy for the authenticated tenant, market, locale and purpose. No policy or locale fallback is provided.",
+        "parameters": [
+          {
+            "name": "market_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z]{2,8}$"
+            }
+          },
+          {
+            "name": "locale",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+            }
+          },
+          {
+            "name": "purpose",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+            }
+          },
+          {
+            "name": "X-Tenant-ID",
+            "in": "header",
+            "required": false,
+            "description": "Optional tenant context selector. The API validates the authenticated identity's active customer membership; tenant_id is never accepted in the request body.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current configured consent policy.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentPolicy"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/consents/current": {
+      "get": {
+        "summary": "Get the authenticated customer's current consent state",
+        "operationId": "get_current_consent_state",
+        "tags": [
+          "Consent"
+        ],
+        "description": "Returns the latest grant/revocation projection for the exact tenant, market, locale and purpose. Active is true only when the record matches the current published policy.",
+        "parameters": [
+          {
+            "name": "market_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z]{2,8}$"
+            }
+          },
+          {
+            "name": "locale",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+            }
+          },
+          {
+            "name": "purpose",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+            }
+          },
+          {
+            "name": "X-Tenant-ID",
+            "in": "header",
+            "required": false,
+            "description": "Optional tenant context selector. The API validates the authenticated identity's active customer membership; tenant_id is never accepted in the request body.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current consent projection, including revocation state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentRecord"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/consents": {
+      "post": {
+        "summary": "Record the authenticated customer's explicit consent",
+        "operationId": "grant_purpose_specific_consent",
+        "tags": [
+          "Consent"
+        ],
+        "description": "The tenant and subject are derived from the authenticated membership. The policy version must exactly match the current published policy. Retries require the same Idempotency-Key and payload.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          },
+          {
+            "name": "X-Tenant-ID",
+            "in": "header",
+            "required": false,
+            "description": "Optional tenant context selector. The API validates the authenticated identity's active customer membership; tenant_id is never accepted in the request body.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsentGrantRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Exact idempotent replay of the original grant.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentRecord"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "New consent grant recorded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentRecord"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/consents/{consent_id}/revoke": {
+      "post": {
+        "summary": "Revoke the authenticated customer's own consent",
+        "operationId": "revoke_purpose_specific_consent",
+        "tags": [
+          "Consent"
+        ],
+        "description": "Revocation remains available after market or membership deactivation. The authenticated identity must own the consent record; retries require the same Idempotency-Key and payload.",
+        "parameters": [
+          {
+            "name": "consent_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          },
+          {
+            "name": "X-Tenant-ID",
+            "in": "header",
+            "required": false,
+            "description": "Optional tenant context selector. The API validates the authenticated identity's active customer membership; tenant_id is never accepted in the request body.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsentRevokeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Consent revocation recorded or replayed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentRecord"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -13823,6 +14155,143 @@
             "maxLength": 1000
           }
         }
+      },
+      "ConsentPolicy": {
+        "type": "object",
+        "required": [
+          "purpose",
+          "version",
+          "document_sha256",
+          "published_at"
+        ],
+        "properties": {
+          "purpose": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9._-]{0,63}"
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "document_sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "published_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ConsentGrantRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "market_id",
+          "locale",
+          "purpose",
+          "policy_version"
+        ],
+        "properties": {
+          "market_id": {
+            "type": "string",
+            "pattern": "^[A-Z]{2,8}$"
+          },
+          "locale": {
+            "type": "string",
+            "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+          },
+          "purpose": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+          },
+          "policy_version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        }
+      },
+      "ConsentRevokeRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "market_id",
+          "locale",
+          "purpose",
+          "reason"
+        ],
+        "properties": {
+          "market_id": {
+            "type": "string",
+            "pattern": "^[A-Z]{2,8}$"
+          },
+          "locale": {
+            "type": "string",
+            "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+          },
+          "purpose": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      },
+      "ConsentRecord": {
+        "type": "object",
+        "required": [
+          "id",
+          "purpose",
+          "policy_version",
+          "policy_published_at",
+          "document_sha256",
+          "granted_at",
+          "policy_available",
+          "active"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "policy_version": {
+            "type": "string"
+          },
+          "policy_published_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "document_sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "granted_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revoked_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revocation_reason": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "policy_available": {
+            "type": "boolean"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        }
       }
     },
     "responses": {
@@ -13983,6 +14452,10 @@
     {
       "name": "Growth content",
       "description": "Tenant-scoped immutable editorial versions and approval lifecycle."
+    },
+    {
+      "name": "Consent",
+      "description": "Tenant-scoped, purpose-specific consent policy, grant and revocation lifecycle."
     }
   ]
 }
