@@ -32,14 +32,14 @@ Live read-back after the eight deletions and while this documentation PR branch 
 
 | Ref | SHA | Disposition |
 |---|---|---|
-| docs/issue-829-reconcile-superseded-branch-audit | 333fcbf8271659d8f6ccb458fcd8280dc78d36cb | Temporary documentation branch based on this main commit for PR #829; expected to auto-delete on merge. |
+| docs/issue-829-reconcile-superseded-branch-audit | 333fcbf8271659d8f6ccb458fcd8280dc78d36cb | Temporary documentation branch based on this main commit for PR #830; expected to auto-delete on merge. |
 | feature/issue-263-emit-canonical-tenant-scoped-scheduled-order-events | 3c41223acf1c9fb886f04f4332ec73188f116b6d | Active Draft PR #266; keep until adopter-owned compatibility evidence in #626. |
 | feature/issue-314-analytics-event-time-finality | 014af4915784334888b1ee1fcf4d260d7cdec041 | Active Issue #314; keep pending fresh migration allocation and metric-family dependencies #297/#299/#301. |
 | feature/issue-337-order-approved-variations | efd320e45da6438eca91dae0ccd408324979f079 | Explicit empty reservation; do not delete, rewrite, or reuse. |
 | fix/issue-275-migrate-cancellation-producers-to-canonical-tenant | a89d79b5123d10df9081cc844ce7585670ad201d | Active Draft PR #276; keep until adopter-owned compatibility evidence in #626. |
 | main | 333fcbf8271659d8f6ccb458fcd8280dc78d36cb | Protected default branch. |
 
-After PR #829 merges and its branch is automatically deleted, the expected final inventory is **5 refs total (main + 4 non-default)**. The only open implementation PRs are #266 and #276; both remain Draft and blocked by #626. No producer activation or external sink test is authorized. #314 remains a separate active workstream with migration 036 conflict and unresolved metric-family dependencies. #337 remains an explicit reservation.
+After PR #830 merges and its branch is automatically deleted, the expected final inventory is **5 refs total (main + 4 non-default)**. The only open implementation PRs are #266 and #276; both remain Draft and blocked by #626. No producer activation or external sink test is authorized. #314 remains a separate active workstream with migration 036 conflict and unresolved metric-family dependencies. #337 remains an explicit reservation.
 
 Issues #734 and #750 remain open for their distinct remaining/future work, but neither has a live implementation branch. Align remains deferred. Issue #825 remains open/needs-human for the protected Branch Maintenance workflow correction. No implementation, migration, production configuration, feature acceptance field, protected workflow, ruleset or required check was changed by this cleanup.
 
