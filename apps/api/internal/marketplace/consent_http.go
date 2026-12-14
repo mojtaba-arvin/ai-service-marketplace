@@ -129,6 +129,12 @@ func (h *Handler) consentRevocationActor(r *http.Request) (consent.Actor, error)
 	return consent.Actor{TenantID: tenantID, IdentityID: principal.IdentityID}, nil
 }
 
+func consentScopeInputsPresent(scope consent.Scope) bool {
+	return strings.TrimSpace(scope.MarketID) != "" &&
+		strings.TrimSpace(scope.Locale) != "" &&
+		strings.TrimSpace(scope.Purpose) != ""
+}
+
 func (h *Handler) consentMarketAvailableWithContext(ctx context.Context, scope consent.Scope) bool {
 	if strings.TrimSpace(scope.TenantID) == "" || strings.TrimSpace(scope.MarketID) == "" ||
 		strings.TrimSpace(scope.Locale) == "" || strings.TrimSpace(scope.Purpose) == "" {
@@ -163,6 +169,10 @@ func (h *Handler) getConsentPolicy(w http.ResponseWriter, r *http.Request) {
 	}
 	scope := consent.Scope{TenantID: actor.TenantID, MarketID: r.URL.Query().Get("market_id"),
 		Locale: r.URL.Query().Get("locale"), Purpose: r.URL.Query().Get("purpose")}
+	if !consentScopeInputsPresent(scope) {
+		writeError(w, http.StatusBadRequest, "market_id, locale, and purpose are required")
+		return
+	}
 	if !h.consentMarketAvailableWithContext(r.Context(), scope) {
 		writeError(w, http.StatusConflict, "market, locale, or current consent policy is unavailable")
 		return
@@ -218,6 +228,10 @@ func (h *Handler) grantConsent(w http.ResponseWriter, r *http.Request) {
 	command.IdempotencyKey = strings.TrimSpace(r.Header.Get("Idempotency-Key"))
 	scope := consent.Scope{TenantID: actor.TenantID, MarketID: command.MarketID,
 		Locale: command.Locale, Purpose: command.Purpose}
+	if !consentScopeInputsPresent(scope) {
+		writeError(w, http.StatusBadRequest, "market_id, locale, and purpose are required")
+		return
+	}
 	if !h.consentMarketAvailableWithContext(r.Context(), scope) {
 		writeError(w, http.StatusConflict, "market, locale, or current consent policy is unavailable")
 		return
@@ -258,8 +272,10 @@ func (h *Handler) revokeConsent(w http.ResponseWriter, r *http.Request, consentI
 	scope := consent.Scope{TenantID: actor.TenantID, MarketID: command.MarketID,
 		Locale: command.Locale, Purpose: command.Purpose}
 	policyAvailable := false
-	if _, policyErr := h.Consent.CurrentPolicy(r.Context(), scope); policyErr == nil {
-		policyAvailable = true
+	if h.consentMarketAvailableWithContext(r.Context(), scope) {
+		if _, policyErr := h.Consent.CurrentPolicy(r.Context(), scope); policyErr == nil {
+			policyAvailable = true
+		}
 	}
 	writeJSON(w, http.StatusOK, consentRecordResponse{ID: record.ID, Purpose: record.Purpose,
 		PolicyVersion: record.PolicyVersion, PolicyPublishedAt: record.PolicyPublishedAt,
