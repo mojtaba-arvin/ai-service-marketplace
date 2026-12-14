@@ -264,3 +264,92 @@ func TestPostgresRepositoryConcurrentGrantAndRevokeReplay(t *testing.T) {
 		t.Fatalf("expected one idempotent revocation replay, got %d", replayCount)
 	}
 }
+
+
+func TestPostgresServiceEnforcesPolicyRotationAndRevokesAfterRetirement(t *testing.T) {
+	pool, ctx := newConsentPostgresTestPool(t)
+	seedConsentCustomer(t, pool, ctx, "customer-1", "tenant-1", "membership-1")
+	repository := NewPostgresRepository(pool)
+	scope := Scope{TenantID: "tenant-1", MarketID: "OM", Locale: "en-OM", Purpose: "recurring_service_scheduling"}
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	actor := Actor{TenantID: "tenant-1", IdentityID: "customer-1"}
+
+	policyV1 := Policy{Scope: scope, Version: "v1", DocumentSHA256: strings.Repeat("a", 64),
+		Status: PolicyPublished, Current: true, PublishedAt: now.Add(-time.Hour)}
+	registryV1, err := NewRegistry([]Policy{policyV1}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	serviceV1 := Service{Policies: registryV1, Repository: repository, Now: func() time.Time { return now }}
+	grantV1, replayed, err := serviceV1.Grant(ctx, actor, GrantCommand{MarketID: scope.MarketID,
+		Locale: scope.Locale, Purpose: scope.Purpose, PolicyVersion: "v1", IdempotencyKey: "service-grant-v1"})
+	if err != nil || replayed {
+		t.Fatalf("v1 grant = %#v replayed=%v err=%v", grantV1, replayed, err)
+	}
+	if _, err = serviceV1.Require(ctx, scope, actor.IdentityID); err != nil {
+		t.Fatalf("current v1 consent was not accepted: %v", err)
+	}
+
+	publishedV2At := now.Add(30 * time.Second)
+	nowV2 := now.Add(time.Minute)
+	policyV2 := Policy{Scope: scope, Version: "v2", DocumentSHA256: strings.Repeat("b", 64),
+		Status: PolicyPublished, Current: true, PublishedAt: publishedV2At}
+	registryV2, err := NewRegistry([]Policy{policyV2}, nowV2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	serviceV2 := Service{Policies: registryV2, Repository: repository, Now: func() time.Time { return nowV2 }}
+	if _, err = serviceV2.Require(ctx, scope, actor.IdentityID); !errors.Is(err, ErrConsentRequired) {
+		t.Fatalf("v1 grant authorized under v2 policy: %v", err)
+	}
+	if _, _, err = serviceV2.Grant(ctx, actor, GrantCommand{MarketID: scope.MarketID,
+		Locale: scope.Locale, Purpose: scope.Purpose, PolicyVersion: "v1", IdempotencyKey: "stale-policy-key"}); !errors.Is(err, ErrPolicyVersionMismatch) {
+		t.Fatalf("stale policy version was accepted: %v", err)
+	}
+	missingScope := scope
+	missingScope.Purpose = "marketing"
+	if _, _, err = serviceV2.Grant(ctx, actor, GrantCommand{MarketID: missingScope.MarketID,
+		Locale: missingScope.Locale, Purpose: missingScope.Purpose, PolicyVersion: "v1",
+		IdempotencyKey: "missing-policy-key"}); !errors.Is(err, ErrPolicyUnavailable) {
+		t.Fatalf("unconfigured purpose was accepted: %v", err)
+	}
+	nonMember := Actor{TenantID: "tenant-1", IdentityID: "customer-2"}
+	if _, _, err = serviceV2.Grant(ctx, nonMember, GrantCommand{MarketID: scope.MarketID,
+		Locale: scope.Locale, Purpose: scope.Purpose, PolicyVersion: "v2",
+		IdempotencyKey: "non-member-grant"}); !errors.Is(err, ErrUnauthorized) {
+		t.Fatalf("non-member grant was accepted: %v", err)
+	}
+
+	grantV2, replayed, err := serviceV2.Grant(ctx, actor, GrantCommand{MarketID: scope.MarketID,
+		Locale: scope.Locale, Purpose: scope.Purpose, PolicyVersion: "v2", IdempotencyKey: "service-grant-v2"})
+	if err != nil || replayed {
+		t.Fatalf("v2 grant = %#v replayed=%v err=%v", grantV2, replayed, err)
+	}
+	if _, err = serviceV2.Require(ctx, scope, actor.IdentityID); err != nil {
+		t.Fatalf("current v2 consent was not accepted: %v", err)
+	}
+
+	emptyRegistry, err := NewRegistry(nil, nowV2.Add(time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	serviceRetired := Service{Policies: emptyRegistry, Repository: repository,
+		Now: func() time.Time { return nowV2.Add(time.Minute) }}
+	if _, err = serviceRetired.CurrentPolicy(ctx, scope); !errors.Is(err, ErrPolicyUnavailable) {
+		t.Fatalf("retired policy remained available: %v", err)
+	}
+	revoked, replayed, err := serviceRetired.Revoke(ctx, actor, RevokeCommand{MarketID: scope.MarketID,
+		Locale: scope.Locale, Purpose: scope.Purpose, ConsentID: grantV2.ID,
+		Reason: "customer withdrew consent", IdempotencyKey: "service-revoke-v2"})
+	if err != nil || replayed || revoked.RevokedAt == nil {
+		t.Fatalf("revocation after policy retirement = %#v replayed=%v err=%v", revoked, replayed, err)
+	}
+	if _, err = serviceRetired.Require(ctx, scope, actor.IdentityID); !errors.Is(err, ErrPolicyUnavailable) {
+		t.Fatalf("unconfigured policy did not fail closed after revocation: %v", err)
+	}
+	events, err := repository.Events(ctx, scope, actor.IdentityID)
+	if err != nil || len(events) != 3 || events[0].PolicyVersion != "v1" ||
+		events[1].PolicyVersion != "v2" || events[2].Action != EventRevoked {
+		t.Fatalf("policy rotation audit history = %#v err=%v", events, err)
+	}
+}
