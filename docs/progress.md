@@ -1,3 +1,31 @@
+## Marketplace branch cleanup — final live state, 2026-12-14
+
+Protected main is `333fcbf8271659d8f6ccb458fcd8280dc78d36cb` (PR #828). The seven exact refs in Gateway batch authorization #5385 were retired, plus the separate deferred Align source ref under #5405. Successful GH-005 terminal requests: #5402, #5388, #5389, #5390, #5391, #5415, #5419 and #5406. The #562 initial request #5387 and the initial #804/#812 requests #5392/#5393 failed closed; retries/corrected DELETE dispositions succeeded. All successful results verified the expected SHA and ref deletion. No archive tags, force-pushes, direct main writes, ruleset changes or required-check changes were used.
+
+Before PR #830 merges, the live repository has 6 refs including main / 5 non-default; the documentation branch contains only the audit/progress documentation updates and is expected to auto-delete on merge. After normal PR merge and automatic branch deletion, the expected final inventory is 5 refs including main / 4 non-default:
+
+- `feature/issue-263-emit-canonical-tenant-scoped-scheduled-order-events` — PR #266 Draft; preserve until adopter-owned #626 compatibility evidence exists.
+- `fix/issue-275-migrate-cancellation-producers-to-canonical-tenant` — PR #276 Draft; preserve until adopter-owned #626 compatibility evidence exists.
+- `feature/issue-314-analytics-event-time-finality` — active Issue #314; old migration 036 conflicts with main, so do not merge the stale branch. Rebuild only after fresh #232 allocation and prerequisite evidence.
+- `feature/issue-337-order-approved-variations` — explicit no-delete/no-rewrite/no-reuse reservation.
+
+Open PR inventory: #266, #276 and documentation PR #830. The implementation PRs remain Draft; internal CI cannot replace external consumer evidence. Issue #825 remains needs-human because its protected workflow file cannot be edited without the trusted maintainer path. Issue #232 remains open as coordinator. Align source branch #581 was deleted under #5405; closed PR #752 retains the proposal, and Align remains deferred.
+
+This snapshot supersedes older inventory counts and stale branch-preservation notes elsewhere in this document. It does not mark product features accepted.
+
+## Latest execution snapshot — 2026-12-14 (second branch cleanup)
+
+- Protected main: 333fcbf8271659d8f6ccb458fcd8280dc78d36cb.
+- The maintainer's explicit cleanup directive supersedes prior branch-specific historical-retention wording for #562, #598, #627, #657, #804 and #812. The deferred non-authorized Align source branch used by closed PR #752 was also retired; #337's explicit no-delete reservation remains.
+- Eight additional refs were deleted through Gateway GH-005: #562 old/current-main, #627, #598, #657, #581 Align source, #804 and #812. Exact SHAs, replacement PRs, request IDs, run IDs and read-back evidence are recorded at the top of docs/branch-lifecycle-audit.md.
+- Successful requests: #5388, #5389, #5390, #5391, #5402, #5406, #5415 and #5419. Initial failures were corrected: #5387 was blocked by an ambiguous longer branch reference in #623 and succeeded on retry #5402; #5392/#5393 were corrected from DISCARD to DELETE because no unique tree content remained.
+- No archive tags were created. No direct main write, force-push, ruleset change, required-check change, migration allocation, or feature acceptance update occurred.
+- Live branch inventory while documentation PR #830 is open: 6 refs including main / 5 non-default. After PR #830 merges and its branch auto-deletes, expected final inventory: 5 refs including main / 4 non-default.
+- Open implementation PRs #266 and #276 remain Draft and blocked by adopter-owned compatibility evidence in #626. Do not merge or activate either producer until the external evidence is recorded.
+- Active Issue #314 remains blocked by migration 036 collision and dependencies #297/#299/#301; keep its branch. Keep #337's explicit empty reservation. Align Issue #750 remains open as deferred future reintroduction record; its non-authorized source branch is gone and closed PR #752 retains the diff.
+- Issues #734/#750 remain open for remaining/future work with no live implementation branch. #825 remains open/needs-human for protected Branch Maintenance.
+- Exact final branch list and all issue dispositions are maintained in docs/branch-lifecycle-audit.md.
+
 ## Latest execution snapshot — 2026-12-14 (historical branch retention reset)
 
 - Protected main: 47b1f58dd22fc4aa4a543d80ebff6f0b61a585fc (PR #826 merge SHA).
