@@ -1,3 +1,18 @@
+## Marketplace branch cleanup — final live state, 2026-12-14
+
+Protected main is `333fcbf8271659d8f6ccb458fcd8280dc78d36cb` (PR #828). The seven exact refs in Gateway batch authorization #5385 were retired, plus the separate deferred Align source ref under #5405. Successful GH-005 terminal requests: #5402, #5388, #5389, #5390, #5391, #5415, #5419 and #5406. The #562 initial request #5387 and the initial #804/#812 requests #5392/#5393 failed closed; retries/corrected DELETE dispositions succeeded. All successful results verified the expected SHA and ref deletion. No archive tags, force-pushes, direct main writes, ruleset changes or required-check changes were used.
+
+Before this Issue #829 documentation PR merges, the live repository has 6 refs including main / 5 non-default; its own documentation branch is an empty ref at the main SHA. After normal PR merge and automatic branch deletion, the expected final inventory is 5 refs including main / 4 non-default:
+
+- `feature/issue-263-emit-canonical-tenant-scoped-scheduled-order-events` — PR #266 Draft; preserve until adopter-owned #626 compatibility evidence exists.
+- `fix/issue-275-migrate-cancellation-producers-to-canonical-tenant` — PR #276 Draft; preserve until adopter-owned #626 compatibility evidence exists.
+- `feature/issue-314-analytics-event-time-finality` — active Issue #314; old migration 036 conflicts with main, so do not merge the stale branch. Rebuild only after fresh #232 allocation and prerequisite evidence.
+- `feature/issue-337-order-approved-variations` — explicit no-delete/no-rewrite/no-reuse reservation.
+
+Open PR inventory: #266 and #276 only. Both remain Draft; internal CI cannot replace external consumer evidence. Issue #825 remains needs-human because its protected workflow file cannot be edited without the trusted maintainer path. Issue #232 remains open as coordinator. Align source branch #581 was deleted under #5405; closed PR #752 retains the proposal, and Align remains deferred.
+
+This snapshot supersedes older inventory counts and stale branch-preservation notes elsewhere in this document. It does not mark product features accepted.
+
 ## Latest execution snapshot — 2026-12-14 (second branch cleanup)
 
 - Protected main: 333fcbf8271659d8f6ccb458fcd8280dc78d36cb.
