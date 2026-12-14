@@ -1,3 +1,48 @@
+## Live branch lifecycle and cleanup — 2026-12-14 (second cleanup batch)
+
+**Protected main:** 333fcbf8271659d8f6ccb458fcd8280dc78d36cb. This section supersedes earlier branch-retention inventories below.
+
+**Policy:** the maintainer revoked blanket historical-branch retention in #802 through merged PR #828. Branch refs are retained only for active work, explicit current reservations, or an unmet evidence dependency. Closed PRs/issues remain the historical review record; do not keep stale refs solely to preserve history. The #337 empty reservation remains an explicit exception.
+
+### Eight additional branch dispositions
+
+All eight exact refs below were deleted through Gateway GH-005 after complete branch/open-Issue/active-workflow inventory and expected-SHA preflight. Every request used expected default-branch SHA 333fcbf8271659d8f6ccb458fcd8280dc78d36cb. No archive tags were created.
+
+| Ref | Expected SHA | Replacement/evidence | Gateway request/run | Disposition |
+|---|---|---|---|---|
+| chore/issue-562-pr-commit-identity-workflow-current-main | 5320d47b30a6bb755e19194c98ede53db886b801 | Superseded by merged PR #621; closed PR #617 retains review history. | #5388 / run 49208075245 | DISCARD |
+| fix/issue-627-work-item-guard-execution | 51fdd369dfdce7c73983c9b6a5854f7d0e620b1a | Superseded by merged PR #634; closed PR #632 retains review history. | #5389 / run 49208309306 | DISCARD |
+| feature/issue-598-finance-rule-lifecycle-http-openapi-current-main-v2 | d2f522015f66ca927e07fb111f14ebd77f8ac9e7 | Effective-window work merged #637; HTTP/OpenAPI work merged #638; preview read-only coverage exists on main. | #5390 / run 49208508808 | DISCARD |
+| feature/issue-657-offline-sync-key-ring-rotation-current-main-v2 | 79d9d6b6a95c9b0e0971b24d1ffb62a495291121 | Key-ring implementation merged #676; production configuration merged #666; main has later migration/API/deployment hardening. | #5391 / run 49208717495 | DISCARD |
+| chore/issue-562-pr-commit-identity-workflow | d6a13bde256a30a592b7088d1a1be459574dcc3c | Superseded by merged PR #621; closed PR #609 retains review history. | #5402 / run 49209379513 | DISCARD |
+| ci/issue-581-align-bootstrap-no-bot-commit | fce0876521c68ea47208d090fc760a710633ee3c | Align is deferred, not required CI; closed unmerged PR #752 retains the proposal diff. The actual reserved maintainer path completed in #757. | #5406 / run 49209598601 | DISCARD |
+| fix/issue-804-price-menu-identity-guard | da12b59cc90dba74812aaa90167e4c7cb3840e7e | Four implementation files are byte-identical to main after merged PR #817; no unique tree content remained. | #5415 / run 49209789294 | DELETE |
+| fix/issue-812-port-menu-identity-guard | 8d66f0a85f38d0d01083de8b26d1fde0956a215c | Four implementation files are byte-identical to main after merged PR #817; no unique tree content remained. | #5419 / run 49209974496 | DELETE |
+
+### Gateway precondition corrections
+
+- Initial request #5387 for the first #562 branch was rejected because open Issue #623 mentioned a longer, different v3 bootstrap branch whose name shared the same prefix. Issue #623 was updated to remove the ambiguous literal without changing its acceptance scope; retry #5402 succeeded.
+- Initial requests #5392 and #5393 incorrectly used DISCARD for #804/#812. GH-005 correctly returned DISCARD_WITHOUT_UNIQUE_CONTENT. The authorization record #5385 was amended and replacement requests #5415/#5419 used DELETE; both succeeded with changed_paths_preserved=true and unique_content_discarded=false.
+- The initial #712 request refusal and successful retry #5370 remain documented in the preceding section.
+- The expected-SHA preflight is non-atomic because GitHub's delete-ref endpoint has no conditional SHA parameter; the maintainer acknowledged this limitation. Each request verified the expected SHA immediately before deletion and the Gateway result records the deleted ref and previous SHA.
+
+### Current retained branch inventory
+
+Live read-back after the eight deletions and while this documentation PR branch exists: **6 refs total (main + 5 non-default)**.
+
+| Ref | SHA | Disposition |
+|---|---|---|
+| docs/issue-829-reconcile-superseded-branch-audit | based on 333fcbf8271659d8f6ccb458fcd8280dc78d36cb | Temporary documentation branch for PR #829; expected to auto-delete on merge. |
+| feature/issue-263-emit-canonical-tenant-scoped-scheduled-order-events | 3c41223acf1c9fb886f04f4332ec73188f116b6d | Active Draft PR #266; keep until adopter-owned compatibility evidence in #626. |
+| feature/issue-314-analytics-event-time-finality | 014af4915784334888b1ee1fcf4d260d7cdec041 | Active Issue #314; keep pending fresh migration allocation and metric-family dependencies #297/#299/#301. |
+| feature/issue-337-order-approved-variations | efd320e45da6438eca91dae0ccd408324979f079 | Explicit empty reservation; do not delete, rewrite, or reuse. |
+| fix/issue-275-migrate-cancellation-producers-to-canonical-tenant | a89d79b5123d10df9081cc844ce7585670ad201d | Active Draft PR #276; keep until adopter-owned compatibility evidence in #626. |
+| main | 333fcbf8271659d8f6ccb458fcd8280dc78d36cb | Protected default branch. |
+
+After PR #829 merges and its branch is automatically deleted, the expected final inventory is **5 refs total (main + 4 non-default)**. The only open implementation PRs are #266 and #276; both remain Draft and blocked by #626. No producer activation or external sink test is authorized. #314 remains a separate active workstream with migration 036 conflict and unresolved metric-family dependencies. #337 remains an explicit reservation.
+
+Issues #734 and #750 remain open for their distinct remaining/future work, but neither has a live implementation branch. Align remains deferred. Issue #825 remains open/needs-human for the protected Branch Maintenance workflow correction. No implementation, migration, production configuration, feature acceptance field, protected workflow, ruleset or required check was changed by this cleanup.
+
 ## Live branch lifecycle and retention-policy reset — 2026-12-14
 
 **Snapshot base:** protected main SHA 47b1f58dd22fc4aa4a543d80ebff6f0b61a585fc (after PR #826). The blanket historical-branch retention rule from #802 was explicitly revoked by the maintainer; this section supersedes earlier statements that all historical refs must remain.
