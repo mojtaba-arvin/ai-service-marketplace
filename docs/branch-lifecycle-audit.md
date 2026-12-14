@@ -748,7 +748,7 @@ Snapshot default branch: main at `6989b27660d14c6b71a17d61fa001673d2c56426`. Com
 | `feature/issue-299-service-quality-analytics` | `1d36db52a7db6a3a09a2020e836bc6e0c987cd2a` | #837 closed; #299 open | Contract content merged in #841; Gateway deletion request #5850 submitted. |
 | `feature/issue-301-finance-analytics` | `57d98e3076b4d4460436166dfb313c14ff13d650` | #838 closed; #301 open | Contract content merged in #843; Gateway deletion request #5851 submitted. |
 | `feature/issue-314-analytics-event-time-finality` | `014af4915784334888b1ee1fcf4d260d7cdec041` | #314 open | 104 ahead / 958 behind; its unique event-time implementation is extracted to current-main PR #839. Preserve until #839 merges and post-merge verification completes; migration 036 is not reused. |
-| `feature/issue-314-analytics-event-time-finality-mainline` | `f19f24bc7935b7f9fb46f5d3965ad9de21515336` | Active PR #839 / #314 | 33 ahead / 0 behind at snapshot; preserve as the active current-main implementation branch. |
+| `feature/issue-314-analytics-event-time-finality-mainline` | `e4f172f62235dc9fb10e81e578fdee09541a3fe7` | Active PR #839 / #314 | 34 ahead / 0 behind at snapshot; preserve as the active current-main implementation branch. |
 | `feature/issue-337-order-approved-variations` | `efd320e45da6438eca91dae0ccd408324979f079` | #337 open | 0 ahead / 983 behind; explicit no-delete / no-rewrite / no-reuse reservation remains in force. |
 | `fix/issue-275-migrate-cancellation-producers-to-canonical-tenant` | `a89d79b5123d10df9081cc844ce7585670ad201d` | Draft #276 / #275 | 11 ahead / 12 behind; preserve under #626 external consumer compatibility gate. No producer change or merge. |
 
