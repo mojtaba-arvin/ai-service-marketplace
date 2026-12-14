@@ -87,7 +87,7 @@ func TestCustomerScheduledOrderAggregatePostgres(t *testing.T) {
 	if secondPriceVersion.ID==firstPriceVersion.ID { t.Fatal("new active price version must have a distinct identity") }
 	var subscriptionEvents,subscriptionJournals int
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE aggregate_type='order' AND aggregate_id=$1 AND event_type='order.created'`,subscriptionOrder.ID).Scan(&subscriptionEvents);err!=nil { t.Fatal(err) }
-	if err=pool.QueryRow(ctx,`SELECT count(*) FROM ledger_journals WHERE id=$1`,subscriptionOrder.ID).Scan(&subscriptionJournals);err!=nil { t.Fatal(err) }
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM ledger_journals WHERE idempotency_key=$1`,subscriptionKey).Scan(&subscriptionJournals);err!=nil { t.Fatal(err) }
 	if subscriptionEvents!=1 || subscriptionJournals!=0 { t.Fatalf("subscription occurrence must append one order event and no financial journal: events=%d journals=%d",subscriptionEvents,subscriptionJournals) }
 	subscriptionReplay,subscriptionWasCreated,err:=store.CreateScheduledOrderFromSubscription(ctx,customer,subscriptionKey,menu.ID,firstPriceVersion.ID,
 		subscriptionSchedule,"OM","Muscat","Muscat","Al-Khuwair",addressID,nil)
@@ -108,7 +108,7 @@ func TestCustomerScheduledOrderAggregatePostgres(t *testing.T) {
 	if err!=nil || !activePriceCreated || activePriceOrder.PriceVersionID==nil || *activePriceOrder.PriceVersionID!=secondPriceVersion.ID || activePriceOrder.AmountMinor!=5200 {
 		t.Fatalf("existing scheduled-order callers must continue using the active price version: %#v created=%v err=%v",activePriceOrder,activePriceCreated,err)
 	}
-		// Concurrent exact retries must converge on one durable order and return
+	// Concurrent exact retries must converge on one durable order and return
 	// the same original result to both callers.
 	sameKey := "scheduled-order-same-payload-race-" + fmt.Sprint(time.Now().UnixNano())
 	type samePayloadResult struct { order Order; created bool; err error }
