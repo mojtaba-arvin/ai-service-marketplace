@@ -94,6 +94,25 @@ BEGIN
         RAISE EXCEPTION 'consent grant projections cannot be deleted';
     END IF;
 
+    IF TG_OP = 'INSERT' THEN
+        IF NOT EXISTS (
+            SELECT 1 FROM consent_events
+            WHERE consent_id = NEW.id AND tenant_id = NEW.tenant_id
+              AND subject_identity_id = NEW.subject_identity_id
+              AND market_id = NEW.market_id AND locale = NEW.locale AND purpose = NEW.purpose
+              AND policy_version = NEW.policy_version
+              AND policy_published_at = NEW.policy_published_at
+              AND document_sha256 = NEW.document_sha256
+              AND action = 'granted'
+              AND actor_identity_id = NEW.grant_actor_identity_id
+              AND source = NEW.grant_source AND reason IS NULL
+              AND created_at = NEW.granted_at
+        ) THEN
+            RAISE EXCEPTION 'consent grant projections require a matching immutable grant event';
+        END IF;
+        RETURN NEW;
+    END IF;
+
     IF (NEW.id, NEW.tenant_id, NEW.subject_identity_id, NEW.subject_membership_id,
         NEW.market_id, NEW.locale, NEW.purpose, NEW.policy_version, NEW.policy_published_at,
         NEW.document_sha256, NEW.grant_actor_identity_id, NEW.grant_source, NEW.granted_at)
@@ -111,13 +130,78 @@ BEGIN
         RAISE EXCEPTION 'consent grants allow one subject-owned revocation transition only';
     END IF;
 
+    IF NOT EXISTS (
+        SELECT 1 FROM consent_events
+        WHERE consent_id = NEW.id AND tenant_id = NEW.tenant_id
+          AND subject_identity_id = NEW.subject_identity_id
+          AND market_id = NEW.market_id AND locale = NEW.locale AND purpose = NEW.purpose
+          AND policy_version = NEW.policy_version
+          AND policy_published_at = NEW.policy_published_at
+          AND document_sha256 = NEW.document_sha256
+          AND action = 'revoked'
+          AND actor_identity_id = NEW.revoked_by_identity_id
+          AND source IS NULL AND reason = NEW.revocation_reason
+          AND created_at = NEW.revoked_at
+    ) THEN
+        RAISE EXCEPTION 'consent revocation projections require a matching immutable revocation event';
+    END IF;
+
     RETURN NEW;
 END $$;
 
 DROP TRIGGER IF EXISTS consent_grants_guard_update_delete ON consent_grants;
 CREATE TRIGGER consent_grants_guard_update_delete
-    BEFORE UPDATE OR DELETE ON consent_grants
+    BEFORE INSERT OR UPDATE OR DELETE ON consent_grants
     FOR EACH ROW EXECUTE FUNCTION guard_consent_grant_projection();
+
+CREATE OR REPLACE FUNCTION verify_consent_event_projection()
+RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    grant_row consent_grants%ROWTYPE;
+BEGIN
+    SELECT * INTO grant_row
+    FROM consent_grants
+    WHERE tenant_id = NEW.tenant_id AND id = NEW.consent_id;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'consent event has no matching grant projection';
+    END IF;
+
+    IF NEW.subject_identity_id IS DISTINCT FROM grant_row.subject_identity_id
+       OR NEW.market_id IS DISTINCT FROM grant_row.market_id
+       OR NEW.locale IS DISTINCT FROM grant_row.locale
+       OR NEW.purpose IS DISTINCT FROM grant_row.purpose
+       OR NEW.policy_version IS DISTINCT FROM grant_row.policy_version
+       OR NEW.policy_published_at IS DISTINCT FROM grant_row.policy_published_at
+       OR NEW.document_sha256 IS DISTINCT FROM grant_row.document_sha256 THEN
+        RAISE EXCEPTION 'consent event scope and policy provenance must match its grant projection';
+    END IF;
+
+    IF NEW.action = 'granted' THEN
+        IF NEW.actor_identity_id IS DISTINCT FROM grant_row.grant_actor_identity_id
+           OR NEW.source IS DISTINCT FROM grant_row.grant_source
+           OR NEW.reason IS NOT NULL
+           OR NEW.created_at IS DISTINCT FROM grant_row.granted_at THEN
+            RAISE EXCEPTION 'grant event must match the immutable grant projection';
+        END IF;
+    ELSIF NEW.action = 'revoked' THEN
+        IF grant_row.revoked_at IS NULL
+           OR NEW.actor_identity_id IS DISTINCT FROM grant_row.revoked_by_identity_id
+           OR NEW.source IS NOT NULL
+           OR NEW.reason IS DISTINCT FROM grant_row.revocation_reason
+           OR NEW.created_at IS DISTINCT FROM grant_row.revoked_at THEN
+            RAISE EXCEPTION 'revocation event must match the subject-owned revocation projection';
+        END IF;
+    END IF;
+
+    RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS consent_events_projection_consistency ON consent_events;
+CREATE CONSTRAINT TRIGGER consent_events_projection_consistency
+    AFTER INSERT ON consent_events
+    DEFERRABLE INITIALLY DEFERRED
+    FOR EACH ROW EXECUTE FUNCTION verify_consent_event_projection();
 
 CREATE OR REPLACE FUNCTION guard_consent_grant_truncate()
 RETURNS trigger LANGUAGE plpgsql AS $$
