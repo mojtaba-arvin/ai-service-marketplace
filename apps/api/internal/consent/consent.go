@@ -223,18 +223,18 @@ type Repository interface {
 }
 
 type GrantCommand struct {
-	MarketID string
-	Locale string
-	Purpose string
+	MarketID string `json:"market_id"`
+	Locale string `json:"locale"`
+	Purpose string `json:"purpose"`
 	PolicyVersion string `json:"policy_version"`
 	IdempotencyKey string `json:"-"`
 }
 
 type RevokeCommand struct {
-	MarketID string
-	Locale string
-	Purpose string
-	ConsentID string `json:"consent_id"`
+	MarketID string `json:"market_id"`
+	Locale string `json:"locale"`
+	Purpose string `json:"purpose"`
+	ConsentID string `json:"-"`
 	Reason string `json:"reason"`
 	IdempotencyKey string `json:"-"`
 }
