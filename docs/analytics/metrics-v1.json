@@ -27,12 +27,12 @@
     "status": "enforced_for_order_funnel_and_provider_supply",
     "family_policies": {
       "order_funnel": {
-        "version": "order-funnel-event-v1",
+        "version": "order-funnel-event-time-v1",
         "allowed_lateness_hours": 72,
         "status": "enabled"
       },
       "provider_supply": {
-        "version": "provider-supply-event-v1",
+        "version": "provider-supply-event-time-v1",
         "allowed_lateness_hours": 72,
         "status": "enabled"
       },
