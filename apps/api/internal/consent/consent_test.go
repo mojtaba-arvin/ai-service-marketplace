@@ -20,6 +20,8 @@ type memoryRepository struct {
 	records map[string]Consent
 	current map[string]string
 	idempotency map[string]memoryOutcome
+	events []Event
+	nextEvent int
 }
 
 func newMemoryRepository() *memoryRepository {
@@ -50,6 +52,11 @@ func (r *memoryRepository) Grant(_ context.Context, consent Consent, key, hash s
 	scope := Scope{TenantID: consent.TenantID, MarketID: consent.MarketID, Locale: consent.Locale, Purpose: consent.Purpose}
 	r.current[memoryScopeKey(scope, consent.SubjectID)] = consent.ID
 	r.idempotency[idempotencyKey] = memoryOutcome{hash: hash, consent: consent}
+	r.nextEvent++
+	r.events = append(r.events, Event{ID: fmt.Sprintf("event-%d", r.nextEvent), ConsentID: consent.ID,
+		TenantID: consent.TenantID, SubjectID: consent.SubjectID, Purpose: consent.Purpose,
+		PolicyVersion: consent.PolicyVersion, Action: EventGranted, ActorID: consent.GrantActorID,
+		Source: consent.GrantSource, At: consent.GrantedAt})
 	return consent, false, nil
 }
 
@@ -78,7 +85,24 @@ func (r *memoryRepository) Revoke(_ context.Context, scope Scope, subjectID, con
 	r.records[consentID] = consent
 	r.current[memoryScopeKey(scope, subjectID)] = consentID
 	r.idempotency[idempotencyKey] = memoryOutcome{hash: hash, consent: consent}
+	r.nextEvent++
+	r.events = append(r.events, Event{ID: fmt.Sprintf("event-%d", r.nextEvent), ConsentID: consent.ID,
+		TenantID: consent.TenantID, SubjectID: consent.SubjectID, Purpose: consent.Purpose,
+		PolicyVersion: consent.PolicyVersion, Action: EventRevoked, ActorID: actorID,
+		Reason: reason, At: at})
 	return consent, false, nil
+}
+
+func (r *memoryRepository) Events(_ context.Context, scope Scope, subjectID string) ([]Event, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make([]Event, 0)
+	for _, event := range r.events {
+		if event.TenantID == scope.TenantID && event.SubjectID == subjectID && event.Purpose == scope.Purpose {
+			out = append(out, event)
+		}
+	}
+	return out, nil
 }
 
 func (r *memoryRepository) Current(_ context.Context, scope Scope, subjectID string) (Consent, error) {
@@ -204,6 +228,18 @@ func TestRevocationImmediatelyDeniesAndCanBeReplayed(t *testing.T) {
 	if err != nil || replayed || revoked.RevokedAt == nil || revoked.RevokedBy != actor.IdentityID ||
 		revoked.RevocationReason != revoke.Reason {
 		t.Fatalf("Revoke() = %#v replayed=%v err=%v", revoked, replayed, err)
+	}
+	events, err := service.Repository.(interface {
+	Events(context.Context, Scope, string) ([]Event, error)
+}).Events(context.Background(), scope, actor.IdentityID)
+	if err != nil || len(events) != 2 || events[0].Action != EventGranted ||
+		events[1].Action != EventRevoked || events[1].ActorID != actor.IdentityID ||
+		events[1].Reason != revoke.Reason {
+		t.Fatalf("append-only consent audit history = %#v, err=%v", events, err)
+	}
+	otherActor := Actor{TenantID: actor.TenantID, IdentityID: "customer-2"}
+	if _, _, err := service.Revoke(context.Background(), otherActor, revoke); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("another identity revoked this consent: %v", err)
 	}
 	if _, err := service.Require(context.Background(), scope, actor.IdentityID); !errors.Is(err, ErrConsentRequired) {
 		t.Fatalf("revoked consent remained active: %v", err)
