@@ -4,9 +4,9 @@ import (
  "context"
  "encoding/json"
  "errors"
+ "strings"
  "testing"
  "time"
- "strings"
 
  "github.com/jackc/pgx/v5"
 )
