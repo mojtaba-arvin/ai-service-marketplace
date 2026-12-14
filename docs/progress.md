@@ -840,12 +840,14 @@ After the audit snapshot at base main d4116a38a468b999c09c81eb1a01d868e9309184 (
 ## Current branch-lifecycle snapshot — 2026-12-14 (supersedes prior post-merge snapshot)
 
 - Protected `main`: `5e2187997de04021a5a354b2b827c446fe4e43d0`.
-- Complete branch inventory: 6 refs total / 5 non-default. Search page 1 returned all six refs with cursor `Ng`; page 2 returned zero refs and terminal cursor `null`.
-- Open PRs: Draft #266, Draft #276, and documentation PR #846. The #232 documentation branch is 4 commits ahead / 0 behind at the PR head; PR #846 is open and exact-head CI/Security are running while Commit Identity has passed.
-- PR #839 merged event-time finality and migration 068 at the current main SHA. Issue #314 is closed completed. Its historical branch still exists at `014af4915784334888b1ee1fcf4d260d7cdec041`; Gateway GH-005 request #5856 failed terminally with `BRANCH_CONTENT_NOT_PRESERVED`. Do not retry the same deletion. The branch contains the obsolete migration 036, replaced by migration 068, plus stale versions of files now present on main. The pinned Gateway source is dev.19 and does not accept archive-tag proof; preserve the branch until its tree is reconciled or the target's Gateway pin is upgraded through a reviewed path.
+- Complete branch inventory after GH-005 read-back: 5 refs total / 4 non-default. Page 1 returned all five refs; page 2 returned zero refs and terminal cursor `null`.
+- Open PRs: Draft #266, Draft #276, and documentation PR #846. The #232 documentation branch is active under PR #846; its pre-refresh snapshot head was `9b255c59c38889aa956a3e20d58b151360fb6513`.
+- PR #839 merged event-time finality and migration 068. Issue #314 is closed completed, and its historical branch has now been deleted through Gateway GH-005 request #5889 after exact content review. The previous request #5856 correctly refused DELETE; the new request used the user's explicit standing authorization and `lifecycle_disposition=DISCARD`.
+- GH-005 #5889 verified exact old branch SHA `014af4915784334888b1ee1fcf4d260d7cdec041`, expected default SHA `5e2187997de04021a5a354b2b827c446fe4e43d0`, complete branch/open-issue/active-workflow inventories, and post-delete ref absence. It reported 12 discarded unique paths; `expected_sha_guard=true`, `atomic_sha_guard=false`, and no archive tag was used. Discarded paths are listed in the branch-lifecycle audit.
 - PR #836/#841/#843 merged provider-supply, service-quality and finance metric contracts. These are contract deliverables, not feature acceptance; no `feature_list.json` acceptance fields changed.
-- PRs #840/#844 completed the exact protected-path authorization and read-only Branch Maintenance workflow. Issue #825 is closed; the workflow no longer rebases or force-pushes open PR branches.
+- PRs #840/#844 completed exact protected-path authorization and the read-only Branch Maintenance workflow. Issue #825 is closed; Branch Maintenance no longer rebases or force-pushes open PR branches.
 - #266/#276 remain Draft and gated by adopter-owned compatibility evidence in #626. Preserve both branches without updates or merge until that external evidence is recorded.
 - #337 remains an explicit no-delete / no-rewrite / no-reuse reservation. #275 remains preserved under #626.
+- PRICE-004 implementation PR #801 is merged and post-merge CI/Security/PostgreSQL/browser/image checks passed; Issue #340 is closed as implementation-complete. This does not mark the feature accepted and does not change `feature_list.json`.
 - No feature acceptance fields, protected settings, migration history, production configuration, or real-money behavior were changed by this cleanup.
 
