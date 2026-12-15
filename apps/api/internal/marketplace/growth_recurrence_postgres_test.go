@@ -281,6 +281,7 @@ func TestGrowthRecurrencePersistenceAndOccurrenceLeasePostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer lockTx.Rollback(ctx)
 	if _, err = lockTx.Exec(ctx, "SELECT id FROM service_subscriptions WHERE id=$1 FOR UPDATE", enrolled.Subscription.ID); err != nil {
 		_ = lockTx.Rollback(ctx)
 		t.Fatalf("hold subscription row lock: %v", err)
@@ -291,13 +292,16 @@ func TestGrowthRecurrencePersistenceAndOccurrenceLeasePostgres(t *testing.T) {
 		err     error
 	}
 	orderResultCh := make(chan orderResult, 1)
+	started := make(chan struct{})
 	go func() {
+		close(started)
 		lockedOrder, lockedCreated, lockedErr := store.CreateScheduledOrderForSubscriptionOccurrence(
 			ctx, customer, enrolled.Subscription.ID, "growth-lock-boundary-"+seedID,
 			processingNow.Add(48*time.Hour), "Test Region", "Test City", "Test Area", addressID, nil,
 		)
 		orderResultCh <- orderResult{order: lockedOrder, created: lockedCreated, err: lockedErr}
 	}()
+	<-started
 	select {
 	case result := <-orderResultCh:
 		_ = lockTx.Rollback(ctx)
