@@ -1,5 +1,3 @@
-BEGIN;
-
 CREATE TABLE IF NOT EXISTS growth_recurrence_policies (
     id text PRIMARY KEY,
     tenant_id text NOT NULL CHECK (length(btrim(tenant_id)) BETWEEN 1 AND 120),
@@ -329,4 +327,3 @@ CREATE TRIGGER growth_occurrences_no_truncate
 BEFORE TRUNCATE ON growth_occurrences
 FOR EACH STATEMENT EXECUTE FUNCTION reject_growth_occurrence_delete();
 
-COMMIT;
