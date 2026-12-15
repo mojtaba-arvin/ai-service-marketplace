@@ -14,7 +14,7 @@ This package is the platform source of truth for purpose-specific customer conse
 
 The application reads `CONSENT_POLICIES_JSON` as a JSON array of versioned `consent.Policy` values. Policy content, version identifiers, legal wording and jurisdiction decisions are deployment/maintainer-owned; this repository does not ship a permissive default policy.
 
-If `CONSENT_POLICIES_JSON` is absent, the API logs that purpose-specific consent operations fail closed. Production Compose must explicitly pass the deployment-supplied value; the corresponding Compose wiring is tracked in Issue #858 and requires #232 shared-path allocation. Do not add a default policy or silently infer one from market/locale.
+Production Compose passes the deployment-supplied `CONSENT_POLICIES_JSON` value to the API as a required environment variable. Missing configuration fails Compose interpolation; an explicit empty array (`[]`) is syntactically valid but leaves consent-protected operations fail-closed. The API also fails closed when the registry is absent or unconfigured. Do not add a default policy or silently infer one from market/locale.
 
 ## Boundaries
 
