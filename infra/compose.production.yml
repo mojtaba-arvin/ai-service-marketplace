@@ -190,6 +190,22 @@ services:
     networks: [private]
 
 
+  growth-recurrence-worker:
+    profiles: ["growth-recurrence"]
+    image: ai-service-marketplace-api:release
+    entrypoint: ["/app/growth-worker"]
+    restart: "no"
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL}
+      GROWTH_RECURRENCE_WORKER_ENABLED: ${GROWTH_RECURRENCE_WORKER_ENABLED:-false}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    networks: [private]
+
+
   offline-sync-key-rotation:
     profiles: ["offline-sync-key-rotation"]
     image: ai-service-marketplace-api:release
