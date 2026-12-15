@@ -16,7 +16,10 @@ const (
 	OccurrenceConsentBlocked  OccurrenceStatus = "consent_blocked"
 )
 
+const maxOccurrenceOrdinal uint64 = 1<<63 - 1
+
 var (
+	ErrInvalidOccurrence              = errors.New("invalid recurrence occurrence")
 	ErrCursorNotDue                  = errors.New("recurrence occurrence is not due")
 	ErrCursorAdvanceRequiresCreation = errors.New("recurrence cursor advances only after order creation")
 	ErrCursorExhausted               = errors.New("recurrence cursor exhausted")
@@ -56,7 +59,10 @@ func (c ScheduleCursor) Current() (Occurrence, error) {
 	if c.SubscriptionID == "" || c.NextOrdinal == 0 {
 		return Occurrence{}, ErrInvalidOccurrence
 	}
-	scheduledAt, err := c.Policy.OccurrenceAt(c.AnchorAt, c.NextOrdinal)
+	if c.NextOrdinal > maxOccurrenceOrdinal {
+		return Occurrence{}, ErrCursorExhausted
+	}
+	scheduledAt, err := c.Policy.OccurrenceAt(c.AnchorAt, int64(c.NextOrdinal))
 	if err != nil {
 		return Occurrence{}, err
 	}
@@ -105,7 +111,7 @@ func (c *ScheduleCursor) AdvanceAfter(occurrence Occurrence) error {
 		current.IdempotencyKey != occurrence.IdempotencyKey {
 		return ErrInvalidOccurrence
 	}
-	if c.NextOrdinal == ^uint64(0) {
+	if c.NextOrdinal >= maxOccurrenceOrdinal {
 		return ErrCursorExhausted
 	}
 	c.NextOrdinal++
