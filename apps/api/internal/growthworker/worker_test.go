@@ -168,7 +168,7 @@ func TestPauseOrCancelWinningOrderTransactionRaceDoesNotCreateOrder(t *testing.T
 	created,err:=worker.RunOnce(context.Background())
 	if err!=nil || created!=0 { t.Fatalf("RunOnce = %d, %v",created,err) }
 	if completedOrders.Load()!=0 || repo.completed!=0 { t.Fatal("occurrence completed after pause/cancel won the subscription lock") }
-	if repo.failure!=0 { t.Fatalf("worker must leave the lease to expire instead of inventing resume/retry policy, got %q",repo.failure) }
+	if repo.failure!="" { t.Fatalf("worker must leave the lease to expire instead of inventing resume/retry policy, got %q",repo.failure) }
 }
 
 func TestInvalidFulfillmentFieldsFailClosed(t *testing.T) {
