@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS growth_recurrence_policies (
     consent_purpose text NOT NULL CHECK (consent_purpose ~ '^[a-z][a-z0-9._-]{0,63}$'),
     policy_sha256 bytea NOT NULL CHECK (octet_length(policy_sha256) = 32),
     approved_by_identity_id text NOT NULL REFERENCES phone_identities(id) ON DELETE RESTRICT,
-    approved_at timestamptz NOT NULL CHECK (approved_at <= now()),
+    approved_at timestamptz NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
     FOREIGN KEY (subscription_id, tenant_id)
         REFERENCES service_subscriptions(id, tenant_id) ON DELETE RESTRICT,
@@ -47,7 +47,8 @@ BEGIN
        OR subscription_state <> 'active'
        OR subscription_customer IS DISTINCT FROM NEW.customer_identity_id
        OR NEW.approved_by_identity_id IS DISTINCT FROM subscription_customer
-       OR package_market IS DISTINCT FROM NEW.consent_market_id THEN
+       OR package_market IS DISTINCT FROM NEW.consent_market_id
+       OR NEW.approved_at > now() THEN
         RAISE EXCEPTION 'recurrence policy must be approved by the active subscription customer for its exact market';
     END IF;
     RETURN NEW;
