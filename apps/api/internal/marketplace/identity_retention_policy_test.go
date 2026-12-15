@@ -24,7 +24,7 @@ func TestParseIdentityRetentionPolicyRequiresExplicitAdopterPolicy(t *testing.T)
 	if _, err := ParseIdentityRetentionPolicy([]byte(valid)); err != nil {
 		t.Fatalf("valid explicit policy rejected: %v", err)
 	}
-	if _, err := ParseIdentityRetentionPolicy([]byte(strings.TrimSuffix(valid, "}")) + `,"default_retention_seconds":3600}`); !errors.Is(err, ErrIdentityRetentionPolicyUnconfigured) {
+	if _, err := ParseIdentityRetentionPolicy([]byte(strings.TrimSuffix(valid, "}") + `,"default_retention_seconds":3600}`)); !errors.Is(err, ErrIdentityRetentionPolicyUnconfigured) {
 		t.Fatalf("unknown fields must fail closed, got %v", err)
 	}
 	if _, err := ParseIdentityRetentionPolicy([]byte(valid + ` {}`)); !errors.Is(err, ErrIdentityRetentionPolicyUnconfigured) {
