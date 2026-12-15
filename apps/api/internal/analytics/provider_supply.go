@@ -69,8 +69,13 @@ func BuildProviderSupplySnapshot(tenantID, marketCode string, snapshotAt time.Ti
 		if strings.TrimSpace(event.TenantID) != tenantID {
 			continue
 		}
-		if strings.TrimSpace(event.MarketCode) == "" || strings.TrimSpace(event.TrafficClass) == "" ||
-			strings.TrimSpace(event.ID) == "" || strings.TrimSpace(event.ProviderID) == "" || event.OccurredAt.IsZero() {
+		if strings.TrimSpace(event.MarketCode) != event.MarketCode || len(event.MarketCode) != 2 ||
+			event.MarketCode[0] < 'A' || event.MarketCode[0] > 'Z' ||
+			event.MarketCode[1] < 'A' || event.MarketCode[1] > 'Z' ||
+			(event.TrafficClass != "production" && event.TrafficClass != "demo" && event.TrafficClass != "test") ||
+			strings.TrimSpace(event.ID) == "" || strings.TrimSpace(event.ID) != event.ID ||
+			strings.TrimSpace(event.ProviderID) == "" || strings.TrimSpace(event.ProviderID) != event.ProviderID ||
+			event.OccurredAt.IsZero() {
 			result.Status = "incomplete"
 			result.QuarantinedEventCount++
 			continue
