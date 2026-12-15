@@ -26,6 +26,9 @@ python3 scripts/test_branch_maintenance_policy.py
 python3 scripts/test_bootstrap_adoption_authorization.py
 echo "==> Align routing and trusted authorization policy tests completed"
 
+echo "==> Testing Flutter mobile path classification"
+python3 scripts/classify_mobile_changes.py --self-test
+
 echo "==> Checking whitespace errors"
 git diff --check
 
