@@ -22,20 +22,29 @@ var (
 )
 
 type ScheduleCursor struct {
+	TenantID       string
 	SubscriptionID string
+	PolicyID       string
 	Policy         RecurrencePolicy
 	AnchorAt       time.Time
 	NextOrdinal    uint64
 }
 
 type Occurrence struct {
-	SubscriptionID string
+	ID              string
+	TenantID        string
+	SubscriptionID  string
+	PolicyID        string
 	PolicyReference string
 	PolicyVersion   int
 	Ordinal         uint64
 	ScheduledAt     time.Time
 	IdempotencyKey  string
 	Status          OccurrenceStatus
+	OrderID         *string
+	AttemptCount    int
+	NextAttemptAt   *time.Time
+	LastErrorCode   *string
 }
 
 // Current returns the same occurrence identity until the cursor is advanced.
