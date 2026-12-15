@@ -40,7 +40,7 @@ var requiredEventDataFields = map[string][]string{
 }
 
 var eventDataFields = map[string]map[string]struct{}{
-	"order.created": set("order_id","status","price_version_id","scheduled_at"),
+	"order.created": set("order_id","status","price_version_id","scheduled_at","service_form_version_id"),
 	"order.state_changed": set("order_id","from","to"),
 	"order.provider_assigned": set("order_id","provider_id","assignment_id","offer_id"),
 	"order.cancelled": set("order_id","from","to","cancellation_id"),
