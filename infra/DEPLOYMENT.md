@@ -39,6 +39,9 @@ OFFLINE_SYNC_ACTIVE_KEY_ID=legacy
 OFFLINE_SYNC_ENCRYPTION_KEY=replace-with-base64-32-random-bytes
 DEFAULT_TENANT_ID=market-om
 DEFAULT_MARKET_CODE=OM
+# Required JSON array of deployment-approved consent.Policy records.
+# [] is syntactically valid but leaves consent-protected operations fail-closed.
+CONSENT_POLICIES_JSON='[]'
 BOOTSTRAP_OPERATOR_PHONE=+96890000000
 EVIDENCE_ACTIVE_KEY_ID=2026-11
 EVIDENCE_ENCRYPTION_KEYS='{"2026-11":"replace-with-64-hex-characters"}'
@@ -54,7 +57,7 @@ Use URL encoding for reserved characters in the PostgreSQL password embedded in 
 
 `MARKETPLACE_PUBLIC_ORIGIN` must be the bare HTTPS origin for `SITE_ADDRESS` (for example, `https://market.example.com`). The web renderer uses this explicit value for canonical and Open Graph URLs; it never derives public URLs from request `Host` or forwarded-host headers. The web container calls the API over the private Compose network at `http://api:8080`.
 
-Before every production Compose deployment, run `python3 scripts/validate-deployment-config.py .env.production`. The validator requires the offline-sync key to be valid base64 for exactly 32 bytes and distinct from the OTP/session peppers and evidence key ring. Compose deliberately permits an empty value so CI can validate the topology without a production secret; the offline-sync API still fails closed with 503 when the key is absent. Do not bypass the deployment validator.
+Before every production Compose deployment, run `python3 scripts/validate-deployment-config.py .env.production`. The validator requires the offline-sync key to be valid base64 for exactly 32 bytes and distinct from the OTP/session peppers and evidence key ring. It also requires `CONSENT_POLICIES_JSON` to be a JSON array of policy objects; it validates syntax and shape only, not policy semantics or legal text. An empty array is syntactically valid but leaves consent-protected operations fail-closed. Replace it with approved, versioned policy records before enabling those capabilities; `[]` is not a platform default policy. See `apps/api/internal/consent/README.md` for the registry ownership and schema boundary. Compose deliberately permits an empty offline-sync value so CI can validate the topology without a production secret; the offline-sync API still fails closed with 503 when the key is absent. Do not bypass the deployment validator.
 
 ### Offline-sync key backup and recovery
 
