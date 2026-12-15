@@ -45,6 +45,22 @@ func TestBuildProviderSupplySnapshotDeduplicatesAndQuarantinesConflicts(t *testi
 	if err!=nil||got.Status!="incomplete"||got.QuarantinedEventCount==0 { t.Fatalf("cross-market event-ID reuse must fail closed before market filtering: %+v err=%v",got,err) }
 }
 
+func TestBuildProviderSupplySnapshotQuarantinesConflictingSameInstantState(t *testing.T) {
+	at := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	verified := providerSupplyEvent("evt-a", "provider-a", "provider.verified", at)
+	revoked := providerSupplyEvent("evt-b", "provider-a", "provider.revoked", at)
+	got, err := BuildProviderSupplySnapshot("tenant-1", "OM", at.Add(time.Hour), true, 0, []ProviderLifecycleEvent{verified, revoked})
+	if err != nil || got.Status != "incomplete" || got.QuarantinedEventCount == 0 {
+		t.Fatalf("conflicting same-instant verification state must be quarantined: %+v err=%v", got, err)
+	}
+
+	activated := providerSupplyEvent("evt-c", "provider-a", "provider.activated", at)
+	got, err = BuildProviderSupplySnapshot("tenant-1", "OM", at.Add(time.Hour), true, 0, []ProviderLifecycleEvent{verified, activated})
+	if err != nil || got.Status != "available" || got.VerifiedActiveCount != 1 {
+		t.Fatalf("independent verification and activation facts at one instant should compose: %+v err=%v", got, err)
+	}
+}
+
 func TestBuildProviderSupplySnapshotNeverTurnsMissingCoverageIntoZero(t *testing.T) {
 	base:=time.Date(2026,12,1,0,0,0,0,time.UTC)
 	got,err:=BuildProviderSupplySnapshot("tenant-1","OM",base,false,0,nil)
