@@ -98,10 +98,6 @@ func BuildProviderSupplySnapshot(tenantID, marketCode string, snapshotAt time.Ti
 		}
 		ordered = append(ordered, event)
 	}
-	ordered := make([]ProviderLifecycleEvent, 0, len(unique))
-	for _, event := range unique {
-		ordered = append(ordered, event)
-	}
 	sort.Slice(ordered, func(i, j int) bool {
 		if ordered[i].OccurredAt.Equal(ordered[j].OccurredAt) {
 			return ordered[i].ID < ordered[j].ID
