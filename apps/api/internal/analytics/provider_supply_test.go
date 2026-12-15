@@ -84,7 +84,7 @@ func TestBuildProviderSupplySnapshotRequiresShadowCorrectionForLateFacts(t *test
 	at := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 	verified := providerSupplyEvent("evt-1", "provider-a", "provider.verified", at)
 	activated := providerSupplyEvent("evt-2", "provider-a", "provider.activated", at.Add(time.Minute))
-	got, err := BuildProviderSupplySnapshot("tenant-1", "OM", at.Add(time.Hour), true, true, false, 0, []ProviderLifecycleEvent{verified, activated})
+	got, err := BuildProviderSupplySnapshot("tenant-1", "OM", at.Add(time.Hour), true, true, 0, []ProviderLifecycleEvent{verified, activated})
 	if err != nil || got.Status != "correction_required" || got.VerifiedActiveCount != 0 {
 		t.Fatalf("late facts must not silently produce a normal snapshot: %+v err=%v", got, err)
 	}
