@@ -9,6 +9,7 @@ type OccurrenceStatus string
 
 const (
 	OccurrencePending         OccurrenceStatus = "pending"
+	OccurrenceProcessing      OccurrenceStatus = "processing"
 	OccurrenceCreated         OccurrenceStatus = "created"
 	OccurrenceRetryableFailed OccurrenceStatus = "retryable_failed"
 	OccurrenceTerminalFailed  OccurrenceStatus = "terminal_failed"
