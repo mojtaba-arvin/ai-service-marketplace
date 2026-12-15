@@ -39,6 +39,10 @@ func TestBuildProviderSupplySnapshotDeduplicatesAndQuarantinesConflicts(t *testi
 	conflict:=event; conflict.Type="provider.revoked"
 	got,err=BuildProviderSupplySnapshot("tenant-1","OM",base.Add(time.Hour),true,0,[]ProviderLifecycleEvent{event,conflict})
 	if err!=nil||got.Status!="incomplete"||got.QuarantinedEventCount==0||got.VerifiedActiveCount!=0 { t.Fatalf("conflicting duplicate must fail closed: %+v err=%v",got,err) }
+	conflict=event
+	conflict.MarketCode="BH"
+	got,err=BuildProviderSupplySnapshot("tenant-1","OM",base.Add(time.Hour),true,0,[]ProviderLifecycleEvent{event,conflict})
+	if err!=nil||got.Status!="incomplete"||got.QuarantinedEventCount==0 { t.Fatalf("cross-market event-ID reuse must fail closed before market filtering: %+v err=%v",got,err) }
 }
 
 func TestBuildProviderSupplySnapshotNeverTurnsMissingCoverageIntoZero(t *testing.T) {
