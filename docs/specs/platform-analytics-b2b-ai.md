@@ -25,11 +25,11 @@ Growth owns service-region SEO, content, referrals, campaigns, attribution, A/B 
 
 - **Pricing / #340** owns package definitions, immutable commercial snapshots, customer approval, subscription lifecycle state/transitions and audit. Growth must not duplicate or write Pricing-owned lifecycle state.
 - **Growth / #287** owns the separately approved recurrence policy reference, schedule cursor, occurrence identity/idempotency, retry/failure state and schedule-generation orchestration. Service cadence is independent of the Pricing billing interval.
-- **Orders** owns scheduled-order creation through the existing pinned-price application contract. Growth must not write order tables or resolve a replacement active price.
+- **Orders** owns scheduled-order creation through `marketplace.Store.CreateScheduledOrderForSubscriptionOccurrence`. It locks the Pricing subscription row, derives the exact immutable snapshot price-version ID, and creates the order/outbox event in that same transaction. Growth must not write order tables or resolve a replacement active price.
 - **Consent / #850** owns purpose-specific grants and revocations. The production worker must call `consent.Service.Require` immediately before every new occurrence; Growth must not create another consent store.
 - **Finance** owns payment collection and ledger postings. A scheduled occurrence is not a charge instruction.
 - PR #860 implements the timezone-aware recurrence policy/engine/cursor, stable occurrence idempotency, migration 070, Growth-owned PostgreSQL policy/cursor/occurrence persistence, worker lease/retry/failure state and PostgreSQL integration coverage. This is an engine/persistence foundation only; it does not add a production worker, HTTP activation or payment behavior.
-- Before production activation, #287 still requires the dedicated worker and Docker/Compose wiring, the immediate current-consent check, and one transaction/lock boundary that serializes the Pricing active-subscription check with Orders creation. Pause/resume catch-up, fulfillment-context source/lifecycle, exact consent scope and retry policy remain explicit product decisions in #869. Missing policy/context/consent must fail closed; no implicit defaults are allowed.
+- Before production activation, #287 still requires the dedicated worker and Docker/Compose wiring and the immediate current-consent check. Worker-level concurrency and consent-revocation tests remain. Pause/resume catch-up, fulfillment-context source/lifecycle, exact consent scope and retry policy remain explicit product decisions in #869. Missing policy/context/consent must fail closed; no implicit defaults are allowed.
 
 ## Analytics (M12)
 
