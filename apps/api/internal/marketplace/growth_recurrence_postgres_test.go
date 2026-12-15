@@ -222,8 +222,8 @@ func TestGrowthRecurrencePersistenceAndOccurrenceLeasePostgres(t *testing.T) {
 	addressID := "growth-address-" + seedID
 	if _, err = pool.Exec(ctx, `INSERT INTO customer_addresses(
 		id,identity_id,tenant_id,market_code,locale,label,address_line1,locality,country_code,formatted_address,is_default
-	) VALUES($1,$2,$3,$4,'en','Home','1 Example Street','Test City',$4,'1 Example Street, Test City',true)`,
-		addressID, customerID, tenantID, marketCode); err != nil {
+	) VALUES($1,$2,$3,$4,'en','Home','1 Example Street','Test City',$5,'1 Example Street, Test City',true)`,
+		addressID, customerID, tenantID, marketCode, marketCode); err != nil {
 		t.Fatal(err)
 	}
 	order, created, err := store.CreateScheduledOrderFromSubscription(
