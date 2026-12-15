@@ -1,3 +1,117 @@
+## Latest live execution checkpoint — 2026-12-15 (post-GH-005 #6427 / Growth recurrence repair)
+
+- Base `main` SHA before this documentation PR: `e3f9cac8690344aa75f66ddc6f09be3fa5881b00`. This change is delivered only through reviewed PR #876; there is no direct protected-branch write or history rewrite.
+- Complete live branch inventory after Gateway cleanup: **4 refs total / 3 non-default**. The one-page inventory and direct ref reads agree:
+  - `feature/issue-263-emit-canonical-tenant-scoped-scheduled-order-events` — `3c41223acf1c9fb886f04f4332ec73188f116b6d`, Draft PR #266 / Issue #263. Preserve until #626 records adopter-owned external consumer compatibility evidence or an approved migration/rollback window. Do not merge or update the stale branch before that gate.
+  - `fix/issue-275-migrate-cancellation-producers-to-canonical-tenant` — `a89d79b5123d10df9081cc844ce7585670ad201d`, Draft PR #276 / Issue #275. Preserve until the same #626 gate is resolved; internal CI is not external consumer acceptance.
+  - `feature/issue-287-manage-recurring-service-plan-lifecycle` — `c6992a0181140f65f60d3e1e71dc8f6455f84923`, Draft PR #860 / Issue #287. Current implementation includes the recurrence policy/engine/cursor, migration 070, Growth-owned PostgreSQL persistence, lease/retry state and PostgreSQL integration tests. The earlier exact-head CI failures (missing cursor error/type mismatch, PostgreSQL test return-arity mismatch, PostgreSQL fixture parameter-inference mismatch) were repaired. The current head also rejects day/week/year/month-offset arithmetic overflow with regression coverage, updates the M8–M14 module specification, leaves migration 070 transaction ownership to the shared runner, binds completed occurrences to the exact order idempotency key and Pricing snapshot price-version ID, and fixes the PL/pgSQL dollar-quote syntax in migration 070. Latest-head CI/Security are still being verified; prior-head evidence is historical and not reusable.
+- Open PR inventory: exactly **3**, all Draft: #266, #276 and #860. The complete branch and open-PR inventories each fit in one 100-item page.
+- Obsolete Issue #337 reservation: Gateway GH-005 request [#6427](https://github.com/mojtaba-arvin/github-agent-gateway/issues/6427) deleted `heads/feature/issue-337-order-approved-variations` at expected SHA `efd320e45da6438eca91dae0ccd408324979f079`, against default SHA `e3f9cac8690344aa75f66ddc6f09be3fa5881b00`. Gateway reported `status: ok`, `lifecycle_disposition: DELETE`, `expected_sha_guard: true`, complete branch/open-Issue/active-workflow inventories, and zero changed paths / zero discarded unique paths. Direct read-after-delete returned 404. The Issue #337 implementation remains in merged PR #780 (merge SHA `38bdbfebe63b5f3d43a280004fc6345c75b935cb`); no archive tag or content discard was used.
+- Gateway instance qualification was verified through GH-022 request #6425. The public target identity, App ID 6081322, installation ID 189590100, exact Gateway pin `72b81a9ec8310aa73dbd326dd56f411b64bac384` / `0.1.0-rc.5`, and required GH-005 permissions were read-back verified. The three pinned Gateway Skill/catalog/routing-document SHA-256 digests matched the source files at that exact commit.
+- #287 remains incomplete and PR #860 stays Draft until the dedicated worker, current purpose-specific `consent.Service.Require` call, and the Pricing subscription-active / Orders creation transaction lock are implemented and verified. Issue #869 remains the explicit product-decision gate for pause/resume catch-up, fulfillment-context source/lifecycle, exact consent scope and retry policy. No defaults, recurring payment collection, duplicate Pricing/Consent state, or external operator written-consent process are introduced.
+- #266/#276 remain preserved while #626 lacks adopter-owned evidence. No external consumer was contacted, no test event was sent, and no production sink or credentials were accessed.
+- Roadmap scope remains the complete M1–M14 product, not an MVP. The current `feature_list.json` has 95 feature entries, 0 with `passes: true` and 0 with `verified_by` set. This is the maintainer acceptance policy: implementation or PR merge alone does not mark a feature accepted. No feature acceptance field was changed.
+- No protected-main write, force-push, ruleset bypass, required-check weakening, or branch rewrite occurred. This checkpoint supersedes older inventory counts and SHA snapshots below; historical audit entries remain historical evidence.
+
+---
+
+## Latest live execution checkpoint — 2026-12-14 (post-PR #851)
+
+- Protected `main`: `2fc2c5cd087b6261701c0fc3a42eefadcd389e96` (PR #851 squash merge).
+- PR #851 delivered the purpose-specific consent source for #850: explicit fail-closed policy registry, PostgreSQL grant/revocation projections with append-only event history and idempotency, authenticated policy/current/grant/revoke endpoints, OpenAPI contracts, migration 069 and migration-runner registration. Exact-head verify, PostgreSQL/browser integration, Full Compose, production image builds, CodeQL (Go/JavaScript/Python), dependency review, Work Item Guard, Commit Identity and path classification were successful before merge. Issue #850 is closed completed.
+- #287 is now the next consumer: Growth must use `consent.Service.Require` immediately before every recurring schedule generation. It must not create another consent store, use marketing/transactional preferences, or introduce payment/ledger behavior. Migration 070 and shared HTTP/OpenAPI paths remain coordinator-owned and require explicit #232 allocation.
+- Live branch inventory: 4 refs total / 3 non-default. #266 (scheduled-order event producer) and #276 (cancellation producer) remain Draft and must be preserved while #626 lacks adopter-owned external consumer evidence or an approved migration/rollback window. Internal CI is not external-consumer acceptance.
+- `feature/issue-337-order-approved-variations` remains the explicit empty no-delete/no-rewrite/no-reuse reservation. Issue #337 implementation was already delivered by PR #780; do not repurpose this ref.
+- The #851 source branch `feature/issue-850-purpose-specific-consent` was automatically deleted after merge and is absent from the live branch inventory. No other branch was deleted or rewritten in this checkpoint.
+- No feature acceptance fields were changed. PR #851 does not close broader PLAT-007 retention or secret-lifecycle work and does not complete GROW-002.
+
+This checkpoint supersedes older branch counts and main SHA snapshots below; historical audit entries remain historical evidence.
+
+---
+
+## Latest live branch-lifecycle checkpoint — 2026-12-14 (post-PR #848)
+
+- Protected `main`: `6b582bcf6536dac6ca1bad4465728abd716ddcda` (direct ref read-back; PR #848 is merged).
+- Complete branch inventory: **4 refs total / 3 non-default**. The first 100-ref page returned all four refs; there is no second page. Independent direct-ref reads matched all four names and SHAs. Open PR inventory: exactly **2** (#266 and #276); both are Draft.
+- `feature/issue-263-emit-canonical-tenant-scoped-scheduled-order-events` — `3c41223acf1c9fb886f04f4332ec73188f116b6d`, Draft PR #266 / Issue #263. Compare to current main: 26 ahead / 989 behind, diverged; nine changed paths. Preserve while #626 lacks adopter-owned consumer compatibility evidence. Do not merge, activate, or update/rewrite this branch before the gate is satisfied.
+- `fix/issue-275-migrate-cancellation-producers-to-canonical-tenant` — `a89d79b5123d10df9081cc844ce7585670ad201d`, Draft PR #276 / Issue #275. Compare to current main: 11 ahead / 16 behind, diverged; three changed paths. Its latest exact-head CI, Security and Commit Identity runs are successful, but #626 remains a hard external compatibility gate. Preserve without update, merge or activation until that evidence exists.
+- `feature/issue-337-order-approved-variations` — `efd320e45da6438eca91dae0ccd408324979f079`, explicit Issue #337 no-delete/no-rewrite/no-reuse reservation. Compare to main: 0 ahead / 987 behind and no changed paths. Preserve exactly as reserved; do not repurpose it. Issue #337's implementation is already delivered by merged PR #780 (merge SHA `38bdbfebe63b5f3d43a280004fc6345c75b935cb`); this ref is only the old empty reservation, which the Issue explicitly says to leave unchanged.
+- Direct refs for all three non-default branches and main were read back independently. No in-progress workflow runs were returned for the three non-default refs.
+- No branch meets terminal DELETE/DISCARD criteria. No deletion was attempted; the user's standing deletion authorization does not override the explicit #337 reservation or the active #626 dependencies.
+- The earlier #314 branch is no longer present: its implementation was carried to main through PRs #833/#839, Issue #314 is complete, and the historical source ref was retired through verified Gateway GH-005 request #5889. Migration 068 is in main; migration 036 was not replayed.
+- PR #848 restored the canonical Bootstrap dev27 branch-lifecycle skill and disposition playbook. PR #846 already refreshed the coordinator record. The current live coordinator checkpoint is Issue #232; #626 remains the only external evidence gate for #266/#276.
+- No protected-main write, force-push, ruleset bypass, required-check weakening, migration change, production configuration change, or feature acceptance mutation occurred in this inventory pass.
+
+This checkpoint supersedes older branch counts and SHA snapshots below; older entries remain historical evidence only.
+
+---
+
+## Latest live branch and roadmap checkpoint — 2026-12-14 (Issue #831)
+
+- Live protected `main`: `1af1262bdd2a4e4689f4b028fc5abd98079153de`.
+- Complete current inventory: 5 refs including main / 4 non-default; 2 open PRs (#266, #276); 96 open issues at repository metadata read. Branch and open-PR collections each fit in one 100-item page, and direct ref reads verified every non-default SHA.
+- All four non-default branches remain justified and must be preserved: #266 and #276 are Draft and blocked by adopter-owned compatibility evidence in #626; #314 has unique code but a stale migration-036 collision and dependencies #87/#297/#299/#301; #337 is an explicitly preserved empty reservation. No merge or deletion is safe on the evidence currently available.
+- Exact-head workflow results returned successful terminal Work Item Guard/Security/CI for #266, and Commit Identity/Security/CI for #276. These are repository checks, not external-consumer acceptance. No active runs were returned for the inspected heads.
+- #314 must be rebuilt from current main only after #232 allocates a fresh migration slot (068+ currently unallocated) and the metric-family prerequisites are resolved. Do not merge its stale 036 migration branch.
+- #825 protects the branch-maintenance workflow path; do not allow scheduled rebases or force-with-lease updates to rewrite externally gated Draft PR heads.
+- No branch was changed or deleted; no feature acceptance fields, protected settings, migrations, or production configuration were modified.
+
+This checkpoint supersedes earlier live-inventory counts and SHA snapshots below; historical audit evidence remains intact.
+
+---
+
+## Marketplace branch cleanup — final live state, 2026-12-14
+
+Protected main is `333fcbf8271659d8f6ccb458fcd8280dc78d36cb` (PR #828). The seven exact refs in Gateway batch authorization #5385 were retired, plus the separate deferred Align source ref under #5405. Successful GH-005 terminal requests: #5402, #5388, #5389, #5390, #5391, #5415, #5419 and #5406. The #562 initial request #5387 and the initial #804/#812 requests #5392/#5393 failed closed; retries/corrected DELETE dispositions succeeded. All successful results verified the expected SHA and ref deletion. No archive tags, force-pushes, direct main writes, ruleset changes or required-check changes were used.
+
+Before PR #830 merges, the live repository has 6 refs including main / 5 non-default; the documentation branch contains only the audit/progress documentation updates and is expected to auto-delete on merge. After normal PR merge and automatic branch deletion, the expected final inventory is 5 refs including main / 4 non-default:
+
+- `feature/issue-263-emit-canonical-tenant-scoped-scheduled-order-events` — PR #266 Draft; preserve until adopter-owned #626 compatibility evidence exists.
+- `fix/issue-275-migrate-cancellation-producers-to-canonical-tenant` — PR #276 Draft; preserve until adopter-owned #626 compatibility evidence exists.
+- `feature/issue-314-analytics-event-time-finality` — active Issue #314; old migration 036 conflicts with main, so do not merge the stale branch. Rebuild only after fresh #232 allocation and prerequisite evidence.
+- `feature/issue-337-order-approved-variations` — explicit no-delete/no-rewrite/no-reuse reservation.
+
+Open PR inventory: #266, #276 and documentation PR #830. The implementation PRs remain Draft; internal CI cannot replace external consumer evidence. Issue #825 remains needs-human because its protected workflow file cannot be edited without the trusted maintainer path. Issue #232 remains open as coordinator. Align source branch #581 was deleted under #5405; closed PR #752 retains the proposal, and Align remains deferred.
+
+This snapshot supersedes older inventory counts and stale branch-preservation notes elsewhere in this document. It does not mark product features accepted.
+
+## Latest execution snapshot — 2026-12-14 (second branch cleanup)
+
+- Protected main: 333fcbf8271659d8f6ccb458fcd8280dc78d36cb.
+- The maintainer's explicit cleanup directive supersedes prior branch-specific historical-retention wording for #562, #598, #627, #657, #804 and #812. The deferred non-authorized Align source branch used by closed PR #752 was also retired; #337's explicit no-delete reservation remains.
+- Eight additional refs were deleted through Gateway GH-005: #562 old/current-main, #627, #598, #657, #581 Align source, #804 and #812. Exact SHAs, replacement PRs, request IDs, run IDs and read-back evidence are recorded at the top of docs/branch-lifecycle-audit.md.
+- Successful requests: #5388, #5389, #5390, #5391, #5402, #5406, #5415 and #5419. Initial failures were corrected: #5387 was blocked by an ambiguous longer branch reference in #623 and succeeded on retry #5402; #5392/#5393 were corrected from DISCARD to DELETE because no unique tree content remained.
+- No archive tags were created. No direct main write, force-push, ruleset change, required-check change, migration allocation, or feature acceptance update occurred.
+- Live branch inventory while documentation PR #830 is open: 6 refs including main / 5 non-default. After PR #830 merges and its branch auto-deletes, expected final inventory: 5 refs including main / 4 non-default.
+- Open implementation PRs #266 and #276 remain Draft and blocked by adopter-owned compatibility evidence in #626. Do not merge or activate either producer until the external evidence is recorded.
+- Active Issue #314 remains blocked by migration 036 collision and dependencies #297/#299/#301; keep its branch. Keep #337's explicit empty reservation. Align Issue #750 remains open as deferred future reintroduction record; its non-authorized source branch is gone and closed PR #752 retains the diff.
+- Issues #734/#750 remain open for remaining/future work with no live implementation branch. #825 remains open/needs-human for protected Branch Maintenance.
+- Exact final branch list and all issue dispositions are maintained in docs/branch-lifecycle-audit.md.
+
+## Latest execution snapshot — 2026-12-14 (historical branch retention reset)
+
+- Protected main: 47b1f58dd22fc4aa4a543d80ebff6f0b61a585fc (PR #826 merge SHA).
+- The maintainer revoked the blanket historical-branch retention rule from Issue #802. Issue #827 tracks the durable documentation update; #802 remains closed as the completed audit.
+- Gateway GH-022 qualification verified the exact public target and App installation 6081322 / 189590100 with the full GH-005 permission set.
+- GH-005 deleted #719's superseded public resolver branch and #741's obsolete Align validation documentation branch through requests #5364 and #5365. Both were explicit DISCARD dispositions in batch authorization #5362; exact SHAs and terminal evidence are recorded at the top of docs/branch-lifecycle-audit.md.
+- The #712 historical branch deletion was initially refused because active coordinator #232 still mentioned its old ref. The stale identifiers were removed from #232 while retaining the coordinator's historical decision; GH-005 retry #5370 then deleted the exact branch SHA and verified the disposition.
+- Current live inventory after five deletions and creation of the #827 documentation branch: 14 refs including main / 13 non-default. Live read-back confirmed all five deleted refs are absent. The complete branch inventory is in docs/branch-lifecycle-audit.md.
+- Open implementation PRs #266 and #276 remain Draft and blocked by adopter-owned compatibility evidence in #626. Documentation PR #828 carries the revised branch-retention policy and exact cleanup evidence. No producer activation or external sink test is authorized.
+- Active work #314, #734, #750 and #825 remains open. The obsolete #734/#750 diagnostic branches were discarded; their remaining Issues are still open with no branch reserved. Independent branch-preservation instructions for #337, #562, #598, #627, #657, #804 and #812 remain in force.
+- No feature acceptance flag, migration allocation, production configuration, protected workflow, ruleset or required check changed. No direct write or history rewrite was made to main.
+
+## Latest execution snapshot — 2026-12-13 (after PR #822)
+
+- Protected `main`: `c77dfaee187b7821f499a3b2e2925e02192dfdd4`.
+- PR #822 merged by squash at `c77dfaee187b7821f499a3b2e2925e02192dfdd4` from exact head `c6e2f7263e2d5e43fd8f55343170d92aa362ee39`. It reconciles the shared migration queue after PRICE-004 migration 067, preserves the #87/#626 external consumer gates, and keeps #714 pending coordinator allocation. Source branch was automatically removed.
+- Current branch inventory: **19 refs including main / 18 non-default**. Branch page 1 returned 19; page 2 returned 0. Open-PR inventory: **#266, #276 and #824**; page 1 returned 3; page 2 returned 0. The full per-branch disposition and exact SHAs are in [branch-lifecycle-audit.md](branch-lifecycle-audit.md).
+- At the protected-main snapshot, no main-branch Actions runs remained active; main push CI and Security had passed. Scheduled Branch Maintenance run [49146831663](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49146831663) was cancelled through Gateway GH-002 after automatically rebasing PR #276; it was stopped before it changed PR #266. The subsequent PR #824 documentation update triggered its own exact-head CI/Security/Commit Identity/Guard runs, which are checked separately.
+- PR #822 exact-head required contexts passed: `verify`, `detect`, `guard`, Commit Identity, dependency review and CodeQL Go/Python/JavaScript. PostgreSQL/browser integration, full Compose and production image builds were path-skipped for its documentation-only diff. No required context was bypassed.
+- PR #266 remains Draft at `3c41223acf1c9fb886f04f4332ec73188f116b6d` (26 ahead / 973 behind); its exact-head `guard` failed and it was not changed by the cancelled maintenance run. PR #276 remains Draft at `a89d79b5123d10df9081cc844ce7585670ad201d` (11 ahead / 0 behind); Branch Maintenance #49146831663 automatically rebased it from `f7a01b3...` using `--force-with-lease`, then its exact-head verify, PostgreSQL/browser, production image, Security/CodeQL, dependency, Guard and Commit Identity checks all passed. Both PRs remain blocked by missing adopter-owned evidence in #626; do not merge or activate external event producers.
+- Migration 067 is implemented on main via PR #817 and registered exactly once. Migration 068+ remains unallocated. #714 awaits explicit #232 coordinator allocation. #753 invoice routes remain gated by #232 and #503.
+- Existing automation rewrote PR #276 as described above; this execution did not push or rewrite any branch. No branch was deleted, no ruleset bypass occurred, and no feature acceptance flag changed. Issue #825 (`needs-human`) tracks the protected branch-maintenance workflow correction; its protected path is not edited in this PR.
+- Issue #823 owns this documentation-only refresh; implementation/runtime state and `feature_list.json` acceptance fields are unchanged.
+
 # Development Progress
 
 > Rolling evidence snapshot: 2026-12-13 (refreshed after live branch-lifecycle reconciliation). Earlier snapshots remain historical evidence. Never mark a feature accepted without reproducible evidence reviewed and recorded by the authorized maintainer.
@@ -745,3 +859,43 @@ The protected default branch remains `main` at `d4116a38a468b999c09c81eb1a01d868
 ## Post-snapshot coordinator branch — 2026-12-13
 
 After the audit snapshot at base main d4116a38a468b999c09c81eb1a01d868e9309184 (235 refs / 611 PR records), the migration-067 coordinator task created branch docs/issue-232-migration-067-allocation and draft PR #806 from that same base. This 236-ref / 612-PR count was an interim 2026-12-13 snapshot before the subsequent six-ref cleanup. It is superseded by the latest live inventory at the top of this file: 17 refs including main and 3 open PRs (#266, #276 and #803). PR #806 is not an open PR or live branch in the current inventory.
+
+
+## Event-time policy foundation and branch lifecycle — 2026-12-14 (Issue #834)
+
+- PR #833 merged to protected main at `12f654f0ff105661b7a10600f57a002a1999addf` from exact head `1a68ab5b54e91899f906c9f23bff439edaf0d94e`.
+- The merged Analytics slice adds versioned order-funnel/provider-supply lateness policy, deterministic event-time classification, database-clock watermark and period maturity helpers, and unit tests. Exact-head CI #49262466255, Security/CodeQL/dependency review #49262466158 and Commit Identity #49262466126 passed.
+- Post-merge CI #49265539088 and Security #49265539106 were queued at snapshot time; verify their terminal conclusions before treating the merge as fully post-merge verified.
+- #314 remains open and unaccepted. Its historical branch `feature/issue-314-analytics-event-time-finality` remains preserved because it contains additional unique projector/rebuild/summary work. Do not merge it wholesale or replay its conflicting migration 036. Continue only after #232 allocates a fresh migration and #87/#297/#299/#301 prerequisites are met.
+- #266/#276 remain Draft and gated by adopter-owned compatibility evidence in #626; do not update or merge them. #337 remains an explicit no-delete/no-rewrite/no-reuse reservation.
+- Complete branch inventory after creating the Issue #834 audit branch: 6 refs total (main + 5 non-default); open PR inventory before opening this documentation PR: #266 and #276 only.
+- `feature_list.json` remains 95/95 unaccepted; no `passes` or `verified_by` fields were changed.
+- No implementation branch was deleted or rewritten. PR #833's source branch was auto-deleted after merge.
+
+
+
+## Branch lifecycle and analytics execution — 2026-12-14
+
+- Main snapshot: `6989b27660d14c6b71a17d61fa001673d2c56426`; 9 refs total, 3 open PRs (#839, #276, #266).
+- PR #840 merged the exact #825 protected-path authorization contract; PR #844 merged the read-only Branch Maintenance workflow. Issue #825 is closed. Scheduled maintenance no longer rebases or force-pushes branches; it reports lifecycle dispositions only.
+- Provider-supply, service-quality and finance metric contracts merged through PRs #836, #841 and #843. No feature acceptance flags changed.
+- PR #839 is the current-main implementation for event-time finality and migration 068; pending exact-head CI/PostgreSQL/browser verification. The old migration-036 branch remains preserved until this extraction merges.
+- External compatibility #626 remains open; internal envelope tests are not consumer-owned evidence.
+- Gateway deletion requests #5849–#5851 cover three obsolete documentation branches whose content is already merged. #266/#276 and reserved #337 are preserved.
+
+
+
+## Current branch-lifecycle snapshot — 2026-12-14 (supersedes prior post-merge snapshot)
+
+- Protected `main`: `5e2187997de04021a5a354b2b827c446fe4e43d0`.
+- Complete branch inventory after GH-005 read-back: 5 refs total / 4 non-default. Page 1 returned all five refs; page 2 returned zero refs and terminal cursor `null`.
+- Open PRs: Draft #266, Draft #276, and documentation PR #846. The #232 documentation branch is active under PR #846; its pre-refresh snapshot head was `9b255c59c38889aa956a3e20d58b151360fb6513`.
+- PR #839 merged event-time finality and migration 068. Issue #314 is closed completed, and its historical branch has now been deleted through Gateway GH-005 request #5889 after exact content review. The previous request #5856 correctly refused DELETE; the new request used the user's explicit standing authorization and `lifecycle_disposition=DISCARD`.
+- GH-005 #5889 verified exact old branch SHA `014af4915784334888b1ee1fcf4d260d7cdec041`, expected default SHA `5e2187997de04021a5a354b2b827c446fe4e43d0`, complete branch/open-issue/active-workflow inventories, and post-delete ref absence. It reported 12 discarded unique paths; `expected_sha_guard=true`, `atomic_sha_guard=false`, and no archive tag was used. Discarded paths are listed in the branch-lifecycle audit.
+- PR #836/#841/#843 merged provider-supply, service-quality and finance metric contracts. These are contract deliverables, not feature acceptance; no `feature_list.json` acceptance fields changed.
+- PRs #840/#844 completed exact protected-path authorization and the read-only Branch Maintenance workflow. Issue #825 is closed; Branch Maintenance no longer rebases or force-pushes open PR branches.
+- #266/#276 remain Draft and gated by adopter-owned compatibility evidence in #626. Preserve both branches without updates or merge until that external evidence is recorded.
+- #337 remains an explicit no-delete / no-rewrite / no-reuse reservation. #275 remains preserved under #626.
+- PRICE-004 implementation PR #801 is merged and post-merge CI/Security/PostgreSQL/browser/image checks passed; Issue #340 is closed as implementation-complete. This does not mark the feature accepted and does not change `feature_list.json`.
+- No feature acceptance fields, protected settings, migration history, production configuration, or real-money behavior were changed by this cleanup.
+

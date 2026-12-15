@@ -25,7 +25,7 @@ Tracking: [#87](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/8
 
 The canonical event envelope is defined in `schemas/domain-event.schema.json`. The outbox package now exposes `AppendDomainEvent` to validate and persist a canonical envelope in the aggregate transaction, including required tenant attribution and a recursive prohibited-field-name guard. `Append` remains for legacy compatibility; existing producers are not yet fully migrated and analytics consumers must reject or quarantine legacy payloads rather than silently reinterpret them. Analytics consumers must receive minimized, pseudonymized event data and must not query operational tables as an implicit cross-module API.
 
-Metric definitions must specify event source, denominator, time window, timezone, deduplication and late-arrival behavior. Funnel and supply metrics are not accepted until replay, duplicate delivery and schema-version compatibility are tested.
+Metric definitions must specify event source, denominator, time window, timezone, deduplication and late-arrival behavior. The shared event-time policy distinguishes producer `occurred_at` from persisted outbox `created_at` ingestion time; `projected_at` is processing provenance only. The current versioned 72-hour allowed-lateness starting policy applies to `order_funnel` and `provider_supply`; quality maturity and finance effective-time/late-posting policies fail closed until #299 and #301 define their own family contracts. The watermark is database UTC wall clock minus family allowed lateness, never an outbox sequence ID or maximum observed event time. The exact boundary is accepted; older arrivals remain immutable late facts, are excluded from normal metric reads and mark the affected cohort `correction_required`. Clock-skewed future source timestamps are quarantined without inventing a skew tolerance. Legacy outbox transaction-start timestamps are explicitly untrusted for event-time comparison and cannot be promoted to exact ingestion time. A correction requires a new shadow generation explicitly configured with `ANALYTICS_INCLUDE_LATE_EVENTS=true`, source/fact/quarantine/duplicate-outcome validation and the existing atomic generation cutover; the old generation remains retained. Ingestion backlog, source coverage and event-time completeness are separate states. `data_ready` remains ingestion-only. Funnel and supply metrics are not accepted until replay, duplicate delivery, schema-version compatibility, source coverage and period-finality behavior are tested.
 
 ## B2B (M11)
 
@@ -125,13 +125,3 @@ Do not mark GROW, AN, B2B or unimplemented ADMIN/MSG/PLAT features complete base
 ## Project acceptance policy
 
 No separate independent QA operator, acceptance worker, or external sign-off is required. The project maintainer accepts work after reviewing implementation, automated tests/evaluations, exact-head required CI/security checks, and recorded evidence. Technical gates remain mandatory; merge alone is not acceptance.
-
-
-### B2B integration credential and webhook primitives (B2B-005)
-
-- API tokens use a one-time `b2bi_` plaintext presentation with 256-bit random material. Persist only an HMAC-SHA-256 digest keyed by an externally managed pepper; never log or persist the plaintext token.
-- Scopes are closed and explicit. Property visibility is not order-command authority. Every request must use a trusted server-side resolver for current tenant, organization membership/delegation, property visibility and command capability; client IDs are selectors only.
-- Order/financial scopes and webhook delivery remain fail-closed behind server-controlled compatibility and invariant gates.
-- Webhook v1 signatures bind timestamp, stable event ID and exact payload bytes with HMAC-SHA-256 and constant-time comparison. Signature verification alone does not prevent replay: the receiver/delivery integration must durably claim event IDs before applying effects.
-- #536 owns durable credential issuance/revocation and the trusted authorization resolver; #537 owns durable delivery, retries, rotation and replay claims. #232 owns shared migration, HTTP/OpenAPI and outbox/event schema; #87 owns consumer compatibility/idempotency evidence.
-- No real credentials, external receiver, money movement or feature acceptance is enabled by the module-private primitives.

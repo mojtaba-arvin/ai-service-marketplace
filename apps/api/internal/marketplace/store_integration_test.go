@@ -2,6 +2,7 @@ package marketplace
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -14,7 +15,20 @@ func TestPostgresWalkingSkeleton(t *testing.T) {
 	dsn:=os.Getenv("TEST_DATABASE_URL")
 	if dsn=="" { t.Skip("TEST_DATABASE_URL is not configured") }
 	ctx,cancel:=context.WithTimeout(context.Background(),20*time.Second); defer cancel()
-	pool,err:=pgxpool.New(ctx,dsn); if err!=nil { t.Fatal(err) }; defer pool.Close()
+	admin,err:=pgxpool.New(ctx,dsn)
+	if err!=nil { t.Fatal(err) }
+	schema:=fmt.Sprintf("walking_skeleton_%d",time.Now().UnixNano())
+	if _,err=admin.Exec(ctx,"CREATE SCHEMA "+schema); err!=nil { admin.Close(); t.Fatal(err) }
+	config,err:=pgxpool.ParseConfig(dsn)
+	if err!=nil { _,_=admin.Exec(context.Background(),"DROP SCHEMA "+schema+" CASCADE"); admin.Close(); t.Fatal(err) }
+	config.ConnConfig.RuntimeParams["search_path"]=schema+",public"
+	pool,err:=pgxpool.NewWithConfig(ctx,config)
+	if err!=nil { _,_=admin.Exec(context.Background(),"DROP SCHEMA "+schema+" CASCADE"); admin.Close(); t.Fatal(err) }
+	defer func() {
+		pool.Close()
+		_,_=admin.Exec(context.Background(),"DROP SCHEMA "+schema+" CASCADE")
+		admin.Close()
+	}()
 	if err=pool.Ping(ctx); err!=nil { t.Fatal(err) }
 	for _, name := range []string{"001_walking_skeleton.sql", "004_catalog.sql", "005_pricing.sql","015_order_schedule.sql"} {
 		migration, readErr := os.ReadFile(filepath.Join("..", "..", "migrations", name))

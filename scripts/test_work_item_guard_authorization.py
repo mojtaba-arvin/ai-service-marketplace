@@ -11,6 +11,8 @@ from bootstrap_adoption_authorization import BOOTSTRAP_SOURCE_SHA
 from work_item_guard_authorization import (
     AUTHORIZATION_LABEL,
     AUTHORIZED_BRANCH,
+    BRANCH_MAINTENANCE_BRANCH,
+    BRANCH_MAINTENANCE_PATH,
     authorized_paths,
     protected_paths,
 )
@@ -158,6 +160,43 @@ class AuthorizationTests(unittest.TestCase):
                 self.repository, 736, AUTHORIZED_BRANCH, "main",
                 self.allowed, "test-token", unavailable,
             )
+
+    def test_exact_branch_maintenance_authorization_allows_only_its_workflow(self) -> None:
+        branch = BRANCH_MAINTENANCE_BRANCH
+        pr_number = 840
+        pr = {
+            "number": pr_number,
+            "state": "open",
+            "body": "Refs #825",
+            "base": {"ref": "main"},
+            "head": {"ref": branch, "repo": {"full_name": self.repository}},
+            "labels": [{"name": AUTHORIZATION_LABEL}],
+        }
+        events = [{
+            "event": "labeled",
+            "label": {"name": AUTHORIZATION_LABEL},
+            "actor": {"login": "mojtaba-arvin"},
+            "created_at": "2026-12-14T11:00:00Z",
+        }]
+        def get_json(url: str, token: str) -> Any:
+            if url.endswith(f"/pulls/{pr_number}"):
+                return pr
+            if url.endswith(f"/issues/{pr_number}/events?per_page=100&page=1"):
+                return events
+            if url.endswith("/collaborators/mojtaba-arvin/permission"):
+                return {"permission": "admin"}
+            raise AssertionError(f"unexpected API request: {url}")
+        self.assertEqual(
+            authorized_paths(self.repository, pr_number, branch, "main",
+                              [BRANCH_MAINTENANCE_PATH], "test-token", get_json),
+            [BRANCH_MAINTENANCE_PATH],
+        )
+        self.assertEqual(
+            authorized_paths(self.repository, pr_number, branch, "main",
+                              [BRANCH_MAINTENANCE_PATH, ".github/workflows/ci.yml"],
+                              "test-token", get_json),
+            [],
+        )
 
 
 if __name__ == "__main__":
