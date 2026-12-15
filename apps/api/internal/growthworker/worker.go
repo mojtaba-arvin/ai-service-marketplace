@@ -154,6 +154,33 @@ func (w *Worker) RunOnce(ctx context.Context) (int, error) {
 	return processed, nil
 }
 
+// Run polls the independent schedule queue until cancellation. A batch error
+// terminates the process so the supervisor can restart it without hiding a
+// persistent repository or configuration failure.
+func (w *Worker) Run(ctx context.Context, pollInterval time.Duration) error {
+	if pollInterval <= 0 {
+		return ErrInvalidConfig
+	}
+	if w == nil || !w.Config.Enabled {
+		return ErrWorkerDisabled
+	}
+	ticker := time.NewTicker(pollInterval)
+	defer ticker.Stop()
+	for {
+		if _, err := w.RunOnce(ctx); err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-ticker.C:
+		}
+	}
+}
+
 func (w *Worker) process(ctx context.Context, item growth.DueSchedule, now time.Time) (bool, error) {
 	occurrence, claimed, err := w.Repository.ClaimDue(ctx, item, w.Config.WorkerID, now, now.Add(w.Config.Lease))
 	if err != nil || !claimed {
