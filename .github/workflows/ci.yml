@@ -119,6 +119,9 @@ jobs:
             fi
           fi
 
+          mobile_outputs="$(python3 scripts/classify_mobile_changes.py <<< "$changed")"
+          printf '%s\n' "$mobile_outputs" >> "$GITHUB_OUTPUT"
+
           images=false
           if [[ "$api_image" == "true" || "$web_image" == "true" ]]; then
             images=true
