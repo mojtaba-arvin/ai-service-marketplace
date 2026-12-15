@@ -85,3 +85,16 @@ Coordinate #639 membership lifecycle and #233 privacy export/deletion. Do not de
 - Exact-head PostgreSQL integration, CI, Security and Work Item Guard checks.
 
 A merged design document or implementation PR is not feature acceptance. Do not edit feature_list.json acceptance fields.
+
+
+## Operator preview command
+
+Run from `apps/api` with an explicitly approved adopter policy file:
+
+```sh
+DATABASE_URL="$IDENTITY_RETENTION_READONLY_DATABASE_URL" \
+IDENTITY_RETENTION_POLICY_FILE="/secure/path/identity-retention-policy.json" \
+go run ./cmd/identity-retention-preview
+```
+
+Optionally set `IDENTITY_RETENTION_PREVIEW_LIMIT` to an integer from 1 through 10000; the default is 500 candidates per record class. This is only a scan bound, not a retention duration. The command exits non-zero if the database URL, policy path, policy document or limit is missing/invalid, and emits aggregate JSON only after a successful read-only preview. Use a database role restricted to the required SELECT permissions. The command cannot claim, mutate, audit or delete records.
