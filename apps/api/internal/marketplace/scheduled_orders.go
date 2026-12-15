@@ -107,9 +107,6 @@ func (s *Store) createScheduledOrderWithTx(ctx context.Context, tx pgx.Tx, actor
  canonicalAnswers,canonicalErr:=canonicalFormAnswers(answersJSON)
  if canonicalErr!=nil{return Order{},false,ErrServiceFormAnswersInvalid}
 
-	tx,err:=s.DB.BeginTx(ctx,pgx.TxOptions{})
-	if err!=nil { return Order{},false,err }
-	defer tx.Rollback(ctx)
 
 	var prior Order
 	var priorMenuID string
