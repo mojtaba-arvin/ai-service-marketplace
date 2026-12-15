@@ -34,6 +34,10 @@ var requiredEventDataFields = map[string][]string{
 	"order.cancelled":{"order_id","from","to","cancellation_id"},
 	"provider.booking_reserved":{"booking_id","provider_id","order_id","start_at","end_at"},
 	"provider.booking_cancelled":{"order_id","cancellation_id","status"},
+	"provider.verified":{"provider_id"},
+	"provider.activated":{"provider_id"},
+	"provider.deactivated":{"provider_id"},
+	"provider.revoked":{"provider_id"},
 	"dispatch.offer_created":{"offer_id","order_id","provider_id","expires_at"},
 	"dispatch.offer_declined":{"offer_id","order_id","provider_id"},
 	"dispatch.offer_expired":{"offer_id","order_id"},
@@ -46,6 +50,10 @@ var eventDataFields = map[string]map[string]struct{}{
 	"order.cancelled": set("order_id","from","to","cancellation_id"),
 	"provider.booking_reserved": set("booking_id","provider_id","order_id","start_at","end_at"),
 	"provider.booking_cancelled": set("order_id","cancellation_id","status"),
+	"provider.verified": set("provider_id"),
+	"provider.activated": set("provider_id"),
+	"provider.deactivated": set("provider_id"),
+	"provider.revoked": set("provider_id"),
 	"dispatch.offer_created": set("offer_id","order_id","provider_id","expires_at"),
 	"dispatch.offer_declined": set("offer_id","order_id","provider_id"),
 	"dispatch.offer_expired": set("offer_id","order_id"),
@@ -119,6 +127,20 @@ func (p Projector) Handle(ctx context.Context,tx pgx.Tx,event outbox.Event) erro
 	trafficClass:=domain.Metadata["traffic_class"]
 	if trafficClass!="" && trafficClass!="production" && trafficClass!="demo" && trafficClass!="test" {
 		return p.quarantine(ctx,tx,event,"invalid_traffic_class")
+	}
+
+	if domain.Type=="provider.verified" || domain.Type=="provider.activated" ||
+		domain.Type=="provider.deactivated" || domain.Type=="provider.revoked" {
+		if marketCode=="" || trafficClass=="" {
+			return p.quarantine(ctx,tx,event,"missing_provider_supply_metadata")
+		}
+		if domain.Aggregate.Type!="provider" || fields["provider_id"]==nil {
+			return p.quarantine(ctx,tx,event,"invalid_provider_aggregate")
+		}
+		var providerID string
+		if json.Unmarshal(fields["provider_id"],&providerID)!=nil || providerID=="" || providerID!=domain.Aggregate.ID {
+			return p.quarantine(ctx,tx,event,"provider_identity_mismatch")
+		}
 	}
 
 	// Read the durable source ingestion timestamp from the outbox row. Never
