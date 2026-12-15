@@ -9,6 +9,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/marketplace"
@@ -20,7 +21,10 @@ const (
 )
 
 func main() {
-	if err := run(context.Background(), os.Getenv, os.Stdout); err != nil {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	err := run(ctx, os.Getenv, os.Stdout)
+	cancel()
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "identity-retention-preview:", err)
 		os.Exit(1)
 	}
