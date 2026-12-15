@@ -61,6 +61,18 @@ func TestAnalyticsProjectionMinimizesAndQuarantinesEventsPostgres(t *testing.T) 
     canonicalOutboxID:=appendDomain(canonical)
     unsafeOutboxID:=appendDomain(unsafe)
 
+    providerID:="analytics-provider-"+suffix
+    providerData,err:=json.Marshal(map[string]string{"provider_id":providerID})
+    if err!=nil { t.Fatal(err) }
+    providerVerified:=outbox.DomainEvent{ID:"analytics-provider-verified-"+suffix,Type:"provider.verified",Version:1,
+        OccurredAt:time.Now().UTC(),TenantID:tenant,Aggregate:outbox.EventAggregate{Type:"provider",ID:providerID},
+        Metadata:map[string]string{"market_code":"OM","traffic_class":"production"},Data:providerData}
+    providerActivated:=providerVerified
+    providerActivated.ID="analytics-provider-activated-"+suffix
+    providerActivated.Type="provider.activated"
+    providerVerifiedOutboxID:=appendDomain(providerVerified)
+    providerActivatedOutboxID:=appendDomain(providerActivated)
+
     legacyTx,err:=pool.BeginTx(ctx,pgx.TxOptions{})
     if err!=nil { t.Fatal(err) }
     legacyPayload,err:=json.Marshal(map[string]string{"phone":"+96890000000"})
@@ -71,7 +83,7 @@ func TestAnalyticsProjectionMinimizesAndQuarantinesEventsPostgres(t *testing.T) 
 
     projector:=analytics.Projector{DB:pool,ConsumerName:consumerName,GenerationID:generation,TenantID:tenant}
     consumer:=projector.Consumer()
-    for _,id:=range []int64{canonicalOutboxID,unsafeOutboxID,legacyID} {
+    for _,id:=range []int64{canonicalOutboxID,unsafeOutboxID,providerVerifiedOutboxID,providerActivatedOutboxID,legacyID} {
         var event outbox.Event
         if err=pool.QueryRow(ctx,"SELECT id,aggregate_type,aggregate_id,event_type,payload,attempts FROM outbox_events WHERE id=$1",id).Scan(&event.ID,&event.AggregateType,&event.AggregateID,&event.EventType,&event.Payload,&event.Attempts);err!=nil { t.Fatal(err) }
         if applied,processErr:=consumer.Process(ctx,event);processErr!=nil||!applied { t.Fatalf("process %d: applied=%v err=%v",id,applied,processErr) }
@@ -79,7 +91,10 @@ func TestAnalyticsProjectionMinimizesAndQuarantinesEventsPostgres(t *testing.T) 
     var facts,quarantined int
     if err=pool.QueryRow(ctx,"SELECT count(*) FROM analytics_event_facts WHERE tenant_id=$1 AND generation_id=$2",tenant,generation).Scan(&facts);err!=nil { t.Fatal(err) }
     if err=pool.QueryRow(ctx,"SELECT count(*) FROM analytics_event_quarantine WHERE tenant_id=$1 AND generation_id=$2",tenant,generation).Scan(&quarantined);err!=nil { t.Fatal(err) }
-    if facts!=1||quarantined!=2 { t.Fatalf("expected one minimized fact and two quarantined events: facts=%d quarantined=%d",facts,quarantined) }
+    if facts!=3||quarantined!=2 { t.Fatalf("expected three minimized facts and two quarantined events: facts=%d quarantined=%d",facts,quarantined) }
+    var providerFacts int
+    if err=pool.QueryRow(ctx,`SELECT count(*) FROM analytics_event_facts WHERE tenant_id=$1 AND generation_id=$2 AND aggregate_type='provider' AND event_type IN ('provider.verified','provider.activated') AND market_code='OM' AND traffic_class='production'`,tenant,generation).Scan(&providerFacts);err!=nil { t.Fatal(err) }
+    if providerFacts!=2 { t.Fatalf("canonical provider lifecycle facts were not projected with required dimensions: %d",providerFacts) }
     var projected string
     if err=pool.QueryRow(ctx,"SELECT data::text FROM analytics_event_facts WHERE tenant_id=$1 AND generation_id=$2 AND event_id=$3",tenant,generation,canonical.ID).Scan(&projected);err!=nil { t.Fatal(err) }
     if strings.Contains(projected,"phone") { t.Fatalf("unexpected sensitive field in fact: %s",projected) }
