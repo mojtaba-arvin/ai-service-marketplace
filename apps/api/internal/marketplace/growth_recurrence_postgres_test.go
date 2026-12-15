@@ -277,6 +277,44 @@ func TestGrowthRecurrencePersistenceAndOccurrenceLeasePostgres(t *testing.T) {
 	if storedStatus != "created" || storedOrderID != order.ID || storedOrdinal != 2 {
 		t.Fatalf("persisted occurrence/cursor mismatch: status=%q order=%q ordinal=%d", storedStatus, storedOrderID, storedOrdinal)
 	}
+	lockTx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = lockTx.Exec(ctx, "SELECT id FROM service_subscriptions WHERE id=$1 FOR UPDATE", enrolled.Subscription.ID); err != nil {
+		_ = lockTx.Rollback(ctx)
+		t.Fatalf("hold subscription row lock: %v", err)
+	}
+	type orderResult struct {
+		order   Order
+		created bool
+		err     error
+	}
+	orderResultCh := make(chan orderResult, 1)
+	go func() {
+		lockedOrder, lockedCreated, lockedErr := store.CreateScheduledOrderForSubscriptionOccurrence(
+			ctx, customer, enrolled.Subscription.ID, "growth-lock-boundary-"+seedID,
+			processingNow.Add(48*time.Hour), "Test Region", "Test City", "Test Area", addressID, nil,
+		)
+		orderResultCh <- orderResult{order: lockedOrder, created: lockedCreated, err: lockedErr}
+	}()
+	select {
+	case result := <-orderResultCh:
+		_ = lockTx.Rollback(ctx)
+		t.Fatalf("occurrence order creation bypassed the Pricing subscription row lock: %#v", result)
+	case <-time.After(100 * time.Millisecond):
+	}
+	if err = lockTx.Commit(ctx); err != nil {
+		t.Fatalf("release subscription row lock: %v", err)
+	}
+	select {
+	case result := <-orderResultCh:
+		if result.err != nil || !result.created || result.order.ID == "" {
+			t.Fatalf("order creation after subscription lock release: %#v", result)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("order creation did not resume after subscription row lock release")
+	}
 	if _, err = store.PauseServiceSubscription(ctx, customer, enrolled.Subscription.ID, "growth-subscription-pause", "pause after occurrence"); err != nil {
 		t.Fatalf("pause subscription after occurrence: %v", err)
 	}
