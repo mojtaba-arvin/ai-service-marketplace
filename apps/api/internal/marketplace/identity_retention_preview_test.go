@@ -77,11 +77,11 @@ func TestIdentityRetentionPreviewIsBoundedReadOnlyAndPIISafe(t *testing.T) {
 	if err := pool.QueryRow(ctx, "SELECT phone_identity_id FROM otp_challenges WHERE id=$1", expiredID).Scan(&identityID); err != nil {
 		t.Fatal(err)
 	}
-	sessionID, familyID, err := newID(), "", error(nil)
+	sessionID, err := newID()
 	if err != nil {
 		t.Fatal(err)
 	}
-	familyID, err = newID()
+	familyID, err := newID()
 	if err != nil {
 		t.Fatal(err)
 	}
