@@ -79,9 +79,72 @@ type IdentityRetentionDecision struct {
 // ParseIdentityRetentionPolicy strictly parses and validates an adopter-owned
 // policy document. Unknown fields and trailing JSON are rejected so a typo
 // cannot silently turn into a weaker cleanup policy.
+func rejectDuplicateIdentityPolicyKeys(data []byte) error {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	var readValue func() error
+	readValue = func() error {
+		token, err := decoder.Token()
+		if err != nil {
+			return err
+		}
+		delimiter, ok := token.(json.Delim)
+		if !ok {
+			return nil
+		}
+		switch delimiter {
+		case '{':
+			seen := make(map[string]struct{})
+			for decoder.More() {
+				keyToken, err := decoder.Token()
+				if err != nil {
+					return err
+				}
+				key, ok := keyToken.(string)
+				if !ok {
+					return errors.New("invalid policy object key")
+				}
+				if _, exists := seen[key]; exists {
+					return errors.New("duplicate policy object key")
+				}
+				seen[key] = struct{}{}
+				if err := readValue(); err != nil {
+					return err
+				}
+			}
+			end, err := decoder.Token()
+			if err != nil || end != json.Delim('}') {
+				return errors.New("invalid policy object")
+			}
+		case '[':
+			for decoder.More() {
+				if err := readValue(); err != nil {
+					return err
+				}
+			}
+			end, err := decoder.Token()
+			if err != nil || end != json.Delim(']') {
+				return errors.New("invalid policy array")
+			}
+		default:
+			return errors.New("unexpected policy delimiter")
+		}
+		return nil
+	}
+	if err := readValue(); err != nil {
+		return err
+	}
+	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
+		return errors.New("trailing policy data")
+	}
+	return nil
+}
+
 func ParseIdentityRetentionPolicy(data []byte) (IdentityRetentionPolicy, error) {
 	if len(bytes.TrimSpace(data)) == 0 {
 		return IdentityRetentionPolicy{}, ErrIdentityRetentionPolicyUnconfigured
+	}
+	if err := rejectDuplicateIdentityPolicyKeys(data); err != nil {
+		return IdentityRetentionPolicy{}, fmt.Errorf("%w: invalid policy document", ErrIdentityRetentionPolicyUnconfigured)
 	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
