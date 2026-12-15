@@ -99,6 +99,27 @@ func TestIdentityRetentionPreviewIsBoundedReadOnlyAndPIISafe(t *testing.T) {
 		t.Fatalf("insert terminal session family: %v", err)
 	}
 
+	activeSessionID, err := newID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	activeFamilyID, err := newID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	activeAccessHash := sha256.Sum256([]byte("access:" + activeSessionID))
+	activeRefreshHash := sha256.Sum256([]byte("refresh:" + activeSessionID))
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO auth_sessions(
+			id, family_id, phone_identity_id, access_token_hash, refresh_token_hash,
+			access_expires_at, refresh_expires_at
+		)
+		VALUES($1,$2,$3,$4,$5,$6,$7)
+	`, activeSessionID, activeFamilyID, identityID, activeAccessHash[:], activeRefreshHash[:],
+		databaseNow.Add(time.Hour), databaseNow.Add(24*time.Hour)); err != nil {
+		t.Fatalf("insert active session family: %v", err)
+	}
+
 	policy := IdentityRetentionPolicy{
 		PolicyID: "preview-test-policy", Version: "v1",
 		EffectiveAt: databaseNow.Add(-501 * 24 * time.Hour),
@@ -123,8 +144,11 @@ func TestIdentityRetentionPreviewIsBoundedReadOnlyAndPIISafe(t *testing.T) {
 		t.Fatalf("recent OTP issuance must preserve rate-limit evidence: %#v", otp)
 	}
 	sessions := preview.ByRecordClass[IdentityRetentionAuthSession]
-	if sessions.Inspected < 1 {
-		t.Fatalf("terminal session family was not inspected: %#v", sessions)
+	if sessions.Inspected < 2 {
+		t.Fatalf("terminal and active session families were not inspected: %#v", sessions)
+	}
+	if sessions.Skipped[IdentityRetentionReasonTerminalTimeFuture] < 1 {
+		t.Fatalf("active session family must remain ineligible: %#v", sessions)
 	}
 	if sessions.Eligible == 0 && sessions.Skipped[IdentityRetentionReasonProtectedReference] == 0 {
 		t.Fatalf("session family must be either eligible or fail-closed as protected: %#v", sessions)
@@ -139,20 +163,23 @@ func TestIdentityRetentionPreviewIsBoundedReadOnlyAndPIISafe(t *testing.T) {
 	}
 
 	rendered := fmt.Sprintf("%+v", preview)
-	for _, secret := range []string{expiredPhone, activePhone, protectedPhone, expiredID, activeID, protectedID, sessionID, familyID} {
+	for _, secret := range []string{expiredPhone, activePhone, protectedPhone, expiredID, activeID, protectedID, sessionID, familyID, activeSessionID, activeFamilyID} {
 		if strings.Contains(rendered, secret) {
 			t.Fatalf("preview leaked a record or identity reference: %s", secret)
 		}
 	}
-	var retainedOTP, retainedSession int
+	var retainedOTP, retainedSession, retainedActiveSession int
 	if err := pool.QueryRow(ctx, "SELECT count(*) FROM otp_challenges WHERE id IN ($1,$2,$3)", expiredID, activeID, protectedID).Scan(&retainedOTP); err != nil {
 		t.Fatal(err)
 	}
 	if err := pool.QueryRow(ctx, "SELECT count(*) FROM auth_sessions WHERE id=$1", sessionID).Scan(&retainedSession); err != nil {
 		t.Fatal(err)
 	}
-	if retainedOTP != 3 || retainedSession != 1 {
-		t.Fatalf("read-only preview changed source rows: otp=%d sessions=%d", retainedOTP, retainedSession)
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM auth_sessions WHERE id=$1", activeSessionID).Scan(&retainedActiveSession); err != nil {
+		t.Fatal(err)
+	}
+	if retainedOTP != 3 || retainedSession != 1 || retainedActiveSession != 1 {
+		t.Fatalf("read-only preview changed source rows: otp=%d sessions=%d active_sessions=%d", retainedOTP, retainedSession, retainedActiveSession)
 	}
 
 	if _, err := store.PreviewIdentityRetention(ctx, policy, 0); err == nil {
