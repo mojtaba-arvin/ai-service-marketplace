@@ -93,7 +93,15 @@ func (p RecurrencePolicy) OccurrenceAt(anchor time.Time, ordinal int64) (time.Ti
 	}
 	count := intervalCount * ordinal
 	maxInt := int64(int(^uint(0) >> 1))
-	anchorMonthIndex := int64(local.Year())*12 + int64(local.Month()) - 1
+	monthOffset := int64(local.Month()) - 1
+	canAddMonths := func(months int64) bool {
+		if months < 0 || months > maxInt-monthOffset {
+			return false
+		}
+		monthValue := monthOffset + months
+		yearIncrement := monthValue / 12
+		return int64(local.Year()) <= maxInt-yearIncrement
+	}
 	var target time.Time
 	switch p.IntervalUnit {
 	case IntervalDay:
@@ -107,7 +115,7 @@ func (p RecurrencePolicy) OccurrenceAt(anchor time.Time, ordinal int64) (time.Ti
 		}
 		target = local.AddDate(0, 0, int(count*7))
 	case IntervalMonth:
-		if count > maxInt || anchorMonthIndex > maxInt-count {
+		if !canAddMonths(count) {
 			return time.Time{}, ErrInvalidRecurrencePolicy
 		}
 		target = addMonthsClamped(local, int(count))
@@ -116,7 +124,7 @@ func (p RecurrencePolicy) OccurrenceAt(anchor time.Time, ordinal int64) (time.Ti
 			return time.Time{}, ErrInvalidRecurrencePolicy
 		}
 		months := count * 12
-		if anchorMonthIndex > maxInt-months {
+		if !canAddMonths(months) {
 			return time.Time{}, ErrInvalidRecurrencePolicy
 		}
 		target = addMonthsClamped(local, int(months))
