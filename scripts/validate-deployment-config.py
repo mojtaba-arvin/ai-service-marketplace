@@ -10,7 +10,7 @@ from urllib.parse import unquote, urlsplit
 REQUIRED = (
     "SITE_ADDRESS", "MARKETPLACE_PUBLIC_ORIGIN", "POSTGRES_DB", "POSTGRES_USER", "POSTGRES_PASSWORD",
     "DATABASE_URL", "OTP_DELIVERY_URL", "OTP_DELIVERY_TOKEN", "OTP_PEPPER",
-    "SESSION_PEPPER", "DEFAULT_TENANT_ID", "DEFAULT_MARKET_CODE",
+    "SESSION_PEPPER", "DEFAULT_TENANT_ID", "DEFAULT_MARKET_CODE", "CONSENT_POLICIES_JSON",
     "BOOTSTRAP_OPERATOR_PHONE", "EVIDENCE_ACTIVE_KEY_ID",
     "EVIDENCE_ENCRYPTION_KEYS", "EVIDENCE_ALLOWED_MEDIA_TYPES",
     "EVIDENCE_CLAMD_ADDRESS",
@@ -40,8 +40,17 @@ def validate(values):
         value = values.get(key, "").strip()
         if not value:
             errors.append(f"{key} is required")
-        elif any(token in value.lower() for token in PLACEHOLDERS):
+        elif key != "CONSENT_POLICIES_JSON" and any(token in value.lower() for token in PLACEHOLDERS):
             errors.append(f"{key} still contains a placeholder value")
+
+    consent_policies_json = values.get("CONSENT_POLICIES_JSON", "").strip()
+    if consent_policies_json:
+        try:
+            consent_policies = json.loads(consent_policies_json)
+            if not isinstance(consent_policies, list) or any(not isinstance(policy, dict) for policy in consent_policies):
+                errors.append("CONSENT_POLICIES_JSON must be a JSON array of policy objects")
+        except json.JSONDecodeError:
+            errors.append("CONSENT_POLICIES_JSON must be valid JSON")
 
     site = values.get("SITE_ADDRESS", "").strip()
     if site and ("://" in site or "/" in site or not re.fullmatch(r"(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}", site)):
@@ -182,13 +191,18 @@ def self_test():
         "OTP_DELIVERY_TOKEN": "provider-token-with-enough-entropy",
         "OTP_PEPPER": "a" * 64, "SESSION_PEPPER": "b" * 64,
         "OFFLINE_SYNC_ENCRYPTION_KEY": base64.b64encode(b"d" * 32).decode("ascii"),
-        "DEFAULT_TENANT_ID": "market-om", "DEFAULT_MARKET_CODE": "OM",
+        "DEFAULT_TENANT_ID": "market-om", "DEFAULT_MARKET_CODE": "OM", "CONSENT_POLICIES_JSON": "[]",
         "BOOTSTRAP_OPERATOR_PHONE": "+96890000000", "EVIDENCE_ACTIVE_KEY_ID": "2026-11",
         "EVIDENCE_ENCRYPTION_KEYS": json.dumps({"2026-11": "c" * 64}),
         "EVIDENCE_ALLOWED_MEDIA_TYPES": "application/pdf,image/jpeg",
         "EVIDENCE_CLAMD_ADDRESS": "clamav.internal:3310",
     }
     assert not validate(sample), validate(sample)
+    assert any("CONSENT_POLICIES_JSON is required" in e for e in validate({**sample, "CONSENT_POLICIES_JSON": ""}))
+    assert any("CONSENT_POLICIES_JSON must be valid JSON" in e for e in validate({**sample, "CONSENT_POLICIES_JSON": "{"}))
+    assert any("CONSENT_POLICIES_JSON must be a JSON array of policy objects" in e for e in validate({**sample, "CONSENT_POLICIES_JSON": "{}"}))
+    assert any("CONSENT_POLICIES_JSON must be a JSON array of policy objects" in e for e in validate({**sample, "CONSENT_POLICIES_JSON": '["not-a-policy"]'}))
+    assert not validate({**sample, "CONSENT_POLICIES_JSON": json.dumps([{"purpose": "example"}])})
     assert any("OTP_PEPPER" in e for e in validate({**sample, "OTP_PEPPER": "short"}))
     assert any("OFFLINE_SYNC_ENCRYPTION_KEY" in e for e in validate({**sample, "OFFLINE_SYNC_ENCRYPTION_KEY": "not-base64"}))
     assert any("offline sync encryption keys" in e for e in validate({**sample, "OFFLINE_SYNC_ENCRYPTION_KEY": base64.b64encode(bytes.fromhex("c" * 64)).decode("ascii")}))
