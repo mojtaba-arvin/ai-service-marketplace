@@ -45,6 +45,8 @@ type Occurrence struct {
 	AttemptCount    int
 	NextAttemptAt   *time.Time
 	LastErrorCode   *string
+	LeaseOwner      *string
+	LeaseExpiresAt  *time.Time
 }
 
 // Current returns the same occurrence identity until the cursor is advanced.
