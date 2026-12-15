@@ -51,7 +51,7 @@ func sameProviderLifecycleEvent(a, b ProviderLifecycleEvent) bool {
 // the end of the market-local day, resolved from persisted market timezone.
 // Source completeness is explicit; an empty or incomplete source is never
 // interpreted as zero supply.
-func BuildProviderSupplySnapshot(tenantID, marketCode string, snapshotAt time.Time, sourceComplete bool, quarantinedEvents int, events []ProviderLifecycleEvent) (ProviderSupplySnapshot, error) {
+func BuildProviderSupplySnapshot(tenantID, marketCode string, snapshotAt time.Time, sourceComplete, correctionRequired bool, quarantinedEvents int, events []ProviderLifecycleEvent) (ProviderSupplySnapshot, error) {
 	tenantID = strings.TrimSpace(tenantID)
 	marketCode = strings.TrimSpace(marketCode)
 	if tenantID == "" || len(marketCode) != 2 || marketCode[0] < 'A' || marketCode[0] > 'Z' ||
@@ -111,6 +111,10 @@ func BuildProviderSupplySnapshot(tenantID, marketCode string, snapshotAt time.Ti
 	})
 	if !sourceComplete || result.QuarantinedEventCount > 0 {
 		result.Status = "incomplete"
+		return result, nil
+	}
+	if correctionRequired {
+		result.Status = "correction_required"
 		return result, nil
 	}
 	if len(ordered) == 0 {
