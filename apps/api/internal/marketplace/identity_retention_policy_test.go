@@ -30,6 +30,10 @@ func TestParseIdentityRetentionPolicyRequiresExplicitAdopterPolicy(t *testing.T)
 	if _, err := ParseIdentityRetentionPolicy([]byte(valid + ` {}`)); !errors.Is(err, ErrIdentityRetentionPolicyUnconfigured) {
 		t.Fatalf("trailing JSON must fail closed, got %v", err)
 	}
+	duplicateKey := strings.Replace(valid, `"policy_id":"p1"`, `"policy_id":"p1","policy_id":"p2"`, 1)
+	if _, err := ParseIdentityRetentionPolicy([]byte(duplicateKey)); !errors.Is(err, ErrIdentityRetentionPolicyUnconfigured) {
+		t.Fatalf("duplicate JSON object keys must fail closed, got %v", err)
+	}
 }
 
 func TestValidateIdentityRetentionPolicyRejectsAmbiguousRules(t *testing.T) {
