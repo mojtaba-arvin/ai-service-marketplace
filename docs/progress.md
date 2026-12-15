@@ -1,3 +1,19 @@
+## Latest live execution checkpoint — 2026-12-15 (post-GH-005 #6427 / Growth recurrence repair)
+
+- Protected `main`: `e3f9cac8690344aa75f66ddc6f09be3fa5881b00`. This checkpoint does not modify or rewrite `main`.
+- Complete live branch inventory after Gateway cleanup: **4 refs total / 3 non-default**. The one-page inventory and direct ref reads agree:
+  - `feature/issue-263-emit-canonical-tenant-scoped-scheduled-order-events` — `3c41223acf1c9fb886f04f4332ec73188f116b6d`, Draft PR #266 / Issue #263. Preserve until #626 records adopter-owned external consumer compatibility evidence or an approved migration/rollback window. Do not merge or update the stale branch before that gate.
+  - `fix/issue-275-migrate-cancellation-producers-to-canonical-tenant` — `a89d79b5123d10df9081cc844ce7585670ad201d`, Draft PR #276 / Issue #275. Preserve until the same #626 gate is resolved; internal CI is not external consumer acceptance.
+  - `feature/issue-287-manage-recurring-service-plan-lifecycle` — `07fafd68ac64e1be9b7cc8902f2f08d8443c95a1`, Draft PR #860 / Issue #287. Current implementation includes the recurrence policy/engine/cursor, migration 070, Growth-owned PostgreSQL persistence, lease/retry state and PostgreSQL integration tests. The earlier exact-head CI failures (missing cursor error/type mismatch, then a PostgreSQL test return-arity mismatch) were repaired in the current branch. Latest-head CI/Security are still being verified; prior-head evidence is historical and not reusable.
+- Open PR inventory: exactly **3**, all Draft: #266, #276 and #860. The complete branch and open-PR inventories each fit in one 100-item page.
+- Obsolete Issue #337 reservation: Gateway GH-005 request [#6427](https://github.com/mojtaba-arvin/github-agent-gateway/issues/6427) deleted `heads/feature/issue-337-order-approved-variations` at expected SHA `efd320e45da6438eca91dae0ccd408324979f079`, against default SHA `e3f9cac8690344aa75f66ddc6f09be3fa5881b00`. Gateway reported `status: ok`, `lifecycle_disposition: DELETE`, `expected_sha_guard: true`, complete branch/open-Issue/active-workflow inventories, and zero changed paths / zero discarded unique paths. Direct read-after-delete returned 404. The Issue #337 implementation remains in merged PR #780 (merge SHA `38bdbfebe63b5f3d43a280004fc6345c75b935cb`); no archive tag or content discard was used.
+- Gateway instance qualification was verified through GH-022 request #6425. The public target identity, App ID 6081322, installation ID 189590100, exact Gateway pin `72b81a9ec8310aa73dbd326dd56f411b64bac384` / `0.1.0-rc.5`, and required GH-005 permissions were read-back verified. The three pinned Gateway Skill/catalog/routing-document SHA-256 digests matched the source files at that exact commit.
+- #287 remains incomplete and PR #860 stays Draft until the dedicated worker, current purpose-specific `consent.Service.Require` call, and the Pricing subscription-active / Orders creation transaction lock are implemented and verified. Issue #869 remains the explicit product-decision gate for pause/resume catch-up, fulfillment-context source/lifecycle, exact consent scope and retry policy. No defaults, recurring payment collection, duplicate Pricing/Consent state, or external operator written-consent process are introduced.
+- #266/#276 remain preserved while #626 lacks adopter-owned evidence. No external consumer was contacted, no test event was sent, and no production sink or credentials were accessed.
+- No feature acceptance field in `feature_list.json` was changed. No protected-main write, force-push, ruleset bypass, required-check weakening, or branch rewrite occurred. This checkpoint supersedes older inventory counts and SHA snapshots below; historical audit entries remain historical evidence.
+
+---
+
 ## Latest live execution checkpoint — 2026-12-14 (post-PR #851)
 
 - Protected `main`: `2fc2c5cd087b6261701c0fc3a42eefadcd389e96` (PR #851 squash merge).
