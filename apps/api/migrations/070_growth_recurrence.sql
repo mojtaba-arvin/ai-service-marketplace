@@ -234,9 +234,10 @@ CREATE TRIGGER growth_occurrences_validate_insert
 BEFORE INSERT ON growth_occurrences
 FOR EACH ROW EXECUTE FUNCTION validate_growth_occurrence_insert();
 
-CREATE OR REPLACE FUNCTION guard_growth_occurrence_update() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION guard_growth_occurrence_update() RETURNS trigger LANGUAGE plpgsql AS $
 DECLARE
     subscription_customer text;
+    subscription_price_version text;
 BEGIN
     IF NEW.id IS DISTINCT FROM OLD.id
        OR NEW.tenant_id IS DISTINCT FROM OLD.tenant_id
@@ -288,14 +289,19 @@ BEGIN
         IF OLD.status <> 'processing' OR OLD.lease_owner IS NULL THEN
             RAISE EXCEPTION 'only a leased processing occurrence may become created';
         END IF;
-        SELECT customer_identity_id INTO subscription_customer
-          FROM service_subscriptions
-         WHERE id = NEW.subscription_id AND tenant_id = NEW.tenant_id;
+        SELECT s.customer_identity_id, snapshot.price_version_id
+          INTO subscription_customer, subscription_price_version
+          FROM service_subscriptions s
+          JOIN service_subscription_snapshots snapshot
+            ON snapshot.subscription_id = s.id AND snapshot.tenant_id = s.tenant_id
+         WHERE s.id = NEW.subscription_id AND s.tenant_id = NEW.tenant_id;
         IF NOT FOUND OR NEW.order_id IS NULL OR NOT EXISTS (
             SELECT 1 FROM orders o
              WHERE o.id = NEW.order_id
                AND o.tenant_id = NEW.tenant_id
                AND o.customer_id = subscription_customer
+               AND o.idempotency_key = NEW.idempotency_key
+               AND o.price_version_id = subscription_price_version
         ) THEN
             RAISE EXCEPTION 'created growth occurrence must bind an order for the same tenant and subscription customer';
         END IF;
