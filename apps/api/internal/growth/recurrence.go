@@ -5,11 +5,9 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"math"
+	"regexp"
 	"strings"
 	"time"
-
-	_ "time/tzdata"
 )
 
 type IntervalUnit string
@@ -23,148 +21,126 @@ const (
 
 var (
 	ErrInvalidRecurrencePolicy = errors.New("invalid recurrence policy")
-	ErrInvalidOccurrence       = errors.New("invalid recurrence occurrence")
-	ErrNonexistentLocalTime    = errors.New("recurrence resolves to a nonexistent local time")
+	ErrNonexistentLocalTime    = errors.New("recurrence resolves to a nonexistent local wall-clock time")
+	consentMarketPattern       = regexp.MustCompile(`^[A-Z]{2,8}$`)
+	consentLocalePattern       = regexp.MustCompile(`^[a-z]{2,3}(-[A-Z]{2})?$`)
+	consentPurposePattern      = regexp.MustCompile(`^[a-z][a-z0-9._-]{0,63}$`)
 )
 
-// RecurrencePolicy is an explicit, immutable scheduling rule. Reference and
-// Version identify the approved policy snapshot; TimeZone is required and has
-// no server/default-locale fallback.
+// ConsentScope is part of the customer-approved recurrence policy. TenantID is
+// always derived from the Pricing-owned subscription and is never accepted
+// from this policy payload.
+type ConsentScope struct {
+	MarketID string `json:"market_id"`
+	Locale   string `json:"locale"`
+	Purpose  string `json:"purpose"`
+}
+
+func (s ConsentScope) validate() bool {
+	return consentMarketPattern.MatchString(s.MarketID) &&
+		consentLocalePattern.MatchString(s.Locale) &&
+		consentPurposePattern.MatchString(s.Purpose)
+}
+
+// RecurrencePolicy is an immutable, explicitly versioned customer-approved
+// schedule policy. It contains no implicit timezone, consent, retry, or
+// fulfillment defaults.
 type RecurrencePolicy struct {
 	Reference     string       `json:"reference"`
 	Version       int          `json:"version"`
 	IntervalUnit  IntervalUnit `json:"interval_unit"`
 	IntervalCount int          `json:"interval_count"`
 	TimeZone      string       `json:"time_zone"`
+	Consent       ConsentScope `json:"consent"`
 }
 
 func (p RecurrencePolicy) Validate() error {
-	if strings.TrimSpace(p.Reference) == "" || p.Reference != strings.TrimSpace(p.Reference) ||
-		p.Version < 1 || p.IntervalCount < 1 ||
-		strings.TrimSpace(p.TimeZone) == "" || p.TimeZone != strings.TrimSpace(p.TimeZone) {
+	if strings.TrimSpace(p.Reference) == "" || len(p.Reference) > 120 ||
+		p.Version < 1 || p.IntervalCount < 1 || !p.Consent.validate() {
 		return ErrInvalidRecurrencePolicy
 	}
 	switch p.IntervalUnit {
 	case IntervalDay, IntervalWeek, IntervalMonth, IntervalYear:
 	default:
-		return fmt.Errorf("%w: unsupported interval unit %q", ErrInvalidRecurrencePolicy, p.IntervalUnit)
+		return ErrInvalidRecurrencePolicy
+	}
+	if strings.TrimSpace(p.TimeZone) == "" {
+		return ErrInvalidRecurrencePolicy
 	}
 	if _, err := time.LoadLocation(p.TimeZone); err != nil {
-		return fmt.Errorf("%w: time zone: %v", ErrInvalidRecurrencePolicy, err)
+		return ErrInvalidRecurrencePolicy
 	}
 	return nil
 }
 
-// OccurrenceAt returns the ordinal occurrence after anchor (ordinal starts at
-// one). Calendar units preserve the anchor's local wall-clock time and clamp
-// month-end/leap-day dates instead of allowing Go's AddDate normalization to
-// drift into the following month. The result is returned as UTC.
-func (p RecurrencePolicy) OccurrenceAt(anchor time.Time, ordinal uint64) (time.Time, error) {
-	if err := p.Validate(); err != nil {
-		return time.Time{}, err
+// OccurrenceAt returns the ordinal-th occurrence after anchor. Calendar
+// intervals are calculated from the original anchor to avoid month-end drift.
+// The caller supplies the approved IANA timezone; no machine-local timezone is
+// consulted.
+func (p RecurrencePolicy) OccurrenceAt(anchor time.Time, ordinal int64) (time.Time, error) {
+	if err := p.Validate(); err != nil || anchor.IsZero() || ordinal < 1 {
+		return time.Time{}, ErrInvalidRecurrencePolicy
 	}
-	if anchor.IsZero() || ordinal == 0 {
-		return time.Time{}, ErrInvalidOccurrence
-	}
-	maxInt := uint64(math.MaxInt)
-	count := uint64(p.IntervalCount)
-	if ordinal > maxInt/count {
-		return time.Time{}, ErrInvalidOccurrence
-	}
-	steps := int(ordinal * count)
 	location, err := time.LoadLocation(p.TimeZone)
 	if err != nil {
-		return time.Time{}, fmt.Errorf("%w: time zone: %v", ErrInvalidRecurrencePolicy, err)
+		return time.Time{}, ErrInvalidRecurrencePolicy
 	}
-	localAnchor := anchor.In(location)
-
-	var occurrence time.Time
+	local := anchor.In(location)
+	count := int64(p.IntervalCount) * ordinal
+	var target time.Time
 	switch p.IntervalUnit {
 	case IntervalDay:
-		occurrence = localAnchor.AddDate(0, 0, steps)
+		target = local.AddDate(0, 0, int(count))
 	case IntervalWeek:
-		if steps > math.MaxInt/7 {
-			return time.Time{}, ErrInvalidOccurrence
-		}
-		occurrence = localAnchor.AddDate(0, 0, steps*7)
+		target = local.AddDate(0, 0, int(count*7))
 	case IntervalMonth:
-		occurrence, err = addMonthsClamped(localAnchor, steps)
+		target = addMonthsClamped(local, int(count))
 	case IntervalYear:
-		occurrence, err = addYearsClamped(localAnchor, steps)
+		target = addMonthsClamped(local, int(count*12))
+	default:
+		return time.Time{}, ErrInvalidRecurrencePolicy
 	}
-	if err != nil {
-		return time.Time{}, err
+	// AddDate and time.Date normalize nonexistent DST wall-clock times. Reject
+	// that normalization rather than silently shifting the customer's schedule.
+	if target.Year() == 0 || target.Month() == 0 {
+		return time.Time{}, ErrInvalidRecurrencePolicy
 	}
-	if !sameWallClock(localAnchor, occurrence) {
+	check := time.Date(target.Year(), target.Month(), target.Day(), local.Hour(), local.Minute(), local.Second(), local.Nanosecond(), location)
+	if check.Year() != target.Year() || check.Month() != target.Month() ||
+		check.Day() != target.Day() || check.Hour() != local.Hour() ||
+		check.Minute() != local.Minute() {
 		return time.Time{}, ErrNonexistentLocalTime
 	}
-	return occurrence.UTC(), nil
+	return check.UTC(), nil
 }
 
-// OccurrenceIdempotencyKey binds one scheduled instant to one subscription
-// and immutable policy version. It is safe for the Orders idempotency column.
+func addMonthsClamped(anchor time.Time, months int) time.Time {
+	year := anchor.Year()
+	month := int(anchor.Month()) - 1 + months
+	year += month / 12
+	month = month%12 + 1
+	targetMonth := time.Month(month)
+	lastDay := time.Date(year, targetMonth+1, 0, 0, 0, 0, 0, anchor.Location()).Day()
+	day := anchor.Day()
+	if day > lastDay {
+		day = lastDay
+	}
+	return time.Date(year, targetMonth, day, anchor.Hour(), anchor.Minute(), anchor.Second(), anchor.Nanosecond(), anchor.Location())
+}
+
+// OccurrenceIdempotencyKey binds the subscription, immutable policy version,
+// and exact UTC occurrence instant. It intentionally excludes mutable worker
+// state and retry attempt numbers.
 func OccurrenceIdempotencyKey(subscriptionID string, policy RecurrencePolicy, scheduledAt time.Time) (string, error) {
-	subscriptionID = strings.TrimSpace(subscriptionID)
-	if subscriptionID == "" || scheduledAt.IsZero() {
-		return "", ErrInvalidOccurrence
+	if strings.TrimSpace(subscriptionID) == "" || scheduledAt.IsZero() {
+		return "", ErrInvalidRecurrencePolicy
 	}
 	if err := policy.Validate(); err != nil {
 		return "", err
 	}
-	payload := strings.Join([]string{
-		subscriptionID,
-		policy.Reference,
-		fmt.Sprint(policy.Version),
-		scheduledAt.UTC().Format(time.RFC3339Nano),
-	}, "\x00")
+	payload := fmt.Sprintf("%s\x00%s\x00%d\x00%s",
+		subscriptionID, policy.Reference, policy.Version,
+		scheduledAt.UTC().Format(time.RFC3339Nano))
 	sum := sha256.Sum256([]byte(payload))
 	return "growth-occurrence:" + hex.EncodeToString(sum[:]), nil
-}
-
-func addMonthsClamped(anchor time.Time, months int) (time.Time, error) {
-	year, month, day := anchor.Date()
-	baseMonth := int(month) - 1
-	if months > math.MaxInt-baseMonth {
-		return time.Time{}, ErrInvalidOccurrence
-	}
-	totalMonths := baseMonth + months
-	yearsToAdd := totalMonths / 12
-	if year > math.MaxInt-yearsToAdd {
-		return time.Time{}, ErrInvalidOccurrence
-	}
-	targetYear := year + yearsToAdd
-	monthValue := time.Month(totalMonths%12 + 1)
-	lastDay := time.Date(targetYear, monthValue+1, 0, 0, 0, 0, 0, anchor.Location()).Day()
-	if day > lastDay {
-		day = lastDay
-	}
-	return localDateTime(anchor, targetYear, monthValue, day)
-}
-
-func addYearsClamped(anchor time.Time, years int) (time.Time, error) {
-	year, month, day := anchor.Date()
-	if years > 0 && year > math.MaxInt-years {
-		return time.Time{}, ErrInvalidOccurrence
-	}
-	targetYear := year + years
-	lastDay := time.Date(targetYear, month+1, 0, 0, 0, 0, 0, anchor.Location()).Day()
-	if day > lastDay {
-		day = lastDay
-	}
-	return localDateTime(anchor, targetYear, month, day)
-}
-
-func localDateTime(anchor time.Time, year int, month time.Month, day int) (time.Time, error) {
-	candidate := time.Date(year, month, day, anchor.Hour(), anchor.Minute(), anchor.Second(), anchor.Nanosecond(), anchor.Location())
-	if !sameWallClock(anchor, candidate) || candidate.Year() != year || candidate.Month() != month || candidate.Day() != day {
-		return time.Time{}, ErrNonexistentLocalTime
-	}
-	return candidate, nil
-}
-
-func sameWallClock(anchor, candidate time.Time) bool {
-	return anchor.Hour() == candidate.Hour() &&
-		anchor.Minute() == candidate.Minute() &&
-		anchor.Second() == candidate.Second() &&
-		anchor.Nanosecond() == candidate.Nanosecond()
 }
