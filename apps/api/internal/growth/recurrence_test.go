@@ -40,7 +40,7 @@ func TestOccurrenceAtPreservesLocalClockAcrossDST(t *testing.T) {
 		t.Fatal(err)
 	}
 	anchor := time.Date(2026, time.March, 28, 9, 15, 0, 0, location)
-	policy := RecurrencePolicy{Reference: "package-version-17", Version: 1, IntervalUnit: IntervalDay, IntervalCount: 1, TimeZone: "Europe/Berlin"}
+	policy := RecurrencePolicy{Reference: "package-version-17", Version: 1, IntervalUnit: IntervalDay, IntervalCount: 1, TimeZone: "Europe/Berlin", Consent: testConsentScope()}
 	got, err := policy.OccurrenceAt(anchor, 1)
 	if err != nil {
 		t.Fatal(err)
@@ -97,7 +97,7 @@ func TestOccurrenceAtClampsLeapDayForYearlyPolicy(t *testing.T) {
 func TestOccurrenceAtRejectsNonexistentLocalWallClock(t *testing.T) {
 	location, _ := time.LoadLocation("Europe/Berlin")
 	anchor := time.Date(2026, time.March, 28, 2, 30, 0, 0, location)
-	policy := RecurrencePolicy{Reference: "package-version-17", Version: 1, IntervalUnit: IntervalDay, IntervalCount: 1, TimeZone: "Europe/Berlin"}
+	policy := RecurrencePolicy{Reference: "package-version-17", Version: 1, IntervalUnit: IntervalDay, IntervalCount: 1, TimeZone: "Europe/Berlin", Consent: testConsentScope()}
 	if _, err := policy.OccurrenceAt(anchor, 1); !errors.Is(err, ErrNonexistentLocalTime) {
 		t.Fatalf("error = %v, want ErrNonexistentLocalTime", err)
 	}
