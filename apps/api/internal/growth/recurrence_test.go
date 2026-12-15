@@ -6,22 +6,25 @@ import (
 	"time"
 )
 
+func testConsentScope() ConsentScope { return ConsentScope{MarketID: "TEST", Locale: "en-GB", Purpose: "test-purpose"} }
+
 func TestRecurrencePolicyValidateRequiresExplicitPolicyAndTimezone(t *testing.T) {
 	valid := RecurrencePolicy{
 		Reference: "package-version-17",
 		Version: 1,
 		IntervalUnit: IntervalMonth,
 		IntervalCount: 1,
-		TimeZone: "Europe/Berlin",
+		TimeZone: "Europe/Berlin", Consent: testConsentScope(),
 	}
 	if err := valid.Validate(); err != nil {
 		t.Fatalf("valid policy rejected: %v", err)
 	}
 	cases := []RecurrencePolicy{
 		{},
-		{Reference: "policy", Version: 1, IntervalUnit: IntervalDay, IntervalCount: 0, TimeZone: "UTC"},
-		{Reference: "policy", Version: 1, IntervalUnit: "fortnight", IntervalCount: 1, TimeZone: "UTC"},
-		{Reference: "policy", Version: 1, IntervalUnit: IntervalDay, IntervalCount: 1, TimeZone: "Not/AZone"},
+		{Reference: "policy", Version: 1, IntervalUnit: IntervalDay, IntervalCount: 0, TimeZone: "UTC", Consent: testConsentScope()},
+		{Reference: "policy", Version: 1, IntervalUnit: "fortnight", IntervalCount: 1, TimeZone: "UTC", Consent: testConsentScope()},
+		{Reference: "policy", Version: 1, IntervalUnit: IntervalDay, IntervalCount: 1, TimeZone: "Not/AZone", Consent: testConsentScope()},
+		{Reference: "policy", Version: 1, IntervalUnit: IntervalDay, IntervalCount: 1, TimeZone: "UTC"},
 		{Reference: "policy", Version: 1, IntervalUnit: IntervalDay, IntervalCount: 1},
 	}
 	for i, policy := range cases {
@@ -54,7 +57,7 @@ func TestOccurrenceAtPreservesLocalClockAcrossDST(t *testing.T) {
 func TestOccurrenceAtClampsMonthEndWithoutDrift(t *testing.T) {
 	location, _ := time.LoadLocation("UTC")
 	anchor := time.Date(2026, time.January, 31, 10, 30, 0, 0, location)
-	policy := RecurrencePolicy{Reference: "package-version-17", Version: 1, IntervalUnit: IntervalMonth, IntervalCount: 1, TimeZone: "UTC"}
+	policy := RecurrencePolicy{Reference: "package-version-17", Version: 1, IntervalUnit: IntervalMonth, IntervalCount: 1, TimeZone: "UTC", Consent: testConsentScope()}
 	first, err := policy.OccurrenceAt(anchor, 1)
 	if err != nil {
 		t.Fatal(err)
@@ -74,7 +77,7 @@ func TestOccurrenceAtClampsMonthEndWithoutDrift(t *testing.T) {
 func TestOccurrenceAtClampsLeapDayForYearlyPolicy(t *testing.T) {
 	location, _ := time.LoadLocation("UTC")
 	anchor := time.Date(2024, time.February, 29, 8, 0, 0, 0, location)
-	policy := RecurrencePolicy{Reference: "package-version-17", Version: 1, IntervalUnit: IntervalYear, IntervalCount: 1, TimeZone: "UTC"}
+	policy := RecurrencePolicy{Reference: "package-version-17", Version: 1, IntervalUnit: IntervalYear, IntervalCount: 1, TimeZone: "UTC", Consent: testConsentScope()}
 	first, err := policy.OccurrenceAt(anchor, 1)
 	if err != nil {
 		t.Fatal(err)
@@ -101,7 +104,7 @@ func TestOccurrenceAtRejectsNonexistentLocalWallClock(t *testing.T) {
 }
 
 func TestOccurrenceIdempotencyKeyBindsSubscriptionPolicyAndInstant(t *testing.T) {
-	policy := RecurrencePolicy{Reference: "package-version-17", Version: 1, IntervalUnit: IntervalMonth, IntervalCount: 1, TimeZone: "UTC"}
+	policy := RecurrencePolicy{Reference: "package-version-17", Version: 1, IntervalUnit: IntervalMonth, IntervalCount: 1, TimeZone: "UTC", Consent: testConsentScope()}
 	when := time.Date(2026, time.April, 30, 10, 0, 0, 0, time.UTC)
 	first, err := OccurrenceIdempotencyKey("subscription-1", policy, when)
 	if err != nil {
