@@ -144,7 +144,9 @@ func previewIdentityOTPChallenges(ctx context.Context, tx pgx.Tx, policy Identit
 		if err != nil {
 			return err
 		}
-		countIdentityRetentionDecision(&preview.ByRecordClass[IdentityRetentionOTPChallenge], decision)
+		counts := preview.ByRecordClass[IdentityRetentionOTPChallenge]
+		countIdentityRetentionDecision(&counts, decision)
+		preview.ByRecordClass[IdentityRetentionOTPChallenge] = counts
 		processed++
 	}
 	return rows.Err()
@@ -259,7 +261,9 @@ func previewIdentitySessionFamilies(ctx context.Context, tx pgx.Tx, policy Ident
 		if err != nil {
 			return err
 		}
-		countIdentityRetentionDecision(&preview.ByRecordClass[IdentityRetentionAuthSession], decision)
+		counts := preview.ByRecordClass[IdentityRetentionAuthSession]
+		countIdentityRetentionDecision(&counts, decision)
+		preview.ByRecordClass[IdentityRetentionAuthSession] = counts
 		processed++
 	}
 	return rows.Err()
