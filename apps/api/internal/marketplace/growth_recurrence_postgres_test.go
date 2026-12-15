@@ -252,7 +252,7 @@ func TestGrowthRecurrencePersistenceAndOccurrenceLeasePostgres(t *testing.T) {
 	if storedStatus != "created" || storedOrderID != order.ID || storedOrdinal != 2 {
 		t.Fatalf("persisted occurrence/cursor mismatch: status=%q order=%q ordinal=%d", storedStatus, storedOrderID, storedOrdinal)
 	}
-	if _, err = repository.CreatePolicy(ctx, tenantID, enrolled.Subscription.ID, otherCustomerID, policy, anchorAt, approvedAt); err == nil {
+	if _, _, err = repository.CreatePolicy(ctx, tenantID, enrolled.Subscription.ID, otherCustomerID, policy, anchorAt, approvedAt); err == nil {
 		t.Fatal("a different customer must not approve recurrence policy for this subscription")
 	}
 }
