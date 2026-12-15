@@ -190,6 +190,7 @@ func (r *PostgresRepository) ListDue(ctx context.Context, now time.Time, limit i
 		    o.id IS NULL
 		    OR o.status IN ('pending','consent_blocked')
 		    OR (o.status = 'retryable_failed' AND o.next_attempt_at <= $1)
+		    OR (o.status = 'processing' AND o.lease_expires_at <= $1)
 		  )
 		ORDER BY c.next_scheduled_at, c.subscription_id
 		LIMIT $2
@@ -248,11 +249,15 @@ func (r *PostgresRepository) ListDue(ctx context.Context, now time.Time, limit i
 // ClaimDue serializes workers through the Pricing-owned subscription lock,
 // then locks the Growth cursor and occurrence. It returns the same occurrence
 // identity for retries and never advances the cursor.
-func (r *PostgresRepository) ClaimDue(ctx context.Context, item DueSchedule, now time.Time) (Occurrence, bool, error) {
+func (r *PostgresRepository) ClaimDue(ctx context.Context, item DueSchedule, workerID string, now, leaseExpiresAt time.Time) (Occurrence, bool, error) {
 	if r == nil || r.DB == nil {
 		return Occurrence{}, false, ErrPostgresRepositoryUnavailable
 	}
 	now = now.UTC()
+	leaseExpiresAt = leaseExpiresAt.UTC()
+	if strings.TrimSpace(workerID) == "" || !leaseExpiresAt.After(now) {
+		return Occurrence{}, false, ErrInvalidOccurrenceFailure
+	}
 	tx, err := r.DB.Begin(ctx)
 	if err != nil {
 		return Occurrence{}, false, err
@@ -330,11 +335,12 @@ func (r *PostgresRepository) ClaimDue(ctx context.Context, item DueSchedule, now
 
 	var occurrence Occurrence
 	var status string
-	var orderID, lastErrorCode *string
-	var nextAttemptAt *time.Time
+	var orderID, lastErrorCode, leaseOwner *string
+	var nextAttemptAt, storedLeaseExpiresAt *time.Time
 	err = tx.QueryRow(ctx, `
 		SELECT id, tenant_id, subscription_id, policy_id, ordinal, scheduled_at,
-		       idempotency_key, status, order_id, attempt_count, next_attempt_at, last_error_code
+		       idempotency_key, status, order_id, attempt_count, next_attempt_at, last_error_code,
+		       lease_owner, lease_expires_at
 		FROM growth_occurrences
 		WHERE tenant_id = $1 AND subscription_id = $2 AND policy_id = $3 AND ordinal = $4
 		FOR UPDATE
@@ -342,6 +348,7 @@ func (r *PostgresRepository) ClaimDue(ctx context.Context, item DueSchedule, now
 		&occurrence.ID, &occurrence.TenantID, &occurrence.SubscriptionID, &occurrence.PolicyID,
 		&occurrence.Ordinal, &occurrence.ScheduledAt, &occurrence.IdempotencyKey,
 		&status, &orderID, &occurrence.AttemptCount, &nextAttemptAt, &lastErrorCode,
+		&leaseOwner, &storedLeaseExpiresAt,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Occurrence{}, false, ErrOccurrenceNotFound
@@ -353,6 +360,8 @@ func (r *PostgresRepository) ClaimDue(ctx context.Context, item DueSchedule, now
 	occurrence.OrderID = orderID
 	occurrence.NextAttemptAt = nextAttemptAt
 	occurrence.LastErrorCode = lastErrorCode
+	occurrence.LeaseOwner = leaseOwner
+	occurrence.LeaseExpiresAt = storedLeaseExpiresAt
 	if occurrence.Status == OccurrenceCreated || occurrence.Status == OccurrenceTerminalFailed {
 		if err = tx.Commit(ctx); err != nil {
 			return Occurrence{}, false, err
@@ -360,6 +369,12 @@ func (r *PostgresRepository) ClaimDue(ctx context.Context, item DueSchedule, now
 		return occurrence, false, nil
 	}
 	if occurrence.Status == OccurrenceRetryableFailed && nextAttemptAt != nil && nextAttemptAt.After(now) {
+		if err = tx.Commit(ctx); err != nil {
+			return Occurrence{}, false, err
+		}
+		return occurrence, false, nil
+	}
+	if occurrence.Status == OccurrenceProcessing && storedLeaseExpiresAt != nil && storedLeaseExpiresAt.After(now) {
 		if err = tx.Commit(ctx); err != nil {
 			return Occurrence{}, false, err
 		}
@@ -373,16 +388,19 @@ func (r *PostgresRepository) ClaimDue(ctx context.Context, item DueSchedule, now
 	}
 	err = tx.QueryRow(ctx, `
 		UPDATE growth_occurrences
-		SET status = 'pending', attempt_count = attempt_count + 1,
-		    next_attempt_at = NULL, last_attempt_at = $2, updated_at = now()
+		SET status = 'processing', attempt_count = attempt_count + 1,
+		    next_attempt_at = NULL, last_attempt_at = $2, last_error_code = NULL,
+		    lease_owner = $3, lease_expires_at = $4, updated_at = now()
 		WHERE id = $1
 		RETURNING attempt_count
-	`, occurrence.ID, now).Scan(&occurrence.AttemptCount)
+	`, occurrence.ID, now, workerID, leaseExpiresAt).Scan(&occurrence.AttemptCount)
 	if err != nil {
 		return Occurrence{}, false, err
 	}
-	occurrence.Status = OccurrencePending
+	occurrence.Status = OccurrenceProcessing
 	occurrence.NextAttemptAt = nil
+	occurrence.LeaseOwner = &workerID
+	occurrence.LeaseExpiresAt = &leaseExpiresAt
 	if err = tx.Commit(ctx); err != nil {
 		return Occurrence{}, false, err
 	}
@@ -391,7 +409,7 @@ func (r *PostgresRepository) ClaimDue(ctx context.Context, item DueSchedule, now
 
 func (r *PostgresRepository) MarkFailure(
 	ctx context.Context,
-	tenantID, occurrenceID string,
+	tenantID, occurrenceID, workerID string,
 	status OccurrenceStatus,
 	errorCode string,
 	nextAttemptAt *time.Time,
@@ -399,7 +417,7 @@ func (r *PostgresRepository) MarkFailure(
 	if r == nil || r.DB == nil {
 		return ErrPostgresRepositoryUnavailable
 	}
-	if strings.TrimSpace(tenantID) == "" || strings.TrimSpace(occurrenceID) == "" ||
+	if strings.TrimSpace(tenantID) == "" || strings.TrimSpace(occurrenceID) == "" || strings.TrimSpace(workerID) == "" ||
 		strings.TrimSpace(errorCode) == "" || len(errorCode) > 120 {
 		return ErrInvalidOccurrenceFailure
 	}
@@ -421,10 +439,10 @@ func (r *PostgresRepository) MarkFailure(
 	}
 	tag, err := r.DB.Exec(ctx, `
 		UPDATE growth_occurrences
-		SET status = $3, next_attempt_at = $4, last_error_code = $5, updated_at = now()
-		WHERE tenant_id = $1 AND id = $2
-		  AND status IN ('pending','retryable_failed','consent_blocked')
-	`, tenantID, occurrenceID, string(status), next, errorCode)
+		SET status = $4, next_attempt_at = $5, last_error_code = $6,
+		    lease_owner = NULL, lease_expires_at = NULL, updated_at = now()
+		WHERE tenant_id = $1 AND id = $2 AND lease_owner = $3 AND status = 'processing'
+	`, tenantID, occurrenceID, workerID, string(status), next, errorCode)
 	if err != nil {
 		return err
 	}
@@ -458,13 +476,13 @@ func (r *PostgresRepository) RequeueConsentBlocked(ctx context.Context, tenantID
 // one transaction. A replay with the same order ID is a no-op.
 func (r *PostgresRepository) CompleteOccurrence(
 	ctx context.Context,
-	tenantID, occurrenceID, orderID string,
+	tenantID, occurrenceID, workerID, orderID string,
 	now time.Time,
 ) error {
 	if r == nil || r.DB == nil {
 		return ErrPostgresRepositoryUnavailable
 	}
-	if strings.TrimSpace(tenantID) == "" || strings.TrimSpace(occurrenceID) == "" ||
+	if strings.TrimSpace(tenantID) == "" || strings.TrimSpace(occurrenceID) == "" || strings.TrimSpace(workerID) == "" ||
 		strings.TrimSpace(orderID) == "" || now.IsZero() {
 		return ErrOccurrenceConflict
 	}
@@ -508,15 +526,15 @@ func (r *PostgresRepository) CompleteOccurrence(
 
 	var occurrence Occurrence
 	var status string
-	var existingOrderID *string
+	var existingOrderID, leaseOwner *string
 	err = tx.QueryRow(ctx, `
-		SELECT id, policy_id, ordinal, scheduled_at, idempotency_key, status, order_id
+		SELECT id, policy_id, ordinal, scheduled_at, idempotency_key, status, order_id, lease_owner
 		FROM growth_occurrences
 		WHERE id = $1 AND tenant_id = $2
 		FOR UPDATE
 	`, occurrenceID, tenantID).Scan(
 		&occurrence.ID, &occurrence.PolicyID, &occurrence.Ordinal,
-		&occurrence.ScheduledAt, &occurrence.IdempotencyKey, &status, &existingOrderID,
+		&occurrence.ScheduledAt, &occurrence.IdempotencyKey, &status, &existingOrderID, &leaseOwner,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrOccurrenceNotFound
@@ -531,8 +549,8 @@ func (r *PostgresRepository) CompleteOccurrence(
 		return tx.Commit(ctx)
 	}
 	if policyID != occurrence.PolicyID || oldOrdinal < 1 || uint64(oldOrdinal) != occurrence.Ordinal ||
-		!oldNextAt.Equal(occurrence.ScheduledAt) ||
-		(status != string(OccurrencePending) && status != string(OccurrenceRetryableFailed)) {
+		!oldNextAt.Equal(occurrence.ScheduledAt) || status != string(OccurrenceProcessing) ||
+		leaseOwner == nil || *leaseOwner != workerID {
 		return ErrOccurrenceConflict
 	}
 
@@ -554,10 +572,10 @@ func (r *PostgresRepository) CompleteOccurrence(
 
 	tag, err := tx.Exec(ctx, `
 		UPDATE growth_occurrences
-		SET status = 'created', order_id = $3, next_attempt_at = NULL,
-		    last_error_code = NULL, updated_at = $4
-		WHERE id = $1 AND tenant_id = $2
-	`, occurrenceID, tenantID, orderID, now)
+		SET status = 'created', order_id = $4, next_attempt_at = NULL,
+		    last_error_code = NULL, lease_owner = NULL, lease_expires_at = NULL, updated_at = $5
+		WHERE id = $1 AND tenant_id = $2 AND lease_owner = $3 AND status = 'processing'
+	`, occurrenceID, tenantID, workerID, orderID, now)
 	if err != nil {
 		return err
 	}
@@ -576,10 +594,6 @@ func (r *PostgresRepository) CompleteOccurrence(
 		return ErrCursorNotFound
 	}
 	return tx.Commit(ctx)
-}
-
-type growthRow interface {
-	Scan(dest ...any) error
 }
 
 func loadGrowthPolicy(ctx context.Context, tx pgx.Tx, tenantID, subscriptionID, policyID string) (RecurrencePolicy, error) {
