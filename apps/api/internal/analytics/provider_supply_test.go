@@ -80,6 +80,22 @@ func TestBuildProviderSupplySnapshotScopesTenantMarketAndProduction(t *testing.T
 	if err!=nil||got.Status!="available"||got.VerifiedActiveCount!=1||got.SourceEventCount!=2 { t.Fatalf("scope filtering failed: %+v err=%v",got,err) }
 }
 
+func TestBuildProviderSupplySnapshotRejectsUnknownSourceMetadata(t *testing.T) {
+	at := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	unknownTraffic := providerSupplyEvent("evt-1", "provider-a", "provider.verified", at)
+	unknownTraffic.TrafficClass = "live"
+	got, err := BuildProviderSupplySnapshot("tenant-1", "OM", at.Add(time.Hour), true, 0, []ProviderLifecycleEvent{unknownTraffic})
+	if err != nil || got.Status != "incomplete" || got.QuarantinedEventCount == 0 {
+		t.Fatalf("unknown traffic class must be quarantined: %+v err=%v", got, err)
+	}
+	invalidMarket := providerSupplyEvent("evt-2", "provider-a", "provider.verified", at)
+	invalidMarket.MarketCode = "om"
+	got, err = BuildProviderSupplySnapshot("tenant-1", "OM", at.Add(time.Hour), true, 0, []ProviderLifecycleEvent{invalidMarket})
+	if err != nil || got.Status != "incomplete" || got.QuarantinedEventCount == 0 {
+		t.Fatalf("invalid market metadata must be quarantined: %+v err=%v", got, err)
+	}
+}
+
 func TestBuildProviderSupplySnapshotRejectsInvalidInput(t *testing.T) {
 	_,err:=BuildProviderSupplySnapshot("","OM",time.Now(),true,0,nil)
 	if !errors.Is(err,ErrProviderSupplySnapshotInput) { t.Fatalf("missing tenant must be rejected: %v",err) }
