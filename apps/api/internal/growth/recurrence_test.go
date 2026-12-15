@@ -147,10 +147,12 @@ func TestOccurrenceAtRejectsArithmeticOverflow(t *testing.T) {
 		unit    IntervalUnit
 		count   int
 		ordinal int64
+		anchor  time.Time
 	}{
 		{name: "day multiplication", unit: IntervalDay, count: maxInterval, ordinal: 2},
 		{name: "week day conversion", unit: IntervalWeek, count: maxInterval, ordinal: 1},
 		{name: "year month conversion", unit: IntervalYear, count: maxInterval, ordinal: 1},
+		{name: "month offset addition", unit: IntervalMonth, count: maxInterval, ordinal: 1, anchor: time.Date(-1, time.December, 1, 9, 0, 0, 0, time.UTC)},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -162,7 +164,11 @@ func TestOccurrenceAtRejectsArithmeticOverflow(t *testing.T) {
 				TimeZone: "UTC",
 				Consent: testConsentScope(),
 			}
-			if _, err := policy.OccurrenceAt(anchor, tc.ordinal); !errors.Is(err, ErrInvalidRecurrencePolicy) {
+			testAnchor := tc.anchor
+			if testAnchor.IsZero() {
+				testAnchor = anchor
+			}
+			if _, err := policy.OccurrenceAt(testAnchor, tc.ordinal); !errors.Is(err, ErrInvalidRecurrencePolicy) {
 				t.Fatalf("overflow error = %v, want ErrInvalidRecurrencePolicy", err)
 			}
 		})
