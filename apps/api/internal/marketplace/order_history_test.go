@@ -118,8 +118,14 @@ func TestAuthorizedPaginatedOrderHistoryPostgres(t *testing.T) {
 			stateEvent=&timeline.Events[i]
 		}
 	}
-	if createdEvent==nil || len(createdEvent.DomainEvent)!=0 {
-		t.Fatalf("legacy order-created payload must remain unmodified in the timeline: %#v",timeline.Events)
+	if createdEvent==nil || len(createdEvent.DomainEvent)==0 {
+		t.Fatalf("canonical scheduled order must expose its envelope separately in the timeline: %#v",timeline.Events)
+	}
+	var createdDomain outbox.DomainEvent
+	if err=json.Unmarshal(createdEvent.DomainEvent,&createdDomain);err!=nil { t.Fatalf("decode timeline domain event: %v",err) }
+	if createdDomain.TenantID!=customer.TenantID || createdDomain.Aggregate.ID!=first.ID ||
+		createdDomain.Type!="order.created" || string(createdEvent.Payload)!=string(createdDomain.Data) {
+		t.Fatalf("timeline must preserve canonical business data and expose the matching tenant-scoped envelope: event=%#v domain=%#v",createdEvent,createdDomain)
 	}
 	if stateEvent==nil || len(stateEvent.DomainEvent)!=0 {
 		t.Fatalf("legacy state-change payload must remain unmodified in the timeline: %#v",timeline.Events)

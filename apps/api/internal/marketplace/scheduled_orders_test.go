@@ -2,6 +2,7 @@ package marketplace
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -89,6 +90,28 @@ func TestCustomerScheduledOrderAggregatePostgres(t *testing.T) {
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE aggregate_type='order' AND aggregate_id=$1 AND event_type='order.created'`,subscriptionOrder.ID).Scan(&subscriptionEvents);err!=nil { t.Fatal(err) }
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM ledger_journals WHERE idempotency_key=$1`,subscriptionKey).Scan(&subscriptionJournals);err!=nil { t.Fatal(err) }
 	if subscriptionEvents!=1 || subscriptionJournals!=0 { t.Fatalf("subscription occurrence must append one order event and no financial journal: events=%d journals=%d",subscriptionEvents,subscriptionJournals) }
+	var eventPayload []byte
+	if err=pool.QueryRow(ctx,`SELECT payload FROM outbox_events WHERE aggregate_type='order' AND aggregate_id=$1 AND event_type='order.created'`,subscriptionOrder.ID).Scan(&eventPayload);err!=nil { t.Fatal(err) }
+	var envelope struct {
+		ID string `json:"id"`
+		Type string `json:"type"`
+		Version int `json:"version"`
+		TenantID string `json:"tenant_id"`
+		Aggregate struct { Type string `json:"type"`; ID string `json:"id"` } `json:"aggregate"`
+		Metadata map[string]string `json:"metadata"`
+		Data map[string]json.RawMessage `json:"data"`
+	}
+	if err=json.Unmarshal(eventPayload,&envelope);err!=nil { t.Fatalf("scheduled-order outbox row must be a canonical event envelope: %v payload=%s",err,eventPayload) }
+	if envelope.ID=="" || envelope.Type!="order.created" || envelope.Version!=1 || envelope.TenantID!=customer.TenantID ||
+		envelope.Aggregate.Type!="order" || envelope.Aggregate.ID!=subscriptionOrder.ID || envelope.Metadata["market_code"]!="OM" {
+		t.Fatalf("scheduled-order canonical envelope identity/metadata mismatch: %#v",envelope)
+	}
+	for _,key:=range []string{"order_id","status","price_version_id","scheduled_at"} {
+		if _,ok:=envelope.Data[key];!ok { t.Fatalf("canonical scheduled-order data is missing %q: %#v",key,envelope.Data) }
+	}
+	for _,key:=range []string{"country_code","region_code","city_code","area_code"} {
+		if _,ok:=envelope.Data[key];ok { t.Fatalf("operational service-area field %q must not leak into canonical event data",key) }
+	}
 	subscriptionReplay,subscriptionWasCreated,err:=store.CreateScheduledOrderFromSubscription(ctx,customer,subscriptionKey,menu.ID,firstPriceVersion.ID,
 		subscriptionSchedule,"OM","Muscat","Muscat","Al-Khuwair",addressID,nil)
 	if err!=nil || subscriptionWasCreated || subscriptionReplay.ID!=subscriptionOrder.ID { t.Fatalf("subscription occurrence replay failed: %#v created=%v err=%v",subscriptionReplay,subscriptionWasCreated,err) }
