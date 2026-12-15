@@ -40,6 +40,12 @@ type providerLifecycleState struct {
 	active   bool
 }
 
+func sameProviderLifecycleEvent(a, b ProviderLifecycleEvent) bool {
+	return a.ID == b.ID && a.TenantID == b.TenantID && a.ProviderID == b.ProviderID &&
+		a.MarketCode == b.MarketCode && a.TrafficClass == b.TrafficClass &&
+		a.Type == b.Type && a.OccurredAt.Equal(b.OccurredAt)
+}
+
 // BuildProviderSupplySnapshot reduces canonical provider lifecycle facts into
 // a privacy-safe stock count. SnapshotAt must already be the UTC instant for
 // the end of the market-local day, resolved from persisted market timezone.
@@ -69,20 +75,8 @@ func BuildProviderSupplySnapshot(tenantID, marketCode string, snapshotAt time.Ti
 			result.QuarantinedEventCount++
 			continue
 		}
-		if event.MarketCode != marketCode || event.TrafficClass != "production" {
-			continue
-		}
-		if event.Type != "provider.verified" && event.Type != "provider.activated" &&
-			event.Type != "provider.deactivated" && event.Type != "provider.revoked" {
-			result.Status = "incomplete"
-			result.QuarantinedEventCount++
-			continue
-		}
-		if event.OccurredAt.After(snapshotAt) {
-			continue
-		}
 		if prior, ok := unique[event.ID]; ok {
-			if prior != event {
+			if !sameProviderLifecycleEvent(prior, event) {
 				result.Status = "incomplete"
 				result.QuarantinedEventCount++
 			}
@@ -91,6 +85,19 @@ func BuildProviderSupplySnapshot(tenantID, marketCode string, snapshotAt time.Ti
 		unique[event.ID] = event
 	}
 
+	ordered := make([]ProviderLifecycleEvent, 0, len(unique))
+	for _, event := range unique {
+		if event.MarketCode != marketCode || event.TrafficClass != "production" || event.OccurredAt.After(snapshotAt) {
+			continue
+		}
+		if event.Type != "provider.verified" && event.Type != "provider.activated" &&
+			event.Type != "provider.deactivated" && event.Type != "provider.revoked" {
+			result.Status = "incomplete"
+			result.QuarantinedEventCount++
+			continue
+		}
+		ordered = append(ordered, event)
+	}
 	ordered := make([]ProviderLifecycleEvent, 0, len(unique))
 	for _, event := range unique {
 		ordered = append(ordered, event)
