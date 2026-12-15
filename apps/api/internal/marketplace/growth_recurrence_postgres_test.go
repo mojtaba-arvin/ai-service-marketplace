@@ -131,6 +131,17 @@ func TestGrowthRecurrencePersistenceAndOccurrenceLeasePostgres(t *testing.T) {
 	if _, err = store.ApproveServiceSubscription(ctx, customer, enrolled.Subscription.ID, enrolled.Subscription.SnapshotSHA256, "growth-subscription-approve"); err != nil {
 		t.Fatalf("approve service subscription: %v", err)
 	}
+	newActivePriceVersionID, err := newID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = pool.Exec(ctx, `INSERT INTO service_price_versions(id,menu_id,version_no,amount_minor,currency)
+		VALUES($1,$2,2,5900,'USD')`, newActivePriceVersionID, menuID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = pool.Exec(ctx, "UPDATE service_price_menus SET active_version_id=$2 WHERE id=$1", menuID, newActivePriceVersionID); err != nil {
+		t.Fatal(err)
+	}
 
 	repository, err := growth.NewPostgresRepository(pool)
 	if err != nil {
@@ -226,9 +237,9 @@ func TestGrowthRecurrencePersistenceAndOccurrenceLeasePostgres(t *testing.T) {
 		addressID, customerID, tenantID, marketCode, marketCode); err != nil {
 		t.Fatal(err)
 	}
-	wrongKeyOrder, wrongKeyCreated, err := store.CreateScheduledOrderFromSubscription(
-		ctx, customer, "wrong-"+occurrence.IdempotencyKey, menuID, priceVersionID,
-		occurrence.ScheduledAt, marketCode, "Test Region", "Test City", "Test Area", addressID, nil,
+	wrongKeyOrder, wrongKeyCreated, err := store.CreateScheduledOrderForSubscriptionOccurrence(
+		ctx, customer, enrolled.Subscription.ID, "wrong-"+occurrence.IdempotencyKey,
+		occurrence.ScheduledAt, "Test Region", "Test City", "Test Area", addressID, nil,
 	)
 	if err != nil || !wrongKeyCreated {
 		t.Fatalf("create wrong-key control order: %#v created=%v err=%v", wrongKeyOrder, wrongKeyCreated, err)
@@ -237,12 +248,15 @@ func TestGrowthRecurrencePersistenceAndOccurrenceLeasePostgres(t *testing.T) {
 		t.Fatal("occurrence must reject an order whose idempotency key differs from the occurrence key")
 	}
 
-	order, created, err := store.CreateScheduledOrderFromSubscription(
-		ctx, customer, occurrence.IdempotencyKey, menuID, priceVersionID,
-		occurrence.ScheduledAt, marketCode, "Test Region", "Test City", "Test Area", addressID, nil,
+	order, created, err := store.CreateScheduledOrderForSubscriptionOccurrence(
+		ctx, customer, enrolled.Subscription.ID, occurrence.IdempotencyKey,
+		occurrence.ScheduledAt, "Test Region", "Test City", "Test Area", addressID, nil,
 	)
 	if err != nil || !created {
 		t.Fatalf("create pinned-price occurrence order: %#v created=%v err=%v", order, created, err)
+	}
+	if order.PriceVersionID == nil || *order.PriceVersionID != priceVersionID {
+		t.Fatalf("occurrence order price version = %v, want immutable subscription snapshot %q (not current menu version %q)", order.PriceVersionID, priceVersionID, newActivePriceVersionID)
 	}
 	if err = repository.CompleteOccurrence(ctx, tenantID, occurrence.ID, "worker-three", order.ID, processingNow.Add(4*time.Minute)); err != nil {
 		t.Fatalf("complete occurrence and advance cursor: %v", err)
@@ -262,6 +276,22 @@ func TestGrowthRecurrencePersistenceAndOccurrenceLeasePostgres(t *testing.T) {
 	}
 	if storedStatus != "created" || storedOrderID != order.ID || storedOrdinal != 2 {
 		t.Fatalf("persisted occurrence/cursor mismatch: status=%q order=%q ordinal=%d", storedStatus, storedOrderID, storedOrdinal)
+	}
+	if _, err = store.PauseServiceSubscription(ctx, customer, enrolled.Subscription.ID, "growth-subscription-pause", "pause after occurrence"); err != nil {
+		t.Fatalf("pause subscription after occurrence: %v", err)
+	}
+	replayedOrder, replayCreated, err := store.CreateScheduledOrderForSubscriptionOccurrence(
+		ctx, customer, enrolled.Subscription.ID, occurrence.IdempotencyKey,
+		occurrence.ScheduledAt, "Test Region", "Test City", "Test Area", addressID, nil,
+	)
+	if err != nil || replayCreated || replayedOrder.ID != order.ID {
+		t.Fatalf("paused subscription must still replay its existing order: %#v created=%v err=%v", replayedOrder, replayCreated, err)
+	}
+	if _, _, err = store.CreateScheduledOrderForSubscriptionOccurrence(
+		ctx, customer, enrolled.Subscription.ID, "growth-new-after-pause-"+seedID,
+		occurrence.ScheduledAt.Add(24*time.Hour), "Test Region", "Test City", "Test Area", addressID, nil,
+	); err != ErrServiceSubscriptionStateConflict {
+		t.Fatalf("paused subscription must reject a new occurrence, got %v", err)
 	}
 	if _, _, err = repository.CreatePolicy(ctx, tenantID, enrolled.Subscription.ID, otherCustomerID, policy, anchorAt, approvedAt); err == nil {
 		t.Fatal("a different customer must not approve recurrence policy for this subscription")
