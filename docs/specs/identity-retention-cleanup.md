@@ -34,6 +34,14 @@ Do not infer eligibility from creation time alone when the authoritative termina
 
 ## Bounded, resumable execution
 
+### Read-only preview behavior
+
+The preview uses a read-only repeatable-read transaction and one database transaction timestamp. It applies a per-record-class candidate limit, reports truncation explicitly, and returns only aggregate counts by fixed class and finite reason code. It must not return record IDs, phone values, OTPs, token hashes, device identifiers or raw provider errors.
+
+OTP issuance currently counts every challenge created in the preceding one-hour window, regardless of consumed/invalidated state. A challenge inside that existing rate-limit evidence window is therefore protected from cleanup even when its terminal-state retention interval has elapsed.
+
+Auth sessions are evaluated as complete families. The preview uses the latest family terminal timestamp and maximum refresh expiry; any active family member, open replay window, offline-command foreign-key reference, missing offline-command reference registry, or unknown external foreign key preserves the family. An incomplete dependency inventory is not interpreted as an unreferenced row.
+
 The worker must:
 - refuse destructive mode when any required policy is absent or invalid;
 - support a read-only preview/dry-run that reports counts by fixed record class and outcome, never identity or phone values;
