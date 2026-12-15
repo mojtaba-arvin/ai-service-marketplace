@@ -184,12 +184,14 @@ CREATE TABLE IF NOT EXISTS growth_occurrences (
     ordinal bigint NOT NULL CHECK (ordinal > 0),
     scheduled_at timestamptz NOT NULL,
     idempotency_key text NOT NULL UNIQUE CHECK (length(btrim(idempotency_key)) BETWEEN 1 AND 200),
-    status text NOT NULL CHECK (status IN ('pending','created','retryable_failed','terminal_failed','consent_blocked')),
+    status text NOT NULL CHECK (status IN ('pending','processing','created','retryable_failed','terminal_failed','consent_blocked')),
     order_id text UNIQUE REFERENCES orders(id) ON DELETE RESTRICT,
     attempt_count integer NOT NULL DEFAULT 0 CHECK (attempt_count >= 0),
     next_attempt_at timestamptz,
     last_error_code text CHECK (last_error_code IS NULL OR length(btrim(last_error_code)) BETWEEN 1 AND 120),
     last_attempt_at timestamptz,
+    lease_owner text,
+    lease_expires_at timestamptz,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     FOREIGN KEY (subscription_id, tenant_id)
@@ -198,12 +200,13 @@ CREATE TABLE IF NOT EXISTS growth_occurrences (
         REFERENCES growth_recurrence_policies(id, tenant_id, subscription_id) ON DELETE RESTRICT,
     UNIQUE (tenant_id, subscription_id, policy_id, ordinal),
     CHECK ((status = 'created' AND order_id IS NOT NULL) OR (status <> 'created' AND order_id IS NULL)),
-    CHECK ((status = 'retryable_failed' AND next_attempt_at IS NOT NULL) OR (status <> 'retryable_failed' AND next_attempt_at IS NULL))
+    CHECK ((status = 'retryable_failed' AND next_attempt_at IS NOT NULL) OR (status <> 'retryable_failed' AND next_attempt_at IS NULL)),
+    CHECK ((status = 'processing' AND lease_owner IS NOT NULL AND lease_expires_at IS NOT NULL) OR (status <> 'processing' AND lease_owner IS NULL AND lease_expires_at IS NULL))
 );
 
 CREATE INDEX IF NOT EXISTS growth_occurrences_retry_idx
     ON growth_occurrences(status, next_attempt_at, scheduled_at)
-    WHERE status IN ('pending','retryable_failed','consent_blocked');
+    WHERE status IN ('pending','processing','retryable_failed','consent_blocked');
 
 CREATE OR REPLACE FUNCTION validate_growth_occurrence_insert() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
@@ -256,14 +259,27 @@ BEGIN
         RAISE EXCEPTION 'created and terminal growth occurrences are terminal';
     END IF;
 
-    IF OLD.status = 'pending' AND NEW.status NOT IN ('pending','created','retryable_failed','terminal_failed','consent_blocked') THEN
+    IF OLD.status = 'pending' AND NEW.status NOT IN ('pending','processing') THEN
         RAISE EXCEPTION 'invalid growth occurrence state transition';
     END IF;
-    IF OLD.status = 'retryable_failed' AND NEW.status NOT IN ('pending','created','retryable_failed','terminal_failed','consent_blocked') THEN
+    IF OLD.status = 'retryable_failed' AND NEW.status NOT IN ('processing','retryable_failed') THEN
         RAISE EXCEPTION 'invalid growth occurrence retry transition';
+    END IF;
+    IF OLD.status = 'processing' AND NEW.status NOT IN ('processing','created','retryable_failed','terminal_failed','consent_blocked') THEN
+        RAISE EXCEPTION 'invalid growth occurrence processing transition';
     END IF;
     IF OLD.status = 'consent_blocked' AND NEW.status NOT IN ('pending','consent_blocked','terminal_failed') THEN
         RAISE EXCEPTION 'invalid growth occurrence consent transition';
+    END IF;
+
+    IF NEW.status = 'processing' THEN
+        IF NEW.lease_owner IS NULL OR length(btrim(NEW.lease_owner)) = 0
+           OR NEW.lease_expires_at IS NULL OR NEW.lease_expires_at <= now()
+           OR NEW.attempt_count <> OLD.attempt_count + 1 THEN
+            RAISE EXCEPTION 'processing occurrence requires a future lease and exactly one new attempt';
+        END IF;
+    ELSIF NEW.lease_owner IS NOT NULL OR NEW.lease_expires_at IS NOT NULL THEN
+        RAISE EXCEPTION 'non-processing occurrence cannot retain a worker lease';
     END IF;
 
     IF NEW.order_id IS DISTINCT FROM OLD.order_id AND OLD.order_id IS NOT NULL THEN
@@ -271,6 +287,9 @@ BEGIN
     END IF;
 
     IF NEW.status = 'created' THEN
+        IF OLD.status <> 'processing' OR OLD.lease_owner IS NULL THEN
+            RAISE EXCEPTION 'only a leased processing occurrence may become created';
+        END IF;
         SELECT customer_identity_id INTO subscription_customer
           FROM service_subscriptions
          WHERE id = NEW.subscription_id AND tenant_id = NEW.tenant_id;
