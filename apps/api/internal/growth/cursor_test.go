@@ -100,3 +100,22 @@ func TestScheduleCursorDueUsesUTCInstant(t *testing.T) {
 		t.Fatalf("due occurrence = %+v, error = %v", occurrence, err)
 	}
 }
+
+func TestScheduleCursorRejectsOrdinalOutsidePostgresBigint(t *testing.T) {
+	cursor := ScheduleCursor{
+		SubscriptionID: "subscription-1",
+		Policy: RecurrencePolicy{
+			Reference: "package-version-17",
+			Version: 1,
+			IntervalUnit: IntervalDay,
+			IntervalCount: 1,
+			TimeZone: "UTC",
+			Consent: testConsentScope(),
+		},
+		AnchorAt: time.Date(2026, time.January, 1, 9, 0, 0, 0, time.UTC),
+		NextOrdinal: maxOccurrenceOrdinal + 1,
+	}
+	if _, err := cursor.Current(); !errors.Is(err, ErrCursorExhausted) {
+		t.Fatalf("out-of-range ordinal error = %v, want ErrCursorExhausted", err)
+	}
+}
