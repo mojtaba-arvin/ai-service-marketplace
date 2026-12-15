@@ -66,6 +66,16 @@ func TestRunRequiresExplicitPolicyAndRejectsMalformedPolicyBeforeDatabaseAccess(
 	if err := run(context.Background(), env(values), io.Discard); !errors.Is(err, marketplace.ErrIdentityRetentionPolicyUnconfigured) {
 		t.Fatalf("malformed policy must fail before database access: %v", err)
 	}
+	validPolicy := `{"policy_id":"p1","version":"v1","effective_at":"2026-12-01T00:00:00Z","approved_by":"owner","evidence_ref":"policy-ref","rules":[{"record_class":"otp_challenge","retention_seconds":60}]}`
+	if err := os.WriteFile(path, []byte(validPolicy), 0600); err != nil {
+		t.Fatal(err)
+	}
+	values["IDENTITY_RETENTION_POLICY_FILE"] = path
+	values["IDENTITY_RETENTION_PREVIEW_LIMIT"] = "0"
+	if err := run(context.Background(), env(values), io.Discard); err == nil || !strings.Contains(err.Error(), "IDENTITY_RETENTION_PREVIEW_LIMIT") {
+		t.Fatalf("invalid limit must fail before database access: %v", err)
+	}
+	delete(values, "IDENTITY_RETENTION_PREVIEW_LIMIT")
 	values["IDENTITY_RETENTION_POLICY_FILE"] = filepath.Join(dir, "missing.json")
 	if err := run(context.Background(), env(values), io.Discard); err == nil || !strings.Contains(err.Error(), "read adopter retention policy") {
 		t.Fatalf("missing policy file must fail: %v", err)
