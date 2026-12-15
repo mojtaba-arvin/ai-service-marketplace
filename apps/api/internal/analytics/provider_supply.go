@@ -113,6 +113,42 @@ func BuildProviderSupplySnapshot(tenantID, marketCode string, snapshotAt time.Ti
 		return result, nil
 	}
 
+	type lifecycleInstant struct {
+		providerID string
+		occurredAt string
+	}
+	instantChanges := make(map[lifecycleInstant]map[string]bool)
+	for _, event := range ordered {
+		instant := lifecycleInstant{providerID: event.ProviderID, occurredAt: event.OccurredAt.UTC().Format(time.RFC3339Nano)}
+		changes := map[string]bool{}
+		switch event.Type {
+		case "provider.verified":
+			changes["verified"] = true
+		case "provider.activated":
+			changes["active"] = true
+		case "provider.deactivated":
+			changes["active"] = false
+		case "provider.revoked":
+			changes["verified"] = false
+			changes["active"] = false
+		}
+		seen := instantChanges[instant]
+		if seen == nil {
+			seen = make(map[string]bool)
+			instantChanges[instant] = seen
+		}
+		for dimension, value := range changes {
+			if prior, ok := seen[dimension]; ok && prior != value {
+				result.Status = "incomplete"
+				result.QuarantinedEventCount++
+			}
+			seen[dimension] = value
+		}
+	}
+	if result.QuarantinedEventCount > 0 {
+		return result, nil
+	}
+
 	states := make(map[string]providerLifecycleState)
 	for _, event := range ordered {
 		state := states[event.ProviderID]
