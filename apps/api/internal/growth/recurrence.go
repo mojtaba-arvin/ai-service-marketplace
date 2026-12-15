@@ -86,18 +86,44 @@ func (p RecurrencePolicy) OccurrenceAt(anchor time.Time, ordinal int64) (time.Ti
 		return time.Time{}, ErrInvalidRecurrencePolicy
 	}
 	local := anchor.In(location)
-	count := int64(p.IntervalCount) * ordinal
+	const maxInt64 = int64(1<<63 - 1)
+	intervalCount := int64(p.IntervalCount)
+	if intervalCount <= 0 || ordinal > maxInt64/intervalCount {
+		return time.Time{}, ErrInvalidRecurrencePolicy
+	}
+	count := intervalCount * ordinal
+	maxInt := int64(int(^uint(0) >> 1))
+	anchorMonthIndex := int64(local.Year())*12 + int64(local.Month()) - 1
 	var target time.Time
 	switch p.IntervalUnit {
 	case IntervalDay:
+		if count > maxInt {
+			return time.Time{}, ErrInvalidRecurrencePolicy
+		}
 		target = local.AddDate(0, 0, int(count))
 	case IntervalWeek:
+		if count > maxInt/7 {
+			return time.Time{}, ErrInvalidRecurrencePolicy
+		}
 		target = local.AddDate(0, 0, int(count*7))
 	case IntervalMonth:
+		if count > maxInt || anchorMonthIndex > maxInt-count {
+			return time.Time{}, ErrInvalidRecurrencePolicy
+		}
 		target = addMonthsClamped(local, int(count))
 	case IntervalYear:
-		target = addMonthsClamped(local, int(count*12))
+		if count > maxInt/12 {
+			return time.Time{}, ErrInvalidRecurrencePolicy
+		}
+		months := count * 12
+		if anchorMonthIndex > maxInt-months {
+			return time.Time{}, ErrInvalidRecurrencePolicy
+		}
+		target = addMonthsClamped(local, int(months))
 	default:
+		return time.Time{}, ErrInvalidRecurrencePolicy
+	}
+	if !target.After(local) {
 		return time.Time{}, ErrInvalidRecurrencePolicy
 	}
 	// AddDate and time.Date normalize nonexistent DST wall-clock times. Reject
