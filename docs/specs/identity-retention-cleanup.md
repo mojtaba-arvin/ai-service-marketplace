@@ -40,7 +40,7 @@ The preview uses a read-only repeatable-read transaction and one database transa
 
 OTP issuance currently counts every challenge created in the preceding one-hour window, regardless of consumed/invalidated state. A challenge inside that existing rate-limit evidence window is therefore protected from cleanup even when its terminal-state retention interval has elapsed.
 
-Auth sessions are evaluated as complete families. The preview uses the latest family terminal timestamp and maximum refresh expiry; any active family member, open replay window, offline-command foreign-key reference, missing offline-command reference registry, or unknown external foreign key preserves the family. An incomplete dependency inventory is not interpreted as an unreferenced row.
+Auth sessions are evaluated as complete families. The preview uses the latest family terminal timestamp and maximum refresh expiry; any active family member, open replay window, offline-command foreign-key reference, cross-family replacement reference, missing offline-command reference registry, or unknown external foreign key preserves the family. An incomplete dependency inventory is not interpreted as an unreferenced row.
 
 The worker must:
 - refuse destructive mode when any required policy is absent or invalid;
