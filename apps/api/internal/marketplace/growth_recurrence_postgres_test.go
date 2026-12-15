@@ -1,0 +1,341 @@
+package marketplace
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/growth"
+)
+
+func applyGrowthRecurrenceTestMigrations(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
+	t.Helper()
+	entries, err := os.ReadDir(filepath.Join("..", "..", "migrations"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if entry.IsDir() || filepath.Ext(entry.Name()) != ".sql" {
+			continue
+		}
+		raw, readErr := os.ReadFile(filepath.Join("..", "..", "migrations", entry.Name()))
+		if readErr != nil {
+			t.Fatalf("read %s: %v", entry.Name(), readErr)
+		}
+		if _, err = execMigrationScript(ctx, pool, raw); err != nil {
+			t.Fatalf("apply %s: %v", entry.Name(), err)
+		}
+	}
+}
+
+func TestGrowthRecurrencePersistenceAndOccurrenceLeasePostgres(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_URL is not configured")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	defer cancel()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	applyGrowthRecurrenceTestMigrations(t, ctx, pool)
+
+	seedID, err := newID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tenantID := "growth-tenant-" + seedID[:8]
+	customerID := "growth-customer-" + seedID
+	otherCustomerID := "growth-other-customer-" + seedID
+	operatorID := "growth-operator-" + seedID
+	insertServicePackageTestIdentity(t, ctx, pool, customerID, tenantID, RoleCustomer)
+	insertServicePackageTestIdentity(t, ctx, pool, otherCustomerID, tenantID, RoleCustomer)
+	if _, err = pool.Exec(ctx, "INSERT INTO phone_identities(id,phone_e164) VALUES($1,$2)",
+		operatorID, fmt.Sprintf("+1%014d", time.Now().UnixNano()%100000000000000)); err != nil {
+		t.Fatal(err)
+	}
+	operator := Actor{SubjectID: operatorID, TenantID: platformTenantID, Role: RoleOperator}
+	if err = ensureTestOperatorGrants(ctx, pool, operator, ActionCatalogManage); err != nil {
+		t.Fatal(err)
+	}
+	customer := Actor{SubjectID: customerID, TenantID: tenantID, Role: RoleCustomer}
+
+	marketCode := unusedServicePackageTestMarket(t, ctx, pool)
+	if _, err = pool.Exec(ctx, `INSERT INTO markets(code,default_locale,currency,timezone,policy_version,enabled)
+		VALUES($1,'en','USD','UTC','growth-test-v1',true)`, marketCode); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = pool.Exec(ctx, `INSERT INTO market_locales(market_code,locale,is_default)
+		VALUES($1,'en',true)`, marketCode); err != nil {
+		t.Fatal(err)
+	}
+	categoryID, err := newID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = pool.Exec(ctx, `INSERT INTO service_categories(id,slug,display_name,enabled)
+		VALUES($1,$2,'Growth recurrence test category',true)`, categoryID, "growth-test-"+seedID[:8]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = pool.Exec(ctx, `INSERT INTO market_category_visibility(market_code,category_id,visible)
+		VALUES($1,$2,true)`, marketCode, categoryID); err != nil {
+		t.Fatal(err)
+	}
+	menuID, err := newID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = pool.Exec(ctx, `INSERT INTO service_price_menus(id,category_id,service_code)
+		VALUES($1,$2,'growth-recurrence-test')`, menuID, categoryID); err != nil {
+		t.Fatal(err)
+	}
+	priceVersionID, err := newID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = pool.Exec(ctx, `INSERT INTO service_price_versions(id,menu_id,version_no,amount_minor,currency)
+		VALUES($1,$2,1,4500,'USD')`, priceVersionID, menuID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = pool.Exec(ctx, "UPDATE service_price_menus SET active_version_id=$2 WHERE id=$1", menuID, priceVersionID); err != nil {
+		t.Fatal(err)
+	}
+
+	store := &Store{DB: pool}
+	pkg, err := store.CreateServicePackage(ctx, operator, marketCode, menuID, "growth-package-create")
+	if err != nil {
+		t.Fatalf("create service package: %v", err)
+	}
+	draft, err := store.CreateServicePackageVersionDraft(ctx, operator, pkg.ID, priceVersionID, "growth-version-create", "month", 1,
+		[]ServicePackageEntitlement{{Code: "cleaning-visits", Quantity: 1, Unit: "visit"}})
+	if err != nil {
+		t.Fatalf("create package version draft: %v", err)
+	}
+	published, err := store.PublishServicePackageVersion(ctx, operator, draft.ID, "growth-version-publish")
+	if err != nil {
+		t.Fatalf("publish package version: %v", err)
+	}
+	enrolled, err := store.EnrollServicePackage(ctx, customer, published.ID, "growth-subscription-enroll", time.Now().UTC().Add(time.Hour))
+	if err != nil {
+		t.Fatalf("enroll package: %v", err)
+	}
+	if enrolled.Subscription.State != "pending_approval" {
+		t.Fatalf("subscription state = %q, want pending_approval", enrolled.Subscription.State)
+	}
+	if _, err = store.ApproveServiceSubscription(ctx, customer, enrolled.Subscription.ID, enrolled.Subscription.SnapshotSHA256, "growth-subscription-approve"); err != nil {
+		t.Fatalf("approve service subscription: %v", err)
+	}
+	newActivePriceVersionID, err := newID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = pool.Exec(ctx, `INSERT INTO service_price_versions(id,menu_id,version_no,amount_minor,currency)
+		VALUES($1,$2,2,5900,'USD')`, newActivePriceVersionID, menuID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = pool.Exec(ctx, "UPDATE service_price_menus SET active_version_id=$2 WHERE id=$1", menuID, newActivePriceVersionID); err != nil {
+		t.Fatal(err)
+	}
+
+	repository, err := growth.NewPostgresRepository(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy := growth.RecurrencePolicy{
+		Reference: "package-version-" + published.ID,
+		Version: 1,
+		IntervalUnit: growth.IntervalDay,
+		IntervalCount: 1,
+		TimeZone: "UTC",
+		Consent: growth.ConsentScope{MarketID: marketCode, Locale: "en", Purpose: "test-purpose"},
+	}
+	approvedAt := time.Now().UTC().Truncate(time.Microsecond)
+	anchorAt := approvedAt.Add(-time.Hour)
+	cursor, policyID, err := repository.CreatePolicy(ctx, tenantID, enrolled.Subscription.ID, customerID, policy, anchorAt, approvedAt)
+	if err != nil {
+		t.Fatalf("create recurrence policy: %v", err)
+	}
+	if policyID == "" || cursor.NextOrdinal != 1 || cursor.PolicyID != policyID {
+		t.Fatalf("unexpected initial recurrence cursor: %#v policy=%q", cursor, policyID)
+	}
+	if _, err = pool.Exec(ctx, `UPDATE growth_schedule_cursors
+		SET next_ordinal = 2, next_scheduled_at = next_scheduled_at + interval '1 day'
+		WHERE tenant_id = $1 AND subscription_id = $2`, tenantID, enrolled.Subscription.ID); err == nil {
+		t.Fatal("database must reject cursor advancement without a created occurrence")
+	}
+	if _, err = pool.Exec(ctx, `UPDATE growth_recurrence_policies SET interval_count = 2
+		WHERE id = $1 AND tenant_id = $2`, policyID, tenantID); err == nil {
+		t.Fatal("database must reject mutation of a customer-approved recurrence policy")
+	}
+
+	processingNow := approvedAt.Add(24 * time.Hour)
+	due, err := repository.ListDue(ctx, processingNow, 10)
+	if err != nil {
+		t.Fatalf("list due recurrence schedules: %v", err)
+	}
+	if len(due) != 1 || due[0].SubscriptionID != enrolled.Subscription.ID {
+		t.Fatalf("due schedules = %#v, want the active subscription", due)
+	}
+	occurrence, claimed, err := repository.ClaimDue(ctx, due[0], "worker-one", processingNow, processingNow.Add(5*time.Minute))
+	if err != nil || !claimed || occurrence.Status != growth.OccurrenceProcessing || occurrence.AttemptCount != 1 {
+		t.Fatalf("first occurrence claim: %#v claimed=%v err=%v", occurrence, claimed, err)
+	}
+	secondClaim, claimed, err := repository.ClaimDue(ctx, due[0], "worker-two", processingNow, processingNow.Add(5*time.Minute))
+	if err != nil || claimed {
+		t.Fatalf("unexpired occurrence lease must exclude a second worker: %#v claimed=%v err=%v", secondClaim, claimed, err)
+	}
+
+	retryAt := processingNow.Add(time.Minute)
+	if err = repository.MarkFailure(ctx, tenantID, occurrence.ID, "worker-one", growth.OccurrenceRetryableFailed, "transient_test", &retryAt); err != nil {
+		t.Fatalf("record retryable failure: %v", err)
+	}
+	notDue, err := repository.ListDue(ctx, processingNow, 10)
+	if err != nil || len(notDue) != 0 {
+		t.Fatalf("retry must not run before its explicit next_attempt_at: %#v %v", notDue, err)
+	}
+	retryDue, err := repository.ListDue(ctx, processingNow.Add(2*time.Minute), 10)
+	if err != nil || len(retryDue) != 1 {
+		t.Fatalf("retry should become due at its explicit retry time: %#v %v", retryDue, err)
+	}
+	occurrence, claimed, err = repository.ClaimDue(ctx, retryDue[0], "worker-two", processingNow.Add(2*time.Minute), processingNow.Add(7*time.Minute))
+	if err != nil || !claimed || occurrence.Status != growth.OccurrenceProcessing || occurrence.AttemptCount != 2 {
+		t.Fatalf("retry occurrence claim: %#v claimed=%v err=%v", occurrence, claimed, err)
+	}
+	if err = repository.MarkFailure(ctx, tenantID, occurrence.ID, "worker-two", growth.OccurrenceConsentBlocked, "consent_required", nil); err != nil {
+		t.Fatalf("record consent block: %v", err)
+	}
+	blockedDue, err := repository.ListDue(ctx, processingNow.Add(3*time.Minute), 10)
+	if err != nil || len(blockedDue) != 1 {
+		t.Fatalf("consent-blocked occurrence must remain visible and unadvanced: %#v %v", blockedDue, err)
+	}
+	blocked, claimed, err := repository.ClaimDue(ctx, blockedDue[0], "worker-three", processingNow.Add(3*time.Minute), processingNow.Add(8*time.Minute))
+	if err != nil || !claimed || blocked.Status != growth.OccurrenceConsentBlocked || blocked.AttemptCount != 2 {
+		t.Fatalf("consent-blocked occurrence must not consume an attempt or lease: %#v claimed=%v err=%v", blocked, claimed, err)
+	}
+	if err = repository.RequeueConsentBlocked(ctx, tenantID, occurrence.ID); err != nil {
+		t.Fatalf("requeue after consent.Require succeeds: %v", err)
+	}
+	dueAgain, err := repository.ListDue(ctx, processingNow.Add(3*time.Minute), 10)
+	if err != nil || len(dueAgain) != 1 {
+		t.Fatalf("re-authorized occurrence should be due with the same identity: %#v %v", dueAgain, err)
+	}
+	occurrence, claimed, err = repository.ClaimDue(ctx, dueAgain[0], "worker-three", processingNow.Add(3*time.Minute), processingNow.Add(8*time.Minute))
+	if err != nil || !claimed || occurrence.Status != growth.OccurrenceProcessing || occurrence.AttemptCount != 3 {
+		t.Fatalf("re-authorized occurrence claim: %#v claimed=%v err=%v", occurrence, claimed, err)
+	}
+
+	addressID := "growth-address-" + seedID
+	if _, err = pool.Exec(ctx, `INSERT INTO customer_addresses(
+		id,identity_id,tenant_id,market_code,locale,label,address_line1,locality,country_code,formatted_address,is_default
+	) VALUES($1,$2,$3,$4,'en','Home','1 Example Street','Test City',$5,'1 Example Street, Test City',true)`,
+		addressID, customerID, tenantID, marketCode, marketCode); err != nil {
+		t.Fatal(err)
+	}
+	wrongKeyOrder, wrongKeyCreated, err := store.CreateScheduledOrderForSubscriptionOccurrence(
+		ctx, customer, enrolled.Subscription.ID, "wrong-"+occurrence.IdempotencyKey,
+		occurrence.ScheduledAt, "Test Region", "Test City", "Test Area", addressID, nil,
+	)
+	if err != nil || !wrongKeyCreated {
+		t.Fatalf("create wrong-key control order: %#v created=%v err=%v", wrongKeyOrder, wrongKeyCreated, err)
+	}
+	if err = repository.CompleteOccurrence(ctx, tenantID, occurrence.ID, "worker-three", wrongKeyOrder.ID, processingNow.Add(4*time.Minute)); err == nil {
+		t.Fatal("occurrence must reject an order whose idempotency key differs from the occurrence key")
+	}
+
+	order, created, err := store.CreateScheduledOrderForSubscriptionOccurrence(
+		ctx, customer, enrolled.Subscription.ID, occurrence.IdempotencyKey,
+		occurrence.ScheduledAt, "Test Region", "Test City", "Test Area", addressID, nil,
+	)
+	if err != nil || !created {
+		t.Fatalf("create pinned-price occurrence order: %#v created=%v err=%v", order, created, err)
+	}
+	if order.PriceVersionID == nil || *order.PriceVersionID != priceVersionID {
+		t.Fatalf("occurrence order price version = %v, want immutable subscription snapshot %q (not current menu version %q)", order.PriceVersionID, priceVersionID, newActivePriceVersionID)
+	}
+	if err = repository.CompleteOccurrence(ctx, tenantID, occurrence.ID, "worker-three", order.ID, processingNow.Add(4*time.Minute)); err != nil {
+		t.Fatalf("complete occurrence and advance cursor: %v", err)
+	}
+	afterCompletion, err := repository.ListDue(ctx, processingNow.Add(4*time.Minute), 10)
+	if err != nil || len(afterCompletion) != 0 {
+		t.Fatalf("cursor must advance only after the order is created: %#v %v", afterCompletion, err)
+	}
+	var storedStatus, storedOrderID string
+	var storedOrdinal int64
+	if err = pool.QueryRow(ctx, `SELECT o.status, o.order_id, c.next_ordinal
+		FROM growth_occurrences o
+		JOIN growth_schedule_cursors c
+		  ON c.tenant_id=o.tenant_id AND c.subscription_id=o.subscription_id
+		WHERE o.id=$1`, occurrence.ID).Scan(&storedStatus, &storedOrderID, &storedOrdinal); err != nil {
+		t.Fatal(err)
+	}
+	if storedStatus != "created" || storedOrderID != order.ID || storedOrdinal != 2 {
+		t.Fatalf("persisted occurrence/cursor mismatch: status=%q order=%q ordinal=%d", storedStatus, storedOrderID, storedOrdinal)
+	}
+	lockTx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lockTx.Rollback(ctx)
+	if _, err = lockTx.Exec(ctx, "SELECT id FROM service_subscriptions WHERE id=$1 FOR UPDATE", enrolled.Subscription.ID); err != nil {
+		_ = lockTx.Rollback(ctx)
+		t.Fatalf("hold subscription row lock: %v", err)
+	}
+	type orderResult struct {
+		order   Order
+		created bool
+		err     error
+	}
+	orderResultCh := make(chan orderResult, 1)
+	started := make(chan struct{})
+	go func() {
+		close(started)
+		lockedOrder, lockedCreated, lockedErr := store.CreateScheduledOrderForSubscriptionOccurrence(
+			ctx, customer, enrolled.Subscription.ID, "growth-lock-boundary-"+seedID,
+			processingNow.Add(48*time.Hour), "Test Region", "Test City", "Test Area", addressID, nil,
+		)
+		orderResultCh <- orderResult{order: lockedOrder, created: lockedCreated, err: lockedErr}
+	}()
+	<-started
+	select {
+	case result := <-orderResultCh:
+		_ = lockTx.Rollback(ctx)
+		t.Fatalf("occurrence order creation bypassed the Pricing subscription row lock: %#v", result)
+	case <-time.After(100 * time.Millisecond):
+	}
+	if err = lockTx.Commit(ctx); err != nil {
+		t.Fatalf("release subscription row lock: %v", err)
+	}
+	select {
+	case result := <-orderResultCh:
+		if result.err != nil || !result.created || result.order.ID == "" {
+			t.Fatalf("order creation after subscription lock release: %#v", result)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("order creation did not resume after subscription row lock release")
+	}
+	if _, err = store.PauseServiceSubscription(ctx, customer, enrolled.Subscription.ID, "growth-subscription-pause", "pause after occurrence"); err != nil {
+		t.Fatalf("pause subscription after occurrence: %v", err)
+	}
+	replayedOrder, replayCreated, err := store.CreateScheduledOrderForSubscriptionOccurrence(
+		ctx, customer, enrolled.Subscription.ID, occurrence.IdempotencyKey,
+		occurrence.ScheduledAt, "Test Region", "Test City", "Test Area", addressID, nil,
+	)
+	if err != nil || replayCreated || replayedOrder.ID != order.ID {
+		t.Fatalf("paused subscription must still replay its existing order: %#v created=%v err=%v", replayedOrder, replayCreated, err)
+	}
+	if _, _, err = store.CreateScheduledOrderForSubscriptionOccurrence(
+		ctx, customer, enrolled.Subscription.ID, "growth-new-after-pause-"+seedID,
+		occurrence.ScheduledAt.Add(24*time.Hour), "Test Region", "Test City", "Test Area", addressID, nil,
+	); err != ErrServiceSubscriptionStateConflict {
+		t.Fatalf("paused subscription must reject a new occurrence, got %v", err)
+	}
+	if _, _, err = repository.CreatePolicy(ctx, tenantID, enrolled.Subscription.ID, otherCustomerID, policy, anchorAt, approvedAt); err == nil {
+		t.Fatal("a different customer must not approve recurrence policy for this subscription")
+	}
+}

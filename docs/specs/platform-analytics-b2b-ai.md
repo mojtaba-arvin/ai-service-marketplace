@@ -1,7 +1,7 @@
 # M8–M14 — Messaging, Admin, Growth, Analytics, B2B, Platform and AI Specification
 
 **Feature IDs:** MSG-001–MSG-006, ADMIN-001–ADMIN-006, GROW-001–GROW-004, AN-001–AN-003, B2B-001–B2B-005, PLAT-001–PLAT-007, AI-001, AI-005–AI-010  
-**Status:** adapter, outbox, market-config and AI intake/evaluation foundations exist. Growth, analytics, B2B and several admin capabilities remain backlog.
+**Status:** adapter, outbox, market-config and AI intake/evaluation foundations exist. The Growth recurrence engine/persistence foundation is under review in PR #860; other Growth capabilities, analytics, B2B and several admin capabilities remain backlog.
 
 ## Platform and adapters (M13)
 
@@ -18,6 +18,18 @@ Notification preferences and provider delivery adapters remain distinct backlog 
 ## Admin (M9)
 
 The API is the authorization boundary. Operator/support roles are tenant-scoped and sensitive actions require audit evidence. The admin UI must never rely on hidden controls as authorization. Market configuration changes require explicit permission, validation, audit and fail-closed rollback.
+
+## Growth (M10)
+
+Growth owns service-region SEO, content, referrals, campaigns, attribution, A/B experiments and lifecycle messaging. Recurring service-plan scheduling is a distinct GROW-002 capability and does not change the ownership of subscription commercial or financial state.
+
+- **Pricing / #340** owns package definitions, immutable commercial snapshots, customer approval, subscription lifecycle state/transitions and audit. Growth must not duplicate or write Pricing-owned lifecycle state.
+- **Growth / #287** owns the separately approved recurrence policy reference, schedule cursor, occurrence identity/idempotency, retry/failure state and schedule-generation orchestration. Service cadence is independent of the Pricing billing interval.
+- **Orders** owns scheduled-order creation through `marketplace.Store.CreateScheduledOrderForSubscriptionOccurrence`. It locks the Pricing subscription row, derives the exact immutable snapshot price-version ID, and creates the order/outbox event in that same transaction. Growth must not write order tables or resolve a replacement active price.
+- **Consent / #850** owns purpose-specific grants and revocations. The production worker must call `consent.Service.Require` immediately before every new occurrence; Growth must not create another consent store.
+- **Finance** owns payment collection and ledger postings. A scheduled occurrence is not a charge instruction.
+- PR #860 implements the timezone-aware recurrence policy/engine/cursor, stable occurrence idempotency, migration 070, Growth-owned PostgreSQL policy/cursor/occurrence persistence, worker lease/retry/failure state and PostgreSQL integration coverage. This is an engine/persistence foundation only; it does not add a production worker, HTTP activation or payment behavior.
+- Before production activation, #287 still requires the dedicated worker and Docker/Compose wiring and the immediate current-consent check. Worker-level concurrency and consent-revocation tests remain. Pause/resume catch-up, fulfillment-context source/lifecycle, exact consent scope and retry policy remain explicit product decisions in #869. Missing policy/context/consent must fail closed; no implicit defaults are allowed.
 
 ## Analytics (M12)
 
