@@ -138,3 +138,33 @@ func TestOccurrenceIdempotencyKeyBindsSubscriptionPolicyAndInstant(t *testing.T)
 		t.Fatalf("idempotency key length = %d, want <= 200", len(first))
 	}
 }
+
+func TestOccurrenceAtRejectsArithmeticOverflow(t *testing.T) {
+	anchor := time.Date(2026, time.January, 1, 9, 0, 0, 0, time.UTC)
+	maxInterval := int(^uint(0) >> 1)
+	cases := []struct {
+		name    string
+		unit    IntervalUnit
+		count   int
+		ordinal int64
+	}{
+		{name: "day multiplication", unit: IntervalDay, count: maxInterval, ordinal: 2},
+		{name: "week day conversion", unit: IntervalWeek, count: maxInterval, ordinal: 1},
+		{name: "year month conversion", unit: IntervalYear, count: maxInterval, ordinal: 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			policy := RecurrencePolicy{
+				Reference: "package-version-17",
+				Version: 1,
+				IntervalUnit: tc.unit,
+				IntervalCount: tc.count,
+				TimeZone: "UTC",
+				Consent: testConsentScope(),
+			}
+			if _, err := policy.OccurrenceAt(anchor, tc.ordinal); !errors.Is(err, ErrInvalidRecurrencePolicy) {
+				t.Fatalf("overflow error = %v, want ErrInvalidRecurrencePolicy", err)
+			}
+		})
+	}
+}
