@@ -226,6 +226,17 @@ func TestGrowthRecurrencePersistenceAndOccurrenceLeasePostgres(t *testing.T) {
 		addressID, customerID, tenantID, marketCode, marketCode); err != nil {
 		t.Fatal(err)
 	}
+	wrongKeyOrder, wrongKeyCreated, err := store.CreateScheduledOrderFromSubscription(
+		ctx, customer, "wrong-"+occurrence.IdempotencyKey, menuID, priceVersionID,
+		occurrence.ScheduledAt, marketCode, "Test Region", "Test City", "Test Area", addressID, nil,
+	)
+	if err != nil || !wrongKeyCreated {
+		t.Fatalf("create wrong-key control order: %#v created=%v err=%v", wrongKeyOrder, wrongKeyCreated, err)
+	}
+	if err = repository.CompleteOccurrence(ctx, tenantID, occurrence.ID, "worker-three", wrongKeyOrder.ID, processingNow.Add(4*time.Minute)); err == nil {
+		t.Fatal("occurrence must reject an order whose idempotency key differs from the occurrence key")
+	}
+
 	order, created, err := store.CreateScheduledOrderFromSubscription(
 		ctx, customer, occurrence.IdempotencyKey, menuID, priceVersionID,
 		occurrence.ScheduledAt, marketCode, "Test Region", "Test City", "Test Area", addressID, nil,
