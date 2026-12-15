@@ -203,12 +203,21 @@ func previewIdentitySessionFamilies(ctx context.Context, tx pgx.Tx, policy Ident
 			       max(s.refresh_expires_at) AS replay_window_until,
 			       bool_or(s.revoked_at IS NULL AND s.refresh_expires_at > $1) AS has_active_session,
 			       bool_or(s.revoked_at IS NOT NULL) AS any_revoked,
-			       EXISTS (
-			           SELECT 1
-			           FROM professional_offline_commands c
-			           JOIN auth_sessions referenced ON referenced.id=c.session_id
-			           WHERE referenced.family_id=s.family_id
-			       ) AS has_offline_reference
+			       (
+			           EXISTS (
+			               SELECT 1
+			               FROM professional_offline_commands c
+			               JOIN auth_sessions referenced ON referenced.id=c.session_id
+			               WHERE referenced.family_id=s.family_id
+			           )
+			           OR EXISTS (
+			               SELECT 1
+			               FROM auth_sessions predecessor
+			               JOIN auth_sessions target ON target.id=predecessor.replaced_by
+			               WHERE target.family_id=s.family_id
+			                 AND predecessor.family_id <> s.family_id
+			           )
+			       ) AS has_protected_reference
 			FROM auth_sessions s
 			GROUP BY s.family_id
 			ORDER BY terminal_at ASC, s.family_id ASC
@@ -229,8 +238,8 @@ func previewIdentitySessionFamilies(ctx context.Context, tx pgx.Tx, policy Ident
 		}
 		var familyID, terminalState string
 		var terminalAt, replayWindowUntil pgtype.Timestamptz
-		var hasActiveSession, anyRevoked, hasOfflineReference bool
-		if err := rows.Scan(&familyID, &terminalAt, &replayWindowUntil, &hasActiveSession, &anyRevoked, &hasOfflineReference); err != nil {
+		var hasActiveSession, anyRevoked, hasProtectedReference bool
+		if err := rows.Scan(&familyID, &terminalAt, &replayWindowUntil, &hasActiveSession, &anyRevoked, &hasProtectedReference); err != nil {
 			return err
 		}
 		if anyRevoked {
@@ -250,7 +259,7 @@ func previewIdentitySessionFamilies(ctx context.Context, tx pgx.Tx, policy Ident
 		// The offline command table is an append-only FK dependent. If its
 		// table or expected FK is absent, or another external FK is unknown,
 		// preserve the entire family rather than assuming it is unreferenced.
-		protected := !offlineTableExists || !offlineForeignKeyExists || unknownExternalReference || hasOfflineReference
+		protected := !offlineTableExists || !offlineForeignKeyExists || unknownExternalReference || hasProtectedReference
 		decision, err := EvaluateIdentityRetention(policy, IdentityRetentionCandidate{
 			RecordClass: IdentityRetentionAuthSession,
 			TerminalState: terminalState, TerminalAt: terminal,
