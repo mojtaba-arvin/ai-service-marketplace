@@ -234,7 +234,7 @@ CREATE TRIGGER growth_occurrences_validate_insert
 BEFORE INSERT ON growth_occurrences
 FOR EACH ROW EXECUTE FUNCTION validate_growth_occurrence_insert();
 
-CREATE OR REPLACE FUNCTION guard_growth_occurrence_update() RETURNS trigger LANGUAGE plpgsql AS $
+CREATE OR REPLACE FUNCTION guard_growth_occurrence_update() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
     subscription_customer text;
     subscription_price_version text;
