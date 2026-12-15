@@ -140,3 +140,19 @@ func TestEvaluateIdentityRetentionFailsClosedWithoutClassPolicy(t *testing.T) {
 		t.Fatalf("missing class policy must fail closed: decision=%#v err=%v", decision, err)
 	}
 }
+
+func TestEvaluateIdentityRetentionPreservesOTPReferenceEvidence(t *testing.T) {
+	now := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+	policy := identityRetentionTestPolicy(now, IdentityRetentionRule{RecordClass: IdentityRetentionOTPChallenge, RetentionSeconds: 1})
+	terminalAt := now.Add(-time.Hour)
+	candidate := IdentityRetentionCandidate{
+		RecordClass: IdentityRetentionOTPChallenge,
+		TerminalState: IdentityRetentionStateInvalidated,
+		TerminalAt: &terminalAt,
+		HasProtectedReference: true,
+	}
+	decision, err := EvaluateIdentityRetention(policy, candidate, now)
+	if err != nil || decision.Eligible || decision.Reason != IdentityRetentionReasonProtectedReference {
+		t.Fatalf("protected OTP evidence must be preserved: decision=%#v err=%v", decision, err)
+	}
+}

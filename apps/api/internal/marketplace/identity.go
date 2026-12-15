@@ -29,6 +29,7 @@ const (
 	otpCodeLength       = 6
 	otpPepperMinBytes   = 32
 	otpMaxIssuancesHour = 5
+	otpIssuanceRateLimitWindow = time.Hour
 )
 
 func GenerateOTPCode() (string, error) {
@@ -70,7 +71,7 @@ func (s *Store) CreateOTPChallenge(ctx context.Context, phone, code string, pepp
 	var lockedID string
 	if err = tx.QueryRow(ctx, `SELECT id FROM phone_identities WHERE id=$1 FOR UPDATE`, persistedIdentityID).Scan(&lockedID); err != nil { return "", err }
 	var recent int
-	if err = tx.QueryRow(ctx, `SELECT count(*) FROM otp_challenges WHERE phone_identity_id=$1 AND created_at > now() - interval '1 hour'`, persistedIdentityID).Scan(&recent); err != nil { return "", err }
+	if err = tx.QueryRow(ctx, `SELECT count(*) FROM otp_challenges WHERE phone_identity_id=$1 AND created_at > now() - ($2::double precision * interval '1 second')`, persistedIdentityID, otpIssuanceRateLimitWindow.Seconds()).Scan(&recent); err != nil { return "", err }
 	if recent >= otpMaxIssuancesHour { return "", ErrOTPRateLimited }
 	if _, err = tx.Exec(ctx, `
 		UPDATE otp_challenges SET invalidated_at=now()
