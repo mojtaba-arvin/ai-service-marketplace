@@ -13,7 +13,8 @@ RUN go mod tidy \
     && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/operator-permissions-bootstrap ./cmd/operator-permissions-bootstrap \
     && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/evidence-retention-worker ./cmd/evidence-retention-worker \
     && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/evidence-key-rotation ./cmd/evidence-key-rotation \
-    && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/offline-key-rotation ./cmd/offline-key-rotation
+    && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/offline-key-rotation ./cmd/offline-key-rotation \
+    && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/growth-worker ./cmd/growth-worker
 
 FROM alpine:3.21
 RUN apk add --no-cache ca-certificates wget \
@@ -30,6 +31,7 @@ COPY --from=build /out/operator-permissions-bootstrap /app/operator-permissions-
 COPY --from=build /out/evidence-retention-worker /app/evidence-retention-worker
 COPY --from=build /out/evidence-key-rotation /app/evidence-key-rotation
 COPY --from=build /out/offline-key-rotation /app/offline-key-rotation
+COPY --from=build /out/growth-worker /app/growth-worker
 COPY --from=build /src/migrations /app/migrations
 USER app:app
 EXPOSE 8080
