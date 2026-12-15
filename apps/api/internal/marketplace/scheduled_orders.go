@@ -68,6 +68,26 @@ func (s *Store) CreateScheduledOrderFromSubscription(ctx context.Context, actor 
 
 func (s *Store) createScheduledOrderWithPriceVersionAndAddressAndAnswers(ctx context.Context, actor Actor, idempotencyKey, menuID, pinnedPriceVersionID string,
  scheduledAt time.Time, country, region, city, area, savedAddressID string, answersJSON []byte) (Order, bool, error) {
+	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return Order{}, false, err
+	}
+	defer tx.Rollback(ctx)
+	order, created, err := s.createScheduledOrderWithTx(ctx, tx, actor, idempotencyKey, menuID, pinnedPriceVersionID,
+		scheduledAt, country, region, city, area, savedAddressID, answersJSON, true)
+	if err != nil {
+		return Order{}, false, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return Order{}, false, err
+	}
+	return order, created, nil
+}
+
+func (s *Store) createScheduledOrderWithTx(ctx context.Context, tx pgx.Tx, actor Actor, idempotencyKey, menuID, pinnedPriceVersionID string,
+ scheduledAt time.Time, country, region, city, area, savedAddressID string, answersJSON []byte, allowCreate bool) (Order, bool, error) {
+	var err error
+
 	if actor.Role!=RoleCustomer || actor.SubjectID=="" || actor.TenantID=="" {
 		return Order{},false,ErrForbidden
 	}
@@ -108,10 +128,13 @@ func (s *Store) createScheduledOrderWithPriceVersionAndAddressAndAnswers(ctx con
 		if !sameScheduledOrder(prior,menuID,scheduledAt,country,region,city,area,priorMenuID) || !samePinnedPriceVersion(prior,pinnedPriceVersionID) || !sameFormAnswers(priorAnswers,canonicalAnswers) || !sameSavedAddressID(priorSavedAddressID,savedAddressID) {
 			return Order{},false,ErrOrderIdempotencyConflict
 		}
-		if err=tx.Commit(ctx); err!=nil { return Order{},false,err }
 		return prior,false,nil
 	}
 	if !errors.Is(err,pgx.ErrNoRows) { return Order{},false,err }
+
+	if !allowCreate {
+		return Order{}, false, ErrServiceSubscriptionStateConflict
+	}
 
 	var version PriceVersion
 	if pinnedPriceVersionID == "" {
@@ -225,7 +248,6 @@ func (s *Store) createScheduledOrderWithPriceVersionAndAddressAndAnswers(ctx con
 		if !sameScheduledOrder(existing,menuID,scheduledAt,country,region,city,area,existingMenuID) || !samePinnedPriceVersion(existing,pinnedPriceVersionID) || !sameSavedAddressID(existingSavedAddressID,savedAddressID) {
 			return Order{},false,ErrOrderIdempotencyConflict
 		}
-		if err=tx.Commit(ctx); err!=nil { return Order{},false,err }
 		return existing,false,nil
 	}
 	if err!=nil { return Order{},false,err }
@@ -244,12 +266,55 @@ payload,_:=json.Marshal(eventData)
 	if _,err=tx.Exec(ctx,`INSERT INTO outbox_events(aggregate_type,aggregate_id,event_type,payload) VALUES('order',$1,'order.created',$2::jsonb)`,id,payload); err!=nil {
 		return Order{},false,err
 	}
-	if err=tx.Commit(ctx); err!=nil { return Order{},false,err }
 	return Order{ID:id,CustomerID:actor.SubjectID,AmountMinor:version.AmountMinor,Currency:version.Currency,
 		Status:"requested",PriceVersionID:&version.ID,ScheduledAt:&scheduledAt,
 		CountryCode:&country,RegionCode:&region,CityCode:&city,AreaCode:&area},true,nil
+
 }
 
+// CreateScheduledOrderForSubscriptionOccurrence serializes the active-subscription
+// check with order creation by holding the Pricing subscription row lock until
+// the order and outbox event commit. Existing idempotent orders remain replayable
+// after pause/cancel; a new occurrence cannot be created after the transition.
+func (s *Store) CreateScheduledOrderForSubscriptionOccurrence(ctx context.Context, actor Actor, subscriptionID, idempotencyKey string,
+ scheduledAt time.Time, region, city, area, savedAddressID string, answersJSON []byte) (Order, bool, error) {
+	subscriptionID = strings.TrimSpace(subscriptionID)
+	if subscriptionID == "" {
+		return Order{}, false, ErrInvalidOrderRequest
+	}
+	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return Order{}, false, err
+	}
+	defer tx.Rollback(ctx)
+	if err = authorizeMembershipTx(ctx, tx, actor, RoleCustomer); err != nil {
+		return Order{}, false, err
+	}
+	subscription, err := loadServiceSubscriptionTx(ctx, tx, subscriptionID, actor.TenantID, true)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Order{}, false, ErrServiceSubscriptionNotFound
+	}
+	if err != nil {
+		return Order{}, false, err
+	}
+	if subscription.CustomerIdentityID != actor.SubjectID {
+		return Order{}, false, ErrForbidden
+	}
+	pkg, err := loadServicePackageTx(ctx, tx, subscription.PackageID)
+	if err != nil {
+		return Order{}, false, err
+	}
+	order, created, err := s.createScheduledOrderWithTx(ctx, tx, actor, idempotencyKey,
+		pkg.PriceMenuID, subscription.PriceVersionID, scheduledAt, pkg.MarketCode,
+		region, city, area, savedAddressID, answersJSON, subscription.State == "active")
+	if err != nil {
+		return Order{}, false, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return Order{}, false, err
+	}
+	return order, created, nil
+}
 
 func samePinnedPriceVersion(existing Order, pinnedPriceVersionID string) bool {
 	if pinnedPriceVersionID == "" {
