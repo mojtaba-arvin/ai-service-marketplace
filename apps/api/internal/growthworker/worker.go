@@ -1,0 +1,269 @@
+package growthworker
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/consent"
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/growth"
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/marketplace"
+)
+
+var (
+	ErrWorkerDisabled = errors.New("growth recurrence worker is disabled")
+	ErrInvalidConfig = errors.New("invalid growth recurrence worker configuration")
+	ErrFulfillmentContextUnavailable = errors.New("valid recurring fulfillment context is unavailable")
+)
+
+type Repository interface {
+	ListDue(context.Context, time.Time, int) ([]growth.DueSchedule, error)
+	ClaimDue(context.Context, growth.DueSchedule, string, time.Time, time.Time) (growth.Occurrence, bool, error)
+	MarkFailure(context.Context, string, string, string, growth.OccurrenceStatus, string, *time.Time) error
+	RequeueConsentBlocked(context.Context, string, string) error
+	CompleteOccurrence(context.Context, string, string, string, string, time.Time) error
+}
+
+type ConsentService interface {
+	Require(context.Context, consent.Scope, string) (consent.Consent, error)
+}
+
+type FulfillmentContext struct {
+	CountryCode string
+	Region       string
+	City         string
+	Area         string
+	SavedAddressID string
+	AnswersJSON  []byte
+}
+
+func (f FulfillmentContext) Validate() error {
+	if len(f.CountryCode) != 2 || f.CountryCode[0] < 'A' || f.CountryCode[0] > 'Z' ||
+		f.CountryCode[1] < 'A' || f.CountryCode[1] > 'Z' ||
+		strings.TrimSpace(f.Region) == "" || strings.TrimSpace(f.City) == "" ||
+		strings.TrimSpace(f.Area) == "" || strings.TrimSpace(f.SavedAddressID) == "" ||
+		len(f.AnswersJSON) > 16*1024 {
+		return ErrFulfillmentContextUnavailable
+	}
+	return nil
+}
+
+// FulfillmentResolver is deliberately an application-owned port. The source
+// of recurring fulfillment data is a product decision (#869); Growth must not
+// silently select a default address, infer an area, or synthesize form answers.
+type FulfillmentResolver interface {
+	Resolve(context.Context, growth.DueSchedule) (FulfillmentContext, error)
+}
+
+type OrderCreator interface {
+	CreateScheduledOrderForSubscriptionOccurrence(context.Context, marketplace.Actor, string, string,
+		time.Time, string, string, string, string, []byte) (marketplace.Order, bool, error)
+}
+
+type RetryPolicy struct {
+	MaxAttempts int
+	BaseDelay   time.Duration
+	MaxDelay    time.Duration
+}
+
+func (p RetryPolicy) Validate() error {
+	if p.MaxAttempts < 1 || p.BaseDelay <= 0 || p.MaxDelay < p.BaseDelay {
+		return ErrInvalidConfig
+	}
+	return nil
+}
+
+func (p RetryPolicy) Next(attempt int, now time.Time) (*time.Time, bool) {
+	if attempt >= p.MaxAttempts {
+		return nil, false
+	}
+	delay := p.BaseDelay
+	for i := 1; i < attempt && delay < p.MaxDelay; i++ {
+		if delay > p.MaxDelay/2 {
+			delay = p.MaxDelay
+			break
+		}
+		delay *= 2
+	}
+	if delay > p.MaxDelay {
+		delay = p.MaxDelay
+	}
+	next := now.UTC().Add(delay)
+	return &next, true
+}
+
+type Config struct {
+	Enabled       bool
+	WorkerID      string
+	BatchSize     int
+	Lease         time.Duration
+	Retry          RetryPolicy
+	Now            func() time.Time
+}
+
+type Worker struct {
+	Repository  Repository
+	Consent     ConsentService
+	Fulfillment FulfillmentResolver
+	Orders      OrderCreator
+	Config      Config
+}
+
+func (w *Worker) validate() error {
+	if w == nil || w.Repository == nil || w.Consent == nil || w.Orders == nil ||
+		strings.TrimSpace(w.Config.WorkerID) == "" || w.Config.BatchSize < 1 || w.Config.BatchSize > 1000 ||
+		w.Config.Lease <= 0 || w.Config.Now == nil {
+		return ErrInvalidConfig
+	}
+	return w.Config.Retry.Validate()
+}
+
+func (w *Worker) now() time.Time { return w.Config.Now().UTC() }
+
+// RunOnce processes at most BatchSize due schedules. The worker is opt-in and
+// requires an explicit retry policy. Missing fulfillment data always fails
+// closed; it can never fall back to a latest/default address or menu.
+func (w *Worker) RunOnce(ctx context.Context) (int, error) {
+	if w == nil || !w.Config.Enabled {
+		return 0, ErrWorkerDisabled
+	}
+	if err := w.validate(); err != nil {
+		return 0, err
+	}
+	now := w.now()
+	due, err := w.Repository.ListDue(ctx, now, w.Config.BatchSize)
+	if err != nil {
+		return 0, err
+	}
+	processed := 0
+	for _, item := range due {
+		if err = ctx.Err(); err != nil {
+			return processed, err
+		}
+		created, processErr := w.process(ctx, item, now)
+		if processErr != nil {
+			return processed, processErr
+		}
+		if created {
+			processed++
+		}
+	}
+	return processed, nil
+}
+
+func (w *Worker) process(ctx context.Context, item growth.DueSchedule, now time.Time) (bool, error) {
+	occurrence, claimed, err := w.Repository.ClaimDue(ctx, item, w.Config.WorkerID, now, now.Add(w.Config.Lease))
+	if err != nil || !claimed {
+		return false, err
+	}
+
+	// Consent-blocked occurrences have no active lease. Re-read the exact
+	// current policy and grant before requeueing, then claim the same identity.
+	if occurrence.Status == growth.OccurrenceConsentBlocked {
+		if err = w.requireConsent(ctx, item); err != nil {
+			return false, nil
+		}
+		if err = w.Repository.RequeueConsentBlocked(ctx, item.TenantID, occurrence.ID); err != nil {
+			return false, err
+		}
+		occurrence, claimed, err = w.Repository.ClaimDue(ctx, item, w.Config.WorkerID, now, now.Add(w.Config.Lease))
+		if err != nil || !claimed {
+			return false, err
+		}
+	}
+	if occurrence.Status != growth.OccurrenceProcessing {
+		return false, nil
+	}
+
+	// First current-consent check occurs immediately after claiming the
+	// occurrence; a failed check transitions it to consent_blocked.
+	if err = w.requireConsent(ctx, item); err != nil {
+		markErr := w.Repository.MarkFailure(ctx, item.TenantID, occurrence.ID, w.Config.WorkerID,
+			growth.OccurrenceConsentBlocked, "consent_required", nil)
+		if markErr != nil {
+			return false, fmt.Errorf("record consent block: %w", markErr)
+		}
+		return false, nil
+	}
+
+	if w.Fulfillment == nil {
+		return false, w.failClosedFulfillment(ctx, item, occurrence, ErrFulfillmentContextUnavailable)
+	}
+	fulfillment, resolveErr := w.Fulfillment.Resolve(ctx, item)
+	if resolveErr == nil {
+		resolveErr = fulfillment.Validate()
+	}
+	if resolveErr != nil {
+		return false, w.failClosedFulfillment(ctx, item, occurrence, resolveErr)
+	}
+
+	// Revalidate after resolving fulfillment and directly before order creation.
+	// This catches a revoke that happens while the worker is preparing an order.
+	if err = w.requireConsent(ctx, item); err != nil {
+		markErr := w.Repository.MarkFailure(ctx, item.TenantID, occurrence.ID, w.Config.WorkerID,
+			growth.OccurrenceConsentBlocked, "consent_revoked_before_order", nil)
+		if markErr != nil {
+			return false, fmt.Errorf("record consent revocation: %w", markErr)
+		}
+		return false, nil
+	}
+
+	actor := marketplace.Actor{TenantID: item.TenantID, SubjectID: item.CustomerIdentityID, Role: marketplace.RoleCustomer}
+	order, _, err := w.Orders.CreateScheduledOrderForSubscriptionOccurrence(
+		ctx, actor, item.SubscriptionID, occurrence.IdempotencyKey, occurrence.ScheduledAt,
+		fulfillment.Region, fulfillment.City, fulfillment.Area, fulfillment.SavedAddressID, fulfillment.AnswersJSON,
+	)
+	if err != nil {
+		// Pause/cancel is serialized by the Pricing row lock in Orders. Keep the
+		// lease until expiry so a concurrent lifecycle transition cannot turn
+		// into a fabricated order or a retry-policy decision.
+		if errors.Is(err, marketplace.ErrServiceSubscriptionStateConflict) {
+			return false, nil
+		}
+		return false, w.recordRetry(ctx, item, occurrence, err)
+	}
+	if order.ID == "" {
+		return false, w.recordRetry(ctx, item, occurrence, errors.New("order creator returned an empty order identity"))
+	}
+	if err = w.Repository.CompleteOccurrence(ctx, item.TenantID, occurrence.ID, w.Config.WorkerID, order.ID, w.now()); err != nil {
+		// The order's occurrence idempotency key makes a later replay safe; do
+		// not mark it failed or advance the cursor outside CompleteOccurrence.
+		return false, fmt.Errorf("complete created occurrence: %w", err)
+	}
+	return true, nil
+}
+
+func (w *Worker) requireConsent(ctx context.Context, item growth.DueSchedule) error {
+	scope := consent.Scope{
+		TenantID: item.TenantID,
+		MarketID: item.Cursor.Policy.Consent.MarketID,
+		Locale: item.Cursor.Policy.Consent.Locale,
+		Purpose: item.Cursor.Policy.Consent.Purpose,
+	}
+	_, err := w.Consent.Require(ctx, scope, item.CustomerIdentityID)
+	return err
+}
+
+func (w *Worker) failClosedFulfillment(ctx context.Context, item growth.DueSchedule, occurrence growth.Occurrence, cause error) error {
+	if err := w.Repository.MarkFailure(ctx, item.TenantID, occurrence.ID, w.Config.WorkerID,
+		growth.OccurrenceTerminalFailed, "fulfillment_context_unavailable", nil); err != nil {
+		return fmt.Errorf("fail closed without fulfillment context (%v): %w", cause, err)
+	}
+	return nil
+}
+
+func (w *Worker) recordRetry(ctx context.Context, item growth.DueSchedule, occurrence growth.Occurrence, cause error) error {
+	next, retry := w.Config.Retry.Next(occurrence.AttemptCount, w.now())
+	status := growth.OccurrenceTerminalFailed
+	code := "order_creation_terminal"
+	if retry {
+		status = growth.OccurrenceRetryableFailed
+		code = "order_creation_retryable"
+	}
+	if err := w.Repository.MarkFailure(ctx, item.TenantID, occurrence.ID, w.Config.WorkerID, status, code, next); err != nil {
+		return fmt.Errorf("record order creation failure (%v): %w", cause, err)
+	}
+	return nil
+}
