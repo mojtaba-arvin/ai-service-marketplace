@@ -1,6 +1,6 @@
 ## Latest live execution checkpoint — 2026-12-15 (post-GH-005 #6427 / Growth recurrence repair)
 
-- Protected `main`: `e3f9cac8690344aa75f66ddc6f09be3fa5881b00`. This checkpoint does not modify or rewrite `main`.
+- Base `main` SHA before this documentation PR: `e3f9cac8690344aa75f66ddc6f09be3fa5881b00`. This change is delivered only through reviewed PR #876; there is no direct protected-branch write or history rewrite.
 - Complete live branch inventory after Gateway cleanup: **4 refs total / 3 non-default**. The one-page inventory and direct ref reads agree:
   - `feature/issue-263-emit-canonical-tenant-scoped-scheduled-order-events` — `3c41223acf1c9fb886f04f4332ec73188f116b6d`, Draft PR #266 / Issue #263. Preserve until #626 records adopter-owned external consumer compatibility evidence or an approved migration/rollback window. Do not merge or update the stale branch before that gate.
   - `fix/issue-275-migrate-cancellation-producers-to-canonical-tenant` — `a89d79b5123d10df9081cc844ce7585670ad201d`, Draft PR #276 / Issue #275. Preserve until the same #626 gate is resolved; internal CI is not external consumer acceptance.
