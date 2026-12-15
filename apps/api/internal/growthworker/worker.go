@@ -42,9 +42,10 @@ type FulfillmentContext struct {
 func (f FulfillmentContext) Validate() error {
 	if len(f.CountryCode) != 2 || f.CountryCode[0] < 'A' || f.CountryCode[0] > 'Z' ||
 		f.CountryCode[1] < 'A' || f.CountryCode[1] > 'Z' ||
-		strings.TrimSpace(f.Region) == "" || strings.TrimSpace(f.City) == "" ||
-		strings.TrimSpace(f.Area) == "" || strings.TrimSpace(f.SavedAddressID) == "" ||
-		len(f.AnswersJSON) > 16*1024 {
+		strings.TrimSpace(f.Region) == "" || len(f.Region) > 100 ||
+		strings.TrimSpace(f.City) == "" || len(f.City) > 100 ||
+		strings.TrimSpace(f.Area) == "" || len(f.Area) > 100 ||
+		strings.TrimSpace(f.SavedAddressID) == "" || len(f.AnswersJSON) > 16*1024 {
 		return ErrFulfillmentContextUnavailable
 	}
 	return nil
@@ -194,6 +195,9 @@ func (w *Worker) process(ctx context.Context, item growth.DueSchedule, now time.
 	fulfillment, resolveErr := w.Fulfillment.Resolve(ctx, item)
 	if resolveErr == nil {
 		resolveErr = fulfillment.Validate()
+	}
+	if resolveErr == nil && fulfillment.CountryCode != item.Cursor.Policy.Consent.MarketID {
+		resolveErr = ErrFulfillmentContextUnavailable
 	}
 	if resolveErr != nil {
 		return false, w.failClosedFulfillment(ctx, item, occurrence, resolveErr)
