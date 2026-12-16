@@ -23,4 +23,26 @@ class MarketplaceSecureStorage {
   Future<void> deleteEncrypted(String key) async {
     await _channel.invokeMethod<void>('deleteEncrypted', {'key': key});
   }
+
+  Future<String> sealQueue(String plaintext) async {
+    final envelope = await _channel.invokeMethod<String>(
+      'sealQueue',
+      {'plaintext': plaintext},
+    );
+    if (envelope == null || envelope.isEmpty) {
+      throw PlatformException(code: 'secure_store_error');
+    }
+    return envelope;
+  }
+
+  Future<String> openQueue(String envelope) async {
+    final plaintext = await _channel.invokeMethod<String>(
+      'openQueue',
+      {'envelope': envelope},
+    );
+    if (plaintext == null) {
+      throw PlatformException(code: 'secure_store_error');
+    }
+    return plaintext;
+  }
 }
