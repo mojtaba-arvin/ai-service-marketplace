@@ -4,7 +4,7 @@ Pod::Spec.new do |s|
   s.summary          = 'Encrypted Keychain storage for marketplace customer sessions and offline mutations.'
   s.description      = 'AES-GCM encrypted values with device-only Keychain-backed key material.'
   s.homepage         = 'https://github.com/mojtaba-arvin/ai-service-marketplace'
-  s.license          = { :type => 'Apache-2.0' }
+  s.license          = { :type => 'MIT' }
   s.author           = 'Marketplace Maintainers'
   s.source           = { :path => '.' }
   s.source_files     = 'Classes/**/*'
