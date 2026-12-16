@@ -135,6 +135,13 @@ class OfflineQueueSnapshot {
     required this.assignmentContexts,
   });
 
+  const OfflineQueueSnapshot.empty()
+      : commands = const [],
+        states = const {},
+        codes = const {},
+        history = const [],
+        assignmentContexts = const {};
+
   final List<ProfessionalOfflineCommand> commands;
   final Map<String, String> states;
   final Map<String, String> codes;
@@ -199,6 +206,24 @@ class ProfessionalOfflineQueue {
     }();
   }
 
+  Future<bool> bindIdentity(String identityId) {
+    return _serialize(() async {
+      _validateRequired(identityId, 'identityId');
+      final state = await _readState();
+      if (state.ownerIdentityId == identityId) return true;
+      if (state.commands.isNotEmpty) return false;
+      state.ownerIdentityId = identityId;
+      state.assignmentContexts.clear();
+      state.lastSequenceByOrder.clear();
+      state.lastKeyByOrder.clear();
+      state.states.clear();
+      state.codes.clear();
+      state.history.clear();
+      await _writeState(state);
+      return true;
+    });
+  }
+
   Future<OfflineQueueSnapshot> snapshot() {
     return _serialize(() async => (await _readState()).snapshot());
   }
@@ -213,6 +238,9 @@ class ProfessionalOfflineQueue {
       _validateRequired(assignmentId, 'assignmentId');
       _validateRequired(offerId, 'offerId');
       final state = await _readState();
+      if (state.ownerIdentityId == null) {
+        throw StateError('Bind the encrypted queue to the authenticated identity before storing assignment context.');
+      }
       state.assignmentContexts[orderId] = ProfessionalAssignmentContext(
         assignmentId: assignmentId,
         offerId: offerId,
@@ -291,6 +319,9 @@ class ProfessionalOfflineQueue {
       _validateRequired(assignmentId, 'assignmentId');
       _validateRequired(offerId, 'offerId');
       final state = await _readState();
+      if (state.ownerIdentityId == null) {
+        throw StateError('Bind the encrypted queue to the authenticated identity before enqueueing work.');
+      }
       if (state.commands.length >= maxQueueCommands) {
         throw StateError('The encrypted offline queue is full. Sync or resolve existing commands first.');
       }
@@ -342,6 +373,9 @@ class ProfessionalOfflineQueue {
   Future<OfflineSyncSummary> sync(MarketplaceApi api) {
     return _serialize(() async {
       final state = await _readState();
+      if (state.ownerIdentityId == null) {
+        throw StateError('The offline queue is not bound to an authenticated identity.');
+      }
       final pending = state.commands
           .where((command) => (state.states[command.idempotencyKey] ?? 'pending') == 'pending')
           .take(maxBatchCommands)
@@ -561,6 +595,7 @@ class _QueueState {
     required this.assignmentContexts,
     required this.lastSequenceByOrder,
     required this.lastKeyByOrder,
+    required this.ownerIdentityId,
   });
 
   final List<ProfessionalOfflineCommand> commands;
@@ -570,6 +605,7 @@ class _QueueState {
   final Map<String, ProfessionalAssignmentContext> assignmentContexts;
   final Map<String, int> lastSequenceByOrder;
   final Map<String, String> lastKeyByOrder;
+  String? ownerIdentityId;
 
   factory _QueueState.fromMetadata(
     List<ProfessionalOfflineCommand> commands,
@@ -601,6 +637,7 @@ class _QueueState {
       assignmentContexts: contexts,
       lastSequenceByOrder: _intMap(metadata['last_sequence_by_order']),
       lastKeyByOrder: _stringMap(metadata['last_key_by_order']),
+      ownerIdentityId: metadata['owner_identity_id'] is String ? metadata['owner_identity_id'] as String : null,
     );
   }
 
@@ -613,6 +650,7 @@ class _QueueState {
         },
         'last_sequence_by_order': lastSequenceByOrder,
         'last_key_by_order': lastKeyByOrder,
+        if (ownerIdentityId != null) 'owner_identity_id': ownerIdentityId,
       };
 
   OfflineQueueSnapshot snapshot() => OfflineQueueSnapshot(
