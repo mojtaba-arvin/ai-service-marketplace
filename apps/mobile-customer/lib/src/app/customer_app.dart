@@ -794,6 +794,7 @@ class _QuestionFieldsState extends State<_QuestionFields> {
     final item = items[index];
     if (type == 'object') {
       final itemValues = item is Map<String, dynamic> ? item : <String, dynamic>{};
+      _initializeRequiredValues(itemSchema, itemValues, rootAnswers);
       return Card(
         child: Padding(
           padding: const EdgeInsets.all(12),
