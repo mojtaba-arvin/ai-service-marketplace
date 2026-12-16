@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:marketplace_customer/src/api/marketplace_api.dart';
 import 'package:marketplace_customer/src/app/customer_app.dart';
@@ -280,32 +280,32 @@ void main() {
       expect(
         find.byWidgetPredicate(
           (widget) =>
-              widget is TextFormField &&
-              widget.decoration?.labelText == 'Repair details',
+              widget is TextField &&
+              widget.decoration.labelText == 'Repair details',
         ),
         findsOneWidget,
       );
       expect(
         find.byWidgetPredicate(
           (widget) =>
-              widget is TextFormField &&
-              widget.decoration?.labelText == 'Repair instructions',
+              widget is TextField &&
+              widget.decoration.labelText == 'Repair instructions',
         ),
         findsOneWidget,
       );
       await tester.enterText(
         find.byWidgetPredicate(
           (widget) =>
-              widget is TextFormField &&
-              widget.decoration?.labelText == 'Repair details',
+              widget is TextField &&
+              widget.decoration.labelText == 'Repair details',
         ),
         'Leaking kitchen tap',
       );
       await tester.enterText(
         find.byWidgetPredicate(
           (widget) =>
-              widget is TextFormField &&
-              widget.decoration?.labelText == 'Repair instructions',
+              widget is TextField &&
+              widget.decoration.labelText == 'Repair instructions',
         ),
         'Check seals',
       );
@@ -317,24 +317,24 @@ void main() {
       expect(
         find.byWidgetPredicate(
           (widget) =>
-              widget is TextFormField &&
-              widget.decoration?.labelText == 'Repair details',
+              widget is TextField &&
+              widget.decoration.labelText == 'Repair details',
         ),
         findsNothing,
       );
       expect(
         find.byWidgetPredicate(
           (widget) =>
-              widget is TextFormField &&
-              widget.decoration?.labelText == 'Repair instructions',
+              widget is TextField &&
+              widget.decoration.labelText == 'Repair instructions',
         ),
         findsNothing,
       );
       await tester.enterText(
         find.byWidgetPredicate(
           (widget) =>
-              widget is TextFormField &&
-              widget.decoration?.labelText == 'Cleaning notes',
+              widget is TextField &&
+              widget.decoration.labelText == 'Cleaning notes',
         ),
         'Standard clean',
       );
@@ -342,8 +342,8 @@ void main() {
       await tester.enterText(
         find.byWidgetPredicate(
           (widget) =>
-              widget is TextFormField &&
-              widget.decoration?.labelText == 'Instructions',
+              widget is TextField &&
+              widget.decoration.labelText == 'Instructions',
         ),
         'Keep pets safe',
       );
@@ -352,8 +352,8 @@ void main() {
       await tester.enterText(
         find.byWidgetPredicate(
           (widget) =>
-              widget is TextFormField &&
-              widget.decoration?.labelText == 'Item 1',
+              widget is TextField &&
+              widget.decoration.labelText == 'Item 1',
         ),
         'Living room',
       );
@@ -361,22 +361,22 @@ void main() {
       await tester.enterText(
         find.byWidgetPredicate(
           (widget) =>
-              widget is TextFormField &&
-              widget.decoration?.labelText == 'Region',
+              widget is TextField &&
+              widget.decoration.labelText == 'Region',
         ),
         'region-1',
       );
       await tester.enterText(
         find.byWidgetPredicate(
           (widget) =>
-              widget is TextFormField && widget.decoration?.labelText == 'City',
+              widget is TextField && widget.decoration.labelText == 'City',
         ),
         'city-1',
       );
       await tester.enterText(
         find.byWidgetPredicate(
           (widget) =>
-              widget is TextFormField && widget.decoration?.labelText == 'Area',
+              widget is TextField && widget.decoration.labelText == 'Area',
         ),
         'area-1',
       );
