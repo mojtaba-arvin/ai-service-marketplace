@@ -36,6 +36,8 @@ type ProfessionalOrder struct {
     RegionCode *string `json:"region_code,omitempty"`
     CityCode *string `json:"city_code,omitempty"`
     AreaCode *string `json:"area_code,omitempty"`
+    AssignmentID *string `json:"assignment_id,omitempty"`
+    OfferID *string `json:"offer_id,omitempty"`
 }
 
 type OperatorProvider struct {
@@ -189,11 +191,15 @@ func (s *Store) ListProfessionalOrders(ctx context.Context, actor Actor) ([]Prof
     }
     rows, err := s.DB.Query(ctx, `
         SELECT o.id,o.amount_minor,o.currency,o.status,o.scheduled_at,
-            o.country_code,o.region_code,o.city_code,o.area_code
+            o.country_code,o.region_code,o.city_code,o.area_code,
+            assignment.id,assignment.offer_id
         FROM orders o
         JOIN provider_profiles p ON p.id=o.assigned_provider_id
         JOIN identity_memberships im ON im.identity_id=p.identity_id AND im.tenant_id=p.tenant_id
           AND im.role='professional' AND im.status='active'
+        LEFT JOIN dispatch_assignments assignment
+          ON assignment.order_id=o.id
+         AND assignment.provider_id=o.assigned_provider_id
         WHERE p.identity_id=$1 AND p.tenant_id=$2
           AND o.tenant_id=p.tenant_id
           AND o.status IN ('accepted','in_progress')
@@ -206,7 +212,8 @@ func (s *Store) ListProfessionalOrders(ctx context.Context, actor Actor) ([]Prof
     for rows.Next() {
         var order ProfessionalOrder
         if err=rows.Scan(&order.ID,&order.AmountMinor,&order.Currency,&order.Status,&order.ScheduledAt,
-            &order.CountryCode,&order.RegionCode,&order.CityCode,&order.AreaCode);err!=nil {
+            &order.CountryCode,&order.RegionCode,&order.CityCode,&order.AreaCode,
+            &order.AssignmentID,&order.OfferID);err!=nil {
             return nil,err
         }
         orders=append(orders,order)
