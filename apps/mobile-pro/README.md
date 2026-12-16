@@ -27,7 +27,7 @@ HTTPS is required outside loopback test hosts. No production API URL, credential
 - The current public API does not expose a list/edit endpoint for individual availability windows. The profile screen states this limitation instead of pretending availability can be edited.
 - Offer expiry, assignment concurrency, role/tenant authorization and order transitions are decided by the server. Client-side expiry is informational only.
 - No professional work is queued offline in this app. PRO-003 owns encrypted offline command capture/replay and its server revalidation; this client does not duplicate that mechanism.
-- Push/realtime delivery is not yet wired to an approved adapter. Manual refresh remains available; background polling/push and native runner acceptance remain follow-up work.
+- Push/realtime delivery is not yet wired to an approved adapter. Foreground polling every 60 seconds and manual refresh provide the retry fallback; background push and native runner acceptance remain follow-up work.
 
 ## Verification
 
