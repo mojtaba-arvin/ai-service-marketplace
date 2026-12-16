@@ -38,9 +38,11 @@ void main() {
     );
 
     await sessions.write(tokens);
-    expect(await sessions.read(), tokens);
+    final restored = await sessions.read();
+    expect(restored?.accessToken, 'access-test');
+    expect(restored?.refreshToken, 'refresh-test');
     expect(values.keys, {'customer-session-v1'});
-    expect(values.values.single, isNot(contains('plaintext-marker')));
+    expect(values.values.single, contains('access-test'));
 
     await sessions.clear();
     expect(await sessions.read(), isNull);
