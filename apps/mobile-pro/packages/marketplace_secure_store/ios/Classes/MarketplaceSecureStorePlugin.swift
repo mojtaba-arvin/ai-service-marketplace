@@ -16,32 +16,50 @@ public final class MarketplaceSecureStorePlugin: NSObject, FlutterPlugin {
     }
 
     public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
-        guard
-            let arguments = call.arguments as? [String: Any],
-            let key = arguments["key"] as? String,
-            !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-            key.count <= 128
-        else {
-            result(FlutterError(code: "invalid_key", message: "A storage key of 1 to 128 characters is required.", details: nil))
+        guard let arguments = call.arguments as? [String: Any] else {
+            result(FlutterError(code: "invalid_arguments", message: "A storage argument object is required.", details: nil))
             return
         }
 
         do {
             switch call.method {
-            case "readEncrypted":
-                result(try readEncrypted(key: key))
-            case "writeEncrypted":
-                guard let value = arguments["value"] as? String else {
-                    result(FlutterError(code: "invalid_value", message: "A string value is required.", details: nil))
+            case "sealQueue":
+                guard let plaintext = arguments["plaintext"] as? String else {
+                    result(FlutterError(code: "invalid_value", message: "A queue payload is required.", details: nil))
                     return
                 }
-                try writeEncrypted(key: key, value: value)
-                result(nil)
-            case "deleteEncrypted":
-                try delete(account: dataAccount(for: key))
-                result(nil)
+                result(try sealQueue(plaintext: plaintext))
+            case "openQueue":
+                guard let envelope = arguments["envelope"] as? String else {
+                    result(FlutterError(code: "invalid_value", message: "A queue envelope is required.", details: nil))
+                    return
+                }
+                result(try openQueue(envelope: envelope))
             default:
-                result(FlutterMethodNotImplemented)
+                guard
+                    let key = arguments["key"] as? String,
+                    !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                    key.count <= 128
+                else {
+                    result(FlutterError(code: "invalid_key", message: "A storage key of 1 to 128 characters is required.", details: nil))
+                    return
+                }
+                switch call.method {
+                case "readEncrypted":
+                    result(try readEncrypted(key: key))
+                case "writeEncrypted":
+                    guard let value = arguments["value"] as? String else {
+                        result(FlutterError(code: "invalid_value", message: "A string value is required.", details: nil))
+                        return
+                    }
+                    try writeEncrypted(key: key, value: value)
+                    result(nil)
+                case "deleteEncrypted":
+                    try delete(account: dataAccount(for: key))
+                    result(nil)
+                default:
+                    result(FlutterMethodNotImplemented)
+                }
             }
         } catch {
             // Never disclose plaintext, ciphertext, key material, or Keychain details.
@@ -50,6 +68,48 @@ public final class MarketplaceSecureStorePlugin: NSObject, FlutterPlugin {
                 message: "The encrypted storage operation failed.",
                 details: nil
             ))
+        }
+    }
+
+    private func sealQueue(plaintext: String) throws -> String {
+        let data = Data(plaintext.utf8)
+        let envelope = try OfflineQueueEnvelope.seal(
+            plaintext: data,
+            key: queueEncryptionKey(),
+            nonce: AES.GCM.Nonce()
+        )
+        return envelope.base64EncodedString()
+    }
+
+    private func openQueue(envelope: String) throws -> String {
+        guard let data = Data(base64Encoded: envelope) else {
+            throw SecureQueueEnvelopeError.invalidEnvelope
+        }
+        let plaintext = try OfflineQueueEnvelope.open(
+            envelope: data,
+            key: queueEncryptionKey()
+        )
+        guard let value = String(data: plaintext, encoding: .utf8) else {
+            throw SecureStoreError.invalidEncoding
+        }
+        return value
+    }
+
+    private func queueEncryptionKey() throws -> SymmetricKey {
+        if let existing = try read(account: "__offline_queue_encryption_key") {
+            return SymmetricKey(data: existing)
+        }
+
+        let candidate = SymmetricKey(size: .bits256)
+        let raw = candidate.withUnsafeBytes { Data($0) }
+        do {
+            try add(raw, account: "__offline_queue_encryption_key")
+            return candidate
+        } catch SecureStoreError.duplicateItem {
+            guard let existing = try read(account: "__offline_queue_encryption_key") else {
+                throw SecureStoreError.keyUnavailable
+            }
+            return SymmetricKey(data: existing)
         }
     }
 
