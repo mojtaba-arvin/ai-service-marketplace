@@ -2,13 +2,15 @@
 
 Flutter customer application for service discovery, scheduled orders, and server-authoritative order history.
 
-## Toolchain
+## Toolchain and platform requirements
 
 - Flutter: 3.50.0 (the repository's pinned mobile CI toolchain)
 - Dart: the SDK bundled with Flutter 3.50.0
-- No external Dart packages are required by the current client slice.
+- Android: API 23 or newer for Android Keystore AES-GCM
+- iOS: 13.0 or newer for CryptoKit and device-only Keychain storage
+- The application has no external Dart package dependencies; its encrypted storage adapter is a local federated plugin.
 
-## Configure and run
+## Configure
 
 The API origin is intentionally not hard-coded. Supply the deployment's HTTPS API origin at build/run time:
 
@@ -22,22 +24,21 @@ Local HTTP is accepted only for loopback tests. Production endpoints must use HT
 
 ## Implemented client surface
 
-- OTP request and verification, authenticated identity lookup, refresh and revoke.
+- OTP request and verification, authenticated identity lookup, automatic refresh-on-401, and session revocation.
+- Session tokens encrypted through Android Keystore AES-256-GCM or iOS CryptoKit AES-GCM with device-only Keychain key material.
 - Visible catalog and published questionnaire lookup.
-- Scheduled-order creation with a cryptographically random idempotency key.
+- Scheduled-order creation with a stable per-draft idempotency key.
 - Customer order history and server-owned timeline display.
-- Typed HTTP errors for expiry, conflicts, rate limits, invalid responses and network failures.
-- A bounded offline mutation queue contract with stable idempotency keys and sensitive-field rejection.
+- A bounded encrypted offline order queue; network/timeout failures preserve the original idempotency key, and the same request is replayed on app resume or order-history refresh.
+- Server revalidation failures (403/404/409/422) remain visible as conflicts and are never silently rewritten. Users can explicitly discard a conflicted local draft.
+- Sensitive credentials, payment values, contact phone values, and evidence/file fields are rejected from offline queue payloads.
 
-## Offline storage boundary
+## Remaining acceptance work
 
-MethodChannelSecureQueueStore intentionally has no plaintext fallback. Its native handler must encrypt queue data using Android Keystore-backed AES-GCM and iOS Keychain-backed key material before offline mutation replay is enabled in a production build. The current Dart queue tests use an in-memory fake only; they do not prove native encryption or production offline replay. The app's session store is memory-only in this first client slice. Native secure session/queue storage, complete recursive questionnaire rendering (including conditional visibility and arrays), and device-level verification remain open acceptance work.
+- Generate and verify the Android/iOS runner projects and complete real-device build, storage, lifecycle, and replay tests. Native plugin source is present, but device builds have not yet been claimed as passing.
+- Complete recursive questionnaire rendering, including nested objects, arrays, conditional visibility, and conditional required rules.
+- Add server-backed region/city/area selectors and saved-address snapshot selection/display.
+- Complete cancellation and quote/variation approval flows, plus full expiry, conflict, validation, empty-state, and accessibility coverage.
+- Verify that all order creation fields and response shapes remain aligned with the live OpenAPI contract.
 
-Offline order mutations are never considered committed when queued. The server must confirm the same idempotency key after reconnect; a 409 remains a visible conflict and is not rewritten automatically.
-
-## Tests
-
-```sh
-flutter analyze
-flutter test
-```
+Queued submissions are not confirmed orders. They appear separately from server-confirmed history and are removed only after the server confirms the same idempotency key. A stale or invalid queued request remains visible for user review.
