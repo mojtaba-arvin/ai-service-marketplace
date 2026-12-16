@@ -1,0 +1,67 @@
+name: Dart format preview
+
+on:
+  workflow_run:
+    workflows:
+      - CI
+    types:
+      - completed
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dart-format-preview-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  preview:
+    if: >-
+      ${{ github.event.workflow_run.event == 'pull_request' &&
+          github.event.workflow_run.head_repository.full_name == github.repository &&
+          github.event.workflow_run.pull_requests[0].number != null &&
+          (startsWith(github.event.workflow_run.head_branch, 'work/issue-') ||
+           startsWith(github.event.workflow_run.head_branch, 'feature/issue-')) }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout exact PR head
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 1
+
+      - name: Set up pinned Flutter SDK
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.0'
+          channel: stable
+
+      - name: Generate Dart formatting patch
+        id: format
+        shell: bash
+        run: |
+          set -euo pipefail
+          dart format --output=write apps/mobile-customer apps/mobile-pro
+          if git diff --quiet -- apps/mobile-customer apps/mobile-pro; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          git diff --binary -- apps/mobile-customer apps/mobile-pro > "$RUNNER_TEMP/dart-format.patch"
+          {
+            echo "pull_request=${{ github.event.workflow_run.pull_requests[0].number }}"
+            echo "head_sha=${{ github.event.workflow_run.head_sha }}"
+            echo "head_branch=${{ github.event.workflow_run.head_branch }}"
+            echo "workflow_run_id=${{ github.event.workflow_run.id }}"
+          } > "$RUNNER_TEMP/metadata.txt"
+
+      - name: Upload formatter patch
+        if: steps.format.outputs.changed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: dart-format-pr-${{ github.event.workflow_run.pull_requests[0].number }}-run-${{ github.event.workflow_run.id }}
+          path: |
+            ${{ runner.temp }}/dart-format.patch
+            ${{ runner.temp }}/metadata.txt
+          if-no-files-found: error
+          retention-days: 7
