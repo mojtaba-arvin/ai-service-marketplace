@@ -654,6 +654,8 @@ class _QuestionFieldsState extends State<_QuestionFields> {
 
     if (type == 'object') {
       final nested = current is Map<String, dynamic> ? current : <String, dynamic>{};
+      _initializeRequiredValues(schema, nested, rootAnswers);
+      if (required || nested.isNotEmpty) values[name] = nested;
       final children = _renderProperties(
         schema,
         nested,
