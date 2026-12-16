@@ -191,6 +191,7 @@ class ProfessionalOfflineQueue {
   final Random _random;
   final DateTime Function() _clock;
   Future<void> _operationTail = Future<void>.value();
+  String? _boundIdentityId;
 
   Future<T> _serialize<T>(Future<T> Function() operation) {
     final previous = _operationTail;
@@ -210,9 +211,16 @@ class ProfessionalOfflineQueue {
     return _serialize(() async {
       _validateRequired(identityId, 'identityId');
       final state = await _readState();
-      if (state.ownerIdentityId == identityId) return true;
-      if (state.commands.isNotEmpty) return false;
+      if (state.ownerIdentityId == identityId) {
+        _boundIdentityId = identityId;
+        return true;
+      }
+      if (state.commands.isNotEmpty) {
+        _boundIdentityId = null;
+        return false;
+      }
       state.ownerIdentityId = identityId;
+      _boundIdentityId = identityId;
       state.assignmentContexts.clear();
       state.lastSequenceByOrder.clear();
       state.lastKeyByOrder.clear();
@@ -224,8 +232,16 @@ class ProfessionalOfflineQueue {
     });
   }
 
+  Future<void> unbindIdentity() {
+    return _serialize(() async { _boundIdentityId = null; });
+  }
+
   Future<OfflineQueueSnapshot> snapshot() {
-    return _serialize(() async => (await _readState()).snapshot());
+    return _serialize(() async {
+      final state = await _readState();
+      _ensureBound(state);
+      return state.snapshot();
+    });
   }
 
   Future<void> rememberAssignment({
@@ -238,6 +254,7 @@ class ProfessionalOfflineQueue {
       _validateRequired(assignmentId, 'assignmentId');
       _validateRequired(offerId, 'offerId');
       final state = await _readState();
+      _ensureBound(state);
       if (state.ownerIdentityId == null) {
         throw StateError('Bind the encrypted queue to the authenticated identity before storing assignment context.');
       }
@@ -319,6 +336,7 @@ class ProfessionalOfflineQueue {
       _validateRequired(assignmentId, 'assignmentId');
       _validateRequired(offerId, 'offerId');
       final state = await _readState();
+      _ensureBound(state);
       if (state.ownerIdentityId == null) {
         throw StateError('Bind the encrypted queue to the authenticated identity before enqueueing work.');
       }
@@ -373,6 +391,7 @@ class ProfessionalOfflineQueue {
   Future<OfflineSyncSummary> sync(MarketplaceApi api) {
     return _serialize(() async {
       final state = await _readState();
+      _ensureBound(state);
       if (state.ownerIdentityId == null) {
         throw StateError('The offline queue is not bound to an authenticated identity.');
       }
@@ -433,6 +452,7 @@ class ProfessionalOfflineQueue {
   Future<void> discardResolved(String idempotencyKey) {
     return _serialize(() async {
       final state = await _readState();
+      _ensureBound(state);
       final index = state.commands.indexWhere((item) => item.idempotencyKey == idempotencyKey);
       if (index < 0) throw StateError('The offline command was not found.');
       final command = state.commands[index];
@@ -508,6 +528,12 @@ class ProfessionalOfflineQueue {
       await _storage.writeQueueEnvelope(envelope);
     }
     await _storage.write(_metadataStorageKey, jsonEncode(state.toMetadataJson()));
+  }
+
+  void _ensureBound(_QueueState state) {
+    if (_boundIdentityId == null || state.ownerIdentityId != _boundIdentityId) {
+      throw StateError('The encrypted offline queue is not bound to the active authenticated identity.');
+    }
   }
 
   String _newIdempotencyKey() {
