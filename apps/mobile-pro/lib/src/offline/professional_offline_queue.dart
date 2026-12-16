@@ -102,21 +102,23 @@ class ProfessionalOfflineCommand {
       case ProfessionalOfflineCommandKind.checklist:
         if (checklistItem == null ||
             checklistItem.trim().isEmpty ||
-            utf8.encode(checklistItem).length > maxChecklistItemBytes ||
+            utf8.encode(checklistItem).length > ProfessionalOfflineQueue.maxChecklistItemBytes ||
             checked == null ||
             note != null ||
             targetStatus != null) {
           throw const FormatException('The stored checklist command is invalid.');
         }
+        break;
       case ProfessionalOfflineCommandKind.note:
         if (note == null ||
             note.trim().isEmpty ||
-            utf8.encode(note).length > maxNoteBytes ||
+            utf8.encode(note).length > ProfessionalOfflineQueue.maxNoteBytes ||
             checklistItem != null ||
             checked != null ||
             targetStatus != null) {
           throw const FormatException('The stored note command is invalid.');
         }
+        break;
       case ProfessionalOfflineCommandKind.statusIntent:
         if (targetStatus != 'in_progress' ||
             checklistItem != null ||
@@ -124,6 +126,7 @@ class ProfessionalOfflineCommand {
             note != null) {
           throw const FormatException('The stored status intent is invalid.');
         }
+        break;
     }
     return ProfessionalOfflineCommand(
       idempotencyKey: idempotencyKey,
