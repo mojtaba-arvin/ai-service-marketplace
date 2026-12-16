@@ -1,9 +1,13 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../api/marketplace_api.dart';
 import '../auth/auth_repository.dart';
 import '../catalog/catalog_repository.dart';
 import '../orders/order_repository.dart';
+import '../offline/offline_queue.dart';
 
 class CustomerApp extends StatelessWidget {
   const CustomerApp({
@@ -239,8 +243,36 @@ class CustomerHomeScreen extends StatefulWidget {
   State<CustomerHomeScreen> createState() => _CustomerHomeScreenState();
 }
 
-class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
+class _CustomerHomeScreenState extends State<CustomerHomeScreen> with WidgetsBindingObserver {
   int _index = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_syncPending());
+    }
+  }
+
+  Future<void> _syncPending() async {
+    try {
+      await widget.orders.syncPending();
+    } catch (_) {
+      // Pending work remains encrypted and will be retried on the next resume
+      // or explicit order-history refresh.
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -425,6 +457,15 @@ class _OrderComposerScreenState extends State<OrderComposerScreen> {
         idempotencyKey: _idempotencyKey,
       );
       if (!mounted) return;
+      if (order['queued'] == true) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Saved securely for sync. This is not a confirmed order yet.'),
+          ),
+        );
+        Navigator.of(context).pop();
+        return;
+      }
       final id = order['id'];
       if (id is String && id.isNotEmpty) {
         await Navigator.of(context).pushReplacement(
@@ -612,6 +653,18 @@ class _QuestionFieldsState extends State<_QuestionFields> {
   }
 }
 
+class _OrdersData {
+  const _OrdersData({
+    required this.history,
+    required this.pending,
+    required this.online,
+  });
+
+  final OrderHistoryPage history;
+  final List<PendingMutation> pending;
+  final bool online;
+}
+
 class OrdersScreen extends StatefulWidget {
   const OrdersScreen({required this.orders, super.key});
 
@@ -622,50 +675,141 @@ class OrdersScreen extends StatefulWidget {
 }
 
 class _OrdersScreenState extends State<OrdersScreen> {
-  late Future<OrderHistoryPage> _history;
+  late Future<_OrdersData> _data;
 
   @override
   void initState() {
     super.initState();
-    _history = widget.orders.history();
+    _data = _load();
+  }
+
+  Future<_OrdersData> _load() async {
+    await widget.orders.syncPending();
+    var online = true;
+    var history = const OrderHistoryPage(items: <OrderSummary>[], hasMore: false);
+    try {
+      history = await widget.orders.history();
+    } on SocketException {
+      online = false;
+    } on TimeoutException {
+      online = false;
+    } on HttpException {
+      online = false;
+    }
+    final pending = await widget.orders.pendingMutations();
+    return _OrdersData(history: history, pending: pending, online: online);
+  }
+
+  Future<void> _reload() async {
+    final next = _load();
+    setState(() => _data = next);
+    await next;
+  }
+
+  Future<void> _discard(PendingMutation item) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Discard queued order?'),
+        content: const Text('This removes the unconfirmed local request. It cannot be recovered.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Keep'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Discard'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await widget.orders.discardPending(item.idempotencyKey);
+      if (mounted) await _reload();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Your orders')),
-      body: FutureBuilder<OrderHistoryPage>(
-        future: _history,
+      body: FutureBuilder<_OrdersData>(
+        future: _data,
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
             return const Center(child: CircularProgressIndicator());
           }
           if (snapshot.hasError) {
-            return _ErrorPanel(
-              message: _errorMessage(snapshot.error!),
-              onRetry: () => setState(() => _history = widget.orders.history()),
-            );
+            return _ErrorPanel(message: _errorMessage(snapshot.error!), onRetry: () {
+              setState(() => _data = _load());
+            });
           }
-          final items = snapshot.data!.items;
-          if (items.isEmpty) return const Center(child: Text('You have no orders yet.'));
-          return ListView.builder(
-            padding: const EdgeInsets.all(16),
-            itemCount: items.length,
-            itemBuilder: (context, index) {
-              final order = items[index];
-              return Card(
-                child: ListTile(
-                  title: Text('Order ' + order.id),
-                  subtitle: Text(order.status + ' · ' + (order.scheduledAt?.toLocal().toString() ?? 'Schedule pending')),
-                  trailing: Text(_money(order.amountMinor, order.currency)),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => OrderDetailScreen(orderId: order.id, orders: widget.orders),
+          final data = snapshot.data!;
+          return RefreshIndicator(
+            onRefresh: _reload,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(16),
+              children: [
+                if (!data.online)
+                  const Card(
+                    child: ListTile(
+                      leading: Icon(Icons.cloud_off_outlined),
+                      title: Text('Offline'),
+                      subtitle: Text('Order history is unavailable. Encrypted pending requests remain on this device.'),
                     ),
                   ),
-                ),
-              );
-            },
+                if (data.pending.isNotEmpty) ...[
+                  Text('Pending submissions', style: Theme.of(context).textTheme.titleMedium),
+                  const SizedBox(height: 8),
+                  for (final item in data.pending)
+                    Card(
+                      child: ListTile(
+                        leading: Icon(item.conflict ? Icons.warning_amber : Icons.cloud_upload_outlined),
+                        title: Text(item.conflict ? 'Needs review' : 'Pending sync'),
+                        subtitle: Text(
+                          item.conflict
+                              ? 'The server rejected this stale or invalid request. Review it and create a new order.'
+                              : 'Not confirmed yet. The same idempotency key will be retried when the app reconnects.',
+                        ),
+                        trailing: item.conflict
+                            ? TextButton(
+                                onPressed: () => _discard(item),
+                                child: const Text('Discard'),
+                              )
+                            : const Text('Queued'),
+                      ),
+                    ),
+                ],
+                const SizedBox(height: 12),
+                Text('Confirmed orders', style: Theme.of(context).textTheme.titleMedium),
+                if (data.history.items.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 24),
+                    child: Text(
+                      data.online ? 'You have no confirmed orders yet.' : 'No confirmed orders can be loaded while offline.',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                for (final order in data.history.items)
+                  Card(
+                    child: ListTile(
+                      title: Text('Order ' + order.id),
+                      subtitle: Text(
+                        order.status + ' · ' +
+                            (order.scheduledAt?.toLocal().toString() ?? 'Schedule pending'),
+                      ),
+                      trailing: Text(_money(order.amountMinor, order.currency)),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => OrderDetailScreen(orderId: order.id, orders: widget.orders),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           );
         },
       ),
