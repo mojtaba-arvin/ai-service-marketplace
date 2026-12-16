@@ -5,6 +5,8 @@ import 'src/app/customer_app.dart';
 import 'src/auth/auth_repository.dart';
 import 'src/catalog/catalog_repository.dart';
 import 'src/orders/order_repository.dart';
+import 'src/offline/offline_queue.dart';
+import 'src/security/platform_secure_storage.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -20,7 +22,11 @@ void main() {
     return;
   }
 
-  final sessions = MemorySessionStore();
+  const secureStorage = PlatformSecureStorage();
+  final sessions = SecureSessionStore(storage: secureStorage);
+  final offlineQueue = OfflineMutationQueue(
+    store: MethodChannelSecureQueueStore(storage: secureStorage),
+  );
   final api = MarketplaceApi(
     baseUri: baseUri,
     accessTokenProvider: () async => (await sessions.read())?.accessToken,
@@ -29,7 +35,7 @@ void main() {
     CustomerApp(
       auth: AuthRepository(api: api, sessions: sessions),
       catalog: CatalogRepository(api: api),
-      orders: OrderRepository(api: api),
+      orders: OrderRepository(api: api, offlineQueue: offlineQueue),
     ),
   );
 }
