@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../api/marketplace_api.dart';
@@ -21,7 +23,7 @@ class ProfessionalApp extends StatefulWidget {
   State<ProfessionalApp> createState() => _ProfessionalAppState();
 }
 
-class _ProfessionalAppState extends State<ProfessionalApp> {
+class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingObserver {
   final _phone = TextEditingController();
   final _otp = TextEditingController();
   final _displayName = TextEditingController();
@@ -43,6 +45,8 @@ class _ProfessionalAppState extends State<ProfessionalApp> {
   bool _busy = false;
   bool _qualificationComplete = false;
   bool _profileLoaded = false;
+  bool _appResumed = true;
+  Timer? _pollTimer;
   int _tab = 0;
   String? _error;
   String? _notice;
@@ -50,6 +54,12 @@ class _ProfessionalAppState extends State<ProfessionalApp> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _pollTimer = Timer.periodic(const Duration(seconds: 60), (_) {
+      if (mounted && _appResumed && _authenticated && !_busy) {
+        unawaited(_run(_refreshWorkspace));
+      }
+    });
     final now = DateTime.now().toUtc();
     _availableFrom.text = now.add(const Duration(hours: 1)).toIso8601String();
     _availableUntil.text = now.add(const Duration(days: 7)).toIso8601String();
@@ -58,6 +68,8 @@ class _ProfessionalAppState extends State<ProfessionalApp> {
 
   @override
   void dispose() {
+    _pollTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     _phone.dispose();
     _otp.dispose();
     _displayName.dispose();
@@ -67,6 +79,14 @@ class _ProfessionalAppState extends State<ProfessionalApp> {
     _availableFrom.dispose();
     _availableUntil.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _appResumed = state == AppLifecycleState.resumed;
+    if (_appResumed && _authenticated && !_busy) {
+      unawaited(_run(_refreshWorkspace));
+    }
   }
 
   Future<void> _restoreSession() async {
