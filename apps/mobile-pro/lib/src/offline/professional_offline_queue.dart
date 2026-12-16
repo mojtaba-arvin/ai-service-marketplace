@@ -484,23 +484,52 @@ class ProfessionalOfflineQueue {
 
   void _validateNote(String note) {
     final bytes = utf8.encode(note).length;
-    if (note.isEmpty || bytes > maxNoteBytes) {
+    if (note.trim().isEmpty || bytes > maxNoteBytes) {
       throw ArgumentError('Notes must contain 1 to 2048 UTF-8 bytes.');
     }
     final unsafe = [
       RegExp(r'\b[^\s@]+@[^\s@]+\.[^\s@]+\b', caseSensitive: false),
-      RegExp(r'https?://', caseSensitive: false),
+      RegExp(r'\bhttps?://', caseSensitive: false),
       RegExp(r'[0-9][0-9 ./()+-]{6,}[0-9]'),
-      RegExp(r'\b(password|passcode|otp|one.time.code|bank.account|card.number|cvv|ssn|passport)\b', caseSensitive: false),
     ];
-    if (unsafe.any((pattern) => pattern.hasMatch(note))) {
-      throw ArgumentError('Notes must not contain contact details, credentials, financial data or identity numbers.');
+    const forbiddenTerms = [
+      'bearer',
+      'authorization',
+      'access token',
+      'refresh token',
+      'password',
+      'passwd',
+      'secret',
+      'api key',
+      'apikey',
+      'payment',
+      'refund',
+      'payout',
+      'settlement',
+      'bank account',
+      'credit card',
+      'debit card',
+      'cvv',
+      'iban',
+      'sos',
+      'emergency',
+      'safety incident',
+      'dispute',
+      'evidence',
+      'passport',
+      'national id',
+      'identity document',
+    ];
+    final lower = note.toLowerCase();
+    if (unsafe.any((pattern) => pattern.hasMatch(note)) ||
+        forbiddenTerms.any(lower.contains)) {
+      throw ArgumentError('Notes must not contain contact details, credentials, financial data, evidence or identity details.');
     }
   }
 
   void _validateRequired(String value, String name) {
-    if (value.trim().isEmpty || value.length > 128) {
-      throw ArgumentError.value(value, name, 'The value must contain 1 to 128 characters.');
+    if (value.trim().isEmpty || value != value.trim() || utf8.encode(value).length > 200) {
+      throw ArgumentError.value(value, name, 'The value must contain 1 to 200 trimmed UTF-8 bytes.');
     }
   }
 
