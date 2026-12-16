@@ -90,7 +90,7 @@ void main() {
   test(
     'rejects contact details, credentials and financial content in notes',
     () async {
-      final queue = _queue(_MemoryQueueStorage());
+      final queue = await _queue(_MemoryQueueStorage());
       await expectLater(
         queue.enqueueNote(
           orderId: 'order-1',
@@ -124,7 +124,7 @@ void main() {
   test('applies partial sync results and preserves conflicts', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final storage = _MemoryQueueStorage();
-    final queue = _queue(storage);
+    final queue = await _queue(storage);
     final first = await queue.enqueueNote(
       orderId: 'order-1',
       assignmentId: 'assignment-1',
@@ -216,7 +216,7 @@ void main() {
       final api = MarketplaceApi(
         baseUri: Uri.parse('http://127.0.0.1:' + server.port.toString() + '/'),
       );
-      final queue = _queue(_MemoryQueueStorage());
+      final queue = await _queue(_MemoryQueueStorage());
       await queue.enqueueStartIntent(
         orderId: 'order-1',
         assignmentId: 'assignment-1',
