@@ -344,7 +344,7 @@ jobs:
   verify:
     name: verify
     if: always()
-    needs: [changes, repository, integration, images, full]
+    needs: [changes, repository, flutter_customer, flutter_professional, integration, images, full]
     runs-on: ubuntu-latest
     steps:
       - name: Require all applicable verification lanes
@@ -358,10 +358,16 @@ jobs:
           FULL_RESULT: ${{ needs.full.result }}
           FULL_REQUIRED: ${{ needs.changes.outputs.full_verify }}
           FULL_DISPATCHED: ${{ github.event_name == 'workflow_dispatch' && inputs.verify_full }}
+          MOBILE_CUSTOMER_RESULT: ${{ needs.flutter_customer.result }}
+          MOBILE_CUSTOMER_REQUIRED: ${{ needs.changes.outputs.mobile_customer }}
+          MOBILE_PRO_RESULT: ${{ needs.flutter_professional.result }}
+          MOBILE_PRO_REQUIRED: ${{ needs.changes.outputs.mobile_pro }}
         shell: bash
         run: |
           set -euo pipefail
           printf 'Path classification: %s\n' "$CHANGES_RESULT"
+          printf 'Flutter customer verification: %s (required=%s)\\n' "$MOBILE_CUSTOMER_RESULT" "$MOBILE_CUSTOMER_REQUIRED"
+          printf 'Flutter professional verification: %s (required=%s)\\n' "$MOBILE_PRO_RESULT" "$MOBILE_PRO_REQUIRED"
           printf 'Repository verification: %s\n' "$REPOSITORY_RESULT"
           printf 'PostgreSQL/browser integration: %s (required=%s)\n' "$INTEGRATION_RESULT" "$INTEGRATION_REQUIRED"
           printf 'Production image builds: %s (required=%s)\n' "$IMAGES_RESULT" "$IMAGES_REQUIRED"
@@ -385,4 +391,16 @@ jobs:
           else
             [[ "$FULL_RESULT" == "skipped" ]]
             echo "Full Compose verification explicitly skipped: no migration or Compose verification inputs changed."
+          if [[ "$MOBILE_CUSTOMER_REQUIRED" == "true" ]]; then
+            [[ "$MOBILE_CUSTOMER_RESULT" == "success" ]]
+          else
+            [[ "$MOBILE_CUSTOMER_RESULT" == "skipped" ]]
+            echo "Customer Flutter verification explicitly skipped: no customer mobile paths changed."
+          fi
+          if [[ "$MOBILE_PRO_REQUIRED" == "true" ]]; then
+            [[ "$MOBILE_PRO_RESULT" == "success" ]]
+          else
+            [[ "$MOBILE_PRO_RESULT" == "skipped" ]]
+            echo "Professional Flutter verification explicitly skipped: no professional mobile paths changed."
+          fi
           fi
