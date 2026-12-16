@@ -51,6 +51,25 @@ class MarketplaceSecureStorePlugin : FlutterPlugin, MethodChannel.MethodCallHand
                     }
                     result.success(openQueue(envelope))
                 }
+                "readQueueEnvelope" -> result.success(preferences.getString(QUEUE_ENVELOPE_STORAGE_KEY, null))
+                "writeQueueEnvelope" -> {
+                    val envelope = call.argument<String>("envelope")
+                    if (envelope.isNullOrEmpty()) {
+                        result.error("invalid_value", "A queue envelope is required.", null)
+                        return
+                    }
+                    openQueue(envelope)
+                    if (!preferences.edit().putString(QUEUE_ENVELOPE_STORAGE_KEY, envelope).commit()) {
+                        throw IllegalStateException("Encrypted queue envelope could not be stored.")
+                    }
+                    result.success(null)
+                }
+                "deleteQueueEnvelope" -> {
+                    if (!preferences.edit().remove(QUEUE_ENVELOPE_STORAGE_KEY).commit()) {
+                        throw IllegalStateException("Encrypted queue envelope could not be deleted.")
+                    }
+                    result.success(null)
+                }
                 else -> {
                     val key = call.argument<String>("key")?.trim()
                     if (key.isNullOrEmpty() || key.length > 128) {
@@ -184,5 +203,6 @@ class MarketplaceSecureStorePlugin : FlutterPlugin, MethodChannel.MethodCallHand
     private companion object {
         const val KEY_ALIAS = "marketplace.professional.secure-store.v1"
         const val QUEUE_KEY_ALIAS = "marketplace.professional.offline-queue.v1"
+        const val QUEUE_ENVELOPE_STORAGE_KEY = "professional-offline-queue-envelope-v1"
     }
 }
