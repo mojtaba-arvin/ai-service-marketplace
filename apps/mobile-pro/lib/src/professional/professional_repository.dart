@@ -65,9 +65,9 @@ class ProfessionalAssignmentContext {
   final String offerId;
 
   Map<String, dynamic> toJson() => {
-        'assignment_id': assignmentId,
-        'offer_id': offerId,
-      };
+    'assignment_id': assignmentId,
+    'offer_id': offerId,
+  };
 
   factory ProfessionalAssignmentContext.fromJson(Map<String, dynamic> json) {
     return ProfessionalAssignmentContext(
@@ -118,7 +118,9 @@ class ProfessionalWorkOrder {
   final String? assignmentId;
   final String? offerId;
 
-  ProfessionalWorkOrder withAssignmentContext(ProfessionalAssignmentContext? context) {
+  ProfessionalWorkOrder withAssignmentContext(
+    ProfessionalAssignmentContext? context,
+  ) {
     return ProfessionalWorkOrder(
       id: id,
       status: status,
@@ -140,7 +142,9 @@ class ProfessionalWorkOrder {
       scheduledAt: scheduled is String ? DateTime.tryParse(scheduled) : null,
       amountMinor: amount is int ? amount : null,
       currency: currency is String ? currency : null,
-      assignmentId: json['assignment_id'] is String ? json['assignment_id'] as String : null,
+      assignmentId: json['assignment_id'] is String
+          ? json['assignment_id'] as String
+          : null,
       offerId: json['offer_id'] is String ? json['offer_id'] as String : null,
     );
   }
@@ -165,7 +169,11 @@ class ProfessionalRepository {
   Future<void> registerProfile(String displayName) async {
     final name = displayName.trim();
     if (name.isEmpty || name.length > 160) {
-      throw ArgumentError.value(displayName, 'displayName', 'Name must contain 1 to 160 characters.');
+      throw ArgumentError.value(
+        displayName,
+        'displayName',
+        'Name must contain 1 to 160 characters.',
+      );
     }
     await api.post(
       '/v1/professional/profile',
@@ -184,9 +192,18 @@ class ProfessionalRepository {
     required DateTime availableUntil,
     required String timezone,
   }) async {
-    final values = [categoryId, countryCode, regionCode, cityCode, areaCode, timezone];
+    final values = [
+      categoryId,
+      countryCode,
+      regionCode,
+      cityCode,
+      areaCode,
+      timezone,
+    ];
     if (values.any((value) => value.trim().isEmpty)) {
-      throw ArgumentError('Category, market, service-area codes and timezone are required.');
+      throw ArgumentError(
+        'Category, market, service-area codes and timezone are required.',
+      );
     }
     if (!availableUntil.isAfter(availableFrom)) {
       throw ArgumentError('Availability end must be after its start.');
@@ -213,7 +230,9 @@ class ProfessionalRepository {
     );
     final raw = response['offers'];
     if (raw is! List<Object?>) {
-      throw const FormatException('The professional offers response is invalid.');
+      throw const FormatException(
+        'The professional offers response is invalid.',
+      );
     }
     return raw
         .whereType<Map<String, dynamic>>()
@@ -221,9 +240,14 @@ class ProfessionalRepository {
         .toList(growable: false);
   }
 
-  Future<ProfessionalAssignment?> respondToOffer(String offerId, String action) async {
+  Future<ProfessionalAssignment?> respondToOffer(
+    String offerId,
+    String action,
+  ) async {
     if (offerId.isEmpty || (action != 'accept' && action != 'decline')) {
-      throw ArgumentError('A valid offer and accept/decline action are required.');
+      throw ArgumentError(
+        'A valid offer and accept/decline action are required.',
+      );
     }
     final response = await api.post(
       '/v1/professional/offers/${Uri.encodeComponent(offerId)}/$action',
@@ -232,7 +256,9 @@ class ProfessionalRepository {
     if (action == 'decline') return null;
     final assignment = ProfessionalAssignment.fromResponse(response);
     if (assignment.offerId != offerId) {
-      throw const FormatException('The accepted assignment does not match the selected offer.');
+      throw const FormatException(
+        'The accepted assignment does not match the selected offer.',
+      );
     }
     return assignment;
   }
@@ -254,7 +280,9 @@ class ProfessionalRepository {
   Future<void> transitionOrder(String orderId, String targetStatus) async {
     if (orderId.isEmpty ||
         (targetStatus != 'in_progress' && targetStatus != 'completed')) {
-      throw ArgumentError('Only eligible start/completion transitions are supported.');
+      throw ArgumentError(
+        'Only eligible start/completion transitions are supported.',
+      );
     }
     await api.post(
       '/v1/professional/orders/${Uri.encodeComponent(orderId)}/transition',
