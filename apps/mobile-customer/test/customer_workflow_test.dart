@@ -278,35 +278,19 @@ void main() {
       await tester.tap(find.text('repair').last);
       await tester.pumpAndSettle();
       expect(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is TextField &&
-              widget.decoration.labelText == 'Repair details',
-        ),
+        find.widgetWithText(TextField, 'Repair details'),
         findsOneWidget,
       );
       expect(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is TextField &&
-              widget.decoration.labelText == 'Repair instructions',
-        ),
+        find.widgetWithText(TextField, 'Repair instructions'),
         findsOneWidget,
       );
       await tester.enterText(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is TextField &&
-              widget.decoration.labelText == 'Repair details',
-        ),
+        find.widgetWithText(TextField, 'Repair details'),
         'Leaking kitchen tap',
       );
       await tester.enterText(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is TextField &&
-              widget.decoration.labelText == 'Repair instructions',
-        ),
+        find.widgetWithText(TextField, 'Repair instructions'),
         'Check seals',
       );
       expect(find.text('Fallback note'), findsOneWidget);
@@ -315,69 +299,39 @@ void main() {
       await tester.tap(find.text('cleaning').last);
       await tester.pumpAndSettle();
       expect(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is TextField &&
-              widget.decoration.labelText == 'Repair details',
-        ),
+        find.widgetWithText(TextField, 'Repair details'),
         findsNothing,
       );
       expect(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is TextField &&
-              widget.decoration.labelText == 'Repair instructions',
-        ),
+        find.widgetWithText(TextField, 'Repair instructions'),
         findsNothing,
       );
       await tester.enterText(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is TextField &&
-              widget.decoration.labelText == 'Cleaning notes',
-        ),
+        find.widgetWithText(TextField, 'Cleaning notes'),
         'Standard clean',
       );
 
       await tester.enterText(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is TextField &&
-              widget.decoration.labelText == 'Instructions',
-        ),
+        find.widgetWithText(TextField, 'Instructions'),
         'Keep pets safe',
       );
       await tester.tap(find.text('Add item'));
       await tester.pumpAndSettle();
       await tester.enterText(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is TextField &&
-              widget.decoration.labelText == 'Item 1',
-        ),
+        find.widgetWithText(TextField, 'Item 1'),
         'Living room',
       );
 
       await tester.enterText(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is TextField &&
-              widget.decoration.labelText == 'Region',
-        ),
+        find.widgetWithText(TextField, 'Region'),
         'region-1',
       );
       await tester.enterText(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is TextField && widget.decoration.labelText == 'City',
-        ),
+        find.widgetWithText(TextField, 'City'),
         'city-1',
       );
       await tester.enterText(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is TextField && widget.decoration.labelText == 'Area',
-        ),
+        find.widgetWithText(TextField, 'Area'),
         'area-1',
       );
       await tester.tap(find.text('Create scheduled order'));
