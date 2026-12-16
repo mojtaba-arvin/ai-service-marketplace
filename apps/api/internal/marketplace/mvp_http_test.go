@@ -454,40 +454,6 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
         t.Fatalf("a professional without membership in the requested tenant must not access the projection: status=%d body=%s",missingTenantMembershipResponse.Code,missingTenantMembershipResponse.Body.String())
     }
 
-    // Simulate a pre-dispatch-assignment legacy row. It is inserted as historical
-    // state, without mutating the append-only dispatch_assignments table.
-    legacyOrderID := "legacy-professional-order-" + suffix
-    legacyOrderKey := "legacy-professional-order-key-" + suffix
-    legacyInsert, err := pool.Exec(ctx,`
-        INSERT INTO orders(id,customer_id,idempotency_key,amount_minor,currency,status,price_version_id,
-            scheduled_at,country_code,region_code,city_code,area_code,tenant_id,assigned_provider_id,
-            saved_address_id,order_address_snapshot,order_address_snapshot_at)
-        SELECT $2,customer_id,$3,amount_minor,currency,'accepted',price_version_id,
-            $4,country_code,region_code,city_code,area_code,tenant_id,$5,
-            saved_address_id,order_address_snapshot,order_address_snapshot_at
-        FROM orders WHERE id=$1
-    `,orderID,legacyOrderID,legacyOrderKey,now.Add(3*time.Hour),profile.ID)
-    if err != nil {
-        t.Fatal(err)
-    }
-    if legacyInsert.RowsAffected() != 1 {
-        t.Fatalf("expected one legacy assigned order fixture, got %d",legacyInsert.RowsAffected())
-    }
-    legacyOrdersResponse, legacyOrdersBody := call(http.MethodGet,"/v1/professional/orders",tokens["professional"],"",nil)
-    if legacyOrdersResponse.Code != http.StatusOK {
-        t.Fatalf("legacy professional order remains visible: status=%d body=%s",legacyOrdersResponse.Code,legacyOrdersResponse.Body.String())
-    }
-    legacyOrder := findProfessionalOrder(legacyOrdersBody,legacyOrderID)
-    if legacyOrder == nil {
-        t.Fatalf("legacy assigned order was dropped from professional projection: %#v",legacyOrdersBody)
-    }
-    if _, ok := legacyOrder["assignment_id"]; ok {
-        t.Fatalf("legacy order without assignment row must omit assignment_id: %#v",legacyOrder)
-    }
-    if _, ok := legacyOrder["offer_id"]; ok {
-        t.Fatalf("legacy order without assignment row must omit offer_id: %#v",legacyOrder)
-    }
-
     startResponse,_ := call(http.MethodPost,"/v1/professional/orders/"+orderID+"/transition",tokens["professional"],"",map[string]string{"to":"in_progress"})
     if startResponse.Code != http.StatusOK {
         t.Fatalf("start order: status=%d body=%s",startResponse.Code,startResponse.Body.String())
@@ -947,6 +913,40 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
     }
     projectionAssignmentTwo := projectionAcceptBodyTwo["assignment"].(map[string]any)
     projectionAssignmentIDTwo := projectionAssignmentTwo["id"].(string)
+
+    // Simulate a pre-dispatch-assignment legacy row. It is inserted as historical
+    // state, without mutating the append-only dispatch_assignments table.
+    legacyOrderID := "legacy-professional-order-" + suffix
+    legacyOrderKey := "legacy-professional-order-key-" + suffix
+    legacyInsert, err := pool.Exec(ctx,`
+        INSERT INTO orders(id,customer_id,idempotency_key,amount_minor,currency,status,price_version_id,
+            scheduled_at,country_code,region_code,city_code,area_code,tenant_id,assigned_provider_id,
+            saved_address_id,order_address_snapshot,order_address_snapshot_at)
+        SELECT $2,customer_id,$3,amount_minor,currency,'accepted',price_version_id,
+            $4,country_code,region_code,city_code,area_code,tenant_id,$5,
+            saved_address_id,order_address_snapshot,order_address_snapshot_at
+        FROM orders WHERE id=$1
+    `,orderID,legacyOrderID,legacyOrderKey,now.Add(3*time.Hour),profile.ID)
+    if err != nil {
+        t.Fatal(err)
+    }
+    if legacyInsert.RowsAffected() != 1 {
+        t.Fatalf("expected one legacy assigned order fixture, got %d",legacyInsert.RowsAffected())
+    }
+    legacyOrdersResponse, legacyOrdersBody := call(http.MethodGet,"/v1/professional/orders",tokens["professional"],"",nil)
+    if legacyOrdersResponse.Code != http.StatusOK {
+        t.Fatalf("legacy professional order remains visible: status=%d body=%s",legacyOrdersResponse.Code,legacyOrdersResponse.Body.String())
+    }
+    legacyOrder := findProfessionalOrder(legacyOrdersBody,legacyOrderID)
+    if legacyOrder == nil {
+        t.Fatalf("legacy assigned order was dropped from professional projection: %#v",legacyOrdersBody)
+    }
+    if _, ok := legacyOrder["assignment_id"]; ok {
+        t.Fatalf("legacy order without assignment row must omit assignment_id: %#v",legacyOrder)
+    }
+    if _, ok := legacyOrder["offer_id"]; ok {
+        t.Fatalf("legacy order without assignment row must omit offer_id: %#v",legacyOrder)
+    }
 
     projectionListResponse,projectionListBody := call(http.MethodGet,"/v1/professional/orders",tokens["professional"],"",nil)
     if projectionListResponse.Code != http.StatusOK {
