@@ -230,7 +230,11 @@ class ProfessionalRepository {
       authenticated: true,
     );
     if (action == 'decline') return null;
-    return ProfessionalAssignment.fromResponse(response);
+    final assignment = ProfessionalAssignment.fromResponse(response);
+    if (assignment.offerId != offerId) {
+      throw const FormatException('The accepted assignment does not match the selected offer.');
+    }
+    return assignment;
   }
 
   Future<List<ProfessionalWorkOrder>> orders() async {
