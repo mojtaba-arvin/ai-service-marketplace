@@ -122,6 +122,10 @@ class ProfessionalRepository {
     required DateTime availableUntil,
     required String timezone,
   }) async {
+    final values = [categoryId, countryCode, regionCode, cityCode, areaCode, timezone];
+    if (values.any((value) => value.trim().isEmpty)) {
+      throw ArgumentError('Category, market, service-area codes and timezone are required.');
+    }
     if (!availableUntil.isAfter(availableFrom)) {
       throw ArgumentError('Availability end must be after its start.');
     }
@@ -160,7 +164,7 @@ class ProfessionalRepository {
       throw ArgumentError('A valid offer and accept/decline action are required.');
     }
     await api.post(
-      '/v1/professional/offers/$offerId/$action',
+      '/v1/professional/offers/${Uri.encodeComponent(offerId)}/$action',
       authenticated: true,
     );
   }
@@ -185,7 +189,7 @@ class ProfessionalRepository {
       throw ArgumentError('Only eligible start/completion transitions are supported.');
     }
     await api.post(
-      '/v1/professional/orders/$orderId/transition',
+      '/v1/professional/orders/${Uri.encodeComponent(orderId)}/transition',
       body: {'to': targetStatus},
       authenticated: true,
     );
