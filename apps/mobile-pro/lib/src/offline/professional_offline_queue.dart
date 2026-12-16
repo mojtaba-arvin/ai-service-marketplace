@@ -3,31 +3,10 @@ import 'dart:convert';
 import 'dart:math';
 
 import '../api/marketplace_api.dart';
+import '../professional/professional_repository.dart';
 import '../security/secure_queue_storage.dart';
 
 enum ProfessionalOfflineCommandKind { checklist, note, statusIntent }
-
-class ProfessionalAssignmentContext {
-  const ProfessionalAssignmentContext({
-    required this.assignmentId,
-    required this.offerId,
-  });
-
-  final String assignmentId;
-  final String offerId;
-
-  Map<String, dynamic> toJson() => {
-        'assignment_id': assignmentId,
-        'offer_id': offerId,
-      };
-
-  factory ProfessionalAssignmentContext.fromJson(Map<String, dynamic> json) {
-    return ProfessionalAssignmentContext(
-      assignmentId: _requiredString(json, 'assignment_id'),
-      offerId: _requiredString(json, 'offer_id'),
-    );
-  }
-}
 
 class ProfessionalOfflineCommand {
   const ProfessionalOfflineCommand({
