@@ -58,6 +58,8 @@ class PendingMutation {
     if (body is! Map<String, dynamic> ||
         path is! String ||
         key is! String ||
+        key.isEmpty ||
+        key.length > 128 ||
         createdAt is! String) {
       throw const FormatException('Offline mutation record is invalid.');
     }
@@ -134,13 +136,21 @@ class OfflineMutationQueue {
     }
     _rejectSensitiveFields(body);
     final key = idempotencyKey ?? _newIdempotencyKey();
+    if (key.isEmpty || key.length > 128) {
+      throw ArgumentError.value(key, 'idempotencyKey', 'Idempotency keys must contain 1 to 128 characters.');
+    }
+    final items = await pending();
+    final existing = items.where((item) => item.idempotencyKey == key).firstOrNull;
+    if (existing != null) {
+      if (existing.path == path && jsonEncode(existing.body) == jsonEncode(body)) return key;
+      throw StateError('An idempotency key cannot be reused for a different queued request.');
+    }
     final item = PendingMutation(
       path: path,
       body: Map<String, dynamic>.from(body),
       idempotencyKey: key,
       createdAt: DateTime.now().toUtc(),
     );
-    final items = await pending();
     if (items.length >= maxEntries) {
       throw StateError('The offline queue is full. Reconnect before creating more orders.');
     }
