@@ -272,6 +272,11 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> with WidgetsBin
     }
   }
 
+  void _handleSessionExpired() {
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    widget.onSignedOut();
+  }
+
   Future<void> _syncPending() async {
     try {
       await widget.orders.syncPending();
