@@ -1,4 +1,6 @@
-import 'package:material_ui/material_ui.dart';
+// ignore_for_file: deprecated_member_use
+
+import 'package:flutter/material.dart';
 
 import 'src/api/marketplace_api.dart';
 import 'src/app/customer_app.dart';
