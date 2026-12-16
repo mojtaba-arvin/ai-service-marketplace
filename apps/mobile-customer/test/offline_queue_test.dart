@@ -42,6 +42,30 @@ void main() {
     expect(pending.single.body['menu_id'], 'menu-1');
   });
 
+  test('does not duplicate a queued idempotency key or reuse it for another body', () async {
+    final queue = OfflineMutationQueue(store: FakeSecureQueueStore());
+    const body = {'menu_id': 'menu-1'};
+    await queue.enqueue(
+      path: '/v1/orders',
+      body: body,
+      idempotencyKey: 'customer-order-once',
+    );
+    await queue.enqueue(
+      path: '/v1/orders',
+      body: body,
+      idempotencyKey: 'customer-order-once',
+    );
+    expect(await queue.pending(), hasLength(1));
+    await expectLater(
+      queue.enqueue(
+        path: '/v1/orders',
+        body: {'menu_id': 'menu-2'},
+        idempotencyKey: 'customer-order-once',
+      ),
+      throwsStateError,
+    );
+  });
+
   test('rejects credentials and evidence fields', () async {
     final queue = OfflineMutationQueue(store: FakeSecureQueueStore());
     await expectLater(
