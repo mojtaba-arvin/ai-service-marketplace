@@ -26,8 +26,12 @@ HTTPS is required outside loopback test hosts. No production API URL, credential
 - The qualification API accepts a category, service-area codes, an initial availability range, and an IANA market timezone. The app does not infer geography or invent server state.
 - The current public API does not expose a list/edit endpoint for individual availability windows. The profile screen states this limitation instead of pretending availability can be edited.
 - Offer expiry, assignment concurrency, role/tenant authorization and order transitions are decided by the server. Client-side expiry is informational only.
-- No professional work is queued offline in this app. PRO-003 owns encrypted offline command capture/replay and its server revalidation; this client does not duplicate that mechanism.
+- The client captures only PRO-003-approved checklist updates, bounded notes, and `accepted → in_progress` status intents. It does not queue offer acceptance, completion approval, payments, refunds, disputes, evidence, or safety actions. The server revalidates session, tenant/role, assignment, offer expiry, order state, and dependencies on replay.
+- The local command array uses the `POQ\u0001` AES-256-GCM envelope, a fresh 12-byte nonce, the fixed protocol AAD, and a distinct Android Keystore/iOS Keychain key. Queue metadata is separately encrypted by the native secure-store plugin. Commands are bounded to 100 locally and 50 per sync batch; per-order sequence, dependency and idempotency keys are persisted. Partial `synced`/`conflict`/`rejected`/`pending` results remain visible in the Offline queue tab.
+- Assignment/offer preconditions are persisted when an offer is accepted in this app. The current `GET /v1/professional/orders` projection omits `assignment_id` and `offer_id`, so pre-existing assignments from another device cannot yet be queued offline; the contract gap is recorded on #343 for coordination with #232.
+- The current public API supports initial qualification and availability submission but does not expose list/update/deactivate endpoints for existing service areas or availability windows. This boundary is recorded on #9 and coordinated through #232.
 - Push/realtime delivery is not yet wired to an approved adapter. Foreground polling every 60 seconds and manual refresh provide the retry fallback; background push and native runner acceptance remain follow-up work.
+- Android and iOS native POQ v1 golden-vector tests are included, but the current Flutter CI lane does not build native runners or execute those platform tests. Device-level Keychain/Keystore acceptance remains unverified until runner CI/device validation is available.
 
 ## Verification
 
