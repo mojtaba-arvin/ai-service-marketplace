@@ -57,7 +57,7 @@ class _AuthenticationGateState extends State<AuthenticationGate> {
   @override
   void initState() {
     super.initState();
-    _restoreSession();
+    unawaited(_restoreSession());
   }
 
   Future<void> _restoreSession() async {
@@ -614,6 +614,7 @@ class _QuestionFieldsState extends State<_QuestionFields> {
       );
     }
     if (type == 'boolean') {
+      if (required && !widget.answers.containsKey(name)) widget.answers[name] = false;
       return SwitchListTile(
         contentPadding: EdgeInsets.zero,
         title: Text(title),
