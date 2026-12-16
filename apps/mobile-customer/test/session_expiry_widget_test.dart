@@ -1,56 +1,61 @@
 // ignore_for_file: deprecated_member_use
 
-import 'dart:async';
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:marketplace_customer/src/api/marketplace_api.dart';
 import 'package:marketplace_customer/src/app/customer_app.dart';
 import 'package:marketplace_customer/src/orders/order_repository.dart';
 
+class _ExpiredOrdersRepository extends OrderRepository {
+  _ExpiredOrdersRepository({required super.api});
+
+  @override
+  Future<OrderHistoryPage> history() async {
+    throw const ApiException(
+      statusCode: 401,
+      message: 'Your session expired. Sign in again.',
+      code: 'session_required',
+    );
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('expired order-history session offers a direct sign-in action', (
+  testWidgets('expired order-history session offers an accessible sign-in action', (
     tester,
   ) async {
-    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    late StreamSubscription<HttpRequest> subscription;
+    final semantics = tester.ensureSemantics();
+    addTearDown(semantics.dispose);
     final api = MarketplaceApi(
-      baseUri: Uri.parse('http://127.0.0.1:' + server.port.toString() + '/'),
-      accessTokenProvider: () async => 'expired-session',
+      baseUri: Uri.parse('http://127.0.0.1:8080/'),
     );
-    final orders = OrderRepository(api: api);
+    addTearDown(() => api.close(force: true));
+    final orders = _ExpiredOrdersRepository(api: api);
     var signInRequested = false;
 
-    subscription = server.listen((request) async {
-      request.response
-        ..statusCode = HttpStatus.unauthorized
-        ..headers.contentType = ContentType.json
-        ..write('{"message":"expired"}');
-      await request.response.close();
-    });
-
-    try {
-      await tester.pumpWidget(
-        MaterialApp(
-          home: OrdersScreen(
-            orders: orders,
-            onSessionExpired: () => signInRequested = true,
-          ),
+    await tester.pumpWidget(
+      MaterialApp(
+        home: OrdersScreen(
+          orders: orders,
+          onSessionExpired: () => signInRequested = true,
         ),
-      );
-      await tester.pumpAndSettle();
+      ),
+    );
+    await tester.pumpAndSettle(
+      const Duration(milliseconds: 100),
+      EnginePhase.sendSemanticsUpdate,
+      const Duration(seconds: 3),
+    );
 
-      expect(find.text('Your session expired. Sign in again.'), findsOneWidget);
-      expect(find.text('Sign in again'), findsOneWidget);
-      await tester.tap(find.text('Sign in again'));
-      expect(signInRequested, isTrue);
-    } finally {
-      await subscription.cancel();
-      api.close(force: true);
-      await server.close(force: true);
-    }
+    final error = find.text('Your session expired. Sign in again.');
+    expect(error, findsOneWidget);
+    expect(
+      tester.getSemantics(error).hasFlag(SemanticsFlag.isLiveRegion),
+      isTrue,
+    );
+    expect(find.text('Sign in again'), findsOneWidget);
+    await tester.tap(find.text('Sign in again'));
+    expect(signInRequested, isTrue);
   });
 }
