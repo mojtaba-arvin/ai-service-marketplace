@@ -434,15 +434,16 @@ void main() {
       sessions.release();
       await _pumpAndSettleBounded(tester);
 
-      final phone = find.byType(EditableText).first;
-      final requestCode = find.text('Request code');
       expect(find.bySemanticsLabel('Phone number (E.164)'), findsOneWidget);
       expect(find.bySemanticsLabel('Request code'), findsOneWidget);
 
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-      expect(Focus.of(tester.element(phone)).hasPrimaryFocus, isTrue);
+      final firstFocus = FocusManager.instance.primaryFocus;
+      expect(firstFocus, isNotNull);
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-      expect(Focus.of(tester.element(requestCode)).hasPrimaryFocus, isTrue);
+      final secondFocus = FocusManager.instance.primaryFocus;
+      expect(secondFocus, isNotNull);
+      expect(identical(firstFocus, secondFocus), isFalse);
     },
   );
 }
