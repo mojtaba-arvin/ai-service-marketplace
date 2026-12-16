@@ -245,6 +245,7 @@ class CustomerHomeScreen extends StatefulWidget {
 
 class _CustomerHomeScreenState extends State<CustomerHomeScreen> with WidgetsBindingObserver {
   int _index = 0;
+  int _syncEpoch = 0;
 
   @override
   void initState() {
@@ -268,6 +269,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> with WidgetsBin
   Future<void> _syncPending() async {
     try {
       await widget.orders.syncPending();
+      if (mounted) setState(() => _syncEpoch++);
     } catch (_) {
       // Pending work remains encrypted and will be retried on the next resume
       // or explicit order-history refresh.
@@ -278,7 +280,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> with WidgetsBin
   Widget build(BuildContext context) {
     final pages = [
       ServicesScreen(catalog: widget.catalog, orders: widget.orders),
-      OrdersScreen(orders: widget.orders),
+      OrdersScreen(orders: widget.orders, reloadEpoch: _syncEpoch),
       AccountScreen(auth: widget.auth, onSignedOut: widget.onSignedOut),
     ];
     return Scaffold(
@@ -666,9 +668,10 @@ class _OrdersData {
 }
 
 class OrdersScreen extends StatefulWidget {
-  const OrdersScreen({required this.orders, super.key});
+  const OrdersScreen({required this.orders, this.reloadEpoch = 0, super.key});
 
   final OrderRepository orders;
+  final int reloadEpoch;
 
   @override
   State<OrdersScreen> createState() => _OrdersScreenState();
@@ -681,6 +684,14 @@ class _OrdersScreenState extends State<OrdersScreen> {
   void initState() {
     super.initState();
     _data = _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant OrdersScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.reloadEpoch != widget.reloadEpoch) {
+      _data = _load();
+    }
   }
 
   Future<_OrdersData> _load() async {
