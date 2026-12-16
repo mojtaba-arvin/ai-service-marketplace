@@ -1,7 +1,9 @@
 import 'package:marketplace_secure_store/marketplace_secure_store.dart';
 
+import 'secure_queue_storage.dart';
+
 /// Thin application boundary around the native encrypted storage plugin.
-class PlatformSecureStorage {
+class PlatformSecureStorage implements SecureQueueStorage {
   const PlatformSecureStorage({this.delegate = const MarketplaceSecureStorage()});
 
   final MarketplaceSecureStorage delegate;
