@@ -135,11 +135,35 @@ void main() {
                       "title":"Service type",
                       "enum":["cleaning","repair"]
                     },
+                    "optional_source":{"type":"string","title":"Optional source"},
                     "repair_details":{
                       "type":"string",
                       "title":"Repair details",
-                      "visibleWhen":{"version":1,"field":"service_type","op":"eq","value":"repair"},
-                      "requiredWhen":{"version":1,"field":"service_type","op":"eq","value":"repair"}
+                      "visibleWhen":{
+                        "version":1,
+                        "all":[
+                          {"version":1,"field":"service_type","op":"in","value":["repair","maintenance"]},
+                          {"not":{"field":"service_type","op":"eq","value":"cleaning"}}
+                        ]
+                      },
+                      "requiredWhen":{
+                        "version":1,
+                        "any":[
+                          {"field":"service_type","op":"eq","value":"repair"},
+                          {"field":"service_type","op":"eq","value":"maintenance"}
+                        ]
+                      }
+                    },
+                    "cleaning_notes":{
+                      "type":"string",
+                      "title":"Cleaning notes",
+                      "visibleWhen":{"version":1,"field":"service_type","op":"not_in","value":["repair","maintenance"]},
+                      "requiredWhen":{"version":1,"field":"service_type","op":"ne","value":"repair"}
+                    },
+                    "fallback_note":{
+                      "type":"string",
+                      "title":"Fallback note",
+                      "visibleWhen":{"version":1,"not":{"field":"optional_source","op":"eq","value":"present"}}
                     },
                     "details":{
                       "type":"object",
@@ -244,6 +268,12 @@ void main() {
         ),
         findsNothing,
       );
+      await tester.enterText(
+        find.byWidgetPredicate(
+          (widget) => widget is TextFormField && widget.decoration?.labelText == 'Cleaning notes',
+        ),
+        'Standard clean',
+      );
 
       await tester.enterText(
         find.byWidgetPredicate(
@@ -291,7 +321,9 @@ void main() {
       expect(submittedOrder?['scheduled_at'], isA<String>());
       final answers = submittedOrder?['answers'] as Map<String, dynamic>;
       expect(answers['service_type'], 'cleaning');
+      expect(answers['cleaning_notes'], 'Standard clean');
       expect(answers.containsKey('repair_details'), isFalse);
+      expect(answers.containsKey('fallback_note'), isFalse);
       expect(
         (answers['details'] as Map<String, dynamic>)['instructions'],
         'Keep pets safe',
