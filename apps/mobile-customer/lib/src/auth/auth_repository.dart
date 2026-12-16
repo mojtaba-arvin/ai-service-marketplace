@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import '../api/marketplace_api.dart';
+import '../security/platform_secure_storage.dart';
 
 class SessionTokens {
   const SessionTokens({
@@ -8,6 +11,11 @@ class SessionTokens {
 
   final String accessToken;
   final String refreshToken;
+
+  Map<String, dynamic> toJson() => {
+        'access_token': accessToken,
+        'refresh_token': refreshToken,
+      };
 
   factory SessionTokens.fromJson(Map<String, dynamic> json) {
     final access = json['access_token'];
@@ -40,6 +48,37 @@ class MemorySessionStore implements SessionStore {
   Future<void> clear() async {
     _tokens = null;
   }
+}
+
+class SecureSessionStore implements SessionStore {
+  SecureSessionStore({required this.storage});
+
+  final PlatformSecureStorage storage;
+  static const _storageKey = 'customer-session-v1';
+
+  @override
+  Future<SessionTokens?> read() async {
+    final encoded = await storage.read(_storageKey);
+    if (encoded == null) return null;
+    try {
+      final decoded = jsonDecode(encoded);
+      if (decoded is! Map<String, dynamic>) {
+        throw const FormatException('Stored session is invalid.');
+      }
+      return SessionTokens.fromJson(decoded);
+    } catch (_) {
+      await clear();
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> write(SessionTokens tokens) async {
+    await storage.write(_storageKey, jsonEncode(tokens.toJson()));
+  }
+
+  @override
+  Future<void> clear() => storage.delete(_storageKey);
 }
 
 class AuthRepository {
