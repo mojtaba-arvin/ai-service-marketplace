@@ -19,9 +19,10 @@ public final class MarketplaceSecureStorePlugin: NSObject, FlutterPlugin {
         guard
             let arguments = call.arguments as? [String: Any],
             let key = arguments["key"] as? String,
-            !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            key.count <= 128
         else {
-            result(FlutterError(code: "invalid_key", message: "A non-empty storage key is required.", details: nil))
+            result(FlutterError(code: "invalid_key", message: "A storage key of 1 to 128 characters is required.", details: nil))
             return
         }
 
@@ -55,7 +56,7 @@ public final class MarketplaceSecureStorePlugin: NSObject, FlutterPlugin {
     private func readEncrypted(key: String) throws -> String? {
         guard let combined = try read(account: dataAccount(for: key)) else { return nil }
         let sealedBox = try AES.GCM.SealedBox(combined: combined)
-        let plaintext = try AES.GCM.open(sealedBox, using: encryptionKey())
+        let plaintext = try AES.GCM.open(sealedBox, using: encryptionKey(), authenticating: Data(key.utf8))
         guard let value = String(data: plaintext, encoding: .utf8) else {
             throw SecureStoreError.invalidEncoding
         }
@@ -63,7 +64,7 @@ public final class MarketplaceSecureStorePlugin: NSObject, FlutterPlugin {
     }
 
     private func writeEncrypted(key: String, value: String) throws {
-        let sealedBox = try AES.GCM.seal(Data(value.utf8), using: encryptionKey())
+        let sealedBox = try AES.GCM.seal(Data(value.utf8), using: encryptionKey(), authenticating: Data(key.utf8))
         guard let combined = sealedBox.combined else {
             throw SecureStoreError.encryptionFailed
         }
@@ -113,7 +114,6 @@ public final class MarketplaceSecureStorePlugin: NSObject, FlutterPlugin {
             kSecValueData as String: data,
             kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         ]
-        attributes[kSecUseDataProtectionKeychain as String] = true
         let status = SecItemAdd(attributes as CFDictionary, nil)
         if status == errSecDuplicateItem { throw SecureStoreError.duplicateItem }
         guard status == errSecSuccess else { throw SecureStoreError.keychainFailure }
