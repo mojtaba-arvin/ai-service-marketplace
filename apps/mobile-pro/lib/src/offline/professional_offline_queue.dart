@@ -762,57 +762,8 @@ class _QueueState {
       );
 }
 
-bool _validIdempotencyKey(String value) => RegExp(r'^[A-Za-z0-9_-]{43}
-  switch (kind) {
-    case ProfessionalOfflineCommandKind.checklist:
-      return 'checklist';
-    case ProfessionalOfflineCommandKind.note:
-      return 'note';
-    case ProfessionalOfflineCommandKind.statusIntent:
-      return 'status_intent';
-  }
-}
-
-ProfessionalOfflineCommandKind _parseKind(String value) {
-  switch (value) {
-    case 'checklist':
-      return ProfessionalOfflineCommandKind.checklist;
-    case 'note':
-      return ProfessionalOfflineCommandKind.note;
-    case 'status_intent':
-      return ProfessionalOfflineCommandKind.statusIntent;
-    default:
-      throw const FormatException('The offline command kind is unsupported.');
-  }
-}
-
-Map<String, dynamic> _asMap(Object? value) {
-  if (value is Map<String, dynamic>) return value;
-  throw const FormatException('The API returned an unexpected response shape.');
-}
-
-String _requiredString(Map<String, dynamic> json, String key) {
-  final value = json[key];
-  if (value is String && value.isNotEmpty) return value;
-  throw FormatException('Missing or invalid $key.');
-}
-
-Map<String, String> _stringMap(Object? value) {
-  if (value is! Map<String, dynamic>) return {};
-  return {
-    for (final entry in value.entries)
-      if (entry.value is String) entry.key: entry.value as String,
-  };
-}
-
-Map<String, int> _intMap(Object? value) {
-  if (value is! Map<String, dynamic>) return {};
-  return {
-    for (final entry in value.entries)
-      if (entry.value is int) entry.key: entry.value as int,
-  };
-}
-).hasMatch(value);
+bool _validIdempotencyKey(String value) =>
+    RegExp(r'^[A-Za-z0-9_-]{43}$').hasMatch(value);
 
 String _kindValue(ProfessionalOfflineCommandKind kind) {
   switch (kind) {
