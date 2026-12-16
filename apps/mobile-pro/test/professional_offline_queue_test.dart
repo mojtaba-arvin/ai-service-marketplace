@@ -91,32 +91,32 @@ void main() {
     'rejects contact details, credentials and financial content in notes',
     () async {
       final queue = await _queue(_MemoryQueueStorage());
-      await expectLater(
-        queue.enqueueNote(
+      expect(
+        () => queue.enqueueNote(
           orderId: 'order-1',
           assignmentId: 'assignment-1',
           offerId: 'offer-1',
           note: 'Call me at +1 555 123 4567.',
         ),
-        throwsA(isA<ArgumentError>()),
+        throwsArgumentError,
       );
-      await expectLater(
-        queue.enqueueNote(
+      expect(
+        () => queue.enqueueNote(
           orderId: 'order-1',
           assignmentId: 'assignment-1',
           offerId: 'offer-1',
           note: 'The access token is abc123.',
         ),
-        throwsA(isA<ArgumentError>()),
+        throwsArgumentError,
       );
-      await expectLater(
-        queue.enqueueNote(
+      expect(
+        () => queue.enqueueNote(
           orderId: 'order-1',
           assignmentId: 'assignment-1',
           offerId: 'offer-1',
           note: 'Payment is due.',
         ),
-        throwsA(isA<ArgumentError>()),
+        throwsArgumentError,
       );
     },
   );
