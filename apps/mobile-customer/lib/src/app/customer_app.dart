@@ -1166,7 +1166,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
 
   Future<void> _reload() async {
     final next = _load();
-    setState(() => _data = next);
+    setState(() {
+      _data = next;
+    });
     await next;
   }
 
@@ -1206,7 +1208,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
           }
           if (snapshot.hasError) {
             return _ErrorPanel(message: _errorMessage(snapshot.error!), onRetry: () {
-              setState(() => _data = _load());
+              setState(() {
+                _data = _load();
+              });
             });
           }
           final data = snapshot.data!;
