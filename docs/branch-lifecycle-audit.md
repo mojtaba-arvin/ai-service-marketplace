@@ -1,3 +1,23 @@
+## Live inventory update — 2026-12-16 (after current mobile branch refresh)
+
+**Default branch:** `main` at `c780100d2480fdb9a11b913905e4d23ebe1dbbc4`.
+
+**Complete current branch enumeration:** 3 refs total / 2 non-default:
+
+- `main` — default branch at `c780100d2480fdb9a11b913905e4d23ebe1dbbc4`.
+- `work/issue-338-execution` — active Draft PR #889, exact head `c2f5ba834488e5307b0dec736a785e1fb7620d99`, base `main` at `c780100d2480fdb9a11b913905e4d23ebe1dbbc4`. CI [49736303742](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49736303742) fails at Dart formatting; Repository verification, Security, Commit Identity, and Work Item Guard pass. Formatter artifact `16970207767` is exact-head and covers 12 customer Dart files. Customer Android and iOS no-device codec tests pass at this exact head in [49736648908](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49736648908). Disposition: **PRESERVE_ACTIVE / REPAIR_THEN_REVIEW**.
+- `feature/issue-339-professional-mobile-workspace` — active Draft PR #892, exact head `947e4e252c663a7c1987037112136ba9e21e4da7`, same base. CI [49736413333](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49736413333) fails at Dart formatting; Repository verification, Security, Commit Identity, and Work Item Guard pass. Formatter artifact `16970837727` is exact-head and covers 4 professional Dart files. Professional Android no-device codec tests pass; professional iOS is still running in [49736793420](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49736793420). Disposition: **PRESERVE_ACTIVE / REPAIR_THEN_REVIEW**.
+
+**Complete open-PR enumeration:** exactly #889 and #892. Both remain Draft because formatting is not yet applied and Flutter analysis/tests have not run. Their branches contain unique, active product work; neither is obsolete or eligible for deletion.
+
+**Branch updates:** Gateway GH-020 requests #7042 and #7043 updated both PR heads to current `main` without force-push or ruleset bypass. Exact results: [#889](https://github.com/mojtaba-arvin/github-agent-gateway/actions/runs/49736212014) and [#892](https://github.com/mojtaba-arvin/github-agent-gateway/actions/runs/49736293456).
+
+**Outstanding work:** #902 tracks applying the exact-head formatter artifacts (`16970207767`, `16970837727`) through an authorized branch-write path; this remains outstanding. #893 tracks native secure-store codec CI; customer Android/iOS and professional Android pass, professional iOS remains in progress, and main-branch post-merge path verification remains pending. Keep both mobile PRs open and Draft until all exact-head checks pass.
+
+**Recent audit completion:** PR #904 merged at `c780100d2480fdb9a11b913905e4d23ebe1dbbc4`; Issue #903 is completed. Issue #890 was closed as superseded by the newer #903/#904 audit. Historical branch snapshots below remain unchanged.
+
+---
+
 ## Live inventory update — 2026-12-16 (after PRs #896/#897 merged)
 
 **Default branch:** `main` at `7395c354fcab42ac21a39eb8b4bc07d38c23b798`.
