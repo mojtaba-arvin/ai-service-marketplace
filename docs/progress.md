@@ -1,3 +1,19 @@
+## Live progress update — 2026-12-16 (after PRs #896/#897 merged)
+
+- Protected `main`: `7395c354fcab42ac21a39eb8b4bc07d38c23b798`.
+- Complete branch enumeration: 3 refs total / 2 non-default — `main`, `work/issue-338-execution` (PR #889), and `feature/issue-339-professional-mobile-workspace` (PR #892).
+- Complete open-PR inventory: #889 and #892 only. Both remain Draft and carry unique, active product work; preserve both branches.
+- PR #896 merged at `5c523064905f72080293f59eca4564f6c5588f29`; PR #897 merged at `84d33a7a2f84fbf9b94bde79210c3416ec3bd787`. Both merge commits are ancestors of current main and both source branches are absent.
+- Issues #894 and #895 closed as completed after their PRs merged.
+- PR #889 exact head `0b60ea75456cff2f27a1562eb197871fa83befc3`: CI [49724810501](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49724810501) fails at formatting (14 Dart files); Security and Commit Identity pass. Formatter artifact #16965800796 and authorized application tracked by #902.
+- PR #892 exact head `610eb3dcfd52f93a1fe42d835c8174b35d343fe0`: CI [49725991319](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49725991319) fails at formatting (4 Dart files); Security and Commit Identity pass. Formatter artifact #16965319692 and authorized application tracked by #902.
+- Issue #893 remains open for no-device native codec CI; its proposed branch is not present in the current inventory.
+- Issue #902 tracks authorized application of exact-head formatting patches; no branch protection or required-check bypass.
+- Issue #903 tracks this audit refresh. No branch is obsolete or eligible for deletion.
+- `feature_list.json` remains authoritative; no CLIENT-001, CLIENT-002 or PRO-003 acceptance field was changed.
+
+---
+
 ## Live progress update — 2026-12-16 (after #893 branch reservation and PR #897 open)
 
 - Protected `main`: `9e748ebc428f86c9aff8190f585a3eca88b71817`.
