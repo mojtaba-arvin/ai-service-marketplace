@@ -44,7 +44,12 @@ void main() {
           break;
         case '/v1/professional/orders':
           request.response.write(jsonEncode({
-            'orders': [{'id': 'order-1', 'status': 'accepted'}],
+            'orders': [{
+              'id': 'order-1',
+              'status': 'accepted',
+              'assignment_id': 'assignment-1',
+              'offer_id': 'offer-1',
+            }],
           }));
           break;
         case '/v1/professional/offers/offer-1/accept':
@@ -86,6 +91,8 @@ void main() {
       expect(profile?.qualificationComplete, isTrue);
       expect(offers.single.id, 'offer-1');
       expect(orders.single.status, 'accepted');
+      expect(orders.single.assignmentId, 'assignment-1');
+      expect(orders.single.offerId, 'offer-1');
       expect(requests, containsAll([
         'GET /v1/professional/profile',
         'GET /v1/professional/offers',
@@ -95,6 +102,39 @@ void main() {
       ]));
       expect(authorizationHeaders, everyElement('Bearer session-token'));
       expect(transitionBodies.single['to'], 'in_progress');
+    } finally {
+      api.close(force: true);
+      await subscription.cancel();
+      await server.close(force: true);
+    }
+  });
+
+
+  test('keeps legacy assigned orders visible without offline identifiers', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    Future<void> respond(HttpRequest request) async {
+      request.response
+        ..statusCode = HttpStatus.ok
+        ..headers.contentType = ContentType.json
+        ..write(jsonEncode({
+          'orders': [{'id': 'legacy-order-1', 'status': 'accepted'}],
+        }));
+      await request.response.close();
+    }
+
+    final subscription = server.listen((request) => unawaited(respond(request)));
+    final api = MarketplaceApi(
+      baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+      accessTokenProvider: () async => 'session-token',
+    );
+    final repository = ProfessionalRepository(api: api);
+
+    try {
+      final orders = await repository.orders();
+      expect(orders, hasLength(1));
+      expect(orders.single.id, 'legacy-order-1');
+      expect(orders.single.assignmentId, isNull);
+      expect(orders.single.offerId, isNull);
     } finally {
       api.close(force: true);
       await subscription.cancel();
