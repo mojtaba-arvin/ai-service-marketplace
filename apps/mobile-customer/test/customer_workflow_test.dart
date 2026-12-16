@@ -244,7 +244,7 @@ void main() {
     try {
       await tester.pumpWidget(
         MaterialApp(
-          home: ServicesScreen(catalog: catalog, orders: orders),
+          home: ServicesScreen(catalog: catalog, orders: orders, onSessionExpired: () {}),
         ),
       );
       await tester.pumpAndSettle();
