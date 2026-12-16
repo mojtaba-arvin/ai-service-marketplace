@@ -953,8 +953,12 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
         t.Fatalf("list multiple assigned professional orders: status=%d body=%s",projectionListResponse.Code,projectionListResponse.Body.String())
     }
     projectionItems,ok := projectionListBody["orders"].([]any)
-    if !ok || len(projectionItems) != 3 {
+    if !ok || len(projectionItems) != 4 {
         t.Fatalf("each assigned order and the legacy row must appear exactly once: %#v",projectionListBody)
+    }
+    afterPriceProjection := findProfessionalOrder(projectionListBody,afterPriceOrderID)
+    if afterPriceProjection == nil || afterPriceProjection["assignment_id"] == nil || afterPriceProjection["offer_id"] == nil {
+        t.Fatalf("the accepted post-price order must retain its assignment context: %#v",projectionListBody)
     }
     legacyProjectionAtEnd := findProfessionalOrder(projectionListBody,legacyOrderID)
     if legacyProjectionAtEnd == nil {
