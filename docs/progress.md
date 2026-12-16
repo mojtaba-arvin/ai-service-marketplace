@@ -1,3 +1,12 @@
+## Latest live execution follow-up — 2026-12-16 (PR #889 head update / PR #891)
+
+- Branch inventory is 3 refs total / 2 non-default; pagination completed with a 3-ref first page and an empty terminal second page.
+- Open PR inventory is now exactly #889 and #891.
+- PR #889 remains Draft/open/mergeable at head `52ce4688e1714c42251061a424c8e2e177d7761f`, based on `main` `7825ac9bc1cb9c80195c7c263e08e32714158625`. Its latest exact-head CI, Security and Commit Identity runs were pending at this read (49707939015, 49707938971, 49707939048 respectively).
+- PR #891 is the documentation audit PR, open/non-draft/mergeable at head `f280580e31c087ae3bd7a259ba7339b664851827`, based on the same protected main SHA. Its exact-head CI, Security and Commit Identity runs were queued at this read (49707840794, 49707840814, 49707840863 respectively).
+- PR #889 now includes serialized offline queue mutations and a regression test for enqueue-during-replay data loss; its README no longer lists implemented conditional/nested questionnaire rendering as unfinished.
+- No branch disposition changed. #338 remains REPAIR_THEN_REVIEW until current-head formatting, analysis and Flutter tests pass. #890 remains active through PR #891 until its documentation checks pass and it merges. No branch was deleted or merged in this follow-up.
+
 ## Latest live execution checkpoint — 2026-12-16 (Issue #890 / PR #888 / PR #889)
 
 - Protected `main` is `7825ac9bc1cb9c80195c7c263e08e32714158625`, the merge SHA of PR #888.
