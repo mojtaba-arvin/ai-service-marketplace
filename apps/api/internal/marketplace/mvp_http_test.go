@@ -405,20 +405,29 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
     }
 
     otherTenantID := "mvp-other-tenant-" + suffix
-    if err = store.EnsureIdentityMembership(ctx,identities["other"],otherTenantID,RoleProfessional); err != nil {
+    otherTenantIdentity := newTestIdentity(t,ctx,pool)
+    var otherTenantPhone string
+    if err = pool.QueryRow(ctx,`SELECT phone_e164 FROM phone_identities WHERE id=$1`,otherTenantIdentity).Scan(&otherTenantPhone); err != nil {
         t.Fatal(err)
     }
-    otherTenantActor, err := store.ResolveActor(ctx,identities["other"],otherTenantID,RoleProfessional)
+    if err = store.EnsureIdentityMembership(ctx,otherTenantIdentity,otherTenantID,RoleProfessional); err != nil {
+        t.Fatal(err)
+    }
+    otherTenantActor, err := store.ResolveActor(ctx,otherTenantIdentity,otherTenantID,RoleProfessional)
     if err != nil {
         t.Fatal(err)
     }
     if _, err = store.CreateProviderProfile(ctx,otherTenantActor,"MVP Other Tenant Professional"); err != nil {
         t.Fatal(err)
     }
+    otherTenantSession, err := store.IssueSession(ctx,VerifiedIdentity{phone:otherTenantPhone},pepper,15*time.Minute,24*time.Hour)
+    if err != nil {
+        t.Fatal(err)
+    }
     otherTenantHandler := *handler
     otherTenantHandler.DefaultTenantID = otherTenantID
     otherTenantRequest := httptest.NewRequest(http.MethodGet,"/v1/professional/orders",nil)
-    otherTenantRequest.Header.Set("Authorization","Bearer "+tokens["other"])
+    otherTenantRequest.Header.Set("Authorization","Bearer "+otherTenantSession.AccessToken)
     otherTenantRecorder := httptest.NewRecorder()
     otherTenantHandler.ServeHTTP(otherTenantRecorder,otherTenantRequest)
     var otherTenantBody map[string]any
