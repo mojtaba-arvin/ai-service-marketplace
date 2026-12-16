@@ -105,7 +105,6 @@ class MarketplaceApi {
     request.headers.set(HttpHeaders.acceptHeader, 'application/json');
     if (body != null) {
       request.headers.contentType = ContentType.json;
-      request.write(jsonEncode(body));
     }
     if (idempotencyKey != null && idempotencyKey.isNotEmpty) {
       request.headers.set('Idempotency-Key', idempotencyKey);
@@ -121,6 +120,8 @@ class MarketplaceApi {
       }
       request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
     }
+
+    if (body != null) request.write(jsonEncode(body));
 
     final response = await request.close().timeout(timeout);
     if (response.contentLength > maxResponseBytes) {
