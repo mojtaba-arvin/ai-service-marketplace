@@ -372,6 +372,7 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
   Future<void> _signOut() async {
     await _run(() async {
       await widget.auth.signOut();
+      await widget.offlineQueue.unbindIdentity();
       if (!mounted) return;
       setState(() {
         _authenticated = false;
