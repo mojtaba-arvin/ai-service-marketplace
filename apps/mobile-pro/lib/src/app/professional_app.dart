@@ -802,7 +802,7 @@ class _ProfessionalAppState extends State<ProfessionalApp>
         children: [
           _messages(),
           if (_offers.isEmpty)
-            const Semantics(
+            Semantics(
               container: true,
               liveRegion: true,
               child: ListTile(
@@ -866,7 +866,7 @@ class _ProfessionalAppState extends State<ProfessionalApp>
         children: [
           _messages(),
           if (_orders.isEmpty)
-            const Semantics(
+            Semantics(
               container: true,
               liveRegion: true,
               child: ListTile(
@@ -1020,7 +1020,7 @@ class _ProfessionalAppState extends State<ProfessionalApp>
               child: const Text('Retry pending commands'),
             ),
             if (_offlineCommands.isEmpty && _offlineHistory.isEmpty)
-              const Semantics(
+              Semantics(
                 container: true,
                 liveRegion: true,
                 child: ListTile(
