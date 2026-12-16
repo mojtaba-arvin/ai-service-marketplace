@@ -45,4 +45,18 @@ class MarketplaceSecureStorage {
     }
     return plaintext;
   }
+
+  Future<String?> readQueueEnvelope() =>
+      _channel.invokeMethod<String>('readQueueEnvelope');
+
+  Future<void> writeQueueEnvelope(String envelope) async {
+    await _channel.invokeMethod<void>(
+      'writeQueueEnvelope',
+      {'envelope': envelope},
+    );
+  }
+
+  Future<void> deleteQueueEnvelope() async {
+    await _channel.invokeMethod<void>('deleteQueueEnvelope');
+  }
 }
