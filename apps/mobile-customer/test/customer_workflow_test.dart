@@ -168,7 +168,15 @@ void main() {
                     "details":{
                       "type":"object",
                       "title":"Service details",
-                      "properties":{"instructions":{"type":"string","title":"Instructions"}},
+                      "properties":{
+                        "instructions":{"type":"string","title":"Instructions"},
+                        "repair_instructions":{
+                          "type":"string",
+                          "title":"Repair instructions",
+                          "visibleWhen":{"version":1,"field":"service_type","op":"eq","value":"repair"},
+                          "requiredWhen":{"version":1,"field":"service_type","op":"eq","value":"repair"}
+                        }
+                      },
                       "required":["instructions"]
                     },
                     "rooms":{
@@ -252,12 +260,25 @@ void main() {
         ),
         findsOneWidget,
       );
+      expect(
+        find.byWidgetPredicate(
+          (widget) => widget is TextFormField && widget.decoration?.labelText == 'Repair instructions',
+        ),
+        findsOneWidget,
+      );
       await tester.enterText(
         find.byWidgetPredicate(
           (widget) => widget is TextFormField && widget.decoration?.labelText == 'Repair details',
         ),
         'Leaking kitchen tap',
       );
+      await tester.enterText(
+        find.byWidgetPredicate(
+          (widget) => widget is TextFormField && widget.decoration?.labelText == 'Repair instructions',
+        ),
+        'Check seals',
+      );
+      expect(find.text('Fallback note'), findsOneWidget);
       await tester.tap(serviceTypeField);
       await tester.pumpAndSettle();
       await tester.tap(find.text('cleaning').last);
@@ -265,6 +286,12 @@ void main() {
       expect(
         find.byWidgetPredicate(
           (widget) => widget is TextFormField && widget.decoration?.labelText == 'Repair details',
+        ),
+        findsNothing,
+      );
+      expect(
+        find.byWidgetPredicate(
+          (widget) => widget is TextFormField && widget.decoration?.labelText == 'Repair instructions',
         ),
         findsNothing,
       );
@@ -324,10 +351,9 @@ void main() {
       expect(answers['cleaning_notes'], 'Standard clean');
       expect(answers.containsKey('repair_details'), isFalse);
       expect(answers.containsKey('fallback_note'), isFalse);
-      expect(
-        (answers['details'] as Map<String, dynamic>)['instructions'],
-        'Keep pets safe',
-      );
+      final details = answers['details'] as Map<String, dynamic>;
+      expect(details['instructions'], 'Keep pets safe');
+      expect(details.containsKey('repair_instructions'), isFalse);
       expect(answers['rooms'], ['Living room']);
       expect(submittedIdempotencyKey, startsWith('customer-order-'));
     } finally {
