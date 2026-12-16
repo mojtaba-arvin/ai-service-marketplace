@@ -107,6 +107,7 @@ public final class MarketplaceSecureStorePlugin: NSObject, FlutterPlugin {
 
     private func queueEncryptionKey() throws -> SymmetricKey {
         if let existing = try read(account: "__offline_queue_encryption_key") {
+            guard existing.count == 32 else { throw SecureStoreError.keyUnavailable }
             return SymmetricKey(data: existing)
         }
 
