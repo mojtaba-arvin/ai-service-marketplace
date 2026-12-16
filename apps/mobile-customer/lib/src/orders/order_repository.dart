@@ -1,6 +1,9 @@
+import 'dart:async';
+import 'dart:io';
 import 'dart:math';
 
 import '../api/marketplace_api.dart';
+import '../offline/offline_queue.dart';
 
 class OrderSummary {
   const OrderSummary({
@@ -53,9 +56,10 @@ class OrderHistoryPage {
 }
 
 class OrderRepository {
-  OrderRepository({required this.api});
+  OrderRepository({required this.api, this.offlineQueue});
 
   final MarketplaceApi api;
+  final OfflineMutationQueue? offlineQueue;
 
   Future<OrderHistoryPage> history() async {
     final response = await api.get('/v1/orders?limit=50', authenticated: true);
@@ -95,16 +99,69 @@ class OrderRepository {
       if (answers != null) 'answers': answers,
       if (savedAddressId != null && savedAddressId.isNotEmpty) 'saved_address_id': savedAddressId,
     };
+    final key = idempotencyKey ?? newIdempotencyKey();
+    try {
+      return await _createOnServer(payload, key);
+    } on SocketException {
+      if (offlineQueue == null) rethrow;
+      return _queueForSync(payload, key);
+    } on TimeoutException {
+      if (offlineQueue == null) rethrow;
+      return _queueForSync(payload, key);
+    } on HttpException {
+      if (offlineQueue == null) rethrow;
+      return _queueForSync(payload, key);
+    }
+  }
+
+  Future<Map<String, dynamic>> _createOnServer(
+    Map<String, dynamic> payload,
+    String idempotencyKey,
+  ) async {
     final response = await api.post(
       '/v1/orders',
       body: payload,
-      idempotencyKey: idempotencyKey ?? newIdempotencyKey(),
+      idempotencyKey: idempotencyKey,
       authenticated: true,
     );
     if (response is Map<String, dynamic> && response['order'] is Map<String, dynamic>) {
       return response['order'] as Map<String, dynamic>;
     }
     throw const FormatException('The order creation response is invalid.');
+  }
+
+  Future<Map<String, dynamic>> _queueForSync(
+    Map<String, dynamic> payload,
+    String idempotencyKey,
+  ) async {
+    await offlineQueue!.enqueue(
+      path: '/v1/orders',
+      body: payload,
+      idempotencyKey: idempotencyKey,
+    );
+    return {'queued': true, 'idempotency_key': idempotencyKey};
+  }
+
+  Future<int> syncPending() async {
+    final queue = offlineQueue;
+    if (queue == null) return 0;
+    try {
+      return await queue.flush(api);
+    } on SocketException {
+      return 0;
+    } on TimeoutException {
+      return 0;
+    } on HttpException {
+      return 0;
+    }
+  }
+
+  Future<List<PendingMutation>> pendingMutations() async {
+    return offlineQueue?.pending() ?? <PendingMutation>[];
+  }
+
+  Future<void> discardPending(String idempotencyKey) async {
+    await offlineQueue?.discard(idempotencyKey);
   }
 
   Future<void> cancel({required String orderId, required String reason}) async {
