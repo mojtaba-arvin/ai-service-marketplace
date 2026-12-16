@@ -27,32 +27,44 @@ void main() {
     final encoded = await storage.openQueue(storage.queueEnvelope!);
     final commands = jsonDecode(encoded) as List<dynamic>;
     expect(commands, hasLength(1));
-    expect((commands.single as Map<String, dynamic>).keys, containsAll([
-      'idempotency_key',
-      'order_id',
-      'assignment_id',
-      'offer_id',
-      'kind',
-      'created_at',
-      'sequence',
-      'note',
-    ]));
-    expect((commands.single as Map<String, dynamic>).keys, isNot(contains('state')));
-    expect((commands.single as Map<String, dynamic>).keys, isNot(contains('access_token')));
-  });
-
-  test('does not expose or replay a non-empty queue under another identity', () async {
-    final queue = await _queue(_MemoryQueueStorage());
-    await queue.enqueueNote(
-      orderId: 'order-1',
-      assignmentId: 'assignment-1',
-      offerId: 'offer-1',
-      note: 'Work started.',
+    expect(
+      (commands.single as Map<String, dynamic>).keys,
+      containsAll([
+        'idempotency_key',
+        'order_id',
+        'assignment_id',
+        'offer_id',
+        'kind',
+        'created_at',
+        'sequence',
+        'note',
+      ]),
     );
-
-    expect(await queue.bindIdentity('identity-2'), isFalse);
-    await expectLater(queue.snapshot(), throwsStateError);
+    expect(
+      (commands.single as Map<String, dynamic>).keys,
+      isNot(contains('state')),
+    );
+    expect(
+      (commands.single as Map<String, dynamic>).keys,
+      isNot(contains('access_token')),
+    );
   });
+
+  test(
+    'does not expose or replay a non-empty queue under another identity',
+    () async {
+      final queue = await _queue(_MemoryQueueStorage());
+      await queue.enqueueNote(
+        orderId: 'order-1',
+        assignmentId: 'assignment-1',
+        offerId: 'offer-1',
+        note: 'Work started.',
+      );
+
+      expect(await queue.bindIdentity('identity-2'), isFalse);
+      await expectLater(queue.snapshot(), throwsStateError);
+    },
+  );
 
   test('maintains per-order sequence and dependency chain', () async {
     final queue = await _queue(_MemoryQueueStorage());
@@ -75,36 +87,39 @@ void main() {
     expect(second.dependsOn, first.idempotencyKey);
   });
 
-  test('rejects contact details, credentials and financial content in notes', () async {
-    final queue = _queue(_MemoryQueueStorage());
-    await expectLater(
-      queue.enqueueNote(
-        orderId: 'order-1',
-        assignmentId: 'assignment-1',
-        offerId: 'offer-1',
-        note: 'Call me at +1 555 123 4567.',
-      ),
-      throwsArgumentError,
-    );
-    await expectLater(
-      queue.enqueueNote(
-        orderId: 'order-1',
-        assignmentId: 'assignment-1',
-        offerId: 'offer-1',
-        note: 'The access token is abc123.',
-      ),
-      throwsArgumentError,
-    );
-    await expectLater(
-      queue.enqueueNote(
-        orderId: 'order-1',
-        assignmentId: 'assignment-1',
-        offerId: 'offer-1',
-        note: 'Payment is due.',
-      ),
-      throwsArgumentError,
-    );
-  });
+  test(
+    'rejects contact details, credentials and financial content in notes',
+    () async {
+      final queue = _queue(_MemoryQueueStorage());
+      await expectLater(
+        queue.enqueueNote(
+          orderId: 'order-1',
+          assignmentId: 'assignment-1',
+          offerId: 'offer-1',
+          note: 'Call me at +1 555 123 4567.',
+        ),
+        throwsArgumentError,
+      );
+      await expectLater(
+        queue.enqueueNote(
+          orderId: 'order-1',
+          assignmentId: 'assignment-1',
+          offerId: 'offer-1',
+          note: 'The access token is abc123.',
+        ),
+        throwsArgumentError,
+      );
+      await expectLater(
+        queue.enqueueNote(
+          orderId: 'order-1',
+          assignmentId: 'assignment-1',
+          offerId: 'offer-1',
+          note: 'Payment is due.',
+        ),
+        throwsArgumentError,
+      );
+    },
+  );
 
   test('applies partial sync results and preserves conflicts', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -126,20 +141,30 @@ void main() {
 
     Future<void> respond(HttpRequest request) async {
       authorization = request.headers.value(HttpHeaders.authorizationHeader);
-      received = jsonDecode(await utf8.decoder.bind(request).join()) as Map<String, dynamic>;
+      received = jsonDecode(
+        await utf8.decoder.bind(request).join(),
+      ) as Map<String, dynamic>;
       request.response
         ..statusCode = HttpStatus.ok
         ..headers.contentType = ContentType.json
-        ..write(jsonEncode({
-          'results': [
-            {'idempotency_key': first.idempotencyKey, 'state': 'synced'},
-            {'idempotency_key': second.idempotencyKey, 'state': 'conflict', 'code': 'stale_order'},
-          ],
-        }));
+        ..write(
+          jsonEncode({
+            'results': [
+              {'idempotency_key': first.idempotencyKey, 'state': 'synced'},
+              {
+                'idempotency_key': second.idempotencyKey,
+                'state': 'conflict',
+                'code': 'stale_order',
+              },
+            ],
+          }),
+        );
       await request.response.close();
     }
 
-    final subscription = server.listen((request) => unawaited(respond(request)));
+    final subscription = server.listen(
+      (request) => unawaited(respond(request)),
+    );
     final api = MarketplaceApi(
       baseUri: Uri.parse('http://127.0.0.1:' + server.port.toString() + '/'),
       accessTokenProvider: () async => 'session-token',
@@ -150,7 +175,10 @@ void main() {
 
       expect(authorization, 'Bearer session-token');
       expect((received!['commands'] as List<dynamic>), hasLength(2));
-      expect((received!['commands'] as List<dynamic>)[1]['depends_on'], first.idempotencyKey);
+      expect(
+        (received!['commands'] as List<dynamic>)[1]['depends_on'],
+        first.idempotencyKey,
+      );
       expect(summary.synced, 1);
       expect(summary.conflicts, 1);
       expect(snapshot.commands, hasLength(1));
@@ -174,34 +202,39 @@ void main() {
     }
   });
 
-  test('keeps commands pending when the sync endpoint is unavailable', () async {
-    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    final subscription = server.listen((request) async {
-      request.response
-        ..statusCode = HttpStatus.serviceUnavailable
-        ..headers.contentType = ContentType.json
-        ..write('{"message":"offline sync is not configured"}');
-      await request.response.close();
-    });
-    final api = MarketplaceApi(baseUri: Uri.parse('http://127.0.0.1:' + server.port.toString() + '/'));
-    final queue = _queue(_MemoryQueueStorage());
-    await queue.enqueueStartIntent(
-      orderId: 'order-1',
-      assignmentId: 'assignment-1',
-      offerId: 'offer-1',
-    );
+  test(
+    'keeps commands pending when the sync endpoint is unavailable',
+    () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final subscription = server.listen((request) async {
+        request.response
+          ..statusCode = HttpStatus.serviceUnavailable
+          ..headers.contentType = ContentType.json
+          ..write('{"message":"offline sync is not configured"}');
+        await request.response.close();
+      });
+      final api = MarketplaceApi(
+        baseUri: Uri.parse('http://127.0.0.1:' + server.port.toString() + '/'),
+      );
+      final queue = _queue(_MemoryQueueStorage());
+      await queue.enqueueStartIntent(
+        orderId: 'order-1',
+        assignmentId: 'assignment-1',
+        offerId: 'offer-1',
+      );
 
-    try {
-      await expectLater(queue.sync(api), throwsA(isA<ApiException>()));
-      final snapshot = await queue.snapshot();
-      expect(snapshot.pendingCount, 1);
-      expect(snapshot.commands, hasLength(1));
-    } finally {
-      api.close(force: true);
-      await subscription.cancel();
-      await server.close(force: true);
-    }
-  });
+      try {
+        await expectLater(queue.sync(api), throwsA(isA<ApiException>()));
+        final snapshot = await queue.snapshot();
+        expect(snapshot.pendingCount, 1);
+        expect(snapshot.commands, hasLength(1));
+      } finally {
+        api.close(force: true);
+        await subscription.cancel();
+        await server.close(force: true);
+      }
+    },
+  );
 }
 
 Future<ProfessionalOfflineQueue> _queue(SecureQueueStorage storage) async {

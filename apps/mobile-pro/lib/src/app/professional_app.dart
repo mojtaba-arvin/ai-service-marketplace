@@ -28,7 +28,8 @@ class ProfessionalApp extends StatefulWidget {
   State<ProfessionalApp> createState() => _ProfessionalAppState();
 }
 
-class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingObserver {
+class _ProfessionalAppState extends State<ProfessionalApp>
+    with WidgetsBindingObserver {
   final _phone = TextEditingController();
   final _otp = TextEditingController();
   final _displayName = TextEditingController();
@@ -91,8 +92,12 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
     _area.dispose();
     _availableFrom.dispose();
     _availableUntil.dispose();
-    for (final controller in _noteControllers.values) { controller.dispose(); }
-    for (final controller in _checklistControllers.values) { controller.dispose(); }
+    for (final controller in _noteControllers.values) {
+      controller.dispose();
+    }
+    for (final controller in _checklistControllers.values) {
+      controller.dispose();
+    }
     super.dispose();
   }
 
@@ -112,7 +117,10 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
     } on ApiException catch (error) {
       if (mounted) setState(() => _error = _messageFor(error));
     } catch (_) {
-      if (mounted) setState(() => _error = 'Could not restore the saved session. Sign in again.');
+      if (mounted)
+        setState(
+          () => _error = 'Could not restore the saved session. Sign in again.',
+        );
     } finally {
       if (mounted) setState(() => _restoring = false);
     }
@@ -138,7 +146,11 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
 
   Future<void> _refreshWorkspace({bool syncOffline = true}) async {
     final identity = await widget.auth.currentIdentity();
-    if (mounted) setState(() { _authenticated = true; _profileLoaded = false; });
+    if (mounted)
+      setState(() {
+        _authenticated = true;
+        _profileLoaded = false;
+      });
 
     final identityId = identity['identity_id'];
     if (identityId is! String || identityId.isEmpty) {
@@ -151,7 +163,9 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
           _offlineCodes = const {};
         });
       }
-      throw const FormatException('The authenticated identity identifier is missing.');
+      throw const FormatException(
+        'The authenticated identity identifier is missing.',
+      );
     }
     bool queueBound;
     try {
@@ -179,7 +193,9 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
       try {
         await widget.offlineQueue.sync(widget.api);
       } catch (error) {
-        offlineNotice = 'Pending commands remain encrypted and have not been confirmed by the server. ' + error.toString();
+        offlineNotice =
+            'Pending commands remain encrypted and have not been confirmed by the server. ' +
+            error.toString();
       }
       queueSnapshot = await widget.offlineQueue.snapshot();
     }
@@ -190,14 +206,17 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
     }
 
     final roles = identity['roles'];
-    final isProfessional = roles is List && roles.whereType<String>().contains('professional');
+    final isProfessional =
+        roles is List && roles.whereType<String>().contains('professional');
     CatalogSnapshot? catalog;
     String? catalogError;
     try {
       catalog = await widget.catalog.listVisibleServices();
     } catch (error) {
       catalog = null;
-      catalogError = 'The published service catalog could not be refreshed. Retry before changing qualification. ' + error.toString();
+      catalogError =
+          'The published service catalog could not be refreshed. Retry before changing qualification. ' +
+          error.toString();
     }
     ProfessionalProfile? profile;
     List<ProfessionalOffer> offers = const [];
@@ -211,7 +230,11 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
         ]);
         offers = results[0] as List<ProfessionalOffer>;
         orders = (results[1] as List<ProfessionalWorkOrder>)
-            .map((order) => order.withAssignmentContext(queueSnapshot.contextForOrder(order.id)))
+            .map(
+              (order) => order.withAssignmentContext(
+                queueSnapshot.contextForOrder(order.id),
+              ),
+            )
             .toList(growable: false);
       }
     }
@@ -229,7 +252,9 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
       _offlineStates = queueSnapshot.states;
       _offlineCodes = queueSnapshot.codes;
       _offlineQueueLocked = !queueBound;
-      _selectedCategoryId ??= catalog == null || catalog.items.isEmpty ? null : catalog.items.first.categoryId;
+      _selectedCategoryId ??= catalog == null || catalog.items.isEmpty
+          ? null
+          : catalog.items.first.categoryId;
       _error = catalogError;
       _notice = offlineNotice;
     });
@@ -249,7 +274,10 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
     final catalog = _catalog;
     final categoryId = _selectedCategoryId;
     if (catalog == null || categoryId == null) {
-      setState(() => _error = 'No published service categories are available for this market.');
+      setState(
+        () => _error =
+            'No published service categories are available for this market.',
+      );
       return;
     }
     await _run(() async {
@@ -272,7 +300,10 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
 
   Future<void> _respond(ProfessionalOffer offer, String action) async {
     await _run(() async {
-      final assignment = await widget.professionals.respondToOffer(offer.id, action);
+      final assignment = await widget.professionals.respondToOffer(
+        offer.id,
+        action,
+      );
       String? assignmentContextNotice;
       if (assignment != null && !_offlineQueueLocked) {
         try {
@@ -282,21 +313,25 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
             offerId: assignment.offerId,
           );
         } catch (error) {
-          assignmentContextNotice = 'Offer accepted by the server, but offline assignment context could not be stored. ' + error.toString();
+          assignmentContextNotice =
+              'Offer accepted by the server, but offline assignment context could not be stored. ' +
+              error.toString();
         }
       }
       await _refreshWorkspace(syncOffline: false);
       _notice = action == 'accept'
           ? assignmentContextNotice ??
-              (_offlineQueueLocked
-                  ? 'Offer accepted by the server. Offline context was not stored because the encrypted queue belongs to another account.'
-                  : 'Offer accepted by the server; assignment context was saved securely for offline command preconditions.')
+                (_offlineQueueLocked
+                    ? 'Offer accepted by the server. Offline context was not stored because the encrypted queue belongs to another account.'
+                    : 'Offer accepted by the server; assignment context was saved securely for offline command preconditions.')
           : 'Offer declined by the server.';
     });
   }
 
   Future<void> _queueNote(ProfessionalWorkOrder order) {
-    final note = _noteControllers.putIfAbsent(order.id, TextEditingController.new).text;
+    final note = _noteControllers
+        .putIfAbsent(order.id, TextEditingController.new)
+        .text;
     return _queueCommand(
       order,
       () => widget.offlineQueue.enqueueNote(
@@ -310,7 +345,9 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
   }
 
   Future<void> _queueChecklist(ProfessionalWorkOrder order) {
-    final item = _checklistControllers.putIfAbsent(order.id, TextEditingController.new).text;
+    final item = _checklistControllers
+        .putIfAbsent(order.id, TextEditingController.new)
+        .text;
     final checked = _checklistChecked[order.id] ?? false;
     return _queueCommand(
       order,
@@ -343,11 +380,15 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
     String label,
   ) async {
     if (_offlineQueueLocked) {
-      setState(() => _error = 'The encrypted offline queue belongs to another account. Sign in with the original identity before capturing offline work.');
+      setState(
+        () => _error = 'The encrypted offline queue belongs to another account. Sign in with the original identity before capturing offline work.',
+      );
       return;
     }
     if (order.assignmentId == null || order.offerId == null) {
-      setState(() => _error = 'Offline capture requires the server assignment_id and offer_id preconditions.');
+      setState(
+        () => _error = 'Offline capture requires the server assignment_id and offer_id preconditions.',
+      );
       return;
     }
     await _run(() async {
@@ -355,14 +396,20 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
       try {
         await widget.offlineQueue.sync(widget.api);
       } catch (error) {
-        if (error is ApiException && error.isUnauthorized) _authenticated = false;
-        _notice = label + ' saved in encrypted storage; server confirmation is pending. ' + error.toString();
+        if (error is ApiException && error.isUnauthorized)
+          _authenticated = false;
+        _notice =
+            label +
+            ' saved in encrypted storage; server confirmation is pending. ' +
+            error.toString();
       }
       await _loadOfflineSnapshot();
-      if (_offlineStates.values.contains('conflict') || _offlineStates.values.contains('rejected')) {
+      if (_offlineStates.values.contains('conflict') ||
+          _offlineStates.values.contains('rejected')) {
         _notice = 'The server returned a conflict or rejection. Review the Offline queue tab before continuing.';
       } else if (_offlineCommands.isNotEmpty) {
-        _notice ??= label + ' saved securely and is waiting for server confirmation.';
+        _notice ??=
+            label + ' saved securely and is waiting for server confirmation.';
       } else {
         _notice = label + ' was confirmed by the server.';
       }
@@ -417,7 +464,12 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
   }
 
   Future<void> _run(Future<void> Function() operation) async {
-    if (mounted) setState(() { _busy = true; _error = null; _notice = null; });
+    if (mounted)
+      setState(() {
+        _busy = true;
+        _error = null;
+        _notice = null;
+      });
     try {
       await operation();
     } on ApiException catch (error) {
@@ -431,9 +483,11 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
       if (mounted) setState(() => _error = error.message);
     } catch (error) {
       if (mounted) {
-        setState(() => _error = error is ArgumentError
-            ? error.message?.toString()
-            : 'The operation could not be completed.');
+        setState(
+          () => _error = error is ArgumentError
+              ? error.message?.toString()
+              : 'The operation could not be completed.',
+        );
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -441,10 +495,14 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
   }
 
   String _messageFor(ApiException error) {
-    if (error.statusCode == 409 || error.statusCode == 404 || error.statusCode == 403) {
-      return 'The server rejected a stale, expired or unauthorized action. Refresh the workspace and follow the current server state. ' + error.message;
+    if (error.statusCode == 409 ||
+        error.statusCode == 404 ||
+        error.statusCode == 403) {
+      return 'The server rejected a stale, expired or unauthorized action. Refresh the workspace and follow the current server state. ' +
+          error.message;
     }
-    if (error.isUnauthorized) return 'Your session expired or was revoked. Sign in again.';
+    if (error.isUnauthorized)
+      return 'Your session expired or was revoked. Sign in again.';
     return error.message;
   }
 
@@ -452,12 +510,15 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Marketplace Professional',
-      theme: ThemeData(colorSchemeSeed: const Color(0xFF315C72), useMaterial3: true),
+      theme: ThemeData(
+        colorSchemeSeed: const Color(0xFF315C72),
+        useMaterial3: true,
+      ),
       home: _restoring
           ? const Scaffold(body: Center(child: CircularProgressIndicator()))
           : _authenticated
-              ? _workspace()
-              : _signIn(),
+          ? _workspace()
+          : _signIn(),
     );
   }
 
@@ -467,12 +528,17 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
       body: ListView(
         padding: const EdgeInsets.all(24),
         children: [
-          const Text('Sign in with your verified phone number to access professional work.'),
+          const Text(
+            'Sign in with your verified phone number to access professional work.',
+          ),
           const SizedBox(height: 16),
           TextField(
             controller: _phone,
             keyboardType: TextInputType.phone,
-            decoration: const InputDecoration(labelText: 'Phone number', hintText: '+968…'),
+            decoration: const InputDecoration(
+              labelText: 'Phone number',
+              hintText: '+968…',
+            ),
           ),
           const SizedBox(height: 12),
           FilledButton(
@@ -499,7 +565,13 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
   }
 
   Widget _workspace() {
-    final titles = ['Offers', 'Assigned work', 'Offline queue', 'Profile', 'Account'];
+    final titles = [
+      'Offers',
+      'Assigned work',
+      'Offline queue',
+      'Profile',
+      'Account',
+    ];
     return Scaffold(
       appBar: AppBar(
         title: Text(titles[_tab]),
@@ -514,29 +586,44 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
       body: !_profileLoaded
           ? _workspaceLoadingOrError()
           : _profile == null
-              ? _profileSetup()
+          ? _profileSetup()
           : !_qualificationComplete
-              ? _qualificationSetup()
-              : IndexedStack(
-                  index: _tab,
-                  children: [
-                    _offersView(),
-                    _ordersView(),
-                    _offlineQueueView(),
-                    _profileView(),
-                    _accountView(),
-                  ],
-                ),
+          ? _qualificationSetup()
+          : IndexedStack(
+              index: _tab,
+              children: [
+                _offersView(),
+                _ordersView(),
+                _offlineQueueView(),
+                _profileView(),
+                _accountView(),
+              ],
+            ),
       bottomNavigationBar: _profile != null && _qualificationComplete
           ? NavigationBar(
               selectedIndex: _tab,
               onDestinationSelected: (index) => setState(() => _tab = index),
               destinations: const [
-                NavigationDestination(icon: Icon(Icons.inbox_outlined), label: 'Offers'),
-                NavigationDestination(icon: Icon(Icons.work_outline), label: 'Work'),
-                NavigationDestination(icon: Icon(Icons.cloud_sync_outlined), label: 'Offline'),
-                NavigationDestination(icon: Icon(Icons.person_outline), label: 'Profile'),
-                NavigationDestination(icon: Icon(Icons.settings_outlined), label: 'Account'),
+                NavigationDestination(
+                  icon: Icon(Icons.inbox_outlined),
+                  label: 'Offers',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.work_outline),
+                  label: 'Work',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.cloud_sync_outlined),
+                  label: 'Offline',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.person_outline),
+                  label: 'Profile',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.settings_outlined),
+                  label: 'Account',
+                ),
               ],
             )
           : null,
@@ -548,7 +635,9 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
       padding: const EdgeInsets.all(24),
       children: [
         _messages(),
-        const Text('The professional workspace could not be loaded. No local or stale state is treated as authoritative.'),
+        const Text(
+          'The professional workspace could not be loaded. No local or stale state is treated as authoritative.',
+        ),
         const SizedBox(height: 12),
         FilledButton(
           onPressed: _busy ? null : () => _run(_refreshWorkspace),
@@ -562,20 +651,30 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
-        const Text('Create your professional profile', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+        const Text(
+          'Create your professional profile',
+          style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+        ),
         const SizedBox(height: 8),
-        const Text('Your profile and professional role are created through the authenticated marketplace API.'),
+        const Text(
+          'Your profile and professional role are created through the authenticated marketplace API.',
+        ),
         Form(
           key: _formKey,
           child: TextFormField(
             controller: _displayName,
             maxLength: 160,
             decoration: const InputDecoration(labelText: 'Display name'),
-            validator: (value) => value == null || value.trim().isEmpty ? 'A display name is required.' : null,
+            validator: (value) => value == null || value.trim().isEmpty
+                ? 'A display name is required.'
+                : null,
           ),
         ),
         const SizedBox(height: 12),
-        FilledButton(onPressed: _busy ? null : _registerProfile, child: const Text('Create profile')),
+        FilledButton(
+          onPressed: _busy ? null : _registerProfile,
+          child: const Text('Create profile'),
+        ),
         _messages(),
       ],
     );
@@ -586,21 +685,37 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
-        const Text('Service area and initial availability', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+        const Text(
+          'Service area and initial availability',
+          style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+        ),
         const SizedBox(height: 8),
-        const Text('Choose a published service category and enter the service-area codes used by the launch market. The server remains authoritative for qualification and dispatch eligibility.'),
+        const Text(
+          'Choose a published service category and enter the service-area codes used by the launch market. The server remains authoritative for qualification and dispatch eligibility.',
+        ),
         Form(
           key: _formKey,
           child: Column(
             children: [
               DropdownButtonFormField<String>(
                 initialValue: _selectedCategoryId,
-                decoration: const InputDecoration(labelText: 'Service category'),
+                decoration: const InputDecoration(
+                  labelText: 'Service category',
+                ),
                 items: (catalog?.items ?? const <CatalogItem>[])
-                    .map((item) => DropdownMenuItem(value: item.categoryId, child: Text(item.categoryName)))
+                    .map(
+                      (item) => DropdownMenuItem(
+                        value: item.categoryId,
+                        child: Text(item.categoryName),
+                      ),
+                    )
                     .toList(),
-                onChanged: _busy ? null : (value) => setState(() => _selectedCategoryId = value),
-                validator: (value) => value == null ? 'Choose a published service category.' : null,
+                onChanged: _busy
+                    ? null
+                    : (value) => setState(() => _selectedCategoryId = value),
+                validator: (value) => value == null
+                    ? 'Choose a published service category.'
+                    : null,
               ),
               TextFormField(
                 controller: _region,
@@ -619,12 +734,19 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
               ),
               TextFormField(
                 controller: _availableFrom,
-                decoration: InputDecoration(labelText: 'Available from (ISO-8601 with UTC offset; market timezone ' + (catalog?.timezone ?? 'UTC') + ')'),
+                decoration: InputDecoration(
+                  labelText:
+                      'Available from (ISO-8601 with UTC offset; market timezone ' +
+                      (catalog?.timezone ?? 'UTC') +
+                      ')',
+                ),
                 validator: _validDate,
               ),
               TextFormField(
                 controller: _availableUntil,
-                decoration: const InputDecoration(labelText: 'Available until (ISO-8601 with UTC offset)'),
+                decoration: const InputDecoration(
+                  labelText: 'Available until (ISO-8601 with UTC offset)',
+                ),
                 validator: _validDate,
               ),
             ],
@@ -632,22 +754,30 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
         ),
         const SizedBox(height: 12),
         FilledButton(
-          onPressed: _busy || catalog == null || catalog.items.isEmpty ? null : _submitQualification,
+          onPressed: _busy || catalog == null || catalog.items.isEmpty
+              ? null
+              : _submitQualification,
           child: const Text('Submit qualification'),
         ),
         if (catalog == null || catalog.items.isEmpty)
-          const Text('Published service categories are unavailable. Refresh and retry before submitting.'),
+          const Text(
+            'Published service categories are unavailable. Refresh and retry before submitting.',
+          ),
         _messages(),
       ],
     );
   }
 
-  String? _required(String? value) => value == null || value.trim().isEmpty ? 'This field is required.' : null;
+  String? _required(String? value) =>
+      value == null || value.trim().isEmpty ? 'This field is required.' : null;
 
   String? _validDate(String? value) {
-    if (value == null || value.trim().isEmpty) return 'An ISO-8601 timestamp is required.';
+    if (value == null || value.trim().isEmpty)
+      return 'An ISO-8601 timestamp is required.';
     final input = value.trim();
-    final hasOffset = input.endsWith('Z') || RegExp(r'[+-][0-9]{2}:[0-9]{2}$').hasMatch(input);
+    final hasOffset =
+        input.endsWith('Z') ||
+        RegExp(r'[+-][0-9]{2}:[0-9]{2}$').hasMatch(input);
     return DateTime.tryParse(input) == null || !hasOffset
         ? 'Enter a valid ISO-8601 timestamp with a UTC offset.'
         : null;
@@ -661,7 +791,10 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
         children: [
           _messages(),
           if (_offers.isEmpty)
-            const ListTile(title: Text('No active offers'), subtitle: Text('Pull to refresh for new server-issued offers.')),
+            const ListTile(
+              title: Text('No active offers'),
+              subtitle: Text('Pull to refresh for new server-issued offers.'),
+            ),
           for (final offer in _offers)
             Card(
               child: Padding(
@@ -669,16 +802,36 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Order ' + offer.orderId, style: Theme.of(context).textTheme.titleMedium),
-                    Text('Scheduled: ' + offer.startAt.toLocal().toString() + ' – ' + offer.endAt.toLocal().toString()),
+                    Text(
+                      'Order ' + offer.orderId,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    Text(
+                      'Scheduled: ' +
+                          offer.startAt.toLocal().toString() +
+                          ' – ' +
+                          offer.endAt.toLocal().toString(),
+                    ),
                     Text('Expires: ' + offer.expiresAt.toLocal().toString()),
-                    const Text('Offer expiry and acceptance are enforced by the server.'),
+                    const Text(
+                      'Offer expiry and acceptance are enforced by the server.',
+                    ),
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
                       children: [
-                        FilledButton(onPressed: _busy ? null : () => _respond(offer, 'accept'), child: const Text('Accept')),
-                        OutlinedButton(onPressed: _busy ? null : () => _respond(offer, 'decline'), child: const Text('Decline')),
+                        FilledButton(
+                          onPressed: _busy
+                              ? null
+                              : () => _respond(offer, 'accept'),
+                          child: const Text('Accept'),
+                        ),
+                        OutlinedButton(
+                          onPressed: _busy
+                              ? null
+                              : () => _respond(offer, 'decline'),
+                          child: const Text('Decline'),
+                        ),
                       ],
                     ),
                   ],
@@ -700,7 +853,9 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
           if (_orders.isEmpty)
             const ListTile(
               title: Text('No assigned work'),
-              subtitle: Text('Assigned orders appear here after server-side acceptance.'),
+              subtitle: Text(
+                'Assigned orders appear here after server-side acceptance.',
+              ),
             ),
           for (final order in _orders)
             Card(
@@ -709,19 +864,31 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Order ' + order.id, style: Theme.of(context).textTheme.titleMedium),
+                    Text(
+                      'Order ' + order.id,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
                     Text('Status: ' + order.status),
                     if (order.scheduledAt != null)
-                      Text('Scheduled: ' + order.scheduledAt!.toLocal().toString()),
+                      Text(
+                        'Scheduled: ' + order.scheduledAt!.toLocal().toString(),
+                      ),
                     if (order.amountMinor != null && order.currency != null)
-                      Text('Amount: ' + order.amountMinor.toString() + ' ' + order.currency! + ' minor units'),
+                      Text(
+                        'Amount: ' +
+                            order.amountMinor.toString() +
+                            ' ' +
+                            order.currency! +
+                            ' minor units',
+                      ),
                     if (order.status == 'accepted')
                       FilledButton(
                         onPressed: _busy
                             ? null
-                            : order.assignmentId != null && order.offerId != null
-                                ? () => _queueStart(order)
-                                : () => _transition(order, 'in_progress'),
+                            : order.assignmentId != null &&
+                                  order.offerId != null
+                            ? () => _queueStart(order)
+                            : () => _transition(order, 'in_progress'),
                         child: Text(
                           order.assignmentId != null && order.offerId != null
                               ? 'Start work (sync intent)'
@@ -730,31 +897,47 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
                       ),
                     if (order.status == 'in_progress')
                       FilledButton(
-                        onPressed: _busy ? null : () => _transition(order, 'completed'),
+                        onPressed: _busy
+                            ? null
+                            : () => _transition(order, 'completed'),
                         child: const Text('Mark completed'),
                       ),
-                    if (order.assignmentId != null && order.offerId != null) ...[
+                    if (order.assignmentId != null &&
+                        order.offerId != null) ...[
                       const Divider(),
                       TextField(
-                        controller: _noteControllers.putIfAbsent(order.id, TextEditingController.new),
+                        controller: _noteControllers.putIfAbsent(
+                          order.id,
+                          TextEditingController.new,
+                        ),
                         minLines: 1,
                         maxLines: 3,
-                        decoration: const InputDecoration(labelText: 'Job note (no contact, credential or financial data)'),
+                        decoration: const InputDecoration(
+                          labelText: 'Job note (no contact, credential or financial data)',
+                        ),
                       ),
                       OutlinedButton(
                         onPressed: _busy ? null : () => _queueNote(order),
                         child: const Text('Queue note and sync'),
                       ),
                       TextField(
-                        controller: _checklistControllers.putIfAbsent(order.id, TextEditingController.new),
-                        decoration: const InputDecoration(labelText: 'Checklist item'),
+                        controller: _checklistControllers.putIfAbsent(
+                          order.id,
+                          TextEditingController.new,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'Checklist item',
+                        ),
                       ),
                       CheckboxListTile(
                         contentPadding: EdgeInsets.zero,
                         value: _checklistChecked[order.id] ?? false,
                         onChanged: _busy
                             ? null
-                            : (value) => setState(() => _checklistChecked[order.id] = value ?? false),
+                            : (value) => setState(
+                                () => _checklistChecked[order.id] =
+                                    value ?? false,
+                              ),
                         title: const Text('Checklist item checked'),
                       ),
                       OutlinedButton(
@@ -788,60 +971,103 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
             const ListTile(
               leading: Icon(Icons.lock_outline),
               title: Text('Offline queue locked to another account'),
-              subtitle: Text('Sign in with the identity that created the queued work. No commands are exposed or replayed under this account.'),
-            ),
-          if (!_offlineQueueLocked) ...[
-          Text(
-            'Pending: ' + _offlineStates.values.where((state) => state == 'pending').length.toString() +
-                '  ·  Conflicts: ' + _offlineStates.values.where((state) => state == 'conflict').length.toString() +
-                '  ·  Rejected: ' + _offlineStates.values.where((state) => state == 'rejected').length.toString() +
-                '  ·  Synced history: ' + _offlineHistory.length.toString(),
-          ),
-          const SizedBox(height: 8),
-          FilledButton(
-            onPressed: _busy ? null : () => _run(_refreshWorkspace),
-            child: const Text('Retry pending commands'),
-          ),
-          if (_offlineCommands.isEmpty && _offlineHistory.isEmpty)
-            const ListTile(
-              title: Text('No offline commands'),
-              subtitle: Text('Permitted checklist updates, notes and start-work intents appear here after they are securely queued.'),
-            ),
-          for (final command in _offlineCommands)
-            Card(
-              child: ListTile(
-                title: Text(_offlineCommandTitle(command.kind) + ' · ' + command.orderId),
-                subtitle: Text(
-                  'Sequence ' + command.sequence.toString() +
-                      ' · ' + (_offlineStates[command.idempotencyKey] ?? 'pending') +
-                      (_offlineCodes[command.idempotencyKey] == null
-                          ? ''
-                          : ' · ' + _offlineCodes[command.idempotencyKey]!),
-                ),
-                trailing: (_offlineStates[command.idempotencyKey] == 'conflict' ||
-                        _offlineStates[command.idempotencyKey] == 'rejected')
-                    ? IconButton(
-                        tooltip: 'Discard resolved command',
-                        onPressed: _busy || _offlineCommands.any((item) => item.dependsOn == command.idempotencyKey)
-                    ? null
-                    : () => _discardOfflineCommand(command.idempotencyKey),
-                        icon: const Icon(Icons.delete_outline),
-                      )
-                    : null,
+              subtitle: Text(
+                'Sign in with the identity that created the queued work. No commands are exposed or replayed under this account.',
               ),
             ),
-          if (_offlineHistory.isNotEmpty)
-            const Padding(
-              padding: EdgeInsets.only(top: 12, bottom: 4),
-              child: Text('Recently synchronized', style: TextStyle(fontWeight: FontWeight.bold)),
+          if (!_offlineQueueLocked) ...[
+            Text(
+              'Pending: ' +
+                  _offlineStates.values
+                      .where((state) => state == 'pending')
+                      .length
+                      .toString() +
+                  '  ·  Conflicts: ' +
+                  _offlineStates.values
+                      .where((state) => state == 'conflict')
+                      .length
+                      .toString() +
+                  '  ·  Rejected: ' +
+                  _offlineStates.values
+                      .where((state) => state == 'rejected')
+                      .length
+                      .toString() +
+                  '  ·  Synced history: ' +
+                  _offlineHistory.length.toString(),
             ),
-          for (final item in _offlineHistory.reversed.take(20))
-            ListTile(
-              dense: true,
-              leading: const Icon(Icons.cloud_done_outlined),
-              title: Text(_offlineCommandTitleFromString(item.kind) + ' · ' + item.orderId),
-              subtitle: Text('Sequence ' + item.sequence.toString() + ' · server confirmed'),
+            const SizedBox(height: 8),
+            FilledButton(
+              onPressed: _busy ? null : () => _run(_refreshWorkspace),
+              child: const Text('Retry pending commands'),
             ),
+            if (_offlineCommands.isEmpty && _offlineHistory.isEmpty)
+              const ListTile(
+                title: Text('No offline commands'),
+                subtitle: Text(
+                  'Permitted checklist updates, notes and start-work intents appear here after they are securely queued.',
+                ),
+              ),
+            for (final command in _offlineCommands)
+              Card(
+                child: ListTile(
+                  title: Text(
+                    _offlineCommandTitle(command.kind) +
+                        ' · ' +
+                        command.orderId,
+                  ),
+                  subtitle: Text(
+                    'Sequence ' +
+                        command.sequence.toString() +
+                        ' · ' +
+                        (_offlineStates[command.idempotencyKey] ?? 'pending') +
+                        (_offlineCodes[command.idempotencyKey] == null
+                            ? ''
+                            : ' · ' + _offlineCodes[command.idempotencyKey]!),
+                  ),
+                  trailing:
+                      (_offlineStates[command.idempotencyKey] == 'conflict' ||
+                          _offlineStates[command.idempotencyKey] == 'rejected')
+                      ? IconButton(
+                          tooltip: 'Discard resolved command',
+                          onPressed:
+                              _busy ||
+                                  _offlineCommands.any(
+                                    (item) =>
+                                        item.dependsOn ==
+                                        command.idempotencyKey,
+                                  )
+                              ? null
+                              : () => _discardOfflineCommand(
+                                  command.idempotencyKey,
+                                ),
+                          icon: const Icon(Icons.delete_outline),
+                        )
+                      : null,
+                ),
+              ),
+            if (_offlineHistory.isNotEmpty)
+              const Padding(
+                padding: EdgeInsets.only(top: 12, bottom: 4),
+                child: Text(
+                  'Recently synchronized',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ),
+            for (final item in _offlineHistory.reversed.take(20))
+              ListTile(
+                dense: true,
+                leading: const Icon(Icons.cloud_done_outlined),
+                title: Text(
+                  _offlineCommandTitleFromString(item.kind) +
+                      ' · ' +
+                      item.orderId,
+                ),
+                subtitle: Text(
+                  'Sequence ' +
+                      item.sequence.toString() +
+                      ' · server confirmed',
+                ),
+              ),
           ],
         ],
       ),
@@ -878,13 +1104,20 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
       padding: const EdgeInsets.all(24),
       children: [
         _messages(),
-        Text(profile.displayName, style: Theme.of(context).textTheme.headlineSmall),
+        Text(
+          profile.displayName,
+          style: Theme.of(context).textTheme.headlineSmall,
+        ),
         Text('Profile: ' + (profile.active ? 'active' : 'inactive')),
-        Text(profile.verifiedAt == null
-            ? 'Verification pending'
-            : 'Verified at ' + profile.verifiedAt!.toLocal().toString()),
+        Text(
+          profile.verifiedAt == null
+              ? 'Verification pending'
+              : 'Verified at ' + profile.verifiedAt!.toLocal().toString(),
+        ),
         const SizedBox(height: 12),
-        const Text('Qualification and initial availability are server-managed. The current public API does not expose editing or listing individual availability windows.'),
+        const Text(
+          'Qualification and initial availability are server-managed. The current public API does not expose editing or listing individual availability windows.',
+        ),
       ],
     );
   }
@@ -894,9 +1127,14 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
       padding: const EdgeInsets.all(24),
       children: [
         _messages(),
-        const Text('Session credentials are stored in native encrypted storage. No professional work is queued offline by this client; PRO-003 owns offline command capture and replay.'),
+        const Text(
+          'Session credentials are stored in native encrypted storage. No professional work is queued offline by this client; PRO-003 owns offline command capture and replay.',
+        ),
         const SizedBox(height: 16),
-        OutlinedButton(onPressed: _busy ? null : _signOut, child: const Text('Sign out')),
+        OutlinedButton(
+          onPressed: _busy ? null : _signOut,
+          child: const Text('Sign out'),
+        ),
       ],
     );
   }
@@ -908,12 +1146,18 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
         if (_error != null)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            child: Text(
+              _error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
           ),
         if (_notice != null)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Text(_notice!, style: TextStyle(color: Theme.of(context).colorScheme.primary)),
+            child: Text(
+              _notice!,
+              style: TextStyle(color: Theme.of(context).colorScheme.primary),
+            ),
           ),
         if (_busy) const LinearProgressIndicator(),
       ],

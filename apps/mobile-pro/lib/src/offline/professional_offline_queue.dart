@@ -71,7 +71,9 @@ class ProfessionalOfflineCommand {
       'target_status',
     };
     if (json.keys.any((key) => !allowedKeys.contains(key))) {
-      throw const FormatException('The stored offline command contains unsupported fields.');
+      throw const FormatException(
+        'The stored offline command contains unsupported fields.',
+      );
     }
     final kind = _parseKind(_requiredString(json, 'kind'));
     final createdAt = DateTime.tryParse(_requiredString(json, 'created_at'));
@@ -80,17 +82,27 @@ class ProfessionalOfflineCommand {
     final orderId = _requiredString(json, 'order_id');
     final assignmentId = _requiredString(json, 'assignment_id');
     final offerId = _requiredString(json, 'offer_id');
-    final dependsOn = json['depends_on'] is String ? json['depends_on'] as String : null;
-    final checklistItem = json['checklist_item'] is String ? json['checklist_item'] as String : null;
+    final dependsOn = json['depends_on'] is String
+        ? json['depends_on'] as String
+        : null;
+    final checklistItem = json['checklist_item'] is String
+        ? json['checklist_item'] as String
+        : null;
     final checked = json['checked'] is bool ? json['checked'] as bool : null;
     final note = json['note'] is String ? json['note'] as String : null;
-    final targetStatus = json['target_status'] is String ? json['target_status'] as String : null;
+    final targetStatus = json['target_status'] is String
+        ? json['target_status'] as String
+        : null;
     if ((json.containsKey('depends_on') && json['depends_on'] is! String) ||
-        (json.containsKey('checklist_item') && json['checklist_item'] is! String) ||
+        (json.containsKey('checklist_item') &&
+            json['checklist_item'] is! String) ||
         (json.containsKey('checked') && json['checked'] is! bool) ||
         (json.containsKey('note') && json['note'] is! String) ||
-        (json.containsKey('target_status') && json['target_status'] is! String)) {
-      throw const FormatException('The stored offline command has invalid optional fields.');
+        (json.containsKey('target_status') &&
+            json['target_status'] is! String)) {
+      throw const FormatException(
+        'The stored offline command has invalid optional fields.',
+      );
     }
     if (createdAt == null ||
         sequence is! int ||
@@ -103,17 +115,22 @@ class ProfessionalOfflineCommand {
         utf8.encode(orderId).length > 200 ||
         utf8.encode(assignmentId).length > 200 ||
         utf8.encode(offerId).length > 200) {
-      throw const FormatException('The stored offline command metadata is invalid.');
+      throw const FormatException(
+        'The stored offline command metadata is invalid.',
+      );
     }
     switch (kind) {
       case ProfessionalOfflineCommandKind.checklist:
         if (checklistItem == null ||
             checklistItem.trim().isEmpty ||
-            utf8.encode(checklistItem).length > ProfessionalOfflineQueue.maxChecklistItemBytes ||
+            utf8.encode(checklistItem).length >
+                ProfessionalOfflineQueue.maxChecklistItemBytes ||
             checked == null ||
             note != null ||
             targetStatus != null) {
-          throw const FormatException('The stored checklist command is invalid.');
+          throw const FormatException(
+            'The stored checklist command is invalid.',
+          );
         }
         break;
       case ProfessionalOfflineCommandKind.note:
@@ -172,14 +189,14 @@ class OfflineQueueHistoryRecord {
   final String? code;
 
   Map<String, dynamic> toJson() => {
-        'idempotency_key': idempotencyKey,
-        'order_id': orderId,
-        'kind': kind,
-        'sequence': sequence,
-        'state': state,
-        'created_at': createdAt.toUtc().toIso8601String(),
-        if (code != null) 'code': code,
-      };
+    'idempotency_key': idempotencyKey,
+    'order_id': orderId,
+    'kind': kind,
+    'sequence': sequence,
+    'state': state,
+    'created_at': createdAt.toUtc().toIso8601String(),
+    if (code != null) 'code': code,
+  };
 
   factory OfflineQueueHistoryRecord.fromJson(Map<String, dynamic> json) {
     final date = DateTime.tryParse(_requiredString(json, 'created_at'));
@@ -209,11 +226,11 @@ class OfflineQueueSnapshot {
   });
 
   const OfflineQueueSnapshot.empty()
-      : commands = const [],
-        states = const {},
-        codes = const {},
-        history = const [],
-        assignmentContexts = const {};
+    : commands = const [],
+      states = const {},
+      codes = const {},
+      history = const [],
+      assignmentContexts = const {};
 
   final List<ProfessionalOfflineCommand> commands;
   final Map<String, String> states;
@@ -221,12 +238,18 @@ class OfflineQueueSnapshot {
   final List<OfflineQueueHistoryRecord> history;
   final Map<String, ProfessionalAssignmentContext> assignmentContexts;
 
-  int get pendingCount => commands.where((item) => states[item.idempotencyKey] == 'pending').length;
-  int get conflictCount => commands.where((item) => states[item.idempotencyKey] == 'conflict').length;
-  int get rejectedCount => commands.where((item) => states[item.idempotencyKey] == 'rejected').length;
+  int get pendingCount =>
+      commands.where((item) => states[item.idempotencyKey] == 'pending').length;
+  int get conflictCount => commands
+      .where((item) => states[item.idempotencyKey] == 'conflict')
+      .length;
+  int get rejectedCount => commands
+      .where((item) => states[item.idempotencyKey] == 'rejected')
+      .length;
   int get syncedCount => history.where((item) => item.state == 'synced').length;
 
-  ProfessionalAssignmentContext? contextForOrder(String orderId) => assignmentContexts[orderId];
+  ProfessionalAssignmentContext? contextForOrder(String orderId) =>
+      assignmentContexts[orderId];
 }
 
 class OfflineSyncSummary {
@@ -248,9 +271,9 @@ class ProfessionalOfflineQueue {
     required SecureQueueStorage storage,
     Random? random,
     DateTime Function()? clock,
-  })  : _storage = storage,
-        _random = random ?? Random.secure(),
-        _clock = clock ?? DateTime.now;
+  }) : _storage = storage,
+       _random = random ?? Random.secure(),
+       _clock = clock ?? DateTime.now;
 
   static const int maxQueueCommands = 100;
   static const int maxBatchCommands = 50;
@@ -258,7 +281,8 @@ class ProfessionalOfflineQueue {
   static const int maxCommandBytes = 8 * 1024;
   static const int maxNoteBytes = 2 * 1024;
   static const int maxChecklistItemBytes = 80;
-  static const String _metadataStorageKey = 'professional-offline-queue-metadata-v1';
+  static const String _metadataStorageKey =
+      'professional-offline-queue-metadata-v1';
 
   final SecureQueueStorage _storage;
   final Random _random;
@@ -307,7 +331,9 @@ class ProfessionalOfflineQueue {
   }
 
   Future<void> unbindIdentity() {
-    return _serialize(() async { _boundIdentityId = null; });
+    return _serialize(() async {
+      _boundIdentityId = null;
+    });
   }
 
   Future<OfflineQueueSnapshot> snapshot() {
@@ -330,7 +356,9 @@ class ProfessionalOfflineQueue {
       final state = await _readState();
       _ensureBound(state);
       if (state.ownerIdentityId == null) {
-        throw StateError('Bind the encrypted queue to the authenticated identity before storing assignment context.');
+        throw StateError(
+          'Bind the encrypted queue to the authenticated identity before storing assignment context.',
+        );
       }
       state.assignmentContexts[orderId] = ProfessionalAssignmentContext(
         assignmentId: assignmentId,
@@ -352,7 +380,9 @@ class ProfessionalOfflineQueue {
   }) {
     final item = checklistItem.trim();
     if (item.isEmpty || utf8.encode(item).length > maxChecklistItemBytes) {
-      throw ArgumentError('Checklist identifiers must contain 1 to 80 UTF-8 bytes.');
+      throw ArgumentError(
+        'Checklist identifiers must contain 1 to 80 UTF-8 bytes.',
+      );
     }
     return _enqueue(
       orderId: orderId,
@@ -412,10 +442,14 @@ class ProfessionalOfflineQueue {
       final state = await _readState();
       _ensureBound(state);
       if (state.ownerIdentityId == null) {
-        throw StateError('Bind the encrypted queue to the authenticated identity before enqueueing work.');
+        throw StateError(
+          'Bind the encrypted queue to the authenticated identity before enqueueing work.',
+        );
       }
       if (state.commands.length >= maxQueueCommands) {
-        throw StateError('The encrypted offline queue is full. Sync or resolve existing commands first.');
+        throw StateError(
+          'The encrypted offline queue is full. Sync or resolve existing commands first.',
+        );
       }
       ProfessionalOfflineCommand? previous;
       for (final command in state.commands) {
@@ -425,9 +459,12 @@ class ProfessionalOfflineQueue {
         }
       }
       if (previous != null) {
-        final previousState = state.states[previous.idempotencyKey] ?? 'pending';
+        final previousState =
+            state.states[previous.idempotencyKey] ?? 'pending';
         if (previousState == 'conflict' || previousState == 'rejected') {
-          throw StateError('Resolve the earlier conflicting command before adding another command for this order.');
+          throw StateError(
+            'Resolve the earlier conflicting command before adding another command for this order.',
+          );
         }
       }
       final sequence = (state.lastSequenceByOrder[orderId] ?? 0) + 1;
@@ -447,12 +484,23 @@ class ProfessionalOfflineQueue {
       );
       final commandJson = jsonEncode(command.toApiJson());
       if (utf8.encode(commandJson).length > maxCommandBytes) {
-        throw StateError('The offline command exceeds the 8 KiB protocol limit.');
+        throw StateError(
+          'The offline command exceeds the 8 KiB protocol limit.',
+        );
       }
       state.commands.add(command);
-      if (utf8.encode(jsonEncode(state.commands.map((item) => item.toApiJson()).toList())).length > maxQueueBytes) {
+      if (utf8
+              .encode(
+                jsonEncode(
+                  state.commands.map((item) => item.toApiJson()).toList(),
+                ),
+              )
+              .length >
+          maxQueueBytes) {
         state.commands.removeLast();
-        throw StateError('The encrypted offline queue exceeds the 256 KiB protocol limit.');
+        throw StateError(
+          'The encrypted offline queue exceeds the 256 KiB protocol limit.',
+        );
       }
       state.states[command.idempotencyKey] = 'pending';
       state.lastSequenceByOrder[orderId] = sequence;
@@ -467,10 +515,16 @@ class ProfessionalOfflineQueue {
       final state = await _readState();
       _ensureBound(state);
       if (state.ownerIdentityId == null) {
-        throw StateError('The offline queue is not bound to an authenticated identity.');
+        throw StateError(
+          'The offline queue is not bound to an authenticated identity.',
+        );
       }
       final pending = state.commands
-          .where((command) => (state.states[command.idempotencyKey] ?? 'pending') == 'pending')
+          .where(
+            (command) =>
+                (state.states[command.idempotencyKey] ?? 'pending') ==
+                'pending',
+          )
           .take(maxBatchCommands)
           .toList(growable: false);
       if (pending.isEmpty) return _summary(state);
@@ -478,7 +532,9 @@ class ProfessionalOfflineQueue {
       final response = _asMap(
         await api.post(
           '/v1/professional/offline-sync',
-          body: {'commands': pending.map((command) => command.toApiJson()).toList()},
+          body: {
+            'commands': pending.map((command) => command.toApiJson()).toList(),
+          },
           authenticated: true,
         ),
       );
@@ -491,8 +547,11 @@ class ProfessionalOfflineQueue {
         if (raw is! Map<String, dynamic>) continue;
         final key = raw['idempotency_key'];
         final stateValue = raw['state'];
-        if (key is! String || !submitted.contains(key) || stateValue is! String) continue;
-        final commandIndex = state.commands.indexWhere((item) => item.idempotencyKey == key);
+        if (key is! String || !submitted.contains(key) || stateValue is! String)
+          continue;
+        final commandIndex = state.commands.indexWhere(
+          (item) => item.idempotencyKey == key,
+        );
         if (commandIndex < 0) continue;
         final command = state.commands[commandIndex];
         final code = raw['code'] is String ? raw['code'] as String : null;
@@ -500,15 +559,17 @@ class ProfessionalOfflineQueue {
           state.commands.removeAt(commandIndex);
           state.states.remove(key);
           state.codes.remove(key);
-          state.history.add(OfflineQueueHistoryRecord(
-            idempotencyKey: key,
-            orderId: command.orderId,
-            kind: _kindValue(command.kind),
-            sequence: command.sequence,
-            state: 'synced',
-            createdAt: command.createdAt,
-            code: code,
-          ));
+          state.history.add(
+            OfflineQueueHistoryRecord(
+              idempotencyKey: key,
+              orderId: command.orderId,
+              kind: _kindValue(command.kind),
+              sequence: command.sequence,
+              state: 'synced',
+              createdAt: command.createdAt,
+              code: code,
+            ),
+          );
         } else if (stateValue == 'conflict' || stateValue == 'rejected') {
           state.states[key] = stateValue;
           if (code != null) state.codes[key] = code;
@@ -527,12 +588,16 @@ class ProfessionalOfflineQueue {
     return _serialize(() async {
       final state = await _readState();
       _ensureBound(state);
-      final index = state.commands.indexWhere((item) => item.idempotencyKey == idempotencyKey);
+      final index = state.commands.indexWhere(
+        (item) => item.idempotencyKey == idempotencyKey,
+      );
       if (index < 0) throw StateError('The offline command was not found.');
       final command = state.commands[index];
       final status = state.states[idempotencyKey] ?? 'pending';
       if (status != 'conflict' && status != 'rejected') {
-        throw StateError('Only conflict or rejected commands can be discarded.');
+        throw StateError(
+          'Only conflict or rejected commands can be discarded.',
+        );
       }
       if (state.commands.any((item) => item.dependsOn == idempotencyKey)) {
         throw StateError('A command with dependent work cannot be discarded.');
@@ -559,11 +624,15 @@ class ProfessionalOfflineQueue {
     if (envelope != null) {
       final decoded = jsonDecode(await _storage.openQueue(envelope));
       if (decoded is! List<Object?>) {
-        throw const FormatException('The encrypted offline queue payload is invalid.');
+        throw const FormatException(
+          'The encrypted offline queue payload is invalid.',
+        );
       }
       for (final item in decoded) {
         if (item is! Map<String, dynamic>) {
-          throw const FormatException('The encrypted offline queue contains an invalid command.');
+          throw const FormatException(
+            'The encrypted offline queue contains an invalid command.',
+          );
         }
         commands.add(ProfessionalOfflineCommand.fromJson(item));
       }
@@ -574,14 +643,17 @@ class ProfessionalOfflineQueue {
     if (metadataRaw != null) {
       final decoded = jsonDecode(metadataRaw);
       if (decoded is! Map<String, dynamic>) {
-        throw const FormatException('The encrypted offline queue metadata is invalid.');
+        throw const FormatException(
+          'The encrypted offline queue metadata is invalid.',
+        );
       }
       metadata = decoded;
     }
     final state = _QueueState.fromMetadata(commands, metadata);
     for (final command in commands) {
       state.states.putIfAbsent(command.idempotencyKey, () => 'pending');
-      if (command.sequence > (state.lastSequenceByOrder[command.orderId] ?? 0)) {
+      if (command.sequence >
+          (state.lastSequenceByOrder[command.orderId] ?? 0)) {
         state.lastSequenceByOrder[command.orderId] = command.sequence;
         state.lastKeyByOrder[command.orderId] = command.idempotencyKey;
       }
@@ -590,10 +662,14 @@ class ProfessionalOfflineQueue {
   }
 
   Future<void> _writeState(_QueueState state) async {
-    final serialized = jsonEncode(state.commands.map((command) => command.toApiJson()).toList());
+    final serialized = jsonEncode(
+      state.commands.map((command) => command.toApiJson()).toList(),
+    );
     final size = utf8.encode(serialized).length;
     if (size > maxQueueBytes || state.commands.length > maxQueueCommands) {
-      throw StateError('The encrypted offline queue exceeds its protocol bounds.');
+      throw StateError(
+        'The encrypted offline queue exceeds its protocol bounds.',
+      );
     }
     if (state.commands.isEmpty) {
       await _storage.deleteQueueEnvelope();
@@ -601,12 +677,17 @@ class ProfessionalOfflineQueue {
       final envelope = await _storage.sealQueue(serialized);
       await _storage.writeQueueEnvelope(envelope);
     }
-    await _storage.write(_metadataStorageKey, jsonEncode(state.toMetadataJson()));
+    await _storage.write(
+      _metadataStorageKey,
+      jsonEncode(state.toMetadataJson()),
+    );
   }
 
   void _ensureBound(_QueueState state) {
     if (_boundIdentityId == null || state.ownerIdentityId != _boundIdentityId) {
-      throw StateError('The encrypted offline queue is not bound to the active authenticated identity.');
+      throw StateError(
+        'The encrypted offline queue is not bound to the active authenticated identity.',
+      );
     }
   }
 
@@ -656,20 +737,34 @@ class ProfessionalOfflineQueue {
     final lower = note.toLowerCase();
     if (unsafe.any((pattern) => pattern.hasMatch(note)) ||
         forbiddenTerms.any((term) => lower.contains(term))) {
-      throw ArgumentError('Notes must not contain contact details, credentials, financial data, evidence or identity details.');
+      throw ArgumentError(
+        'Notes must not contain contact details, credentials, financial data, evidence or identity details.',
+      );
     }
   }
 
   void _validateRequired(String value, String name) {
-    if (value.trim().isEmpty || value != value.trim() || utf8.encode(value).length > 200) {
-      throw ArgumentError.value(value, name, 'The value must contain 1 to 200 trimmed UTF-8 bytes.');
+    if (value.trim().isEmpty ||
+        value != value.trim() ||
+        utf8.encode(value).length > 200) {
+      throw ArgumentError.value(
+        value,
+        name,
+        'The value must contain 1 to 200 trimmed UTF-8 bytes.',
+      );
     }
   }
 
   OfflineSyncSummary _summary(_QueueState state) {
-    final pending = state.commands.where((item) => state.states[item.idempotencyKey] == 'pending').length;
-    final conflicts = state.commands.where((item) => state.states[item.idempotencyKey] == 'conflict').length;
-    final rejected = state.commands.where((item) => state.states[item.idempotencyKey] == 'rejected').length;
+    final pending = state.commands
+        .where((item) => state.states[item.idempotencyKey] == 'pending')
+        .length;
+    final conflicts = state.commands
+        .where((item) => state.states[item.idempotencyKey] == 'conflict')
+        .length;
+    final rejected = state.commands
+        .where((item) => state.states[item.idempotencyKey] == 'rejected')
+        .length;
     final synced = state.history.where((item) => item.state == 'synced').length;
     return OfflineSyncSummary(
       pending: pending,
@@ -718,7 +813,9 @@ class _QueueState {
     if (rawContexts is Map<String, dynamic>) {
       for (final entry in rawContexts.entries) {
         if (entry.value is Map<String, dynamic>) {
-          contexts[entry.key] = ProfessionalAssignmentContext.fromJson(entry.value as Map<String, dynamic>);
+          contexts[entry.key] = ProfessionalAssignmentContext.fromJson(
+            entry.value as Map<String, dynamic>,
+          );
         }
       }
     }
@@ -726,7 +823,8 @@ class _QueueState {
     final rawHistory = metadata['history'];
     if (rawHistory is List<Object?>) {
       for (final item in rawHistory) {
-        if (item is Map<String, dynamic>) history.add(OfflineQueueHistoryRecord.fromJson(item));
+        if (item is Map<String, dynamic>)
+          history.add(OfflineQueueHistoryRecord.fromJson(item));
       }
     }
     return _QueueState(
@@ -737,29 +835,32 @@ class _QueueState {
       assignmentContexts: contexts,
       lastSequenceByOrder: _intMap(metadata['last_sequence_by_order']),
       lastKeyByOrder: _stringMap(metadata['last_key_by_order']),
-      ownerIdentityId: metadata['owner_identity_id'] is String ? metadata['owner_identity_id'] as String : null,
+      ownerIdentityId: metadata['owner_identity_id'] is String
+          ? metadata['owner_identity_id'] as String
+          : null,
     );
   }
 
   Map<String, dynamic> toMetadataJson() => {
-        'states': states,
-        'codes': codes,
-        'history': history.map((item) => item.toJson()).toList(),
-        'assignment_contexts': {
-          for (final entry in assignmentContexts.entries) entry.key: entry.value.toJson(),
-        },
-        'last_sequence_by_order': lastSequenceByOrder,
-        'last_key_by_order': lastKeyByOrder,
-        if (ownerIdentityId != null) 'owner_identity_id': ownerIdentityId,
-      };
+    'states': states,
+    'codes': codes,
+    'history': history.map((item) => item.toJson()).toList(),
+    'assignment_contexts': {
+      for (final entry in assignmentContexts.entries)
+        entry.key: entry.value.toJson(),
+    },
+    'last_sequence_by_order': lastSequenceByOrder,
+    'last_key_by_order': lastKeyByOrder,
+    if (ownerIdentityId != null) 'owner_identity_id': ownerIdentityId,
+  };
 
   OfflineQueueSnapshot snapshot() => OfflineQueueSnapshot(
-        commands: List.unmodifiable(commands),
-        states: Map.unmodifiable(states),
-        codes: Map.unmodifiable(codes),
-        history: List.unmodifiable(history),
-        assignmentContexts: Map.unmodifiable(assignmentContexts),
-      );
+    commands: List.unmodifiable(commands),
+    states: Map.unmodifiable(states),
+    codes: Map.unmodifiable(codes),
+    history: List.unmodifiable(history),
+    assignmentContexts: Map.unmodifiable(assignmentContexts),
+  );
 }
 
 bool _validIdempotencyKey(String value) =>
