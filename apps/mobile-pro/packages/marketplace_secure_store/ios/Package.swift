@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "marketplace_secure_store",
-    platforms: [.iOS(.v13)],
+    platforms: [.iOS(.v13), .macOS(.v10_15)],
     products: [
         .library(
             name: "marketplace_secure_store",
