@@ -111,7 +111,7 @@ class _ProfessionalAppState extends State<ProfessionalApp> {
     try {
       catalog = await widget.catalog.listVisibleServices();
     } catch (error) {
-      catalog = _catalog;
+      catalog = null;
       catalogError = 'The published service catalog could not be refreshed. Retry before changing qualification. ' + error.toString();
     }
     ProfessionalProfile? profile;
@@ -488,7 +488,7 @@ class _ProfessionalAppState extends State<ProfessionalApp> {
 
   Widget _ordersView() {
     return RefreshIndicator(
-      onRefresh: _refreshWorkspace,
+      onRefresh: () => _run(_refreshWorkspace),
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
