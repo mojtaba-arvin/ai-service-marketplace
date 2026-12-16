@@ -6,7 +6,7 @@ Pod::Spec.new do |s|
   s.homepage         = 'https://github.com/mojtaba-arvin/ai-service-marketplace'
   s.license          = { :type => 'MIT' }
   s.author           = 'Marketplace Maintainers'
-  s.source           = { :path => '.' }
+  s.source           = { :git => 'https://github.com/mojtaba-arvin/ai-service-marketplace.git' }
   s.source_files     = 'Classes/**/*'
   s.dependency 'Flutter'
   s.platform         = :ios, '13.0'
