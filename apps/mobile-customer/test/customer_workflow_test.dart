@@ -416,7 +416,6 @@ void main() {
     'announces session restoration and supports keyboard navigation',
     (tester) async {
       final semantics = tester.ensureSemantics();
-      addTearDown(semantics.dispose);
       final api = _testApi();
       addTearDown(() => api.close(force: true));
       final sessions = _PendingSessionStore();
@@ -444,6 +443,7 @@ void main() {
       final secondFocus = FocusManager.instance.primaryFocus;
       expect(secondFocus, isNotNull);
       expect(identical(firstFocus, secondFocus), isFalse);
+      semantics.dispose();
     },
   );
 }
