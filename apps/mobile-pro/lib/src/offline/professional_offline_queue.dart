@@ -56,25 +56,88 @@ class ProfessionalOfflineCommand {
   }
 
   factory ProfessionalOfflineCommand.fromJson(Map<String, dynamic> json) {
+    const allowedKeys = {
+      'idempotency_key',
+      'order_id',
+      'assignment_id',
+      'offer_id',
+      'kind',
+      'created_at',
+      'sequence',
+      'depends_on',
+      'checklist_item',
+      'checked',
+      'note',
+      'target_status',
+    };
+    if (json.keys.any((key) => !allowedKeys.contains(key))) {
+      throw const FormatException('The stored offline command contains unsupported fields.');
+    }
     final kind = _parseKind(_requiredString(json, 'kind'));
     final createdAt = DateTime.tryParse(_requiredString(json, 'created_at'));
     final sequence = json['sequence'];
-    if (createdAt == null || sequence is! int || sequence < 1) {
+    final idempotencyKey = _requiredString(json, 'idempotency_key');
+    final orderId = _requiredString(json, 'order_id');
+    final assignmentId = _requiredString(json, 'assignment_id');
+    final offerId = _requiredString(json, 'offer_id');
+    final dependsOn = json['depends_on'] is String ? json['depends_on'] as String : null;
+    final checklistItem = json['checklist_item'] is String ? json['checklist_item'] as String : null;
+    final checked = json['checked'] is bool ? json['checked'] as bool : null;
+    final note = json['note'] is String ? json['note'] as String : null;
+    final targetStatus = json['target_status'] is String ? json['target_status'] as String : null;
+    if (createdAt == null ||
+        sequence is! int ||
+        sequence < 1 ||
+        !_validIdempotencyKey(idempotencyKey) ||
+        (dependsOn != null && !_validIdempotencyKey(dependsOn)) ||
+        orderId != orderId.trim() ||
+        assignmentId != assignmentId.trim() ||
+        offerId != offerId.trim() ||
+        utf8.encode(orderId).length > 200 ||
+        utf8.encode(assignmentId).length > 200 ||
+        utf8.encode(offerId).length > 200) {
       throw const FormatException('The stored offline command metadata is invalid.');
     }
+    switch (kind) {
+      case ProfessionalOfflineCommandKind.checklist:
+        if (checklistItem == null ||
+            checklistItem.trim().isEmpty ||
+            utf8.encode(checklistItem).length > maxChecklistItemBytes ||
+            checked == null ||
+            note != null ||
+            targetStatus != null) {
+          throw const FormatException('The stored checklist command is invalid.');
+        }
+      case ProfessionalOfflineCommandKind.note:
+        if (note == null ||
+            note.trim().isEmpty ||
+            utf8.encode(note).length > maxNoteBytes ||
+            checklistItem != null ||
+            checked != null ||
+            targetStatus != null) {
+          throw const FormatException('The stored note command is invalid.');
+        }
+      case ProfessionalOfflineCommandKind.statusIntent:
+        if (targetStatus != 'in_progress' ||
+            checklistItem != null ||
+            checked != null ||
+            note != null) {
+          throw const FormatException('The stored status intent is invalid.');
+        }
+    }
     return ProfessionalOfflineCommand(
-      idempotencyKey: _requiredString(json, 'idempotency_key'),
-      orderId: _requiredString(json, 'order_id'),
-      assignmentId: _requiredString(json, 'assignment_id'),
-      offerId: _requiredString(json, 'offer_id'),
+      idempotencyKey: idempotencyKey,
+      orderId: orderId,
+      assignmentId: assignmentId,
+      offerId: offerId,
       kind: kind,
       createdAt: createdAt,
       sequence: sequence,
-      dependsOn: json['depends_on'] is String ? json['depends_on'] as String : null,
-      checklistItem: json['checklist_item'] is String ? json['checklist_item'] as String : null,
-      checked: json['checked'] is bool ? json['checked'] as bool : null,
-      note: json['note'] is String ? json['note'] as String : null,
-      targetStatus: json['target_status'] is String ? json['target_status'] as String : null,
+      dependsOn: dependsOn,
+      checklistItem: checklistItem,
+      checked: checked,
+      note: note,
+      targetStatus: targetStatus,
     );
   }
 }
@@ -581,7 +644,7 @@ class ProfessionalOfflineQueue {
     ];
     final lower = note.toLowerCase();
     if (unsafe.any((pattern) => pattern.hasMatch(note)) ||
-        forbiddenTerms.any(lower.contains)) {
+        forbiddenTerms.any((term) => lower.contains(term))) {
       throw ArgumentError('Notes must not contain contact details, credentials, financial data, evidence or identity details.');
     }
   }
@@ -687,6 +750,58 @@ class _QueueState {
         assignmentContexts: Map.unmodifiable(assignmentContexts),
       );
 }
+
+bool _validIdempotencyKey(String value) => RegExp(r'^[A-Za-z0-9_-]{43}
+  switch (kind) {
+    case ProfessionalOfflineCommandKind.checklist:
+      return 'checklist';
+    case ProfessionalOfflineCommandKind.note:
+      return 'note';
+    case ProfessionalOfflineCommandKind.statusIntent:
+      return 'status_intent';
+  }
+}
+
+ProfessionalOfflineCommandKind _parseKind(String value) {
+  switch (value) {
+    case 'checklist':
+      return ProfessionalOfflineCommandKind.checklist;
+    case 'note':
+      return ProfessionalOfflineCommandKind.note;
+    case 'status_intent':
+      return ProfessionalOfflineCommandKind.statusIntent;
+    default:
+      throw const FormatException('The offline command kind is unsupported.');
+  }
+}
+
+Map<String, dynamic> _asMap(Object? value) {
+  if (value is Map<String, dynamic>) return value;
+  throw const FormatException('The API returned an unexpected response shape.');
+}
+
+String _requiredString(Map<String, dynamic> json, String key) {
+  final value = json[key];
+  if (value is String && value.isNotEmpty) return value;
+  throw FormatException('Missing or invalid $key.');
+}
+
+Map<String, String> _stringMap(Object? value) {
+  if (value is! Map<String, dynamic>) return {};
+  return {
+    for (final entry in value.entries)
+      if (entry.value is String) entry.key: entry.value as String,
+  };
+}
+
+Map<String, int> _intMap(Object? value) {
+  if (value is! Map<String, dynamic>) return {};
+  return {
+    for (final entry in value.entries)
+      if (entry.value is int) entry.key: entry.value as int,
+  };
+}
+).hasMatch(value);
 
 String _kindValue(ProfessionalOfflineCommandKind kind) {
   switch (kind) {
