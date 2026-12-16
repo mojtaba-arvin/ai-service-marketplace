@@ -25,7 +25,9 @@ void main() {
         ProfessionalApp(
           api: api,
           auth: AuthRepository(api: api, sessions: sessions),
-          offlineQueue: ProfessionalOfflineQueue(storage: _MemoryQueueStorage()),
+          offlineQueue: ProfessionalOfflineQueue(
+            storage: _MemoryQueueStorage(),
+          ),
           catalog: CatalogRepository(api: api),
           professionals: ProfessionalRepository(api: api),
         ),
