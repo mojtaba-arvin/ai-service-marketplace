@@ -288,11 +288,11 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> with WidgetsBin
       ServicesScreen(
         catalog: widget.catalog,
         orders: widget.orders,
-        onSessionExpired: widget.onSignedOut,
+        onSessionExpired: _handleSessionExpired,
       ),
       OrdersScreen(
         orders: widget.orders,
-        onSessionExpired: widget.onSignedOut,
+        onSessionExpired: _handleSessionExpired,
         reloadEpoch: _syncEpoch,
       ),
       AccountScreen(auth: widget.auth, onSignedOut: widget.onSignedOut),
