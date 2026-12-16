@@ -466,7 +466,7 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
     if legacyOrdersResponse.Code != http.StatusOK {
         t.Fatalf("legacy professional order remains visible: status=%d body=%s",legacyOrdersResponse.Code,legacyOrdersResponse.Body.String())
     }
-    legacyOrder := findProfessionalOrder(legacyOrdersBody,orderID)
+    legacyOrder := findProfessionalOrder(legacyOrdersBody,legacyOrderID)
     if legacyOrder == nil {
         t.Fatalf("legacy assigned order was dropped from professional projection: %#v",legacyOrdersBody)
     }
