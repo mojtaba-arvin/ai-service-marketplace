@@ -450,7 +450,7 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
   }
 
   Widget _workspace() {
-    final titles = ['Offers', 'Assigned work', 'Profile', 'Account'];
+    final titles = ['Offers', 'Assigned work', 'Offline queue', 'Profile', 'Account'];
     return Scaffold(
       appBar: AppBar(
         title: Text(titles[_tab]),
@@ -473,6 +473,7 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
                   children: [
                     _offersView(),
                     _ordersView(),
+                    _offlineQueueView(),
                     _profileView(),
                     _accountView(),
                   ],
@@ -484,6 +485,7 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
               destinations: const [
                 NavigationDestination(icon: Icon(Icons.inbox_outlined), label: 'Offers'),
                 NavigationDestination(icon: Icon(Icons.work_outline), label: 'Work'),
+                NavigationDestination(icon: Icon(Icons.cloud_sync_outlined), label: 'Offline'),
                 NavigationDestination(icon: Icon(Icons.person_outline), label: 'Profile'),
                 NavigationDestination(icon: Icon(Icons.settings_outlined), label: 'Account'),
               ],
@@ -647,7 +649,10 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
         children: [
           _messages(),
           if (_orders.isEmpty)
-            const ListTile(title: Text('No assigned work'), subtitle: Text('Assigned orders appear here after server-side acceptance.')),
+            const ListTile(
+              title: Text('No assigned work'),
+              subtitle: Text('Assigned orders appear here after server-side acceptance.'),
+            ),
           for (final order in _orders)
             Card(
               child: Padding(
@@ -657,18 +662,62 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
                   children: [
                     Text('Order ' + order.id, style: Theme.of(context).textTheme.titleMedium),
                     Text('Status: ' + order.status),
-                    if (order.scheduledAt != null) Text('Scheduled: ' + order.scheduledAt!.toLocal().toString()),
+                    if (order.scheduledAt != null)
+                      Text('Scheduled: ' + order.scheduledAt!.toLocal().toString()),
                     if (order.amountMinor != null && order.currency != null)
                       Text('Amount: ' + order.amountMinor.toString() + ' ' + order.currency! + ' minor units'),
                     if (order.status == 'accepted')
                       FilledButton(
-                        onPressed: _busy ? null : () => _transition(order, 'in_progress'),
-                        child: const Text('Start work'),
+                        onPressed: _busy
+                            ? null
+                            : order.assignmentId != null && order.offerId != null
+                                ? () => _queueStart(order)
+                                : () => _transition(order, 'in_progress'),
+                        child: Text(
+                          order.assignmentId != null && order.offerId != null
+                              ? 'Start work (sync intent)'
+                              : 'Start work online',
+                        ),
                       ),
                     if (order.status == 'in_progress')
                       FilledButton(
                         onPressed: _busy ? null : () => _transition(order, 'completed'),
                         child: const Text('Mark completed'),
+                      ),
+                    if (order.assignmentId != null && order.offerId != null) ...[
+                      const Divider(),
+                      TextField(
+                        controller: _noteControllers.putIfAbsent(order.id, TextEditingController.new),
+                        minLines: 1,
+                        maxLines: 3,
+                        decoration: const InputDecoration(labelText: 'Job note (no contact, credential or financial data)'),
+                      ),
+                      OutlinedButton(
+                        onPressed: _busy ? null : () => _queueNote(order),
+                        child: const Text('Queue note and sync'),
+                      ),
+                      TextField(
+                        controller: _checklistControllers.putIfAbsent(order.id, TextEditingController.new),
+                        decoration: const InputDecoration(labelText: 'Checklist item'),
+                      ),
+                      CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        value: _checklistChecked[order.id] ?? false,
+                        onChanged: _busy
+                            ? null
+                            : (value) => setState(() => _checklistChecked[order.id] = value ?? false),
+                        title: const Text('Checklist item checked'),
+                      ),
+                      OutlinedButton(
+                        onPressed: _busy ? null : () => _queueChecklist(order),
+                        child: const Text('Queue checklist update and sync'),
+                      ),
+                    ] else
+                      const Padding(
+                        padding: EdgeInsets.only(top: 8),
+                        child: Text(
+                          'Offline capture is unavailable for this assignment until the API returns assignment_id and offer_id. Online transitions remain server-authoritative.',
+                        ),
                       ),
                   ],
                 ),
@@ -677,6 +726,91 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
         ],
       ),
     );
+  }
+
+  Widget _offlineQueueView() {
+    return RefreshIndicator(
+      onRefresh: () => _run(_refreshWorkspace),
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          _messages(),
+          Text(
+            'Pending: ' + _offlineStates.values.where((state) => state == 'pending').length.toString() +
+                '  ·  Conflicts: ' + _offlineStates.values.where((state) => state == 'conflict').length.toString() +
+                '  ·  Rejected: ' + _offlineStates.values.where((state) => state == 'rejected').length.toString() +
+                '  ·  Synced history: ' + _offlineHistory.length.toString(),
+          ),
+          const SizedBox(height: 8),
+          FilledButton(
+            onPressed: _busy ? null : () => _run(_refreshWorkspace),
+            child: const Text('Retry pending commands'),
+          ),
+          if (_offlineCommands.isEmpty && _offlineHistory.isEmpty)
+            const ListTile(
+              title: Text('No offline commands'),
+              subtitle: Text('Permitted checklist updates, notes and start-work intents appear here after they are securely queued.'),
+            ),
+          for (final command in _offlineCommands)
+            Card(
+              child: ListTile(
+                title: Text(_offlineCommandTitle(command.kind) + ' · ' + command.orderId),
+                subtitle: Text(
+                  'Sequence ' + command.sequence.toString() +
+                      ' · ' + (_offlineStates[command.idempotencyKey] ?? 'pending') +
+                      (_offlineCodes[command.idempotencyKey] == null
+                          ? ''
+                          : ' · ' + _offlineCodes[command.idempotencyKey]!),
+                ),
+                trailing: (_offlineStates[command.idempotencyKey] == 'conflict' ||
+                        _offlineStates[command.idempotencyKey] == 'rejected')
+                    ? IconButton(
+                        tooltip: 'Discard resolved command',
+                        onPressed: _busy ? null : () => _discardOfflineCommand(command.idempotencyKey),
+                        icon: const Icon(Icons.delete_outline),
+                      )
+                    : null,
+              ),
+            ),
+          if (_offlineHistory.isNotEmpty)
+            const Padding(
+              padding: EdgeInsets.only(top: 12, bottom: 4),
+              child: Text('Recently synchronized', style: TextStyle(fontWeight: FontWeight.bold)),
+            ),
+          for (final item in _offlineHistory.reversed.take(20))
+            ListTile(
+              dense: true,
+              leading: const Icon(Icons.cloud_done_outlined),
+              title: Text(_offlineCommandTitleFromString(item.kind) + ' · ' + item.orderId),
+              subtitle: Text('Sequence ' + item.sequence.toString() + ' · server confirmed'),
+            ),
+        ],
+      ),
+    );
+  }
+
+  String _offlineCommandTitle(ProfessionalOfflineCommandKind kind) {
+    switch (kind) {
+      case ProfessionalOfflineCommandKind.checklist:
+        return 'Checklist';
+      case ProfessionalOfflineCommandKind.note:
+        return 'Job note';
+      case ProfessionalOfflineCommandKind.statusIntent:
+        return 'Start-work intent';
+    }
+  }
+
+  String _offlineCommandTitleFromString(String kind) {
+    switch (kind) {
+      case 'checklist':
+        return 'Checklist';
+      case 'note':
+        return 'Job note';
+      case 'status_intent':
+        return 'Start-work intent';
+      default:
+        return 'Offline command';
+    }
   }
 
   Widget _profileView() {
