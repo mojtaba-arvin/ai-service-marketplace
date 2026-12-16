@@ -106,7 +106,14 @@ class _ProfessionalAppState extends State<ProfessionalApp> {
     if (mounted) setState(() { _authenticated = true; _profileLoaded = false; });
     final roles = identity['roles'];
     final isProfessional = roles is List && roles.whereType<String>().contains('professional');
-    final catalog = await widget.catalog.listVisibleServices();
+    CatalogSnapshot? catalog;
+    String? catalogError;
+    try {
+      catalog = await widget.catalog.listVisibleServices();
+    } catch (error) {
+      catalog = _catalog;
+      catalogError = 'The published service catalog could not be refreshed. Retry before changing qualification. ' + error.toString();
+    }
     ProfessionalProfile? profile;
     List<ProfessionalOffer> offers = const [];
     List<ProfessionalWorkOrder> orders = const [];
@@ -130,8 +137,8 @@ class _ProfessionalAppState extends State<ProfessionalApp> {
       _profileLoaded = true;
       _offers = offers;
       _orders = orders;
-      _selectedCategoryId ??= catalog.items.isEmpty ? null : catalog.items.first.categoryId;
-      _error = null;
+      _selectedCategoryId ??= catalog == null || catalog.items.isEmpty ? null : catalog.items.first.categoryId;
+      _error = catalogError;
     });
   }
 
@@ -408,7 +415,7 @@ class _ProfessionalAppState extends State<ProfessionalApp> {
               ),
               TextFormField(
                 controller: _availableFrom,
-                decoration: InputDecoration(labelText: 'Available from (ISO-8601; market timezone ' + (catalog?.timezone ?? 'UTC') + ')'),
+                decoration: InputDecoration(labelText: 'Available from (ISO-8601 with UTC offset; market timezone ' + (catalog?.timezone ?? 'UTC') + ')'),
                 validator: _validDate,
               ),
               TextFormField(
@@ -444,7 +451,7 @@ class _ProfessionalAppState extends State<ProfessionalApp> {
 
   Widget _offersView() {
     return RefreshIndicator(
-      onRefresh: _refreshWorkspace,
+      onRefresh: () => _run(_refreshWorkspace),
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
