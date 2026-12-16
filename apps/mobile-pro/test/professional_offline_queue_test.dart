@@ -23,8 +23,8 @@ void main() {
     expect(command.sequence, 1);
     expect(command.dependsOn, isNull);
     expect(base64Url.decode(command.idempotencyKey), hasLength(32));
-    expect(storage.values.keys, contains('professional-offline-queue-envelope-v1'));
-    final encoded = await storage.openQueue(storage.values['professional-offline-queue-envelope-v1']!);
+    expect(storage.queueEnvelope, isNotNull);
+    final encoded = await storage.openQueue(storage.queueEnvelope!);
     final commands = jsonDecode(encoded) as List<dynamic>;
     expect(commands, hasLength(1));
     expect((commands.single as Map<String, dynamic>).keys, containsAll([
@@ -192,6 +192,7 @@ ProfessionalOfflineQueue _queue(SecureQueueStorage storage) {
 
 class _MemoryQueueStorage implements SecureQueueStorage {
   final Map<String, String> values = {};
+  String? queueEnvelope;
 
   @override
   Future<String?> read(String key) async => values[key];
@@ -218,5 +219,18 @@ class _MemoryQueueStorage implements SecureQueueStorage {
       throw const FormatException('invalid test envelope');
     }
     return utf8.decode(base64Decode(envelope.substring(prefix.length)));
+  }
+
+  @override
+  Future<String?> readQueueEnvelope() async => queueEnvelope;
+
+  @override
+  Future<void> writeQueueEnvelope(String envelope) async {
+    queueEnvelope = envelope;
+  }
+
+  @override
+  Future<void> deleteQueueEnvelope() async {
+    queueEnvelope = null;
   }
 }
