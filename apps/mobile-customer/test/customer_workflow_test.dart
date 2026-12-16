@@ -129,8 +129,33 @@ void main() {
                 "version":1,
                 "schema":{
                   "type":"object",
-                  "properties":{"notes":{"type":"string","title":"Notes"}},
-                  "required":[]
+                  "properties":{
+                    "service_type":{
+                      "type":"string",
+                      "title":"Service type",
+                      "enum":["cleaning","repair"]
+                    },
+                    "repair_details":{
+                      "type":"string",
+                      "title":"Repair details",
+                      "visibleWhen":{"version":1,"field":"service_type","op":"eq","value":"repair"},
+                      "requiredWhen":{"version":1,"field":"service_type","op":"eq","value":"repair"}
+                    },
+                    "details":{
+                      "type":"object",
+                      "title":"Service details",
+                      "properties":{"instructions":{"type":"string","title":"Instructions"}},
+                      "required":["instructions"]
+                    },
+                    "rooms":{
+                      "type":"array",
+                      "title":"Rooms",
+                      "items":{"type":"string","minLength":1},
+                      "minItems":1,
+                      "maxItems":5
+                    }
+                  },
+                  "required":["service_type","details","rooms"]
                 }
               }
             }
@@ -189,6 +214,52 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Schedule service'), findsOneWidget);
 
+      final serviceTypeField = find.byWidgetPredicate(
+        (widget) => widget is DropdownButtonFormField<Object?> &&
+            widget.decoration.labelText == 'Service type',
+      );
+      await tester.tap(serviceTypeField);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('repair').last);
+      await tester.pumpAndSettle();
+      expect(
+        find.byWidgetPredicate(
+          (widget) => widget is TextFormField && widget.decoration?.labelText == 'Repair details',
+        ),
+        findsOneWidget,
+      );
+      await tester.enterText(
+        find.byWidgetPredicate(
+          (widget) => widget is TextFormField && widget.decoration?.labelText == 'Repair details',
+        ),
+        'Leaking kitchen tap',
+      );
+      await tester.tap(serviceTypeField);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('cleaning').last);
+      await tester.pumpAndSettle();
+      expect(
+        find.byWidgetPredicate(
+          (widget) => widget is TextFormField && widget.decoration?.labelText == 'Repair details',
+        ),
+        findsNothing,
+      );
+
+      await tester.enterText(
+        find.byWidgetPredicate(
+          (widget) => widget is TextFormField && widget.decoration?.labelText == 'Instructions',
+        ),
+        'Keep pets safe',
+      );
+      await tester.tap(find.text('Add item'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byWidgetPredicate(
+          (widget) => widget is TextFormField && widget.decoration?.labelText == 'Item 1',
+        ),
+        'Living room',
+      );
+
       await tester.enterText(
         find.byWidgetPredicate(
           (widget) => widget is TextFormField && widget.decoration?.labelText == 'Region',
@@ -218,6 +289,14 @@ void main() {
       expect(submittedOrder?['city_code'], 'city-1');
       expect(submittedOrder?['area_code'], 'area-1');
       expect(submittedOrder?['scheduled_at'], isA<String>());
+      final answers = submittedOrder?['answers'] as Map<String, dynamic>;
+      expect(answers['service_type'], 'cleaning');
+      expect(answers.containsKey('repair_details'), isFalse);
+      expect(
+        (answers['details'] as Map<String, dynamic>)['instructions'],
+        'Keep pets safe',
+      );
+      expect(answers['rooms'], ['Living room']);
       expect(submittedIdempotencyKey, startsWith('customer-order-'));
     } finally {
       await subscription.cancel();
