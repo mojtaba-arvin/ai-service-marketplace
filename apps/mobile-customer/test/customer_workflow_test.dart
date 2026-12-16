@@ -1,3 +1,11 @@
+Future<void> _pumpAndSettleBounded(WidgetTester tester) async {
+  await tester.pumpAndSettle(
+    const Duration(milliseconds: 100),
+    EnginePhase.sendSemanticsUpdate,
+    const Duration(seconds: 3),
+  );
+}
+
 // ignore_for_file: deprecated_member_use
 
 import 'dart:async';
@@ -84,7 +92,7 @@ void main() {
       await tester.runAsync(
         () => otpRequestHandled.future.timeout(const Duration(seconds: 15)),
       );
-      await tester.pumpAndSettle(timeout: const Duration(seconds: 3));
+      await _pumpAndSettleBounded(tester);
 
       expect(find.text('Verify your phone'), findsOneWidget);
       await tester.enterText(find.byType(TextField).first, '123456');
@@ -92,7 +100,7 @@ void main() {
       await tester.runAsync(
         () => otpVerifyHandled.future.timeout(const Duration(seconds: 15)),
       );
-      await tester.pumpAndSettle(timeout: const Duration(seconds: 3));
+      await _pumpAndSettleBounded(tester);
 
       expect(signedIn, isTrue);
       expect((await sessions.read())?.accessToken, 'access-test');
@@ -305,7 +313,7 @@ void main() {
       await tester.runAsync(
         () => catalogHandled.future.timeout(const Duration(seconds: 15)),
       );
-      await tester.pumpAndSettle(timeout: const Duration(seconds: 3));
+      await _pumpAndSettleBounded(tester);
       expect(find.text('Home Cleaning'), findsOneWidget);
       expect(find.text('OMR 125.00'), findsOneWidget);
 
@@ -313,7 +321,7 @@ void main() {
       await tester.runAsync(
         () => formHandled.future.timeout(const Duration(seconds: 15)),
       );
-      await tester.pumpAndSettle(timeout: const Duration(seconds: 3));
+      await _pumpAndSettleBounded(tester);
       expect(find.text('Schedule service'), findsOneWidget);
 
       final serviceTypeField = find.byWidgetPredicate(
@@ -322,9 +330,9 @@ void main() {
             widget.decoration.labelText == 'Service type',
       );
       await tester.tap(serviceTypeField);
-      await tester.pumpAndSettle(timeout: const Duration(seconds: 3));
+      await _pumpAndSettleBounded(tester);
       await tester.tap(find.text('repair').last);
-      await tester.pumpAndSettle(timeout: const Duration(seconds: 3));
+      await _pumpAndSettleBounded(tester);
       expect(find.widgetWithText(TextField, 'Repair details'), findsOneWidget);
       expect(
         find.widgetWithText(TextField, 'Repair instructions'),
@@ -340,9 +348,9 @@ void main() {
       );
       expect(find.text('Fallback note'), findsOneWidget);
       await tester.tap(serviceTypeField);
-      await tester.pumpAndSettle(timeout: const Duration(seconds: 3));
+      await _pumpAndSettleBounded(tester);
       await tester.tap(find.text('cleaning').last);
-      await tester.pumpAndSettle(timeout: const Duration(seconds: 3));
+      await _pumpAndSettleBounded(tester);
       expect(find.widgetWithText(TextField, 'Repair details'), findsNothing);
       expect(
         find.widgetWithText(TextField, 'Repair instructions'),
@@ -358,7 +366,7 @@ void main() {
         'Keep pets safe',
       );
       await tester.tap(find.text('Add item'));
-      await tester.pumpAndSettle(timeout: const Duration(seconds: 3));
+      await _pumpAndSettleBounded(tester);
       await tester.enterText(
         find.widgetWithText(TextField, 'Item 1'),
         'Living room',
@@ -374,11 +382,11 @@ void main() {
       await tester.runAsync(
         () => orderHandled.future.timeout(const Duration(seconds: 15)),
       );
-      await tester.pumpAndSettle(timeout: const Duration(seconds: 3));
+      await _pumpAndSettleBounded(tester);
       await tester.runAsync(
         () => timelineHandled.future.timeout(const Duration(seconds: 15)),
       );
-      await tester.pumpAndSettle(timeout: const Duration(seconds: 3));
+      await _pumpAndSettleBounded(tester);
 
       expect(find.text('Order details'), findsOneWidget);
       expect(find.text('Order order-1'), findsOneWidget);
