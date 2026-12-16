@@ -28,6 +28,10 @@ void main() {
       }
     });
 
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+    });
     final storage = PlatformSecureStorage(
       delegate: const MarketplaceSecureStorage(channel: channel),
     );
@@ -48,7 +52,5 @@ void main() {
     expect(await sessions.read(), isNull);
     expect(values, isEmpty);
 
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(channel, null);
   });
 }
