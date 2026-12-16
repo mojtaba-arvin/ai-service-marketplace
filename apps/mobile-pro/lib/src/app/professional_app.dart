@@ -250,18 +250,24 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
   Future<void> _respond(ProfessionalOffer offer, String action) async {
     await _run(() async {
       final assignment = await widget.professionals.respondToOffer(offer.id, action);
+      String? assignmentContextNotice;
       if (assignment != null && !_offlineQueueLocked) {
-        await widget.offlineQueue.rememberAssignment(
-          orderId: assignment.orderId,
-          assignmentId: assignment.id,
-          offerId: assignment.offerId,
-        );
+        try {
+          await widget.offlineQueue.rememberAssignment(
+            orderId: assignment.orderId,
+            assignmentId: assignment.id,
+            offerId: assignment.offerId,
+          );
+        } catch (error) {
+          assignmentContextNotice = 'Offer accepted by the server, but offline assignment context could not be stored. ' + error.toString();
+        }
       }
       await _refreshWorkspace(syncOffline: false);
       _notice = action == 'accept'
-          ? _offlineQueueLocked
-              ? 'Offer accepted by the server. Offline context was not stored because the encrypted queue belongs to another account.'
-              : 'Offer accepted by the server; assignment context was saved securely for offline command preconditions.'
+          ? assignmentContextNotice ??
+              (_offlineQueueLocked
+                  ? 'Offer accepted by the server. Offline context was not stored because the encrypted queue belongs to another account.'
+                  : 'Offer accepted by the server; assignment context was saved securely for offline command preconditions.')
           : 'Offer declined by the server.';
     });
   }
