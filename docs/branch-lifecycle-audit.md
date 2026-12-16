@@ -1,3 +1,38 @@
+## Superseding live inventory — 2026-12-16 (Issue #890)
+
+**Protected default branch:** `main` at `7825ac9bc1cb9c80195c7c263e08e32714158625` (PR #888 merge commit; also the current PR #889 base SHA and latest repository commit returned by GitHub commit search).
+
+**Branch inventory:** the first branch-search page returned exactly 3 refs and cursor `Mw`; the follow-up page returned 0 refs and terminal cursor `null`. The current inventory is 3 refs total / 2 non-default:
+- `main` — `7825ac9bc1cb9c80195c7c263e08e32714158625`.
+- `work/issue-338-execution` — `faf216e19e837d295a6b4114e53f4f710de45628`, linked to Issue #338 and open Draft PR #889.
+- `docs/issue-890-refresh-live-branch-audit` — `7825ac9bc1cb9c80195c7c263e08e32714158625`, linked to Issue #890; documentation work in progress, no PR yet.
+
+**Open-PR inventory:** one open PR was returned: #889. Its base is `main` at `7825ac9bc1cb9c80195c7c263e08e32714158625`; head is `work/issue-338-execution` at `faf216e19e837d295a6b4114e53f4f710de45628`; state OPEN, Draft=true, mergeable=true. PR #890 does not yet exist.
+
+**PR #888 / superseded PR #887:** PR #888 merged at `7825ac9bc1cb9c80195c7c263e08e32714158625`. PR #887 is closed unmerged/superseded. The GH-005 request in Gateway Issue #6798 reached terminal `status: ok` (Gateway run [49694763551](https://github.com/mojtaba-arvin/github-agent-gateway/actions/runs/49694763551)); it deleted exact ref `heads/ci/issue-886-add-flutter-verification` at expected SHA `01eb09ed5f7566e3ae528cbfcd18f9e7c0e5c5c0`, against default SHA `7825ac9bc1cb9c80195c7c263e08e32714158625`. The Gateway result reports `expected_sha_guard=true`, `atomic_sha_guard=false`, `branch_inventory_complete=true`, `active_workflow_inventory_complete=true`, `changed_paths_preserved=true`, and no archive tag. Current branch enumeration no longer contains that ref. Do not describe the non-atomic preflight guard as atomic.
+
+**PR #889 exact-head checks:** current head `faf216e19e837d295a6b4114e53f4f710de45628`.
+- Security run [49701577245](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49701577245): success.
+- Commit Identity reruns [49707617756](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49707617756) and [49701577518](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49701577518): success after applying the repository's existing `allow-automation-commits` label for the genuine GitHub App merge commit `faf216e`; no policy or validator was weakened.
+- Repository Verification job in CI run [49701577348](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49701577348): success.
+- Flutter customer verification in the same CI run: failure at `dart format --output=none --set-exit-if-changed .`; the formatter reported 14 Dart files would change. Dependency resolution succeeded. Analysis and Flutter tests did not run after the formatting gate failed. Production image, professional Flutter, Full Compose and PostgreSQL/browser jobs were skipped by path/eligibility conditions; they are not claimed as executed.
+- Combined status API returned no legacy commit statuses; workflow conclusions above are the available check evidence.
+
+**Branch dispositions:**
+
+| Ref | Exact SHA | Linked work | Disposition | Evidence / next action |
+|---|---|---|---|---|
+| `work/issue-338-execution` | `faf216e19e837d295a6b4114e53f4f710de45628` | Issue #338 / Draft PR #889 | REPAIR_THEN_REVIEW | Wanted customer Flutter implementation; keep active. Format all 14 Dart files with the pinned Flutter 3.50.0 formatter, rerun exact-head CI, then finish the remaining accessibility/widget and native runner acceptance work. Do not merge while Flutter verification is red. |
+| `docs/issue-890-refresh-live-branch-audit` | `7825ac9bc1cb9c80195c7c263e08e32714158625` | Issue #890 | PRESERVE_ACTIVE | This documentation branch owns this snapshot and the progress checkpoint. Complete the PR and merge after exact-head checks; allow normal post-merge auto-delete. |
+
+**Inventory limitations:** the connected GitHub action set exposes paginated branch-name search and PR head metadata, but not an independent direct `GET /git/ref/heads/{ref}` read or a live ruleset-list action. Therefore the exact work-branch SHA is corroborated by PR #889 metadata and the machine-maintained pending-work index (#873), and the docs-branch SHA by that index; these are not represented as independent direct-ref reads. Gateway Issue #6798 recorded the target as unprotected and only `main` protected by the active ruleset at its execution time; a fresh ruleset inventory is not available in the connected action set. No destructive disposition is based on these missing direct-read capabilities.
+
+**Disposition summary:** 2 non-default refs; 1 active implementation PR requiring formatting repair; 1 active documentation branch; 0 merge candidates; 0 terminal deletion candidates; 0 branch deletions in this audit cycle. No feature acceptance field, API/event/migration/OpenAPI contract, protected branch, ruleset, required check, or default-branch history was changed. No force-push or direct write to `main` occurred.
+
+This snapshot supersedes older live-inventory counts above it; prior audit records remain historical evidence.
+
+---
+
 ## Superseding live inventory — 2026-12-14 (post-PR #848)
 
 **Protected main:** `6b582bcf6536dac6ca1bad4465728abd716ddcda`.
