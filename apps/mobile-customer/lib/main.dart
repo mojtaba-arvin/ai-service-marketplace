@@ -47,7 +47,9 @@ class ApiConfigurationApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Marketplace Customer',
-      theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF245A73))),
+      theme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF245A73)),
+      ),
       home: Scaffold(
         body: SafeArea(
           child: Center(
@@ -60,7 +62,13 @@ class ApiConfigurationApp extends StatelessWidget {
                   children: [
                     Icon(Icons.settings_ethernet, size: 48),
                     SizedBox(height: 16),
-                    Text('API endpoint is not configured', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
+                    Text(
+                      'API endpoint is not configured',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                     SizedBox(height: 8),
                     Text(
                       'Build with --dart-define=API_BASE_URL=https://your-marketplace-api.example. '
