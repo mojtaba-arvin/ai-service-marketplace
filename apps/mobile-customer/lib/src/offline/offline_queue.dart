@@ -140,7 +140,13 @@ class OfflineMutationQueue {
       throw ArgumentError.value(key, 'idempotencyKey', 'Idempotency keys must contain 1 to 128 characters.');
     }
     final items = await pending();
-    final existing = items.where((item) => item.idempotencyKey == key).firstOrNull;
+    PendingMutation? existing;
+    for (final item in items) {
+      if (item.idempotencyKey == key) {
+        existing = item;
+        break;
+      }
+    }
     if (existing != null) {
       if (existing.path == path && jsonEncode(existing.body) == jsonEncode(body)) return key;
       throw StateError('An idempotency key cannot be reused for a different queued request.');
