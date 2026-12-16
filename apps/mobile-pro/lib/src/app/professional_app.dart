@@ -237,11 +237,106 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
 
   Future<void> _respond(ProfessionalOffer offer, String action) async {
     await _run(() async {
-      await widget.professionals.respondToOffer(offer.id, action);
-      await _refreshWorkspace();
+      final assignment = await widget.professionals.respondToOffer(offer.id, action);
+      if (assignment != null) {
+        await widget.offlineQueue.rememberAssignment(
+          orderId: assignment.orderId,
+          assignmentId: assignment.id,
+          offerId: assignment.offerId,
+        );
+      }
+      await _refreshWorkspace(syncOffline: false);
       _notice = action == 'accept'
-          ? 'Offer accepted by the server; the assignment has been refreshed.'
+          ? 'Offer accepted by the server; assignment context was saved securely for offline command preconditions.'
           : 'Offer declined by the server.';
+    });
+  }
+
+  Future<void> _queueNote(ProfessionalWorkOrder order) {
+    final note = _noteControllers.putIfAbsent(order.id, TextEditingController.new).text;
+    return _queueCommand(
+      order,
+      () => widget.offlineQueue.enqueueNote(
+        orderId: order.id,
+        assignmentId: order.assignmentId!,
+        offerId: order.offerId!,
+        note: note,
+      ),
+      'Job note',
+    );
+  }
+
+  Future<void> _queueChecklist(ProfessionalWorkOrder order) {
+    final item = _checklistControllers.putIfAbsent(order.id, TextEditingController.new).text;
+    final checked = _checklistChecked[order.id] ?? false;
+    return _queueCommand(
+      order,
+      () => widget.offlineQueue.enqueueChecklist(
+        orderId: order.id,
+        assignmentId: order.assignmentId!,
+        offerId: order.offerId!,
+        checklistItem: item,
+        checked: checked,
+      ),
+      'Checklist update',
+    );
+  }
+
+  Future<void> _queueStart(ProfessionalWorkOrder order) {
+    return _queueCommand(
+      order,
+      () => widget.offlineQueue.enqueueStartIntent(
+        orderId: order.id,
+        assignmentId: order.assignmentId!,
+        offerId: order.offerId!,
+      ),
+      'Start-work intent',
+    );
+  }
+
+  Future<void> _queueCommand(
+    ProfessionalWorkOrder order,
+    Future<ProfessionalOfflineCommand> Function() enqueue,
+    String label,
+  ) async {
+    if (order.assignmentId == null || order.offerId == null) {
+      setState(() => _error = 'Offline capture requires the server assignment_id and offer_id preconditions.');
+      return;
+    }
+    await _run(() async {
+      await enqueue();
+      try {
+        await widget.offlineQueue.sync(widget.api);
+      } catch (error) {
+        _notice = label + ' saved in encrypted storage; server confirmation is pending. ' + error.toString();
+      }
+      await _loadOfflineSnapshot();
+      if (_offlineStates.values.contains('conflict') || _offlineStates.values.contains('rejected')) {
+        _notice = 'The server returned a conflict or rejection. Review the Offline queue tab before continuing.';
+      } else if (_offlineCommands.isNotEmpty) {
+        _notice ??= label + ' saved securely and is waiting for server confirmation.';
+      } else {
+        _notice = label + ' was confirmed by the server.';
+      }
+    });
+  }
+
+  Future<void> _loadOfflineSnapshot() async {
+    final snapshot = await widget.offlineQueue.snapshot();
+    if (!mounted) return;
+    setState(() {
+      _offlineCommands = snapshot.commands;
+      _offlineHistory = snapshot.history;
+      _offlineStates = snapshot.states;
+      _offlineCodes = snapshot.codes;
+    });
+  }
+
+  Future<void> _discardOfflineCommand(String key) async {
+    await _run(() async {
+      await widget.offlineQueue.discardResolved(key);
+      await _loadOfflineSnapshot();
+      _notice = 'The resolved command was removed from the local queue.';
     });
   }
 
