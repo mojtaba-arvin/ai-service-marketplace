@@ -607,7 +607,12 @@ class _OrderComposerScreenState extends State<OrderComposerScreen> {
         Navigator.of(context).pop();
       }
     } catch (error) {
-      if (mounted) setState(() => _error = _errorMessage(error));
+      if (mounted) {
+        setState(() {
+          _sessionExpired = error is ApiException && error.isUnauthorized;
+          _error = _errorMessage(error);
+        });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
