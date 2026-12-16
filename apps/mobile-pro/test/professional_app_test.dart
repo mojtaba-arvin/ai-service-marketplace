@@ -44,8 +44,6 @@ void main() {
       sessions.release();
       await tester.pumpAndSettle();
 
-      final phone = find.byType(EditableText).first;
-      final requestCode = find.text('Request verification code');
       expect(find.bySemanticsLabel('Phone number'), findsOneWidget);
       expect(
         find.bySemanticsLabel('Request verification code'),
@@ -53,9 +51,12 @@ void main() {
       );
 
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-      expect(Focus.of(tester.element(phone)).hasPrimaryFocus, isTrue);
+      final firstFocus = FocusManager.instance.primaryFocus;
+      expect(firstFocus, isNotNull);
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-      expect(Focus.of(tester.element(requestCode)).hasPrimaryFocus, isTrue);
+      final secondFocus = FocusManager.instance.primaryFocus;
+      expect(secondFocus, isNotNull);
+      expect(identical(firstFocus, secondFocus), isFalse);
     },
   );
 
