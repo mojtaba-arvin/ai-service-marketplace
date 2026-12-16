@@ -121,13 +121,19 @@ class _OtpSignInScreenState extends State<OtpSignInScreen> {
   Future<void> _requestCode() async {
     setState(() {
       _busy = true;
+      _sessionExpired = false;
       _error = null;
     });
     try {
       _challengeId = await widget.auth.requestOtp(_phone.text);
       if (mounted) setState(() {});
     } catch (error) {
-      if (mounted) setState(() => _error = _errorMessage(error));
+      if (mounted) {
+        setState(() {
+          _error = _errorMessage(error);
+          _sessionExpired = error is ApiException && error.isUnauthorized;
+        });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -279,8 +285,16 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> with WidgetsBin
   @override
   Widget build(BuildContext context) {
     final pages = [
-      ServicesScreen(catalog: widget.catalog, orders: widget.orders),
-      OrdersScreen(orders: widget.orders, reloadEpoch: _syncEpoch),
+      ServicesScreen(
+        catalog: widget.catalog,
+        orders: widget.orders,
+        onSessionExpired: widget.onSignedOut,
+      ),
+      OrdersScreen(
+        orders: widget.orders,
+        onSessionExpired: widget.onSignedOut,
+        reloadEpoch: _syncEpoch,
+      ),
       AccountScreen(auth: widget.auth, onSignedOut: widget.onSignedOut),
     ];
     return Scaffold(
@@ -299,10 +313,11 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> with WidgetsBin
 }
 
 class ServicesScreen extends StatefulWidget {
-  const ServicesScreen({required this.catalog, required this.orders, super.key});
+  const ServicesScreen({required this.catalog, required this.orders, required this.onSessionExpired, super.key});
 
   final CatalogRepository catalog;
   final OrderRepository orders;
+  final VoidCallback onSessionExpired;
 
   @override
   State<ServicesScreen> createState() => _ServicesScreenState();
@@ -355,6 +370,7 @@ class _ServicesScreenState extends State<ServicesScreen> {
                           item: item,
                           market: catalog.market,
                           locale: catalog.locale,
+                          onSessionExpired: widget.onSessionExpired,
                         ),
                       ),
                     ),
@@ -375,6 +391,7 @@ class OrderComposerScreen extends StatefulWidget {
     required this.item,
     required this.market,
     required this.locale,
+    required this.onSessionExpired,
     super.key,
   });
 
@@ -383,6 +400,7 @@ class OrderComposerScreen extends StatefulWidget {
   final CatalogItem item;
   final String market;
   final String locale;
+  final VoidCallback onSessionExpired;
 
   @override
   State<OrderComposerScreen> createState() => _OrderComposerScreenState();
@@ -398,6 +416,7 @@ class _OrderComposerScreenState extends State<OrderComposerScreen> {
   DateTime _scheduledAt = DateTime.now().add(const Duration(hours: 2));
   late final String _idempotencyKey;
   bool _busy = false;
+  bool _sessionExpired = false;
   String? _error;
 
   @override
@@ -473,7 +492,11 @@ class _OrderComposerScreenState extends State<OrderComposerScreen> {
       if (id is String && id.isNotEmpty) {
         await Navigator.of(context).pushReplacement(
           MaterialPageRoute<void>(
-            builder: (_) => OrderDetailScreen(orderId: id, orders: widget.orders),
+            builder: (_) => OrderDetailScreen(
+              orderId: id,
+              orders: widget.orders,
+              onSessionExpired: widget.onSessionExpired,
+            ),
           ),
         );
       } else {
@@ -548,6 +571,11 @@ class _OrderComposerScreenState extends State<OrderComposerScreen> {
                 if (_error != null) ...[
                   const SizedBox(height: 12),
                   Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                  if (_sessionExpired)
+                    TextButton(
+                      onPressed: widget.onSessionExpired,
+                      child: const Text('Sign in again'),
+                    ),
                 ],
                 const SizedBox(height: 20),
                 FilledButton(
@@ -1122,9 +1150,10 @@ class _OrdersData {
 }
 
 class OrdersScreen extends StatefulWidget {
-  const OrdersScreen({required this.orders, this.reloadEpoch = 0, super.key});
+  const OrdersScreen({required this.orders, required this.onSessionExpired, this.reloadEpoch = 0, super.key});
 
   final OrderRepository orders;
+  final VoidCallback onSessionExpired;
   final int reloadEpoch;
 
   @override
@@ -1208,11 +1237,19 @@ class _OrdersScreenState extends State<OrdersScreen> {
             return const Center(child: CircularProgressIndicator());
           }
           if (snapshot.hasError) {
-            return _ErrorPanel(message: _errorMessage(snapshot.error!), onRetry: () {
-              setState(() {
-                _data = _load();
-              });
-            });
+            final expired = snapshot.error is ApiException &&
+                (snapshot.error as ApiException).isUnauthorized;
+            return _ErrorPanel(
+              message: _errorMessage(snapshot.error!),
+              actionLabel: expired ? 'Sign in again' : 'Retry',
+              onRetry: expired
+                  ? widget.onSessionExpired
+                  : () {
+                      setState(() {
+                        _data = _load();
+                      });
+                    },
+            );
           }
           final data = snapshot.data!;
           return RefreshIndicator(
@@ -1272,7 +1309,11 @@ class _OrdersScreenState extends State<OrdersScreen> {
                       trailing: Text(_money(order.amountMinor, order.currency)),
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute<void>(
-                          builder: (_) => OrderDetailScreen(orderId: order.id, orders: widget.orders),
+                          builder: (_) => OrderDetailScreen(
+                            orderId: order.id,
+                            orders: widget.orders,
+                            onSessionExpired: widget.onSessionExpired,
+                          ),
                         ),
                       ),
                     ),
@@ -1287,10 +1328,11 @@ class _OrdersScreenState extends State<OrdersScreen> {
 }
 
 class OrderDetailScreen extends StatefulWidget {
-  const OrderDetailScreen({required this.orderId, required this.orders, super.key});
+  const OrderDetailScreen({required this.orderId, required this.orders, required this.onSessionExpired, super.key});
 
   final String orderId;
   final OrderRepository orders;
+  final VoidCallback onSessionExpired;
 
   @override
   State<OrderDetailScreen> createState() => _OrderDetailScreenState();
@@ -1316,9 +1358,14 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
             return const Center(child: CircularProgressIndicator());
           }
           if (snapshot.hasError) {
+            final expired = snapshot.error is ApiException &&
+                (snapshot.error as ApiException).isUnauthorized;
             return _ErrorPanel(
               message: _errorMessage(snapshot.error!),
-              onRetry: () => setState(() => _timeline = widget.orders.timeline(widget.orderId)),
+              actionLabel: expired ? 'Sign in again' : 'Retry',
+              onRetry: expired
+                  ? widget.onSessionExpired
+                  : () => setState(() => _timeline = widget.orders.timeline(widget.orderId)),
             );
           }
           final order = snapshot.data!['order'];
@@ -1414,10 +1461,11 @@ class AccountScreen extends StatelessWidget {
 }
 
 class _ErrorPanel extends StatelessWidget {
-  const _ErrorPanel({required this.message, required this.onRetry});
+  const _ErrorPanel({required this.message, required this.onRetry, this.actionLabel = 'Retry'});
 
   final String message;
   final VoidCallback onRetry;
+  final String actionLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -1431,7 +1479,7 @@ class _ErrorPanel extends StatelessWidget {
             const SizedBox(height: 12),
             Text(message, textAlign: TextAlign.center),
             const SizedBox(height: 12),
-            OutlinedButton(onPressed: onRetry, child: const Text('Retry')),
+            OutlinedButton(onPressed: onRetry, child: Text(actionLabel)),
           ],
         ),
       ),
