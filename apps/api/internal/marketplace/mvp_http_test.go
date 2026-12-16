@@ -437,6 +437,17 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
     if otherTenantRecorder.Code != http.StatusOK || findProfessionalOrder(otherTenantBody,orderID) != nil {
         t.Fatalf("a different tenant must not see this order or its identifiers: status=%d body=%s",otherTenantRecorder.Code,otherTenantRecorder.Body.String())
     }
+    crossTenantOrders, err := store.ListProfessionalOrders(ctx,Actor{
+        SubjectID:identities["professional"],
+        TenantID:otherTenantID,
+        Role:RoleProfessional,
+    })
+    if err != nil {
+        t.Fatal(err)
+    }
+    if len(crossTenantOrders) != 0 {
+        t.Fatalf("same professional identity must not read orders through a different tenant scope: %#v",crossTenantOrders)
+    }
 
     missingTenantMembershipResponse,_ := call(http.MethodGet,"/v1/professional/orders",otherTenantSession.AccessToken,"",nil)
     if missingTenantMembershipResponse.Code != http.StatusForbidden {
