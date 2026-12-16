@@ -44,12 +44,12 @@ class PendingMutation {
   final bool conflict;
 
   Map<String, dynamic> toJson() => {
-        'path': path,
-        'body': body,
-        'idempotency_key': idempotencyKey,
-        'created_at': createdAt.toUtc().toIso8601String(),
-        'conflict': conflict,
-      };
+    'path': path,
+    'body': body,
+    'idempotency_key': idempotencyKey,
+    'created_at': createdAt.toUtc().toIso8601String(),
+    'conflict': conflict,
+  };
 
   factory PendingMutation.fromJson(Map<String, dynamic> json) {
     final body = json['body'];
@@ -74,12 +74,12 @@ class PendingMutation {
   }
 
   PendingMutation withConflict() => PendingMutation(
-        path: path,
-        body: body,
-        idempotencyKey: idempotencyKey,
-        createdAt: createdAt,
-        conflict: true,
-      );
+    path: path,
+    body: body,
+    idempotencyKey: idempotencyKey,
+    createdAt: createdAt,
+    conflict: true,
+  );
 }
 
 class _QueueState {
@@ -128,29 +128,33 @@ class OfflineMutationQueue {
   /// Binds pending mutations to the authenticated marketplace identity.
   /// A non-empty legacy or differently-owned queue is never reassigned.
   Future<bool> bindIdentity(String identityId) => _serialize(() async {
-        _boundIdentityId = null;
-        if (identityId.trim().isEmpty) {
-          throw ArgumentError.value(identityId, 'identityId', 'Identity is required.');
-        }
-        try {
-          final state = await _readState();
-          if (state.items.isNotEmpty && state.identityId != identityId) {
-            return false;
-          }
-          _boundIdentityId = identityId;
-          if (state.identityId != null && state.identityId != identityId) {
-            await store.delete(storageKey);
-          }
-          return true;
-        } catch (_) {
-          _boundIdentityId = null;
-          rethrow;
-        }
-      });
+    _boundIdentityId = null;
+    if (identityId.trim().isEmpty) {
+      throw ArgumentError.value(
+        identityId,
+        'identityId',
+        'Identity is required.',
+      );
+    }
+    try {
+      final state = await _readState();
+      if (state.items.isNotEmpty && state.identityId != identityId) {
+        return false;
+      }
+      _boundIdentityId = identityId;
+      if (state.identityId != null && state.identityId != identityId) {
+        await store.delete(storageKey);
+      }
+      return true;
+    } catch (_) {
+      _boundIdentityId = null;
+      rethrow;
+    }
+  });
 
   Future<void> unbindIdentity() => _serialize(() async {
-        _boundIdentityId = null;
-      });
+    _boundIdentityId = null;
+  });
 
   Future<List<PendingMutation>> pending() => _serialize(_pending);
 
@@ -170,7 +174,9 @@ class OfflineMutationQueue {
     final encoded = await store.read(storageKey);
     if (encoded == null || encoded.isEmpty) return const _QueueState();
     if (utf8.encode(encoded).length > maxBytes) {
-      throw StateError('The encrypted offline queue exceeds its configured size limit.');
+      throw StateError(
+        'The encrypted offline queue exceeds its configured size limit.',
+      );
     }
     final decoded = jsonDecode(encoded);
     if (decoded is List<Object?>) {
@@ -181,7 +187,9 @@ class OfflineMutationQueue {
         decoded['identity_id'] is! String ||
         (decoded['identity_id'] as String).isEmpty ||
         decoded['items'] is! List<Object?>) {
-      throw const FormatException('Encrypted offline queue is corrupt or has an unsupported version.');
+      throw const FormatException(
+        'Encrypted offline queue is corrupt or has an unsupported version.',
+      );
     }
     return _QueueState(
       identityId: decoded['identity_id'] as String,
@@ -193,15 +201,19 @@ class OfflineMutationQueue {
     if (rawItems.length > maxEntries) {
       throw StateError('The encrypted offline queue exceeds its entry limit.');
     }
-    final items = rawItems.map((raw) {
-      if (raw is! Map<String, dynamic>) {
-        throw const FormatException('Offline mutation record is invalid.');
-      }
-      return PendingMutation.fromJson(raw);
-    }).toList(growable: false);
+    final items = rawItems
+        .map((raw) {
+          if (raw is! Map<String, dynamic>) {
+            throw const FormatException('Offline mutation record is invalid.');
+          }
+          return PendingMutation.fromJson(raw);
+        })
+        .toList(growable: false);
     for (final item in items) {
       if (item.path != '/v1/orders') {
-        throw const FormatException('Offline queue contains an unsupported mutation path.');
+        throw const FormatException(
+          'Offline queue contains an unsupported mutation path.',
+        );
       }
       _rejectSensitiveFields(item.body);
     }
@@ -212,10 +224,9 @@ class OfflineMutationQueue {
     required String path,
     required Map<String, dynamic> body,
     String? idempotencyKey,
-  }) =>
-      _serialize(
-        () => _enqueue(path: path, body: body, idempotencyKey: idempotencyKey),
-      );
+  }) => _serialize(
+    () => _enqueue(path: path, body: body, idempotencyKey: idempotencyKey),
+  );
 
   Future<String> _enqueue({
     required String path,
@@ -224,12 +235,20 @@ class OfflineMutationQueue {
   }) async {
     _ensureBound();
     if (path != '/v1/orders') {
-      throw ArgumentError.value(path, 'path', 'Only customer order creation can be queued.');
+      throw ArgumentError.value(
+        path,
+        'path',
+        'Only customer order creation can be queued.',
+      );
     }
     _rejectSensitiveFields(body);
     final key = idempotencyKey ?? _newIdempotencyKey();
     if (key.isEmpty || key.length > 128) {
-      throw ArgumentError.value(key, 'idempotencyKey', 'Idempotency keys must contain 1 to 128 characters.');
+      throw ArgumentError.value(
+        key,
+        'idempotencyKey',
+        'Idempotency keys must contain 1 to 128 characters.',
+      );
     }
     final items = await _pending();
     PendingMutation? existing;
@@ -241,10 +260,16 @@ class OfflineMutationQueue {
     }
     if (existing != null) {
       if (existing.conflict) {
-        throw StateError('A conflicted idempotency key must be reviewed before reuse.');
+        throw StateError(
+          'A conflicted idempotency key must be reviewed before reuse.',
+        );
       }
-      if (existing.path == path && jsonEncode(existing.body) == jsonEncode(body)) return key;
-      throw StateError('An idempotency key cannot be reused for a different queued request.');
+      if (existing.path == path &&
+          jsonEncode(existing.body) == jsonEncode(body))
+        return key;
+      throw StateError(
+        'An idempotency key cannot be reused for a different queued request.',
+      );
     }
     final item = PendingMutation(
       path: path,
@@ -253,11 +278,15 @@ class OfflineMutationQueue {
       createdAt: DateTime.now().toUtc(),
     );
     if (items.length >= maxEntries) {
-      throw StateError('The offline queue is full. Reconnect before creating more orders.');
+      throw StateError(
+        'The offline queue is full. Reconnect before creating more orders.',
+      );
     }
     final encodedItem = jsonEncode(item.toJson());
     if (utf8.encode(encodedItem).length > maxMutationBytes) {
-      throw StateError('The offline mutation exceeds its configured size limit.');
+      throw StateError(
+        'The offline mutation exceeds its configured size limit.',
+      );
     }
     final next = [...items, item];
     await _save(next);
@@ -318,14 +347,18 @@ class OfflineMutationQueue {
       'items': items.map((entry) => entry.toJson()).toList(),
     });
     if (utf8.encode(encoded).length > maxBytes) {
-      throw StateError('The offline queue exceeded its configured storage limit.');
+      throw StateError(
+        'The offline queue exceeded its configured storage limit.',
+      );
     }
     await store.write(storageKey, encoded);
   }
 
   void _ensureBound() {
     if (_boundIdentityId == null) {
-      throw StateError('Offline queue must be bound to the authenticated identity before use.');
+      throw StateError(
+        'Offline queue must be bound to the authenticated identity before use.',
+      );
     }
   }
 
@@ -346,7 +379,9 @@ class OfflineMutationQueue {
             key == 'otp' ||
             key == 'otp_code' ||
             key == 'cvv') {
-          throw ArgumentError('Sensitive field $key cannot be stored in the offline queue.');
+          throw ArgumentError(
+            'Sensitive field $key cannot be stored in the offline queue.',
+          );
         }
         _rejectSensitiveFields(entry.value);
       }
@@ -359,9 +394,10 @@ class OfflineMutationQueue {
 
   String _newIdempotencyKey() {
     final random = Random.secure();
-    final suffix = List<int>.generate(24, (_) => random.nextInt(256))
-        .map((value) => value.toRadixString(16).padLeft(2, '0'))
-        .join();
+    final suffix = List<int>.generate(
+      24,
+      (_) => random.nextInt(256),
+    ).map((value) => value.toRadixString(16).padLeft(2, '0')).join();
     return 'customer-order-$suffix';
   }
 }

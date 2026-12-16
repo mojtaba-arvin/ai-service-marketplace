@@ -13,7 +13,9 @@ import 'package:marketplace_customer/src/orders/order_repository.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('customer can request and verify an OTP challenge', (tester) async {
+  testWidgets('customer can request and verify an OTP challenge', (
+    tester,
+  ) async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     late StreamSubscription<HttpRequest> subscription;
     final sessions = MemorySessionStore();
@@ -25,8 +27,7 @@ void main() {
 
     subscription = server.listen((request) async {
       final body = await utf8.decoder.bind(request).join();
-      final response = request.response
-        ..headers.contentType = ContentType.json;
+      final response = request.response..headers.contentType = ContentType.json;
       if (request.uri.path == '/v1/auth/otp/request') {
         final payload = jsonDecode(body) as Map<String, dynamic>;
         if (payload['phone'] != '+96890000000') {
@@ -38,9 +39,12 @@ void main() {
         }
       } else if (request.uri.path == '/v1/auth/otp/verify') {
         final payload = jsonDecode(body) as Map<String, dynamic>;
-        if (payload['challenge_id'] == 'challenge-1' && payload['code'] == '123456') {
+        if (payload['challenge_id'] == 'challenge-1' &&
+            payload['code'] == '123456') {
           response.statusCode = HttpStatus.ok;
-          response.write('{"access_token":"access-test","refresh_token":"refresh-test"}');
+          response.write(
+            '{"access_token":"access-test","refresh_token":"refresh-test"}',
+          );
         } else {
           response.statusCode = HttpStatus.unprocessableEntity;
           response.write('{"message":"invalid code"}');
@@ -82,7 +86,9 @@ void main() {
     }
   });
 
-  testWidgets('customer can discover a visible service and schedule an order', (tester) async {
+  testWidgets('customer can discover a visible service and schedule an order', (
+    tester,
+  ) async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     late StreamSubscription<HttpRequest> subscription;
     Map<String, dynamic>? submittedOrder;
@@ -95,8 +101,7 @@ void main() {
     final orders = OrderRepository(api: api);
 
     subscription = server.listen((request) async {
-      final response = request.response
-        ..headers.contentType = ContentType.json;
+      final response = request.response..headers.contentType = ContentType.json;
       if (request.method == 'GET' && request.uri.path == '/v1/catalog') {
         response
           ..statusCode = HttpStatus.ok
@@ -117,7 +122,8 @@ void main() {
               }]
             }
           ''');
-      } else if (request.method == 'GET' && request.uri.path == '/v1/catalog/service-forms') {
+      } else if (request.method == 'GET' &&
+          request.uri.path == '/v1/catalog/service-forms') {
         response
           ..statusCode = HttpStatus.ok
           ..write('''
@@ -211,7 +217,8 @@ void main() {
               }
             }
           ''');
-      } else if (request.method == 'GET' && request.uri.path == '/v1/orders/order-1') {
+      } else if (request.method == 'GET' &&
+          request.uri.path == '/v1/orders/order-1') {
         response
           ..statusCode = HttpStatus.ok
           ..write('''
@@ -246,7 +253,11 @@ void main() {
     try {
       await tester.pumpWidget(
         MaterialApp(
-          home: ServicesScreen(catalog: catalog, orders: orders, onSessionExpired: () {}),
+          home: ServicesScreen(
+            catalog: catalog,
+            orders: orders,
+            onSessionExpired: () {},
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -258,7 +269,8 @@ void main() {
       expect(find.text('Schedule service'), findsOneWidget);
 
       final serviceTypeField = find.byWidgetPredicate(
-        (widget) => widget is DropdownButtonFormField<Object?> &&
+        (widget) =>
+            widget is DropdownButtonFormField<Object?> &&
             widget.decoration.labelText == 'Service type',
       );
       await tester.tap(serviceTypeField);
@@ -267,25 +279,33 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.byWidgetPredicate(
-          (widget) => widget is TextFormField && widget.decoration?.labelText == 'Repair details',
+          (widget) =>
+              widget is TextFormField &&
+              widget.decoration?.labelText == 'Repair details',
         ),
         findsOneWidget,
       );
       expect(
         find.byWidgetPredicate(
-          (widget) => widget is TextFormField && widget.decoration?.labelText == 'Repair instructions',
+          (widget) =>
+              widget is TextFormField &&
+              widget.decoration?.labelText == 'Repair instructions',
         ),
         findsOneWidget,
       );
       await tester.enterText(
         find.byWidgetPredicate(
-          (widget) => widget is TextFormField && widget.decoration?.labelText == 'Repair details',
+          (widget) =>
+              widget is TextFormField &&
+              widget.decoration?.labelText == 'Repair details',
         ),
         'Leaking kitchen tap',
       );
       await tester.enterText(
         find.byWidgetPredicate(
-          (widget) => widget is TextFormField && widget.decoration?.labelText == 'Repair instructions',
+          (widget) =>
+              widget is TextFormField &&
+              widget.decoration?.labelText == 'Repair instructions',
         ),
         'Check seals',
       );
@@ -296,26 +316,34 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.byWidgetPredicate(
-          (widget) => widget is TextFormField && widget.decoration?.labelText == 'Repair details',
+          (widget) =>
+              widget is TextFormField &&
+              widget.decoration?.labelText == 'Repair details',
         ),
         findsNothing,
       );
       expect(
         find.byWidgetPredicate(
-          (widget) => widget is TextFormField && widget.decoration?.labelText == 'Repair instructions',
+          (widget) =>
+              widget is TextFormField &&
+              widget.decoration?.labelText == 'Repair instructions',
         ),
         findsNothing,
       );
       await tester.enterText(
         find.byWidgetPredicate(
-          (widget) => widget is TextFormField && widget.decoration?.labelText == 'Cleaning notes',
+          (widget) =>
+              widget is TextFormField &&
+              widget.decoration?.labelText == 'Cleaning notes',
         ),
         'Standard clean',
       );
 
       await tester.enterText(
         find.byWidgetPredicate(
-          (widget) => widget is TextFormField && widget.decoration?.labelText == 'Instructions',
+          (widget) =>
+              widget is TextFormField &&
+              widget.decoration?.labelText == 'Instructions',
         ),
         'Keep pets safe',
       );
@@ -323,26 +351,32 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byWidgetPredicate(
-          (widget) => widget is TextFormField && widget.decoration?.labelText == 'Item 1',
+          (widget) =>
+              widget is TextFormField &&
+              widget.decoration?.labelText == 'Item 1',
         ),
         'Living room',
       );
 
       await tester.enterText(
         find.byWidgetPredicate(
-          (widget) => widget is TextFormField && widget.decoration?.labelText == 'Region',
+          (widget) =>
+              widget is TextFormField &&
+              widget.decoration?.labelText == 'Region',
         ),
         'region-1',
       );
       await tester.enterText(
         find.byWidgetPredicate(
-          (widget) => widget is TextFormField && widget.decoration?.labelText == 'City',
+          (widget) =>
+              widget is TextFormField && widget.decoration?.labelText == 'City',
         ),
         'city-1',
       );
       await tester.enterText(
         find.byWidgetPredicate(
-          (widget) => widget is TextFormField && widget.decoration?.labelText == 'Area',
+          (widget) =>
+              widget is TextFormField && widget.decoration?.labelText == 'Area',
         ),
         'area-1',
       );
@@ -353,7 +387,10 @@ void main() {
       expect(find.text('Order order-1'), findsOneWidget);
       expect(find.text('Price version: price-v1'), findsOneWidget);
       expect(find.text('Form version: form-v1'), findsOneWidget);
-      expect(find.text('Service area: OM · region-1 · city-1 · area-1'), findsOneWidget);
+      expect(
+        find.text('Service area: OM · region-1 · city-1 · area-1'),
+        findsOneWidget,
+      );
       expect(submittedOrder?['menu_id'], 'menu-1');
       expect(submittedOrder?['country_code'], 'OM');
       expect(submittedOrder?['region_code'], 'region-1');

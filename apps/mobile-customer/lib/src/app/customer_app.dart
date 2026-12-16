@@ -65,7 +65,9 @@ class _AuthenticationGateState extends State<AuthenticationGate> {
     final identity = await widget.auth.currentIdentity();
     final identityId = identity['identity_id'];
     if (identityId is! String || identityId.trim().isEmpty) {
-      throw const FormatException('The authenticated identity identifier is missing.');
+      throw const FormatException(
+        'The authenticated identity identifier is missing.',
+      );
     }
     try {
       return await widget.orders.bindIdentity(identityId);
@@ -119,10 +121,7 @@ class _AuthenticationGateState extends State<AuthenticationGate> {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
     if (!_signedIn) {
-      return OtpSignInScreen(
-        auth: widget.auth,
-        onSignedIn: _handleSignedIn,
-      );
+      return OtpSignInScreen(auth: widget.auth, onSignedIn: _handleSignedIn);
     }
     return CustomerHomeScreen(
       auth: widget.auth,
@@ -135,7 +134,11 @@ class _AuthenticationGateState extends State<AuthenticationGate> {
 }
 
 class OtpSignInScreen extends StatefulWidget {
-  const OtpSignInScreen({required this.auth, required this.onSignedIn, super.key});
+  const OtpSignInScreen({
+    required this.auth,
+    required this.onSignedIn,
+    super.key,
+  });
 
   final AuthRepository auth;
   final Future<void> Function() onSignedIn;
@@ -230,35 +233,52 @@ class _OtpSignInScreenState extends State<OtpSignInScreen> {
                       controller: _phone,
                       keyboardType: TextInputType.phone,
                       autofillHints: const [AutofillHints.telephoneNumber],
-                      decoration: const InputDecoration(labelText: 'Phone number (E.164)'),
+                      decoration: const InputDecoration(
+                        labelText: 'Phone number (E.164)',
+                      ),
                     )
                   else
                     TextField(
                       controller: _code,
                       keyboardType: TextInputType.number,
                       autofillHints: const [AutofillHints.oneTimeCode],
-                      decoration: const InputDecoration(labelText: 'One-time passcode'),
+                      decoration: const InputDecoration(
+                        labelText: 'One-time passcode',
+                      ),
                     ),
                   if (_error != null) ...[
                     const SizedBox(height: 12),
-                    Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                    Text(
+                      _error!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
                   ],
                   const SizedBox(height: 20),
                   FilledButton(
-                    onPressed: _busy ? null : (requesting ? _requestCode : _verifyCode),
+                    onPressed: _busy
+                        ? null
+                        : (requesting ? _requestCode : _verifyCode),
                     child: _busy
-                        ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                        : Text(requesting ? 'Request code' : 'Verify and continue'),
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : Text(
+                            requesting ? 'Request code' : 'Verify and continue',
+                          ),
                   ),
                   if (!requesting)
                     TextButton(
                       onPressed: _busy
                           ? null
                           : () => setState(() {
-                                _challengeId = null;
-                                _code.clear();
-                                _error = null;
-                              }),
+                              _challengeId = null;
+                              _code.clear();
+                              _error = null;
+                            }),
                       child: const Text('Use a different phone number'),
                     ),
                 ],
@@ -291,7 +311,8 @@ class CustomerHomeScreen extends StatefulWidget {
   State<CustomerHomeScreen> createState() => _CustomerHomeScreenState();
 }
 
-class _CustomerHomeScreenState extends State<CustomerHomeScreen> with WidgetsBindingObserver {
+class _CustomerHomeScreenState extends State<CustomerHomeScreen>
+    with WidgetsBindingObserver {
   int _index = 0;
   int _syncEpoch = 0;
 
@@ -353,8 +374,14 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> with WidgetsBin
         onDestinationSelected: (index) => setState(() => _index = index),
         destinations: const [
           NavigationDestination(icon: Icon(Icons.search), label: 'Services'),
-          NavigationDestination(icon: Icon(Icons.receipt_long), label: 'Orders'),
-          NavigationDestination(icon: Icon(Icons.person_outline), label: 'Account'),
+          NavigationDestination(
+            icon: Icon(Icons.receipt_long),
+            label: 'Orders',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline),
+            label: 'Account',
+          ),
         ],
       ),
     );
@@ -362,7 +389,12 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> with WidgetsBin
 }
 
 class ServicesScreen extends StatefulWidget {
-  const ServicesScreen({required this.catalog, required this.orders, required this.onSessionExpired, super.key});
+  const ServicesScreen({
+    required this.catalog,
+    required this.orders,
+    required this.onSessionExpired,
+    super.key,
+  });
 
   final CatalogRepository catalog;
   final OrderRepository orders;
@@ -381,7 +413,8 @@ class _ServicesScreenState extends State<ServicesScreen> {
     _catalog = widget.catalog.listVisibleServices();
   }
 
-  void _retry() => setState(() => _catalog = widget.catalog.listVisibleServices());
+  void _retry() =>
+      setState(() => _catalog = widget.catalog.listVisibleServices());
 
   @override
   Widget build(BuildContext context) {
@@ -394,16 +427,26 @@ class _ServicesScreenState extends State<ServicesScreen> {
             return const Center(child: CircularProgressIndicator());
           }
           if (snapshot.hasError) {
-            return _ErrorPanel(message: _errorMessage(snapshot.error!), onRetry: _retry);
+            return _ErrorPanel(
+              message: _errorMessage(snapshot.error!),
+              onRetry: _retry,
+            );
           }
           final catalog = snapshot.data!;
           if (catalog.items.isEmpty) {
-            return const Center(child: Text('No services are currently available in this market.'));
+            return const Center(
+              child: Text(
+                'No services are currently available in this market.',
+              ),
+            );
           }
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              Text('Market ' + catalog.market, style: Theme.of(context).textTheme.titleMedium),
+              Text(
+                'Market ' + catalog.market,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
               const SizedBox(height: 8),
               for (final item in catalog.items)
                 Card(
@@ -501,12 +544,22 @@ class _OrderComposerScreenState extends State<OrderComposerScreen> {
       initialTime: TimeOfDay.fromDateTime(_scheduledAt),
     );
     if (time == null || !mounted) return;
-    setState(() => _scheduledAt = DateTime(date.year, date.month, date.day, time.hour, time.minute));
+    setState(
+      () => _scheduledAt = DateTime(
+        date.year,
+        date.month,
+        date.day,
+        time.hour,
+        time.minute,
+      ),
+    );
   }
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
-    if (_scheduledAt.isBefore(DateTime.now().add(const Duration(minutes: 30)))) {
+    if (_scheduledAt.isBefore(
+      DateTime.now().add(const Duration(minutes: 30)),
+    )) {
       setState(() => _error = 'Choose a time at least 30 minutes from now.');
       return;
     }
@@ -531,7 +584,9 @@ class _OrderComposerScreenState extends State<OrderComposerScreen> {
       if (order['queued'] == true) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Saved securely for sync. This is not a confirmed order yet.'),
+            content: Text(
+              'Saved securely for sync. This is not a confirmed order yet.',
+            ),
           ),
         );
         Navigator.of(context).pop();
@@ -586,14 +641,22 @@ class _OrderComposerScreenState extends State<OrderComposerScreen> {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                Text(widget.item.categoryName, style: Theme.of(context).textTheme.headlineSmall),
+                Text(
+                  widget.item.categoryName,
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
                 const SizedBox(height: 8),
-                Text('Current published price: ' + _money(widget.item.amountMinor, widget.item.currency)),
+                Text(
+                  'Current published price: ' +
+                      _money(widget.item.amountMinor, widget.item.currency),
+                ),
                 const SizedBox(height: 16),
                 OutlinedButton.icon(
                   onPressed: _chooseSchedule,
                   icon: const Icon(Icons.calendar_month),
-                  label: Text('Scheduled: ' + _scheduledAt.toLocal().toString()),
+                  label: Text(
+                    'Scheduled: ' + _scheduledAt.toLocal().toString(),
+                  ),
                 ),
                 const SizedBox(height: 16),
                 TextFormField(
@@ -613,13 +676,25 @@ class _OrderComposerScreenState extends State<OrderComposerScreen> {
                 ),
                 if (form != null) ...[
                   const SizedBox(height: 20),
-                  Text('Service questions', style: Theme.of(context).textTheme.titleLarge),
+                  Text(
+                    'Service questions',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
                   const SizedBox(height: 8),
-                  _QuestionFields(schema: form.schema, answers: _answers, onChanged: () => setState(() {})),
+                  _QuestionFields(
+                    schema: form.schema,
+                    answers: _answers,
+                    onChanged: () => setState(() {}),
+                  ),
                 ],
                 if (_error != null) ...[
                   const SizedBox(height: 12),
-                  Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                  Text(
+                    _error!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
                   if (_sessionExpired)
                     TextButton(
                       onPressed: widget.onSessionExpired,
@@ -630,7 +705,11 @@ class _OrderComposerScreenState extends State<OrderComposerScreen> {
                 FilledButton(
                   onPressed: _busy ? null : _submit,
                   child: _busy
-                      ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
                       : const Text('Create scheduled order'),
                 ),
               ],
@@ -691,17 +770,22 @@ class _QuestionFieldsState extends State<_QuestionFields> {
   }) {
     final properties = objectSchema['properties'];
     if (properties is! Map<String, dynamic>) {
-      return const [Text('This questionnaire object has no supported properties.')];
+      return const [
+        Text('This questionnaire object has no supported properties.'),
+      ];
     }
     final requiredFields = objectSchema['required'] is List<Object?>
-        ? (objectSchema['required'] as List<Object?>).whereType<String>().toSet()
+        ? (objectSchema['required'] as List<Object?>)
+              .whereType<String>()
+              .toSet()
         : <String>{};
     final fields = <Widget>[];
     for (final entry in properties.entries) {
       final rawSchema = entry.value;
       if (rawSchema is! Map<String, dynamic>) continue;
       if (!_isVisible(rawSchema, rootAnswers)) continue;
-      final required = requiredFields.contains(entry.key) ||
+      final required =
+          requiredFields.contains(entry.key) ||
           _conditionIsTrue(rawSchema['requiredWhen'], rootAnswers);
       fields.add(
         _renderField(
@@ -730,7 +814,9 @@ class _QuestionFieldsState extends State<_QuestionFields> {
     final current = values[name];
 
     if (type == 'object') {
-      final nested = current is Map<String, dynamic> ? current : <String, dynamic>{};
+      final nested = current is Map<String, dynamic>
+          ? current
+          : <String, dynamic>{};
       _initializeRequiredValues(schema, nested, rootAnswers);
       if (required || nested.isNotEmpty) values[name] = nested;
       final children = _renderProperties(
@@ -796,7 +882,9 @@ class _QuestionFieldsState extends State<_QuestionFields> {
     final rawItems = values[name];
     final initialItems = rawItems is List<Object?> ? rawItems : <Object?>[];
     final minItems = schema['minItems'] is int ? schema['minItems'] as int : 0;
-    final maxItems = schema['maxItems'] is int ? schema['maxItems'] as int : 100;
+    final maxItems = schema['maxItems'] is int
+        ? schema['maxItems'] as int
+        : 100;
 
     return FormField<List<Object?>>(
       key: ValueKey<String>('array:$name'),
@@ -870,7 +958,9 @@ class _QuestionFieldsState extends State<_QuestionFields> {
     final type = itemSchema['type'];
     final item = items[index];
     if (type == 'object') {
-      final itemValues = item is Map<String, dynamic> ? item : <String, dynamic>{};
+      final itemValues = item is Map<String, dynamic>
+          ? item
+          : <String, dynamic>{};
       _initializeRequiredValues(itemSchema, itemValues, rootAnswers);
       return Card(
         child: Padding(
@@ -886,7 +976,8 @@ class _QuestionFieldsState extends State<_QuestionFields> {
                     onPressed: items.length <= minItems
                         ? null
                         : () {
-                            final next = List<Object?>.from(items)..removeAt(index);
+                            final next = List<Object?>.from(items)
+                              ..removeAt(index);
                             values[name] = next;
                             state.didChange(next);
                             onChanged();
@@ -969,11 +1060,19 @@ class _QuestionFieldsState extends State<_QuestionFields> {
         decoration: InputDecoration(labelText: title),
         items: [
           if (!required)
-            const DropdownMenuItem<Object?>(value: null, child: Text('Not selected')),
+            const DropdownMenuItem<Object?>(
+              value: null,
+              child: Text('Not selected'),
+            ),
           for (final value in choices)
-            DropdownMenuItem<Object?>(value: value, child: Text(value.toString())),
+            DropdownMenuItem<Object?>(
+              value: value,
+              child: Text(value.toString()),
+            ),
         ],
-        validator: required ? (value) => value == null ? 'Required' : null : null,
+        validator: required
+            ? (value) => value == null ? 'Required' : null
+            : null,
         onChanged: (value) {
           if (value == null) {
             values.remove(name);
@@ -1003,7 +1102,9 @@ class _QuestionFieldsState extends State<_QuestionFields> {
       return TextFormField(
         key: ValueKey<String>('text:$name:$title'),
         initialValue: current?.toString() ?? '',
-        keyboardType: numeric ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
+        keyboardType: numeric
+            ? const TextInputType.numberWithOptions(decimal: true)
+            : TextInputType.text,
         decoration: InputDecoration(labelText: title),
         validator: (value) => _validateScalar(value, schema, required),
         onChanged: (value) {
@@ -1026,7 +1127,9 @@ class _QuestionFieldsState extends State<_QuestionFields> {
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Text('$title: this field type is not supported by this client version.'),
+      child: Text(
+        '$title: this field type is not supported by this client version.',
+      ),
     );
   }
 }
@@ -1045,7 +1148,8 @@ void _initializeRequiredValues(
     final fieldSchema = entry.value;
     if (fieldSchema is! Map<String, dynamic>) continue;
     if (!_isVisible(fieldSchema, rootAnswers)) continue;
-    final isRequired = requiredFields.contains(entry.key) ||
+    final isRequired =
+        requiredFields.contains(entry.key) ||
         _conditionIsTrue(fieldSchema['requiredWhen'], rootAnswers);
     final type = fieldSchema['type'];
     if (isRequired && !values.containsKey(entry.key)) {
@@ -1092,7 +1196,8 @@ void _pruneAnswers(
       final items = fieldSchema['items'];
       if (items is Map<String, dynamic> && items['type'] == 'object') {
         for (final item in current) {
-          if (item is Map<String, dynamic>) _pruneAnswers(items, item, rootAnswers);
+          if (item is Map<String, dynamic>)
+            _pruneAnswers(items, item, rootAnswers);
         }
       }
     }
@@ -1142,15 +1247,25 @@ bool _conditionIsTrue(Object? raw, Map<String, dynamic> rootAnswers) {
   return false;
 }
 
-String? _validateScalar(String? raw, Map<String, dynamic> schema, bool required) {
+String? _validateScalar(
+  String? raw,
+  Map<String, dynamic> schema,
+  bool required,
+) {
   final value = raw?.trim() ?? '';
   if (value.isEmpty) return required ? 'Required' : null;
   final type = schema['type'];
   if (type == 'string') {
-    final minLength = schema['minLength'] is int ? schema['minLength'] as int : null;
-    final maxLength = schema['maxLength'] is int ? schema['maxLength'] as int : null;
-    if (minLength != null && value.length < minLength) return 'Use at least $minLength characters';
-    if (maxLength != null && value.length > maxLength) return 'Use no more than $maxLength characters';
+    final minLength = schema['minLength'] is int
+        ? schema['minLength'] as int
+        : null;
+    final maxLength = schema['maxLength'] is int
+        ? schema['maxLength'] as int
+        : null;
+    if (minLength != null && value.length < minLength)
+      return 'Use at least $minLength characters';
+    if (maxLength != null && value.length > maxLength)
+      return 'Use no more than $maxLength characters';
   } else if (type == 'integer') {
     final parsed = int.tryParse(value);
     if (parsed == null) return 'Enter a whole number';
@@ -1236,7 +1351,10 @@ class _OrdersScreenState extends State<OrdersScreen> {
   Future<_OrdersData> _load() async {
     if (!widget.queueLocked) await widget.orders.syncPending();
     var online = true;
-    var history = const OrderHistoryPage(items: <OrderSummary>[], hasMore: false);
+    var history = const OrderHistoryPage(
+      items: <OrderSummary>[],
+      hasMore: false,
+    );
     try {
       history = await widget.orders.history();
     } on SocketException {
@@ -1265,7 +1383,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Discard queued order?'),
-        content: const Text('This removes the unconfirmed local request. It cannot be recovered.'),
+        content: const Text(
+          'This removes the unconfirmed local request. It cannot be recovered.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -1295,7 +1415,8 @@ class _OrdersScreenState extends State<OrdersScreen> {
             return const Center(child: CircularProgressIndicator());
           }
           if (snapshot.hasError) {
-            final expired = snapshot.error is ApiException &&
+            final expired =
+                snapshot.error is ApiException &&
                 (snapshot.error as ApiException).isUnauthorized;
             return _ErrorPanel(
               message: _errorMessage(snapshot.error!),
@@ -1331,17 +1452,28 @@ class _OrdersScreenState extends State<OrdersScreen> {
                     child: ListTile(
                       leading: Icon(Icons.cloud_off_outlined),
                       title: Text('Offline'),
-                      subtitle: Text('Order history is unavailable. Encrypted pending requests remain on this device.'),
+                      subtitle: Text(
+                        'Order history is unavailable. Encrypted pending requests remain on this device.',
+                      ),
                     ),
                   ),
                 if (data.pending.isNotEmpty) ...[
-                  Text('Pending submissions', style: Theme.of(context).textTheme.titleMedium),
+                  Text(
+                    'Pending submissions',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
                   const SizedBox(height: 8),
                   for (final item in data.pending)
                     Card(
                       child: ListTile(
-                        leading: Icon(item.conflict ? Icons.warning_amber : Icons.cloud_upload_outlined),
-                        title: Text(item.conflict ? 'Needs review' : 'Pending sync'),
+                        leading: Icon(
+                          item.conflict
+                              ? Icons.warning_amber
+                              : Icons.cloud_upload_outlined,
+                        ),
+                        title: Text(
+                          item.conflict ? 'Needs review' : 'Pending sync',
+                        ),
                         subtitle: Text(
                           item.conflict
                               ? 'The server rejected this stale or invalid request. Review it and create a new order.'
@@ -1357,12 +1489,17 @@ class _OrdersScreenState extends State<OrdersScreen> {
                     ),
                 ],
                 const SizedBox(height: 12),
-                Text('Confirmed orders', style: Theme.of(context).textTheme.titleMedium),
+                Text(
+                  'Confirmed orders',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
                 if (data.history.items.isEmpty)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 24),
                     child: Text(
-                      data.online ? 'You have no confirmed orders yet.' : 'No confirmed orders can be loaded while offline.',
+                      data.online
+                          ? 'You have no confirmed orders yet.'
+                          : 'No confirmed orders can be loaded while offline.',
                       textAlign: TextAlign.center,
                     ),
                   ),
@@ -1371,8 +1508,10 @@ class _OrdersScreenState extends State<OrdersScreen> {
                     child: ListTile(
                       title: Text('Order ' + order.id),
                       subtitle: Text(
-                        order.status + ' · ' +
-                            (order.scheduledAt?.toLocal().toString() ?? 'Schedule pending'),
+                        order.status +
+                            ' · ' +
+                            (order.scheduledAt?.toLocal().toString() ??
+                                'Schedule pending'),
                       ),
                       trailing: Text(_money(order.amountMinor, order.currency)),
                       onTap: () => Navigator.of(context).push(
@@ -1396,7 +1535,12 @@ class _OrdersScreenState extends State<OrdersScreen> {
 }
 
 class OrderDetailScreen extends StatefulWidget {
-  const OrderDetailScreen({required this.orderId, required this.orders, required this.onSessionExpired, super.key});
+  const OrderDetailScreen({
+    required this.orderId,
+    required this.orders,
+    required this.onSessionExpired,
+    super.key,
+  });
 
   final String orderId;
   final OrderRepository orders;
@@ -1426,34 +1570,44 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
             return const Center(child: CircularProgressIndicator());
           }
           if (snapshot.hasError) {
-            final expired = snapshot.error is ApiException &&
+            final expired =
+                snapshot.error is ApiException &&
                 (snapshot.error as ApiException).isUnauthorized;
             return _ErrorPanel(
               message: _errorMessage(snapshot.error!),
               actionLabel: expired ? 'Sign in again' : 'Retry',
               onRetry: expired
                   ? widget.onSessionExpired
-                  : () => setState(() => _timeline = widget.orders.timeline(widget.orderId)),
+                  : () => setState(
+                      () => _timeline = widget.orders.timeline(widget.orderId),
+                    ),
             );
           }
           final order = snapshot.data!['order'];
           final events = snapshot.data!['events'];
-          if (order is! Map<String, dynamic>) return const Center(child: Text('Order details are unavailable.'));
-          final amount = order['amount_minor'] is int ? order['amount_minor'] as int : 0;
-          final currency = order['currency'] is String ? order['currency'] as String : '';
+          if (order is! Map<String, dynamic>)
+            return const Center(child: Text('Order details are unavailable.'));
+          final amount = order['amount_minor'] is int
+              ? order['amount_minor'] as int
+              : 0;
+          final currency = order['currency'] is String
+              ? order['currency'] as String
+              : '';
           final priceVersionId = order['price_version_id'];
           String? formVersionId;
           if (events is List<Object?>) {
             for (final rawEvent in events) {
               if (rawEvent is! Map<String, dynamic>) continue;
               final payload = rawEvent['payload'];
-              if (payload is Map<String, dynamic> && payload['service_form_version_id'] is String) {
+              if (payload is Map<String, dynamic> &&
+                  payload['service_form_version_id'] is String) {
                 formVersionId = payload['service_form_version_id'] as String;
               }
               final domainEvent = rawEvent['domain_event'];
               if (domainEvent is Map<String, dynamic>) {
                 final data = domainEvent['data'];
-                if (data is Map<String, dynamic> && data['service_form_version_id'] is String) {
+                if (data is Map<String, dynamic> &&
+                    data['service_form_version_id'] is String) {
                   formVersionId = data['service_form_version_id'] as String;
                 }
               }
@@ -1468,16 +1622,17 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              Text('Order ' + widget.orderId, style: Theme.of(context).textTheme.titleLarge),
+              Text(
+                'Order ' + widget.orderId,
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
               const SizedBox(height: 8),
               Text('Status: ' + (order['status']?.toString() ?? 'Unknown')),
               Text('Price snapshot: ' + _money(amount, currency)),
               if (priceVersionId is String)
                 Text('Price version: ' + priceVersionId),
-              if (formVersionId != null)
-                Text('Form version: ' + formVersionId),
-              if (serviceArea.isNotEmpty)
-                Text('Service area: ' + serviceArea),
+              if (formVersionId != null) Text('Form version: ' + formVersionId),
+              if (serviceArea.isNotEmpty) Text('Service area: ' + serviceArea),
               const Divider(height: 32),
               Text('Timeline', style: Theme.of(context).textTheme.titleMedium),
               if (events is List<Object?>)
@@ -1485,8 +1640,16 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                   ListTile(
                     contentPadding: EdgeInsets.zero,
                     leading: const Icon(Icons.check_circle_outline),
-                    title: Text(event['type'] is String ? event['type'] as String : 'Update'),
-                    subtitle: Text(event['created_at'] is String ? event['created_at'] as String : ''),
+                    title: Text(
+                      event['type'] is String
+                          ? event['type'] as String
+                          : 'Update',
+                    ),
+                    subtitle: Text(
+                      event['created_at'] is String
+                          ? event['created_at'] as String
+                          : '',
+                    ),
                   ),
               const Text(
                 'Order state and history are server-authoritative. The app does not infer or advance status locally.',
@@ -1500,7 +1663,11 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
 }
 
 class AccountScreen extends StatelessWidget {
-  const AccountScreen({required this.auth, required this.onSignedOut, super.key});
+  const AccountScreen({
+    required this.auth,
+    required this.onSignedOut,
+    super.key,
+  });
 
   final AuthRepository auth;
   final Future<void> Function() onSignedOut;
@@ -1529,7 +1696,11 @@ class AccountScreen extends StatelessWidget {
 }
 
 class _ErrorPanel extends StatelessWidget {
-  const _ErrorPanel({required this.message, required this.onRetry, this.actionLabel = 'Retry'});
+  const _ErrorPanel({
+    required this.message,
+    required this.onRetry,
+    this.actionLabel = 'Retry',
+  });
 
   final String message;
   final VoidCallback onRetry;
@@ -1565,7 +1736,8 @@ String _money(int minor, String currency) {
 String _errorMessage(Object error) {
   if (error is ApiException) {
     if (error.isUnauthorized) return 'Your session expired. Sign in again.';
-    if (error.isConflict) return 'This request conflicts with current server state. Review the latest details and try again.';
+    if (error.isConflict)
+      return 'This request conflicts with current server state. Review the latest details and try again.';
     return error.message;
   }
   if (error is FormatException) return error.message;

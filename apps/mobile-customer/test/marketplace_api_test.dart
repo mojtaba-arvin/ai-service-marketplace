@@ -34,7 +34,10 @@ void main() {
       idempotencyKey: 'customer-order-test-1',
     );
     final request = await requestSeen;
-    expect(request.headers.value(HttpHeaders.authorizationHeader), 'Bearer session-test-token');
+    expect(
+      request.headers.value(HttpHeaders.authorizationHeader),
+      'Bearer session-test-token',
+    );
     expect(request.headers.value('Idempotency-Key'), 'customer-order-test-1');
     expect(request.headers.contentType?.mimeType, 'application/json');
     final body = await utf8.decoder.bind(request).join();
@@ -44,7 +47,9 @@ void main() {
       ..headers.contentType = ContentType.json
       ..write('{"order":{"id":"order-1"}}');
     await request.response.close();
-    expect(await responseFuture, {'order': {'id': 'order-1'}});
+    expect(await responseFuture, {
+      'order': {'id': 'order-1'},
+    });
   });
 
   test('preserves server conflict as a typed error', () async {
@@ -77,11 +82,20 @@ void main() {
     serverSubscription = server.listen((request) async {
       requests++;
       if (requests == 1) {
-        expect(request.headers.value(HttpHeaders.authorizationHeader), 'Bearer expired-token');
+        expect(
+          request.headers.value(HttpHeaders.authorizationHeader),
+          'Bearer expired-token',
+        );
         request.response.statusCode = HttpStatus.unauthorized;
       } else {
-        expect(request.headers.value(HttpHeaders.authorizationHeader), 'Bearer rotated-access-token');
-        expect(request.headers.value('Idempotency-Key'), 'customer-order-retry-1');
+        expect(
+          request.headers.value(HttpHeaders.authorizationHeader),
+          'Bearer rotated-access-token',
+        );
+        expect(
+          request.headers.value('Idempotency-Key'),
+          'customer-order-retry-1',
+        );
         request.response
           ..statusCode = HttpStatus.created
           ..headers.contentType = ContentType.json
@@ -95,14 +109,22 @@ void main() {
       idempotencyKey: 'customer-order-retry-1',
     );
     expect(requests, 2);
-    expect(response, {'order': {'id': 'order-retried'}});
+    expect(response, {
+      'order': {'id': 'order-retried'},
+    });
   });
 
   test('does not send an unauthenticated mutation without a session', () async {
     token = null;
     await expectLater(
       api.post('/v1/orders', body: {'menu_id': 'menu-1'}),
-      throwsA(isA<ApiException>().having((error) => error.isUnauthorized, 'isUnauthorized', true)),
+      throwsA(
+        isA<ApiException>().having(
+          (error) => error.isUnauthorized,
+          'isUnauthorized',
+          true,
+        ),
+      ),
     );
   });
 }

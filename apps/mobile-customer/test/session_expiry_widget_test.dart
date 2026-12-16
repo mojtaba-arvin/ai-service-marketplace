@@ -10,7 +10,9 @@ import 'package:marketplace_customer/src/orders/order_repository.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('expired order-history session offers a direct sign-in action', (tester) async {
+  testWidgets('expired order-history session offers a direct sign-in action', (
+    tester,
+  ) async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     late StreamSubscription<HttpRequest> subscription;
     final api = MarketplaceApi(

@@ -63,21 +63,24 @@ void main() {
     expect(await original.pending(), hasLength(1));
   });
 
-  test('does not assign legacy unowned pending requests to an identity', () async {
-    final store = FakeSecureQueueStore()
-      ..value = jsonEncode([
-        {
-          'path': '/v1/orders',
-          'body': {'menu_id': 'legacy-menu'},
-          'idempotency_key': 'legacy-customer-order',
-          'created_at': '2026-12-16T00:00:00Z',
-          'conflict': false,
-        },
-      ]);
-    final queue = OfflineMutationQueue(store: store);
-    expect(await queue.bindIdentity('identity-a'), isFalse);
-    await expectLater(queue.pending(), throwsStateError);
-  });
+  test(
+    'does not assign legacy unowned pending requests to an identity',
+    () async {
+      final store = FakeSecureQueueStore()
+        ..value = jsonEncode([
+          {
+            'path': '/v1/orders',
+            'body': {'menu_id': 'legacy-menu'},
+            'idempotency_key': 'legacy-customer-order',
+            'created_at': '2026-12-16T00:00:00Z',
+            'conflict': false,
+          },
+        ]);
+      final queue = OfflineMutationQueue(store: store);
+      expect(await queue.bindIdentity('identity-a'), isFalse);
+      await expectLater(queue.pending(), throwsStateError);
+    },
+  );
 
   test('allows a new identity after the prior queue is empty', () async {
     final store = FakeSecureQueueStore();
@@ -94,7 +97,6 @@ void main() {
     expect(await next.bindIdentity('identity-b'), isTrue);
     expect(await next.pending(), isEmpty);
   });
-
 
   test('queues a bounded mutation with a stable idempotency key', () async {
     final store = FakeSecureQueueStore();
@@ -116,29 +118,32 @@ void main() {
     expect(pending.single.body['menu_id'], 'menu-1');
   });
 
-  test('does not duplicate a queued idempotency key or reuse it for another body', () async {
-    final queue = await _boundQueue(FakeSecureQueueStore());
-    const body = {'menu_id': 'menu-1'};
-    await queue.enqueue(
-      path: '/v1/orders',
-      body: body,
-      idempotencyKey: 'customer-order-once',
-    );
-    await queue.enqueue(
-      path: '/v1/orders',
-      body: body,
-      idempotencyKey: 'customer-order-once',
-    );
-    expect(await queue.pending(), hasLength(1));
-    await expectLater(
-      queue.enqueue(
+  test(
+    'does not duplicate a queued idempotency key or reuse it for another body',
+    () async {
+      final queue = await _boundQueue(FakeSecureQueueStore());
+      const body = {'menu_id': 'menu-1'};
+      await queue.enqueue(
         path: '/v1/orders',
-        body: {'menu_id': 'menu-2'},
+        body: body,
         idempotencyKey: 'customer-order-once',
-      ),
-      throwsStateError,
-    );
-  });
+      );
+      await queue.enqueue(
+        path: '/v1/orders',
+        body: body,
+        idempotencyKey: 'customer-order-once',
+      );
+      expect(await queue.pending(), hasLength(1));
+      await expectLater(
+        queue.enqueue(
+          path: '/v1/orders',
+          body: {'menu_id': 'menu-2'},
+          idempotencyKey: 'customer-order-once',
+        ),
+        throwsStateError,
+      );
+    },
+  );
 
   test('rejects credentials and evidence fields', () async {
     final queue = await _boundQueue(FakeSecureQueueStore());
@@ -152,7 +157,10 @@ void main() {
     await expectLater(
       queue.enqueue(
         path: '/v1/orders',
-        body: {'menu_id': 'menu-1', 'evidence': ['private-ref']},
+        body: {
+          'menu_id': 'menu-1',
+          'evidence': ['private-ref'],
+        },
       ),
       throwsArgumentError,
     );
@@ -191,8 +199,14 @@ void main() {
       final requestSeen = server.first;
       final flush = queue.flush(api);
       final request = await requestSeen;
-      expect(request.headers.value('Idempotency-Key'), 'customer-order-replay-key');
-      expect(request.headers.value(HttpHeaders.authorizationHeader), 'Bearer session-token');
+      expect(
+        request.headers.value('Idempotency-Key'),
+        'customer-order-replay-key',
+      );
+      expect(
+        request.headers.value(HttpHeaders.authorizationHeader),
+        'Bearer session-token',
+      );
       request.response
         ..statusCode = HttpStatus.created
         ..headers.contentType = ContentType.json
@@ -207,87 +221,90 @@ void main() {
     }
   });
 
-  test('retains a server conflict for user review instead of rewriting it', () async {
-    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    final store = FakeSecureQueueStore();
-    final queue = await _boundQueue(store);
-    await queue.enqueue(
-      path: '/v1/orders',
-      body: {'menu_id': 'menu-1'},
-      idempotencyKey: 'customer-order-conflict-key',
-    );
-    final api = MarketplaceApi(
-      baseUri: Uri.parse('http://127.0.0.1:' + server.port.toString() + '/'),
-      accessTokenProvider: () async => 'session-token',
-    );
-
-    try {
-      final requestSeen = server.first;
-      final flush = queue.flush(api);
-      final request = await requestSeen;
-      request.response
-        ..statusCode = HttpStatus.conflict
-        ..headers.contentType = ContentType.json
-        ..write('{"message":"stale price","code":"stale_price"}');
-      await request.response.close();
-
-      expect(await flush, 0);
-      final pending = await queue.pending();
-      expect(pending, hasLength(1));
-      expect(pending.single.conflict, isTrue);
-      await queue.discard('customer-order-conflict-key');
-      expect(await queue.pending(), isEmpty);
-    } finally {
-      api.close(force: true);
-      await server.close(force: true);
-    }
-  });
-
-  test('preserves a new queued order while an earlier replay is in flight', () async {
-    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    final store = FakeSecureQueueStore();
-    final queue = await _boundQueue(store);
-    await queue.enqueue(
-      path: '/v1/orders',
-      body: {'menu_id': 'menu-1'},
-      idempotencyKey: 'customer-order-in-flight',
-    );
-    final api = MarketplaceApi(
-      baseUri: Uri.parse('http://127.0.0.1:' + server.port.toString() + '/'),
-      accessTokenProvider: () async => 'session-token',
-    );
-
-    try {
-      final requestSeen = server.first;
-      final flush = queue.flush(api);
-      final request = await requestSeen;
-      final enqueue = queue.enqueue(
+  test(
+    'retains a server conflict for user review instead of rewriting it',
+    () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final store = FakeSecureQueueStore();
+      final queue = await _boundQueue(store);
+      await queue.enqueue(
         path: '/v1/orders',
-        body: {'menu_id': 'menu-2'},
-        idempotencyKey: 'customer-order-enqueued-during-replay',
+        body: {'menu_id': 'menu-1'},
+        idempotencyKey: 'customer-order-conflict-key',
       );
-      await Future<void>.delayed(Duration.zero);
-      request.response
-        ..statusCode = HttpStatus.created
-        ..headers.contentType = ContentType.json
-        ..write('{"order":{"id":"order-1"}}');
-      await request.response.close();
+      final api = MarketplaceApi(
+        baseUri: Uri.parse('http://127.0.0.1:' + server.port.toString() + '/'),
+        accessTokenProvider: () async => 'session-token',
+      );
 
-      expect(await flush, 1);
-      expect(
-        await enqueue,
-        'customer-order-enqueued-during-replay',
+      try {
+        final requestSeen = server.first;
+        final flush = queue.flush(api);
+        final request = await requestSeen;
+        request.response
+          ..statusCode = HttpStatus.conflict
+          ..headers.contentType = ContentType.json
+          ..write('{"message":"stale price","code":"stale_price"}');
+        await request.response.close();
+
+        expect(await flush, 0);
+        final pending = await queue.pending();
+        expect(pending, hasLength(1));
+        expect(pending.single.conflict, isTrue);
+        await queue.discard('customer-order-conflict-key');
+        expect(await queue.pending(), isEmpty);
+      } finally {
+        api.close(force: true);
+        await server.close(force: true);
+      }
+    },
+  );
+
+  test(
+    'preserves a new queued order while an earlier replay is in flight',
+    () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final store = FakeSecureQueueStore();
+      final queue = await _boundQueue(store);
+      await queue.enqueue(
+        path: '/v1/orders',
+        body: {'menu_id': 'menu-1'},
+        idempotencyKey: 'customer-order-in-flight',
       );
-      final pending = await queue.pending();
-      expect(pending, hasLength(1));
-      expect(
-        pending.single.idempotencyKey,
-        'customer-order-enqueued-during-replay',
+      final api = MarketplaceApi(
+        baseUri: Uri.parse('http://127.0.0.1:' + server.port.toString() + '/'),
+        accessTokenProvider: () async => 'session-token',
       );
-      expect(pending.single.body['menu_id'], 'menu-2');
-    } finally {
-      api.close(force: true);
-      await server.close(force: true);
-    }
-  });
+
+      try {
+        final requestSeen = server.first;
+        final flush = queue.flush(api);
+        final request = await requestSeen;
+        final enqueue = queue.enqueue(
+          path: '/v1/orders',
+          body: {'menu_id': 'menu-2'},
+          idempotencyKey: 'customer-order-enqueued-during-replay',
+        );
+        await Future<void>.delayed(Duration.zero);
+        request.response
+          ..statusCode = HttpStatus.created
+          ..headers.contentType = ContentType.json
+          ..write('{"order":{"id":"order-1"}}');
+        await request.response.close();
+
+        expect(await flush, 1);
+        expect(await enqueue, 'customer-order-enqueued-during-replay');
+        final pending = await queue.pending();
+        expect(pending, hasLength(1));
+        expect(
+          pending.single.idempotencyKey,
+          'customer-order-enqueued-during-replay',
+        );
+        expect(pending.single.body['menu_id'], 'menu-2');
+      } finally {
+        api.close(force: true);
+        await server.close(force: true);
+      }
+    },
+  );
 }

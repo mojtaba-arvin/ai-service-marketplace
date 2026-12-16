@@ -26,7 +26,9 @@ class OrderSummary {
     return OrderSummary(
       id: _string(json, 'id'),
       status: _string(json, 'status'),
-      amountMinor: json['amount_minor'] is int ? json['amount_minor'] as int : 0,
+      amountMinor: json['amount_minor'] is int
+          ? json['amount_minor'] as int
+          : 0,
       currency: _string(json, 'currency'),
       scheduledAt: DateTime.tryParse(json['scheduled_at'] as String? ?? ''),
       createdAt: DateTime.tryParse(json['created_at'] as String? ?? ''),
@@ -43,7 +45,9 @@ class OrderHistoryPage {
   factory OrderHistoryPage.fromJson(Map<String, dynamic> json) {
     final rawItems = json['items'];
     if (rawItems is! List<Object?>) {
-      throw const FormatException('The order history response did not contain items.');
+      throw const FormatException(
+        'The order history response did not contain items.',
+      );
     }
     final orders = <OrderSummary>[];
     for (final raw in rawItems) {
@@ -105,7 +109,8 @@ class OrderRepository {
       'city_code': cityCode,
       'area_code': areaCode,
       if (answers != null) 'answers': answers,
-      if (savedAddressId != null && savedAddressId.isNotEmpty) 'saved_address_id': savedAddressId,
+      if (savedAddressId != null && savedAddressId.isNotEmpty)
+        'saved_address_id': savedAddressId,
     };
     final key = idempotencyKey ?? newIdempotencyKey();
     try {
@@ -132,7 +137,8 @@ class OrderRepository {
       idempotencyKey: idempotencyKey,
       authenticated: true,
     );
-    if (response is Map<String, dynamic> && response['order'] is Map<String, dynamic>) {
+    if (response is Map<String, dynamic> &&
+        response['order'] is Map<String, dynamic>) {
       return response['order'] as Map<String, dynamic>;
     }
     throw const FormatException('The order creation response is invalid.');
@@ -184,13 +190,16 @@ class OrderRepository {
   String newIdempotencyKey() {
     final random = Random.secure();
     final bytes = List<int>.generate(24, (_) => random.nextInt(256));
-    final suffix = bytes.map((value) => value.toRadixString(16).padLeft(2, '0')).join();
+    final suffix = bytes
+        .map((value) => value.toRadixString(16).padLeft(2, '0'))
+        .join();
     return 'customer-order-$suffix';
   }
 }
 
 String _string(Map<String, dynamic> json, String key) {
   final value = json[key];
-  if (value is! String || value.isEmpty) throw FormatException('Missing or invalid $key.');
+  if (value is! String || value.isEmpty)
+    throw FormatException('Missing or invalid $key.');
   return value;
 }

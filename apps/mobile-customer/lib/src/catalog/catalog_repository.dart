@@ -50,7 +50,9 @@ class CatalogSnapshot {
   factory CatalogSnapshot.fromJson(Map<String, dynamic> json) {
     final rawItems = json['items'];
     if (rawItems is! List<Object?>) {
-      throw const FormatException('The catalog response did not contain an item list.');
+      throw const FormatException(
+        'The catalog response did not contain an item list.',
+      );
     }
     return CatalogSnapshot(
       market: _requiredString(json, 'market'),
@@ -87,7 +89,9 @@ class PublishedServiceForm {
   factory PublishedServiceForm.fromJson(Map<String, dynamic> json) {
     final schema = json['schema'];
     if (schema is! Map<String, dynamic>) {
-      throw const FormatException('The published questionnaire schema is invalid.');
+      throw const FormatException(
+        'The published questionnaire schema is invalid.',
+      );
     }
     return PublishedServiceForm(
       id: _requiredString(json, 'id'),
@@ -124,10 +128,15 @@ class CatalogRepository {
         '/v1/catalog/service-forms',
         query: {'menu_id': menuId, 'market': market, 'locale': locale},
       );
-      if (response is! Map<String, dynamic> || response['form'] is! Map<String, dynamic>) {
-        throw const FormatException('The published questionnaire response is invalid.');
+      if (response is! Map<String, dynamic> ||
+          response['form'] is! Map<String, dynamic>) {
+        throw const FormatException(
+          'The published questionnaire response is invalid.',
+        );
       }
-      return PublishedServiceForm.fromJson(response['form'] as Map<String, dynamic>);
+      return PublishedServiceForm.fromJson(
+        response['form'] as Map<String, dynamic>,
+      );
     } on ApiException catch (error) {
       if (error.statusCode == 404) return null;
       rethrow;
@@ -137,7 +146,8 @@ class CatalogRepository {
 
 String _requiredString(Map<String, dynamic> json, String key) {
   final value = json[key];
-  if (value is! String || value.isEmpty) throw FormatException('Missing or invalid $key.');
+  if (value is! String || value.isEmpty)
+    throw FormatException('Missing or invalid $key.');
   return value;
 }
 

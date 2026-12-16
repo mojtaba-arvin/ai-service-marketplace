@@ -7,7 +7,9 @@ import 'package:flutter/services.dart';
 /// material and ciphertext stored in the device-only Keychain.
 class MarketplaceSecureStorage {
   const MarketplaceSecureStorage({
-    MethodChannel channel = const MethodChannel('ai_service_marketplace/customer_secure_store'),
+    MethodChannel channel = const MethodChannel(
+      'ai_service_marketplace/customer_secure_store',
+    ),
   }) : _channel = channel;
 
   final MethodChannel _channel;
@@ -17,7 +19,10 @@ class MarketplaceSecureStorage {
   }
 
   Future<void> writeEncrypted(String key, String value) async {
-    await _channel.invokeMethod<void>('writeEncrypted', {'key': key, 'value': value});
+    await _channel.invokeMethod<void>('writeEncrypted', {
+      'key': key,
+      'value': value,
+    });
   }
 
   Future<void> deleteEncrypted(String key) async {

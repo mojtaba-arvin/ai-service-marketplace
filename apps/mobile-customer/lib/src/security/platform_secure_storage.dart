@@ -2,7 +2,9 @@ import 'package:marketplace_secure_store/marketplace_secure_store.dart';
 
 /// Thin application boundary around the native encrypted storage plugin.
 class PlatformSecureStorage {
-  const PlatformSecureStorage({this.delegate = const MarketplaceSecureStorage()});
+  const PlatformSecureStorage({
+    this.delegate = const MarketplaceSecureStorage(),
+  });
 
   final MarketplaceSecureStorage delegate;
 
@@ -23,7 +25,11 @@ class PlatformSecureStorage {
 
   void _validateKey(String key) {
     if (key.isEmpty || key.length > 128) {
-      throw ArgumentError.value(key, 'key', 'Storage keys must contain 1 to 128 characters.');
+      throw ArgumentError.value(
+        key,
+        'key',
+        'Storage keys must contain 1 to 128 characters.',
+      );
     }
   }
 }

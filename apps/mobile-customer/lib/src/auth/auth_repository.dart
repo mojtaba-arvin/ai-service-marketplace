@@ -4,24 +4,26 @@ import '../api/marketplace_api.dart';
 import '../security/platform_secure_storage.dart';
 
 class SessionTokens {
-  const SessionTokens({
-    required this.accessToken,
-    required this.refreshToken,
-  });
+  const SessionTokens({required this.accessToken, required this.refreshToken});
 
   final String accessToken;
   final String refreshToken;
 
   Map<String, dynamic> toJson() => {
-        'access_token': accessToken,
-        'refresh_token': refreshToken,
-      };
+    'access_token': accessToken,
+    'refresh_token': refreshToken,
+  };
 
   factory SessionTokens.fromJson(Map<String, dynamic> json) {
     final access = json['access_token'];
     final refresh = json['refresh_token'];
-    if (access is! String || access.isEmpty || refresh is! String || refresh.isEmpty) {
-      throw const FormatException('The authentication response did not contain session tokens.');
+    if (access is! String ||
+        access.isEmpty ||
+        refresh is! String ||
+        refresh.isEmpty) {
+      throw const FormatException(
+        'The authentication response did not contain session tokens.',
+      );
     }
     return SessionTokens(accessToken: access, refreshToken: refresh);
   }
@@ -98,12 +100,17 @@ class AuthRepository {
     final payload = _asMap(response);
     final challengeId = payload['challenge_id'];
     if (challengeId is! String || challengeId.isEmpty) {
-      throw const FormatException('The API did not return an OTP challenge identifier.');
+      throw const FormatException(
+        'The API did not return an OTP challenge identifier.',
+      );
     }
     return challengeId;
   }
 
-  Future<void> verifyOtp({required String challengeId, required String code}) async {
+  Future<void> verifyOtp({
+    required String challengeId,
+    required String code,
+  }) async {
     final response = await api.post(
       '/v1/auth/otp/verify',
       body: {'challenge_id': challengeId, 'code': code.trim()},
@@ -155,6 +162,8 @@ class AuthRepository {
 
   Map<String, dynamic> _asMap(Object? value) {
     if (value is Map<String, dynamic>) return value;
-    throw const FormatException('The API returned an unexpected response shape.');
+    throw const FormatException(
+      'The API returned an unexpected response shape.',
+    );
   }
 }
