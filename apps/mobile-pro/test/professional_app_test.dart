@@ -41,10 +41,14 @@ class _MemoryQueueStorage implements SecureQueueStorage {
   Future<String?> read(String key) async => values[key];
 
   @override
-  Future<void> write(String key, String value) async => values[key] = value;
+  Future<void> write(String key, String value) async {
+    values[key] = value;
+  }
 
   @override
-  Future<void> delete(String key) async => values.remove(key);
+  Future<void> delete(String key) async {
+    values.remove(key);
+  }
 
   @override
   Future<String> sealQueue(String plaintext) async => base64Encode(utf8.encode(plaintext));
