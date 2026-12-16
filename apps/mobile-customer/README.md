@@ -17,8 +17,11 @@ The API origin is intentionally not hard-coded. Supply the deployment's HTTPS AP
 ```sh
 cd apps/mobile-customer
 flutter pub get --enforce-lockfile
-flutter run --dart-define=API_BASE_URL=https://your-marketplace-api.example
+flutter analyze --fatal-infos
+flutter test --reporter expanded
 ```
+
+The Android/iOS runner projects are not checked in yet, so `flutter run` and native app builds are not available from this package at this stage. The pinned Flutter CI lane provides device-independent validation. When runner projects are added, pass the deployment's HTTPS API origin with `--dart-define=API_BASE_URL=https://your-marketplace-api.example`.
 
 Local HTTP is accepted only for loopback tests. Production endpoints must use HTTPS. The server remains the source of truth for identity, market visibility, questionnaire validation, price snapshots, scheduling, idempotency, and order state.
 
