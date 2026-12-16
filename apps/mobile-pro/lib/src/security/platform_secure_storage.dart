@@ -21,6 +21,10 @@ class PlatformSecureStorage {
     await delegate.deleteEncrypted(key);
   }
 
+  Future<String> sealQueue(String plaintext) => delegate.sealQueue(plaintext);
+
+  Future<String> openQueue(String envelope) => delegate.openQueue(envelope);
+
   void _validateKey(String key) {
     if (key.isEmpty || key.length > 128) {
       throw ArgumentError.value(key, 'key', 'Storage keys must contain 1 to 128 characters.');
