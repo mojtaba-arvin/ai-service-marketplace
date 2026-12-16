@@ -123,7 +123,13 @@ class _AuthenticationGateState extends State<AuthenticationGate> {
   @override
   Widget build(BuildContext context) {
     if (_loading) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return const Scaffold(
+        body: Center(
+          child: CircularProgressIndicator(
+            semanticsLabel: 'Restoring customer session',
+          ),
+        ),
+      );
     }
     if (!_signedIn) {
       return OtpSignInScreen(auth: widget.auth, onSignedIn: _handleSignedIn);
@@ -251,10 +257,14 @@ class _OtpSignInScreenState extends State<OtpSignInScreen> {
                     ),
                   if (_error != null) ...[
                     const SizedBox(height: 12),
-                    Text(
-                      _error!,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
+                    Semantics(
+                      container: true,
+                      liveRegion: true,
+                      child: Text(
+                        _error!,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
                       ),
                     ),
                   ],
@@ -430,7 +440,11 @@ class _ServicesScreenState extends State<ServicesScreen> {
         future: _catalog,
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
+            return const Center(
+              child: CircularProgressIndicator(
+                semanticsLabel: 'Loading service questions',
+              ),
+            );
           }
           if (snapshot.hasError) {
             return _ErrorPanel(
@@ -440,9 +454,13 @@ class _ServicesScreenState extends State<ServicesScreen> {
           }
           final catalog = snapshot.data!;
           if (catalog.items.isEmpty) {
-            return const Center(
-              child: Text(
-                'No services are currently available in this market.',
+            return Semantics(
+              container: true,
+              liveRegion: true,
+              child: const Center(
+                child: Text(
+                  'No services are currently available in this market.',
+                ),
               ),
             );
           }
@@ -632,7 +650,11 @@ class _OrderComposerScreenState extends State<OrderComposerScreen> {
         future: _form,
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
+            return const Center(
+              child: CircularProgressIndicator(
+                semanticsLabel: 'Loading your orders',
+              ),
+            );
           }
           if (snapshot.hasError) {
             return _ErrorPanel(
@@ -700,10 +722,14 @@ class _OrderComposerScreenState extends State<OrderComposerScreen> {
                 ],
                 if (_error != null) ...[
                   const SizedBox(height: 12),
-                  Text(
-                    _error!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
+                  Semantics(
+                    container: true,
+                    liveRegion: true,
+                    child: Text(
+                      _error!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
                     ),
                   ),
                   if (_sessionExpired)
@@ -1426,7 +1452,11 @@ class _OrdersScreenState extends State<OrdersScreen> {
         future: _data,
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
+            return const Center(
+              child: CircularProgressIndicator(
+                semanticsLabel: 'Loading order details',
+              ),
+            );
           }
           if (snapshot.hasError) {
             final expired =
@@ -1510,11 +1540,15 @@ class _OrdersScreenState extends State<OrdersScreen> {
                 if (data.history.items.isEmpty)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 24),
-                    child: Text(
-                      data.online
-                          ? 'You have no confirmed orders yet.'
-                          : 'No confirmed orders can be loaded while offline.',
-                      textAlign: TextAlign.center,
+                    child: Semantics(
+                      container: true,
+                      liveRegion: true,
+                      child: Text(
+                        data.online
+                            ? 'You have no confirmed orders yet.'
+                            : 'No confirmed orders can be loaded while offline.',
+                        textAlign: TextAlign.center,
+                      ),
                     ),
                   ),
                 for (final order in data.history.items)
@@ -1731,10 +1765,10 @@ class _ErrorPanel extends StatelessWidget {
             const Icon(Icons.cloud_off_outlined, size: 40),
             const SizedBox(height: 12),
             Semantics(
-            container: true,
-            liveRegion: true,
-            child: Text(message, textAlign: TextAlign.center),
-          ),
+              container: true,
+              liveRegion: true,
+              child: Text(message, textAlign: TextAlign.center),
+            ),
             const SizedBox(height: 12),
             OutlinedButton(onPressed: onRetry, child: Text(actionLabel)),
           ],
