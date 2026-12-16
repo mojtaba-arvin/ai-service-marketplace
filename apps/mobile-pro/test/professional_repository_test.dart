@@ -50,7 +50,7 @@ void main() {
         case '/v1/professional/offers/offer-1/accept':
           request.response
             ..statusCode = HttpStatus.created
-            ..write('{"assignment":{"id":"assignment-1"}}');
+            ..write('{"assignment":{"id":"assignment-1","order_id":"order-1","offer_id":"offer-1"}}');
           break;
         case '/v1/professional/orders/order-1/transition':
           final body = await utf8.decoder.bind(request).join();
@@ -77,7 +77,9 @@ void main() {
       final profile = await repository.profile();
       final offers = await repository.offers();
       final orders = await repository.orders();
-      await repository.respondToOffer('offer-1', 'accept');
+      final assignment = await repository.respondToOffer('offer-1', 'accept');
+      expect(assignment?.id, 'assignment-1');
+      expect(assignment?.offerId, 'offer-1');
       await repository.transitionOrder('order-1', 'in_progress');
 
       expect(profile?.displayName, 'Professional One');
