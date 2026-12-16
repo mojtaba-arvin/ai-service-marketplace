@@ -55,6 +55,28 @@ class ProfessionalOffer {
   }
 }
 
+class ProfessionalAssignment {
+  const ProfessionalAssignment({
+    required this.id,
+    required this.orderId,
+    required this.offerId,
+  });
+
+  final String id;
+  final String orderId;
+  final String offerId;
+
+  factory ProfessionalAssignment.fromResponse(Object? value) {
+    final response = _asMap(value);
+    final assignment = _asMap(response['assignment']);
+    return ProfessionalAssignment(
+      id: _requiredString(assignment, 'id'),
+      orderId: _requiredString(assignment, 'order_id'),
+      offerId: _requiredString(assignment, 'offer_id'),
+    );
+  }
+}
+
 class ProfessionalWorkOrder {
   const ProfessionalWorkOrder({
     required this.id,
@@ -62,6 +84,8 @@ class ProfessionalWorkOrder {
     this.scheduledAt,
     this.amountMinor,
     this.currency,
+    this.assignmentId,
+    this.offerId,
   });
 
   final String id;
@@ -69,6 +93,20 @@ class ProfessionalWorkOrder {
   final DateTime? scheduledAt;
   final int? amountMinor;
   final String? currency;
+  final String? assignmentId;
+  final String? offerId;
+
+  ProfessionalWorkOrder withAssignmentContext(ProfessionalAssignmentContext? context) {
+    return ProfessionalWorkOrder(
+      id: id,
+      status: status,
+      scheduledAt: scheduledAt,
+      amountMinor: amountMinor,
+      currency: currency,
+      assignmentId: assignmentId ?? context?.assignmentId,
+      offerId: offerId ?? context?.offerId,
+    );
+  }
 
   factory ProfessionalWorkOrder.fromJson(Map<String, dynamic> json) {
     final scheduled = json['scheduled_at'];
@@ -80,6 +118,8 @@ class ProfessionalWorkOrder {
       scheduledAt: scheduled is String ? DateTime.tryParse(scheduled) : null,
       amountMinor: amount is int ? amount : null,
       currency: currency is String ? currency : null,
+      assignmentId: json['assignment_id'] is String ? json['assignment_id'] as String : null,
+      offerId: json['offer_id'] is String ? json['offer_id'] as String : null,
     );
   }
 }
@@ -159,14 +199,16 @@ class ProfessionalRepository {
         .toList(growable: false);
   }
 
-  Future<void> respondToOffer(String offerId, String action) async {
+  Future<ProfessionalAssignment?> respondToOffer(String offerId, String action) async {
     if (offerId.isEmpty || (action != 'accept' && action != 'decline')) {
       throw ArgumentError('A valid offer and accept/decline action are required.');
     }
-    await api.post(
+    final response = await api.post(
       '/v1/professional/offers/${Uri.encodeComponent(offerId)}/$action',
       authenticated: true,
     );
+    if (action == 'decline') return null;
+    return ProfessionalAssignment.fromResponse(response);
   }
 
   Future<List<ProfessionalWorkOrder>> orders() async {
