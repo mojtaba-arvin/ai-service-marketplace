@@ -370,8 +370,11 @@ void main() {
       await tester.enterText(find.widgetWithText(TextField, 'Area'), 'area-1');
       await tester.tap(find.text('Create scheduled order'));
       await tester.runAsync(
-        () => Future.wait([orderHandled.future, timelineHandled.future])
-            .timeout(const Duration(seconds: 15)),
+        () => orderHandled.future.timeout(const Duration(seconds: 15)),
+      );
+      await tester.pumpAndSettle();
+      await tester.runAsync(
+        () => timelineHandled.future.timeout(const Duration(seconds: 15)),
       );
       await tester.pumpAndSettle();
 
