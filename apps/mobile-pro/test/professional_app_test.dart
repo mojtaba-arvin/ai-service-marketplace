@@ -36,6 +36,7 @@ void main() {
 
 class _MemoryQueueStorage implements SecureQueueStorage {
   final Map<String, String> values = {};
+  String? queueEnvelope;
 
   @override
   Future<String?> read(String key) async => values[key];
@@ -55,4 +56,17 @@ class _MemoryQueueStorage implements SecureQueueStorage {
 
   @override
   Future<String> openQueue(String envelope) async => utf8.decode(base64Decode(envelope));
+
+  @override
+  Future<String?> readQueueEnvelope() async => queueEnvelope;
+
+  @override
+  Future<void> writeQueueEnvelope(String envelope) async {
+    queueEnvelope = envelope;
+  }
+
+  @override
+  Future<void> deleteQueueEnvelope() async {
+    queueEnvelope = null;
+  }
 }
