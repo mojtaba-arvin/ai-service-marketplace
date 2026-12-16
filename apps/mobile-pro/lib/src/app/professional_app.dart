@@ -762,7 +762,7 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
             ),
           if (!_offlineQueueLocked) ...[
           Text(
-            'Pending: ' _offlineStates.values.where((state) => state == 'pending').length.toString() +
+            'Pending: ' + _offlineStates.values.where((state) => state == 'pending').length.toString() +
                 '  ·  Conflicts: ' + _offlineStates.values.where((state) => state == 'conflict').length.toString() +
                 '  ·  Rejected: ' + _offlineStates.values.where((state) => state == 'rejected').length.toString() +
                 '  ·  Synced history: ' + _offlineHistory.length.toString(),
