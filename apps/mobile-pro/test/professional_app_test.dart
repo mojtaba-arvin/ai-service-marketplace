@@ -10,10 +10,10 @@ import 'package:marketplace_pro/src/offline/professional_offline_queue.dart';
 import 'package:marketplace_pro/src/security/secure_queue_storage.dart';
 
 void main() {
-  testWidgets('shows OTP sign-in before exposing professional workspace', (tester) async {
-    final api = MarketplaceApi(
-      baseUri: Uri.parse('http://127.0.0.1:8080/'),
-    );
+  testWidgets('shows OTP sign-in before exposing professional workspace', (
+    tester,
+  ) async {
+    final api = MarketplaceApi(baseUri: Uri.parse('http://127.0.0.1:8080/'));
     final sessions = MemorySessionStore();
     await tester.pumpWidget(
       ProfessionalApp(
@@ -52,10 +52,12 @@ class _MemoryQueueStorage implements SecureQueueStorage {
   }
 
   @override
-  Future<String> sealQueue(String plaintext) async => base64Encode(utf8.encode(plaintext));
+  Future<String> sealQueue(String plaintext) async =>
+      base64Encode(utf8.encode(plaintext));
 
   @override
-  Future<String> openQueue(String envelope) async => utf8.decode(base64Decode(envelope));
+  Future<String> openQueue(String envelope) async =>
+      utf8.decode(base64Decode(envelope));
 
   @override
   Future<String?> readQueueEnvelope() async => queueEnvelope;

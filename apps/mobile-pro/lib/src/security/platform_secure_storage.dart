@@ -4,7 +4,9 @@ import 'secure_queue_storage.dart';
 
 /// Thin application boundary around the native encrypted storage plugin.
 class PlatformSecureStorage implements SecureQueueStorage {
-  const PlatformSecureStorage({this.delegate = const MarketplaceSecureStorage()});
+  const PlatformSecureStorage({
+    this.delegate = const MarketplaceSecureStorage(),
+  });
 
   final MarketplaceSecureStorage delegate;
 
@@ -31,14 +33,19 @@ class PlatformSecureStorage implements SecureQueueStorage {
   Future<String?> readQueueEnvelope() => delegate.readQueueEnvelope();
 
   @override
-  Future<void> writeQueueEnvelope(String envelope) => delegate.writeQueueEnvelope(envelope);
+  Future<void> writeQueueEnvelope(String envelope) =>
+      delegate.writeQueueEnvelope(envelope);
 
   @override
   Future<void> deleteQueueEnvelope() => delegate.deleteQueueEnvelope();
 
   void _validateKey(String key) {
     if (key.isEmpty || key.length > 128) {
-      throw ArgumentError.value(key, 'key', 'Storage keys must contain 1 to 128 characters.');
+      throw ArgumentError.value(
+        key,
+        'key',
+        'Storage keys must contain 1 to 128 characters.',
+      );
     }
   }
 }
