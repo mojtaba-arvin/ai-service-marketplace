@@ -11,7 +11,7 @@ import 'package:marketplace_pro/src/security/secure_queue_storage.dart';
 void main() {
   test('stores only closed commands in the encrypted POQ envelope', () async {
     final storage = _MemoryQueueStorage();
-    final queue = _queue(storage);
+    final queue = await _queue(storage);
 
     final command = await queue.enqueueNote(
       orderId: 'order-1',
@@ -42,7 +42,7 @@ void main() {
   });
 
   test('maintains per-order sequence and dependency chain', () async {
-    final queue = _queue(_MemoryQueueStorage());
+    final queue = await _queue(_MemoryQueueStorage());
     final first = await queue.enqueueNote(
       orderId: 'order-1',
       assignmentId: 'assignment-1',
@@ -182,12 +182,14 @@ void main() {
   });
 }
 
-ProfessionalOfflineQueue _queue(SecureQueueStorage storage) {
-  return ProfessionalOfflineQueue(
+Future<ProfessionalOfflineQueue> _queue(SecureQueueStorage storage) async {
+  final queue = ProfessionalOfflineQueue(
     storage: storage,
     random: Random(42),
     clock: () => DateTime.utc(2026, 12, 16, 8),
   );
+  await queue.bindIdentity('identity-1');
+  return queue;
 }
 
 class _MemoryQueueStorage implements SecureQueueStorage {
