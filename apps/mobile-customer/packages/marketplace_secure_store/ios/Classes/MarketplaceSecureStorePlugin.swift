@@ -55,8 +55,11 @@ public final class MarketplaceSecureStorePlugin: NSObject, FlutterPlugin {
 
     private func readEncrypted(key: String) throws -> String? {
         guard let combined = try read(account: dataAccount(for: key)) else { return nil }
-        let sealedBox = try AES.GCM.SealedBox(combined: combined)
-        let plaintext = try AES.GCM.open(sealedBox, using: encryptionKey(), authenticating: Data(key.utf8))
+        let plaintext = try CustomerSecureStoreEnvelope.open(
+            combined: combined,
+            key: encryptionKey(),
+            storageKey: key
+        )
         guard let value = String(data: plaintext, encoding: .utf8) else {
             throw SecureStoreError.invalidEncoding
         }
@@ -64,10 +67,11 @@ public final class MarketplaceSecureStorePlugin: NSObject, FlutterPlugin {
     }
 
     private func writeEncrypted(key: String, value: String) throws {
-        let sealedBox = try AES.GCM.seal(Data(value.utf8), using: encryptionKey(), authenticating: Data(key.utf8))
-        guard let combined = sealedBox.combined else {
-            throw SecureStoreError.encryptionFailed
-        }
+        let combined = try CustomerSecureStoreEnvelope.seal(
+            plaintext: Data(value.utf8),
+            key: encryptionKey(),
+            storageKey: key
+        )
         try upsert(combined, account: dataAccount(for: key))
     }
 
