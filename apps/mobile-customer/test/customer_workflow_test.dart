@@ -1,11 +1,3 @@
-Future<void> _pumpAndSettleBounded(WidgetTester tester) async {
-  await tester.pumpAndSettle(
-    const Duration(milliseconds: 100),
-    EnginePhase.sendSemanticsUpdate,
-    const Duration(seconds: 3),
-  );
-}
-
 // ignore_for_file: deprecated_member_use
 
 import 'dart:async';
@@ -19,6 +11,14 @@ import 'package:marketplace_customer/src/app/customer_app.dart';
 import 'package:marketplace_customer/src/auth/auth_repository.dart';
 import 'package:marketplace_customer/src/catalog/catalog_repository.dart';
 import 'package:marketplace_customer/src/orders/order_repository.dart';
+
+Future<void> _pumpAndSettleBounded(WidgetTester tester) async {
+  await tester.pumpAndSettle(
+    const Duration(milliseconds: 100),
+    EnginePhase.sendSemanticsUpdate,
+    const Duration(seconds: 3),
+  );
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
