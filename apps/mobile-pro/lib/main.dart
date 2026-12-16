@@ -5,6 +5,7 @@ import 'src/app/professional_app.dart';
 import 'src/auth/auth_repository.dart';
 import 'src/catalog/catalog_repository.dart';
 import 'src/professional/professional_repository.dart';
+import 'src/offline/professional_offline_queue.dart';
 import 'src/security/platform_secure_storage.dart';
 
 void main() {
@@ -25,7 +26,9 @@ void main() {
     return;
   }
 
-  final sessions = SecureSessionStore(storage: const PlatformSecureStorage());
+  const secureStorage = PlatformSecureStorage();
+  final sessions = SecureSessionStore(storage: secureStorage);
+  final offlineQueue = ProfessionalOfflineQueue(storage: secureStorage);
   final api = MarketplaceApi(
     baseUri: baseUri,
     accessTokenProvider: () async => (await sessions.read())?.accessToken,
@@ -33,7 +36,9 @@ void main() {
   final auth = AuthRepository(api: api, sessions: sessions);
   runApp(
     ProfessionalApp(
+      api: api,
       auth: auth,
+      offlineQueue: offlineQueue,
       catalog: CatalogRepository(api: api),
       professionals: ProfessionalRepository(api: api),
     ),
