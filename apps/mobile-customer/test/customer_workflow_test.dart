@@ -1,0 +1,228 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:marketplace_customer/src/api/marketplace_api.dart';
+import 'package:marketplace_customer/src/app/customer_app.dart';
+import 'package:marketplace_customer/src/auth/auth_repository.dart';
+import 'package:marketplace_customer/src/catalog/catalog_repository.dart';
+import 'package:marketplace_customer/src/orders/order_repository.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('customer can request and verify an OTP challenge', (tester) async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    late StreamSubscription<HttpRequest> subscription;
+    final sessions = MemorySessionStore();
+    final api = MarketplaceApi(
+      baseUri: Uri.parse('http://127.0.0.1:' + server.port.toString() + '/'),
+    );
+    final auth = AuthRepository(api: api, sessions: sessions);
+    var signedIn = false;
+
+    subscription = server.listen((request) async {
+      final body = await utf8.decoder.bind(request).join();
+      final response = request.response
+        ..headers.contentType = ContentType.json;
+      if (request.uri.path == '/v1/auth/otp/request') {
+        final payload = jsonDecode(body) as Map<String, dynamic>;
+        if (payload['phone'] != '+96890000000') {
+          response.statusCode = HttpStatus.badRequest;
+          response.write('{"message":"invalid phone"}');
+        } else {
+          response.statusCode = HttpStatus.accepted;
+          response.write('{"challenge_id":"challenge-1"}');
+        }
+      } else if (request.uri.path == '/v1/auth/otp/verify') {
+        final payload = jsonDecode(body) as Map<String, dynamic>;
+        if (payload['challenge_id'] == 'challenge-1' && payload['code'] == '123456') {
+          response.statusCode = HttpStatus.ok;
+          response.write('{"access_token":"access-test","refresh_token":"refresh-test"}');
+        } else {
+          response.statusCode = HttpStatus.unprocessableEntity;
+          response.write('{"message":"invalid code"}');
+        }
+      } else {
+        response.statusCode = HttpStatus.notFound;
+        response.write('{"message":"not found"}');
+      }
+      await response.close();
+    });
+
+    try {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: OtpSignInScreen(
+            auth: auth,
+            onSignedIn: () => signedIn = true,
+          ),
+        ),
+      );
+      await tester.enterText(find.byType(TextField).first, '+96890000000');
+      await tester.tap(find.text('Request code'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Verify your phone'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).first, '123456');
+      await tester.tap(find.text('Verify and continue'));
+      await tester.pumpAndSettle();
+
+      expect(signedIn, isTrue);
+      expect((await sessions.read())?.accessToken, 'access-test');
+      expect((await sessions.read())?.refreshToken, 'refresh-test');
+    } finally {
+      await subscription.cancel();
+      api.close(force: true);
+      await server.close(force: true);
+    }
+  });
+
+  testWidgets('customer can discover a visible service and schedule an order', (tester) async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    late StreamSubscription<HttpRequest> subscription;
+    Map<String, dynamic>? submittedOrder;
+    String? submittedIdempotencyKey;
+    final api = MarketplaceApi(
+      baseUri: Uri.parse('http://127.0.0.1:' + server.port.toString() + '/'),
+      accessTokenProvider: () async => 'customer-session',
+    );
+    final catalog = CatalogRepository(api: api);
+    final orders = OrderRepository(api: api);
+
+    subscription = server.listen((request) async {
+      final response = request.response
+        ..headers.contentType = ContentType.json;
+      if (request.method == 'GET' && request.uri.path == '/v1/catalog') {
+        response
+          ..statusCode = HttpStatus.ok
+          ..write('''
+            {
+              "market":"OM",
+              "currency":"OMR",
+              "timezone":"Asia/Muscat",
+              "locale":"en",
+              "items":[{
+                "category_id":"category-1",
+                "category_name":"Home Cleaning",
+                "category_slug":"home-cleaning",
+                "menu_id":"menu-1",
+                "service_code":"HOME_CLEAN",
+                "amount_minor":12500,
+                "currency":"OMR"
+              }]
+            }
+          ''');
+      } else if (request.method == 'GET' && request.uri.path == '/v1/catalog/service-forms') {
+        response
+          ..statusCode = HttpStatus.ok
+          ..write('''
+            {
+              "form":{
+                "id":"form-1",
+                "menu_id":"menu-1",
+                "service_code":"HOME_CLEAN",
+                "market_code":"OM",
+                "locale":"en",
+                "version":1,
+                "schema":{
+                  "type":"object",
+                  "properties":{"notes":{"type":"string","title":"Notes"}},
+                  "required":[]
+                }
+              }
+            }
+          ''');
+      } else if (request.method == 'POST' && request.uri.path == '/v1/orders') {
+        final body = await utf8.decoder.bind(request).join();
+        submittedOrder = jsonDecode(body) as Map<String, dynamic>;
+        submittedIdempotencyKey = request.headers.value('Idempotency-Key');
+        response
+          ..statusCode = HttpStatus.created
+          ..write('''
+            {
+              "order":{
+                "id":"order-1",
+                "status":"scheduled",
+                "amount_minor":12500,
+                "currency":"OMR",
+                "scheduled_at":"2026-12-20T10:00:00Z"
+              }
+            }
+          ''');
+      } else if (request.method == 'GET' && request.uri.path == '/v1/orders/order-1') {
+        response
+          ..statusCode = HttpStatus.ok
+          ..write('''
+            {
+              "order":{
+                "id":"order-1",
+                "status":"scheduled",
+                "amount_minor":12500,
+                "currency":"OMR",
+                "scheduled_at":"2026-12-20T10:00:00Z"
+              },
+              "events":[]
+            }
+          ''');
+      } else {
+        response
+          ..statusCode = HttpStatus.notFound
+          ..write('{"message":"not found"}');
+      }
+      await response.close();
+    });
+
+    try {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ServicesScreen(catalog: catalog, orders: orders),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Home Cleaning'), findsOneWidget);
+      expect(find.text('OMR 125.00'), findsOneWidget);
+
+      await tester.tap(find.text('Home Cleaning'));
+      await tester.pumpAndSettle();
+      expect(find.text('Schedule service'), findsOneWidget);
+
+      await tester.enterText(
+        find.byWidgetPredicate(
+          (widget) => widget is TextFormField && widget.decoration?.labelText == 'Region',
+        ),
+        'region-1',
+      );
+      await tester.enterText(
+        find.byWidgetPredicate(
+          (widget) => widget is TextFormField && widget.decoration?.labelText == 'City',
+        ),
+        'city-1',
+      );
+      await tester.enterText(
+        find.byWidgetPredicate(
+          (widget) => widget is TextFormField && widget.decoration?.labelText == 'Area',
+        ),
+        'area-1',
+      );
+      await tester.tap(find.text('Create scheduled order'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Order details'), findsOneWidget);
+      expect(find.text('Order order-1'), findsOneWidget);
+      expect(submittedOrder?['menu_id'], 'menu-1');
+      expect(submittedOrder?['country_code'], 'OM');
+      expect(submittedOrder?['region_code'], 'region-1');
+      expect(submittedOrder?['city_code'], 'city-1');
+      expect(submittedOrder?['area_code'], 'area-1');
+      expect(submittedOrder?['scheduled_at'], isA<String>());
+      expect(submittedIdempotencyKey, startsWith('customer-order-'));
+    } finally {
+      await subscription.cancel();
+      api.close(force: true);
+      await server.close(force: true);
+    }
+  });
+}
