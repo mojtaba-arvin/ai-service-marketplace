@@ -10,6 +10,7 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.nio.charset.StandardCharsets
 import java.security.KeyStore
+import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -32,35 +33,96 @@ class MarketplaceSecureStorePlugin : FlutterPlugin, MethodChannel.MethodCallHand
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
-        val key = call.argument<String>("key")?.trim()
-        if (key.isNullOrEmpty() || key.length > 128) {
-            result.error("invalid_key", "A storage key of 1 to 128 characters is required.", null)
-            return
-        }
         try {
             when (call.method) {
-                "readEncrypted" -> result.success(readEncrypted(key))
-                "writeEncrypted" -> {
-                    val value = call.argument<String>("value")
-                    if (value == null) {
-                        result.error("invalid_value", "A string value is required.", null)
+                "sealQueue" -> {
+                    val plaintext = call.argument<String>("plaintext")
+                    if (plaintext == null) {
+                        result.error("invalid_value", "A queue payload is required.", null)
                         return
                     }
-                    writeEncrypted(key, value)
-                    result.success(null)
+                    result.success(sealQueue(plaintext))
                 }
-                "deleteEncrypted" -> {
-                    if (!preferences.edit().remove(key).commit()) {
-                        throw IllegalStateException("Encrypted value could not be deleted.")
+                "openQueue" -> {
+                    val envelope = call.argument<String>("envelope")
+                    if (envelope == null) {
+                        result.error("invalid_value", "A queue envelope is required.", null)
+                        return
                     }
-                    result.success(null)
+                    result.success(openQueue(envelope))
                 }
-                else -> result.notImplemented()
+                else -> {
+                    val key = call.argument<String>("key")?.trim()
+                    if (key.isNullOrEmpty() || key.length > 128) {
+                        result.error("invalid_key", "A storage key of 1 to 128 characters is required.", null)
+                        return
+                    }
+                    when (call.method) {
+                        "readEncrypted" -> result.success(readEncrypted(key))
+                        "writeEncrypted" -> {
+                            val value = call.argument<String>("value")
+                            if (value == null) {
+                                result.error("invalid_value", "A string value is required.", null)
+                                return
+                            }
+                            writeEncrypted(key, value)
+                            result.success(null)
+                        }
+                        "deleteEncrypted" -> {
+                            if (!preferences.edit().remove(key).commit()) {
+                                throw IllegalStateException("Encrypted value could not be deleted.")
+                            }
+                            result.success(null)
+                        }
+                        else -> result.notImplemented()
+                    }
+                }
             }
         } catch (_: Exception) {
             // Do not expose plaintext, ciphertext, key material, or provider details.
             result.error("secure_store_error", "The encrypted storage operation failed.", null)
         }
+    }
+
+    private fun sealQueue(plaintext: String): String {
+        val bytes = plaintext.toByteArray(StandardCharsets.UTF_8)
+        val nonce = ByteArray(12)
+        SecureRandom().nextBytes(nonce)
+        val envelope = OfflineQueueEnvelope.seal(bytes, queueEncryptionKey(), nonce)
+        return Base64.encodeToString(envelope, Base64.NO_WRAP)
+    }
+
+    private fun openQueue(encodedEnvelope: String): String {
+        val envelope = Base64.decode(encodedEnvelope, Base64.NO_WRAP)
+        val plaintext = OfflineQueueEnvelope.open(envelope, queueEncryptionKey())
+        return String(plaintext, StandardCharsets.UTF_8)
+    }
+
+    private fun queueEncryptionKey(): SecretKey {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            throw IllegalStateException("Android Keystore AES-GCM requires API 23 or newer.")
+        }
+        val keyStore = KeyStore.getInstance("AndroidKeyStore")
+        keyStore.load(null)
+        val existing = keyStore.getKey(QUEUE_KEY_ALIAS, null)
+        if (existing is SecretKey) return existing
+
+        val generator = KeyGenerator.getInstance(
+            KeyProperties.KEY_ALGORITHM_AES,
+            "AndroidKeyStore"
+        )
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                QUEUE_KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(false)
+                .setUserAuthenticationRequired(false)
+                .build()
+        )
+        return generator.generateKey()
     }
 
     private fun readEncrypted(storageKey: String): String? {
@@ -121,5 +183,6 @@ class MarketplaceSecureStorePlugin : FlutterPlugin, MethodChannel.MethodCallHand
 
     private companion object {
         const val KEY_ALIAS = "marketplace.professional.secure-store.v1"
+        const val QUEUE_KEY_ALIAS = "marketplace.professional.offline-queue.v1"
     }
 }
