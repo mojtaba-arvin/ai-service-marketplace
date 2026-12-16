@@ -22,40 +22,39 @@ class _ExpiredOrdersRepository extends OrderRepository {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('expired order-history session offers an accessible sign-in action', (
-    tester,
-  ) async {
-    final semantics = tester.ensureSemantics();
-    addTearDown(semantics.dispose);
-    final api = MarketplaceApi(
-      baseUri: Uri.parse('http://127.0.0.1:8080/'),
-    );
-    addTearDown(() => api.close(force: true));
-    final orders = _ExpiredOrdersRepository(api: api);
-    var signInRequested = false;
+  testWidgets(
+    'expired order-history session offers an accessible sign-in action',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      final api = MarketplaceApi(baseUri: Uri.parse('http://127.0.0.1:8080/'));
+      addTearDown(() => api.close(force: true));
+      final orders = _ExpiredOrdersRepository(api: api);
+      var signInRequested = false;
 
-    await tester.pumpWidget(
-      MaterialApp(
-        home: OrdersScreen(
-          orders: orders,
-          onSessionExpired: () => signInRequested = true,
+      await tester.pumpWidget(
+        MaterialApp(
+          home: OrdersScreen(
+            orders: orders,
+            onSessionExpired: () => signInRequested = true,
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle(
-      const Duration(milliseconds: 100),
-      EnginePhase.sendSemanticsUpdate,
-      const Duration(seconds: 3),
-    );
+      );
+      await tester.pumpAndSettle(
+        const Duration(milliseconds: 100),
+        EnginePhase.sendSemanticsUpdate,
+        const Duration(seconds: 3),
+      );
 
-    final error = find.text('Your session expired. Sign in again.');
-    expect(error, findsOneWidget);
-    expect(
-      tester.getSemantics(error).hasFlag(SemanticsFlag.isLiveRegion),
-      isTrue,
-    );
-    expect(find.text('Sign in again'), findsOneWidget);
-    await tester.tap(find.text('Sign in again'));
-    expect(signInRequested, isTrue);
-  });
+      final error = find.text('Your session expired. Sign in again.');
+      expect(error, findsOneWidget);
+      expect(
+        tester.getSemantics(error).hasFlag(SemanticsFlag.isLiveRegion),
+        isTrue,
+      );
+      expect(find.text('Sign in again'), findsOneWidget);
+      await tester.tap(find.text('Sign in again'));
+      expect(signInRequested, isTrue);
+      semantics.dispose();
+    },
+  );
 }
