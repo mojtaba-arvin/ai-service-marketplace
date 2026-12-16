@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:marketplace_pro/src/api/marketplace_api.dart';
 import 'package:marketplace_pro/src/app/professional_app.dart';
@@ -13,41 +12,47 @@ import 'package:marketplace_pro/src/offline/professional_offline_queue.dart';
 import 'package:marketplace_pro/src/security/secure_queue_storage.dart';
 
 void main() {
-  testWidgets('announces session restoration and supports keyboard navigation', (
-    tester,
-  ) async {
-    final semantics = tester.ensureSemantics();
-    final api = MarketplaceApi(baseUri: Uri.parse('http://127.0.0.1:8080/'));
-    final sessions = _PendingSessionStore();
+  testWidgets(
+    'announces session restoration and supports keyboard navigation',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      final api = MarketplaceApi(baseUri: Uri.parse('http://127.0.0.1:8080/'));
+      final sessions = _PendingSessionStore();
+      addTearDown(semantics.dispose);
+      addTearDown(() => api.close(force: true));
 
-    await tester.pumpWidget(
-      ProfessionalApp(
+      await tester.pumpWidget(
+        ProfessionalApp(
         api: api,
         auth: AuthRepository(api: api, sessions: sessions),
         offlineQueue: ProfessionalOfflineQueue(storage: _MemoryQueueStorage()),
         catalog: CatalogRepository(api: api),
         professionals: ProfessionalRepository(api: api),
-      ),
-    );
-    await tester.pump();
+        ),
+      );
+      await tester.pump();
 
-    expect(find.bySemanticsLabel('Restoring professional session'), findsOneWidget);
-    sessions.release();
-    await tester.pumpAndSettle();
+      expect(
+        find.bySemanticsLabel('Restoring professional session'),
+        findsOneWidget,
+      );
+      sessions.release();
+      await tester.pumpAndSettle();
 
-    final phone = find.byType(TextField).first;
-    final requestCode = find.byType(FilledButton).first;
-    expect(find.bySemanticsLabel('Phone number'), findsOneWidget);
-    expect(find.bySemanticsLabel('Request verification code'), findsOneWidget);
+      final phone = find.byType(TextField).first;
+      final requestCode = find.byType(FilledButton).first;
+      expect(find.bySemanticsLabel('Phone number'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('Request verification code'),
+        findsOneWidget,
+      );
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-    expect(Focus.of(tester.element(phone)).hasPrimaryFocus, isTrue);
-    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-    expect(Focus.of(tester.element(requestCode)).hasPrimaryFocus, isTrue);
-
-    semantics.dispose();
-    api.close(force: true);
-  });
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      expect(Focus.of(tester.element(phone)).hasPrimaryFocus, isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      expect(Focus.of(tester.element(requestCode)).hasPrimaryFocus, isTrue);
+    },
+  );
 
   testWidgets('shows OTP sign-in before exposing professional workspace', (
     tester,
