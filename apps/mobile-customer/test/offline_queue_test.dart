@@ -168,4 +168,52 @@ void main() {
       await server.close(force: true);
     }
   });
+
+  test('preserves a new queued order while an earlier replay is in flight', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final store = FakeSecureQueueStore();
+    final queue = OfflineMutationQueue(store: store);
+    await queue.enqueue(
+      path: '/v1/orders',
+      body: {'menu_id': 'menu-1'},
+      idempotencyKey: 'customer-order-in-flight',
+    );
+    final api = MarketplaceApi(
+      baseUri: Uri.parse('http://127.0.0.1:' + server.port.toString() + '/'),
+      accessTokenProvider: () async => 'session-token',
+    );
+
+    try {
+      final requestSeen = server.first;
+      final flush = queue.flush(api);
+      final request = await requestSeen;
+      final enqueue = queue.enqueue(
+        path: '/v1/orders',
+        body: {'menu_id': 'menu-2'},
+        idempotencyKey: 'customer-order-enqueued-during-replay',
+      );
+      await Future<void>.delayed(Duration.zero);
+      request.response
+        ..statusCode = HttpStatus.created
+        ..headers.contentType = ContentType.json
+        ..write('{"order":{"id":"order-1"}}');
+      await request.response.close();
+
+      expect(await flush, 1);
+      expect(
+        await enqueue,
+        'customer-order-enqueued-during-replay',
+      );
+      final pending = await queue.pending();
+      expect(pending, hasLength(1));
+      expect(
+        pending.single.idempotencyKey,
+        'customer-order-enqueued-during-replay',
+      );
+      expect(pending.single.body['menu_id'], 'menu-2');
+    } finally {
+      api.close(force: true);
+      await server.close(force: true);
+    }
+  });
 }
