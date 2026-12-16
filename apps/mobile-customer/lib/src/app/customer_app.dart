@@ -442,7 +442,7 @@ class _ServicesScreenState extends State<ServicesScreen> {
           if (snapshot.connectionState != ConnectionState.done) {
             return const Center(
               child: CircularProgressIndicator(
-                semanticsLabel: 'Loading service questions',
+                semanticsLabel: 'Loading available services',
               ),
             );
           }
@@ -652,7 +652,7 @@ class _OrderComposerScreenState extends State<OrderComposerScreen> {
           if (snapshot.connectionState != ConnectionState.done) {
             return const Center(
               child: CircularProgressIndicator(
-                semanticsLabel: 'Loading your orders',
+                semanticsLabel: 'Loading service questions',
               ),
             );
           }
@@ -1454,7 +1454,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
           if (snapshot.connectionState != ConnectionState.done) {
             return const Center(
               child: CircularProgressIndicator(
-                semanticsLabel: 'Loading order details',
+                semanticsLabel: 'Loading your orders',
               ),
             );
           }
@@ -1615,7 +1615,11 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
         future: _timeline,
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
+            return const Center(
+              child: CircularProgressIndicator(
+                semanticsLabel: 'Loading order details',
+              ),
+            );
           }
           if (snapshot.hasError) {
             final expired =
