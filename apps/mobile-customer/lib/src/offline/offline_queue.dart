@@ -82,6 +82,13 @@ class PendingMutation {
       );
 }
 
+class _QueueState {
+  const _QueueState({this.identityId, this.items = const <PendingMutation>[]});
+
+  final String? identityId;
+  final List<PendingMutation> items;
+}
+
 class OfflineMutationQueue {
   OfflineMutationQueue({
     required this.store,
@@ -100,6 +107,7 @@ class OfflineMutationQueue {
   final int maxEntries;
   final int maxBytes;
   final int maxMutationBytes;
+  String? _boundIdentityId;
 
   Future<void> _operationTail = Future<void>.value();
 
@@ -117,23 +125,80 @@ class OfflineMutationQueue {
     }();
   }
 
-  Future<List<PendingMutation>> pending() async {
+  /// Binds pending mutations to the authenticated marketplace identity.
+  /// A non-empty legacy or differently-owned queue is never reassigned.
+  Future<bool> bindIdentity(String identityId) => _serialize(() async {
+        _boundIdentityId = null;
+        if (identityId.trim().isEmpty) {
+          throw ArgumentError.value(identityId, 'identityId', 'Identity is required.');
+        }
+        try {
+          final state = await _readState();
+          if (state.items.isNotEmpty && state.identityId != identityId) {
+            return false;
+          }
+          _boundIdentityId = identityId;
+          if (state.identityId != null && state.identityId != identityId) {
+            await store.delete(storageKey);
+          }
+          return true;
+        } catch (_) {
+          _boundIdentityId = null;
+          rethrow;
+        }
+      });
+
+  Future<void> unbindIdentity() => _serialize(() async {
+        _boundIdentityId = null;
+      });
+
+  Future<List<PendingMutation>> pending() => _serialize(_pending);
+
+  Future<List<PendingMutation>> _pending() async {
+    _ensureBound();
+    final state = await _readState();
+    if (state.items.isNotEmpty && state.identityId != _boundIdentityId) {
+      throw StateError('Offline requests are locked to a different account.');
+    }
+    if (state.identityId != null && state.identityId != _boundIdentityId) {
+      throw StateError('Offline queue identity verification failed.');
+    }
+    return state.items;
+  }
+
+  Future<_QueueState> _readState() async {
     final encoded = await store.read(storageKey);
-    if (encoded == null || encoded.isEmpty) return <PendingMutation>[];
+    if (encoded == null || encoded.isEmpty) return const _QueueState();
     if (utf8.encode(encoded).length > maxBytes) {
       throw StateError('The encrypted offline queue exceeds its configured size limit.');
     }
     final decoded = jsonDecode(encoded);
-    if (decoded is! List<Object?>) {
-      throw const FormatException('Encrypted offline queue is corrupt.');
+    if (decoded is List<Object?>) {
+      return _QueueState(items: _parseItems(decoded));
     }
-    if (decoded.length > maxEntries) {
+    if (decoded is! Map<String, dynamic> ||
+        decoded['version'] != 1 ||
+        decoded['identity_id'] is! String ||
+        (decoded['identity_id'] as String).isEmpty ||
+        decoded['items'] is! List<Object?>) {
+      throw const FormatException('Encrypted offline queue is corrupt or has an unsupported version.');
+    }
+    return _QueueState(
+      identityId: decoded['identity_id'] as String,
+      items: _parseItems(decoded['items'] as List<Object?>),
+    );
+  }
+
+  List<PendingMutation> _parseItems(List<Object?> rawItems) {
+    if (rawItems.length > maxEntries) {
       throw StateError('The encrypted offline queue exceeds its entry limit.');
     }
-    final items = decoded
-        .whereType<Map<String, dynamic>>()
-        .map(PendingMutation.fromJson)
-        .toList(growable: false);
+    final items = rawItems.map((raw) {
+      if (raw is! Map<String, dynamic>) {
+        throw const FormatException('Offline mutation record is invalid.');
+      }
+      return PendingMutation.fromJson(raw);
+    }).toList(growable: false);
     for (final item in items) {
       if (item.path != '/v1/orders') {
         throw const FormatException('Offline queue contains an unsupported mutation path.');
@@ -157,6 +222,7 @@ class OfflineMutationQueue {
     required Map<String, dynamic> body,
     String? idempotencyKey,
   }) async {
+    _ensureBound();
     if (path != '/v1/orders') {
       throw ArgumentError.value(path, 'path', 'Only customer order creation can be queued.');
     }
@@ -165,7 +231,7 @@ class OfflineMutationQueue {
     if (key.isEmpty || key.length > 128) {
       throw ArgumentError.value(key, 'idempotencyKey', 'Idempotency keys must contain 1 to 128 characters.');
     }
-    final items = await pending();
+    final items = await _pending();
     PendingMutation? existing;
     for (final item in items) {
       if (item.idempotencyKey == key) {
@@ -194,11 +260,7 @@ class OfflineMutationQueue {
       throw StateError('The offline mutation exceeds its configured size limit.');
     }
     final next = [...items, item];
-    final encoded = jsonEncode(next.map((entry) => entry.toJson()).toList());
-    if (utf8.encode(encoded).length > maxBytes) {
-      throw StateError('The offline queue exceeds its configured storage limit.');
-    }
-    await store.write(storageKey, encoded);
+    await _save(next);
     return key;
   }
 
@@ -207,7 +269,7 @@ class OfflineMutationQueue {
   Future<int> flush(MarketplaceApi api) => _serialize(() => _flush(api));
 
   Future<int> _flush(MarketplaceApi api) async {
-    var items = List<PendingMutation>.from(await pending());
+    var items = List<PendingMutation>.from(await _pending());
     var completed = 0;
     for (var index = 0; index < items.length; index++) {
       final item = items[index];
@@ -239,21 +301,32 @@ class OfflineMutationQueue {
       _serialize(() => _discard(idempotencyKey));
 
   Future<void> _discard(String idempotencyKey) async {
-    final items = List<PendingMutation>.from(await pending())
+    final items = List<PendingMutation>.from(await _pending())
       ..removeWhere((item) => item.idempotencyKey == idempotencyKey);
     await _save(items);
   }
 
   Future<void> _save(List<PendingMutation> items) async {
+    _ensureBound();
     if (items.isEmpty) {
       await store.delete(storageKey);
       return;
     }
-    final encoded = jsonEncode(items.map((entry) => entry.toJson()).toList());
+    final encoded = jsonEncode({
+      'version': 1,
+      'identity_id': _boundIdentityId,
+      'items': items.map((entry) => entry.toJson()).toList(),
+    });
     if (utf8.encode(encoded).length > maxBytes) {
       throw StateError('The offline queue exceeded its configured storage limit.');
     }
     await store.write(storageKey, encoded);
+  }
+
+  void _ensureBound() {
+    if (_boundIdentityId == null) {
+      throw StateError('Offline queue must be bound to the authenticated identity before use.');
+    }
   }
 
   void _rejectSensitiveFields(Object? value) {
