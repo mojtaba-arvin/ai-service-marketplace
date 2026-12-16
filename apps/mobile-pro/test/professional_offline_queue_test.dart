@@ -22,7 +22,10 @@ void main() {
 
     expect(command.sequence, 1);
     expect(command.dependsOn, isNull);
-    expect(base64Url.decode(base64Url.normalize(command.idempotencyKey)), hasLength(32));
+    expect(
+      base64Url.decode(base64Url.normalize(command.idempotencyKey)),
+      hasLength(32),
+    );
     expect(storage.queueEnvelope, isNotNull);
     final encoded = await storage.openQueue(storage.queueEnvelope!);
     final commands = jsonDecode(encoded) as List<dynamic>;
