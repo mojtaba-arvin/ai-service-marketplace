@@ -178,7 +178,6 @@ class ProfessionalOfflineQueue {
   static const int maxCommandBytes = 8 * 1024;
   static const int maxNoteBytes = 2 * 1024;
   static const int maxChecklistItemBytes = 80;
-  static const String _queueStorageKey = 'professional-offline-queue-envelope-v1';
   static const String _metadataStorageKey = 'professional-offline-queue-metadata-v1';
 
   final SecureQueueStorage _storage;
@@ -428,7 +427,7 @@ class ProfessionalOfflineQueue {
 
   Future<_QueueState> _readState() async {
     final commands = <ProfessionalOfflineCommand>[];
-    final envelope = await _storage.read(_queueStorageKey);
+    final envelope = await _storage.readQueueEnvelope();
     if (envelope != null) {
       final decoded = jsonDecode(await _storage.openQueue(envelope));
       if (decoded is! List<Object?>) {
@@ -469,10 +468,10 @@ class ProfessionalOfflineQueue {
       throw StateError('The encrypted offline queue exceeds its protocol bounds.');
     }
     if (state.commands.isEmpty) {
-      await _storage.delete(_queueStorageKey);
+      await _storage.deleteQueueEnvelope();
     } else {
       final envelope = await _storage.sealQueue(serialized);
-      await _storage.write(_queueStorageKey, envelope);
+      await _storage.writeQueueEnvelope(envelope);
     }
     await _storage.write(_metadataStorageKey, jsonEncode(state.toMetadataJson()));
   }
