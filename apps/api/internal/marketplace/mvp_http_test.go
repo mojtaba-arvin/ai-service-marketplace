@@ -448,20 +448,14 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
     legacyOrderID := "legacy-professional-order-" + suffix
     legacyOrderKey := "legacy-professional-order-key-" + suffix
     legacyInsert, err := pool.Exec(ctx,`
-        INSERT INTO orders
-        SELECT (jsonb_populate_record(NULL::orders,
-            to_jsonb(o) || jsonb_build_object(
-                'id',$2,
-                'idempotency_key',$3,
-                'status','accepted',
-                'assigned_provider_id',$4,
-                'scheduled_at',$5,
-                'created_at',now(),
-                'updated_at',now()
-            )
-        )).*
-        FROM orders o WHERE o.id=$1
-    `,orderID,legacyOrderID,legacyOrderKey,profile.ID,now.Add(3*time.Hour))
+        INSERT INTO orders(id,customer_id,idempotency_key,amount_minor,currency,status,price_version_id,
+            scheduled_at,country_code,region_code,city_code,area_code,tenant_id,assigned_provider_id,
+            saved_address_id,order_address_snapshot,order_address_snapshot_at)
+        SELECT $2,customer_id,$3,amount_minor,currency,'accepted',price_version_id,
+            $4,country_code,region_code,city_code,area_code,tenant_id,$5,
+            saved_address_id,order_address_snapshot,order_address_snapshot_at
+        FROM orders WHERE id=$1
+    `,orderID,legacyOrderID,legacyOrderKey,now.Add(3*time.Hour),profile.ID)
     if err != nil {
         t.Fatal(err)
     }
