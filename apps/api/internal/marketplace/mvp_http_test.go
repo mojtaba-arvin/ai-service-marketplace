@@ -438,32 +438,35 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
         t.Fatalf("a different tenant must not see this order or its identifiers: status=%d body=%s",otherTenantRecorder.Code,otherTenantRecorder.Body.String())
     }
 
-    operatorActor, err := store.ResolveActor(ctx,identities["operator"],tenantID,RoleOperator)
+    missingTenantMembershipResponse,_ := call(http.MethodGet,"/v1/professional/orders",otherTenantSession.AccessToken,"",nil)
+    if missingTenantMembershipResponse.Code != http.StatusForbidden {
+        t.Fatalf("a professional without membership in the requested tenant must not access the projection: status=%d body=%s",missingTenantMembershipResponse.Code,missingTenantMembershipResponse.Body.String())
+    }
+
+    // Simulate a pre-dispatch-assignment legacy row. It is inserted as historical
+    // state, without mutating the append-only dispatch_assignments table.
+    legacyOrderID := "legacy-professional-order-" + suffix
+    legacyOrderKey := "legacy-professional-order-key-" + suffix
+    legacyInsert, err := pool.Exec(ctx,`
+        INSERT INTO orders
+        SELECT (jsonb_populate_record(NULL::orders,
+            to_jsonb(o) || jsonb_build_object(
+                'id',$2,
+                'idempotency_key',$3,
+                'status','accepted',
+                'assigned_provider_id',$4,
+                'scheduled_at',$5,
+                'created_at',now(),
+                'updated_at',now()
+            )
+        )).*
+        FROM orders o WHERE o.id=$1
+    `,orderID,legacyOrderID,legacyOrderKey,profile.ID,now.Add(3*time.Hour))
     if err != nil {
         t.Fatal(err)
     }
-    if err = ensureTestOperatorGrants(ctx,pool,operatorActor,ActionIdentityMembershipManage); err != nil {
-        t.Fatal(err)
-    }
-    var otherMembershipID string
-    var otherMembershipVersion int64
-    if err = pool.QueryRow(ctx,`SELECT id,version FROM identity_memberships
-        WHERE identity_id=$1 AND tenant_id=$2 AND role='professional'`,identities["other"],tenantID).Scan(&otherMembershipID,&otherMembershipVersion); err != nil {
-        t.Fatal(err)
-    }
-    if _, err = store.SuspendIdentityMembership(ctx,operatorActor,otherMembershipID,otherMembershipVersion,
-        "suspend-other-professional-"+suffix,"verify suspended professional membership isolation"); err != nil {
-        t.Fatal(err)
-    }
-    inactiveProfessionalResponse,_ := call(http.MethodGet,"/v1/professional/orders",tokens["other"],"",nil)
-    if inactiveProfessionalResponse.Code != http.StatusForbidden {
-        t.Fatalf("inactive professional membership must not list assigned orders: status=%d body=%s",inactiveProfessionalResponse.Code,inactiveProfessionalResponse.Body.String())
-    }
-
-    // Simulate a pre-dispatch-assignment legacy order. The order remains visible,
-    // but no assignment context may be fabricated for offline commands.
-    if _, err = pool.Exec(ctx,`DELETE FROM dispatch_assignments WHERE id=$1`,assignmentID); err != nil {
-        t.Fatal(err)
+    if legacyInsert.RowsAffected() != 1 {
+        t.Fatalf("expected one legacy assigned order fixture, got %d",legacyInsert.RowsAffected())
     }
     legacyOrdersResponse, legacyOrdersBody := call(http.MethodGet,"/v1/professional/orders",tokens["professional"],"",nil)
     if legacyOrdersResponse.Code != http.StatusOK {
@@ -945,8 +948,18 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
         t.Fatalf("list multiple assigned professional orders: status=%d body=%s",projectionListResponse.Code,projectionListResponse.Body.String())
     }
     projectionItems,ok := projectionListBody["orders"].([]any)
-    if !ok || len(projectionItems) != 2 {
-        t.Fatalf("each assigned order must appear exactly once: %#v",projectionListBody)
+    if !ok || len(projectionItems) != 3 {
+        t.Fatalf("each assigned order and the legacy row must appear exactly once: %#v",projectionListBody)
+    }
+    legacyProjectionAtEnd := findProfessionalOrder(projectionListBody,legacyOrderID)
+    if legacyProjectionAtEnd == nil {
+        t.Fatalf("legacy assigned order must remain visible after subsequent dispatches: %#v",projectionListBody)
+    }
+    if _, ok := legacyProjectionAtEnd["assignment_id"]; ok {
+        t.Fatalf("legacy order must not gain a fabricated assignment ID: %#v",legacyProjectionAtEnd)
+    }
+    if _, ok := legacyProjectionAtEnd["offer_id"]; ok {
+        t.Fatalf("legacy order must not gain a fabricated offer ID: %#v",legacyProjectionAtEnd)
     }
     firstProjection := findProfessionalOrder(projectionListBody,projectionOrderID)
     secondProjection := findProfessionalOrder(projectionListBody,projectionOrderIDTwo)
