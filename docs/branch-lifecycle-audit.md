@@ -1,3 +1,23 @@
+## Live inventory update — 2026-12-16 (after PRs #896/#897 merged)
+
+**Default branch:** `main` at `7395c354fcab42ac21a39eb8b4bc07d38c23b798`.
+
+**Complete live branch enumeration:** 3 refs total / 2 non-default. The GitHub branches endpoint returned exactly these refs:
+
+- `main` — protected default branch, SHA `7395c354fcab42ac21a39eb8b4bc07d38c23b798`.
+- `work/issue-338-execution` — active Draft PR #889, head `0b60ea75456cff2f27a1562eb197871fa83befc3`, base `main`. CI [49724810501](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49724810501) fails at Dart formatting (14 files); Security and Commit Identity pass. Formatter artifact `16965800796` is tracked for authorized application in #902. Disposition: PRESERVE / REPAIR_THEN_REVIEW.
+- `feature/issue-339-professional-mobile-workspace` — active Draft PR #892, head `610eb3dcfd52f93a1fe42d835c8174b35d343fe0`, base `main`. CI [49725991319](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49725991319) fails at Dart formatting (4 files); Security and Commit Identity pass. Formatter artifact `16965319692` is tracked for authorized application in #902. Disposition: PRESERVE / REPAIR_THEN_REVIEW.
+
+**Complete open-PR enumeration:** exactly #889 and #892. No other open PRs or non-default refs were returned.
+
+**Completed branch cleanup:** PR #896 merged at `5c523064905f72080293f59eca4564f6c5588f29`; PR #897 merged at `84d33a7a2f84fbf9b94bde79210c3416ec3bd787`. Both merge commits are ancestors of current `main`; both source branches are absent from the live branch inventory. Issues #894 and #895 were closed as completed after their respective PRs merged.
+
+**Outstanding work:** Issue #893 remains open for no-device native codec CI; its proposed `ci/issue-893-native-secure-store-tests` branch is not present and no implementation PR is open. Issue #902 tracks applying the exact-head formatter patches to #889/#892 through an authorized branch-write path. Do not bypass branch protection or modify required checks.
+
+**Branch disposition:** Neither remaining non-default branch is obsolete. Both carry unique, active mobile implementation and open Draft PRs. No branch is eligible for deletion. Do not mark CLIENT-001, CLIENT-002 or PRO-003 accepted; `feature_list.json` remains authoritative.
+
+---
+
 ## Live inventory update — 2026-12-16 (after #893 branch reservation and PR #897 open)
 
 **Default branch:** `main` at `9e748ebc428f86c9aff8190f585a3eca88b71817`.
