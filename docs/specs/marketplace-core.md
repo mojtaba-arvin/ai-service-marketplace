@@ -24,6 +24,12 @@ The schema is PostgreSQL-first. Other modules must use application interfaces or
 
 Current browser/API surfaces provide initial catalog, customer order, professional offer and operator workflows. They are not the full customer/professional product surfaces described in Product Scope. The current route registration is `Handler.serveMVP` in `mvp_http.go`. Contract changes must update the OpenAPI artifact and E2E coverage together.
 
+### Professional assigned-order projection (PRO-001 / DISP-003)
+
+`GET /v1/professional/orders` returns accepted/in-progress orders assigned to the authenticated professional in the active tenant. Each order includes the existing order, schedule and service-area fields plus optional `assignment_id` and `offer_id` values read from the matching `dispatch_assignments` row. The join is constrained by both order ID and the order's currently assigned provider; the assignment table's unique order constraint prevents duplicate order rows.
+
+Legacy assigned orders without a dispatch-assignment row remain visible, but omit both identifiers. Clients must not enqueue offline assignment mutations for those rows because no authoritative assignment context is available. The endpoint never accepts provider or tenant identity from the request; active membership, provider identity and tenant scope remain server-derived. The response schema is `ProfessionalOrderList` in `packages/contracts/openapi.v1.json`.
+
 ### Inspection quote HTTP lifecycle (PRICE-002 / PRICE-003)
 
 - `POST /v1/professional/orders/{order_id}/quotes` creates an immutable inspection quote only for the active, verified professional currently assigned to the order, with a verified skill for the order's service category. The request requires an `Idempotency-Key`, bounded scope, an expiry 1 minute to 7 days in the future, 1–50 validated line items and up to 10 opaque evidence references.

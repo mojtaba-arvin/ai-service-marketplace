@@ -204,6 +204,19 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
         _ = json.Unmarshal(rec.Body.Bytes(),&decoded)
         return rec,decoded
     }
+    findProfessionalOrder := func(body map[string]any, wantedID string) map[string]any {
+        items, ok := body["orders"].([]any)
+        if !ok {
+            t.Fatalf("professional order response has no orders array: %#v", body)
+        }
+        for _, raw := range items {
+            item, ok := raw.(map[string]any)
+            if ok && item["id"] == wantedID {
+                return item
+            }
+        }
+        return nil
+    }
 
     otpRequest,otpRequestBody := call(http.MethodPost,"/v1/auth/otp/request","", "",map[string]string{"phone":operatorPhone})
     if otpRequest.Code != http.StatusAccepted || delivery.code == "" || delivery.key == "" {
@@ -345,6 +358,17 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
         t.Fatalf("professional offers: status=%d body=%s",offersResponse.Code,offersResponse.Body.String())
     }
 
+    if err = store.EnsureIdentityMembership(ctx,identities["other"],tenantID,RoleProfessional); err != nil {
+        t.Fatal(err)
+    }
+    otherProfessional, err := store.ResolveActor(ctx,identities["other"],tenantID,RoleProfessional)
+    if err != nil {
+        t.Fatal(err)
+    }
+    otherProfile, err := store.CreateProviderProfile(ctx,otherProfessional,"MVP Other Professional")
+    if err != nil || otherProfile.ID == profile.ID {
+        t.Fatalf("create distinct same-tenant professional profile: profile=%#v err=%v",otherProfile,err)
+    }
     otherAccept,_ := call(http.MethodPost,"/v1/professional/offers/"+offerID+"/accept",tokens["other"],"",nil)
     if otherAccept.Code != http.StatusForbidden {
         t.Fatalf("unassigned professional must not accept offer: status=%d body=%s",otherAccept.Code,otherAccept.Body.String())
@@ -353,8 +377,81 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
     if acceptResponse.Code != http.StatusOK {
         t.Fatalf("accept offer: status=%d body=%s",acceptResponse.Code,acceptResponse.Body.String())
     }
-    if acceptBody["assignment"] == nil {
-        t.Fatalf("acceptance did not create an assignment: %s",acceptResponse.Body.String())
+    assignment, ok := acceptBody["assignment"].(map[string]any)
+    if !ok {
+        t.Fatalf("acceptance did not return an assignment: %s",acceptResponse.Body.String())
+    }
+    assignmentID, ok := assignment["id"].(string)
+    if !ok || assignmentID == "" {
+        t.Fatalf("assignment response is missing its ID: %#v",assignment)
+    }
+    assignedOfferID, ok := assignment["offer_id"].(string)
+    if !ok || assignedOfferID != offerID {
+        t.Fatalf("assignment response does not reference the accepted offer: %#v",assignment)
+    }
+
+    professionalOrdersResponse, professionalOrdersBody := call(http.MethodGet,"/v1/professional/orders",tokens["professional"],"",nil)
+    if professionalOrdersResponse.Code != http.StatusOK {
+        t.Fatalf("professional assigned-order projection: status=%d body=%s",professionalOrdersResponse.Code,professionalOrdersResponse.Body.String())
+    }
+    projectedOrder := findProfessionalOrder(professionalOrdersBody,orderID)
+    if projectedOrder == nil || projectedOrder["assignment_id"] != assignmentID || projectedOrder["offer_id"] != offerID {
+        t.Fatalf("professional projection must expose the exact persisted assignment context: %#v",professionalOrdersBody)
+    }
+
+    otherProfessionalOrdersResponse, otherProfessionalOrdersBody := call(http.MethodGet,"/v1/professional/orders",tokens["other"],"",nil)
+    if otherProfessionalOrdersResponse.Code != http.StatusOK || findProfessionalOrder(otherProfessionalOrdersBody,orderID) != nil {
+        t.Fatalf("another professional must not see the assigned order or its identifiers: status=%d body=%s",otherProfessionalOrdersResponse.Code,otherProfessionalOrdersResponse.Body.String())
+    }
+
+    otherTenantID := "mvp-other-tenant-" + suffix
+    otherTenantIdentity := newTestIdentity(t,ctx,pool)
+    var otherTenantPhone string
+    if err = pool.QueryRow(ctx,`SELECT phone_e164 FROM phone_identities WHERE id=$1`,otherTenantIdentity).Scan(&otherTenantPhone); err != nil {
+        t.Fatal(err)
+    }
+    if err = store.EnsureIdentityMembership(ctx,otherTenantIdentity,otherTenantID,RoleProfessional); err != nil {
+        t.Fatal(err)
+    }
+    otherTenantActor, err := store.ResolveActor(ctx,otherTenantIdentity,otherTenantID,RoleProfessional)
+    if err != nil {
+        t.Fatal(err)
+    }
+    if _, err = store.CreateProviderProfile(ctx,otherTenantActor,"MVP Other Tenant Professional"); err != nil {
+        t.Fatal(err)
+    }
+    otherTenantSession, err := store.IssueSession(ctx,VerifiedIdentity{phone:otherTenantPhone},pepper,15*time.Minute,24*time.Hour)
+    if err != nil {
+        t.Fatal(err)
+    }
+    otherTenantHandler := *handler
+    otherTenantHandler.DefaultTenantID = otherTenantID
+    otherTenantRequest := httptest.NewRequest(http.MethodGet,"/v1/professional/orders",nil)
+    otherTenantRequest.Header.Set("Authorization","Bearer "+otherTenantSession.AccessToken)
+    otherTenantRecorder := httptest.NewRecorder()
+    otherTenantHandler.ServeHTTP(otherTenantRecorder,otherTenantRequest)
+    var otherTenantBody map[string]any
+    if err = json.Unmarshal(otherTenantRecorder.Body.Bytes(),&otherTenantBody); err != nil {
+        t.Fatal(err)
+    }
+    if otherTenantRecorder.Code != http.StatusOK || findProfessionalOrder(otherTenantBody,orderID) != nil {
+        t.Fatalf("a different tenant must not see this order or its identifiers: status=%d body=%s",otherTenantRecorder.Code,otherTenantRecorder.Body.String())
+    }
+    crossTenantOrders, err := store.ListProfessionalOrders(ctx,Actor{
+        SubjectID:identities["professional"],
+        TenantID:otherTenantID,
+        Role:RoleProfessional,
+    })
+    if err != nil {
+        t.Fatal(err)
+    }
+    if len(crossTenantOrders) != 0 {
+        t.Fatalf("same professional identity must not read orders through a different tenant scope: %#v",crossTenantOrders)
+    }
+
+    missingTenantMembershipResponse,_ := call(http.MethodGet,"/v1/professional/orders",otherTenantSession.AccessToken,"",nil)
+    if missingTenantMembershipResponse.Code != http.StatusForbidden {
+        t.Fatalf("a professional without membership in the requested tenant must not access the projection: status=%d body=%s",missingTenantMembershipResponse.Code,missingTenantMembershipResponse.Body.String())
     }
 
     startResponse,_ := call(http.MethodPost,"/v1/professional/orders/"+orderID+"/transition",tokens["professional"],"",map[string]string{"to":"in_progress"})
@@ -557,7 +654,7 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
     }
 
     afterPriceInput := map[string]any{
-        "menu_id":menu.ID,"scheduled_at":time.Now().UTC().Add(10*time.Hour).Truncate(time.Microsecond).Format(time.RFC3339Nano),
+        "menu_id":menu.ID,"scheduled_at":time.Now().UTC().Add(6*time.Hour).Truncate(time.Microsecond).Format(time.RFC3339Nano),
         "country_code":marketCode,"region_code":"Test Region","city_code":"Test City","area_code":"Test Area",
     }
     afterPriceResponse,afterPriceBody := call(http.MethodPost,"/v1/orders",tokens["customer"],"mvp-order-after-price-"+suffix,afterPriceInput)
@@ -756,4 +853,130 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
     if outboxAfter!=outboxBefore {
         t.Fatalf("variation proposal/decision must not emit new order events before downstream compatibility: before=%d after=%d",outboxBefore,outboxAfter)
     }
+    // Two accepted orders for the same provider ensure assignment IDs never cross rows.
+    projectionSchedule := now.Add(8 * time.Hour).Truncate(time.Microsecond)
+    projectionOrderInput := map[string]any{
+        "menu_id":menu.ID,
+        "scheduled_at":projectionSchedule.Format(time.RFC3339Nano),
+        "country_code":marketCode,
+        "region_code":"Test Region",
+        "city_code":"Test City",
+        "area_code":"Test Area",
+    }
+    projectionOrderResponse,projectionOrderBody := call(http.MethodPost,"/v1/orders",tokens["customer"],"mvp-order-projection-"+suffix,projectionOrderInput)
+    if projectionOrderResponse.Code != http.StatusCreated {
+        t.Fatalf("create second professional projection order: status=%d body=%s",projectionOrderResponse.Code,projectionOrderResponse.Body.String())
+    }
+    projectionOrderID := projectionOrderBody["order"].(map[string]any)["id"].(string)
+    projectionDispatch,projectionDispatchBody := call(http.MethodPost,"/v1/operator/orders/"+projectionOrderID+"/dispatch",tokens["operator"],"",nil)
+    if projectionDispatch.Code != http.StatusCreated {
+        t.Fatalf("dispatch second professional projection order: status=%d body=%s",projectionDispatch.Code,projectionDispatch.Body.String())
+    }
+    projectionOffers,ok := projectionDispatchBody["offers"].([]any)
+    if !ok || len(projectionOffers) != 1 {
+        t.Fatalf("second order must have one eligible professional offer: %#v",projectionDispatchBody)
+    }
+    projectionOfferID := projectionOffers[0].(map[string]any)["id"].(string)
+    projectionAccept,projectionAcceptBody := call(http.MethodPost,"/v1/professional/offers/"+projectionOfferID+"/accept",tokens["professional"],"",nil)
+    if projectionAccept.Code != http.StatusOK {
+        t.Fatalf("accept second professional projection offer: status=%d body=%s",projectionAccept.Code,projectionAccept.Body.String())
+    }
+    projectionAssignment := projectionAcceptBody["assignment"].(map[string]any)
+    projectionAssignmentID := projectionAssignment["id"].(string)
+
+    projectionScheduleTwo := now.Add(10 * time.Hour).Truncate(time.Microsecond)
+    projectionOrderInputTwo := map[string]any{
+        "menu_id":menu.ID,
+        "scheduled_at":projectionScheduleTwo.Format(time.RFC3339Nano),
+        "country_code":marketCode,
+        "region_code":"Test Region",
+        "city_code":"Test City",
+        "area_code":"Test Area",
+    }
+    projectionOrderResponseTwo,projectionOrderBodyTwo := call(http.MethodPost,"/v1/orders",tokens["customer"],"mvp-order-projection-two-"+suffix,projectionOrderInputTwo)
+    if projectionOrderResponseTwo.Code != http.StatusCreated {
+        t.Fatalf("create third professional projection order: status=%d body=%s",projectionOrderResponseTwo.Code,projectionOrderResponseTwo.Body.String())
+    }
+    projectionOrderIDTwo := projectionOrderBodyTwo["order"].(map[string]any)["id"].(string)
+    projectionDispatchTwo,projectionDispatchBodyTwo := call(http.MethodPost,"/v1/operator/orders/"+projectionOrderIDTwo+"/dispatch",tokens["operator"],"",nil)
+    if projectionDispatchTwo.Code != http.StatusCreated {
+        t.Fatalf("dispatch third professional projection order: status=%d body=%s",projectionDispatchTwo.Code,projectionDispatchTwo.Body.String())
+    }
+    projectionOffersTwo,ok := projectionDispatchBodyTwo["offers"].([]any)
+    if !ok || len(projectionOffersTwo) != 1 {
+        t.Fatalf("third order must have one eligible professional offer: %#v",projectionDispatchBodyTwo)
+    }
+    projectionOfferIDTwo := projectionOffersTwo[0].(map[string]any)["id"].(string)
+    projectionAcceptTwo,projectionAcceptBodyTwo := call(http.MethodPost,"/v1/professional/offers/"+projectionOfferIDTwo+"/accept",tokens["professional"],"",nil)
+    if projectionAcceptTwo.Code != http.StatusOK {
+        t.Fatalf("accept third professional projection offer: status=%d body=%s",projectionAcceptTwo.Code,projectionAcceptTwo.Body.String())
+    }
+    projectionAssignmentTwo := projectionAcceptBodyTwo["assignment"].(map[string]any)
+    projectionAssignmentIDTwo := projectionAssignmentTwo["id"].(string)
+
+    // Simulate a pre-dispatch-assignment legacy row. It is inserted as historical
+    // state, without mutating the append-only dispatch_assignments table.
+    legacyOrderID := "legacy-professional-order-" + suffix
+    legacyOrderKey := "legacy-professional-order-key-" + suffix
+    legacyInsert, err := pool.Exec(ctx,`
+        INSERT INTO orders(id,customer_id,idempotency_key,amount_minor,currency,status,price_version_id,
+            scheduled_at,country_code,region_code,city_code,area_code,tenant_id,assigned_provider_id,
+            saved_address_id,order_address_snapshot,order_address_snapshot_at)
+        SELECT $2,customer_id,$3,amount_minor,currency,'accepted',price_version_id,
+            $4,country_code,region_code,city_code,area_code,tenant_id,$5,
+            saved_address_id,order_address_snapshot,order_address_snapshot_at
+        FROM orders WHERE id=$1
+    `,orderID,legacyOrderID,legacyOrderKey,now.Add(3*time.Hour),profile.ID)
+    if err != nil {
+        t.Fatal(err)
+    }
+    if legacyInsert.RowsAffected() != 1 {
+        t.Fatalf("expected one legacy assigned order fixture, got %d",legacyInsert.RowsAffected())
+    }
+    legacyOrdersResponse, legacyOrdersBody := call(http.MethodGet,"/v1/professional/orders",tokens["professional"],"",nil)
+    if legacyOrdersResponse.Code != http.StatusOK {
+        t.Fatalf("legacy professional order remains visible: status=%d body=%s",legacyOrdersResponse.Code,legacyOrdersResponse.Body.String())
+    }
+    legacyOrder := findProfessionalOrder(legacyOrdersBody,legacyOrderID)
+    if legacyOrder == nil {
+        t.Fatalf("legacy assigned order was dropped from professional projection: %#v",legacyOrdersBody)
+    }
+    if _, ok := legacyOrder["assignment_id"]; ok {
+        t.Fatalf("legacy order without assignment row must omit assignment_id: %#v",legacyOrder)
+    }
+    if _, ok := legacyOrder["offer_id"]; ok {
+        t.Fatalf("legacy order without assignment row must omit offer_id: %#v",legacyOrder)
+    }
+
+    projectionListResponse,projectionListBody := call(http.MethodGet,"/v1/professional/orders",tokens["professional"],"",nil)
+    if projectionListResponse.Code != http.StatusOK {
+        t.Fatalf("list multiple assigned professional orders: status=%d body=%s",projectionListResponse.Code,projectionListResponse.Body.String())
+    }
+    projectionItems,ok := projectionListBody["orders"].([]any)
+    if !ok || len(projectionItems) != 4 {
+        t.Fatalf("each assigned order and the legacy row must appear exactly once: %#v",projectionListBody)
+    }
+    afterPriceProjection := findProfessionalOrder(projectionListBody,afterPriceOrderID)
+    if afterPriceProjection == nil || afterPriceProjection["assignment_id"] == nil || afterPriceProjection["offer_id"] == nil {
+        t.Fatalf("the accepted post-price order must retain its assignment context: %#v",projectionListBody)
+    }
+    legacyProjectionAtEnd := findProfessionalOrder(projectionListBody,legacyOrderID)
+    if legacyProjectionAtEnd == nil {
+        t.Fatalf("legacy assigned order must remain visible after subsequent dispatches: %#v",projectionListBody)
+    }
+    if _, ok := legacyProjectionAtEnd["assignment_id"]; ok {
+        t.Fatalf("legacy order must not gain a fabricated assignment ID: %#v",legacyProjectionAtEnd)
+    }
+    if _, ok := legacyProjectionAtEnd["offer_id"]; ok {
+        t.Fatalf("legacy order must not gain a fabricated offer ID: %#v",legacyProjectionAtEnd)
+    }
+    firstProjection := findProfessionalOrder(projectionListBody,projectionOrderID)
+    secondProjection := findProfessionalOrder(projectionListBody,projectionOrderIDTwo)
+    if firstProjection == nil || firstProjection["assignment_id"] != projectionAssignmentID || firstProjection["offer_id"] != projectionOfferID {
+        t.Fatalf("first order must retain its own assignment context: %#v",projectionListBody)
+    }
+    if secondProjection == nil || secondProjection["assignment_id"] != projectionAssignmentIDTwo || secondProjection["offer_id"] != projectionOfferIDTwo {
+        t.Fatalf("second order must retain its own assignment context: %#v",projectionListBody)
+    }
+
 }
