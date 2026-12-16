@@ -366,8 +366,8 @@ jobs:
         run: |
           set -euo pipefail
           printf 'Path classification: %s\n' "$CHANGES_RESULT"
-          printf 'Flutter customer verification: %s (required=%s)\\n' "$MOBILE_CUSTOMER_RESULT" "$MOBILE_CUSTOMER_REQUIRED"
-          printf 'Flutter professional verification: %s (required=%s)\\n' "$MOBILE_PRO_RESULT" "$MOBILE_PRO_REQUIRED"
+          printf 'Flutter customer verification: %s (required=%s)\n' "$MOBILE_CUSTOMER_RESULT" "$MOBILE_CUSTOMER_REQUIRED"
+          printf 'Flutter professional verification: %s (required=%s)\n' "$MOBILE_PRO_RESULT" "$MOBILE_PRO_REQUIRED"
           printf 'Repository verification: %s\n' "$REPOSITORY_RESULT"
           printf 'PostgreSQL/browser integration: %s (required=%s)\n' "$INTEGRATION_RESULT" "$INTEGRATION_REQUIRED"
           printf 'Production image builds: %s (required=%s)\n' "$IMAGES_RESULT" "$IMAGES_REQUIRED"
@@ -391,6 +391,7 @@ jobs:
           else
             [[ "$FULL_RESULT" == "skipped" ]]
             echo "Full Compose verification explicitly skipped: no migration or Compose verification inputs changed."
+          fi
           if [[ "$MOBILE_CUSTOMER_REQUIRED" == "true" ]]; then
             [[ "$MOBILE_CUSTOMER_RESULT" == "success" ]]
           else
@@ -402,5 +403,4 @@ jobs:
           else
             [[ "$MOBILE_PRO_RESULT" == "skipped" ]]
             echo "Professional Flutter verification explicitly skipped: no professional mobile paths changed."
-          fi
           fi
