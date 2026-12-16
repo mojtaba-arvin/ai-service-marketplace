@@ -31,7 +31,10 @@ class CustomerApp extends StatelessWidget {
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF245A73)),
         useMaterial3: true,
       ),
-      home: AuthenticationGate(auth: auth, catalog: catalog, orders: orders),
+      home: FocusTraversalGroup(
+        policy: ReadingOrderTraversalPolicy(),
+        child: AuthenticationGate(auth: auth, catalog: catalog, orders: orders),
+      ),
     );
   }
 }
@@ -264,7 +267,10 @@ class _OtpSignInScreenState extends State<OtpSignInScreen> {
                         ? const SizedBox(
                             width: 20,
                             height: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
+                            child: CircularProgressIndicator(
+                strokeWidth: 2,
+                semanticsLabel: 'Processing verification request',
+              ),
                           )
                         : Text(
                             requesting ? 'Request code' : 'Verify and continue',
@@ -713,7 +719,10 @@ class _OrderComposerScreenState extends State<OrderComposerScreen> {
                       ? const SizedBox(
                           width: 20,
                           height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                          child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  semanticsLabel: 'Creating scheduled order',
+                ),
                         )
                       : const Text('Create scheduled order'),
                 ),
@@ -1721,7 +1730,11 @@ class _ErrorPanel extends StatelessWidget {
           children: [
             const Icon(Icons.cloud_off_outlined, size: 40),
             const SizedBox(height: 12),
-            Text(message, textAlign: TextAlign.center),
+            Semantics(
+            container: true,
+            liveRegion: true,
+            child: Text(message, textAlign: TextAlign.center),
+          ),
             const SizedBox(height: 12),
             OutlinedButton(onPressed: onRetry, child: Text(actionLabel)),
           ],
