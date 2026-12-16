@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -100,6 +101,22 @@ class OfflineMutationQueue {
   final int maxBytes;
   final int maxMutationBytes;
 
+  Future<void> _operationTail = Future<void>.value();
+
+  Future<T> _serialize<T>(Future<T> Function() operation) {
+    final previous = _operationTail;
+    final release = Completer<void>();
+    _operationTail = release.future;
+    return () async {
+      await previous;
+      try {
+        return await operation();
+      } finally {
+        release.complete();
+      }
+    }();
+  }
+
   Future<List<PendingMutation>> pending() async {
     final encoded = await store.read(storageKey);
     if (encoded == null || encoded.isEmpty) return <PendingMutation>[];
@@ -127,6 +144,15 @@ class OfflineMutationQueue {
   }
 
   Future<String> enqueue({
+    required String path,
+    required Map<String, dynamic> body,
+    String? idempotencyKey,
+  }) =>
+      _serialize(
+        () => _enqueue(path: path, body: body, idempotencyKey: idempotencyKey),
+      );
+
+  Future<String> _enqueue({
     required String path,
     required Map<String, dynamic> body,
     String? idempotencyKey,
@@ -178,7 +204,9 @@ class OfflineMutationQueue {
 
   /// A mutation leaves the queue only after the server confirms success.
   /// Stale or invalid requests remain visible as conflicts and are not rewritten.
-  Future<int> flush(MarketplaceApi api) async {
+  Future<int> flush(MarketplaceApi api) => _serialize(() => _flush(api));
+
+  Future<int> _flush(MarketplaceApi api) async {
     var items = List<PendingMutation>.from(await pending());
     var completed = 0;
     for (var index = 0; index < items.length; index++) {
@@ -207,7 +235,10 @@ class OfflineMutationQueue {
     return completed;
   }
 
-  Future<void> discard(String idempotencyKey) async {
+  Future<void> discard(String idempotencyKey) =>
+      _serialize(() => _discard(idempotencyKey));
+
+  Future<void> _discard(String idempotencyKey) async {
     final items = List<PendingMutation>.from(await pending())
       ..removeWhere((item) => item.idempotencyKey == idempotencyKey);
     await _save(items);
