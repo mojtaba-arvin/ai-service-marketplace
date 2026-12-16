@@ -278,9 +278,9 @@ class _OtpSignInScreenState extends State<OtpSignInScreen> {
                             width: 20,
                             height: 20,
                             child: CircularProgressIndicator(
-                strokeWidth: 2,
-                semanticsLabel: 'Processing verification request',
-              ),
+                              strokeWidth: 2,
+                              semanticsLabel: 'Processing verification request',
+                            ),
                           )
                         : Text(
                             requesting ? 'Request code' : 'Verify and continue',
@@ -746,9 +746,9 @@ class _OrderComposerScreenState extends State<OrderComposerScreen> {
                           width: 20,
                           height: 20,
                           child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  semanticsLabel: 'Creating scheduled order',
-                ),
+                            strokeWidth: 2,
+                            semanticsLabel: 'Creating scheduled order',
+                          ),
                         )
                       : const Text('Create scheduled order'),
                 ),
@@ -1544,9 +1544,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                       container: true,
                       liveRegion: true,
                       child: Text(
-                        data.online
-                            ? 'You have no confirmed orders yet.'
-                            : 'No confirmed orders can be loaded while offline.',
+                        data.online ? 'You have no confirmed orders yet.' : 'No confirmed orders can be loaded while offline.',
                         textAlign: TextAlign.center,
                       ),
                     ),
