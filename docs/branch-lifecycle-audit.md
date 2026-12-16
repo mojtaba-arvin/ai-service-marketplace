@@ -1,3 +1,17 @@
+## Live inventory follow-up — 2026-12-16 (after opening PR #891)
+
+This follow-up supersedes the immediately preceding snapshot's open-PR count and PR #889 head SHA.
+
+- Branch search remains complete: page 1 returned 3 refs with cursor `Mw`; page 2 returned 0 refs and terminal cursor `null`. The two non-default refs are `work/issue-338-execution` and `docs/issue-890-refresh-live-branch-audit`.
+- Open PR inventory now contains 2 PRs:
+  - PR #889: OPEN, Draft, mergeable; `work/issue-338-execution` at `52ce4688e1714c42251061a424c8e2e177d7761f` → `main` at `7825ac9bc1cb9c80195c7c263e08e32714158625`. Current exact-head workflows [49707939048](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49707939048) (Commit Identity), [49707938971](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49707938971) (Security), and [49707939015](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49707939015) (CI) were pending at this read. Earlier head `faf216e` had a formatter failure; that historical result does not establish the status of `52ce468`.
+  - PR #891: OPEN, non-draft, mergeable; `docs/issue-890-refresh-live-branch-audit` at `f280580e31c087ae3bd7a259ba7339b664851827` → `main` at `7825ac9bc1cb9c80195c7c263e08e32714158625`. Exact-head workflows [49707840814](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49707840814) (Security), [49707840863](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49707840863) (Commit Identity), and [49707840794](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49707840794) (CI) were queued at this read.
+- PR #889 received a documented regression fix: offline queue mutations are serialized so an order enqueued during a replay cannot be overwritten by the replay's stale snapshot; a regression test covers the in-flight enqueue case. The README remaining-work list was reconciled with the implemented nested/conditional questionnaire renderer.
+- Dispositions remain unchanged: #338 is REPAIR_THEN_REVIEW; #890/#891 is PRESERVE_ACTIVE until the audit PR merges. No deletion, merge, force-push, or protected-main write occurred in this follow-up.
+- Direct-ref and live-ruleset limitations remain as recorded in the preceding snapshot; no independent direct-ref or current ruleset result is claimed.
+
+---
+
 ## Superseding live inventory — 2026-12-16 (Issue #890)
 
 **Protected default branch:** `main` at `7825ac9bc1cb9c80195c7c263e08e32714158625` (PR #888 merge commit; also the current PR #889 base SHA and latest repository commit returned by GitHub commit search).
