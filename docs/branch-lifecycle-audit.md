@@ -1,3 +1,58 @@
+## Live inventory update — 2026-12-16 (after #893 branch reservation and PR #897 open)
+
+**Default branch:** `main` at `9e748ebc428f86c9aff8190f585a3eca88b71817`.
+
+**Complete live branch enumeration:** page 1 returned 6 refs with cursor `Ng`; page 2 returned 0 refs and terminal cursor `null`. Current inventory: 6 refs total / 5 non-default:
+
+- `main` — protected default branch at `9e748ebc428f86c9aff8190f585a3eca88b71817`.
+- `work/issue-338-execution` — PR #889, Draft/open, head `52ce4688e1714c42251061a424c8e2e177d7761f`; exact-head CI [49707939015](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49707939015) failed at the Flutter customer formatting gate (14 Dart files); Security and Commit Identity passed. Preserve unique customer-app work; disposition REPAIR_THEN_REVIEW.
+- `feature/issue-339-professional-mobile-workspace` — PR #892, Draft/open, head `92a8e938a71caf1ba4f23b111a42cc10bb48fce6`; exact-head CI [49712659888](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49712659888) failed at the Flutter professional formatting gate (11 Dart files); Security and Commit Identity passed. Preserve unique professional-app work; disposition REPAIR_THEN_REVIEW.
+- `ci/issue-893-native-secure-store-tests` — Issue #893 reserved branch at base SHA `9e748ebc428f86c9aff8190f585a3eca88b71817`; no unique commit and no PR. The GitHub Connector write was rejected by the branch-protection rule requiring PR changes and 7 checks. Keep the reservation pending the authorized Gateway App path; do not bypass the ruleset. Disposition PRESERVE_PENDING_GATEWAY_WRITE.
+- `docs/issue-894-refresh-branch-lifecycle-after-mobile-work` — PR #897, open/non-draft, head `7258c174c2436dc02f26641a597694eeaa74dc63`, based on current `main`. CI [49712516399](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49712516399), Security [49712516382](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49712516382), and Commit Identity [49712516552](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49712516552) passed at this snapshot. Disposition PRESERVE_ACTIVE until docs PR merge and auto-delete.
+- `ci/issue-895-dart-format-artifact` — PR #896, open/non-draft, head `d47fcc0e854a2326fa7426070cfa8ee2db69993a`, based on current `main`. CI [49712400837](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49712400837), Security [49712400704](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49712400704), and Commit Identity [49712400763](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49712400763) passed. A merge attempt was rejected because the required `guard` check was still queued; no bypass used. Disposition PRESERVE_ACTIVE pending the required guard result and merge.
+
+**Open-PR inventory:** complete repository PR search returned #889, #892, #896 and #897. PR #891 merged at the current `main` SHA; its `docs/issue-890-refresh-live-branch-audit` ref is absent. Issues #802/#803 are complete; the historical 235-ref inventory is not current.
+
+**External execution dependency:** Gateway qualification request [#6897](https://github.com/mojtaba-arvin/github-agent-gateway/issues/6897) passed Preview but remains queued for Apply; its durable queue wake is tracked in Gateway bug [#6843](https://github.com/mojtaba-arvin/github-agent-gateway/issues/6843), with repair PR #6880. PR #6880's stale one-runner-topology tests have been updated; exact-head Repository policy run [49713723068](https://github.com/mojtaba-arvin/github-agent-gateway/actions/runs/49713723068) is queued. The Gateway App route is required for PR branch update, protected workflow-file creation and check-run inspection; no direct-main write or ruleset bypass is used.
+
+**Product/contract follow-ups:** #339 client queue work is in Draft PR #892. Existing `GET /v1/professional/orders` still omits `assignment_id` and `offer_id` for pre-existing assignments (#343, coordinated through #232); service-area and availability list/update/deactivate endpoints remain absent (#9, coordinated through #232). Native POQ codec CI is tracked by #893. Formatting-patch diagnostics are tracked by #895.
+
+**Acceptance ledger:** `feature_list.json` remains 95 feature records with zero accepted; no `passes` or `verified_by` fields changed.
+
+---
+
+## Historical snapshot — 2026-12-16 (after PR #891 merge; before #893 branch reservation and PR #897 open)
+
+**Default branch:** `main` at `9e748ebc428f86c9aff8190f585a3eca88b71817`.
+
+**Complete live branch enumeration:** page 1 returned 5 refs with cursor `NQ`; page 2 returned 0 refs and terminal cursor `null`. Current inventory: 5 refs total / 4 non-default:
+
+- `main` — protected default branch at `9e748ebc428f86c9aff8190f585a3eca88b71817`.
+- `work/issue-338-execution` — PR #889, Draft/open, head `52ce4688e1714c42251061a424c8e2e177d7761f`, base SHA `7825ac9bc1cb9c80195c7c263e08e32714158625`. Exact-head CI run [49707939015](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49707939015) failed only at the Flutter customer formatting gate (14 Dart files reported); Repository Verification passed, Security [49707938971](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49707938971) passed, and latest Commit Identity [49708247658](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49708247658) passed. Analysis and Flutter tests were not reached.
+- `feature/issue-339-professional-mobile-workspace` — PR #892, Draft/open, head `a45677bd28adbc991a2c07648480fab229bc0694`, base SHA `7825ac9bc1cb9c80195c7c263e08e32714158625`. Exact-head CI run [49711368666](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49711368666) failed at the Flutter professional formatting gate (11 Dart files reported); Repository Verification passed, Security [49711368613](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49711368613) passed, and Commit Identity [49711583555](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49711583555) passed. Analysis and Flutter tests were not reached.
+- `docs/issue-894-refresh-branch-lifecycle-after-mobile-work` — Issue #894 documentation branch, created from `main` at `9e748ebc428f86c9aff8190f585a3eca88b71817`; this PR will carry the present snapshot. Preserve until its documentation PR merges; normal post-merge auto-delete is expected.
+- `ci/issue-895-dart-format-artifact` — PR #896, non-draft/open, head `d47fcc0e854a2326fa7426070cfa8ee2db69993a`, based on current `main` SHA `9e748ebc428f86c9aff8190f585a3eca88b71817`. Exact-head CI [49712400837](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49712400837), Security [49712400704](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49712400704), and Commit Identity [49712400763](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49712400763) were queued at this snapshot. The workflow is read-only and publishes a formatter patch artifact; it does not push or modify PR branches.
+
+**Open-PR inventory:** complete repository PR search returned exactly #889, #892 and #896. PR #891 merged at the current `main` SHA; its `docs/issue-890-refresh-live-branch-audit` ref is absent from the complete branch enumeration. Issues #802/#803 are completed; the older 235-ref inventory is historical, not the current branch count.
+
+**Dispositions:**
+
+| Ref | Work | Disposition | Next action |
+|---|---|---|---|
+| `work/issue-338-execution` | #338 / PR #889 | REPAIR_THEN_REVIEW | Use the exact-head formatter artifact, apply the patch, rerun formatter, analysis, Flutter tests and required checks. Preserve unique customer-app work. |
+| `feature/issue-339-professional-mobile-workspace` | #339 / PR #892 | REPAIR_THEN_REVIEW | Apply exact-head formatter output, rerun all Flutter checks, then resolve API/native-test dependencies before considering merge. Preserve unique professional-app work. |
+| `docs/issue-894-refresh-branch-lifecycle-after-mobile-work` | #894 | PRESERVE_ACTIVE | Complete this audit/progress update, open its docs PR, merge after checks, allow auto-delete. |
+| `ci/issue-895-dart-format-artifact` | #895 / PR #896 | PRESERVE_ACTIVE | Verify the read-only workflow PR; after merge, rerun #889/#892 CI and retrieve exact-head formatter patches. |
+| `docs/issue-890-refresh-live-branch-audit` | #890 / PR #891 | MERGED_AND_AUTO_DELETED | Confirmed absent from the current branch enumeration. |
+
+No non-default branch is a safe deletion candidate: all four current non-default refs are tied to active, unique work. No GH-005 deletion request is warranted. No force-push, direct-main write, or feature acceptance change occurred.
+
+**Product/contract follow-ups:** #339 client queue work is in Draft PR #892. Existing `GET /v1/professional/orders` still omits `assignment_id` and `offer_id` for pre-existing assignments (#343, coordinated through #232); service-area and availability list/update/deactivate endpoints remain absent (#9, coordinated through #232). Native POQ codec CI is tracked by #893. Formatting-patch diagnostics are tracked by #895.
+
+**Acceptance ledger:** `feature_list.json` contains 95 feature records; 0 have a true `passes` value or a `verified_by` value. This audit changed none of those fields.
+
+---
+
 ## Live inventory follow-up — 2026-12-16 (after opening PR #891)
 
 This follow-up supersedes the immediately preceding snapshot's open-PR count and PR #889 head SHA.
