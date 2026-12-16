@@ -49,7 +49,7 @@ class CatalogSnapshot {
 
   factory CatalogSnapshot.fromJson(Map<String, dynamic> json) {
     final rawItems = json['items'];
-    if (rawItems is! List) {
+    if (rawItems is! List<Object?>) {
       throw const FormatException('The catalog response did not contain an item list.');
     }
     return CatalogSnapshot(

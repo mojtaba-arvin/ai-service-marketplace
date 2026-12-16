@@ -97,7 +97,7 @@ class OfflineMutationQueue {
     final encoded = await store.read(storageKey);
     if (encoded == null || encoded.isEmpty) return <PendingMutation>[];
     final decoded = jsonDecode(encoded);
-    if (decoded is! List) throw const FormatException('Encrypted offline queue is corrupt.');
+    if (decoded is! List<Object?>) throw const FormatException('Encrypted offline queue is corrupt.');
     return decoded
         .whereType<Map<String, dynamic>>()
         .map(PendingMutation.fromJson)
@@ -178,7 +178,7 @@ class OfflineMutationQueue {
   }
 
   void _rejectSensitiveFields(Object? value) {
-    if (value is Map) {
+    if (value is Map<Object?, Object?>) {
       for (final entry in value.entries) {
         final key = entry.key.toString().toLowerCase();
         if (const [
@@ -201,7 +201,7 @@ class OfflineMutationQueue {
         }
         _rejectSensitiveFields(entry.value);
       }
-    } else if (value is List) {
+    } else if (value is List<Object?>) {
       for (final item in value) {
         _rejectSensitiveFields(item);
       }

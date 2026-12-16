@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -8,6 +9,7 @@ void main() {
   late HttpServer server;
   late MarketplaceApi api;
   late String? token;
+  StreamSubscription<HttpRequest>? serverSubscription;
 
   setUp(() async {
     token = 'session-test-token';
@@ -19,6 +21,7 @@ void main() {
   });
 
   tearDown(() async {
+    await serverSubscription?.cancel();
     api.close(force: true);
     await server.close(force: true);
   });
@@ -71,7 +74,7 @@ void main() {
     api.refreshSession = () async {
       token = 'rotated-access-token';
     };
-    server.listen((request) async {
+    serverSubscription = server.listen((request) async {
       requests++;
       if (requests == 1) {
         expect(request.headers.value(HttpHeaders.authorizationHeader), 'Bearer expired-token');

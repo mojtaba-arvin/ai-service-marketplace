@@ -39,7 +39,7 @@ class OrderHistoryPage {
 
   factory OrderHistoryPage.fromJson(Map<String, dynamic> json) {
     final rawItems = json['items'];
-    if (rawItems is! List) {
+    if (rawItems is! List<Object?>) {
       throw const FormatException('The order history response did not contain items.');
     }
     final orders = <OrderSummary>[];

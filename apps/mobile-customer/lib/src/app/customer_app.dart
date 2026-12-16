@@ -538,7 +538,7 @@ class _QuestionFieldsState extends State<_QuestionFields> {
     if (properties is! Map<String, dynamic>) {
       return const Text('This questionnaire does not expose a supported field layout.');
     }
-    final requiredFields = widget.schema['required'] is List
+    final requiredFields = widget.schema['required'] is List<Object?>
         ? (widget.schema['required'] as List).whereType<String>().toSet()
         : <String>{};
     return Column(
@@ -554,7 +554,7 @@ class _QuestionFieldsState extends State<_QuestionFields> {
     final type = rawSchema['type'];
     final title = rawSchema['title'] is String ? rawSchema['title'] as String : name;
     final enumValues = rawSchema['enum'];
-    if (enumValues is List && enumValues.whereType<String>().isNotEmpty) {
+    if (enumValues is List<Object?> && enumValues.whereType<String>().isNotEmpty) {
       final values = enumValues.whereType<String>().toList(growable: false);
       return DropdownButtonFormField<String>(
         initialValue: widget.answers[name] as String?,
@@ -722,7 +722,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
               Text('Price snapshot: ' + _money(amount, currency)),
               const Divider(height: 32),
               Text('Timeline', style: Theme.of(context).textTheme.titleMedium),
-              if (events is List)
+              if (events is List<Object?>)
                 for (final event in events.whereType<Map<String, dynamic>>())
                   ListTile(
                     contentPadding: EdgeInsets.zero,
