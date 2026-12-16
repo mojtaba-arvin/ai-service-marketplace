@@ -29,9 +29,9 @@ Local HTTP is accepted only for loopback tests. Production endpoints must use HT
 
 - OTP request and verification, authenticated identity lookup, automatic refresh-on-401, and session revocation.
 - Session tokens encrypted through Android Keystore AES-256-GCM or iOS CryptoKit AES-GCM with device-only Keychain key material.
-- Visible catalog and published questionnaire lookup.
+- Visible catalog and published questionnaire lookup, including nested objects, scalar/object arrays, enum and scalar bounds, conditional visibility/requiredness, and hidden-answer pruning.
 - Scheduled-order creation with a stable per-draft idempotency key.
-- Customer order history and server-owned timeline display.
+- Customer order history and server-owned timeline display, including immutable price-version and published form-version context.
 - A bounded encrypted offline order queue; network/timeout failures preserve the original idempotency key, and the same request is replayed on app resume or order-history refresh.
 - Server revalidation failures (403/404/409/422) remain visible as conflicts and are never silently rewritten. Users can explicitly discard a conflicted local draft.
 - Sensitive credentials, payment values, contact phone values, and evidence/file fields are rejected from offline queue payloads.
