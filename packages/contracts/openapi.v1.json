@@ -869,11 +869,11 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response; the exact JSON envelope is described by the current handler and integration tests.",
+            "description": "Assigned orders for the authenticated professional. Legacy assignments may omit assignment_id and offer_id.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Object"
+                  "$ref": "#/components/schemas/ProfessionalOrderList"
                 }
               }
             }
@@ -14293,6 +14293,72 @@
           },
           "active": {
             "type": "boolean"
+          }
+        }
+      },
+      "ProfessionalOrder": {
+        "type": "object",
+        "required": [
+          "id",
+          "amount_minor",
+          "currency",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "amount_minor": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "accepted",
+              "in_progress"
+            ]
+          },
+          "scheduled_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "country_code": {
+            "type": "string"
+          },
+          "region_code": {
+            "type": "string"
+          },
+          "city_code": {
+            "type": "string"
+          },
+          "area_code": {
+            "type": "string"
+          },
+          "assignment_id": {
+            "type": "string",
+            "description": "Persisted dispatch_assignments.id for this order and currently assigned professional. Omitted for legacy assigned orders without an assignment row."
+          },
+          "offer_id": {
+            "type": "string",
+            "description": "Persisted accepted dispatch_offers.id referenced by the assignment. Omitted for legacy assigned orders without an assignment row."
+          }
+        }
+      },
+      "ProfessionalOrderList": {
+        "type": "object",
+        "required": [
+          "orders"
+        ],
+        "properties": {
+          "orders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProfessionalOrder"
+            }
           }
         }
       }
