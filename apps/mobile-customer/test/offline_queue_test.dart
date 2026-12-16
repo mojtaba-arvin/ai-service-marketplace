@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:marketplace_customer/src/api/marketplace_api.dart';
 import 'package:marketplace_customer/src/offline/offline_queue.dart';
 
 class FakeSecureQueueStore implements SecureQueueStore {
@@ -70,5 +73,75 @@ void main() {
       queue.enqueue(path: '/v1/operator/orders', body: {'menu_id': 'menu-1'}),
       throwsArgumentError,
     );
+  });
+
+  test('replays the original idempotency key and removes only after server success', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final store = FakeSecureQueueStore();
+    final queue = OfflineMutationQueue(store: store);
+    await queue.enqueue(
+      path: '/v1/orders',
+      body: {'menu_id': 'menu-1'},
+      idempotencyKey: 'customer-order-replay-key',
+    );
+    final api = MarketplaceApi(
+      baseUri: Uri.parse('http://127.0.0.1:' + server.port.toString() + '/'),
+      accessTokenProvider: () async => 'session-token',
+    );
+
+    try {
+      final requestSeen = server.first;
+      final flush = queue.flush(api);
+      final request = await requestSeen;
+      expect(request.headers.value('Idempotency-Key'), 'customer-order-replay-key');
+      expect(request.headers.value(HttpHeaders.authorizationHeader), 'Bearer session-token');
+      request.response
+        ..statusCode = HttpStatus.created
+        ..headers.contentType = ContentType.json
+        ..write('{"order":{"id":"order-1"}}');
+      await request.response.close();
+
+      expect(await flush, 1);
+      expect(await queue.pending(), isEmpty);
+    } finally {
+      api.close(force: true);
+      await server.close(force: true);
+    }
+  });
+
+  test('retains a server conflict for user review instead of rewriting it', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final store = FakeSecureQueueStore();
+    final queue = OfflineMutationQueue(store: store);
+    await queue.enqueue(
+      path: '/v1/orders',
+      body: {'menu_id': 'menu-1'},
+      idempotencyKey: 'customer-order-conflict-key',
+    );
+    final api = MarketplaceApi(
+      baseUri: Uri.parse('http://127.0.0.1:' + server.port.toString() + '/'),
+      accessTokenProvider: () async => 'session-token',
+    );
+
+    try {
+      final requestSeen = server.first;
+      final flush = queue.flush(api);
+      final request = await requestSeen;
+      request.response
+        ..statusCode = HttpStatus.conflict
+        ..headers.contentType = ContentType.json
+        ..write('{"message":"stale price","code":"stale_price"}');
+      await request.response.close();
+
+      expect(await flush, 0);
+      final pending = await queue.pending();
+      expect(pending, hasLength(1));
+      expect(pending.single.conflict, isTrue);
+      await queue.discard('customer-order-conflict-key');
+      expect(await queue.pending(), isEmpty);
+    } finally {
+      api.close(force: true);
+      await server.close(force: true);
+    }
   });
 }
