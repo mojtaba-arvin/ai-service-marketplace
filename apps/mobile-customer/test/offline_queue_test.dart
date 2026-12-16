@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -21,10 +22,83 @@ class FakeSecureQueueStore implements SecureQueueStore {
   }
 }
 
+Future<OfflineMutationQueue> _boundQueue(
+  FakeSecureQueueStore store, {
+  int maxMutationBytes = 16 * 1024,
+  String identityId = 'customer-identity-1',
+}) async {
+  final queue = OfflineMutationQueue(
+    store: store,
+    maxMutationBytes: maxMutationBytes,
+  );
+  expect(await queue.bindIdentity(identityId), isTrue);
+  return queue;
+}
+
 void main() {
+  test('requires identity binding before queue access', () async {
+    final queue = OfflineMutationQueue(store: FakeSecureQueueStore());
+    await expectLater(queue.pending(), throwsStateError);
+    await expectLater(
+      queue.enqueue(path: '/v1/orders', body: {'menu_id': 'menu-1'}),
+      throwsStateError,
+    );
+  });
+
+  test('does not reassign pending requests to another identity', () async {
+    final store = FakeSecureQueueStore();
+    final original = await _boundQueue(store, identityId: 'identity-a');
+    await original.enqueue(
+      path: '/v1/orders',
+      body: {'menu_id': 'menu-1'},
+      idempotencyKey: 'customer-order-owner-bound',
+    );
+    await original.unbindIdentity();
+
+    final other = OfflineMutationQueue(store: store);
+    expect(await other.bindIdentity('identity-b'), isFalse);
+    await expectLater(other.pending(), throwsStateError);
+
+    expect(await original.bindIdentity('identity-a'), isTrue);
+    expect(await original.pending(), hasLength(1));
+  });
+
+  test('does not assign legacy unowned pending requests to an identity', () async {
+    final store = FakeSecureQueueStore()
+      ..value = jsonEncode([
+        {
+          'path': '/v1/orders',
+          'body': {'menu_id': 'legacy-menu'},
+          'idempotency_key': 'legacy-customer-order',
+          'created_at': '2026-12-16T00:00:00Z',
+          'conflict': false,
+        },
+      ]);
+    final queue = OfflineMutationQueue(store: store);
+    expect(await queue.bindIdentity('identity-a'), isFalse);
+    await expectLater(queue.pending(), throwsStateError);
+  });
+
+  test('allows a new identity after the prior queue is empty', () async {
+    final store = FakeSecureQueueStore();
+    final original = await _boundQueue(store, identityId: 'identity-a');
+    await original.enqueue(
+      path: '/v1/orders',
+      body: {'menu_id': 'menu-1'},
+      idempotencyKey: 'customer-order-cleared',
+    );
+    await original.discard('customer-order-cleared');
+    await original.unbindIdentity();
+
+    final next = OfflineMutationQueue(store: store);
+    expect(await next.bindIdentity('identity-b'), isTrue);
+    expect(await next.pending(), isEmpty);
+  });
+
+
   test('queues a bounded mutation with a stable idempotency key', () async {
     final store = FakeSecureQueueStore();
-    final queue = OfflineMutationQueue(store: store);
+    final queue = await _boundQueue(store);
     final key = await queue.enqueue(
       path: '/v1/orders',
       body: {
@@ -43,7 +117,7 @@ void main() {
   });
 
   test('does not duplicate a queued idempotency key or reuse it for another body', () async {
-    final queue = OfflineMutationQueue(store: FakeSecureQueueStore());
+    final queue = await _boundQueue(FakeSecureQueueStore());
     const body = {'menu_id': 'menu-1'};
     await queue.enqueue(
       path: '/v1/orders',
@@ -85,8 +159,8 @@ void main() {
   });
 
   test('rejects oversized mutations and non-order queue paths', () async {
-    final queue = OfflineMutationQueue(
-      store: FakeSecureQueueStore(),
+    final queue = await _boundQueue(
+      FakeSecureQueueStore(),
       maxMutationBytes: 120,
     );
     await expectLater(
