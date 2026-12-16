@@ -7,7 +7,9 @@ import 'package:flutter/services.dart';
 /// material and ciphertext stored in the device-only Keychain.
 class MarketplaceSecureStorage {
   const MarketplaceSecureStorage({
-    MethodChannel channel = const MethodChannel('ai_service_marketplace/professional_secure_store'),
+    MethodChannel channel = const MethodChannel(
+      'ai_service_marketplace/professional_secure_store',
+    ),
   }) : _channel = channel;
 
   final MethodChannel _channel;
@@ -17,7 +19,10 @@ class MarketplaceSecureStorage {
   }
 
   Future<void> writeEncrypted(String key, String value) async {
-    await _channel.invokeMethod<void>('writeEncrypted', {'key': key, 'value': value});
+    await _channel.invokeMethod<void>('writeEncrypted', {
+      'key': key,
+      'value': value,
+    });
   }
 
   Future<void> deleteEncrypted(String key) async {
@@ -25,10 +30,9 @@ class MarketplaceSecureStorage {
   }
 
   Future<String> sealQueue(String plaintext) async {
-    final envelope = await _channel.invokeMethod<String>(
-      'sealQueue',
-      {'plaintext': plaintext},
-    );
+    final envelope = await _channel.invokeMethod<String>('sealQueue', {
+      'plaintext': plaintext,
+    });
     if (envelope == null || envelope.isEmpty) {
       throw PlatformException(code: 'secure_store_error');
     }
@@ -36,10 +40,9 @@ class MarketplaceSecureStorage {
   }
 
   Future<String> openQueue(String envelope) async {
-    final plaintext = await _channel.invokeMethod<String>(
-      'openQueue',
-      {'envelope': envelope},
-    );
+    final plaintext = await _channel.invokeMethod<String>('openQueue', {
+      'envelope': envelope,
+    });
     if (plaintext == null) {
       throw PlatformException(code: 'secure_store_error');
     }
@@ -50,10 +53,9 @@ class MarketplaceSecureStorage {
       _channel.invokeMethod<String>('readQueueEnvelope');
 
   Future<void> writeQueueEnvelope(String envelope) async {
-    await _channel.invokeMethod<void>(
-      'writeQueueEnvelope',
-      {'envelope': envelope},
-    );
+    await _channel.invokeMethod<void>('writeQueueEnvelope', {
+      'envelope': envelope,
+    });
   }
 
   Future<void> deleteQueueEnvelope() async {
