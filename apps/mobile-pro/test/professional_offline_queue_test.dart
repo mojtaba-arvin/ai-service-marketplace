@@ -41,6 +41,19 @@ void main() {
     expect((commands.single as Map<String, dynamic>).keys, isNot(contains('access_token')));
   });
 
+  test('does not expose or replay a non-empty queue under another identity', () async {
+    final queue = await _queue(_MemoryQueueStorage());
+    await queue.enqueueNote(
+      orderId: 'order-1',
+      assignmentId: 'assignment-1',
+      offerId: 'offer-1',
+      note: 'Work started.',
+    );
+
+    expect(await queue.bindIdentity('identity-2'), isFalse);
+    await expectLater(queue.snapshot(), throwsStateError);
+  });
+
   test('maintains per-order sequence and dependency chain', () async {
     final queue = await _queue(_MemoryQueueStorage());
     final first = await queue.enqueueNote(
