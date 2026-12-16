@@ -11,7 +11,16 @@ void main() {
   WidgetsFlutterBinding.ensureInitialized();
   const configuredBaseUrl = String.fromEnvironment('API_BASE_URL');
   final baseUri = Uri.tryParse(configuredBaseUrl);
-  if (baseUri == null || !baseUri.hasAuthority) {
+  if (baseUri == null) {
+    runApp(const ConfigurationRequiredApp());
+    return;
+  }
+  final isLoopback = baseUri.host == 'localhost' ||
+      baseUri.host == '127.0.0.1' ||
+      baseUri.host == '::1';
+  final secureOrigin = baseUri.scheme == 'https' ||
+      (baseUri.scheme == 'http' && isLoopback);
+  if (!baseUri.hasAuthority || !secureOrigin) {
     runApp(const ConfigurationRequiredApp());
     return;
   }
