@@ -448,6 +448,7 @@ class _OrderComposerScreenState extends State<OrderComposerScreen> {
     });
     try {
       final form = await _form;
+      if (form != null) _pruneAnswers(form.schema, _answers, _answers);
       final order = await widget.orders.createScheduled(
         menuId: widget.item.menuId,
         scheduledAt: _scheduledAt,
@@ -542,7 +543,7 @@ class _OrderComposerScreenState extends State<OrderComposerScreen> {
                   const SizedBox(height: 20),
                   Text('Service questions', style: Theme.of(context).textTheme.titleLarge),
                   const SizedBox(height: 8),
-                  _QuestionFields(schema: form.schema, answers: _answers),
+                  _QuestionFields(schema: form.schema, answers: _answers, onChanged: () => setState(() {})),
                 ],
                 if (_error != null) ...[
                   const SizedBox(height: 12),
@@ -565,10 +566,15 @@ class _OrderComposerScreenState extends State<OrderComposerScreen> {
 }
 
 class _QuestionFields extends StatefulWidget {
-  const _QuestionFields({required this.schema, required this.answers});
+  const _QuestionFields({
+    required this.schema,
+    required this.answers,
+    required this.onChanged,
+  });
 
   final Map<String, dynamic> schema;
   final Map<String, dynamic> answers;
+  final VoidCallback onChanged;
 
   @override
   State<_QuestionFields> createState() => _QuestionFieldsState();
@@ -576,83 +582,527 @@ class _QuestionFields extends StatefulWidget {
 
 class _QuestionFieldsState extends State<_QuestionFields> {
   @override
+  void initState() {
+    super.initState();
+    _initializeRequiredValues(widget.schema, widget.answers, widget.answers);
+  }
+
+  @override
+  void didUpdateWidget(covariant _QuestionFields oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _initializeRequiredValues(widget.schema, widget.answers, widget.answers);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final properties = widget.schema['properties'];
-    if (properties is! Map<String, dynamic>) {
-      return const Text('This questionnaire does not expose a supported field layout.');
-    }
-    final requiredFields = widget.schema['required'] is List<Object?>
-        ? (widget.schema['required'] as List).whereType<String>().toSet()
-        : <String>{};
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: _renderProperties(
+        widget.schema,
+        widget.answers,
+        widget.answers,
+        onChanged: widget.onChanged,
+      ),
+    );
+  }
+
+  List<Widget> _renderProperties(
+    Map<String, dynamic> objectSchema,
+    Map<String, dynamic> values,
+    Map<String, dynamic> rootAnswers, {
+    required VoidCallback onChanged,
+  }) {
+    final properties = objectSchema['properties'];
+    if (properties is! Map<String, dynamic>) {
+      return const [Text('This questionnaire object has no supported properties.')];
+    }
+    final requiredFields = objectSchema['required'] is List<Object?>
+        ? (objectSchema['required'] as List<Object?>).whereType<String>().toSet()
+        : <String>{};
+    final fields = <Widget>[];
+    for (final entry in properties.entries) {
+      final rawSchema = entry.value;
+      if (rawSchema is! Map<String, dynamic>) continue;
+      if (!_isVisible(rawSchema, rootAnswers)) continue;
+      final required = requiredFields.contains(entry.key) ||
+          _conditionIsTrue(rawSchema['requiredWhen'], rootAnswers);
+      fields.add(
+        _renderField(
+          name: entry.key,
+          schema: rawSchema,
+          values: values,
+          rootAnswers: rootAnswers,
+          required: required,
+          onChanged: onChanged,
+        ),
+      );
+    }
+    return fields;
+  }
+
+  Widget _renderField({
+    required String name,
+    required Map<String, dynamic> schema,
+    required Map<String, dynamic> values,
+    required Map<String, dynamic> rootAnswers,
+    required bool required,
+    required VoidCallback onChanged,
+  }) {
+    final title = schema['title'] is String ? schema['title'] as String : name;
+    final type = schema['type'];
+    final current = values[name];
+
+    if (type == 'object') {
+      final nested = current is Map<String, dynamic> ? current : <String, dynamic>{};
+      final children = _renderProperties(
+        schema,
+        nested,
+        rootAnswers,
+        onChanged: () {
+          values[name] = nested;
+          onChanged();
+        },
+      );
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(title, style: Theme.of(context).textTheme.titleMedium),
+            ...children,
+          ],
+        ),
+      );
+    }
+
+    if (type == 'array') {
+      return _renderArray(
+        name: name,
+        title: title,
+        schema: schema,
+        values: values,
+        rootAnswers: rootAnswers,
+        required: required,
+        onChanged: onChanged,
+      );
+    }
+
+    return _renderScalar(
+      name: name,
+      title: title,
+      schema: schema,
+      values: values,
+      current: current,
+      required: required,
+      onChanged: onChanged,
+    );
+  }
+
+  Widget _renderArray({
+    required String name,
+    required String title,
+    required Map<String, dynamic> schema,
+    required Map<String, dynamic> values,
+    required Map<String, dynamic> rootAnswers,
+    required bool required,
+    required VoidCallback onChanged,
+  }) {
+    final itemSchema = schema['items'];
+    if (itemSchema is! Map<String, dynamic>) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Text('$title: this array has no supported item schema.'),
+      );
+    }
+    final rawItems = values[name];
+    final initialItems = rawItems is List<Object?> ? rawItems : <Object?>[];
+    final minItems = schema['minItems'] is int ? schema['minItems'] as int : 0;
+    final maxItems = schema['maxItems'] is int ? schema['maxItems'] as int : 100;
+
+    return FormField<List<Object?>>(
+      key: ValueKey<String>('array:$name'),
+      initialValue: initialItems,
+      validator: (items) {
+        final count = items?.length ?? 0;
+        if (required && items == null) return 'Required';
+        if (count < minItems) return 'Add at least $minItems item(s).';
+        if (count > maxItems) return 'Use no more than $maxItems item(s).';
+        return null;
+      },
+      builder: (state) {
+        final items = state.value ?? initialItems;
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(title, style: Theme.of(context).textTheme.titleMedium),
+              for (var index = 0; index < items.length; index++)
+                _renderArrayItem(
+                  name: name,
+                  index: index,
+                  itemSchema: itemSchema,
+                  items: items,
+                  values: values,
+                  rootAnswers: rootAnswers,
+                  state: state,
+                  onChanged: onChanged,
+                  minItems: minItems,
+                ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: items.length >= maxItems
+                      ? null
+                      : () {
+                          final next = List<Object?>.from(items)
+                            ..add(_defaultArrayItem(itemSchema));
+                          values[name] = next;
+                          state.didChange(next);
+                          onChanged();
+                        },
+                  icon: const Icon(Icons.add),
+                  label: const Text('Add item'),
+                ),
+              ),
+              if (state.errorText != null)
+                Text(
+                  state.errorText!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _renderArrayItem({
+    required String name,
+    required int index,
+    required Map<String, dynamic> itemSchema,
+    required List<Object?> items,
+    required Map<String, dynamic> values,
+    required Map<String, dynamic> rootAnswers,
+    required FormFieldState<List<Object?>> state,
+    required VoidCallback onChanged,
+    required int minItems,
+  }) {
+    final type = itemSchema['type'];
+    final item = items[index];
+    if (type == 'object') {
+      final itemValues = item is Map<String, dynamic> ? item : <String, dynamic>{};
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(child: Text('Item ${index + 1}')),
+                  IconButton(
+                    tooltip: 'Remove item',
+                    onPressed: items.length <= minItems
+                        ? null
+                        : () {
+                            final next = List<Object?>.from(items)..removeAt(index);
+                            values[name] = next;
+                            state.didChange(next);
+                            onChanged();
+                          },
+                    icon: const Icon(Icons.delete_outline),
+                  ),
+                ],
+              ),
+              ..._renderProperties(
+                itemSchema,
+                itemValues,
+                rootAnswers,
+                onChanged: () {
+                  final next = List<Object?>.from(items);
+                  next[index] = itemValues;
+                  values[name] = next;
+                  state.didChange(next);
+                  onChanged();
+                },
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final holder = <String, dynamic>{'value': item};
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (final entry in properties.entries)
-          _field(entry.key, entry.value, requiredFields.contains(entry.key)),
+        Expanded(
+          child: _renderScalar(
+            name: 'value',
+            title: 'Item ${index + 1}',
+            schema: itemSchema,
+            values: holder,
+            current: item,
+            required: true,
+            onChanged: () {
+              final next = List<Object?>.from(items);
+              next[index] = holder['value'];
+              values[name] = next;
+              state.didChange(next);
+              onChanged();
+            },
+          ),
+        ),
+        IconButton(
+          tooltip: 'Remove item',
+          onPressed: items.length <= minItems
+              ? null
+              : () {
+                  final next = List<Object?>.from(items)..removeAt(index);
+                  values[name] = next;
+                  state.didChange(next);
+                  onChanged();
+                },
+          icon: const Icon(Icons.delete_outline),
+        ),
       ],
     );
   }
 
-  Widget _field(String name, Object? rawSchema, bool required) {
-    if (rawSchema is! Map<String, dynamic>) return const SizedBox.shrink();
-    final type = rawSchema['type'];
-    final title = rawSchema['title'] is String ? rawSchema['title'] as String : name;
-    final enumValues = rawSchema['enum'];
-    if (enumValues is List<Object?> && enumValues.whereType<String>().isNotEmpty) {
-      final values = enumValues.whereType<String>().toList(growable: false);
-      return DropdownButtonFormField<String>(
-        initialValue: widget.answers[name] as String?,
+  Widget _renderScalar({
+    required String name,
+    required String title,
+    required Map<String, dynamic> schema,
+    required Map<String, dynamic> values,
+    required Object? current,
+    required bool required,
+    required VoidCallback onChanged,
+  }) {
+    final enumValues = schema['enum'];
+    if (enumValues is List<Object?> && enumValues.isNotEmpty) {
+      final choices = enumValues.whereType<Object>().toList(growable: false);
+      final selected = choices.contains(current) ? current : null;
+      return DropdownButtonFormField<Object?>(
+        key: ValueKey<String>('enum:$name:$title'),
+        initialValue: selected,
         decoration: InputDecoration(labelText: title),
-        items: values.map((value) => DropdownMenuItem(value: value, child: Text(value))).toList(),
+        items: [
+          if (!required)
+            const DropdownMenuItem<Object?>(value: null, child: Text('Not selected')),
+          for (final value in choices)
+            DropdownMenuItem<Object?>(value: value, child: Text(value.toString())),
+        ],
         validator: required ? (value) => value == null ? 'Required' : null : null,
-        onChanged: (value) => setState(() {
+        onChanged: (value) {
           if (value == null) {
-            widget.answers.remove(name);
+            values.remove(name);
           } else {
-            widget.answers[name] = value;
+            values[name] = value;
           }
-        }),
+          onChanged();
+        },
       );
     }
+
+    final type = schema['type'];
     if (type == 'boolean') {
-      if (required && !widget.answers.containsKey(name)) widget.answers[name] = false;
       return SwitchListTile(
         contentPadding: EdgeInsets.zero,
         title: Text(title),
-        value: widget.answers[name] == true,
-        onChanged: (value) => setState(() => widget.answers[name] = value),
+        value: current == true,
+        onChanged: (value) {
+          values[name] = value;
+          onChanged();
+        },
       );
     }
+
     if (type == 'string' || type == 'integer' || type == 'number') {
       final numeric = type == 'integer' || type == 'number';
       return TextFormField(
-        initialValue: widget.answers[name]?.toString() ?? '',
+        key: ValueKey<String>('text:$name:$title'),
+        initialValue: current?.toString() ?? '',
         keyboardType: numeric ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
         decoration: InputDecoration(labelText: title),
-        validator: (value) {
-          final text = value?.trim() ?? '';
-          if (required && text.isEmpty) return 'Required';
-          if (text.isEmpty) return null;
-          if (type == 'integer' && int.tryParse(text) == null) return 'Enter a whole number';
-          if (type == 'number' && double.tryParse(text) == null) return 'Enter a number';
-          return null;
-        },
+        validator: (value) => _validateScalar(value, schema, required),
         onChanged: (value) {
-          if (value.trim().isEmpty) {
-            widget.answers.remove(name);
+          final text = value.trim();
+          if (text.isEmpty) {
+            values.remove(name);
           } else if (type == 'integer') {
-            widget.answers[name] = int.tryParse(value);
+            final parsed = int.tryParse(text);
+            if (parsed != null) values[name] = parsed;
           } else if (type == 'number') {
-            widget.answers[name] = double.tryParse(value);
+            final parsed = double.tryParse(text);
+            if (parsed != null) values[name] = parsed;
           } else {
-            widget.answers[name] = value;
+            values[name] = value;
           }
+          onChanged();
         },
       );
     }
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Text(title + ': this field type is not supported by this client version.'),
+      child: Text('$title: this field type is not supported by this client version.'),
     );
+  }
+}
+
+void _initializeRequiredValues(
+  Map<String, dynamic> schema,
+  Map<String, dynamic> values,
+  Map<String, dynamic> rootAnswers,
+) {
+  final properties = schema['properties'];
+  if (properties is! Map<String, dynamic>) return;
+  final requiredFields = schema['required'] is List<Object?>
+      ? (schema['required'] as List<Object?>).whereType<String>().toSet()
+      : <String>{};
+  for (final entry in properties.entries) {
+    final fieldSchema = entry.value;
+    if (fieldSchema is! Map<String, dynamic>) continue;
+    if (!_isVisible(fieldSchema, rootAnswers)) continue;
+    final isRequired = requiredFields.contains(entry.key) ||
+        _conditionIsTrue(fieldSchema['requiredWhen'], rootAnswers);
+    final type = fieldSchema['type'];
+    if (isRequired && !values.containsKey(entry.key)) {
+      if (type == 'boolean') values[entry.key] = false;
+      if (type == 'object') values[entry.key] = <String, dynamic>{};
+      if (type == 'array') values[entry.key] = <Object?>[];
+    }
+    final current = values[entry.key];
+    if (type == 'object' && current is Map<String, dynamic>) {
+      _initializeRequiredValues(fieldSchema, current, rootAnswers);
+    }
+    if (type == 'array' && current is List<Object?>) {
+      final items = fieldSchema['items'];
+      if (items is Map<String, dynamic> && items['type'] == 'object') {
+        for (final item in current) {
+          if (item is Map<String, dynamic>) {
+            _initializeRequiredValues(items, item, rootAnswers);
+          }
+        }
+      }
+    }
+  }
+}
+
+void _pruneAnswers(
+  Map<String, dynamic> schema,
+  Map<String, dynamic> values,
+  Map<String, dynamic> rootAnswers,
+) {
+  final properties = schema['properties'];
+  if (properties is! Map<String, dynamic>) return;
+  for (final entry in properties.entries) {
+    final fieldSchema = entry.value;
+    if (fieldSchema is! Map<String, dynamic>) continue;
+    if (!_isVisible(fieldSchema, rootAnswers)) {
+      values.remove(entry.key);
+      continue;
+    }
+    final current = values[entry.key];
+    if (fieldSchema['type'] == 'object' && current is Map<String, dynamic>) {
+      _pruneAnswers(fieldSchema, current, rootAnswers);
+    }
+    if (fieldSchema['type'] == 'array' && current is List<Object?>) {
+      final items = fieldSchema['items'];
+      if (items is Map<String, dynamic> && items['type'] == 'object') {
+        for (final item in current) {
+          if (item is Map<String, dynamic>) _pruneAnswers(items, item, rootAnswers);
+        }
+      }
+    }
+  }
+}
+
+bool _isVisible(Map<String, dynamic> schema, Map<String, dynamic> rootAnswers) {
+  final condition = schema['visibleWhen'];
+  return condition == null || _conditionIsTrue(condition, rootAnswers);
+}
+
+bool _conditionIsTrue(Object? raw, Map<String, dynamic> rootAnswers) {
+  if (raw is! Map<String, dynamic>) return false;
+  if (raw.containsKey('field')) {
+    final field = raw['field'];
+    if (field is! String || !rootAnswers.containsKey(field)) return false;
+    final source = rootAnswers[field];
+    final value = raw['value'];
+    switch (raw['op']) {
+      case 'eq':
+        return source == value;
+      case 'ne':
+        return source != value;
+      case 'in':
+        return value is List<Object?> && value.contains(source);
+      case 'not_in':
+        return value is List<Object?> && !value.contains(source);
+      default:
+        return false;
+    }
+  }
+  if (raw.containsKey('all')) {
+    final children = raw['all'];
+    return children is List<Object?> &&
+        children.isNotEmpty &&
+        children.every((child) => _conditionIsTrue(child, rootAnswers));
+  }
+  if (raw.containsKey('any')) {
+    final children = raw['any'];
+    return children is List<Object?> &&
+        children.isNotEmpty &&
+        children.any((child) => _conditionIsTrue(child, rootAnswers));
+  }
+  if (raw.containsKey('not')) {
+    return !_conditionIsTrue(raw['not'], rootAnswers);
+  }
+  return false;
+}
+
+String? _validateScalar(String? raw, Map<String, dynamic> schema, bool required) {
+  final value = raw?.trim() ?? '';
+  if (value.isEmpty) return required ? 'Required' : null;
+  final type = schema['type'];
+  if (type == 'string') {
+    final minLength = schema['minLength'] is int ? schema['minLength'] as int : null;
+    final maxLength = schema['maxLength'] is int ? schema['maxLength'] as int : null;
+    if (minLength != null && value.length < minLength) return 'Use at least $minLength characters';
+    if (maxLength != null && value.length > maxLength) return 'Use no more than $maxLength characters';
+  } else if (type == 'integer') {
+    final parsed = int.tryParse(value);
+    if (parsed == null) return 'Enter a whole number';
+    final minimum = schema['minimum'];
+    final maximum = schema['maximum'];
+    if (minimum is num && parsed < minimum) return 'Minimum value is $minimum';
+    if (maximum is num && parsed > maximum) return 'Maximum value is $maximum';
+  } else if (type == 'number') {
+    final parsed = double.tryParse(value);
+    if (parsed == null) return 'Enter a number';
+    final minimum = schema['minimum'];
+    final maximum = schema['maximum'];
+    if (minimum is num && parsed < minimum) return 'Minimum value is $minimum';
+    if (maximum is num && parsed > maximum) return 'Maximum value is $maximum';
+  }
+  return null;
+}
+
+Object? _defaultArrayItem(Map<String, dynamic> schema) {
+  switch (schema['type']) {
+    case 'string':
+      return '';
+    case 'integer':
+      return 0;
+    case 'number':
+      return 0.0;
+    case 'boolean':
+      return false;
+    case 'object':
+      return <String, dynamic>{};
+    default:
+      return null;
   }
 }
 
