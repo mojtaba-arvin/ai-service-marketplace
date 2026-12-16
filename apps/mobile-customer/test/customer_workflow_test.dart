@@ -21,6 +21,8 @@ void main() {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     late StreamSubscription<HttpRequest> subscription;
     final sessions = MemorySessionStore();
+    final otpRequestHandled = Completer<void>();
+    final otpVerifyHandled = Completer<void>();
     final api = MarketplaceApi(
       baseUri: Uri.parse('http://127.0.0.1:' + server.port.toString() + '/'),
     );
@@ -56,6 +58,14 @@ void main() {
         response.write('{"message":"not found"}');
       }
       await response.close();
+      if (request.uri.path == '/v1/auth/otp/request' &&
+          !otpRequestHandled.isCompleted) {
+        otpRequestHandled.complete();
+      }
+      if (request.uri.path == '/v1/auth/otp/verify' &&
+          !otpVerifyHandled.isCompleted) {
+        otpVerifyHandled.complete();
+      }
     });
 
     try {
@@ -71,11 +81,17 @@ void main() {
       );
       await tester.enterText(find.byType(TextField).first, '+96890000000');
       await tester.tap(find.text('Request code'));
+      await tester.runAsync(
+        () => otpRequestHandled.future.timeout(const Duration(seconds: 15)),
+      );
       await tester.pumpAndSettle();
 
       expect(find.text('Verify your phone'), findsOneWidget);
       await tester.enterText(find.byType(TextField).first, '123456');
       await tester.tap(find.text('Verify and continue'));
+      await tester.runAsync(
+        () => otpVerifyHandled.future.timeout(const Duration(seconds: 15)),
+      );
       await tester.pumpAndSettle();
 
       expect(signedIn, isTrue);
@@ -95,6 +111,10 @@ void main() {
     late StreamSubscription<HttpRequest> subscription;
     Map<String, dynamic>? submittedOrder;
     String? submittedIdempotencyKey;
+    final catalogHandled = Completer<void>();
+    final formHandled = Completer<void>();
+    final orderHandled = Completer<void>();
+    final timelineHandled = Completer<void>();
     final api = MarketplaceApi(
       baseUri: Uri.parse('http://127.0.0.1:' + server.port.toString() + '/'),
       accessTokenProvider: () async => 'customer-session',
@@ -250,6 +270,24 @@ void main() {
           ..write('{"message":"not found"}');
       }
       await response.close();
+      if (request.method == 'GET' && request.uri.path == '/v1/catalog' &&
+          !catalogHandled.isCompleted) {
+        catalogHandled.complete();
+      }
+      if (request.method == 'GET' &&
+          request.uri.path == '/v1/catalog/service-forms' &&
+          !formHandled.isCompleted) {
+        formHandled.complete();
+      }
+      if (request.method == 'POST' && request.uri.path == '/v1/orders' &&
+          !orderHandled.isCompleted) {
+        orderHandled.complete();
+      }
+      if (request.method == 'GET' &&
+          request.uri.path == '/v1/orders/order-1' &&
+          !timelineHandled.isCompleted) {
+        timelineHandled.complete();
+      }
     });
 
     try {
@@ -262,11 +300,17 @@ void main() {
           ),
         ),
       );
+      await tester.runAsync(
+        () => catalogHandled.future.timeout(const Duration(seconds: 15)),
+      );
       await tester.pumpAndSettle();
       expect(find.text('Home Cleaning'), findsOneWidget);
       expect(find.text('OMR 125.00'), findsOneWidget);
 
       await tester.tap(find.text('Home Cleaning'));
+      await tester.runAsync(
+        () => formHandled.future.timeout(const Duration(seconds: 15)),
+      );
       await tester.pumpAndSettle();
       expect(find.text('Schedule service'), findsOneWidget);
 
@@ -325,6 +369,10 @@ void main() {
       await tester.enterText(find.widgetWithText(TextField, 'City'), 'city-1');
       await tester.enterText(find.widgetWithText(TextField, 'Area'), 'area-1');
       await tester.tap(find.text('Create scheduled order'));
+      await tester.runAsync(
+        () => Future.wait([orderHandled.future, timelineHandled.future])
+            .timeout(const Duration(seconds: 15)),
+      );
       await tester.pumpAndSettle();
 
       expect(find.text('Order details'), findsOneWidget);
