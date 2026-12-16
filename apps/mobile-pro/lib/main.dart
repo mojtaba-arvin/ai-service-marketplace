@@ -16,11 +16,12 @@ void main() {
     runApp(const ConfigurationRequiredApp());
     return;
   }
-  final isLoopback = baseUri.host == 'localhost' ||
+  final isLoopback =
+      baseUri.host == 'localhost' ||
       baseUri.host == '127.0.0.1' ||
       baseUri.host == '::1';
-  final secureOrigin = baseUri.scheme == 'https' ||
-      (baseUri.scheme == 'http' && isLoopback);
+  final secureOrigin =
+      baseUri.scheme == 'https' || (baseUri.scheme == 'http' && isLoopback);
   if (!baseUri.hasAuthority || !secureOrigin) {
     runApp(const ConfigurationRequiredApp());
     return;
