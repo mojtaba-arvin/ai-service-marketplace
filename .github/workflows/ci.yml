@@ -36,6 +36,8 @@ jobs:
       web_image: ${{ steps.paths.outputs.web_image }}
       images: ${{ steps.paths.outputs.images }}
       full_verify: ${{ steps.paths.outputs.full_verify }}
+      mobile_customer: ${{ steps.paths.outputs.mobile_customer }}
+      mobile_pro: ${{ steps.paths.outputs.mobile_pro }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -58,6 +60,7 @@ jobs:
           api_image=true
           web_image=true
           full_verify=false
+          changed=""
           if [[ "$EVENT_NAME" != "workflow_dispatch" ]]; then
             case "$EVENT_NAME" in
               pull_request)
@@ -115,6 +118,9 @@ jobs:
               done <<< "$changed"
             fi
           fi
+
+          mobile_outputs="$(python3 scripts/classify_mobile_changes.py <<< "$changed")"
+          printf '%s\n' "$mobile_outputs" >> "$GITHUB_OUTPUT"
 
           images=false
           if [[ "$api_image" == "true" || "$web_image" == "true" ]]; then
@@ -182,6 +188,62 @@ jobs:
           BOOTSTRAP_OPERATOR_PHONE=+96890000000
           EOF
           docker compose --env-file /tmp/mvp.env -f infra/compose.production.yml config --quiet
+
+  flutter_customer:
+    name: Flutter customer verification
+    needs: changes
+    if: needs.changes.outputs.mobile_customer == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/mobile-customer
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.0'
+          cache: true
+          cache-key: flutter-3.50.0-customer-${{ runner.os }}
+      - name: Require a complete Flutter project and lockfile
+        run: test -f pubspec.yaml && test -f pubspec.lock
+      - name: Resolve locked dependencies
+        run: flutter pub get --enforce-lockfile
+      - name: Check Dart formatting
+        run: dart format --output=none --set-exit-if-changed .
+      - name: Analyze Flutter app
+        run: flutter analyze --fatal-infos
+      - name: Run Flutter tests
+        run: flutter test --reporter expanded
+
+  flutter_professional:
+    name: Flutter professional verification
+    needs: changes
+    if: needs.changes.outputs.mobile_pro == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/mobile-pro
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.0'
+          cache: true
+          cache-key: flutter-3.50.0-professional-${{ runner.os }}
+      - name: Require a complete Flutter project and lockfile
+        run: test -f pubspec.yaml && test -f pubspec.lock
+      - name: Resolve locked dependencies
+        run: flutter pub get --enforce-lockfile
+      - name: Check Dart formatting
+        run: dart format --output=none --set-exit-if-changed .
+      - name: Analyze Flutter app
+        run: flutter analyze --fatal-infos
+      - name: Run Flutter tests
+        run: flutter test --reporter expanded
 
   integration:
     name: PostgreSQL and browser integration
