@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../api/marketplace_api.dart';
 import '../auth/auth_repository.dart';
@@ -164,7 +164,6 @@ class _OtpSignInScreenState extends State<OtpSignInScreen> {
   Future<void> _requestCode() async {
     setState(() {
       _busy = true;
-      _sessionExpired = false;
       _error = null;
     });
     try {
@@ -174,7 +173,6 @@ class _OtpSignInScreenState extends State<OtpSignInScreen> {
       if (mounted) {
         setState(() {
           _error = _errorMessage(error);
-          _sessionExpired = error is ApiException && error.isUnauthorized;
         });
       }
     } finally {
