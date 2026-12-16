@@ -10,9 +10,12 @@ void main() {
   test('loads server-owned profile, offers and assigned work', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final requests = <String>[];
+    final authorizationHeaders = <String?>[];
+    final transitionBodies = <Map<String, dynamic>>[];
 
     Future<void> respond(HttpRequest request) async {
       requests.add('${request.method} ${request.uri.path}');
+      authorizationHeaders.add(request.headers.value(HttpHeaders.authorizationHeader));
       request.response
         ..statusCode = HttpStatus.ok
         ..headers.contentType = ContentType.json;
@@ -44,6 +47,16 @@ void main() {
             'orders': [{'id': 'order-1', 'status': 'accepted'}],
           }));
           break;
+        case '/v1/professional/offers/offer-1/accept':
+          request.response
+            ..statusCode = HttpStatus.created
+            ..write('{"assignment":{"id":"assignment-1"}}');
+          break;
+        case '/v1/professional/orders/order-1/transition':
+          final body = await utf8.decoder.bind(request).join();
+          transitionBodies.add(jsonDecode(body) as Map<String, dynamic>);
+          request.response.write('{"order":{"id":"order-1","status":"in_progress"}}');
+          break;
         default:
           request.response
             ..statusCode = HttpStatus.notFound
@@ -64,6 +77,8 @@ void main() {
       final profile = await repository.profile();
       final offers = await repository.offers();
       final orders = await repository.orders();
+      await repository.respondToOffer('offer-1', 'accept');
+      await repository.transitionOrder('order-1', 'in_progress');
 
       expect(profile?.displayName, 'Professional One');
       expect(profile?.qualificationComplete, isTrue);
@@ -73,7 +88,11 @@ void main() {
         'GET /v1/professional/profile',
         'GET /v1/professional/offers',
         'GET /v1/professional/orders',
+        'POST /v1/professional/offers/offer-1/accept',
+        'POST /v1/professional/orders/order-1/transition',
       ]));
+      expect(authorizationHeaders, everyElement('Bearer session-token'));
+      expect(transitionBodies.single['to'], 'in_progress');
     } finally {
       api.close(force: true);
       await subscription.cancel();
