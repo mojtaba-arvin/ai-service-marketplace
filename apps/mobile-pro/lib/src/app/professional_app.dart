@@ -42,6 +42,7 @@ class _ProfessionalAppState extends State<ProfessionalApp> {
   bool _restoring = true;
   bool _busy = false;
   bool _qualificationComplete = false;
+  bool _profileLoaded = false;
   int _tab = 0;
   String? _error;
   String? _notice;
@@ -102,6 +103,7 @@ class _ProfessionalAppState extends State<ProfessionalApp> {
 
   Future<void> _refreshWorkspace() async {
     final identity = await widget.auth.currentIdentity();
+    if (mounted) setState(() { _authenticated = true; _profileLoaded = false; });
     final roles = identity['roles'];
     final isProfessional = roles is List && roles.whereType<String>().contains('professional');
     final catalog = await widget.catalog.listVisibleServices();
@@ -125,6 +127,7 @@ class _ProfessionalAppState extends State<ProfessionalApp> {
       _catalog = catalog;
       _profile = profile;
       _qualificationComplete = profile?.qualificationComplete ?? false;
+      _profileLoaded = true;
       _offers = offers;
       _orders = orders;
       _selectedCategoryId ??= catalog.items.isEmpty ? null : catalog.items.first.categoryId;
@@ -197,6 +200,7 @@ class _ProfessionalAppState extends State<ProfessionalApp> {
         _offers = const [];
         _orders = const [];
         _qualificationComplete = false;
+        _profileLoaded = false;
         _challengeId = null;
         _notice = 'You have signed out.';
       });
@@ -298,8 +302,10 @@ class _ProfessionalAppState extends State<ProfessionalApp> {
           ),
         ],
       ),
-      body: _profile == null
-          ? _profileSetup()
+      body: !_profileLoaded
+          ? _workspaceLoadingOrError()
+          : _profile == null
+              ? _profileSetup()
           : !_qualificationComplete
               ? _qualificationSetup()
               : IndexedStack(
@@ -323,6 +329,21 @@ class _ProfessionalAppState extends State<ProfessionalApp> {
               ],
             )
           : null,
+    );
+  }
+
+  Widget _workspaceLoadingOrError() {
+    return ListView(
+      padding: const EdgeInsets.all(24),
+      children: [
+        _messages(),
+        const Text('The professional workspace could not be loaded. No local or stale state is treated as authoritative.'),
+        const SizedBox(height: 12),
+        FilledButton(
+          onPressed: _busy ? null : () => _run(_refreshWorkspace),
+          child: const Text('Retry workspace load'),
+        ),
+      ],
     );
   }
 
