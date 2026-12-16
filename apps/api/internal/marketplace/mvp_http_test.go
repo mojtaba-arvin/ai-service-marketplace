@@ -888,6 +888,36 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
     projectionAssignment := projectionAcceptBody["assignment"].(map[string]any)
     projectionAssignmentID := projectionAssignment["id"].(string)
 
+    projectionScheduleTwo := now.Add(10 * time.Hour).Truncate(time.Microsecond)
+    projectionOrderInputTwo := map[string]any{
+        "menu_id":menu.ID,
+        "scheduled_at":projectionScheduleTwo.Format(time.RFC3339Nano),
+        "country_code":marketCode,
+        "region_code":"Test Region",
+        "city_code":"Test City",
+        "area_code":"Test Area",
+    }
+    projectionOrderResponseTwo,projectionOrderBodyTwo := call(http.MethodPost,"/v1/orders",tokens["customer"],"mvp-order-projection-two-"+suffix,projectionOrderInputTwo)
+    if projectionOrderResponseTwo.Code != http.StatusCreated {
+        t.Fatalf("create third professional projection order: status=%d body=%s",projectionOrderResponseTwo.Code,projectionOrderResponseTwo.Body.String())
+    }
+    projectionOrderIDTwo := projectionOrderBodyTwo["order"].(map[string]any)["id"].(string)
+    projectionDispatchTwo,projectionDispatchBodyTwo := call(http.MethodPost,"/v1/operator/orders/"+projectionOrderIDTwo+"/dispatch",tokens["operator"],"",nil)
+    if projectionDispatchTwo.Code != http.StatusCreated {
+        t.Fatalf("dispatch third professional projection order: status=%d body=%s",projectionDispatchTwo.Code,projectionDispatchTwo.Body.String())
+    }
+    projectionOffersTwo,ok := projectionDispatchBodyTwo["offers"].([]any)
+    if !ok || len(projectionOffersTwo) != 1 {
+        t.Fatalf("third order must have one eligible professional offer: %#v",projectionDispatchBodyTwo)
+    }
+    projectionOfferIDTwo := projectionOffersTwo[0].(map[string]any)["id"].(string)
+    projectionAcceptTwo,projectionAcceptBodyTwo := call(http.MethodPost,"/v1/professional/offers/"+projectionOfferIDTwo+"/accept",tokens["professional"],"",nil)
+    if projectionAcceptTwo.Code != http.StatusOK {
+        t.Fatalf("accept third professional projection offer: status=%d body=%s",projectionAcceptTwo.Code,projectionAcceptTwo.Body.String())
+    }
+    projectionAssignmentTwo := projectionAcceptBodyTwo["assignment"].(map[string]any)
+    projectionAssignmentIDTwo := projectionAssignmentTwo["id"].(string)
+
     projectionListResponse,projectionListBody := call(http.MethodGet,"/v1/professional/orders",tokens["professional"],"",nil)
     if projectionListResponse.Code != http.StatusOK {
         t.Fatalf("list multiple assigned professional orders: status=%d body=%s",projectionListResponse.Code,projectionListResponse.Body.String())
@@ -896,16 +926,12 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
     if !ok || len(projectionItems) != 2 {
         t.Fatalf("each assigned order must appear exactly once: %#v",projectionListBody)
     }
-    var existingAssignmentID,existingOfferID string
-    if err = pool.QueryRow(ctx,`SELECT id,offer_id FROM dispatch_assignments WHERE order_id=$1`,afterPriceOrderID).Scan(&existingAssignmentID,&existingOfferID); err != nil {
-        t.Fatal(err)
-    }
-    afterPriceProjection := findProfessionalOrder(projectionListBody,afterPriceOrderID)
-    secondOrderProjection := findProfessionalOrder(projectionListBody,projectionOrderID)
-    if afterPriceProjection == nil || afterPriceProjection["assignment_id"] != existingAssignmentID || afterPriceProjection["offer_id"] != existingOfferID {
+    firstProjection := findProfessionalOrder(projectionListBody,projectionOrderID)
+    secondProjection := findProfessionalOrder(projectionListBody,projectionOrderIDTwo)
+    if firstProjection == nil || firstProjection["assignment_id"] != projectionAssignmentID || firstProjection["offer_id"] != projectionOfferID {
         t.Fatalf("first order must retain its own assignment context: %#v",projectionListBody)
     }
-    if secondOrderProjection == nil || secondOrderProjection["assignment_id"] != projectionAssignmentID || secondOrderProjection["offer_id"] != projectionOfferID {
+    if secondProjection == nil || secondProjection["assignment_id"] != projectionAssignmentIDTwo || secondProjection["offer_id"] != projectionOfferIDTwo {
         t.Fatalf("second order must retain its own assignment context: %#v",projectionListBody)
     }
 
