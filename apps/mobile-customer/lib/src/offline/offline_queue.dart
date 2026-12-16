@@ -1,9 +1,8 @@
 import 'dart:convert';
 import 'dart:math';
 
-import 'package:flutter/services.dart';
-
 import '../api/marketplace_api.dart';
+import '../security/platform_secure_storage.dart';
 
 abstract interface class SecureQueueStore {
   Future<String?> read(String key);
@@ -11,25 +10,21 @@ abstract interface class SecureQueueStore {
   Future<void> delete(String key);
 }
 
-/// The native handler must encrypt values at rest with Android Keystore or iOS
-/// Keychain-backed key material. Missing native support fails closed; there is
-/// deliberately no plaintext disk fallback.
+/// Queue storage delegates to the native AES-GCM / Keychain implementation.
+/// There is deliberately no plaintext fallback.
 class MethodChannelSecureQueueStore implements SecureQueueStore {
-  const MethodChannelSecureQueueStore({
-    this.channel = const MethodChannel('ai_service_marketplace/customer_secure_store'),
-  });
+  const MethodChannelSecureQueueStore({required this.storage});
 
-  final MethodChannel channel;
+  final PlatformSecureStorage storage;
 
   @override
-  Future<String?> read(String key) => channel.invokeMethod<String>('readEncrypted', {'key': key});
+  Future<String?> read(String key) => storage.read(key);
 
   @override
-  Future<void> write(String key, String value) =>
-      channel.invokeMethod<void>('writeEncrypted', {'key': key, 'value': value});
+  Future<void> write(String key, String value) => storage.write(key, value);
 
   @override
-  Future<void> delete(String key) => channel.invokeMethod<void>('deleteEncrypted', {'key': key});
+  Future<void> delete(String key) => storage.delete(key);
 }
 
 class PendingMutation {
@@ -57,14 +52,20 @@ class PendingMutation {
 
   factory PendingMutation.fromJson(Map<String, dynamic> json) {
     final body = json['body'];
-    if (body is! Map<String, dynamic>) {
-      throw const FormatException('Offline mutation body is invalid.');
+    final path = json['path'];
+    final key = json['idempotency_key'];
+    final createdAt = json['created_at'];
+    if (body is! Map<String, dynamic> ||
+        path is! String ||
+        key is! String ||
+        createdAt is! String) {
+      throw const FormatException('Offline mutation record is invalid.');
     }
     return PendingMutation(
-      path: json['path'] as String,
+      path: path,
       body: body,
-      idempotencyKey: json['idempotency_key'] as String,
-      createdAt: DateTime.parse(json['created_at'] as String),
+      idempotencyKey: key,
+      createdAt: DateTime.parse(createdAt),
       conflict: json['conflict'] == true,
     );
   }
@@ -85,7 +86,11 @@ class OfflineMutationQueue {
     this.maxEntries = 50,
     this.maxBytes = 128 * 1024,
     this.maxMutationBytes = 16 * 1024,
-  });
+  }) {
+    if (maxEntries < 1 || maxBytes < 1 || maxMutationBytes < 1) {
+      throw ArgumentError('Offline queue limits must be positive.');
+    }
+  }
 
   final SecureQueueStore store;
   final String storageKey;
@@ -96,12 +101,27 @@ class OfflineMutationQueue {
   Future<List<PendingMutation>> pending() async {
     final encoded = await store.read(storageKey);
     if (encoded == null || encoded.isEmpty) return <PendingMutation>[];
+    if (utf8.encode(encoded).length > maxBytes) {
+      throw StateError('The encrypted offline queue exceeds its configured size limit.');
+    }
     final decoded = jsonDecode(encoded);
-    if (decoded is! List<Object?>) throw const FormatException('Encrypted offline queue is corrupt.');
-    return decoded
+    if (decoded is! List<Object?>) {
+      throw const FormatException('Encrypted offline queue is corrupt.');
+    }
+    if (decoded.length > maxEntries) {
+      throw StateError('The encrypted offline queue exceeds its entry limit.');
+    }
+    final items = decoded
         .whereType<Map<String, dynamic>>()
         .map(PendingMutation.fromJson)
         .toList(growable: false);
+    for (final item in items) {
+      if (item.path != '/v1/orders') {
+        throw const FormatException('Offline queue contains an unsupported mutation path.');
+      }
+      _rejectSensitiveFields(item.body);
+    }
+    return items;
   }
 
   Future<String> enqueue({
@@ -109,8 +129,8 @@ class OfflineMutationQueue {
     required Map<String, dynamic> body,
     String? idempotencyKey,
   }) async {
-    if (!path.startsWith('/v1/orders') || path.contains('..')) {
-      throw ArgumentError.value(path, 'path', 'Only customer order mutations can be queued.');
+    if (path != '/v1/orders') {
+      throw ArgumentError.value(path, 'path', 'Only customer order creation can be queued.');
     }
     _rejectSensitiveFields(body);
     final key = idempotencyKey ?? _newIdempotencyKey();
@@ -124,20 +144,23 @@ class OfflineMutationQueue {
     if (items.length >= maxEntries) {
       throw StateError('The offline queue is full. Reconnect before creating more orders.');
     }
+    final encodedItem = jsonEncode(item.toJson());
+    if (utf8.encode(encodedItem).length > maxMutationBytes) {
+      throw StateError('The offline mutation exceeds its configured size limit.');
+    }
     final next = [...items, item];
     final encoded = jsonEncode(next.map((entry) => entry.toJson()).toList());
-    if (utf8.encode(encoded).length > maxBytes ||
-        utf8.encode(jsonEncode(item.toJson())).length > maxMutationBytes) {
-      throw StateError('The offline mutation exceeds the configured storage limit.');
+    if (utf8.encode(encoded).length > maxBytes) {
+      throw StateError('The offline queue exceeds its configured storage limit.');
     }
     await store.write(storageKey, encoded);
     return key;
   }
 
   /// A mutation leaves the queue only after the server confirms success.
-  /// HTTP 409 is retained as a visible conflict; it is never auto-rewritten.
+  /// Stale or invalid requests remain visible as conflicts and are not rewritten.
   Future<int> flush(MarketplaceApi api) async {
-    var items = await pending();
+    var items = List<PendingMutation>.from(await pending());
     var completed = 0;
     for (var index = 0; index < items.length; index++) {
       final item = items[index];
@@ -149,12 +172,12 @@ class OfflineMutationQueue {
           idempotencyKey: item.idempotencyKey,
           authenticated: true,
         );
-        items = [...items]..removeAt(index);
+        items.removeAt(index);
         index--;
         completed++;
         await _save(items);
       } on ApiException catch (error) {
-        if (error.isConflict) {
+        if ([403, 404, 409, 422].contains(error.statusCode)) {
           items[index] = item.withConflict();
           await _save(items);
           break;
@@ -163,6 +186,12 @@ class OfflineMutationQueue {
       }
     }
     return completed;
+  }
+
+  Future<void> discard(String idempotencyKey) async {
+    final items = List<PendingMutation>.from(await pending())
+      ..removeWhere((item) => item.idempotencyKey == idempotencyKey);
+    await _save(items);
   }
 
   Future<void> _save(List<PendingMutation> items) async {
@@ -187,14 +216,17 @@ class OfflineMutationQueue {
           'authorization',
           'password',
           'otp',
-          'code',
+          'otp_code',
           'secret',
           'credential',
           'payment',
           'card_number',
           'cvv',
           'evidence',
+          'evidence_refs',
           'file',
+          'file_upload',
+          'attachments',
           'phone',
         ].contains(key)) {
           throw ArgumentError('Sensitive field $key cannot be stored in the offline queue.');
