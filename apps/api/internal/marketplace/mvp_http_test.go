@@ -438,8 +438,21 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
         t.Fatalf("a different tenant must not see this order or its identifiers: status=%d body=%s",otherTenantRecorder.Code,otherTenantRecorder.Body.String())
     }
 
-    if _, err = pool.Exec(ctx,`UPDATE identity_memberships SET status='inactive'
-        WHERE identity_id=$1 AND tenant_id=$2 AND role='professional'`,identities["other"],tenantID); err != nil {
+    operatorActor, err := store.ResolveActor(ctx,identities["operator"],tenantID,RoleOperator)
+    if err != nil {
+        t.Fatal(err)
+    }
+    if err = ensureTestOperatorGrants(ctx,pool,operatorActor,ActionIdentityMembershipManage); err != nil {
+        t.Fatal(err)
+    }
+    var otherMembershipID string
+    var otherMembershipVersion int64
+    if err = pool.QueryRow(ctx,`SELECT id,version FROM identity_memberships
+        WHERE identity_id=$1 AND tenant_id=$2 AND role='professional'`,identities["other"],tenantID).Scan(&otherMembershipID,&otherMembershipVersion); err != nil {
+        t.Fatal(err)
+    }
+    if _, err = store.SuspendIdentityMembership(ctx,operatorActor,otherMembershipID,otherMembershipVersion,
+        "suspend-other-professional-"+suffix,"verify suspended professional membership isolation"); err != nil {
         t.Fatal(err)
     }
     inactiveProfessionalResponse,_ := call(http.MethodGet,"/v1/professional/orders",tokens["other"],"",nil)
