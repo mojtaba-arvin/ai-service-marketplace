@@ -148,6 +148,9 @@ class OfflineMutationQueue {
       }
     }
     if (existing != null) {
+      if (existing.conflict) {
+        throw StateError('A conflicted idempotency key must be reviewed before reuse.');
+      }
       if (existing.path == path && jsonEncode(existing.body) == jsonEncode(body)) return key;
       throw StateError('An idempotency key cannot be reused for a different queued request.');
     }
