@@ -33,14 +33,24 @@ class MarketplaceApi {
     this.timeout = const Duration(seconds: 20),
     this.maxResponseBytes = 1024 * 1024,
   }) : _client = client ?? HttpClient() {
-    final isLoopback = baseUri.host == 'localhost' ||
+    final isLoopback =
+        baseUri.host == 'localhost' ||
         baseUri.host == '127.0.0.1' ||
         baseUri.host == '::1';
-    if (baseUri.scheme != 'https' && !(baseUri.scheme == 'http' && isLoopback)) {
-      throw ArgumentError.value(baseUri, 'baseUri', 'HTTPS is required outside loopback tests');
+    if (baseUri.scheme != 'https' &&
+        !(baseUri.scheme == 'http' && isLoopback)) {
+      throw ArgumentError.value(
+        baseUri,
+        'baseUri',
+        'HTTPS is required outside loopback tests',
+      );
     }
     if (!baseUri.hasAuthority) {
-      throw ArgumentError.value(baseUri, 'baseUri', 'An API authority is required');
+      throw ArgumentError.value(
+        baseUri,
+        'baseUri',
+        'An API authority is required',
+      );
     }
   }
 
@@ -87,7 +97,9 @@ class MarketplaceApi {
     final resolved = baseUri.resolve(relativePath);
     final uri = query.isEmpty
         ? resolved
-        : resolved.replace(queryParameters: {...resolved.queryParameters, ...query});
+        : resolved.replace(
+            queryParameters: {...resolved.queryParameters, ...query},
+          );
 
     final request = await _client.openUrl(method, uri).timeout(timeout);
     request.headers.set(HttpHeaders.acceptHeader, 'application/json');
@@ -118,16 +130,17 @@ class MarketplaceApi {
         code: 'response_too_large',
       );
     }
-    final bytes = await response.fold<List<int>>(
-      <int>[],
-      (buffer, chunk) {
-        if (buffer.length + chunk.length > maxResponseBytes) {
-          throw const FormatException('API response exceeded the configured size limit');
-        }
-        buffer.addAll(chunk);
-        return buffer;
-      },
-    ).timeout(timeout);
+    final bytes = await response
+        .fold<List<int>>(<int>[], (buffer, chunk) {
+          if (buffer.length + chunk.length > maxResponseBytes) {
+            throw const FormatException(
+              'API response exceeded the configured size limit',
+            );
+          }
+          buffer.addAll(chunk);
+          return buffer;
+        })
+        .timeout(timeout);
 
     Object? decoded;
     if (bytes.isNotEmpty) {
@@ -159,14 +172,20 @@ class MarketplaceApi {
     }
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      final payload = decoded is Map<String, dynamic> ? decoded : const <String, dynamic>{};
+      final payload = decoded is Map<String, dynamic>
+          ? decoded
+          : const <String, dynamic>{};
       final message = payload['message'] is String
           ? payload['message'] as String
           : payload['error'] is String
-              ? payload['error'] as String
-              : 'The request could not be completed.';
+          ? payload['error'] as String
+          : 'The request could not be completed.';
       final code = payload['code'] is String ? payload['code'] as String : null;
-      throw ApiException(statusCode: response.statusCode, message: message, code: code);
+      throw ApiException(
+        statusCode: response.statusCode,
+        message: message,
+        code: code,
+      );
     }
     return decoded;
   }
