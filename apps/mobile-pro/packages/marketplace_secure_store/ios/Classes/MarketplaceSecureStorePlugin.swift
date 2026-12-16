@@ -5,6 +5,7 @@ import Security
 
 public final class MarketplaceSecureStorePlugin: NSObject, FlutterPlugin {
     private let service = "ai_service_marketplace.professional_secure_store.v1"
+    private let queueEnvelopeDefaultsKey = "ai_service_marketplace.professional.offline_queue.envelope.v1"
 
     public static func register(with registrar: FlutterPluginRegistrar) {
         let channel = FlutterMethodChannel(
@@ -16,11 +17,7 @@ public final class MarketplaceSecureStorePlugin: NSObject, FlutterPlugin {
     }
 
     public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
-        guard let arguments = call.arguments as? [String: Any] else {
-            result(FlutterError(code: "invalid_arguments", message: "A storage argument object is required.", details: nil))
-            return
-        }
-
+        let arguments = call.arguments as? [String: Any] ?? [:]
         do {
             switch call.method {
             case "sealQueue":
@@ -35,6 +32,19 @@ public final class MarketplaceSecureStorePlugin: NSObject, FlutterPlugin {
                     return
                 }
                 result(try openQueue(envelope: envelope))
+            case "readQueueEnvelope":
+                result(UserDefaults.standard.string(forKey: queueEnvelopeDefaultsKey))
+            case "writeQueueEnvelope":
+                guard let envelope = arguments["envelope"] as? String, !envelope.isEmpty else {
+                    result(FlutterError(code: "invalid_value", message: "A queue envelope is required.", details: nil))
+                    return
+                }
+                _ = try openQueue(envelope: envelope)
+                UserDefaults.standard.set(envelope, forKey: queueEnvelopeDefaultsKey)
+                result(nil)
+            case "deleteQueueEnvelope":
+                UserDefaults.standard.removeObject(forKey: queueEnvelopeDefaultsKey)
+                result(nil)
             default:
                 guard
                     let key = arguments["key"] as? String,
