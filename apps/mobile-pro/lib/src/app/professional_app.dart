@@ -142,9 +142,32 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
 
     final identityId = identity['identity_id'];
     if (identityId is! String || identityId.isEmpty) {
+      if (mounted) {
+        setState(() {
+          _offlineQueueLocked = true;
+          _offlineCommands = const [];
+          _offlineHistory = const [];
+          _offlineStates = const {};
+          _offlineCodes = const {};
+        });
+      }
       throw const FormatException('The authenticated identity identifier is missing.');
     }
-    final queueBound = await widget.offlineQueue.bindIdentity(identityId);
+    bool queueBound;
+    try {
+      queueBound = await widget.offlineQueue.bindIdentity(identityId);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _offlineQueueLocked = true;
+          _offlineCommands = const [];
+          _offlineHistory = const [];
+          _offlineStates = const {};
+          _offlineCodes = const {};
+        });
+      }
+      rethrow;
+    }
     var queueSnapshot = queueBound
         ? await widget.offlineQueue.snapshot()
         : const OfflineQueueSnapshot.empty();
