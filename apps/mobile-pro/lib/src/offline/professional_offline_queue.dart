@@ -85,6 +85,13 @@ class ProfessionalOfflineCommand {
     final checked = json['checked'] is bool ? json['checked'] as bool : null;
     final note = json['note'] is String ? json['note'] as String : null;
     final targetStatus = json['target_status'] is String ? json['target_status'] as String : null;
+    if ((json.containsKey('depends_on') && json['depends_on'] is! String) ||
+        (json.containsKey('checklist_item') && json['checklist_item'] is! String) ||
+        (json.containsKey('checked') && json['checked'] is! bool) ||
+        (json.containsKey('note') && json['note'] is! String) ||
+        (json.containsKey('target_status') && json['target_status'] is! String)) {
+      throw const FormatException('The stored offline command has invalid optional fields.');
+    }
     if (createdAt == null ||
         sequence is! int ||
         sequence < 1 ||
