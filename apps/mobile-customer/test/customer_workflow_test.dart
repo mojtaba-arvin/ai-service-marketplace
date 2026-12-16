@@ -219,9 +219,18 @@ void main() {
                 "status":"scheduled",
                 "amount_minor":12500,
                 "currency":"OMR",
+                "price_version_id":"price-v1",
+                "country_code":"OM",
+                "region_code":"region-1",
+                "city_code":"city-1",
+                "area_code":"area-1",
                 "scheduled_at":"2026-12-20T10:00:00Z"
               },
-              "events":[]
+              "events":[{
+                "type":"order.created",
+                "created_at":"2026-12-16T00:00:00Z",
+                "payload":{"service_form_version_id":"form-v1"}
+              }]
             }
           ''');
       } else {
@@ -340,6 +349,9 @@ void main() {
 
       expect(find.text('Order details'), findsOneWidget);
       expect(find.text('Order order-1'), findsOneWidget);
+      expect(find.text('Price version: price-v1'), findsOneWidget);
+      expect(find.text('Form version: form-v1'), findsOneWidget);
+      expect(find.text('Service area: OM · region-1 · city-1 · area-1'), findsOneWidget);
       expect(submittedOrder?['menu_id'], 'menu-1');
       expect(submittedOrder?['country_code'], 'OM');
       expect(submittedOrder?['region_code'], 'region-1');
