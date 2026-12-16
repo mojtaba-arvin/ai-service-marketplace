@@ -1,0 +1,548 @@
+import 'package:flutter/material.dart';
+
+import '../api/marketplace_api.dart';
+import '../auth/auth_repository.dart';
+import '../catalog/catalog_repository.dart';
+import '../professional/professional_repository.dart';
+
+class ProfessionalApp extends StatefulWidget {
+  const ProfessionalApp({
+    required this.auth,
+    required this.catalog,
+    required this.professionals,
+    super.key,
+  });
+
+  final AuthRepository auth;
+  final CatalogRepository catalog;
+  final ProfessionalRepository professionals;
+
+  @override
+  State<ProfessionalApp> createState() => _ProfessionalAppState();
+}
+
+class _ProfessionalAppState extends State<ProfessionalApp> {
+  final _phone = TextEditingController();
+  final _otp = TextEditingController();
+  final _displayName = TextEditingController();
+  final _region = TextEditingController();
+  final _city = TextEditingController();
+  final _area = TextEditingController();
+  final _availableFrom = TextEditingController();
+  final _availableUntil = TextEditingController();
+  final _formKey = GlobalKey<FormState>();
+
+  String? _challengeId;
+  String? _selectedCategoryId;
+  CatalogSnapshot? _catalog;
+  ProfessionalProfile? _profile;
+  List<ProfessionalOffer> _offers = const [];
+  List<ProfessionalWorkOrder> _orders = const [];
+  bool _authenticated = false;
+  bool _restoring = true;
+  bool _busy = false;
+  bool _qualificationComplete = false;
+  int _tab = 0;
+  String? _error;
+  String? _notice;
+
+  @override
+  void initState() {
+    super.initState();
+    final now = DateTime.now().toUtc();
+    _availableFrom.text = now.add(const Duration(hours: 1)).toIso8601String();
+    _availableUntil.text = now.add(const Duration(days: 7)).toIso8601String();
+    _restoreSession();
+  }
+
+  @override
+  void dispose() {
+    _phone.dispose();
+    _otp.dispose();
+    _displayName.dispose();
+    _region.dispose();
+    _city.dispose();
+    _area.dispose();
+    _availableFrom.dispose();
+    _availableUntil.dispose();
+    super.dispose();
+  }
+
+  Future<void> _restoreSession() async {
+    try {
+      if (await widget.auth.sessions.read() != null) {
+        await _refreshWorkspace();
+      }
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _error = _messageFor(error));
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Could not restore the saved session. Sign in again.');
+    } finally {
+      if (mounted) setState(() => _restoring = false);
+    }
+  }
+
+  Future<void> _requestOtp() async {
+    await _run(() async {
+      _challengeId = await widget.auth.requestOtp(_phone.text);
+      _notice = 'Enter the verification code sent to your phone.';
+    });
+  }
+
+  Future<void> _verifyOtp() async {
+    final challenge = _challengeId;
+    if (challenge == null) return;
+    await _run(() async {
+      await widget.auth.verifyOtp(challengeId: challenge, code: _otp.text);
+      _challengeId = null;
+      await _refreshWorkspace();
+      _notice = 'Signed in. Workspace data is loaded from the server.';
+    });
+  }
+
+  Future<void> _refreshWorkspace() async {
+    final identity = await widget.auth.currentIdentity();
+    final roles = identity['roles'];
+    final isProfessional = roles is List && roles.whereType<String>().contains('professional');
+    final catalog = await widget.catalog.listVisibleServices();
+    ProfessionalProfile? profile;
+    List<ProfessionalOffer> offers = const [];
+    List<ProfessionalWorkOrder> orders = const [];
+    if (isProfessional) {
+      profile = await widget.professionals.profile();
+      if (profile != null) {
+        final results = await Future.wait<Object>([
+          widget.professionals.offers(),
+          widget.professionals.orders(),
+        ]);
+        offers = results[0] as List<ProfessionalOffer>;
+        orders = results[1] as List<ProfessionalWorkOrder>;
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _authenticated = true;
+      _catalog = catalog;
+      _profile = profile;
+      _qualificationComplete = profile?.qualificationComplete ?? false;
+      _offers = offers;
+      _orders = orders;
+      _selectedCategoryId ??= catalog.items.isEmpty ? null : catalog.items.first.categoryId;
+      _error = null;
+    });
+  }
+
+  Future<void> _registerProfile() async {
+    if (!_formKey.currentState!.validate()) return;
+    await _run(() async {
+      await widget.professionals.registerProfile(_displayName.text);
+      await _refreshWorkspace();
+      _notice = 'Professional profile created. Submit your service area and initial availability next.';
+    });
+  }
+
+  Future<void> _submitQualification() async {
+    if (!_formKey.currentState!.validate()) return;
+    final catalog = _catalog;
+    final categoryId = _selectedCategoryId;
+    if (catalog == null || categoryId == null) {
+      setState(() => _error = 'No published service categories are available for this market.');
+      return;
+    }
+    await _run(() async {
+      final from = DateTime.parse(_availableFrom.text.trim());
+      final until = DateTime.parse(_availableUntil.text.trim());
+      await widget.professionals.submitQualification(
+        categoryId: categoryId,
+        countryCode: catalog.market,
+        regionCode: _region.text,
+        cityCode: _city.text,
+        areaCode: _area.text,
+        availableFrom: from,
+        availableUntil: until,
+        timezone: catalog.timezone,
+      );
+      await _refreshWorkspace();
+      _notice = 'Qualification submitted. The server requires operator verification before dispatch.';
+    });
+  }
+
+  Future<void> _respond(ProfessionalOffer offer, String action) async {
+    await _run(() async {
+      await widget.professionals.respondToOffer(offer.id, action);
+      await _refreshWorkspace();
+      _notice = action == 'accept'
+          ? 'Offer accepted by the server; the assignment has been refreshed.'
+          : 'Offer declined by the server.';
+    });
+  }
+
+  Future<void> _transition(ProfessionalWorkOrder order, String status) async {
+    await _run(() async {
+      await widget.professionals.transitionOrder(order.id, status);
+      await _refreshWorkspace();
+      _notice = status == 'in_progress'
+          ? 'The server confirmed that work has started.'
+          : 'The server confirmed completion.';
+    });
+  }
+
+  Future<void> _signOut() async {
+    await _run(() async {
+      await widget.auth.signOut();
+      if (!mounted) return;
+      setState(() {
+        _authenticated = false;
+        _profile = null;
+        _offers = const [];
+        _orders = const [];
+        _qualificationComplete = false;
+        _challengeId = null;
+        _notice = 'You have signed out.';
+      });
+    });
+  }
+
+  Future<void> _run(Future<void> Function() operation) async {
+    if (mounted) setState(() { _busy = true; _error = null; _notice = null; });
+    try {
+      await operation();
+    } on ApiException catch (error) {
+      if (mounted) {
+        setState(() {
+          _error = _messageFor(error);
+          if (error.isUnauthorized) _authenticated = false;
+        });
+      }
+    } on FormatException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } catch (error) {
+      if (mounted) {
+        setState(() => _error = error is ArgumentError
+            ? error.message?.toString()
+            : 'The operation could not be completed.');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  String _messageFor(ApiException error) {
+    if (error.statusCode == 409 || error.statusCode == 404 || error.statusCode == 403) {
+      return 'The server rejected a stale, expired or unauthorized action. Refresh the workspace and follow the current server state. ' + error.message;
+    }
+    if (error.isUnauthorized) return 'Your session expired or was revoked. Sign in again.';
+    return error.message;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'Marketplace Professional',
+      theme: ThemeData(colorSchemeSeed: const Color(0xFF315C72), useMaterial3: true),
+      home: _restoring
+          ? const Scaffold(body: Center(child: CircularProgressIndicator()))
+          : _authenticated
+              ? _workspace()
+              : _signIn(),
+    );
+  }
+
+  Widget _signIn() {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Professional sign in')),
+      body: ListView(
+        padding: const EdgeInsets.all(24),
+        children: [
+          const Text('Sign in with your verified phone number to access professional work.'),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _phone,
+            keyboardType: TextInputType.phone,
+            decoration: const InputDecoration(labelText: 'Phone number', hintText: '+968…'),
+          ),
+          const SizedBox(height: 12),
+          FilledButton(
+            onPressed: _busy ? null : _requestOtp,
+            child: Text(_busy ? 'Please wait…' : 'Request verification code'),
+          ),
+          if (_challengeId != null) ...[
+            const SizedBox(height: 16),
+            TextField(
+              controller: _otp,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Verification code'),
+            ),
+            const SizedBox(height: 12),
+            FilledButton(
+              onPressed: _busy ? null : _verifyOtp,
+              child: const Text('Verify and continue'),
+            ),
+          ],
+          _messages(),
+        ],
+      ),
+    );
+  }
+
+  Widget _workspace() {
+    final titles = ['Offers', 'Assigned work', 'Profile', 'Account'];
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(titles[_tab]),
+        actions: [
+          IconButton(
+            tooltip: 'Refresh workspace',
+            onPressed: _busy ? null : () => _run(_refreshWorkspace),
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
+      body: _profile == null
+          ? _profileSetup()
+          : !_qualificationComplete
+              ? _qualificationSetup()
+              : IndexedStack(
+                  index: _tab,
+                  children: [
+                    _offersView(),
+                    _ordersView(),
+                    _profileView(),
+                    _accountView(),
+                  ],
+                ),
+      bottomNavigationBar: _profile != null && _qualificationComplete
+          ? NavigationBar(
+              selectedIndex: _tab,
+              onDestinationSelected: (index) => setState(() => _tab = index),
+              destinations: const [
+                NavigationDestination(icon: Icon(Icons.inbox_outlined), label: 'Offers'),
+                NavigationDestination(icon: Icon(Icons.work_outline), label: 'Work'),
+                NavigationDestination(icon: Icon(Icons.person_outline), label: 'Profile'),
+                NavigationDestination(icon: Icon(Icons.settings_outlined), label: 'Account'),
+              ],
+            )
+          : null,
+    );
+  }
+
+  Widget _profileSetup() {
+    return ListView(
+      padding: const EdgeInsets.all(24),
+      children: [
+        const Text('Create your professional profile', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        const Text('Your profile and professional role are created through the authenticated marketplace API.'),
+        Form(
+          key: _formKey,
+          child: TextFormField(
+            controller: _displayName,
+            maxLength: 160,
+            decoration: const InputDecoration(labelText: 'Display name'),
+            validator: (value) => value == null || value.trim().isEmpty ? 'A display name is required.' : null,
+          ),
+        ),
+        const SizedBox(height: 12),
+        FilledButton(onPressed: _busy ? null : _registerProfile, child: const Text('Create profile')),
+        _messages(),
+      ],
+    );
+  }
+
+  Widget _qualificationSetup() {
+    final catalog = _catalog;
+    return ListView(
+      padding: const EdgeInsets.all(24),
+      children: [
+        const Text('Service area and initial availability', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        const Text('Choose a published service category and enter the service-area codes used by the launch market. The server remains authoritative for qualification and dispatch eligibility.'),
+        Form(
+          key: _formKey,
+          child: Column(
+            children: [
+              DropdownButtonFormField<String>(
+                initialValue: _selectedCategoryId,
+                decoration: const InputDecoration(labelText: 'Service category'),
+                items: (catalog?.items ?? const <CatalogItem>[])
+                    .map((item) => DropdownMenuItem(value: item.categoryId, child: Text(item.categoryName)))
+                    .toList(),
+                onChanged: _busy ? null : (value) => setState(() => _selectedCategoryId = value),
+                validator: (value) => value == null ? 'Choose a published service category.' : null,
+              ),
+              TextFormField(
+                controller: _region,
+                decoration: const InputDecoration(labelText: 'Region code'),
+                validator: _required,
+              ),
+              TextFormField(
+                controller: _city,
+                decoration: const InputDecoration(labelText: 'City code'),
+                validator: _required,
+              ),
+              TextFormField(
+                controller: _area,
+                decoration: const InputDecoration(labelText: 'Area code'),
+                validator: _required,
+              ),
+              TextFormField(
+                controller: _availableFrom,
+                decoration: InputDecoration(labelText: 'Available from (ISO-8601; market timezone ' + (catalog?.timezone ?? 'UTC') + ')'),
+                validator: _validDate,
+              ),
+              TextFormField(
+                controller: _availableUntil,
+                decoration: const InputDecoration(labelText: 'Available until (ISO-8601 with UTC offset)'),
+                validator: _validDate,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        FilledButton(
+          onPressed: _busy || catalog == null || catalog.items.isEmpty ? null : _submitQualification,
+          child: const Text('Submit qualification'),
+        ),
+        if (catalog == null || catalog.items.isEmpty)
+          const Text('Published service categories are unavailable. Refresh and retry before submitting.'),
+        _messages(),
+      ],
+    );
+  }
+
+  String? _required(String? value) => value == null || value.trim().isEmpty ? 'This field is required.' : null;
+
+  String? _validDate(String? value) {
+    if (value == null || value.trim().isEmpty) return 'An ISO-8601 timestamp is required.';
+    final input = value.trim();
+    final hasOffset = input.endsWith('Z') || RegExp(r'[+-][0-9]{2}:[0-9]{2}$').hasMatch(input);
+    return DateTime.tryParse(input) == null || !hasOffset
+        ? 'Enter a valid ISO-8601 timestamp with a UTC offset.'
+        : null;
+  }
+
+  Widget _offersView() {
+    return RefreshIndicator(
+      onRefresh: _refreshWorkspace,
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          _messages(),
+          if (_offers.isEmpty)
+            const ListTile(title: Text('No active offers'), subtitle: Text('Pull to refresh for new server-issued offers.')),
+          for (final offer in _offers)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Order ' + offer.orderId, style: Theme.of(context).textTheme.titleMedium),
+                    Text('Scheduled: ' + offer.startAt.toLocal().toString() + ' – ' + offer.endAt.toLocal().toString()),
+                    Text('Expires: ' + offer.expiresAt.toLocal().toString()),
+                    const Text('Offer expiry and acceptance are enforced by the server.'),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        FilledButton(onPressed: _busy ? null : () => _respond(offer, 'accept'), child: const Text('Accept')),
+                        OutlinedButton(onPressed: _busy ? null : () => _respond(offer, 'decline'), child: const Text('Decline')),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _ordersView() {
+    return RefreshIndicator(
+      onRefresh: _refreshWorkspace,
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          _messages(),
+          if (_orders.isEmpty)
+            const ListTile(title: Text('No assigned work'), subtitle: Text('Assigned orders appear here after server-side acceptance.')),
+          for (final order in _orders)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Order ' + order.id, style: Theme.of(context).textTheme.titleMedium),
+                    Text('Status: ' + order.status),
+                    if (order.scheduledAt != null) Text('Scheduled: ' + order.scheduledAt!.toLocal().toString()),
+                    if (order.amountMinor != null && order.currency != null)
+                      Text('Amount: ' + order.amountMinor.toString() + ' ' + order.currency! + ' minor units'),
+                    if (order.status == 'accepted')
+                      FilledButton(
+                        onPressed: _busy ? null : () => _transition(order, 'in_progress'),
+                        child: const Text('Start work'),
+                      ),
+                    if (order.status == 'in_progress')
+                      FilledButton(
+                        onPressed: _busy ? null : () => _transition(order, 'completed'),
+                        child: const Text('Mark completed'),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _profileView() {
+    final profile = _profile!;
+    return ListView(
+      padding: const EdgeInsets.all(24),
+      children: [
+        _messages(),
+        Text(profile.displayName, style: Theme.of(context).textTheme.headlineSmall),
+        Text('Profile: ' + (profile.active ? 'active' : 'inactive')),
+        Text(profile.verifiedAt == null
+            ? 'Verification pending'
+            : 'Verified at ' + profile.verifiedAt!.toLocal().toString()),
+        const SizedBox(height: 12),
+        const Text('Qualification and initial availability are server-managed. The current public API does not expose editing or listing individual availability windows.'),
+      ],
+    );
+  }
+
+  Widget _accountView() {
+    return ListView(
+      padding: const EdgeInsets.all(24),
+      children: [
+        _messages(),
+        const Text('Session credentials are stored in native encrypted storage. No professional work is queued offline by this client; PRO-003 owns offline command capture and replay.'),
+        const SizedBox(height: 16),
+        OutlinedButton(onPressed: _busy ? null : _signOut, child: const Text('Sign out')),
+      ],
+    );
+  }
+
+  Widget _messages() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          ),
+        if (_notice != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text(_notice!, style: TextStyle(color: Theme.of(context).colorScheme.primary)),
+          ),
+        if (_busy) const LinearProgressIndicator(),
+      ],
+    );
+  }
+}
