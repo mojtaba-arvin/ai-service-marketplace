@@ -158,6 +158,15 @@ void main() {
       expect(snapshot.states[second.idempotencyKey], 'conflict');
       expect(snapshot.codes[second.idempotencyKey], 'stale_order');
       expect(snapshot.history.single.state, 'synced');
+      await queue.discardResolved(second.idempotencyKey);
+      final followUp = await queue.enqueueNote(
+        orderId: 'order-1',
+        assignmentId: 'assignment-1',
+        offerId: 'offer-1',
+        note: 'Follow-up visit scheduled.',
+      );
+      expect(followUp.sequence, 2);
+      expect(followUp.dependsOn, first.idempotencyKey);
     } finally {
       api.close(force: true);
       await subscription.cancel();
