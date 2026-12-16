@@ -98,7 +98,7 @@ class OrderRepository {
     final response = await api.post(
       '/v1/orders',
       body: payload,
-      idempotencyKey: idempotencyKey ?? _newIdempotencyKey(),
+      idempotencyKey: idempotencyKey ?? newIdempotencyKey(),
       authenticated: true,
     );
     if (response is Map<String, dynamic> && response['order'] is Map<String, dynamic>) {
@@ -111,12 +111,12 @@ class OrderRepository {
     await api.post(
       '/v1/orders/' + Uri.encodeComponent(orderId) + '/cancel',
       body: {'reason': reason},
-      idempotencyKey: _newIdempotencyKey(),
+      idempotencyKey: newIdempotencyKey(),
       authenticated: true,
     );
   }
 
-  String _newIdempotencyKey() {
+  String newIdempotencyKey() {
     final random = Random.secure();
     final bytes = List<int>.generate(24, (_) => random.nextInt(256));
     final suffix = bytes.map((value) => value.toRadixString(16).padLeft(2, '0')).join();

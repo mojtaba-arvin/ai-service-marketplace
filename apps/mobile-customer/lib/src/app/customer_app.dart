@@ -362,12 +362,14 @@ class _OrderComposerScreenState extends State<OrderComposerScreen> {
   final Map<String, dynamic> _answers = {};
   late Future<PublishedServiceForm?> _form;
   DateTime _scheduledAt = DateTime.now().add(const Duration(hours: 2));
+  late final String _idempotencyKey;
   bool _busy = false;
   String? _error;
 
   @override
   void initState() {
     super.initState();
+    _idempotencyKey = widget.orders.newIdempotencyKey();
     _form = widget.catalog.publishedForm(
       menuId: widget.item.menuId,
       market: widget.market,
@@ -420,6 +422,7 @@ class _OrderComposerScreenState extends State<OrderComposerScreen> {
         cityCode: _city.text.trim(),
         areaCode: _area.text.trim(),
         answers: form == null ? null : Map<String, dynamic>.from(_answers),
+        idempotencyKey: _idempotencyKey,
       );
       if (!mounted) return;
       final id = order['id'];

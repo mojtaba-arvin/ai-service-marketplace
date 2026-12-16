@@ -43,7 +43,9 @@ class MemorySessionStore implements SessionStore {
 }
 
 class AuthRepository {
-  AuthRepository({required this.api, required this.sessions});
+  AuthRepository({required this.api, required this.sessions}) {
+    api.refreshSession = refresh;
+  }
 
   final MarketplaceApi api;
   final SessionStore sessions;

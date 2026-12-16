@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 typedef AccessTokenProvider = Future<String?> Function();
+typedef SessionRefreshHandler = Future<void> Function();
 
 class ApiException implements Exception {
   const ApiException({
@@ -28,6 +29,7 @@ class MarketplaceApi {
     required this.baseUri,
     HttpClient? client,
     this.accessTokenProvider,
+    this.refreshSession,
     this.timeout = const Duration(seconds: 20),
     this.maxResponseBytes = 1024 * 1024,
   }) : _client = client ?? HttpClient() {
@@ -45,6 +47,7 @@ class MarketplaceApi {
   final Uri baseUri;
   final HttpClient _client;
   final AccessTokenProvider? accessTokenProvider;
+  SessionRefreshHandler? refreshSession;
   final Duration timeout;
   final int maxResponseBytes;
 
@@ -78,6 +81,7 @@ class MarketplaceApi {
     Map<String, String> query = const {},
     String? idempotencyKey,
     bool authenticated = false,
+    bool retryUnauthorized = true,
   }) async {
     final relativePath = path.startsWith('/') ? path.substring(1) : path;
     final resolved = baseUri.resolve(relativePath);
@@ -136,6 +140,22 @@ class MarketplaceApi {
           code: 'invalid_response',
         );
       }
+    }
+
+    if (response.statusCode == HttpStatus.unauthorized &&
+        authenticated &&
+        retryUnauthorized &&
+        refreshSession != null) {
+      await refreshSession!();
+      return _send(
+        method,
+        path,
+        body: body,
+        query: query,
+        idempotencyKey: idempotencyKey,
+        authenticated: true,
+        retryUnauthorized: false,
+      );
     }
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
