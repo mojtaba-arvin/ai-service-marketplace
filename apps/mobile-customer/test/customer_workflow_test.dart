@@ -279,10 +279,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('repair').last);
       await tester.pumpAndSettle();
-      expect(
-        find.widgetWithText(TextField, 'Repair details'),
-        findsOneWidget,
-      );
+      expect(find.widgetWithText(TextField, 'Repair details'), findsOneWidget);
       expect(
         find.widgetWithText(TextField, 'Repair instructions'),
         findsOneWidget,
@@ -300,10 +297,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('cleaning').last);
       await tester.pumpAndSettle();
-      expect(
-        find.widgetWithText(TextField, 'Repair details'),
-        findsNothing,
-      );
+      expect(find.widgetWithText(TextField, 'Repair details'), findsNothing);
       expect(
         find.widgetWithText(TextField, 'Repair instructions'),
         findsNothing,
@@ -328,14 +322,8 @@ void main() {
         find.widgetWithText(TextField, 'Region'),
         'region-1',
       );
-      await tester.enterText(
-        find.widgetWithText(TextField, 'City'),
-        'city-1',
-      );
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Area'),
-        'area-1',
-      );
+      await tester.enterText(find.widgetWithText(TextField, 'City'), 'city-1');
+      await tester.enterText(find.widgetWithText(TextField, 'Area'), 'area-1');
       await tester.tap(find.text('Create scheduled order'));
       await tester.pumpAndSettle();
 
