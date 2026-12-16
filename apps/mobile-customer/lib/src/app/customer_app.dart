@@ -1321,6 +1321,30 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
           if (order is! Map<String, dynamic>) return const Center(child: Text('Order details are unavailable.'));
           final amount = order['amount_minor'] is int ? order['amount_minor'] as int : 0;
           final currency = order['currency'] is String ? order['currency'] as String : '';
+          final priceVersionId = order['price_version_id'];
+          String? formVersionId;
+          if (events is List<Object?>) {
+            for (final rawEvent in events) {
+              if (rawEvent is! Map<String, dynamic>) continue;
+              final payload = rawEvent['payload'];
+              if (payload is Map<String, dynamic> && payload['service_form_version_id'] is String) {
+                formVersionId = payload['service_form_version_id'] as String;
+              }
+              final domainEvent = rawEvent['domain_event'];
+              if (domainEvent is Map<String, dynamic>) {
+                final data = domainEvent['data'];
+                if (data is Map<String, dynamic> && data['service_form_version_id'] is String) {
+                  formVersionId = data['service_form_version_id'] as String;
+                }
+              }
+            }
+          }
+          final serviceArea = [
+            order['country_code'],
+            order['region_code'],
+            order['city_code'],
+            order['area_code'],
+          ].whereType<String>().where((value) => value.isNotEmpty).join(' · ');
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
@@ -1328,6 +1352,12 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
               const SizedBox(height: 8),
               Text('Status: ' + (order['status']?.toString() ?? 'Unknown')),
               Text('Price snapshot: ' + _money(amount, currency)),
+              if (priceVersionId is String)
+                Text('Price version: ' + priceVersionId),
+              if (formVersionId != null)
+                Text('Form version: ' + formVersionId),
+              if (serviceArea.isNotEmpty)
+                Text('Service area: ' + serviceArea),
               const Divider(height: 32),
               Text('Timeline', style: Theme.of(context).textTheme.titleMedium),
               if (events is List<Object?>)
