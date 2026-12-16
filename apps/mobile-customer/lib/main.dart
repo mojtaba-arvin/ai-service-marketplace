@@ -20,8 +20,11 @@ void main() {
     return;
   }
 
-  final api = MarketplaceApi(baseUri: baseUri);
   final sessions = MemorySessionStore();
+  final api = MarketplaceApi(
+    baseUri: baseUri,
+    accessTokenProvider: () async => (await sessions.read())?.accessToken,
+  );
   runApp(
     CustomerApp(
       auth: AuthRepository(api: api, sessions: sessions),
