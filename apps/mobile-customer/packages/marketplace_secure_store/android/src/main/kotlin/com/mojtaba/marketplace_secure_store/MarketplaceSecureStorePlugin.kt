@@ -69,20 +69,23 @@ class MarketplaceSecureStorePlugin : FlutterPlugin, MethodChannel.MethodCallHand
         if (parts.size != 2) throw IllegalStateException("Invalid encrypted value.")
         val iv = Base64.decode(parts[0], Base64.NO_WRAP)
         val ciphertext = Base64.decode(parts[1], Base64.NO_WRAP)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, encryptionKey(), GCMParameterSpec(128, iv))
-        cipher.updateAAD(storageKey.toByteArray(StandardCharsets.UTF_8))
-        return String(cipher.doFinal(ciphertext), StandardCharsets.UTF_8)
+        val plaintext = CustomerSecureStoreEnvelope.open(
+            storageKey,
+            iv,
+            ciphertext,
+            encryptionKey()
+        )
+        return String(plaintext, StandardCharsets.UTF_8)
     }
 
     private fun writeEncrypted(storageKey: String, value: String) {
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, encryptionKey())
-        cipher.updateAAD(storageKey.toByteArray(StandardCharsets.UTF_8))
-        val iv = cipher.iv
-        val ciphertext = cipher.doFinal(value.toByteArray(StandardCharsets.UTF_8))
-        val encoded = Base64.encodeToString(iv, Base64.NO_WRAP) + ":" +
-            Base64.encodeToString(ciphertext, Base64.NO_WRAP)
+        val encrypted = CustomerSecureStoreEnvelope.seal(
+            storageKey,
+            value.toByteArray(StandardCharsets.UTF_8),
+            encryptionKey()
+        )
+        val encoded = Base64.encodeToString(encrypted.iv, Base64.NO_WRAP) + ":" +
+            Base64.encodeToString(encrypted.ciphertext, Base64.NO_WRAP)
         if (!preferences.edit().putString(storageKey, encoded).commit()) {
             throw IllegalStateException("Encrypted value could not be persisted.")
         }
