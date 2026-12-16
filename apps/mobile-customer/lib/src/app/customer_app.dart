@@ -53,6 +53,7 @@ class AuthenticationGate extends StatefulWidget {
 class _AuthenticationGateState extends State<AuthenticationGate> {
   bool _loading = true;
   bool _signedIn = false;
+  bool _queueLocked = false;
 
   @override
   void initState() {
@@ -60,18 +61,56 @@ class _AuthenticationGateState extends State<AuthenticationGate> {
     unawaited(_restoreSession());
   }
 
+  Future<bool> _bindCurrentIdentity() async {
+    final identity = await widget.auth.currentIdentity();
+    final identityId = identity['identity_id'];
+    if (identityId is! String || identityId.trim().isEmpty) {
+      throw const FormatException('The authenticated identity identifier is missing.');
+    }
+    try {
+      return await widget.orders.bindIdentity(identityId);
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> _restoreSession() async {
     try {
       if (await widget.auth.sessions.read() != null) {
-        await widget.auth.currentIdentity();
+        final queueBound = await _bindCurrentIdentity();
         _signedIn = true;
+        _queueLocked = !queueBound;
       }
     } on ApiException {
       _signedIn = false;
     } catch (_) {
       _signedIn = false;
+      _queueLocked = true;
     }
     if (mounted) setState(() => _loading = false);
+  }
+
+  Future<void> _handleSignedIn() async {
+    final queueBound = await _bindCurrentIdentity();
+    if (mounted) {
+      setState(() {
+        _signedIn = true;
+        _queueLocked = !queueBound;
+      });
+    }
+  }
+
+  Future<void> _handleSignedOut() async {
+    try {
+      await widget.orders.unbindIdentity();
+    } finally {
+      if (mounted) {
+        setState(() {
+          _signedIn = false;
+          _queueLocked = false;
+        });
+      }
+    }
   }
 
   @override
@@ -82,14 +121,15 @@ class _AuthenticationGateState extends State<AuthenticationGate> {
     if (!_signedIn) {
       return OtpSignInScreen(
         auth: widget.auth,
-        onSignedIn: () => setState(() => _signedIn = true),
+        onSignedIn: _handleSignedIn,
       );
     }
     return CustomerHomeScreen(
       auth: widget.auth,
       catalog: widget.catalog,
       orders: widget.orders,
-      onSignedOut: () => setState(() => _signedIn = false),
+      queueLocked: _queueLocked,
+      onSignedOut: _handleSignedOut,
     );
   }
 }
@@ -98,7 +138,7 @@ class OtpSignInScreen extends StatefulWidget {
   const OtpSignInScreen({required this.auth, required this.onSignedIn, super.key});
 
   final AuthRepository auth;
-  final VoidCallback onSignedIn;
+  final Future<void> Function() onSignedIn;
 
   @override
   State<OtpSignInScreen> createState() => _OtpSignInScreenState();
@@ -148,7 +188,7 @@ class _OtpSignInScreenState extends State<OtpSignInScreen> {
     });
     try {
       await widget.auth.verifyOtp(challengeId: challenge, code: _code.text);
-      if (mounted) widget.onSignedIn();
+      if (mounted) await widget.onSignedIn();
     } catch (error) {
       if (mounted) setState(() => _error = _errorMessage(error));
     } finally {
@@ -236,6 +276,7 @@ class CustomerHomeScreen extends StatefulWidget {
     required this.auth,
     required this.catalog,
     required this.orders,
+    required this.queueLocked,
     required this.onSignedOut,
     super.key,
   });
@@ -243,7 +284,8 @@ class CustomerHomeScreen extends StatefulWidget {
   final AuthRepository auth;
   final CatalogRepository catalog;
   final OrderRepository orders;
-  final VoidCallback onSignedOut;
+  final bool queueLocked;
+  final Future<void> Function() onSignedOut;
 
   @override
   State<CustomerHomeScreen> createState() => _CustomerHomeScreenState();
@@ -274,10 +316,11 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> with WidgetsBin
 
   void _handleSessionExpired() {
     Navigator.of(context).popUntil((route) => route.isFirst);
-    widget.onSignedOut();
+    unawaited(widget.onSignedOut());
   }
 
   Future<void> _syncPending() async {
+    if (widget.queueLocked) return;
     try {
       await widget.orders.syncPending();
       if (mounted) setState(() => _syncEpoch++);
@@ -298,6 +341,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> with WidgetsBin
       OrdersScreen(
         orders: widget.orders,
         onSessionExpired: _handleSessionExpired,
+        queueLocked: widget.queueLocked,
         reloadEpoch: _syncEpoch,
       ),
       AccountScreen(auth: widget.auth, onSignedOut: widget.onSignedOut),
@@ -1155,10 +1199,17 @@ class _OrdersData {
 }
 
 class OrdersScreen extends StatefulWidget {
-  const OrdersScreen({required this.orders, required this.onSessionExpired, this.reloadEpoch = 0, super.key});
+  const OrdersScreen({
+    required this.orders,
+    required this.onSessionExpired,
+    this.queueLocked = false,
+    this.reloadEpoch = 0,
+    super.key,
+  });
 
   final OrderRepository orders;
   final VoidCallback onSessionExpired;
+  final bool queueLocked;
   final int reloadEpoch;
 
   @override
@@ -1183,7 +1234,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
   }
 
   Future<_OrdersData> _load() async {
-    await widget.orders.syncPending();
+    if (!widget.queueLocked) await widget.orders.syncPending();
     var online = true;
     var history = const OrderHistoryPage(items: <OrderSummary>[], hasMore: false);
     try {
@@ -1195,7 +1246,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
     } on HttpException {
       online = false;
     }
-    final pending = await widget.orders.pendingMutations();
+    final pending = widget.queueLocked
+        ? const <PendingMutation>[]
+        : await widget.orders.pendingMutations();
     return _OrdersData(history: history, pending: pending, online: online);
   }
 
@@ -1263,6 +1316,16 @@ class _OrdersScreenState extends State<OrdersScreen> {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(16),
               children: [
+                if (widget.queueLocked)
+                  const Card(
+                    child: ListTile(
+                      leading: Icon(Icons.lock_outline),
+                      title: Text('Pending requests are locked'),
+                      subtitle: Text(
+                        'These encrypted requests belong to another account or could not be verified. Sign in with the account that created them before syncing or discarding them.',
+                      ),
+                    ),
+                  ),
                 if (!data.online)
                   const Card(
                     child: ListTile(
@@ -1440,7 +1503,7 @@ class AccountScreen extends StatelessWidget {
   const AccountScreen({required this.auth, required this.onSignedOut, super.key});
 
   final AuthRepository auth;
-  final VoidCallback onSignedOut;
+  final Future<void> Function() onSignedOut;
 
   @override
   Widget build(BuildContext context) {
@@ -1455,7 +1518,7 @@ class AccountScreen extends StatelessWidget {
               try {
                 await auth.signOut();
               } finally {
-                onSignedOut();
+                await onSignedOut();
               }
             },
           ),
@@ -1506,5 +1569,6 @@ String _errorMessage(Object error) {
     return error.message;
   }
   if (error is FormatException) return error.message;
+  if (error is StateError) return error.message.toString();
   return 'Something went wrong. Check your connection and try again.';
 }
