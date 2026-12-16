@@ -1,4 +1,20 @@
-## Live progress — 2026-12-16 (post-PR #891 merge)
+## Live progress update — 2026-12-16 (after #893 branch reservation and PR #897 open)
+
+- Protected `main`: `9e748ebc428f86c9aff8190f585a3eca88b71817`.
+- Complete branch inventory: 6 refs total / 5 non-default. The open PRs are #889, #892, #896 and #897; #893 has a reserved empty branch pending the Gateway-authorized write path.
+- PR #891 merged and its docs branch is absent. No current non-default branch is eligible for deletion: #889/#892 contain active mobile work, #896 contains the formatter artifact workflow, #897 contains the live audit update, and #893 is the reserved native-test branch.
+- #889 remains Draft/REPAIR_THEN_REVIEW: exact-head Security and Commit Identity pass; Flutter customer format gate fails (14 files). Analysis and tests have not run.
+- #892 remains Draft/REPAIR_THEN_REVIEW: exact-head Security and Commit Identity pass; Flutter professional format gate fails (11 files). The identity-bound encrypted POQ queue is implemented; pre-existing assignments still lack assignment/offer identifiers in the API projection (#343/#232), and availability CRUD is absent (#9/#232).
+- #896's CI, Security and Commit Identity pass, but GitHub rejected the merge while required `guard` remained queued. The workflow is read-only and uploads exact-head formatter patches without branch writes.
+- #897's CI, Security and Commit Identity pass at this snapshot; it records the six-ref inventory and the Gateway dependency.
+- #893's reserved branch has no unique commit because direct workflow-file creation was rejected by branch protection. The configured Gateway App qualification request is pending the durable queue repair tracked in Gateway #6843/#6880; no bypass or direct-main write has been used.
+- #893 native Android/iOS POQ codec tests, #894 branch audit, and #895 formatter artifacts are tracked independently.
+- `feature_list.json` remains 95 records with zero accepted. No feature acceptance field, API/event/migration/OpenAPI contract, protected setting, or `main` history was changed in the mobile work.
+- Historical #802/#803 audit is complete; the old 235-ref inventory is not current.
+
+---
+
+## Historical progress snapshot — 2026-12-16 (before #893 branch reservation and PR #897 open)
 
 - Protected `main` is `9e748ebc428f86c9aff8190f585a3eca88b71817`.
 - Complete branch enumeration: 5 refs total / 4 non-default (`work/issue-338-execution`, `feature/issue-339-professional-mobile-workspace`, `docs/issue-894-refresh-branch-lifecycle-after-mobile-work`, `ci/issue-895-dart-format-artifact)); page 2 was empty and terminal.
