@@ -57,7 +57,9 @@ void main() {
         MaterialApp(
           home: OtpSignInScreen(
             auth: auth,
-            onSignedIn: () => signedIn = true,
+            onSignedIn: () async {
+              signedIn = true;
+            },
           ),
         ),
       );
