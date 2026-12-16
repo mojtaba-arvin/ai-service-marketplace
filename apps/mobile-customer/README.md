@@ -39,9 +39,9 @@ Local HTTP is accepted only for loopback tests. Production endpoints must use HT
 ## Remaining acceptance work
 
 - Generate and verify the Android/iOS runner projects and complete real-device build, storage, lifecycle, and replay tests. Native plugin source is present, but device builds have not yet been claimed as passing.
-- Complete recursive questionnaire rendering, including nested objects, arrays, conditional visibility, and conditional required rules.
 - Add server-backed region/city/area selectors and saved-address snapshot selection/display.
-- Complete cancellation and quote/variation approval flows, plus full expiry, conflict, validation, empty-state, and accessibility coverage.
+- Complete cancellation and quote/variation approval flows.
+- Complete accessibility review and widget coverage for loading, empty, expired-session, validation, network and conflict states.
 - Verify that all order creation fields and response shapes remain aligned with the live OpenAPI contract.
 
 Queued submissions are not confirmed orders. They appear separately from server-confirmed history and are removed only after the server confirms the same idempotency key. A stale or invalid queued request remains visible for user review.
