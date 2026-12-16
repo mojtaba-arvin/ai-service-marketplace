@@ -21,7 +21,6 @@ void main() {
       final semantics = tester.ensureSemantics();
       final api = MarketplaceApi(baseUri: Uri.parse('http://127.0.0.1:8080/'));
       final sessions = _PendingSessionStore();
-      addTearDown(semantics.dispose);
       addTearDown(() => api.close(force: true));
 
       await tester.pumpWidget(
@@ -57,6 +56,7 @@ void main() {
       final secondFocus = FocusManager.instance.primaryFocus;
       expect(secondFocus, isNotNull);
       expect(identical(firstFocus, secondFocus), isFalse);
+      semantics.dispose();
     },
   );
 
