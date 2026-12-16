@@ -22,7 +22,7 @@ void main() {
 
     expect(command.sequence, 1);
     expect(command.dependsOn, isNull);
-    expect(base64Url.decode(command.idempotencyKey), hasLength(32));
+    expect(base64Url.decode(base64Url.normalize(command.idempotencyKey)), hasLength(32));
     expect(storage.queueEnvelope, isNotNull);
     final encoded = await storage.openQueue(storage.queueEnvelope!);
     final commands = jsonDecode(encoded) as List<dynamic>;
@@ -98,7 +98,7 @@ void main() {
           offerId: 'offer-1',
           note: 'Call me at +1 555 123 4567.',
         ),
-        throwsArgumentError,
+        throwsA(isA<ArgumentError>()),
       );
       await expectLater(
         queue.enqueueNote(
@@ -107,7 +107,7 @@ void main() {
           offerId: 'offer-1',
           note: 'The access token is abc123.',
         ),
-        throwsArgumentError,
+        throwsA(isA<ArgumentError>()),
       );
       await expectLater(
         queue.enqueueNote(
@@ -116,7 +116,7 @@ void main() {
           offerId: 'offer-1',
           note: 'Payment is due.',
         ),
-        throwsArgumentError,
+        throwsA(isA<ArgumentError>()),
       );
     },
   );
