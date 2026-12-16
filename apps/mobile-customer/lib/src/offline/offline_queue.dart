@@ -210,25 +210,19 @@ class OfflineMutationQueue {
     if (value is Map<Object?, Object?>) {
       for (final entry in value.entries) {
         final key = entry.key.toString().toLowerCase();
-        if (const [
-          'access_token',
-          'refresh_token',
-          'authorization',
-          'password',
-          'otp',
-          'otp_code',
-          'secret',
-          'credential',
-          'payment',
-          'card_number',
-          'cvv',
-          'evidence',
-          'evidence_refs',
-          'file',
-          'file_upload',
-          'attachments',
-          'phone',
-        ].contains(key)) {
+        if (key.contains('token') ||
+            key.contains('password') ||
+            key.contains('secret') ||
+            key.contains('credential') ||
+            key.contains('payment') ||
+            key.contains('card') ||
+            key.contains('evidence') ||
+            key.contains('file') ||
+            key.contains('phone') ||
+            key == 'authorization' ||
+            key == 'otp' ||
+            key == 'otp_code' ||
+            key == 'cvv') {
           throw ArgumentError('Sensitive field $key cannot be stored in the offline queue.');
         }
         _rejectSensitiveFields(entry.value);
