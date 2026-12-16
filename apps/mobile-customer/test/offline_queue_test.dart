@@ -141,7 +141,7 @@ void main() {
   });
 
   test('rejects credentials and evidence fields', () async {
-    final queue = OfflineMutationQueue(store: FakeSecureQueueStore());
+    final queue = await _boundQueue(FakeSecureQueueStore());
     await expectLater(
       queue.enqueue(
         path: '/v1/orders',
@@ -176,7 +176,7 @@ void main() {
   test('replays the original idempotency key and removes only after server success', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final store = FakeSecureQueueStore();
-    final queue = OfflineMutationQueue(store: store);
+    final queue = await _boundQueue(store);
     await queue.enqueue(
       path: '/v1/orders',
       body: {'menu_id': 'menu-1'},
@@ -210,7 +210,7 @@ void main() {
   test('retains a server conflict for user review instead of rewriting it', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final store = FakeSecureQueueStore();
-    final queue = OfflineMutationQueue(store: store);
+    final queue = await _boundQueue(store);
     await queue.enqueue(
       path: '/v1/orders',
       body: {'menu_id': 'menu-1'},
@@ -246,7 +246,7 @@ void main() {
   test('preserves a new queued order while an earlier replay is in flight', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final store = FakeSecureQueueStore();
-    final queue = OfflineMutationQueue(store: store);
+    final queue = await _boundQueue(store);
     await queue.enqueue(
       path: '/v1/orders',
       body: {'menu_id': 'menu-1'},
