@@ -52,6 +52,7 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
   List<OfflineQueueHistoryRecord> _offlineHistory = const [];
   Map<String, String> _offlineStates = const {};
   Map<String, String> _offlineCodes = const {};
+  bool _offlineQueueLocked = false;
   bool _authenticated = false;
   bool _restoring = true;
   bool _busy = false;
@@ -139,9 +140,19 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
     final identity = await widget.auth.currentIdentity();
     if (mounted) setState(() { _authenticated = true; _profileLoaded = false; });
 
-    var queueSnapshot = await widget.offlineQueue.snapshot();
+    final identityId = identity['identity_id'];
+    if (identityId is! String || identityId.isEmpty) {
+      throw const FormatException('The authenticated identity identifier is missing.');
+    }
+    final queueBound = await widget.offlineQueue.bindIdentity(identityId);
+    var queueSnapshot = queueBound
+        ? await widget.offlineQueue.snapshot()
+        : const OfflineQueueSnapshot.empty();
     String? offlineNotice;
-    if (syncOffline && queueSnapshot.pendingCount > 0) {
+    if (!queueBound) {
+      offlineNotice = 'The encrypted offline queue belongs to another account. Sign in with the original identity to sync it; no commands were sent or displayed.';
+    }
+    if (queueBound && syncOffline && queueSnapshot.pendingCount > 0) {
       try {
         await widget.offlineQueue.sync(widget.api);
       } catch (error) {
@@ -194,6 +205,7 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
       _offlineHistory = queueSnapshot.history;
       _offlineStates = queueSnapshot.states;
       _offlineCodes = queueSnapshot.codes;
+      _offlineQueueLocked = !queueBound;
       _selectedCategoryId ??= catalog == null || catalog.items.isEmpty ? null : catalog.items.first.categoryId;
       _error = catalogError;
       _notice = offlineNotice;
@@ -238,7 +250,7 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
   Future<void> _respond(ProfessionalOffer offer, String action) async {
     await _run(() async {
       final assignment = await widget.professionals.respondToOffer(offer.id, action);
-      if (assignment != null) {
+      if (assignment != null && !_offlineQueueLocked) {
         await widget.offlineQueue.rememberAssignment(
           orderId: assignment.orderId,
           assignmentId: assignment.id,
@@ -247,7 +259,9 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
       }
       await _refreshWorkspace(syncOffline: false);
       _notice = action == 'accept'
-          ? 'Offer accepted by the server; assignment context was saved securely for offline command preconditions.'
+          ? _offlineQueueLocked
+              ? 'Offer accepted by the server. Offline context was not stored because the encrypted queue belongs to another account.'
+              : 'Offer accepted by the server; assignment context was saved securely for offline command preconditions.'
           : 'Offer declined by the server.';
     });
   }
@@ -299,6 +313,10 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
     Future<ProfessionalOfflineCommand> Function() enqueue,
     String label,
   ) async {
+    if (_offlineQueueLocked) {
+      setState(() => _error = 'The encrypted offline queue belongs to another account. Sign in with the original identity before capturing offline work.');
+      return;
+    }
     if (order.assignmentId == null || order.offerId == null) {
       setState(() => _error = 'Offline capture requires the server assignment_id and offer_id preconditions.');
       return;
@@ -736,8 +754,15 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
         padding: const EdgeInsets.all(16),
         children: [
           _messages(),
+          if (_offlineQueueLocked)
+            const ListTile(
+              leading: Icon(Icons.lock_outline),
+              title: Text('Offline queue locked to another account'),
+              subtitle: Text('Sign in with the identity that created the queued work. No commands are exposed or replayed under this account.'),
+            ),
+          if (!_offlineQueueLocked) ...[
           Text(
-            'Pending: ' + _offlineStates.values.where((state) => state == 'pending').length.toString() +
+            'Pending: ' _offlineStates.values.where((state) => state == 'pending').length.toString() +
                 '  ·  Conflicts: ' + _offlineStates.values.where((state) => state == 'conflict').length.toString() +
                 '  ·  Rejected: ' + _offlineStates.values.where((state) => state == 'rejected').length.toString() +
                 '  ·  Synced history: ' + _offlineHistory.length.toString(),
@@ -785,6 +810,7 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
               title: Text(_offlineCommandTitleFromString(item.kind) + ' · ' + item.orderId),
               subtitle: Text('Sequence ' + item.sequence.toString() + ' · server confirmed'),
             ),
+          ],
         ],
       ),
     );
