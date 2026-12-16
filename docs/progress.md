@@ -1,3 +1,17 @@
+## Live progress — 2026-12-16 (post-PR #891 merge)
+
+- Protected `main` is `9e748ebc428f86c9aff8190f585a3eca88b71817`.
+- Complete branch enumeration: 5 refs total / 4 non-default (`work/issue-338-execution`, `feature/issue-339-professional-mobile-workspace`, `docs/issue-894-refresh-branch-lifecycle-after-mobile-work`, `ci/issue-895-dart-format-artifact)); page 2 was empty and terminal.
+- Open PR inventory: #889, #892 and #896. PR #891 merged; its documentation branch is absent. No active branch is eligible for deletion.
+- #889 remains Draft/REPAIR_THEN_REVIEW: exact-head repository verification, Security and Commit Identity pass; Flutter customer verification fails only at the formatter gate (14 files). Analysis and tests have not run.
+- #892 remains Draft/REPAIR_THEN_REVIEW: exact-head repository verification, Security and Commit Identity pass; Flutter professional verification fails only at the formatter gate (11 files). Analysis and tests have not run. The app includes the identity-bound encrypted POQ queue, but existing assignments still lack assignment/offer identifiers in the API projection (#343/#232), and availability CRUD is absent (#9/#232).
+- #896 adds a read-only exact-head formatter-patch artifact workflow; checks were queued at this snapshot. It does not write to PR branches or change existing gates.
+- #893 tracks native Android/iOS POQ codec test execution; #894 tracks this documentation refresh; #895 tracks formatter patch artifacts.
+- `feature_list.json` remains at 95 records; 0 are marked accepted by `passes=true` or `verified_by`. No feature acceptance field, API/event/migration/OpenAPI contract, protected setting, or `main` history was changed in the mobile work.
+- Historical #802/#803 work is complete; the prior 235-ref inventory is not current.
+
+---
+
 ## Latest live execution follow-up — 2026-12-16 (PR #889 head update / PR #891)
 
 - Branch inventory is 3 refs total / 2 non-default; pagination completed with a 3-ref first page and an empty terminal second page.
