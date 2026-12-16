@@ -61,6 +61,14 @@ class OrderRepository {
   final MarketplaceApi api;
   final OfflineMutationQueue? offlineQueue;
 
+  Future<bool> bindIdentity(String identityId) async {
+    return offlineQueue?.bindIdentity(identityId) ?? true;
+  }
+
+  Future<void> unbindIdentity() async {
+    await offlineQueue?.unbindIdentity();
+  }
+
   Future<OrderHistoryPage> history() async {
     final response = await api.get('/v1/orders?limit=50', authenticated: true);
     if (response is! Map<String, dynamic>) {
