@@ -44,8 +44,8 @@ void main() {
       sessions.release();
       await tester.pumpAndSettle();
 
-      final phone = find.byType(TextField).first;
-      final requestCode = find.byType(FilledButton).first;
+      final phone = find.byType(EditableText).first;
+      final requestCode = find.text('Request verification code');
       expect(find.bySemanticsLabel('Phone number'), findsOneWidget);
       expect(
         find.bySemanticsLabel('Request verification code'),
