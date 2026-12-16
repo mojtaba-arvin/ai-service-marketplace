@@ -282,6 +282,7 @@ class ProfessionalOfflineQueue {
 
   Future<bool> bindIdentity(String identityId) {
     return _serialize(() async {
+      _boundIdentityId = null;
       _validateRequired(identityId, 'identityId');
       final state = await _readState();
       if (state.ownerIdentityId == identityId) {
