@@ -6,16 +6,21 @@ import '../api/marketplace_api.dart';
 import '../auth/auth_repository.dart';
 import '../catalog/catalog_repository.dart';
 import '../professional/professional_repository.dart';
+import '../offline/professional_offline_queue.dart';
 
 class ProfessionalApp extends StatefulWidget {
   const ProfessionalApp({
+    required this.api,
     required this.auth,
+    required this.offlineQueue,
     required this.catalog,
     required this.professionals,
     super.key,
   });
 
+  final MarketplaceApi api;
   final AuthRepository auth;
+  final ProfessionalOfflineQueue offlineQueue;
   final CatalogRepository catalog;
   final ProfessionalRepository professionals;
 
@@ -33,6 +38,9 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
   final _availableFrom = TextEditingController();
   final _availableUntil = TextEditingController();
   final _formKey = GlobalKey<FormState>();
+  final Map<String, TextEditingController> _noteControllers = {};
+  final Map<String, TextEditingController> _checklistControllers = {};
+  final Map<String, bool> _checklistChecked = {};
 
   String? _challengeId;
   String? _selectedCategoryId;
@@ -40,6 +48,10 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
   ProfessionalProfile? _profile;
   List<ProfessionalOffer> _offers = const [];
   List<ProfessionalWorkOrder> _orders = const [];
+  List<ProfessionalOfflineCommand> _offlineCommands = const [];
+  List<OfflineQueueHistoryRecord> _offlineHistory = const [];
+  Map<String, String> _offlineStates = const {};
+  Map<String, String> _offlineCodes = const {};
   bool _authenticated = false;
   bool _restoring = true;
   bool _busy = false;
@@ -78,6 +90,8 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
     _area.dispose();
     _availableFrom.dispose();
     _availableUntil.dispose();
+    for (final controller in _noteControllers.values) { controller.dispose(); }
+    for (final controller in _checklistControllers.values) { controller.dispose(); }
     super.dispose();
   }
 
@@ -121,9 +135,26 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
     });
   }
 
-  Future<void> _refreshWorkspace() async {
+  Future<void> _refreshWorkspace({bool syncOffline = true}) async {
     final identity = await widget.auth.currentIdentity();
     if (mounted) setState(() { _authenticated = true; _profileLoaded = false; });
+
+    var queueSnapshot = await widget.offlineQueue.snapshot();
+    String? offlineNotice;
+    if (syncOffline && queueSnapshot.pendingCount > 0) {
+      try {
+        await widget.offlineQueue.sync(widget.api);
+      } catch (error) {
+        offlineNotice = 'Pending commands remain encrypted and have not been confirmed by the server. ' + error.toString();
+      }
+      queueSnapshot = await widget.offlineQueue.snapshot();
+    }
+    if (queueSnapshot.conflictCount > 0 || queueSnapshot.rejectedCount > 0) {
+      offlineNotice = 'One or more offline commands need review. Open the Offline queue tab for server conflict/rejection details.';
+    } else if (queueSnapshot.pendingCount > 0 && offlineNotice == null) {
+      offlineNotice = 'Some offline commands remain pending; the server has not confirmed them yet.';
+    }
+
     final roles = identity['roles'];
     final isProfessional = roles is List && roles.whereType<String>().contains('professional');
     CatalogSnapshot? catalog;
@@ -145,7 +176,9 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
           widget.professionals.orders(),
         ]);
         offers = results[0] as List<ProfessionalOffer>;
-        orders = results[1] as List<ProfessionalWorkOrder>;
+        orders = (results[1] as List<ProfessionalWorkOrder>)
+            .map((order) => order.withAssignmentContext(queueSnapshot.contextForOrder(order.id)))
+            .toList(growable: false);
       }
     }
     if (!mounted) return;
@@ -157,8 +190,13 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
       _profileLoaded = true;
       _offers = offers;
       _orders = orders;
+      _offlineCommands = queueSnapshot.commands;
+      _offlineHistory = queueSnapshot.history;
+      _offlineStates = queueSnapshot.states;
+      _offlineCodes = queueSnapshot.codes;
       _selectedCategoryId ??= catalog == null || catalog.items.isEmpty ? null : catalog.items.first.categoryId;
       _error = catalogError;
+      _notice = offlineNotice;
     });
   }
 
