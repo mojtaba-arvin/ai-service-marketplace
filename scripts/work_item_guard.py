@@ -75,6 +75,10 @@ PROTECTED_PATH_EXCEPTIONS_BY_PR = {
             "scripts/work_item_guard.py",
         }
     ),
+    (
+        "ci/issue-895-dart-format-artifact",
+        896,
+    ): frozenset({".github/workflows/dart-format-preview.yml"}),
 }
 
 
@@ -182,6 +186,29 @@ class WorkItemGuardTests(unittest.TestCase):
                 "fix/issue-627-work-item-guard-execution-current-main",
                 allowed,
                 pr_number=635,
+            )
+
+    def test_formatter_preview_exception_is_exact_to_pr_and_path(self) -> None:
+        path = ".github/workflows/dart-format-preview.yml"
+        self.assertEqual(
+            validate_protected_paths(
+                "ci/issue-895-dart-format-artifact", [path], pr_number=896
+            ),
+            [path],
+        )
+        with self.assertRaisesRegex(ValueError, "protected policy"):
+            validate_protected_paths(
+                "ci/issue-895-dart-format-artifact", [path], pr_number=897
+            )
+        with self.assertRaisesRegex(ValueError, "protected policy"):
+            validate_protected_paths(
+                "ci/issue-895-dart-format-artifact",
+                [path, ".github/workflows/security.yml"],
+                pr_number=896,
+            )
+        with self.assertRaisesRegex(ValueError, "protected policy"):
+            validate_protected_paths(
+                "ci/issue-895-another-branch", [path], pr_number=896
             )
 
     def test_historical_exception_is_exact_not_wildcard(self) -> None:
