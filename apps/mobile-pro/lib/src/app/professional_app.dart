@@ -822,7 +822,9 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
                         _offlineStates[command.idempotencyKey] == 'rejected')
                     ? IconButton(
                         tooltip: 'Discard resolved command',
-                        onPressed: _busy ? null : () => _discardOfflineCommand(command.idempotencyKey),
+                        onPressed: _busy || _offlineCommands.any((item) => item.dependsOn == command.idempotencyKey)
+                    ? null
+                    : () => _discardOfflineCommand(command.idempotencyKey),
                         icon: const Icon(Icons.delete_outline),
                       )
                     : null,
