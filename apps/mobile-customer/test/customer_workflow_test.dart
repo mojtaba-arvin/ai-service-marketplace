@@ -270,7 +270,8 @@ void main() {
           ..write('{"message":"not found"}');
       }
       await response.close();
-      if (request.method == 'GET' && request.uri.path == '/v1/catalog' &&
+      if (request.method == 'GET' &&
+          request.uri.path == '/v1/catalog' &&
           !catalogHandled.isCompleted) {
         catalogHandled.complete();
       }
@@ -279,7 +280,8 @@ void main() {
           !formHandled.isCompleted) {
         formHandled.complete();
       }
-      if (request.method == 'POST' && request.uri.path == '/v1/orders' &&
+      if (request.method == 'POST' &&
+          request.uri.path == '/v1/orders' &&
           !orderHandled.isCompleted) {
         orderHandled.complete();
       }
