@@ -23,11 +23,11 @@ void main() {
 
       await tester.pumpWidget(
         ProfessionalApp(
-        api: api,
-        auth: AuthRepository(api: api, sessions: sessions),
-        offlineQueue: ProfessionalOfflineQueue(storage: _MemoryQueueStorage()),
-        catalog: CatalogRepository(api: api),
-        professionals: ProfessionalRepository(api: api),
+          api: api,
+          auth: AuthRepository(api: api, sessions: sessions),
+          offlineQueue: ProfessionalOfflineQueue(storage: _MemoryQueueStorage()),
+          catalog: CatalogRepository(api: api),
+          professionals: ProfessionalRepository(api: api),
         ),
       );
       await tester.pump();
