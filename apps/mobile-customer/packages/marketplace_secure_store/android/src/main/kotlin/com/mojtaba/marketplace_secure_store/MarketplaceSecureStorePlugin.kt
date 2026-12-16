@@ -33,8 +33,8 @@ class MarketplaceSecureStorePlugin : FlutterPlugin, MethodChannel.MethodCallHand
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         val key = call.argument<String>("key")?.trim()
-        if (key.isNullOrEmpty()) {
-            result.error("invalid_key", "A non-empty storage key is required.", null)
+        if (key.isNullOrEmpty() || key.length > 128) {
+            result.error("invalid_key", "A storage key of 1 to 128 characters is required.", null)
             return
         }
         try {
@@ -71,12 +71,14 @@ class MarketplaceSecureStorePlugin : FlutterPlugin, MethodChannel.MethodCallHand
         val ciphertext = Base64.decode(parts[1], Base64.NO_WRAP)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, encryptionKey(), GCMParameterSpec(128, iv))
+        cipher.updateAAD(storageKey.toByteArray(StandardCharsets.UTF_8))
         return String(cipher.doFinal(ciphertext), StandardCharsets.UTF_8)
     }
 
     private fun writeEncrypted(storageKey: String, value: String) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, encryptionKey())
+        cipher.updateAAD(storageKey.toByteArray(StandardCharsets.UTF_8))
         val iv = cipher.iv
         val ciphertext = cipher.doFinal(value.toByteArray(StandardCharsets.UTF_8))
         val encoded = Base64.encodeToString(iv, Base64.NO_WRAP) + ":" +
