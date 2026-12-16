@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import XCTest
+@testable import marketplace_secure_store
 
 final class OfflineQueueEnvelopeTests: XCTestCase {
     func testMatchesProtocolV1GoldenVector() throws {
