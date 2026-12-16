@@ -19,9 +19,8 @@ Future<void> _pumpAndSettleBounded(WidgetTester tester) async {
   );
 }
 
-MarketplaceApi _testApi() => MarketplaceApi(
-  baseUri: Uri.parse('http://127.0.0.1:8080/'),
-);
+MarketplaceApi _testApi() =>
+    MarketplaceApi(baseUri: Uri.parse('http://127.0.0.1:8080/'));
 
 const _serviceFormSchema = <String, dynamic>{
   'type': 'object',
@@ -45,11 +44,7 @@ const _serviceFormSchema = <String, dynamic>{
             'value': ['repair', 'maintenance'],
           },
           {
-            'not': {
-              'field': 'service_type',
-              'op': 'eq',
-              'value': 'cleaning',
-            },
+            'not': {'field': 'service_type', 'op': 'eq', 'value': 'cleaning'},
           },
         ],
       },
@@ -360,10 +355,7 @@ void main() {
     await tester.tap(find.text('cleaning').last);
     await _pumpAndSettleBounded(tester);
     expect(find.widgetWithText(TextField, 'Repair details'), findsNothing);
-    expect(
-      find.widgetWithText(TextField, 'Repair instructions'),
-      findsNothing,
-    );
+    expect(find.widgetWithText(TextField, 'Repair instructions'), findsNothing);
     await tester.enterText(
       find.widgetWithText(TextField, 'Cleaning notes'),
       'Standard clean',
@@ -380,7 +372,10 @@ void main() {
       'Living room',
     );
 
-    await tester.enterText(find.widgetWithText(TextField, 'Region'), 'region-1');
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Region'),
+      'region-1',
+    );
     await tester.enterText(find.widgetWithText(TextField, 'City'), 'city-1');
     await tester.enterText(find.widgetWithText(TextField, 'Area'), 'area-1');
     await tester.tap(find.text('Create scheduled order'));
@@ -429,7 +424,10 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.bySemanticsLabel('Restoring customer session'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('Restoring customer session'),
+        findsOneWidget,
+      );
       sessions.release();
       await _pumpAndSettleBounded(tester);
 
