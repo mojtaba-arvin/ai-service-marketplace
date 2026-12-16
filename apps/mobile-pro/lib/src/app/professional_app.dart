@@ -308,6 +308,7 @@ class _ProfessionalAppState extends State<ProfessionalApp> with WidgetsBindingOb
       try {
         await widget.offlineQueue.sync(widget.api);
       } catch (error) {
+        if (error is ApiException && error.isUnauthorized) _authenticated = false;
         _notice = label + ' saved in encrypted storage; server confirmation is pending. ' + error.toString();
       }
       await _loadOfflineSnapshot();
