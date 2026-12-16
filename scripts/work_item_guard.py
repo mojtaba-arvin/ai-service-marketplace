@@ -79,6 +79,10 @@ PROTECTED_PATH_EXCEPTIONS_BY_PR = {
         "ci/issue-895-dart-format-artifact",
         896,
     ): frozenset({".github/workflows/dart-format-preview.yml"}),
+    (
+        "ci/issue-893-native-secure-store-tests",
+        899,
+    ): frozenset({".github/workflows/native-secure-store-tests.yml"}),
 }
 
 
@@ -209,6 +213,25 @@ class WorkItemGuardTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "protected policy"):
             validate_protected_paths(
                 "ci/issue-895-another-branch", [path], pr_number=896
+            )
+
+    def test_native_secure_store_workflow_exception_is_exact(self) -> None:
+        path = ".github/workflows/native-secure-store-tests.yml"
+        self.assertEqual(
+            validate_protected_paths(
+                "ci/issue-893-native-secure-store-tests", [path], pr_number=899
+            ),
+            [path],
+        )
+        with self.assertRaisesRegex(ValueError, "protected policy"):
+            validate_protected_paths(
+                "ci/issue-893-native-secure-store-tests", [path], pr_number=900
+            )
+        with self.assertRaisesRegex(ValueError, "protected policy"):
+            validate_protected_paths(
+                "ci/issue-893-native-secure-store-tests",
+                [path, ".github/workflows/security.yml"],
+                pr_number=899,
             )
 
     def test_historical_exception_is_exact_not_wildcard(self) -> None:
