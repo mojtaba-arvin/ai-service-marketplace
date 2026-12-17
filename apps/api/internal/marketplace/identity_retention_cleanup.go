@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const (
@@ -257,7 +258,7 @@ func (s *Store) claimIdentityRetentionSessionFamilies(ctx context.Context, tx pg
 			continue
 		}
 
-		var terminalAt, replayUntil *time.Time
+		var terminalValue, replayValue pgtype.Timestamptz
 		var hasActive, anyRevoked bool
 		if err := tx.QueryRow(ctx, `
 			SELECT
@@ -267,8 +268,17 @@ func (s *Store) claimIdentityRetentionSessionFamilies(ctx context.Context, tx pg
 				bool_or(revoked_at IS NOT NULL)
 			FROM auth_sessions
 			WHERE family_id=$1
-		`, familyID, databaseNow).Scan(&terminalAt, &replayUntil, &hasActive, &anyRevoked); err != nil {
+		`, familyID, databaseNow).Scan(&terminalValue, &replayValue, &hasActive, &anyRevoked); err != nil {
 			return err
+		}
+		var terminalAt, replayUntil *time.Time
+		if terminalValue.Valid {
+			value := terminalValue.Time
+			terminalAt = &value
+		}
+		if replayValue.Valid {
+			value := replayValue.Time
+			replayUntil = &value
 		}
 		terminalState := IdentityRetentionStateExpired
 		if anyRevoked {
@@ -494,7 +504,8 @@ func evaluateIdentityRetentionClaim(ctx context.Context, tx pgx.Tx, claim Identi
 	switch claim.RecordClass {
 	case IdentityRetentionOTPChallenge:
 		var state string
-		var terminalAt, createdAt *time.Time
+		var terminalValue pgtype.Timestamptz
+		var createdAt time.Time
 		err := tx.QueryRow(ctx, `
 			SELECT
 				CASE
@@ -513,7 +524,7 @@ func evaluateIdentityRetentionClaim(ctx context.Context, tx pgx.Tx, claim Identi
 			FROM otp_challenges
 			WHERE id=$1
 			FOR UPDATE
-		`, claim.RecordRef, databaseNow).Scan(&state, &terminalAt, &createdAt)
+		`, claim.RecordRef, databaseNow).Scan(&state, &terminalValue, &createdAt)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return IdentityRetentionDecision{}, false, nil
 		}
@@ -530,6 +541,11 @@ func evaluateIdentityRetentionClaim(ctx context.Context, tx pgx.Tx, claim Identi
 		`).Scan(&externalReferences); err != nil {
 			return IdentityRetentionDecision{}, false, err
 		}
+		var terminalAt *time.Time
+		if terminalValue.Valid {
+			value := terminalValue.Time
+			terminalAt = &value
+		}
 		decision, err := EvaluateIdentityRetention(policy, IdentityRetentionCandidate{
 			RecordClass: IdentityRetentionOTPChallenge, TerminalState: state,
 			TerminalAt: terminalAt,
@@ -537,7 +553,7 @@ func evaluateIdentityRetentionClaim(ctx context.Context, tx pgx.Tx, claim Identi
 		}, databaseNow)
 		return decision, true, err
 	case IdentityRetentionAuthSession:
-		var terminalAt, replayUntil *time.Time
+		var terminalValue, replayValue pgtype.Timestamptz
 		var active, revoked bool
 		err := tx.QueryRow(ctx, `
 			SELECT max(CASE WHEN revoked_at IS NOT NULL THEN revoked_at ELSE refresh_expires_at END),
@@ -546,12 +562,18 @@ func evaluateIdentityRetentionClaim(ctx context.Context, tx pgx.Tx, claim Identi
 			       bool_or(revoked_at IS NOT NULL)
 			FROM auth_sessions
 			WHERE family_id=$1
-		`, claim.RecordRef, databaseNow).Scan(&terminalAt, &replayUntil, &active, &revoked)
+		`, claim.RecordRef, databaseNow).Scan(&terminalValue, &replayValue, &active, &revoked)
 		if err != nil {
 			return IdentityRetentionDecision{}, false, err
 		}
-		if terminalAt == nil {
+		if !terminalValue.Valid {
 			return IdentityRetentionDecision{}, false, nil
+		}
+		terminalAt := terminalValue.Time
+		var replayUntil *time.Time
+		if replayValue.Valid {
+			value := replayValue.Time
+			replayUntil = &value
 		}
 		terminalState := IdentityRetentionStateExpired
 		if revoked {
@@ -601,7 +623,7 @@ func evaluateIdentityRetentionClaim(ctx context.Context, tx pgx.Tx, claim Identi
 		}
 		decision, err := EvaluateIdentityRetention(policy, IdentityRetentionCandidate{
 			RecordClass: IdentityRetentionAuthSession, TerminalState: terminalState,
-			TerminalAt: terminalAt, ReplayWindowUntil: replayUntil,
+			TerminalAt: &terminalAt, ReplayWindowUntil: replayUntil,
 			HasActiveSessionReference: active, HasProtectedReference: protected,
 		}, databaseNow)
 		return decision, true, err
