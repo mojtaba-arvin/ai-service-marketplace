@@ -26,7 +26,7 @@ func writeGeographyCatalog(t *testing.T, directory, marketCode string, regionAct
 			map[string]any{"code":"R1","parent_code":nil,"level":"region","active":regionActive,"sort_order":1,"labels":map[string]string{"en":"Region One","es":"Región Uno"}},
 			map[string]any{"code":"C2","parent_code":"R1","level":"city","active":true,"sort_order":2,"labels":map[string]string{"en":"City Two","es":"Ciudad Dos"}},
 			map[string]any{"code":"C1","parent_code":"R1","level":"city","active":true,"sort_order":1,"labels":map[string]string{"en":"City One","es":"Ciudad Uno"}},
-			map[string]any{"code":"A1","parent_code":"C1","level":"area","active":true,"sort_order":1,"labels":map[string]string{"en":"Area One","es":"Área Uno"}}
+			map[string]any{"code":"A1","parent_code":"C1","level":"area","active":true,"sort_order":1,"labels":map[string]string{"en":"Area One","es":"Área Uno"}},
 		},
 	}
 	raw, err := json.Marshal(document)
