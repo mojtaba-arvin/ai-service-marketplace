@@ -113,22 +113,29 @@ func TestGeographyCatalogHidesChildrenOfInactiveAncestors(t *testing.T) {
 
 func geographyTestMarketCode(t *testing.T, ctx context.Context, pool *pgxpool.Pool) string {
 	t.Helper()
-	start := time.Now().UnixNano()%676
-	for offset:=int64(0);offset<676;offset++ {
-		value := (start+offset)%676
-		code := string([]byte{byte('A'+value/26),byte('A'+value%26)})
+	const alphabet = "ABCDEFGHIJKLMNOP"
+	for attempt := 0; attempt < 20; attempt++ {
+		id, err := newID()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var builder strings.Builder
+		for _, digit := range id[:8] {
+			index := strings.IndexRune("0123456789abcdef", digit)
+			builder.WriteByte(alphabet[index])
+		}
+		code := builder.String()
 		var exists bool
-		if err:=pool.QueryRow(ctx,"SELECT EXISTS(SELECT 1 FROM markets WHERE code=$1)",code).Scan(&exists);err!=nil {
+		if err := pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM markets WHERE code=$1)", code).Scan(&exists); err != nil {
 			t.Fatal(err)
 		}
 		if !exists {
 			return code
 		}
 	}
-	t.Fatal("no unused two-letter market code available")
+	t.Fatal("could not allocate a unique test market code")
 	return ""
 }
-
 func TestMarketGeographyHTTPRouteAndUnavailableCatalog(t *testing.T) {
 	dsn:=os.Getenv("TEST_DATABASE_URL")
 	if dsn=="" { t.Skip("TEST_DATABASE_URL is not configured") }
