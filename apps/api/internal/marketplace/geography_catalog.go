@@ -293,7 +293,7 @@ func (catalog GeographyCatalog) ResolvePage(market MarketConfig, requestedLocale
 	}
 	parentCode = strings.TrimSpace(parentCode)
 	if parentCode != "" {
-		parent, exists := catalog.nodes[parentCode]
+		_, exists := catalog.nodes[parentCode]
 		if !exists || !catalog.nodeVisible(parentCode) {
 			return GeographyPage{}, ErrGeographyNodeUnavailable
 		}
