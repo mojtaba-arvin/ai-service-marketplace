@@ -6,7 +6,6 @@ import (
     "errors"
     "io"
     "net/http"
-    "os"
     "strconv"
     "strings"
     "time"
@@ -699,6 +698,7 @@ func (h *Handler) orderHistory(w http.ResponseWriter, r *http.Request) {
         writeError(w,http.StatusInternalServerError,"could not load order history")
         return
     }
+    w.Header().Set("Cache-Control","public, max-age=60")
     writeJSON(w,http.StatusOK,page)
 }
 
@@ -1460,7 +1460,6 @@ func (h *Handler) orderAddressSnapshot(w http.ResponseWriter, r *http.Request, r
 
 
 func (h *Handler) marketGeography(w http.ResponseWriter, r *http.Request, marketCode string) {
-    w.Header().Set("Cache-Control","public, max-age=60")
     marketCode = strings.ToUpper(strings.TrimSpace(marketCode))
     if !marketCodePattern.MatchString(marketCode) {
         writeError(w,http.StatusBadRequest,"invalid_market_code")
