@@ -184,6 +184,13 @@ func TestIdentityRetentionCleanupPreservesRateLimitAndUnknownSessionDependencies
 	if otpCount != 1 || sessionCount != 1 {
 		t.Fatalf("protected records were modified: otp=%d sessions=%d", otpCount, sessionCount)
 	}
+	recheck, err := store.ClaimIdentityRetentionCleanupBatch(ctx, policy, 10, time.Minute)
+	if err != nil {
+		t.Fatalf("recheck deferred records: %v", err)
+	}
+	if recheck.Inspected != 0 || recheck.Claimed != 0 || recheck.Skipped != 0 {
+		t.Fatalf("deferred protected records must not consume the next batch: %+v", recheck)
+	}
 }
 
 
