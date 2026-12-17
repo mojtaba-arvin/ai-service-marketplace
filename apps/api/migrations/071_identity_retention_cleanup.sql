@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS identity_retention_cleanup_claims (
     updated_at timestamptz NOT NULL DEFAULT now(),
     completed_at timestamptz,
     UNIQUE (record_class, record_ref),
+    UNIQUE (claim_token),
     CHECK (
         (state = 'claimed' AND completed_at IS NULL)
         OR (state IN ('deleted', 'skipped', 'failed') AND completed_at IS NOT NULL)
