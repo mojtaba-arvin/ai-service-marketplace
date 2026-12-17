@@ -332,6 +332,8 @@ void main() {
           widget is DropdownButtonFormField<Object?> &&
           widget.decoration.labelText == 'Service type',
     );
+    await tester.ensureVisible(serviceTypeField);
+    await _pumpAndSettleBounded(tester);
     await tester.tap(serviceTypeField);
     await _pumpAndSettleBounded(tester);
     await tester.tap(find.text('repair').last);
@@ -350,6 +352,8 @@ void main() {
       'Check seals',
     );
     expect(find.text('Fallback note'), findsOneWidget);
+    await tester.ensureVisible(serviceTypeField);
+    await _pumpAndSettleBounded(tester);
     await tester.tap(serviceTypeField);
     await _pumpAndSettleBounded(tester);
     await tester.tap(find.text('cleaning').last);
