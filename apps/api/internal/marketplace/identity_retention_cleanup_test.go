@@ -185,16 +185,20 @@ func TestIdentityRetentionCleanupAuditFailurePreventsDeletion(t *testing.T) {
 	}
 	_, err = store.DB.Exec(ctx, `
 		CREATE FUNCTION reject_identity_retention_cleanup_audit()
-		RETURNS trigger LANGUAGE plpgsql AS $$
+		RETURNS trigger LANGUAGE plpgsql AS $
 		BEGIN
 			RAISE EXCEPTION 'injected audit storage failure';
 		END;
-		$$;
-		CREATE TRIGGER reject_identity_retention_cleanup_audit
-		BEFORE INSERT ON identity_retention_cleanup_audit
-		FOR EACH ROW EXECUTE FUNCTION reject_identity_retention_cleanup_audit();
+		$
 	`)
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.DB.Exec(ctx, `
+		CREATE TRIGGER reject_identity_retention_cleanup_audit
+		BEFORE INSERT ON identity_retention_cleanup_audit
+		FOR EACH ROW EXECUTE FUNCTION reject_identity_retention_cleanup_audit()
+	`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := store.ExecuteIdentityRetentionCleanupClaim(ctx, batch.Claims[0].ClaimToken, policy); err == nil {
@@ -207,7 +211,10 @@ func TestIdentityRetentionCleanupAuditFailurePreventsDeletion(t *testing.T) {
 	if remaining != 1 {
 		t.Fatalf("OTP challenge was deleted without an audit record: remaining=%d", remaining)
 	}
-	if _, err := store.DB.Exec(ctx, "DROP TRIGGER reject_identity_retention_cleanup_audit ON identity_retention_cleanup_audit; DROP FUNCTION reject_identity_retention_cleanup_audit()"); err != nil {
+	if _, err := store.DB.Exec(ctx, "DROP TRIGGER reject_identity_retention_cleanup_audit ON identity_retention_cleanup_audit"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.DB.Exec(ctx, "DROP FUNCTION reject_identity_retention_cleanup_audit()"); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.FailIdentityRetentionCleanupClaim(ctx, batch.Claims[0].ClaimToken); err != nil {
