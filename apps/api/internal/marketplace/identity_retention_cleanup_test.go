@@ -185,11 +185,11 @@ func TestIdentityRetentionCleanupAuditFailurePreventsDeletion(t *testing.T) {
 	}
 	_, err = store.DB.Exec(ctx, `
 		CREATE FUNCTION reject_identity_retention_cleanup_audit()
-		RETURNS trigger LANGUAGE plpgsql AS $
+		RETURNS trigger LANGUAGE plpgsql AS $body$
 		BEGIN
 			RAISE EXCEPTION 'injected audit storage failure';
 		END;
-		$
+		$body$
 	`)
 	if err != nil {
 		t.Fatal(err)
