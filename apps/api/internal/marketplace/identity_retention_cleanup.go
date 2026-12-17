@@ -544,7 +544,7 @@ func (s *Store) ExecuteIdentityRetentionCleanupClaim(ctx context.Context, claimT
 		if _, err := tx.Exec(ctx, `
 			UPDATE identity_retention_cleanup_claims
 			SET state='skipped', last_reason='claim_lease_expired',
-			    completed_at=$2, updated_at=$2
+			    available_at=$2, completed_at=$2, updated_at=$2
 			WHERE id=$1
 		`, claim.ID, databaseNow); err != nil {
 			return "", err
@@ -568,9 +568,10 @@ func (s *Store) ExecuteIdentityRetentionCleanupClaim(ctx context.Context, claimT
 		}
 		if _, err := tx.Exec(ctx, `
 			UPDATE identity_retention_cleanup_claims
-			SET state='skipped', last_reason=$2, completed_at=$3, updated_at=$3
+			SET state='skipped', last_reason=$2, available_at=$4,
+			    completed_at=$3, updated_at=$3
 			WHERE id=$1
-		`, claim.ID, decision.Reason, databaseNow); err != nil {
+		`, claim.ID, decision.Reason, databaseNow, databaseNow.Add(time.Hour)); err != nil {
 			return "", err
 		}
 		if err := tx.Commit(ctx); err != nil {
