@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS identity_retention_cleanup_claims (
 
 CREATE INDEX IF NOT EXISTS identity_retention_cleanup_claims_ready_idx
     ON identity_retention_cleanup_claims (available_at, lease_expires_at, created_at)
-    WHERE state IN ('claimed', 'failed');
+    WHERE state IN ('claimed', 'failed', 'skipped');
 
 CREATE INDEX IF NOT EXISTS identity_retention_cleanup_claims_policy_idx
     ON identity_retention_cleanup_claims (policy_id, policy_version, record_class, state);
