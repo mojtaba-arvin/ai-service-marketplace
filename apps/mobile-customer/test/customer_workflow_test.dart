@@ -362,7 +362,9 @@ void main() {
       );
       expect(liveRegion, findsWidgets);
       expect(
-        tester.getSemantics(liveRegion.first).hasFlag(SemanticsFlag.isLiveRegion),
+        tester
+            .getSemantics(liveRegion.first)
+            .hasFlag(SemanticsFlag.isLiveRegion),
         isTrue,
       );
       expect(catalog.attempts, 2);
