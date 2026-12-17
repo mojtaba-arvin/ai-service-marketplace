@@ -68,7 +68,7 @@ func identityRetentionCleanupTestPolicy(now time.Time) IdentityRetentionPolicy {
 	return IdentityRetentionPolicy{
 		PolicyID: "cleanup-integration-policy",
 		Version: "v1",
-		EffectiveAt: now.Add(-48 * time.Hour),
+		EffectiveAt: now.Add(-72 * time.Hour),
 		ApprovedBy: "test-adopter",
 		EvidenceRef: "test-policy-approval",
 		Rules: []IdentityRetentionRule{
