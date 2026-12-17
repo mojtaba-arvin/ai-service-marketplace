@@ -403,7 +403,7 @@
         "summary": "List adopter-configured market geography",
         "operationId": "get_market_geography",
         "tags": [
-          "Catalog"
+          "Marketplace"
         ],
         "parameters": [
           {
