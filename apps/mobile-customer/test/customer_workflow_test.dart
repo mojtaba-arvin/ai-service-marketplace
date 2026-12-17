@@ -376,15 +376,17 @@ void main() {
       'Living room',
     );
 
-    final regionField = find.byWidgetPredicate(
-      (widget) =>
-          widget is TextField && widget.decoration?.labelText == 'Region',
+    final regionField = find.ancestor(
+      of: find.text('Region'),
+      matching: find.byType(TextFormField),
     );
-    final cityField = find.byWidgetPredicate(
-      (widget) => widget is TextField && widget.decoration?.labelText == 'City',
+    final cityField = find.ancestor(
+      of: find.text('City'),
+      matching: find.byType(TextFormField),
     );
-    final areaField = find.byWidgetPredicate(
-      (widget) => widget is TextField && widget.decoration?.labelText == 'Area',
+    final areaField = find.ancestor(
+      of: find.text('Area'),
+      matching: find.byType(TextFormField),
     );
     await tester.ensureVisible(regionField);
     await tester.enterText(regionField, 'region-1');
