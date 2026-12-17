@@ -20,7 +20,30 @@ func identityRetentionCleanupTestStore(t *testing.T) (*Store, context.Context) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	t.Cleanup(cancel)
-	pool, err := pgxpool.New(ctx, dsn)
+	adminPool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(adminPool.Close)
+	schemaID, err := newID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	schemaName := "identity_retention_test_" + schemaID
+	if _, err := adminPool.Exec(ctx, "CREATE SCHEMA "+schemaName); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if _, err := adminPool.Exec(context.Background(), "DROP SCHEMA "+schemaName+" CASCADE"); err != nil {
+			t.Errorf("drop isolated identity-retention test schema: %v", err)
+		}
+	})
+	config, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	config.ConnConfig.RuntimeParams["search_path"] = schemaName
+	pool, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
 		t.Fatal(err)
 	}
