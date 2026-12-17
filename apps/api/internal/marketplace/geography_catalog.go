@@ -297,9 +297,6 @@ func (catalog GeographyCatalog) ResolvePage(market MarketConfig, requestedLocale
 		if !exists || !catalog.nodeVisible(parentCode) {
 			return GeographyPage{}, ErrGeographyNodeUnavailable
 		}
-		if parent.Level == GeographyLevelArea {
-			return GeographyPage{}, ErrGeographyNodeUnavailable
-		}
 	}
 
 	nodes := make([]GeographyNode, 0)
