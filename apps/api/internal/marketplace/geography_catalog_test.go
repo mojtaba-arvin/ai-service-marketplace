@@ -80,6 +80,10 @@ func TestGeographyCatalogResolvePageLocaleHierarchyAndPagination(t *testing.T) {
 	if _, err := catalog.ResolvePage(market,"en","missing",10,0); !errors.Is(err,ErrGeographyNodeUnavailable) {
 		t.Fatalf("unknown parent error = %v, want unavailable",err)
 	}
+	leaf, err := catalog.ResolvePage(market,"en","A1",10,0)
+	if err != nil || leaf.Total != 0 || len(leaf.Nodes) != 0 {
+		t.Fatalf("active leaf parent should return a complete empty page: page=%+v err=%v",leaf,err)
+	}
 	if _, err := catalog.ResolvePage(market,"en","R1",101,0); !errors.Is(err,ErrInvalidGeographyRequest) {
 		t.Fatalf("oversized page error = %v, want invalid request",err)
 	}
