@@ -17,8 +17,8 @@ These identifiers are stable development identifiers. They do not configure sign
 - Android Gradle Plugin: 9.3.1
 - Gradle wrapper distribution: 9.5.0
 - Kotlin Gradle plugin: 2.4.20
-- Android compile SDK, target SDK, NDK, and minimum SDK: Flutter 3.50.0 template defaults
-- iOS deployment target: 13.0
+- Android compile SDK, target SDK, and NDK: Flutter 3.50.0 template defaults; minimum SDK: 24
+- iOS deployment target: 15.0 (Flutter 3.50.0 template default)
 - iOS dependency integration: CocoaPods
 
 The Android Gradle and Kotlin configuration follows the Flutter 3.50.0 Kotlin DSL template. The wrapper distribution is downloaded by the standard Gradle wrapper; no Gradle distribution is committed.
