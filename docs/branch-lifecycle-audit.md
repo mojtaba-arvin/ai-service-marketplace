@@ -1,14 +1,15 @@
-## Live inventory update — 2026-12-17 (after customer mobile and Vite merges)
+## Live inventory update — 2026-12-17 (after customer mobile merge and empty-ref cleanup)
 
 **Default branch:** `main` at `5e98db43cc335cd2b346f4f5d296b2aa9794f40e`.
 
-**Complete live branch enumeration:** GitHub REST `branches?per_page=100&page=1` returned exactly 3 refs; page 2 returned 0. Current inventory at this update: 3 refs total / 2 non-default:
+**Complete live branch enumeration:** GitHub REST `branches?per_page=100&page=1` returned exactly 2 refs; page 2 returned 0. Current inventory: 2 refs total / 1 non-default:
 
 - `main` — protected default branch at `5e98db43cc335cd2b346f4f5d296b2aa9794f40e`.
-- `docs/issue-920-refresh-live-branch-inventory` — this documentation branch at carrying PR #921 (the exact head SHA is available on the live PR); preserve until its audit PR merges, then allow normal auto-delete.
-- `feature/issue-911-mobile-platform-runners` — empty reservation at `5e98db43cc335cd2b346f4f5d296b2aa9794f40e`, identical to main with zero unique commits/files and no PR. Issue #911 was changed to unbranched status; Gateway GH-005 request [#7855](https://github.com/mojtaba-arvin/github-agent-gateway/issues/7855) is queued to delete this empty ref using the `DELETE` lifecycle disposition. Do not treat it as active implementation or completed work.
+- `docs/issue-920-refresh-live-branch-inventory` — this documentation branch, carrying PR #921; preserve until the audit PR merges, then allow normal auto-delete.
 
-**Complete open-PR enumeration:** GitHub REST `pulls?state=open&per_page=100` returned 0 open PRs at the start of this audit. After this audit PR was opened, the only open PR is #921. No unique unmerged PR changes remain from the previous mobile branches.
+**Complete open-PR enumeration:** GitHub REST `pulls?state=open&per_page=100` returned exactly one open PR: #921, the documentation-only audit. No product implementation PR remains open.
+
+**Empty reservation cleanup:** Issue #911's empty branch reservation was deleted through Gateway GH-005 request [#7855](https://github.com/mojtaba-arvin/github-agent-gateway/issues/7855). The exact ref `heads/feature/issue-911-mobile-platform-runners` pointed at the same SHA as protected `main`, with zero unique commits, zero unique files, and no PR. Gateway verified the expected SHA and default-branch SHA, completed branch inventory, and returned `status: ok` in [execution run #50010551353](https://github.com/mojtaba-arvin/github-agent-gateway/actions/runs/50010551353). No unique content was discarded. Issue #911 is now unbranched and remains open for future runner implementation.
 
 **Completed merges and branch disposition:**
 
@@ -21,18 +22,18 @@
 
 - Customer PR #889 exact head `2221043816b165c83430769f365630056278685c`: CI [#50007380828](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50007380828), Security [#50007380959](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50007380959), Work Item Guard [#50007380419](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50007380419), Commit Identity [#50007380919](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50007380919), and exact-head Android/iOS native codec tests [#50007696687](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50007696687) passed.
 - Post-merge main CI [#50007977278](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50007977278) and Security [#50007977260](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50007977260) passed on `5e98db43cc335cd2b346f4f5d296b2aa9794f40e`.
-- Post-merge native workflow [#50007977346](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50007977346) selected the customer plugin path; customer Android passed and customer iOS remained queued at this snapshot. Issue #893 stays open until the main-push iOS job completes.
-- Formatter follow-up #902 is closed as completed after exact-head Flutter formatting, analysis and tests passed for the customer PR and professional PR #892.
+- Post-merge native workflow [#50007977346](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50007977346) passed customer Android and iOS codec tests. Together with professional exact-head run [#49779400276](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49779400276) and professional post-merge main-push run [#49779748136](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49779748136), this completed Issue #893; it is closed.
+- Formatter follow-up #902 is closed after exact-head Flutter formatting, analysis and tests passed for the customer PR and professional PR #892.
 
 **Remaining roadmap / issue disposition:**
 
 - #338 and #339 remain open; the mobile implementation merges do not mark CLIENT-001, CLIENT-002 or PRO-003 accepted. No `feature_list.json` acceptance field was changed.
-- #911 owns Android/iOS runner projects for both apps and device/simulator lifecycle evidence. Its branch is currently reserved but empty; implementation has not yet been claimed as complete.
+- #911 is unbranched and open for Android/iOS runner projects for both apps and device/simulator lifecycle evidence. Reserve a fresh branch only when implementation can start.
 - #919 tracks Android debug and iOS simulator build verification in CI. It is explicitly labeled `needs-human` / `policy` because its required `.github/workflows/**` path is protected and needs a narrow maintainer-authorized Work Item Guard exception. Do not bypass the Guard.
 - #908, #909 and #910 remain open for the localized service-area hierarchy, professional availability management and professional service-area management APIs. They remain coordinated through #232; do not allocate migrations or invent routes/identifiers independently.
-- #893 remains open for post-merge native workflow evidence until the customer iOS main-push job passes.
+- PR #921 is the documentation-only audit PR. After it merges and its branch auto-deletes, the expected inventory is only protected `main`.
 
-**Branch-lifecycle conclusion:** all previous unique mobile and Dependabot branches were merged and auto-deleted. The only non-default refs at this update are the documentation branch carrying PR #921 and the empty #911 reservation awaiting Gateway GH-005 deletion. After #921 merges and request #7842 completes, the expected inventory is only protected `main`; no unique implementation branch remains unmerged.
+**Branch-lifecycle conclusion:** all previous unique mobile and Dependabot branches were merged and auto-deleted. The empty #911 reservation was explicitly deleted through Gateway GH-005 without discarding unique content. The only remaining non-default ref is the documentation branch carrying PR #921. No unique product implementation branch remains unmerged.
 
 ---
 
