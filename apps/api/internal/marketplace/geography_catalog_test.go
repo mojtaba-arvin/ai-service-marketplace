@@ -187,6 +187,10 @@ func TestMarketGeographyHTTPRouteAndUnavailableCatalog(t *testing.T) {
 	if unknownParent.Code!=http.StatusNotFound || !strings.Contains(unknownParent.Body.String(),"geography_node_unavailable") {
 		t.Fatalf("unknown parent must be rejected: status=%d body=%s",unknownParent.Code,unknownParent.Body.String())
 	}
+	invalidParent:=call("/v1/markets/"+marketCode+"/geography?parent_code=bad%20code")
+	if invalidParent.Code!=http.StatusBadRequest || !strings.Contains(invalidParent.Body.String(),"invalid_parent_code") {
+		t.Fatalf("invalid parent syntax must be rejected: status=%d body=%s",invalidParent.Code,invalidParent.Body.String())
+	}
 	if _,err:=pool.Exec(ctx,"DELETE FROM market_locales WHERE market_code=$1",marketCode);err!=nil { t.Fatal(err) }
 	if _,err:=pool.Exec(ctx,"DELETE FROM markets WHERE code=$1",marketCode);err!=nil { t.Fatal(err) }
 	if _,err:=pool.Exec(ctx,"DELETE FROM market_locales WHERE market_code=$1",missingMarketCode);err!=nil { t.Fatal(err) }
