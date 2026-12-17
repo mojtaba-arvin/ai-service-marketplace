@@ -162,3 +162,62 @@ func TestIdentityRetentionCleanupPreservesRateLimitAndUnknownSessionDependencies
 		t.Fatalf("protected records were modified: otp=%d sessions=%d", otpCount, sessionCount)
 	}
 }
+
+
+func TestIdentityRetentionCleanupAuditFailurePreventsDeletion(t *testing.T) {
+	store, ctx := identityRetentionCleanupTestStore(t)
+	now := time.Now().UTC()
+	policy := identityRetentionCleanupTestPolicy(now)
+	phone := fmt.Sprintf("+1996%011d", time.Now().UnixNano()%100_000_000_000)
+	id, err := store.CreateOTPChallenge(ctx, phone, "334455", []byte("identity-retention-cleanup-pepper-material"), 5*time.Minute, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.DB.Exec(ctx, "UPDATE otp_challenges SET created_at=$2, expires_at=$3 WHERE id=$1", id, now.Add(-48*time.Hour), now.Add(-47*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	batch, err := store.ClaimIdentityRetentionCleanupBatch(ctx, policy, 10, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(batch.Claims) != 1 {
+		t.Fatalf("claims = %d, want 1", len(batch.Claims))
+	}
+	_, err = store.DB.Exec(ctx, `
+		CREATE FUNCTION reject_identity_retention_cleanup_audit()
+		RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN
+			RAISE EXCEPTION 'injected audit storage failure';
+		END;
+		$$;
+		CREATE TRIGGER reject_identity_retention_cleanup_audit
+		BEFORE INSERT ON identity_retention_cleanup_audit
+		FOR EACH ROW EXECUTE FUNCTION reject_identity_retention_cleanup_audit();
+	`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.ExecuteIdentityRetentionCleanupClaim(ctx, batch.Claims[0].ClaimToken, policy); err == nil {
+		t.Fatal("cleanup succeeded while audit persistence was unavailable")
+	}
+	var remaining int
+	if err := store.DB.QueryRow(ctx, "SELECT count(*) FROM otp_challenges WHERE id=$1", id).Scan(&remaining); err != nil {
+		t.Fatal(err)
+	}
+	if remaining != 1 {
+		t.Fatalf("OTP challenge was deleted without an audit record: remaining=%d", remaining)
+	}
+	if _, err := store.DB.Exec(ctx, "DROP TRIGGER reject_identity_retention_cleanup_audit ON identity_retention_cleanup_audit; DROP FUNCTION reject_identity_retention_cleanup_audit()"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.FailIdentityRetentionCleanupClaim(ctx, batch.Claims[0].ClaimToken); err != nil {
+		t.Fatalf("record retryable failure: %v", err)
+	}
+	var failures int
+	if err := store.DB.QueryRow(ctx, "SELECT count(*) FROM identity_retention_cleanup_audit WHERE outcome='retryable_failure'").Scan(&failures); err != nil {
+		t.Fatal(err)
+	}
+	if failures != 1 {
+		t.Fatalf("retryable audit count = %d, want 1", failures)
+	}
+}
