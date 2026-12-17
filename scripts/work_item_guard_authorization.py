@@ -24,6 +24,10 @@ from bootstrap_adoption_authorization import (
 AUTHORIZATION_LABEL = "needs-human"
 AUTHORIZED_BRANCH = "ci/issue-581-maintainer-authorized-workflow-change-path"
 AUTHORIZED_ISSUE = 581
+FORMATTER_PREVIEW_BRANCH = "ci/issue-914-dart-format-preview-branch-filter"
+FORMATTER_PREVIEW_ISSUE = 914
+FORMATTER_PREVIEW_PR = 915
+FORMATTER_PREVIEW_PATH = ".github/workflows/dart-format-preview.yml"
 BRANCH_MAINTENANCE_BRANCH = "ci/issue-825-branch-maintenance-lifecycle-guard"
 BRANCH_MAINTENANCE_ISSUE = 825
 BRANCH_MAINTENANCE_PATH = ".github/workflows/branch-maintenance.yml"
@@ -107,6 +111,11 @@ def authorized_paths(repository: str, pr_number: int, head_ref: str, base_ref: s
     elif head_ref == BRANCH_MAINTENANCE_BRANCH:
         authorized_issue = BRANCH_MAINTENANCE_ISSUE
         allowed_for_branch = frozenset({BRANCH_MAINTENANCE_PATH})
+    elif head_ref == FORMATTER_PREVIEW_BRANCH:
+        if pr_number != FORMATTER_PREVIEW_PR:
+            return []
+        authorized_issue = FORMATTER_PREVIEW_ISSUE
+        allowed_for_branch = frozenset({FORMATTER_PREVIEW_PATH})
     else:
         return []
     if any(path not in allowed_for_branch for path in protected):
@@ -124,6 +133,12 @@ def authorized_paths(repository: str, pr_number: int, head_ref: str, base_ref: s
     if not isinstance(base, dict) or base.get("ref") != "main":
         return []
     if not isinstance(head, dict) or head.get("ref") != head_ref:
+        return []
+    if head_ref == FORMATTER_PREVIEW_BRANCH and (not base_sha or not head_sha):
+        return []
+    if base_sha and base.get("sha") != base_sha:
+        return []
+    if head_sha and head.get("sha") != head_sha:
         return []
     head_repo = head.get("repo")
     if not isinstance(head_repo, dict) or head_repo.get("full_name") != repository:
