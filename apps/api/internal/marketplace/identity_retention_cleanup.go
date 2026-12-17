@@ -204,7 +204,7 @@ func (s *Store) claimIdentityRetentionSessionFamilies(ctx context.Context, tx pg
 	rows.Close()
 
 	var offlineTableExists, offlineForeignKeyExists, unknownExternalReference bool
-	if err := tx.QueryRow(ctx, "SELECT to_regclass('public.professional_offline_commands') IS NOT NULL").Scan(&offlineTableExists); err != nil {
+	if err := tx.QueryRow(ctx, "SELECT to_regclass('professional_offline_commands') IS NOT NULL").Scan(&offlineTableExists); err != nil {
 		return err
 	}
 	if offlineTableExists {
@@ -212,7 +212,7 @@ func (s *Store) claimIdentityRetentionSessionFamilies(ctx context.Context, tx pg
 			SELECT EXISTS (
 				SELECT 1 FROM pg_constraint
 				WHERE contype='f'
-				  AND conrelid='public.professional_offline_commands'::regclass
+				  AND conrelid='professional_offline_commands'::regclass
 				  AND confrelid='auth_sessions'::regclass
 			)
 		`).Scan(&offlineForeignKeyExists); err != nil {
@@ -225,7 +225,7 @@ func (s *Store) claimIdentityRetentionSessionFamilies(ctx context.Context, tx pg
 			WHERE contype='f'
 			  AND confrelid='auth_sessions'::regclass
 			  AND conrelid <> 'auth_sessions'::regclass
-			  AND conrelid <> COALESCE(to_regclass('public.professional_offline_commands'), 'auth_sessions'::regclass)
+			  AND conrelid <> COALESCE(to_regclass('professional_offline_commands'), 'auth_sessions'::regclass)
 		)
 	`).Scan(&unknownExternalReference); err != nil {
 		return err
@@ -601,14 +601,14 @@ func evaluateIdentityRetentionClaim(ctx context.Context, tx pgx.Tx, claim Identi
 			terminalState = IdentityRetentionStateRevoked
 		}
 		var offlineExists, offlineFK, unknownExternal, protected bool
-		if err := tx.QueryRow(ctx, "SELECT to_regclass('public.professional_offline_commands') IS NOT NULL").Scan(&offlineExists); err != nil {
+		if err := tx.QueryRow(ctx, "SELECT to_regclass('professional_offline_commands') IS NOT NULL").Scan(&offlineExists); err != nil {
 			return IdentityRetentionDecision{}, false, err
 		}
 		if offlineExists {
 			if err := tx.QueryRow(ctx, `
 				SELECT EXISTS (
 					SELECT 1 FROM pg_constraint
-					WHERE contype='f' AND conrelid='public.professional_offline_commands'::regclass
+					WHERE contype='f' AND conrelid='professional_offline_commands'::regclass
 					  AND confrelid='auth_sessions'::regclass
 				)
 			`).Scan(&offlineFK); err != nil {
@@ -620,7 +620,7 @@ func evaluateIdentityRetentionClaim(ctx context.Context, tx pgx.Tx, claim Identi
 				SELECT 1 FROM pg_constraint
 				WHERE contype='f' AND confrelid='auth_sessions'::regclass
 				  AND conrelid <> 'auth_sessions'::regclass
-				  AND conrelid <> COALESCE(to_regclass('public.professional_offline_commands'), 'auth_sessions'::regclass)
+				  AND conrelid <> COALESCE(to_regclass('professional_offline_commands'), 'auth_sessions'::regclass)
 			)
 		`).Scan(&unknownExternal); err != nil {
 			return IdentityRetentionDecision{}, false, err
