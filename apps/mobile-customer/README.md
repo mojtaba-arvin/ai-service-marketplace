@@ -6,8 +6,8 @@ Flutter customer application for service discovery, scheduled orders, and server
 
 - Flutter: 3.50.0 (the repository's pinned mobile CI toolchain)
 - Dart: the SDK bundled with Flutter 3.50.0
-- Android: API 23 or newer for Android Keystore AES-GCM
-- iOS: 13.0 or newer for CryptoKit and device-only Keychain storage
+- Android app minimum: API 24 (Flutter 3.50.0 default; the secure-store plugin itself supports API 23+)
+- iOS app minimum: 15.0 (Flutter 3.50.0 runner default; the secure-store plugin itself supports iOS 13+)
 - The application has no external Dart package dependencies; its encrypted storage adapter is a local federated plugin.
 
 ## Configure
@@ -21,9 +21,19 @@ flutter analyze --fatal-infos
 flutter test --reporter expanded
 ```
 
-The Android/iOS runner projects are not checked in yet, so `flutter run` and native app builds are not available from this package at this stage. The pinned Flutter CI lane provides device-independent validation. When runner projects are added, pass the deployment's HTTPS API origin with `--dart-define=API_BASE_URL=https://your-marketplace-api.example`.
+Android and iOS runner projects are checked in. Pass the deployment's HTTPS API origin with `--dart-define=API_BASE_URL=https://your-marketplace-api.example`; the runner projects contain no production URL or credentials.
 
 Local HTTP is accepted only for loopback tests. Production endpoints must use HTTPS. The server remains the source of truth for identity, market visibility, questionnaire validation, price snapshots, scheduling, idempotency, and order state.
+
+## Native runners and build
+
+- Android application ID: `com.mojtaba.marketplace.customer`
+- iOS bundle identifier: `com.mojtaba.marketplace.customer`
+- Runner configuration follows the Flutter 3.50.0 templates; generated plugin registration wires the local secure-store plugin after `flutter pub get`.
+- Android debug APK: `flutter build apk --debug --dart-define=API_BASE_URL=https://your-marketplace-api.example`
+- iOS Simulator (macOS/Xcode, no signing): `flutter build ios --simulator --no-codesign --dart-define=API_BASE_URL=https://your-marketplace-api.example`
+
+See [shared runner setup and toolchain details](../../docs/mobile-platform-runners.md). Exact-head Android/iOS artifact CI is tracked in #919; these build commands are documented, not claimed as already passing.
 
 ## Implemented client surface
 
@@ -38,7 +48,7 @@ Local HTTP is accepted only for loopback tests. Production endpoints must use HT
 
 ## Remaining acceptance work
 
-- Generate and verify the Android/iOS runner projects and complete real-device build, storage, lifecycle, and replay tests. Native plugin source is present, but device builds have not yet been claimed as passing.
+- Verify Android debug APK and iOS Simulator artifacts in exact-head CI #919, then complete real-device secure-storage, lifecycle, and replay tests. Runner projects are now present; native artifact/device acceptance is not yet claimed.
 - Add server-backed region/city/area selectors and saved-address snapshot selection/display.
 - Complete cancellation and quote/variation approval flows.
 - Complete accessibility review and widget coverage for loading, empty, expired-session, validation, network and conflict states.
