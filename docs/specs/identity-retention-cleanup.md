@@ -66,7 +66,7 @@ A cleanup policy is not a backup policy. The worker must not purge database back
 
 ## Shared integration ownership
 
-Issue #232 owns migration numbering, migration-runner registration, shared route/OpenAPI and shared persistence wiring. Issue #662 owns the policy semantics, eligibility rules, worker behavior, bounded execution, audit and PostgreSQL evidence. No migration number is assigned by this document branch.
+Issue #232 owns migration numbering, migration-runner registration, shared route/OpenAPI and shared persistence wiring. On 2026-12-17, #232 allocated migration 071 and its migration-runner registration exclusively to #662. Issue #662 owns the policy semantics, eligibility rules, worker behavior, bounded execution, audit and PostgreSQL evidence. No HTTP route, OpenAPI, event schema or feature acceptance change is allocated.
 
 Coordinate #639 membership lifecycle and #233 privacy export/deletion. Do not delete phone identities or memberships as a shortcut for privacy erasure; do not duplicate export artifact or trusted-device workflows.
 
@@ -98,3 +98,12 @@ go run ./cmd/identity-retention-preview
 ```
 
 Optionally set `IDENTITY_RETENTION_PREVIEW_LIMIT` to an integer from 1 through 10000; the default is 500 candidates per record class. This is only a scan bound, not a retention duration. The command exits non-zero if the database URL, policy path, policy document or limit is missing/invalid, and emits aggregate JSON only after a successful read-only preview. Use a database role restricted to the required SELECT permissions. The command cannot claim, mutate, audit or delete records.
+
+
+## Implementation checkpoint — Issue #662
+
+- Migration 071 defines bounded claim/lease records and append-only cleanup outcome evidence.
+- The one-shot operator command requires an explicit adopter policy file and the exact `IDENTITY_RETENTION_CLEANUP_EXECUTE=true` opt-in. It processes one bounded batch; it is not a scheduler or production worker.
+- Claim and execution paths re-evaluate candidates under row locks. The audit insert and destructive statement share one transaction.
+- OTP candidates retain the existing one-hour issuance-rate-limit evidence window. Session families fail closed when the offline-command reference registry or its expected foreign key is unavailable, or when other external references are detected.
+- Production activation remains disabled. No retention period, legal rule, worker schedule, route, OpenAPI contract or feature acceptance state is inferred.
