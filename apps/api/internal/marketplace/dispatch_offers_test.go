@@ -339,12 +339,201 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE event_type='order.state_changed' AND aggregate_id=$1`,order.ID).Scan(&stateEvents);err!=nil || stateEvents!=1 {
 		t.Fatalf("status intent must emit exactly one canonical event: count=%d err=%v",stateEvents,err)
 	}
+	// Concurrent exact replay must create one journal row and return the committed result to every caller.
+	concurrentKey, err := professionaloffline.NewIdempotencyKey()
+	if err != nil { t.Fatal(err) }
+	concurrentCommand := professionaloffline.Command{
+		IdempotencyKey:concurrentKey,OrderID:order.ID,AssignmentID:assignmentID,OfferID:acceptedOfferID,
+		Kind:professionaloffline.CommandNote,CreatedAt:time.Now().UTC(),Sequence:4,
+		Note:"Concurrent replay note",
+	}
+	type offlineSyncOutcome struct {
+		results []professionaloffline.CommandResult
+		err error
+	}
+	const concurrentAttempts = 8
+	concurrentResults := make(chan offlineSyncOutcome, concurrentAttempts)
+	var concurrentWG sync.WaitGroup
+	for i:=0;i<concurrentAttempts;i++ {
+		concurrentWG.Add(1)
+		go func() {
+			defer concurrentWG.Done()
+			results,syncErr:=professionaloffline.SyncBatch(ctx,principal,[]professionaloffline.Command{concurrentCommand},applier)
+			concurrentResults<-offlineSyncOutcome{results:results,err:syncErr}
+		}()
+	}
+	concurrentWG.Wait()
+	close(concurrentResults)
+	for outcome:=range concurrentResults {
+		if outcome.err!=nil || len(outcome.results)!=1 || outcome.results[0].State!=professionaloffline.StateSynced {
+			t.Fatalf("concurrent exact replay must return synced to every caller: %#v %v",outcome.results,outcome.err)
+		}
+	}
+	var concurrentRows int
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM professional_offline_commands WHERE tenant_id=$1 AND identity_id=$2 AND idempotency_key=$3`,operator.TenantID,proIdentityID,concurrentKey).Scan(&concurrentRows);err!=nil || concurrentRows!=1 {
+		t.Fatalf("concurrent exact replay journal rows=%d err=%v",concurrentRows,err)
+	}
+
+	// Concurrent reuse of one key with different payloads has one immutable winner.
+	raceKey, err := professionaloffline.NewIdempotencyKey()
+	if err != nil { t.Fatal(err) }
+	raceA := professionaloffline.Command{
+		IdempotencyKey:raceKey,OrderID:order.ID,AssignmentID:assignmentID,OfferID:acceptedOfferID,
+		Kind:professionaloffline.CommandNote,CreatedAt:time.Now().UTC(),Sequence:5,Note:"Concurrent payload A",
+	}
+	raceB := raceA
+	raceB.Sequence = 6
+	raceB.Note = "Concurrent payload B"
+	raceResults := make(chan offlineSyncOutcome, 2)
+	for _,command:=range []professionaloffline.Command{raceA,raceB} {
+		command:=command
+		concurrentWG.Add(1)
+		go func() {
+			defer concurrentWG.Done()
+			results,syncErr:=professionaloffline.SyncBatch(ctx,principal,[]professionaloffline.Command{command},applier)
+			raceResults<-offlineSyncOutcome{results:results,err:syncErr}
+		}()
+	}
+	concurrentWG.Wait()
+	close(raceResults)
+	raceSynced, raceConflicts := 0, 0
+	for outcome:=range raceResults {
+		if outcome.err!=nil || len(outcome.results)!=1 {
+			t.Fatalf("concurrent changed-payload replay returned an unexpected batch error: %#v %v",outcome.results,outcome.err)
+		}
+		switch outcome.results[0].State {
+		case professionaloffline.StateSynced:
+			raceSynced++
+		case professionaloffline.StateConflict:
+			if outcome.results[0].Code!="idempotency_payload_conflict" { t.Fatalf("unexpected concurrent replay conflict: %#v",outcome.results[0]) }
+			raceConflicts++
+		default:
+			t.Fatalf("unexpected concurrent replay state: %#v",outcome.results[0])
+		}
+	}
+	if raceSynced!=1 || raceConflicts!=1 {
+		t.Fatalf("concurrent changed-payload replay must have one winner and one conflict: synced=%d conflicts=%d",raceSynced,raceConflicts)
+	}
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM professional_offline_commands WHERE tenant_id=$1 AND identity_id=$2 AND idempotency_key=$3`,operator.TenantID,proIdentityID,raceKey).Scan(&concurrentRows);err!=nil || concurrentRows!=1 {
+		t.Fatalf("concurrent changed-payload journal rows=%d err=%v",concurrentRows,err)
+	}
+
+	// The authenticated identity cannot replay a command for another tenant.
+	wrongTenantPrincipal:=principal
+	wrongTenantPrincipal.TenantID="market-other"
+	wrongTenantKey,err:=professionaloffline.NewIdempotencyKey()
+	if err!=nil { t.Fatal(err) }
+	wrongTenantCommand:=professionaloffline.Command{
+		IdempotencyKey:wrongTenantKey,OrderID:order.ID,AssignmentID:assignmentID,OfferID:acceptedOfferID,
+		Kind:professionaloffline.CommandNote,CreatedAt:time.Now().UTC(),Sequence:7,Note:"Wrong tenant replay",
+	}
+	wrongTenantResults,err:=professionaloffline.SyncBatch(ctx,wrongTenantPrincipal,[]professionaloffline.Command{wrongTenantCommand},applier)
+	if err!=nil || len(wrongTenantResults)!=1 || wrongTenantResults[0].State!=professionaloffline.StateRejected || wrongTenantResults[0].Code!="unauthorized" {
+		t.Fatalf("cross-tenant offline replay must be rejected: %#v %v",wrongTenantResults,err)
+	}
+
+	// A valid assignment belonging to another professional is not authority for this principal.
+	otherOrder,otherCreated,err:=store.CreateScheduledOrder(ctx,customer,"offline-reassigned-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base.Add(2*time.Hour),"OM","Muscat","Muscat","Al-Khuwair")
+	if err!=nil || !otherCreated { t.Fatalf("create second professional order: %#v %v",otherOrder,err) }
+	loserProviderID:=providerA.ID
+	if loserActor.SubjectID==proB.SubjectID { loserProviderID=providerB.ID }
+	otherOffers,err:=store.CreateDispatchOffers(ctx,operator,otherOrder.ID,[]string{loserProviderID},1,time.Now().UTC().Add(5*time.Minute))
+	if err!=nil || len(otherOffers)!=1 { t.Fatalf("create other professional offer: %#v %v",otherOffers,err) }
+	if _,err=store.AcceptDispatchOffer(ctx,loserActor,otherOffers[0].ID);err!=nil { t.Fatalf("accept other professional offer: %v",err) }
+	var otherAssignmentID,otherOfferID string
+	if err=pool.QueryRow(ctx,`SELECT id,offer_id FROM dispatch_assignments WHERE order_id=$1`,otherOrder.ID).Scan(&otherAssignmentID,&otherOfferID);err!=nil { t.Fatal(err) }
+	wrongAssignmentKey,err:=professionaloffline.NewIdempotencyKey()
+	if err!=nil { t.Fatal(err) }
+	wrongAssignmentCommand:=professionaloffline.Command{
+		IdempotencyKey:wrongAssignmentKey,OrderID:otherOrder.ID,AssignmentID:otherAssignmentID,OfferID:otherOfferID,
+		Kind:professionaloffline.CommandNote,CreatedAt:time.Now().UTC(),Sequence:1,Note:"Attempt against another professional's assignment",
+	}
+	wrongAssignmentResults,err:=professionaloffline.SyncBatch(ctx,principal,[]professionaloffline.Command{wrongAssignmentCommand},applier)
+	if err!=nil || len(wrongAssignmentResults)!=1 || wrongAssignmentResults[0].State!=professionaloffline.StateConflict || wrongAssignmentResults[0].Code!="reassigned" {
+		t.Fatalf("another professional's valid assignment must conflict: %#v %v",wrongAssignmentResults,err)
+	}
+
+	// A status intent cannot be replayed after the order has already advanced.
+	staleStatusKey,err:=professionaloffline.NewIdempotencyKey()
+	if err!=nil { t.Fatal(err) }
+	staleStatusCommand:=professionaloffline.Command{
+		IdempotencyKey:staleStatusKey,OrderID:order.ID,AssignmentID:assignmentID,OfferID:acceptedOfferID,
+		Kind:professionaloffline.CommandStatusIntent,CreatedAt:time.Now().UTC(),Sequence:7,TargetStatus:"in_progress",
+	}
+	staleStatusResults,err:=professionaloffline.SyncBatch(ctx,principal,[]professionaloffline.Command{staleStatusCommand},applier)
+	if err!=nil || len(staleStatusResults)!=1 || staleStatusResults[0].State!=professionaloffline.StateConflict || staleStatusResults[0].Code!="stale_order" {
+		t.Fatalf("status intent against an already advanced order must conflict: %#v %v",staleStatusResults,err)
+	}
+
+	// An offer accepted after its expiry is not a valid offline precondition.
+	expiredOrder,expiredCreated,err:=store.CreateScheduledOrder(ctx,customer,"offline-expired-acceptance-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base.Add(3*time.Hour),"OM","Muscat","Muscat","Al-Khuwair")
+	if err!=nil || !expiredCreated { t.Fatalf("create expired-acceptance order: %#v %v",expiredOrder,err) }
+	expiredRoundID,err:=newID()
+	if err!=nil { t.Fatal(err) }
+	expiredOfferID,err:=newID()
+	if err!=nil { t.Fatal(err) }
+	expiredAssignmentID,err:=newID()
+	if err!=nil { t.Fatal(err) }
+	expiredAt:=time.Now().UTC().Add(-time.Minute)
+	decidedAfterExpiry:=time.Now().UTC()
+	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_rounds(id,order_id,round_no,fanout_limit,offer_count,expires_at,created_by_identity_id) VALUES($1,$2,1,1,1,$3,$4)`,expiredRoundID,expiredOrder.ID,time.Now().UTC().Add(time.Hour),operator.SubjectID);err!=nil { t.Fatal(err) }
+	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_offers(id,round_id,order_id,provider_id,start_at,end_at,timezone,status,expires_at,decided_at) VALUES($1,$2,$3,$4,$5,$6,'Asia/Muscat','accepted',$7,$8)`,expiredOfferID,expiredRoundID,expiredOrder.ID,assignedProvider,base.Add(3*time.Hour),base.Add(210*time.Minute),expiredAt,decidedAfterExpiry);err!=nil { t.Fatal(err) }
+	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_assignments(id,order_id,provider_id,offer_id) VALUES($1,$2,$3,$4)`,expiredAssignmentID,expiredOrder.ID,assignedProvider,expiredOfferID);err!=nil { t.Fatal(err) }
+	if _,err=pool.Exec(ctx,`UPDATE orders SET status='accepted',assigned_provider_id=$2,updated_at=now() WHERE id=$1`,expiredOrder.ID,assignedProvider);err!=nil { t.Fatalf("assign deliberately expired offer fixture: %v",err) }
+	expiredCommandKey,err:=professionaloffline.NewIdempotencyKey()
+	if err!=nil { t.Fatal(err) }
+	expiredCommand:=professionaloffline.Command{
+		IdempotencyKey:expiredCommandKey,OrderID:expiredOrder.ID,AssignmentID:expiredAssignmentID,OfferID:expiredOfferID,
+		Kind:professionaloffline.CommandNote,CreatedAt:time.Now().UTC(),Sequence:1,Note:"Must not replay an offer accepted after expiry",
+	}
+	expiredResults,err:=professionaloffline.SyncBatch(ctx,principal,[]professionaloffline.Command{expiredCommand},applier)
+	if err!=nil || len(expiredResults)!=1 || expiredResults[0].State!=professionaloffline.StateConflict || expiredResults[0].Code!="offer_expired" {
+		t.Fatalf("offer accepted after expiry must conflict: %#v %v",expiredResults,err)
+	}
+	var offlineExpiredOrderStatus string
+	if err=pool.QueryRow(ctx,`SELECT status FROM orders WHERE id=$1`,expiredOrder.ID).Scan(&offlineExpiredOrderStatus);err!=nil || offlineExpiredOrderStatus!="accepted" {
+		t.Fatalf("expired offer replay must not mutate order status: status=%q err=%v",offlineExpiredOrderStatus,err)
+	}
+
+	// A revoked device invalidates an otherwise active session for offline replay.
+	deviceID,err:=newID()
+	if err!=nil { t.Fatal(err) }
+	deviceSessionID,err:=newID()
+	if err!=nil { t.Fatal(err) }
+	if _,err=pool.Exec(ctx,`INSERT INTO auth_devices(id,identity_id,label) VALUES($1,$2,'offline integration test device')`,deviceID,proIdentityID);err!=nil { t.Fatal(err) }
+	if _,err=pool.Exec(ctx,`
+		INSERT INTO auth_sessions(id,family_id,phone_identity_id,access_token_hash,refresh_token_hash,access_expires_at,refresh_expires_at,device_id)
+		VALUES($1,$2,$3,$4,$5,now()+interval '1 hour',now()+interval '2 hours',$6)
+	`,deviceSessionID,"offline-device-family-"+deviceSessionID,proIdentityID,bytes.Repeat([]byte{0x41},32),bytes.Repeat([]byte{0x42},32),deviceID);err!=nil { t.Fatal(err) }
+	devicePrincipal:=professionaloffline.Principal{IdentityID:proIdentityID,TenantID:operator.TenantID,SessionID:deviceSessionID}
+	deviceKey,err:=professionaloffline.NewIdempotencyKey()
+	if err!=nil { t.Fatal(err) }
+	deviceCommand:=professionaloffline.Command{
+		IdempotencyKey:deviceKey,OrderID:order.ID,AssignmentID:assignmentID,OfferID:acceptedOfferID,
+		Kind:professionaloffline.CommandNote,CreatedAt:time.Now().UTC(),Sequence:8,Note:"Device-bound offline replay",
+	}
+	deviceResults,err:=professionaloffline.SyncBatch(ctx,devicePrincipal,[]professionaloffline.Command{deviceCommand},applier)
+	if err!=nil || len(deviceResults)!=1 || deviceResults[0].State!=professionaloffline.StateSynced {
+		t.Fatalf("active device-bound session should replay: %#v %v",deviceResults,err)
+	}
+	if _,err=pool.Exec(ctx,`UPDATE auth_devices SET revoked_at=now() WHERE id=$1`,deviceID);err!=nil { t.Fatal(err) }
+	deviceRevokedKey,err:=professionaloffline.NewIdempotencyKey()
+	if err!=nil { t.Fatal(err) }
+	deviceRevokedCommand:=deviceCommand
+	deviceRevokedCommand.IdempotencyKey=deviceRevokedKey
+	deviceRevokedCommand.Sequence=9
+	deviceRevokedCommand.Note="Must not replay after device revocation"
+	deviceRevokedResults,err:=professionaloffline.SyncBatch(ctx,devicePrincipal,[]professionaloffline.Command{deviceRevokedCommand},applier)
+	if err!=nil || len(deviceRevokedResults)!=1 || deviceRevokedResults[0].State!=professionaloffline.StateRejected || deviceRevokedResults[0].Code!="session_revoked" {
+		t.Fatalf("revoked device must reject offline replay: %#v %v",deviceRevokedResults,err)
+	}
+
 	if _,err=pool.Exec(ctx,`UPDATE auth_sessions SET revoked_at=now() WHERE id=$1`,sessionID);err!=nil { t.Fatal(err) }
 	revokedKey,err := professionaloffline.NewIdempotencyKey()
 	if err != nil { t.Fatal(err) }
 	revokedCommand := professionaloffline.Command{
 		IdempotencyKey:revokedKey,OrderID:order.ID,AssignmentID:assignmentID,OfferID:acceptedOfferID,
-		Kind:professionaloffline.CommandChecklist,CreatedAt:time.Now().UTC(),Sequence:5,
+		Kind:professionaloffline.CommandChecklist,CreatedAt:time.Now().UTC(),Sequence:10,
 		ChecklistItem:"arrival_check",
 	}
 	checked := true
