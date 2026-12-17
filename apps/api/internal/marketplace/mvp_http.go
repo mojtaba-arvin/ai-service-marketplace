@@ -1506,7 +1506,12 @@ func (h *Handler) marketGeography(w http.ResponseWriter, r *http.Request, market
         }
         offset = parsed
     }
-    page, err := catalog.ResolvePage(market,locale,strings.TrimSpace(r.URL.Query().Get("parent_code")),limit,offset)
+    parentCode := strings.TrimSpace(r.URL.Query().Get("parent_code"))
+    if parentCode != "" && !geographyNodeCodePattern.MatchString(parentCode) {
+        writeError(w,http.StatusBadRequest,"invalid_parent_code")
+        return
+    }
+    page, err := catalog.ResolvePage(market,locale,parentCode,limit,offset)
     switch {
     case errors.Is(err,ErrGeographyNodeUnavailable):
         writeError(w,http.StatusNotFound,"geography_node_unavailable")
