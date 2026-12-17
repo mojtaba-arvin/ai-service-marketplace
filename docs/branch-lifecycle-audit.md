@@ -1,3 +1,42 @@
+## Live inventory update — 2026-12-17 (after customer mobile merge and empty-ref cleanup)
+
+**Default branch:** `main` at `5e98db43cc335cd2b346f4f5d296b2aa9794f40e`.
+
+**Complete live branch enumeration:** GitHub REST `branches?per_page=100&page=1` returned exactly 2 refs; page 2 returned 0. Current inventory: 2 refs total / 1 non-default:
+
+- `main` — protected default branch at `5e98db43cc335cd2b346f4f5d296b2aa9794f40e`.
+- `docs/issue-920-refresh-live-branch-inventory` — this documentation branch, carrying PR #921; preserve until the audit PR merges, then allow normal auto-delete.
+
+**Complete open-PR enumeration:** GitHub REST `pulls?state=open&per_page=100` returned exactly one open PR: #921, the documentation-only audit. No product implementation PR remains open.
+
+**Empty reservation cleanup:** Issue #911's empty branch reservation was deleted through Gateway GH-005 request [#7855](https://github.com/mojtaba-arvin/github-agent-gateway/issues/7855). The exact ref `heads/feature/issue-911-mobile-platform-runners` pointed at the same SHA as protected `main`, with zero unique commits, zero unique files, and no PR. Gateway verified the expected SHA and default-branch SHA, completed branch inventory, and returned `status: ok` in [execution run #50010551353](https://github.com/mojtaba-arvin/github-agent-gateway/actions/runs/50010551353). No unique content was discarded. Issue #911 is now unbranched and remains open for future runner implementation.
+
+**Completed merges and branch disposition:**
+
+- PR #918 — Vite dev dependency update; merged as `861c71f138f298382a4e465b43ac0ffd5e401412`. Source branch `dependabot/npm_and_yarn/apps/admin/vite-6.4.6` was deleted after merge.
+- PR #889 — customer Flutter implementation slice; merged as `5e98db43cc335cd2b346f4f5d296b2aa9794f40e`. Source branch `work/issue-338-execution` was deleted after merge.
+- PR #892 — professional mobile workspace foundation; merged as `00c8ca0ff76c8b8d292c5a2d59f7a5045163aebc`. Source branch `feature/issue-339-professional-mobile-workspace` was deleted after merge.
+- PR #916 — professional workspace accessibility; merged as `be5b780936e5d247569fb4c52fadf8a1651287d3`. Source branch `work/issue-912-professional-accessibility` was deleted after merge.
+
+**Verification evidence:**
+
+- Customer PR #889 exact head `2221043816b165c83430769f365630056278685c`: CI [#50007380828](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50007380828), Security [#50007380959](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50007380959), Work Item Guard [#50007380419](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50007380419), Commit Identity [#50007380919](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50007380919), and exact-head Android/iOS native codec tests [#50007696687](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50007696687) passed.
+- Post-merge main CI [#50007977278](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50007977278) and Security [#50007977260](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50007977260) passed on `5e98db43cc335cd2b346f4f5d296b2aa9794f40e`.
+- Post-merge native workflow [#50007977346](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50007977346) passed customer Android and iOS codec tests. Together with professional exact-head run [#49779400276](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49779400276) and professional post-merge main-push run [#49779748136](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/49779748136), this completed Issue #893; it is closed.
+- Formatter follow-up #902 is closed after exact-head Flutter formatting, analysis and tests passed for the customer PR and professional PR #892.
+
+**Remaining roadmap / issue disposition:**
+
+- #338 and #339 remain open; the mobile implementation merges do not mark CLIENT-001, CLIENT-002 or PRO-003 accepted. No `feature_list.json` acceptance field was changed.
+- #911 is unbranched and open for Android/iOS runner projects for both apps and device/simulator lifecycle evidence. Reserve a fresh branch only when implementation can start.
+- #919 tracks Android debug and iOS simulator build verification in CI. It is explicitly labeled `needs-human` / `policy` because its required `.github/workflows/**` path is protected and needs a narrow maintainer-authorized Work Item Guard exception. Do not bypass the Guard.
+- #908, #909 and #910 remain open for the localized service-area hierarchy, professional availability management and professional service-area management APIs. They remain coordinated through #232; do not allocate migrations or invent routes/identifiers independently.
+- PR #921 is the documentation-only audit PR. After it merges and its branch auto-deletes, the expected inventory is only protected `main`.
+
+**Branch-lifecycle conclusion:** all previous unique mobile and Dependabot branches were merged and auto-deleted. The empty #911 reservation was explicitly deleted through Gateway GH-005 without discarding unique content. The only remaining non-default ref is the documentation branch carrying PR #921. No unique product implementation branch remains unmerged.
+
+---
+
 ## Live inventory update — 2026-12-16 (after current mobile branch refresh)
 
 **Default branch:** `main` at `c780100d2480fdb9a11b913905e4d23ebe1dbbc4`.
