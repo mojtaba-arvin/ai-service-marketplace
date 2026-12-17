@@ -693,16 +693,19 @@ class _OrderComposerScreenState extends State<OrderComposerScreen> {
                 ),
                 const SizedBox(height: 16),
                 TextFormField(
+                  key: const ValueKey('service-region-field'),
                   controller: _region,
                   decoration: const InputDecoration(labelText: 'Region'),
                   validator: _required,
                 ),
                 TextFormField(
+                  key: const ValueKey('service-city-field'),
                   controller: _city,
                   decoration: const InputDecoration(labelText: 'City'),
                   validator: _required,
                 ),
                 TextFormField(
+                  key: const ValueKey('service-area-field'),
                   controller: _area,
                   decoration: const InputDecoration(labelText: 'Area'),
                   validator: _required,
