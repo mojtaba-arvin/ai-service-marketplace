@@ -42,7 +42,7 @@ func identityRetentionCleanupTestStore(t *testing.T) (*Store, context.Context) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	config.ConnConfig.RuntimeParams["search_path"] = schemaName
+	config.ConnConfig.RuntimeParams["search_path"] = schemaName + ",public"
 	pool, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
 		t.Fatal(err)
