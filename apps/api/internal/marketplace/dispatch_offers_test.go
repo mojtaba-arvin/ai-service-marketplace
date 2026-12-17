@@ -490,9 +490,9 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	if err!=nil || len(expiredResults)!=1 || expiredResults[0].State!=professionaloffline.StateConflict || expiredResults[0].Code!="offer_expired" {
 		t.Fatalf("offer accepted after expiry must conflict: %#v %v",expiredResults,err)
 	}
-	var expiredOrderStatus string
-	if err=pool.QueryRow(ctx,`SELECT status FROM orders WHERE id=$1`,expiredOrder.ID).Scan(&expiredOrderStatus);err!=nil || expiredOrderStatus!="accepted" {
-		t.Fatalf("expired offer replay must not mutate order status: status=%q err=%v",expiredOrderStatus,err)
+	var offlineExpiredOrderStatus string
+	if err=pool.QueryRow(ctx,`SELECT status FROM orders WHERE id=$1`,expiredOrder.ID).Scan(&offlineExpiredOrderStatus);err!=nil || offlineExpiredOrderStatus!="accepted" {
+		t.Fatalf("expired offer replay must not mutate order status: status=%q err=%v",offlineExpiredOrderStatus,err)
 	}
 
 	// A revoked device invalidates an otherwise active session for offline replay.
