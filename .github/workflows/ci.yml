@@ -308,6 +308,8 @@ jobs:
         run: flutter pub get --enforce-lockfile
       - name: Build unsigned Android debug APK
         run: flutter build apk --debug --dart-define=API_BASE_URL="$CI_API_BASE_URL"
+      - name: Record exact build source
+        run: printf 'Source commit: `%s`\n' "$SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload customer Android debug APK
         uses: actions/upload-artifact@v4
         with:
@@ -349,6 +351,8 @@ jobs:
         run: flutter pub get --enforce-lockfile
       - name: Build unsigned iOS Simulator app
         run: flutter build ios --simulator --no-codesign --dart-define=API_BASE_URL="$CI_API_BASE_URL"
+      - name: Record exact build source
+        run: printf 'Source commit: `%s`\n' "$SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
       - name: Package iOS Simulator app
         run: ditto -c -k --sequesterRsrc --keepParent build/ios/iphonesimulator/Runner.app "$RUNNER_TEMP/marketplace-customer-ios-simulator.zip"
       - name: Upload customer iOS Simulator artifact
@@ -394,6 +398,8 @@ jobs:
         run: flutter pub get --enforce-lockfile
       - name: Build unsigned Android debug APK
         run: flutter build apk --debug --dart-define=API_BASE_URL="$CI_API_BASE_URL"
+      - name: Record exact build source
+        run: printf 'Source commit: `%s`\n' "$SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload professional Android debug APK
         uses: actions/upload-artifact@v4
         with:
@@ -435,6 +441,8 @@ jobs:
         run: flutter pub get --enforce-lockfile
       - name: Build unsigned iOS Simulator app
         run: flutter build ios --simulator --no-codesign --dart-define=API_BASE_URL="$CI_API_BASE_URL"
+      - name: Record exact build source
+        run: printf 'Source commit: `%s`\n' "$SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
       - name: Package iOS Simulator app
         run: ditto -c -k --sequesterRsrc --keepParent build/ios/iphonesimulator/Runner.app "$RUNNER_TEMP/marketplace-professional-ios-simulator.zip"
       - name: Upload professional iOS Simulator artifact
