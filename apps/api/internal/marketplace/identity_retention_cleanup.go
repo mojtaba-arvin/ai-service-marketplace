@@ -553,6 +553,27 @@ func evaluateIdentityRetentionClaim(ctx context.Context, tx pgx.Tx, claim Identi
 		}, databaseNow)
 		return decision, true, err
 	case IdentityRetentionAuthSession:
+		lockedRows, err := tx.Query(ctx, "SELECT id FROM auth_sessions WHERE family_id=$1 ORDER BY id FOR UPDATE", claim.RecordRef)
+		if err != nil {
+			return IdentityRetentionDecision{}, false, err
+		}
+		lockedCount := 0
+		for lockedRows.Next() {
+			var sessionID string
+			if err := lockedRows.Scan(&sessionID); err != nil {
+				lockedRows.Close()
+				return IdentityRetentionDecision{}, false, err
+			}
+			lockedCount++
+		}
+		if err := lockedRows.Err(); err != nil {
+			lockedRows.Close()
+			return IdentityRetentionDecision{}, false, err
+		}
+		lockedRows.Close()
+		if lockedCount == 0 {
+			return IdentityRetentionDecision{}, false, nil
+		}
 		var terminalValue, replayValue pgtype.Timestamptz
 		var active, revoked bool
 		err := tx.QueryRow(ctx, `
