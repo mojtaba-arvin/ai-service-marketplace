@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:marketplace_customer/src/api/marketplace_api.dart';
 import 'package:marketplace_customer/src/app/customer_app.dart';
@@ -193,6 +194,31 @@ class _FakeCatalogRepository extends CatalogRepository {
   }
 }
 
+class _RecoveringCatalogRepository extends CatalogRepository {
+  _RecoveringCatalogRepository({required super.api});
+
+  var attempts = 0;
+
+  @override
+  Future<CatalogSnapshot> listVisibleServices() async {
+    attempts += 1;
+    if (attempts == 1) {
+      throw const ApiException(
+        statusCode: 503,
+        message: 'Catalog temporarily unavailable.',
+        code: 'temporarily_unavailable',
+      );
+    }
+    return const CatalogSnapshot(
+      market: 'OM',
+      currency: 'OMR',
+      timezone: 'Asia/Muscat',
+      locale: 'en',
+      items: [],
+    );
+  }
+}
+
 class _FakeOrderRepository extends OrderRepository {
   _FakeOrderRepository({required super.api});
 
@@ -301,6 +327,43 @@ void main() {
     expect((await sessions.read())?.accessToken, 'access-test');
     expect((await sessions.read())?.refreshToken, 'refresh-test');
   });
+
+  testWidgets(
+    'catalog network errors expose retry and accessible empty state',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      final api = _testApi();
+      addTearDown(() => api.close(force: true));
+      final catalog = _RecoveringCatalogRepository(api: api);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ServicesScreen(
+            catalog: catalog,
+            orders: _FakeOrderRepository(api: api),
+            onSessionExpired: () {},
+          ),
+        ),
+      );
+      await _pumpAndSettleBounded(tester);
+
+      expect(find.text('Catalog temporarily unavailable.'), findsOneWidget);
+      expect(find.text('Retry'), findsOneWidget);
+      await tester.tap(find.text('Retry'));
+      await _pumpAndSettleBounded(tester);
+
+      final empty = find.text(
+        'No services are currently available in this market.',
+      );
+      expect(empty, findsOneWidget);
+      expect(
+        tester.getSemantics(empty).hasFlag(SemanticsFlag.isLiveRegion),
+        isTrue,
+      );
+      expect(catalog.attempts, 2);
+      semantics.dispose();
+    },
+  );
 
   testWidgets('customer can discover a visible service and schedule an order', (
     tester,
