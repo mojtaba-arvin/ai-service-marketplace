@@ -699,8 +699,6 @@ func (h *Handler) orderHistory(w http.ResponseWriter, r *http.Request) {
         return
     }
     w.Header().Set("Cache-Control","public, max-age=60")
-    w.Header().Set("Cache-Control","public, max-age=60")
-    w.Header().Set("Cache-Control","public, max-age=60")
     writeJSON(w,http.StatusOK,page)
 }
 
@@ -1528,5 +1526,6 @@ func (h *Handler) marketGeography(w http.ResponseWriter, r *http.Request, market
         writeError(w,http.StatusServiceUnavailable,"geography_catalog_unavailable")
         return
     }
+    w.Header().Set("Cache-Control","public, max-age=60")
     writeJSON(w,http.StatusOK,page)
 }
