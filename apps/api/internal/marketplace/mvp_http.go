@@ -700,6 +700,7 @@ func (h *Handler) orderHistory(w http.ResponseWriter, r *http.Request) {
     }
     w.Header().Set("Cache-Control","public, max-age=60")
     w.Header().Set("Cache-Control","public, max-age=60")
+    w.Header().Set("Cache-Control","public, max-age=60")
     writeJSON(w,http.StatusOK,page)
 }
 
