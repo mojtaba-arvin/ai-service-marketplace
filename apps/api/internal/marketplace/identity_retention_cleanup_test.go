@@ -251,3 +251,84 @@ func TestIdentityRetentionCleanupAuditFailurePreventsDeletion(t *testing.T) {
 		t.Fatalf("retryable audit count = %d, want 1", failures)
 	}
 }
+
+
+func TestIdentityRetentionCleanupDeletesUnreferencedTerminalSessionFamily(t *testing.T) {
+	store, ctx := identityRetentionCleanupTestStore(t)
+	now := time.Now().UTC()
+	policy := identityRetentionCleanupTestPolicy(now)
+	phone := fmt.Sprintf("+1995%011d", time.Now().UnixNano()%100_000_000_000)
+	otpID, err := store.CreateOTPChallenge(ctx, phone, "445566", []byte("identity-retention-cleanup-pepper-material"), 5*time.Minute, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.DB.Exec(ctx, "UPDATE otp_challenges SET created_at=$2, invalidated_at=$3 WHERE id=$1", otpID, now.Add(-5*time.Minute), now.Add(-time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	var identityID string
+	if err := store.DB.QueryRow(ctx, "SELECT phone_identity_id FROM otp_challenges WHERE id=$1", otpID).Scan(&identityID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.DB.Exec(ctx, "CREATE UNIQUE INDEX auth_sessions_id_identity_unique ON auth_sessions(id,phone_identity_id)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.DB.Exec(ctx, `
+		CREATE TABLE professional_offline_commands (
+			id text PRIMARY KEY,
+			session_id text NOT NULL,
+			identity_id text NOT NULL,
+			FOREIGN KEY (session_id,identity_id)
+				REFERENCES auth_sessions(id,phone_identity_id) ON DELETE RESTRICT
+		)
+	`); err != nil {
+		t.Fatal(err)
+	}
+	sessionID, err := newID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	familyID, err := newID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	accessHash := sha256.Sum256([]byte("access:" + sessionID))
+	refreshHash := sha256.Sum256([]byte("refresh:" + sessionID))
+	if _, err := store.DB.Exec(ctx, `
+		INSERT INTO auth_sessions(
+			id, family_id, phone_identity_id, access_token_hash, refresh_token_hash,
+			access_expires_at, refresh_expires_at, revoked_at
+		) VALUES($1,$2,$3,$4,$5,$6,$7,$8)
+	`, sessionID, familyID, identityID, accessHash[:], refreshHash[:],
+		now.Add(-48*time.Hour), now.Add(-47*time.Hour), now.Add(-48*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+
+	batch, err := store.ClaimIdentityRetentionCleanupBatch(ctx, policy, 10, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if batch.Claimed != 1 || len(batch.Claims) != 1 || batch.Claims[0].RecordClass != IdentityRetentionAuthSession {
+		t.Fatalf("unreferenced terminal session family was not claimed: %+v", batch)
+	}
+	outcome, err := store.ExecuteIdentityRetentionCleanupClaim(ctx, batch.Claims[0].ClaimToken, policy)
+	if err != nil {
+		t.Fatalf("execute terminal session family cleanup: %v", err)
+	}
+	if outcome != "deleted" {
+		t.Fatalf("session family cleanup outcome = %q, want deleted", outcome)
+	}
+	var remaining int
+	if err := store.DB.QueryRow(ctx, "SELECT count(*) FROM auth_sessions WHERE family_id=$1", familyID).Scan(&remaining); err != nil {
+		t.Fatal(err)
+	}
+	if remaining != 0 {
+		t.Fatalf("eligible terminal session family remains: %d", remaining)
+	}
+	var auditCount int
+	if err := store.DB.QueryRow(ctx, "SELECT count(*) FROM identity_retention_cleanup_audit WHERE record_class=$1 AND outcome='deleted'", IdentityRetentionAuthSession).Scan(&auditCount); err != nil {
+		t.Fatal(err)
+	}
+	if auditCount != 1 {
+		t.Fatalf("session deletion audit count = %d, want 1", auditCount)
+	}
+}
