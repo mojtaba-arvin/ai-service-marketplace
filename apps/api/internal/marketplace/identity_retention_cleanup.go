@@ -72,7 +72,7 @@ func (s *Store) ClaimIdentityRetentionCleanupBatch(ctx context.Context, policy I
 	if err := s.claimIdentityRetentionOTP(ctx, tx, policy, databaseNow, limit, lease, &batch); err != nil {
 		return IdentityRetentionCleanupBatch{}, err
 	}
-	remaining := limit - batch.Claimed
+	remaining := limit - batch.Inspected
 	if remaining > 0 {
 		if err := s.claimIdentityRetentionSessionFamilies(ctx, tx, policy, databaseNow, remaining, lease, &batch); err != nil {
 			return IdentityRetentionCleanupBatch{}, err
@@ -155,7 +155,11 @@ func (s *Store) claimIdentityRetentionOTP(ctx context.Context, tx pgx.Tx, policy
 		}
 		if !decision.Eligible {
 			batch.Skipped++
-			if err := appendIdentityRetentionCleanupAudit(ctx, tx, IdentityRetentionOTPChallenge, item.id, policy, "skipped", decision.Reason, newCleanupToken(), 1); err != nil {
+			token, err := newCleanupToken()
+			if err != nil {
+				return err
+			}
+			if err := appendIdentityRetentionCleanupAudit(ctx, tx, IdentityRetentionOTPChallenge, item.id, policy, "skipped", decision.Reason, token, 1); err != nil {
 				return err
 			}
 			continue
@@ -305,7 +309,11 @@ func (s *Store) claimIdentityRetentionSessionFamilies(ctx context.Context, tx pg
 		}
 		if !decision.Eligible {
 			batch.Skipped++
-			if err := appendIdentityRetentionCleanupAudit(ctx, tx, IdentityRetentionAuthSession, familyID, policy, "skipped", decision.Reason, newCleanupToken(), 1); err != nil {
+			token, err := newCleanupToken()
+			if err != nil {
+				return err
+			}
+			if err := appendIdentityRetentionCleanupAudit(ctx, tx, IdentityRetentionAuthSession, familyID, policy, "skipped", decision.Reason, token, 1); err != nil {
 				return err
 			}
 			continue
@@ -621,12 +629,8 @@ func appendIdentityRetentionCleanupAudit(ctx context.Context, tx pgx.Tx, recordC
 	return err
 }
 
-func newCleanupToken() string {
-	id, err := newID()
-	if err != nil {
-		return "00000000000000000000000000000000"
-	}
-	return id
+func newCleanupToken() (string, error) {
+	return newID()
 }
 
 func (s *Store) FailIdentityRetentionCleanupClaim(ctx context.Context, claimToken string) error {
