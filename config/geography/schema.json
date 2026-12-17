@@ -1,6 +1,5 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://example.invalid/schemas/market-geography-catalog.schema.json",
   "title": "Adopter-managed market geography catalog",
   "type": "object",
   "additionalProperties": false,
@@ -53,12 +52,19 @@
             "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
           },
           "parent_code": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "minLength": 1,
             "maxLength": 64
           },
           "level": {
-            "enum": ["region", "city", "area"]
+            "enum": [
+              "region",
+              "city",
+              "area"
+            ]
           },
           "active": {
             "type": "boolean"
