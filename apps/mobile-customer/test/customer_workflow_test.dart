@@ -456,7 +456,9 @@ void main() {
       'Living room',
     );
 
-    await tester.tap(find.text('Create scheduled order'));
+    final submitOrder = find.text('Create scheduled order');
+    await tester.ensureVisible(submitOrder);
+    await tester.tap(submitOrder);
     await _pumpAndSettleBounded(tester);
 
     expect(find.text('Order details'), findsOneWidget);
