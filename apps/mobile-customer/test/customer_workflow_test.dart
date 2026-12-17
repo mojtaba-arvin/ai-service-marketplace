@@ -356,8 +356,13 @@ void main() {
         'No services are currently available in this market.',
       );
       expect(empty, findsOneWidget);
+      final liveRegion = find.ancestor(
+        of: empty,
+        matching: find.byType(Semantics),
+      );
+      expect(liveRegion, findsWidgets);
       expect(
-        tester.getSemantics(empty).hasFlag(SemanticsFlag.isLiveRegion),
+        tester.getSemantics(liveRegion.first).hasFlag(SemanticsFlag.isLiveRegion),
         isTrue,
       );
       expect(catalog.attempts, 2);
