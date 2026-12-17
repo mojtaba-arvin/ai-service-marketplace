@@ -5,8 +5,8 @@
 **Complete live branch enumeration:** GitHub REST `branches?per_page=100&page=1` returned exactly 3 refs; page 2 returned 0. Current inventory at this update: 3 refs total / 2 non-default:
 
 - `main` — protected default branch at `5e98db43cc335cd2b346f4f5d296b2aa9794f40e`.
-- `docs/issue-920-refresh-live-branch-inventory` — this documentation branch at `25148ec5c216fee8c61a94d4723d7c642ad5169b`, carrying PR #921; preserve until its audit PR merges, then allow normal auto-delete.
-- `feature/issue-911-mobile-platform-runners` — empty reservation at `5e98db43cc335cd2b346f4f5d296b2aa9794f40e`, identical to main with zero unique commits/files and no PR. Issue #911 was changed to unbranched status; Gateway GH-005 request [#7842](https://github.com/mojtaba-arvin/github-agent-gateway/issues/7842) is queued to discard this empty ref. Do not treat it as active implementation or completed work.
+- `docs/issue-920-refresh-live-branch-inventory` — this documentation branch at `0fa94396e4df41936e7aa6083e36f6641bd0d0ff` (two documentation commits), carrying PR #921; preserve until its audit PR merges, then allow normal auto-delete.
+- `feature/issue-911-mobile-platform-runners` — empty reservation at `5e98db43cc335cd2b346f4f5d296b2aa9794f40e`, identical to main with zero unique commits/files and no PR. Issue #911 was changed to unbranched status; Gateway GH-005 request [#7847](https://github.com/mojtaba-arvin/github-agent-gateway/issues/7847) is queued to delete this empty ref using the `DELETE` lifecycle disposition. Do not treat it as active implementation or completed work.
 
 **Complete open-PR enumeration:** GitHub REST `pulls?state=open&per_page=100` returned 0 open PRs at the start of this audit. After this audit PR was opened, the only open PR is #921. No unique unmerged PR changes remain from the previous mobile branches.
 
