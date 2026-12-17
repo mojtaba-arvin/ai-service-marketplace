@@ -576,7 +576,7 @@ func evaluateIdentityRetentionClaim(ctx context.Context, tx pgx.Tx, claim Identi
 		}
 		var terminalValue, replayValue pgtype.Timestamptz
 		var active, revoked bool
-		err := tx.QueryRow(ctx, `
+		err = tx.QueryRow(ctx, `
 			SELECT max(CASE WHEN revoked_at IS NOT NULL THEN revoked_at ELSE refresh_expires_at END),
 			       max(refresh_expires_at),
 			       bool_or(revoked_at IS NULL AND refresh_expires_at > $2),
