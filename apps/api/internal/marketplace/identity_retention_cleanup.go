@@ -386,11 +386,21 @@ func insertIdentityRetentionCleanupClaim(ctx context.Context, tx pgx.Tx, recordC
 			last_reason='claimed',
 			updated_at=EXCLUDED.updated_at,
 			completed_at=NULL
-		WHERE identity_retention_cleanup_claims.state='skipped'
-		   OR (
+		WHERE (
+				identity_retention_cleanup_claims.state='skipped'
+				AND (
+					identity_retention_cleanup_claims.policy_id <> EXCLUDED.policy_id
+					OR identity_retention_cleanup_claims.policy_version <> EXCLUDED.policy_version
+					OR identity_retention_cleanup_claims.available_at <= $8
+				)
+		   ) OR (
 				identity_retention_cleanup_claims.state IN ('claimed','failed')
 				AND identity_retention_cleanup_claims.lease_expires_at <= $8
-				AND identity_retention_cleanup_claims.available_at <= $8
+				AND (
+					identity_retention_cleanup_claims.available_at <= $8
+					OR identity_retention_cleanup_claims.policy_id <> EXCLUDED.policy_id
+					OR identity_retention_cleanup_claims.policy_version <> EXCLUDED.policy_version
+				)
 		   )
 		RETURNING id, attempt_count, lease_expires_at
 	`, id, recordClass, recordRef, policy.PolicyID, policy.Version, token, databaseNow.Add(lease), databaseNow).Scan(&claim.ID, &claim.AttemptNumber, &claim.LeaseExpiresAt)
@@ -403,6 +413,94 @@ func insertIdentityRetentionCleanupClaim(ctx context.Context, tx pgx.Tx, recordC
 	claim.RecordClass, claim.RecordRef = recordClass, recordRef
 	claim.PolicyID, claim.PolicyVersion, claim.ClaimToken = policy.PolicyID, policy.Version, token
 	return claim, true, nil
+}
+
+
+func persistIdentityRetentionCleanupSkip(ctx context.Context, tx pgx.Tx, recordClass, recordRef string, policy IdentityRetentionPolicy, candidate IdentityRetentionCandidate, decision IdentityRetentionDecision, databaseNow time.Time) error {
+	id, err := newID()
+	if err != nil {
+		return err
+	}
+	token, err := newCleanupToken()
+	if err != nil {
+		return err
+	}
+	availableAt := identityRetentionCleanupRecheckAt(policy, candidate, decision.Reason, databaseNow)
+	var attempt int
+	err = tx.QueryRow(ctx, `
+		INSERT INTO identity_retention_cleanup_claims (
+			id, record_class, record_ref, policy_id, policy_version,
+			claim_token, state, attempt_count, lease_expires_at, available_at,
+			last_reason, created_at, updated_at, completed_at
+		) VALUES ($1,$2,$3,$4,$5,$6,'skipped',1,$7,$8,$9,$7,$7,$7)
+		ON CONFLICT (record_class, record_ref) DO UPDATE SET
+			policy_id=EXCLUDED.policy_id,
+			policy_version=EXCLUDED.policy_version,
+			claim_token=EXCLUDED.claim_token,
+			state='skipped',
+			attempt_count=identity_retention_cleanup_claims.attempt_count+1,
+			lease_expires_at=EXCLUDED.lease_expires_at,
+			available_at=EXCLUDED.available_at,
+			last_reason=EXCLUDED.last_reason,
+			updated_at=EXCLUDED.updated_at,
+			completed_at=EXCLUDED.completed_at
+		WHERE (
+			identity_retention_cleanup_claims.state='skipped'
+			AND (
+				identity_retention_cleanup_claims.policy_id <> EXCLUDED.policy_id
+				OR identity_retention_cleanup_claims.policy_version <> EXCLUDED.policy_version
+				OR identity_retention_cleanup_claims.available_at <= $7
+			)
+		) OR (
+			identity_retention_cleanup_claims.state IN ('claimed','failed')
+			AND identity_retention_cleanup_claims.lease_expires_at <= $7
+			AND (
+				identity_retention_cleanup_claims.available_at <= $7
+				OR identity_retention_cleanup_claims.policy_id <> EXCLUDED.policy_id
+				OR identity_retention_cleanup_claims.policy_version <> EXCLUDED.policy_version
+			)
+		)
+		RETURNING attempt_count
+	`, id, recordClass, recordRef, policy.PolicyID, policy.Version, token, databaseNow, availableAt, decision.Reason).Scan(&attempt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return appendIdentityRetentionCleanupAudit(ctx, tx, recordClass, recordRef, policy, "skipped", decision.Reason, token, attempt)
+}
+
+func identityRetentionCleanupRecheckAt(policy IdentityRetentionPolicy, candidate IdentityRetentionCandidate, reason string, databaseNow time.Time) time.Time {
+	switch reason {
+	case "policy_missing_for_record_class", "record_predates_policy":
+		return time.Date(9999, 12, 31, 0, 0, 0, 0, time.UTC)
+	case "policy_not_effective":
+		return policy.EffectiveAt
+	case "retention_not_elapsed":
+		if candidate.TerminalAt != nil {
+			for _, rule := range policy.Rules {
+				if rule.RecordClass == candidate.RecordClass {
+					return candidate.TerminalAt.Add(time.Duration(rule.RetentionSeconds) * time.Second)
+				}
+			}
+		}
+	case "replay_window_open":
+		if candidate.ReplayWindowUntil != nil {
+			return *candidate.ReplayWindowUntil
+		}
+	case "terminal_time_future":
+		if candidate.TerminalAt != nil {
+			return *candidate.TerminalAt
+		}
+	case "claim_lease_expired":
+		return databaseNow
+	case "database_conflict", "retryable_failure":
+		return databaseNow.Add(30 * time.Second)
+	case "terminal_state_required":
+		return databaseNow.Add(5 * time.Minute)
+	}
+	return databaseNow.Add(time.Hour)
 }
 
 func (s *Store) ExecuteIdentityRetentionCleanupClaim(ctx context.Context, claimToken string, policy IdentityRetentionPolicy) (string, error) {
