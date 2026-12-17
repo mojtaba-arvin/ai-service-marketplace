@@ -398,6 +398,100 @@
         }
       }
     },
+    "/v1/markets/{market_code}/geography": {
+      "get": {
+        "summary": "List adopter-configured market geography",
+        "operationId": "get_market_geography",
+        "tags": [
+          "Catalog"
+        ],
+        "parameters": [
+          {
+            "name": "market_code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z]{2,8}$"
+            }
+          },
+          {
+            "name": "locale",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$"
+            },
+            "description": "Requested locale. Unsupported but valid locales resolve to the market's configured default."
+          },
+          {
+            "name": "parent_code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "description": "Return direct children of this active node. Omit for top-level regions."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A bounded page of active nodes from the adopter-managed market catalog.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GeographyPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "description": "The market or its adopter-managed geography catalog is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/orders": {
       "get": {
         "summary": "List customer order history",
@@ -14359,6 +14453,92 @@
             "items": {
               "$ref": "#/components/schemas/ProfessionalOrder"
             }
+          }
+        }
+      },
+      "GeographyNode": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "level",
+          "label",
+          "sort_order"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "parent_code": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 64
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "region",
+              "city",
+              "area"
+            ]
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "sort_order": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "GeographyPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "market_code",
+          "catalog_version",
+          "resolved_locale",
+          "nodes",
+          "limit",
+          "offset",
+          "total"
+        ],
+        "properties": {
+          "market_code": {
+            "type": "string"
+          },
+          "catalog_version": {
+            "type": "string"
+          },
+          "resolved_locale": {
+            "type": "string"
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GeographyNode"
+            }
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "next_offset": {
+            "type": "integer",
+            "minimum": 0,
+            "nullable": true
           }
         }
       }
