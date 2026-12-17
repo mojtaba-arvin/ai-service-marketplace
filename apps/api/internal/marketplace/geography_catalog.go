@@ -188,16 +188,16 @@ func LoadGeographyCatalog(directory, marketCode string) (GeographyCatalog, error
 }
 
 func validateGeographyCatalogDocument(document geographyCatalogDocument, expectedMarket string) error {
-	if strings.ToUpper(strings.TrimSpace(document.MarketCode)) != expectedMarket ||
-		strings.TrimSpace(document.CatalogVersion) == "" || len(document.CatalogVersion) > 80 ||
-		normalizeMarketLocale(document.DefaultLocale) == "" ||
+	if document.MarketCode != expectedMarket ||
+		strings.TrimSpace(document.CatalogVersion) == "" || document.CatalogVersion != strings.TrimSpace(document.CatalogVersion) || len(document.CatalogVersion) > 80 ||
+		normalizeMarketLocale(document.DefaultLocale) == "" || normalizeMarketLocale(document.DefaultLocale) != document.DefaultLocale ||
 		len(document.SupportedLocales) == 0 || len(document.Nodes) == 0 {
 		return ErrInvalidGeographyRequest
 	}
 	locales := make(map[string]struct{}, len(document.SupportedLocales))
 	for _, raw := range document.SupportedLocales {
 		locale := normalizeMarketLocale(raw)
-		if !marketLocalePattern.MatchString(locale) {
+		if !marketLocalePattern.MatchString(locale) || locale != raw {
 			return ErrInvalidGeographyRequest
 		}
 		if _, exists := locales[locale]; exists {
