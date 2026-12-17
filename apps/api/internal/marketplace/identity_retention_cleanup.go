@@ -193,9 +193,20 @@ func (s *Store) claimIdentityRetentionSessionFamilies(ctx context.Context, tx pg
 		SELECT family_id
 		FROM auth_sessions
 		GROUP BY family_id
+		HAVING NOT EXISTS (
+			SELECT 1 FROM identity_retention_cleanup_claims claim
+			WHERE claim.record_class='auth_session'
+			  AND claim.record_ref=auth_sessions.family_id
+			  AND (
+				claim.state='deleted'
+				OR (claim.state='claimed' AND claim.lease_expires_at > $1)
+				OR (claim.state IN ('failed','skipped') AND claim.available_at > $1
+				    AND claim.policy_id=$2 AND claim.policy_version=$3)
+			  )
+		)
 		ORDER BY min(created_at), family_id
-		LIMIT $1
-	`, limit)
+		LIMIT $4
+	`, databaseNow, policy.PolicyID, policy.Version, limit)
 	if err != nil {
 		return err
 	}
@@ -317,24 +328,21 @@ func (s *Store) claimIdentityRetentionSessionFamilies(ctx context.Context, tx pg
 			hasProtectedReference = hasProtectedReference || referenced
 		}
 		batch.Inspected++
-		decision, err := EvaluateIdentityRetention(policy, IdentityRetentionCandidate{
+		candidate := IdentityRetentionCandidate{
 			RecordClass: IdentityRetentionAuthSession,
 			TerminalState: terminalState,
 			TerminalAt: terminalAt,
 			ReplayWindowUntil: replayUntil,
 			HasActiveSessionReference: hasActive,
 			HasProtectedReference: hasProtectedReference,
-		}, databaseNow)
+		}
+		decision, err := EvaluateIdentityRetention(policy, candidate, databaseNow)
 		if err != nil {
 			return err
 		}
 		if !decision.Eligible {
 			batch.Skipped++
-			token, err := newCleanupToken()
-			if err != nil {
-				return err
-			}
-			if err := appendIdentityRetentionCleanupAudit(ctx, tx, IdentityRetentionAuthSession, familyID, policy, "skipped", decision.Reason, token, 1); err != nil {
+			if err := persistIdentityRetentionCleanupSkip(ctx, tx, IdentityRetentionAuthSession, familyID, policy, candidate, decision, databaseNow); err != nil {
 				return err
 			}
 			continue
