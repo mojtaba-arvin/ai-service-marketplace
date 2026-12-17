@@ -378,13 +378,13 @@ void main() {
 
     final regionField = find.byWidgetPredicate(
       (widget) =>
-          widget is TextField && widget.decoration.labelText == 'Region',
+          widget is TextField && widget.decoration?.labelText == 'Region',
     );
     final cityField = find.byWidgetPredicate(
-      (widget) => widget is TextField && widget.decoration.labelText == 'City',
+      (widget) => widget is TextField && widget.decoration?.labelText == 'City',
     );
     final areaField = find.byWidgetPredicate(
-      (widget) => widget is TextField && widget.decoration.labelText == 'Area',
+      (widget) => widget is TextField && widget.decoration?.labelText == 'Area',
     );
     await tester.ensureVisible(regionField);
     await tester.enterText(regionField, 'region-1');
