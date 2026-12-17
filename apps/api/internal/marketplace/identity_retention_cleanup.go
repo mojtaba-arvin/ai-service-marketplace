@@ -114,10 +114,21 @@ func (s *Store) claimIdentityRetentionOTP(ctx context.Context, tx pgx.Tx, policy
 		       END,
 		       created_at
 		FROM otp_challenges
+		WHERE NOT EXISTS (
+			SELECT 1 FROM identity_retention_cleanup_claims claim
+			WHERE claim.record_class='otp_challenge'
+			  AND claim.record_ref=otp_challenges.id
+			  AND (
+				claim.state='deleted'
+				OR (claim.state='claimed' AND claim.lease_expires_at > $1)
+				OR (claim.state IN ('failed','skipped') AND claim.available_at > $1
+				    AND claim.policy_id=$3 AND claim.policy_version=$4)
+			  )
+		)
 		ORDER BY created_at ASC, id ASC
 		LIMIT $2
 		FOR UPDATE SKIP LOCKED
-	`, databaseNow, limit)
+	`, databaseNow, limit, policy.PolicyID, policy.Version)
 	if err != nil {
 		return err
 	}
@@ -129,12 +140,15 @@ func (s *Store) claimIdentityRetentionOTP(ctx context.Context, tx pgx.Tx, policy
 	var candidates []candidate
 	for rows.Next() {
 		var item candidate
-		var terminalAt *time.Time
-		if err := rows.Scan(&item.id, &item.state, &terminalAt, &item.created); err != nil {
+		var terminalValue pgtype.Timestamptz
+		if err := rows.Scan(&item.id, &item.state, &terminalValue, &item.created); err != nil {
 			rows.Close()
 			return err
 		}
-		item.terminal = terminalAt
+		if terminalValue.Valid {
+			value := terminalValue.Time
+			item.terminal = &value
+		}
 		candidates = append(candidates, item)
 	}
 	if err := rows.Err(); err != nil {
@@ -145,22 +159,19 @@ func (s *Store) claimIdentityRetentionOTP(ctx context.Context, tx pgx.Tx, policy
 
 	for _, item := range candidates {
 		batch.Inspected++
-		decision, err := EvaluateIdentityRetention(policy, IdentityRetentionCandidate{
+		candidate := IdentityRetentionCandidate{
 			RecordClass: IdentityRetentionOTPChallenge,
 			TerminalState: item.state,
 			TerminalAt: item.terminal,
 			HasProtectedReference: hasExternalReferences || item.created.Add(otpIssuanceRateLimitWindow).After(databaseNow),
-		}, databaseNow)
+		}
+		decision, err := EvaluateIdentityRetention(policy, candidate, databaseNow)
 		if err != nil {
 			return err
 		}
 		if !decision.Eligible {
 			batch.Skipped++
-			token, err := newCleanupToken()
-			if err != nil {
-				return err
-			}
-			if err := appendIdentityRetentionCleanupAudit(ctx, tx, IdentityRetentionOTPChallenge, item.id, policy, "skipped", decision.Reason, token, 1); err != nil {
+			if err := persistIdentityRetentionCleanupSkip(ctx, tx, IdentityRetentionOTPChallenge, item.id, policy, candidate, decision, databaseNow); err != nil {
 				return err
 			}
 			continue
