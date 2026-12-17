@@ -457,7 +457,12 @@ void main() {
     );
 
     final submitOrder = find.text('Create scheduled order');
-    await tester.ensureVisible(submitOrder);
+    await tester.scrollUntilVisible(
+      submitOrder,
+      250,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await _pumpAndSettleBounded(tester);
     await tester.tap(submitOrder);
     await _pumpAndSettleBounded(tester);
 
