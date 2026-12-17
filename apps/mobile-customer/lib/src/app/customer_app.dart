@@ -431,7 +431,9 @@ class _ServicesScreenState extends State<ServicesScreen> {
 
   void _retry() {
     final nextCatalog = widget.catalog.listVisibleServices();
-    setState(() => _catalog = nextCatalog);
+    setState(() {
+      _catalog = nextCatalog;
+    });
   }
 
   @override
