@@ -376,12 +376,25 @@ void main() {
       'Living room',
     );
 
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Region'),
-      'region-1',
+    final regionField = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextFormField &&
+          widget.decoration.labelText == 'Region',
     );
-    await tester.enterText(find.widgetWithText(TextField, 'City'), 'city-1');
-    await tester.enterText(find.widgetWithText(TextField, 'Area'), 'area-1');
+    final cityField = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextFormField && widget.decoration.labelText == 'City',
+    );
+    final areaField = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextFormField && widget.decoration.labelText == 'Area',
+    );
+    await tester.ensureVisible(regionField);
+    await tester.enterText(regionField, 'region-1');
+    await tester.ensureVisible(cityField);
+    await tester.enterText(cityField, 'city-1');
+    await tester.ensureVisible(areaField);
+    await tester.enterText(areaField, 'area-1');
     await tester.tap(find.text('Create scheduled order'));
     await _pumpAndSettleBounded(tester);
 
