@@ -140,10 +140,25 @@ func TestMarketGeographyHTTPRouteAndUnavailableCatalog(t *testing.T) {
 	dsn:=os.Getenv("TEST_DATABASE_URL")
 	if dsn=="" { t.Skip("TEST_DATABASE_URL is not configured") }
 	ctx,cancel:=context.WithTimeout(context.Background(),60*time.Second)
-	defer cancel()
-	pool,err:=pgxpool.New(ctx,dsn)
+	t.Cleanup(cancel)
+	adminPool,err:=pgxpool.New(ctx,dsn)
 	if err!=nil { t.Fatal(err) }
-	defer pool.Close()
+	t.Cleanup(adminPool.Close)
+	schemaID,err:=newID()
+	if err!=nil { t.Fatal(err) }
+	schemaName:="geography_test_"+schemaID
+	if _,err:=adminPool.Exec(ctx,"CREATE SCHEMA "+schemaName);err!=nil { t.Fatal(err) }
+	t.Cleanup(func(){
+		if _,err:=adminPool.Exec(context.Background(),"DROP SCHEMA "+schemaName+" CASCADE");err!=nil {
+			t.Errorf("drop isolated geography test schema: %v",err)
+		}
+	})
+	config,err:=pgxpool.ParseConfig(dsn)
+	if err!=nil { t.Fatal(err) }
+	config.ConnConfig.RuntimeParams["search_path"]=schemaName+",public"
+	pool,err:=pgxpool.NewWithConfig(ctx,config)
+	if err!=nil { t.Fatal(err) }
+	t.Cleanup(pool.Close)
 	for _,name:=range []string{"001_walking_skeleton.sql","004_catalog.sql","007_market_config.sql","008_catalog_localization.sql"} {
 		raw,readErr:=os.ReadFile(filepath.Join("..","..","migrations",name))
 		if readErr!=nil { t.Fatal(readErr) }
