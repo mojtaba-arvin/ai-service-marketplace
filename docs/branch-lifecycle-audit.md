@@ -1,3 +1,41 @@
+## Live inventory update — 2026-12-17 (after customer mobile and Vite merges)
+
+**Default branch:** `main` at `5e98db43cc335cd2b346f4f5d296b2aa9794f40e`.
+
+**Complete live branch enumeration:** GitHub REST `branches?per_page=100&page=1` returned exactly 3 refs; page 2 returned 0. Current inventory: 3 refs total / 2 non-default:
+
+- `main` — protected default branch at `5e98db43cc335cd2b346f4f5d296b2aa9794f40e`.
+- `docs/issue-920-refresh-live-branch-inventory` — this documentation work branch, based on the exact current main commit; preserve until its audit PR merges, then allow normal auto-delete.
+- `feature/issue-911-mobile-platform-runners` — reserved by open Issue #911 at the exact current main commit; no unique commits and no PR yet. Preserve as an active reservation until runner implementation starts or the issue is explicitly retired. It is not an obsolete branch and must not be reported as completed.
+
+**Complete open-PR enumeration:** GitHub REST `pulls?state=open&per_page=100` returned 0 open PRs at the start of this audit. No unique unmerged PR changes remain from the previous mobile branches.
+
+**Completed merges and branch disposition:**
+
+- PR #918 — Vite dev dependency update; merged as `861c71f138f298382a4e465b43ac0ffd5e401412`. Source branch `dependabot/npm_and_yarn/apps/admin/vite-6.4.6` was deleted after merge.
+- PR #889 — customer Flutter implementation slice; merged as `5e98db43cc335cd2b346f4f5d296b2aa9794f40e`. Source branch `work/issue-338-execution` was deleted after merge.
+- PR #892 — professional mobile workspace foundation; merged as `00c8ca0ff76c8b8d292c5a2d59f7a5045163aebc`. Source branch `feature/issue-339-professional-mobile-workspace` was deleted after merge.
+- PR #916 — professional workspace accessibility; merged as `be5b780936e5d247569fb4c52fadf8a1651287d3`. Source branch `work/issue-912-professional-accessibility` was deleted after merge.
+
+**Verification evidence:**
+
+- Customer PR #889 exact head `2221043816b165c83430769f365630056278685c`: CI [#50007380828](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50007380828), Security [#50007380959](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50007380959), Work Item Guard [#50007380419](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50007380419), Commit Identity [#50007380919](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50007380919), and exact-head Android/iOS native codec tests [#50007696687](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50007696687) passed.
+- Post-merge main CI [#50007977278](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50007977278) and Security [#50007977260](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50007977260) passed on `5e98db43cc335cd2b346f4f5d296b2aa9794f40e`.
+- Post-merge native workflow [#50007977346](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50007977346) selected the customer plugin path; customer Android passed and customer iOS remained queued at this snapshot. Issue #893 stays open until the main-push iOS job completes.
+- Formatter follow-up #902 is closed as completed after exact-head Flutter formatting, analysis and tests passed for the customer PR and professional PR #892.
+
+**Remaining roadmap / issue disposition:**
+
+- #338 and #339 remain open; the mobile implementation merges do not mark CLIENT-001, CLIENT-002 or PRO-003 accepted. No `feature_list.json` acceptance field was changed.
+- #911 owns Android/iOS runner projects for both apps and device/simulator lifecycle evidence. Its branch is currently reserved but empty; implementation has not yet been claimed as complete.
+- #919 tracks Android debug and iOS simulator build verification in CI. It is explicitly labeled `needs-human` / `policy` because its required `.github/workflows/**` path is protected and needs a narrow maintainer-authorized Work Item Guard exception. Do not bypass the Guard.
+- #908, #909 and #910 remain open for the localized service-area hierarchy, professional availability management and professional service-area management APIs. They remain coordinated through #232; do not allocate migrations or invent routes/identifiers independently.
+- #893 remains open for post-merge native workflow evidence until the customer iOS main-push job passes.
+
+**Branch-lifecycle conclusion:** all previous unique mobile and Dependabot branches were merged and auto-deleted. The only remaining non-default refs are the active documentation branch for this audit and the empty but intentionally reserved #911 implementation branch. No stale or obsolete branches were found; no branch deletion is authorized or needed at this snapshot.
+
+---
+
 ## Live inventory update — 2026-12-16 (after current mobile branch refresh)
 
 **Default branch:** `main` at `c780100d2480fdb9a11b913905e4d23ebe1dbbc4`.
