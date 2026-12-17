@@ -2,13 +2,13 @@
 
 **Default branch:** `main` at `5e98db43cc335cd2b346f4f5d296b2aa9794f40e`.
 
-**Complete live branch enumeration:** GitHub REST `branches?per_page=100&page=1` returned exactly 3 refs; page 2 returned 0. Current inventory: 3 refs total / 2 non-default:
+**Complete live branch enumeration:** GitHub REST `branches?per_page=100&page=1` returned exactly 3 refs; page 2 returned 0. Current inventory at this update: 3 refs total / 2 non-default:
 
 - `main` — protected default branch at `5e98db43cc335cd2b346f4f5d296b2aa9794f40e`.
-- `docs/issue-920-refresh-live-branch-inventory` — this documentation work branch, based on the exact current main commit; preserve until its audit PR merges, then allow normal auto-delete.
-- `feature/issue-911-mobile-platform-runners` — reserved by open Issue #911 at the exact current main commit; no unique commits and no PR yet. Preserve as an active reservation until runner implementation starts or the issue is explicitly retired. It is not an obsolete branch and must not be reported as completed.
+- `docs/issue-920-refresh-live-branch-inventory` — this documentation branch at `25148ec5c216fee8c61a94d4723d7c642ad5169b`, carrying PR #921; preserve until its audit PR merges, then allow normal auto-delete.
+- `feature/issue-911-mobile-platform-runners` — empty reservation at `5e98db43cc335cd2b346f4f5d296b2aa9794f40e`, identical to main with zero unique commits/files and no PR. Issue #911 was changed to unbranched status; Gateway GH-005 request [#7842](https://github.com/mojtaba-arvin/github-agent-gateway/issues/7842) is queued to discard this empty ref. Do not treat it as active implementation or completed work.
 
-**Complete open-PR enumeration:** GitHub REST `pulls?state=open&per_page=100` returned 0 open PRs at the start of this audit. No unique unmerged PR changes remain from the previous mobile branches.
+**Complete open-PR enumeration:** GitHub REST `pulls?state=open&per_page=100` returned 0 open PRs at the start of this audit. After this audit PR was opened, the only open PR is #921. No unique unmerged PR changes remain from the previous mobile branches.
 
 **Completed merges and branch disposition:**
 
@@ -32,7 +32,7 @@
 - #908, #909 and #910 remain open for the localized service-area hierarchy, professional availability management and professional service-area management APIs. They remain coordinated through #232; do not allocate migrations or invent routes/identifiers independently.
 - #893 remains open for post-merge native workflow evidence until the customer iOS main-push job passes.
 
-**Branch-lifecycle conclusion:** all previous unique mobile and Dependabot branches were merged and auto-deleted. The only remaining non-default refs are the active documentation branch for this audit and the empty but intentionally reserved #911 implementation branch. No stale or obsolete branches were found; no branch deletion is authorized or needed at this snapshot.
+**Branch-lifecycle conclusion:** all previous unique mobile and Dependabot branches were merged and auto-deleted. The only non-default refs at this update are the documentation branch carrying PR #921 and the empty #911 reservation awaiting Gateway GH-005 deletion. After #921 merges and request #7842 completes, the expected inventory is only protected `main`; no unique implementation branch remains unmerged.
 
 ---
 
