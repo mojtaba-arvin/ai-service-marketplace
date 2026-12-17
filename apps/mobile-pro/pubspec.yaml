@@ -1,0 +1,21 @@
+name: marketplace_pro
+description: Professional mobile application for the self-hosted AI Service Marketplace.
+publish_to: none
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.0
+  flutter: ">=3.50.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  marketplace_secure_store:
+    path: packages/marketplace_secure_store
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
