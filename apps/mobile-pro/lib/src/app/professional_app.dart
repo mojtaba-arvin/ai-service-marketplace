@@ -516,11 +516,20 @@ class _ProfessionalAppState extends State<ProfessionalApp>
         colorSchemeSeed: const Color(0xFF315C72),
         useMaterial3: true,
       ),
-      home: _restoring
-          ? const Scaffold(body: Center(child: CircularProgressIndicator()))
-          : _authenticated
-          ? _workspace()
-          : _signIn(),
+      home: FocusTraversalGroup(
+        policy: ReadingOrderTraversalPolicy(),
+        child: _restoring
+            ? const Scaffold(
+                body: Center(
+                  child: CircularProgressIndicator(
+                    semanticsLabel: 'Restoring professional session',
+                  ),
+                ),
+              )
+            : _authenticated
+            ? _workspace()
+            : _signIn(),
+      ),
     );
   }
 
@@ -793,9 +802,13 @@ class _ProfessionalAppState extends State<ProfessionalApp>
         children: [
           _messages(),
           if (_offers.isEmpty)
-            const ListTile(
-              title: Text('No active offers'),
-              subtitle: Text('Pull to refresh for new server-issued offers.'),
+            Semantics(
+              container: true,
+              liveRegion: true,
+              child: ListTile(
+                title: Text('No active offers'),
+                subtitle: Text('Pull to refresh for new server-issued offers.'),
+              ),
             ),
           for (final offer in _offers)
             Card(
@@ -853,10 +866,14 @@ class _ProfessionalAppState extends State<ProfessionalApp>
         children: [
           _messages(),
           if (_orders.isEmpty)
-            const ListTile(
-              title: Text('No assigned work'),
-              subtitle: Text(
-                'Assigned orders appear here after server-side acceptance.',
+            Semantics(
+              container: true,
+              liveRegion: true,
+              child: ListTile(
+                title: Text('No assigned work'),
+                subtitle: Text(
+                  'Assigned orders appear here after server-side acceptance.',
+                ),
               ),
             ),
           for (final order in _orders)
@@ -1003,10 +1020,14 @@ class _ProfessionalAppState extends State<ProfessionalApp>
               child: const Text('Retry pending commands'),
             ),
             if (_offlineCommands.isEmpty && _offlineHistory.isEmpty)
-              const ListTile(
-                title: Text('No offline commands'),
-                subtitle: Text(
-                  'Permitted checklist updates, notes and start-work intents appear here after they are securely queued.',
+              Semantics(
+                container: true,
+                liveRegion: true,
+                child: ListTile(
+                  title: Text('No offline commands'),
+                  subtitle: Text(
+                    'Permitted checklist updates, notes and start-work intents appear here after they are securely queued.',
+                  ),
                 ),
               ),
             for (final command in _offlineCommands)
@@ -1148,20 +1169,31 @@ class _ProfessionalAppState extends State<ProfessionalApp>
         if (_error != null)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Text(
-              _error!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            child: Semantics(
+              container: true,
+              liveRegion: true,
+              child: Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
             ),
           ),
         if (_notice != null)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Text(
-              _notice!,
-              style: TextStyle(color: Theme.of(context).colorScheme.primary),
+            child: Semantics(
+              container: true,
+              liveRegion: true,
+              child: Text(
+                _notice!,
+                style: TextStyle(color: Theme.of(context).colorScheme.primary),
+              ),
             ),
           ),
-        if (_busy) const LinearProgressIndicator(),
+        if (_busy)
+          const LinearProgressIndicator(
+            semanticsLabel: 'Updating professional workspace',
+          ),
       ],
     );
   }

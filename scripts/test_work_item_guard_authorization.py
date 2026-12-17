@@ -12,6 +12,9 @@ from work_item_guard_authorization import (
     AUTHORIZATION_LABEL,
     AUTHORIZED_BRANCH,
     BRANCH_MAINTENANCE_BRANCH,
+    FORMATTER_PREVIEW_BRANCH,
+    FORMATTER_PREVIEW_PATH,
+    FORMATTER_PREVIEW_PR,
     BRANCH_MAINTENANCE_PATH,
     authorized_paths,
     protected_paths,
@@ -112,6 +115,86 @@ class AuthorizationTests(unittest.TestCase):
 
     def test_exact_owner_authorization_allows_only_the_allowlisted_paths(self) -> None:
         self.assertEqual(self.authorize(self.allowed), sorted(self.allowed))
+
+    def test_exact_formatter_preview_pr_authorization_is_sha_and_path_bound(self) -> None:
+        pr_number = FORMATTER_PREVIEW_PR
+        base_sha = "base-sha"
+        head_sha = "head-sha"
+        pr = {
+            "number": pr_number,
+            "state": "open",
+            "body": "Closes #914",
+            "base": {"ref": "main", "sha": base_sha},
+            "head": {
+                "ref": FORMATTER_PREVIEW_BRANCH,
+                "sha": head_sha,
+                "repo": {"full_name": self.repository},
+            },
+            "labels": [{"name": AUTHORIZATION_LABEL}],
+        }
+        events = [{
+            "event": "labeled",
+            "label": {"name": AUTHORIZATION_LABEL},
+            "actor": {"login": "mojtaba-arvin"},
+            "created_at": "2026-12-17T06:00:00Z",
+        }]
+
+        def get_json(url: str, token: str) -> Any:
+            if url.endswith(f"/pulls/{pr_number}"):
+                return pr
+            if url.endswith(f"/issues/{pr_number}/events?per_page=100&page=1"):
+                return events
+            if url.endswith("/collaborators/mojtaba-arvin/permission"):
+                return {"permission": "admin"}
+            raise AssertionError(f"unexpected API request: {url}")
+
+        self.assertEqual(
+            authorized_paths(
+                self.repository, pr_number, FORMATTER_PREVIEW_BRANCH, "main",
+                [FORMATTER_PREVIEW_PATH], "test-token", get_json,
+                base_sha=base_sha, head_sha=head_sha,
+            ),
+            [FORMATTER_PREVIEW_PATH],
+        )
+        self.assertEqual(
+            authorized_paths(
+                self.repository, pr_number, FORMATTER_PREVIEW_BRANCH, "main",
+                [FORMATTER_PREVIEW_PATH, ".github/workflows/security.yml"],
+                "test-token", get_json, base_sha=base_sha, head_sha=head_sha,
+            ),
+            [],
+        )
+        self.assertEqual(
+            authorized_paths(
+                self.repository, pr_number + 1, FORMATTER_PREVIEW_BRANCH, "main",
+                [FORMATTER_PREVIEW_PATH], "test-token", get_json,
+                base_sha=base_sha, head_sha=head_sha,
+            ),
+            [],
+        )
+        self.assertEqual(
+            authorized_paths(
+                self.repository, pr_number, FORMATTER_PREVIEW_BRANCH, "main",
+                [FORMATTER_PREVIEW_PATH], "test-token", get_json,
+                base_sha="stale-base", head_sha=head_sha,
+            ),
+            [],
+        )
+        self.assertEqual(
+            authorized_paths(
+                self.repository, pr_number, FORMATTER_PREVIEW_BRANCH, "main",
+                [FORMATTER_PREVIEW_PATH], "test-token", get_json,
+                base_sha=base_sha, head_sha="stale-head",
+            ),
+            [],
+        )
+        self.assertEqual(
+            authorized_paths(
+                self.repository, pr_number, FORMATTER_PREVIEW_BRANCH, "main",
+                [FORMATTER_PREVIEW_PATH], "test-token", get_json,
+            ),
+            [],
+        )
 
     def test_ordinary_paths_need_no_authorization_and_make_no_api_call(self) -> None:
         def unexpected(url: str, token: str) -> Any:
