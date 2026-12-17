@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -188,5 +187,4 @@ func TestMarketGeographyHTTPRouteAndUnavailableCatalog(t *testing.T) {
 	if _,err:=pool.Exec(ctx,"DELETE FROM markets WHERE code=$1",marketCode);err!=nil { t.Fatal(err) }
 	if _,err:=pool.Exec(ctx,"DELETE FROM market_locales WHERE market_code=$1",missingMarketCode);err!=nil { t.Fatal(err) }
 	if _,err:=pool.Exec(ctx,"DELETE FROM markets WHERE code=$1",missingMarketCode);err!=nil { t.Fatal(err) }
-	_ = fmt.Sprintf("%s",marketCode)
 }
