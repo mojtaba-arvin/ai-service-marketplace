@@ -14471,8 +14471,10 @@
             "maxLength": 64
           },
           "parent_code": {
-            "type": "string",
-            "nullable": true,
+            "type": [
+              "string",
+              "null"
+            ],
             "maxLength": 64
           },
           "level": {
@@ -14536,9 +14538,11 @@
             "minimum": 0
           },
           "next_offset": {
-            "type": "integer",
-            "minimum": 0,
-            "nullable": true
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
           }
         }
       }
