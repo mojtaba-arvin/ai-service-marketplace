@@ -395,6 +395,16 @@ void main() {
     await _pumpAndSettleBounded(tester);
     expect(find.text('Schedule service'), findsOneWidget);
 
+    final regionField = find.byKey(const ValueKey('service-region-field'));
+    final cityField = find.byKey(const ValueKey('service-city-field'));
+    final areaField = find.byKey(const ValueKey('service-area-field'));
+    await tester.ensureVisible(regionField);
+    await tester.enterText(regionField, 'region-1');
+    await tester.ensureVisible(cityField);
+    await tester.enterText(cityField, 'city-1');
+    await tester.ensureVisible(areaField);
+    await tester.enterText(areaField, 'area-1');
+
     final serviceTypeField = find.byWidgetPredicate(
       (widget) =>
           widget is DropdownButtonFormField<Object?> &&
@@ -444,15 +454,6 @@ void main() {
       'Living room',
     );
 
-    final regionField = find.byKey(const ValueKey('service-region-field'));
-    final cityField = find.byKey(const ValueKey('service-city-field'));
-    final areaField = find.byKey(const ValueKey('service-area-field'));
-    await tester.ensureVisible(regionField);
-    await tester.enterText(regionField, 'region-1');
-    await tester.ensureVisible(cityField);
-    await tester.enterText(cityField, 'city-1');
-    await tester.ensureVisible(areaField);
-    await tester.enterText(areaField, 'area-1');
     await tester.tap(find.text('Create scheduled order'));
     await _pumpAndSettleBounded(tester);
 
