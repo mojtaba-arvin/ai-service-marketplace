@@ -378,8 +378,7 @@ void main() {
 
     final regionField = find.byWidgetPredicate(
       (widget) =>
-          widget is TextFormField &&
-          widget.decoration.labelText == 'Region',
+          widget is TextFormField && widget.decoration.labelText == 'Region',
     );
     final cityField = find.byWidgetPredicate(
       (widget) =>
