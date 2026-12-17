@@ -376,18 +376,9 @@ void main() {
       'Living room',
     );
 
-    final regionField = find.ancestor(
-      of: find.text('Region'),
-      matching: find.byType(TextFormField),
-    );
-    final cityField = find.ancestor(
-      of: find.text('City'),
-      matching: find.byType(TextFormField),
-    );
-    final areaField = find.ancestor(
-      of: find.text('Area'),
-      matching: find.byType(TextFormField),
-    );
+    final regionField = find.byKey(const ValueKey('service-region-field'));
+    final cityField = find.byKey(const ValueKey('service-city-field'));
+    final areaField = find.byKey(const ValueKey('service-area-field'));
     await tester.ensureVisible(regionField);
     await tester.enterText(regionField, 'region-1');
     await tester.ensureVisible(cityField);
