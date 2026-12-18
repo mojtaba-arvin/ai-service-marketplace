@@ -87,79 +87,82 @@ void main() {
     }
   });
 
-  test('refreshes safe GET requests once and does not replay a plain POST', () async {
-    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    var getCount = 0;
-    var postCount = 0;
-    var token = 'old-token';
-    var refreshCount = 0;
-    final subscription = server.listen((request) {
-      unawaited(() async {
-        if (request.method == 'GET') {
-          getCount++;
-          if (request.headers.value(HttpHeaders.authorizationHeader) ==
-              'Bearer old-token') {
+  test(
+    'refreshes safe GET requests once and does not replay a plain POST',
+    () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      var getCount = 0;
+      var postCount = 0;
+      var token = 'old-token';
+      var refreshCount = 0;
+      final subscription = server.listen((request) {
+        unawaited(() async {
+          if (request.method == 'GET') {
+            getCount++;
+            if (request.headers.value(HttpHeaders.authorizationHeader) ==
+                'Bearer old-token') {
+              request.response
+                ..statusCode = HttpStatus.unauthorized
+                ..headers.contentType = ContentType.json
+                ..write('{"message":"expired"}');
+            } else {
+              request.response
+                ..statusCode = HttpStatus.ok
+                ..headers.contentType = ContentType.json
+                ..write('{"ok":true}');
+            }
+          } else {
+            postCount++;
             request.response
               ..statusCode = HttpStatus.unauthorized
               ..headers.contentType = ContentType.json
               ..write('{"message":"expired"}');
-          } else {
-            request.response
-              ..statusCode = HttpStatus.ok
-              ..headers.contentType = ContentType.json
-              ..write('{"ok":true}');
           }
-        } else {
-          postCount++;
-          request.response
-            ..statusCode = HttpStatus.unauthorized
-            ..headers.contentType = ContentType.json
-            ..write('{"message":"expired"}');
-        }
-        await request.response.close();
-      }());
-    });
-    final api = MarketplaceApi(
-      baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
-      accessTokenProvider: () async => token,
-    );
-    api.refreshSession = () async {
-      refreshCount++;
-      token = 'new-token';
-    };
-
-    try {
-      final getResponse = await api.request(
-        'GET',
-        '/v1/professional/markets',
-        authenticated: true,
+          await request.response.close();
+        }());
+      });
+      final api = MarketplaceApi(
+        baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+        accessTokenProvider: () async => token,
       );
-      expect(getResponse.body, {'ok': true});
-      expect(getCount, 2);
-      expect(refreshCount, 1);
+      api.refreshSession = () async {
+        refreshCount++;
+        token = 'new-token';
+      };
 
-      await expectLater(
-        api.post(
-          '/v1/professional/service-areas',
-          body: {'market_code': 'DE'},
+      try {
+        final getResponse = await api.request(
+          'GET',
+          '/v1/professional/markets',
           authenticated: true,
-        ),
-        throwsA(
-          isA<ApiException>().having(
-            (error) => error.statusCode,
-            'statusCode',
-            HttpStatus.unauthorized,
+        );
+        expect(getResponse.body, {'ok': true});
+        expect(getCount, 2);
+        expect(refreshCount, 1);
+
+        await expectLater(
+          api.post(
+            '/v1/professional/service-areas',
+            body: {'market_code': 'DE'},
+            authenticated: true,
           ),
-        ),
-      );
-      expect(postCount, 1);
-      expect(refreshCount, 1);
-    } finally {
-      api.close(force: true);
-      await subscription.cancel();
-      await server.close(force: true);
-    }
-  });
+          throwsA(
+            isA<ApiException>().having(
+              (error) => error.statusCode,
+              'statusCode',
+              HttpStatus.unauthorized,
+            ),
+          ),
+        );
+        expect(postCount, 1);
+        expect(refreshCount, 1);
+      } finally {
+        api.close(force: true);
+        await subscription.cancel();
+        await server.close(force: true);
+      }
+    },
+  );
 
   test('retries a POST only when an idempotency key is present', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -209,36 +212,39 @@ void main() {
     }
   });
 
-  test('does not open a request without a valid authenticated session', () async {
-    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    var requestCount = 0;
-    final subscription = server.listen((request) {
-      requestCount++;
-      unawaited(request.response.close());
-    });
-    final api = MarketplaceApi(
-      baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
-      accessTokenProvider: () async => null,
-    );
-
-    try {
-      await expectLater(
-        api.request('GET', '/v1/professional/markets', authenticated: true),
-        throwsA(
-          isA<ApiException>().having(
-            (error) => error.statusCode,
-            'statusCode',
-            HttpStatus.unauthorized,
-          ),
-        ),
+  test(
+    'does not open a request without a valid authenticated session',
+    () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      var requestCount = 0;
+      final subscription = server.listen((request) {
+        requestCount++;
+        unawaited(request.response.close());
+      });
+      final api = MarketplaceApi(
+        baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+        accessTokenProvider: () async => null,
       );
-      expect(requestCount, 0);
-    } finally {
-      api.close(force: true);
-      await subscription.cancel();
-      await server.close(force: true);
-    }
-  });
+
+      try {
+        await expectLater(
+          api.request('GET', '/v1/professional/markets', authenticated: true),
+          throwsA(
+            isA<ApiException>().having(
+              (error) => error.statusCode,
+              'statusCode',
+              HttpStatus.unauthorized,
+            ),
+          ),
+        );
+        expect(requestCount, 0);
+      } finally {
+        api.close(force: true);
+        await subscription.cancel();
+        await server.close(force: true);
+      }
+    },
+  );
 
   test('rejects API responses larger than the configured limit', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
