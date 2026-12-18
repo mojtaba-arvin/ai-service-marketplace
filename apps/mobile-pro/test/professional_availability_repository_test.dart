@@ -359,7 +359,12 @@ void main() {
         request.response
           ..statusCode = 428
           ..headers.contentType = ContentType.json
-          ..write('{"message":"If-Match required","code":"precondition_required"}');
+          ..write(
+            jsonEncode({
+              'message': 'If-Match required',
+              'code': 'precondition_required',
+            }),
+          );
         await request.response.close();
       }());
     });
