@@ -9,11 +9,11 @@ import (
     "path/filepath"
     "testing"
     "time"
+
+    "github.com/jackc/pgx/v5/pgxpool"
 )
 
-func installProviderServiceAreaMigration(t *testing.T, ctx context.Context, pool interface {
-    Exec(context.Context,string,...any) (interface{ RowsAffected() int64 },error)
-}) {
+func installProviderServiceAreaMigration(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
     t.Helper()
     raw,err := os.ReadFile(filepath.Join("..","..","migrations","073_provider_service_area_lifecycle.sql"))
     if err != nil { t.Fatal(err) }
@@ -51,7 +51,7 @@ func TestProviderServiceAreaLifecyclePostgres(t *testing.T) {
     store := &Store{DB:pool}
     suffix := fmt.Sprint(time.Now().UnixNano())
     tenantID := "provider-service-area-test-" + suffix
-    actor,_,profile := createProviderMarketTestActor(t,ctx,pool,store,tenantID,"+1999","Service area owner")
+    actor,_,_ := createProviderMarketTestActor(t,ctx,pool,store,tenantID,"+1999","Service area owner")
     marketCode := createProviderMarketTestMarket(t,ctx,pool,true)
     writeProviderServiceAreaCatalog(t,marketCode)
     if _,_,err := store.SetProviderMarketMembership(ctx,actor,marketCode); err != nil {
@@ -118,5 +118,4 @@ func TestProviderServiceAreaLifecyclePostgres(t *testing.T) {
     if _,_,err = store.CreateProviderServiceArea(ctx,actor,marketCode,"region-1","city-1","area-2"); !errors.Is(err,ErrProviderServiceAreaMarketUnavailable) {
         t.Fatalf("create without active market membership = %v",err)
     }
-    _ = profile
 }
