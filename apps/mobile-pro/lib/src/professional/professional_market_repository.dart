@@ -158,7 +158,9 @@ class ProfessionalMarketRepository {
     );
     final raw = response['markets'];
     if (raw is! List) {
-      throw const FormatException('The market memberships response is invalid.');
+      throw const FormatException(
+        'The market memberships response is invalid.',
+      );
     }
     return raw
         .whereType<Map<String, dynamic>>()
