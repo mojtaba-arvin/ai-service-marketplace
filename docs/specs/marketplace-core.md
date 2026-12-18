@@ -191,3 +191,8 @@ A professional's market membership is a persisted provider-to-market relation, s
 - Dispatch candidate and offer eligibility require both an active service area and active provider-market membership in an enabled market. Deactivation changes future eligibility only; historical orders, assignments and bookings are not rewritten.
 - Migration 073 deliberately does not infer a market for legacy service-area rows. Such rows remain visible but are excluded from market-aware dispatch until the professional creates an explicit market-scoped area; they can be deactivated with an audit record whose market is null.
 - See [professional service-area operations](../operations/provider-service-areas.md).
+
+
+## Professional availability schedule authority
+
+Professional availability is managed through a provider-owned, versioned schedule with IANA timezone, weekly service-area windows, and local-date exceptions. The schedule API uses ETag/If-Match optimistic concurrency, idempotent identical retries, and append-only before/after audit snapshots. Active service-area ownership, enabled market, and provider market membership are checked on write and again when a new booking is created. Once a schedule exists it is authoritative; legacy one-off windows remain a compatibility fallback only for providers without a schedule. Pausing availability affects future bookings only and never mutates existing bookings. See `docs/operations/provider-availability.md` for the HTTP contract and DST policy.

@@ -10573,6 +10573,184 @@
           }
         }
       }
+    },
+    "/v1/professional/availability": {
+      "get": {
+        "tags": [
+          "Professional"
+        ],
+        "summary": "Read the authenticated professional's availability schedule",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current schedule or an empty version-zero state",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Current schedule version ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfessionalAvailabilityResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Professional role required"
+          }
+        },
+        "operationId": "getProfessionalAvailability"
+      },
+      "put": {
+        "tags": [
+          "Professional"
+        ],
+        "summary": "Replace the authenticated professional's weekly availability and exceptions",
+        "description": "Atomically replaces the schedule. If-Match is the current numeric ETag; use \"0\" to create the first schedule. An identical retry is idempotent. Stale, non-identical writes return 409.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "description": "Current version ETag, for example \"0\" on first create.",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\\"?\\d+\\\"?$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderAvailabilityScheduleInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Schedule replaced or idempotently replayed",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfessionalAvailabilityResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed JSON or invalid precondition"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Professional role required"
+          },
+          "409": {
+            "description": "Stale version or overlapping windows"
+          },
+          "422": {
+            "description": "Invalid timezone, DST wall time, window, or service-area reference"
+          },
+          "428": {
+            "description": "If-Match is required"
+          }
+        },
+        "operationId": "replaceProfessionalAvailability"
+      },
+      "delete": {
+        "tags": [
+          "Professional"
+        ],
+        "summary": "Pause future availability without changing existing bookings",
+        "description": "Disables the current schedule and increments its version. Existing bookings remain unchanged. Repeating the same pause is idempotent.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "description": "Current version ETag.",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\\"?\\d+\\\"?$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Schedule paused",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfessionalAvailabilityResponse"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No schedule existed; no-op",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Professional role required"
+          },
+          "409": {
+            "description": "Stale version"
+          },
+          "428": {
+            "description": "If-Match is required"
+          }
+        },
+        "operationId": "pauseProfessionalAvailability"
+      }
     }
   },
   "components": {
@@ -15274,6 +15452,171 @@
           },
           "created": {
             "type": "boolean"
+          }
+        }
+      },
+      "ProviderWeeklyAvailabilityWindow": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "service_area_id",
+          "weekday",
+          "start_time",
+          "end_time"
+        ],
+        "properties": {
+          "service_area_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "weekday": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 6,
+            "description": "0 is Sunday; 6 is Saturday."
+          },
+          "start_time": {
+            "type": "string",
+            "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
+          },
+          "end_time": {
+            "type": "string",
+            "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
+          }
+        }
+      },
+      "ProviderAvailabilityException": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "service_area_id",
+          "date",
+          "start_time",
+          "end_time",
+          "type"
+        ],
+        "properties": {
+          "service_area_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "Local date in the schedule timezone."
+          },
+          "start_time": {
+            "type": "string",
+            "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
+          },
+          "end_time": {
+            "type": "string",
+            "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "available",
+              "unavailable"
+            ]
+          }
+        }
+      },
+      "ProviderAvailabilityScheduleInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "timezone"
+        ],
+        "properties": {
+          "timezone": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "description": "IANA timezone identifier."
+          },
+          "weekly_windows": {
+            "type": "array",
+            "maxItems": 84,
+            "items": {
+              "$ref": "#/components/schemas/ProviderWeeklyAvailabilityWindow"
+            }
+          },
+          "exceptions": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "$ref": "#/components/schemas/ProviderAvailabilityException"
+            }
+          }
+        }
+      },
+      "ProviderAvailabilitySchedule": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "provider_id",
+          "timezone",
+          "enabled",
+          "version",
+          "weekly_windows",
+          "exceptions",
+          "updated_at"
+        ],
+        "properties": {
+          "provider_id": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "weekly_windows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProviderWeeklyAvailabilityWindow"
+            }
+          },
+          "exceptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProviderAvailabilityException"
+            }
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ProfessionalAvailabilityResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "schedule",
+          "version"
+        ],
+        "properties": {
+          "schedule": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProviderAvailabilitySchedule"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "0 when no schedule exists."
           }
         }
       }
