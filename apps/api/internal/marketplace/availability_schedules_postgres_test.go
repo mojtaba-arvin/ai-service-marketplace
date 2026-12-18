@@ -32,6 +32,12 @@ func TestProfessionalAvailabilityScheduleLifecyclePostgres(t *testing.T) {
     enrollProviderMarketForTest(t,ctx,pool,store,actor,marketCode)
     area,created,err:=store.CreateProviderServiceArea(ctx,actor,marketCode,"region-1","city-1","area-1")
     if err!=nil || !created { t.Fatalf("create service area: %#v %v",area,err) }
+    if _,exists,pauseErr:=store.PauseProviderAvailabilitySchedule(ctx,actor,1); !errors.Is(pauseErr,ErrAvailabilityVersionConflict) || exists {
+        t.Fatalf("delete without a schedule and stale version: exists=%v err=%v; want version conflict",exists,pauseErr)
+    }
+    if _,exists,pauseErr:=store.PauseProviderAvailabilitySchedule(ctx,actor,0); pauseErr!=nil || exists {
+        t.Fatalf("delete without a schedule at version zero: exists=%v err=%v; want no-op",exists,pauseErr)
+    }
 
     input:=ProviderAvailabilityScheduleInput{
         Timezone:"Asia/Muscat",
