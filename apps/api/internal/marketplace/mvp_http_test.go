@@ -293,7 +293,7 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
     scheduleOne := time.Now().UTC().Add(2*time.Hour).Truncate(time.Microsecond)
     orderInput := map[string]any{
         "menu_id":menu.ID,"scheduled_at":scheduleOne.Format(time.RFC3339Nano),
-        "country_code":marketCode,"region_code":"Test Region","city_code":"Test City","area_code":"Test Area",
+        "country_code":marketCode,"region_code":"test-region","city_code":"test-city","area_code":"test-area",
     }
     orderResponse,orderBody := call(http.MethodPost,"/v1/orders",tokens["customer"],"mvp-order-1-"+suffix,orderInput)
     if orderResponse.Code != http.StatusCreated {
@@ -658,7 +658,7 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
 
     afterPriceInput := map[string]any{
         "menu_id":menu.ID,"scheduled_at":time.Now().UTC().Add(6*time.Hour).Truncate(time.Microsecond).Format(time.RFC3339Nano),
-        "country_code":marketCode,"region_code":"Test Region","city_code":"Test City","area_code":"Test Area",
+        "country_code":marketCode,"region_code":"test-region","city_code":"test-city","area_code":"test-area",
     }
     afterPriceResponse,afterPriceBody := call(http.MethodPost,"/v1/orders",tokens["customer"],"mvp-order-after-price-"+suffix,afterPriceInput)
     if afterPriceResponse.Code != http.StatusCreated ||
