@@ -224,6 +224,7 @@ class ProfessionalMarketRepository {
         'city_code': _requiredCode(cityCode, 'cityCode'),
         'area_code': _requiredCode(areaCode, 'areaCode'),
       },
+      idempotencyKey: 'service-area-${_normalizeMarketCode(marketCode)}-${_requiredCode(regionCode, 'regionCode')}-${_requiredCode(cityCode, 'cityCode')}-${_requiredCode(areaCode, 'areaCode')}',
       authenticated: true,
     );
     return ProfessionalServiceArea.fromJson(
