@@ -132,6 +132,18 @@ class MarketplaceApi {
             queryParameters: {...resolved.queryParameters, ...query},
           );
 
+    String? token;
+    if (authenticated) {
+      token = await accessTokenProvider?.call();
+      if (token == null || token.isEmpty) {
+        throw const ApiException(
+          statusCode: HttpStatus.unauthorized,
+          message: 'A valid session is required.',
+          code: 'session_required',
+        );
+      }
+    }
+
     final request = await _client.openUrl(verb, uri).timeout(timeout);
     request.headers.set(HttpHeaders.acceptHeader, 'application/json');
     if (body != null) {
@@ -143,15 +155,7 @@ class MarketplaceApi {
     if (idempotencyKey != null && idempotencyKey.isNotEmpty) {
       request.headers.set('Idempotency-Key', idempotencyKey);
     }
-    if (authenticated) {
-      final token = await accessTokenProvider?.call();
-      if (token == null || token.isEmpty) {
-        throw const ApiException(
-          statusCode: HttpStatus.unauthorized,
-          message: 'A valid session is required.',
-          code: 'session_required',
-        );
-      }
+    if (token != null) {
       request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
     }
 
