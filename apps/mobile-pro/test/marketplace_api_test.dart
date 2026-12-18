@@ -208,8 +208,6 @@ void main() {
       await server.close(force: true);
     }
   });
-}
-
 
   test('rejects API responses larger than the configured limit', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -223,7 +221,7 @@ void main() {
       }());
     });
     final api = MarketplaceApi(
-      baseUri: Uri.parse('http://127.0.0.1:\${server.port}/'),
+      baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
       maxResponseBytes: 16,
     );
 
