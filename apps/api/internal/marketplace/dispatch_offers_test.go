@@ -43,7 +43,7 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	proA:=Actor{SubjectID:ids[1],TenantID:"market-dispatch",Role:RoleProfessional}
 	proB:=Actor{SubjectID:ids[2],TenantID:"market-dispatch",Role:RoleProfessional}
 	operator:=Actor{SubjectID:ids[3],TenantID:"market-dispatch",Role:RoleOperator}
-	proNoMembership:=Actor{SubjectID:ids[4],TenantID:"market-dispatch",Role:RoleProfessional}
+	proNoMarketMembership:=Actor{SubjectID:ids[4],TenantID:"market-dispatch",Role:RoleProfessional}
 	for _,actor:=range []Actor{customer,proA,proB,operator} {
 		if err=store.EnsureIdentityMembership(ctx,actor.SubjectID,actor.TenantID,actor.Role);err!=nil { t.Fatal(err) }
 	}
@@ -71,29 +71,29 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	}
 	providerA:=createProvider(proA,"Provider A")
 	providerB:=createProvider(proB,"Provider B")
-	providerNoMembership:=createProvider(proNoMembership,"Unassigned Provider")
-	if _,err=store.DeactivateProviderMarketMembership(ctx,proNoMembership,"OM",1); err!=nil { t.Fatalf("deactivate unassigned provider market: %v",err) }
+	providerNoMarketMembership:=createProvider(proNoMarketMembership,"Unassigned Provider")
+	if _,err=store.DeactivateProviderMarketMembership(ctx,proNoMarketMembership,"OM",1); err!=nil { t.Fatalf("deactivate unassigned provider market: %v",err) }
 	loc,err:=time.LoadLocation("Asia/Muscat")
 	if err!=nil { t.Fatal(err) }
 	base:=time.Now().In(loc).Add(3*time.Hour).Truncate(time.Minute)
 	if _,err=store.SetProviderAvailability(ctx,proA,providerA.ID,"available",base.Add(-time.Hour),base.Add(4*time.Hour),loc.String()); err!=nil { t.Fatal(err) }
 	if _,err=store.SetProviderAvailability(ctx,proB,providerB.ID,"available",base.Add(-time.Hour),base.Add(4*time.Hour),loc.String()); err!=nil { t.Fatal(err) }
 
-	if _,err=store.SetProviderAvailability(ctx,proNoMembership,providerNoMembership.ID,"available",base.Add(-time.Hour),base.Add(4*time.Hour),loc.String());err!=nil { t.Fatal(err) }
+	if _,err=store.SetProviderAvailability(ctx,proNoMarketMembership,providerNoMarketMembership.ID,"available",base.Add(-time.Hour),base.Add(4*time.Hour),loc.String());err!=nil { t.Fatal(err) }
 
 	suspendedOrder,createdSuspended,err:=store.CreateScheduledOrder(ctx,customer,"dispatch-unassigned-provider-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base.Add(2*time.Hour),"OM","muscat-region","muscat-city","al-khuwair")
 	if err!=nil || !createdSuspended { t.Fatalf("create suspended-provider order: %#v %v",suspendedOrder,err) }
-	if _,err=store.CreateDispatchOffers(ctx,operator,suspendedOrder.ID,[]string{providerNoMembership.ID},1,time.Now().UTC().Add(5*time.Minute));!errors.Is(err,ErrProviderUnavailable) {
-		t.Fatalf("professional without an active tenant membership must not receive dispatch offers: %v",err)
+	if _,err=store.CreateDispatchOffers(ctx,operator,suspendedOrder.ID,[]string{providerNoMarketMembership.ID},1,time.Now().UTC().Add(5*time.Minute));!errors.Is(err,ErrProviderUnavailable) {
+		t.Fatalf("professional without an active provider-market membership must not receive dispatch offers: %v",err)
 	}
 	suspendedRoundID,err:=newID()
 	if err!=nil { t.Fatal(err) }
 	suspendedOfferID,err:=newID()
 	if err!=nil { t.Fatal(err) }
 	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_rounds(id,order_id,round_no,fanout_limit,offer_count,expires_at,created_by_identity_id) VALUES($1,$2,1,1,1,now()+interval '5 minutes',$3)`,suspendedRoundID,suspendedOrder.ID,operator.SubjectID);err!=nil { t.Fatal(err) }
-	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_offers(id,round_id,order_id,provider_id,start_at,end_at,timezone,expires_at) VALUES($1,$2,$3,$4,$5,$6,'Asia/Muscat',now()+interval '5 minutes')`,suspendedOfferID,suspendedRoundID,suspendedOrder.ID,providerNoMembership.ID,base.Add(90*time.Minute),base.Add(150*time.Minute));err!=nil { t.Fatal(err) }
-	if _,err=store.AcceptDispatchOffer(ctx,proNoMembership,suspendedOfferID);!errors.Is(err,ErrForbidden) {
-		t.Fatalf("professional without an active tenant membership must not accept a pre-existing offer: %v",err)
+	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_offers(id,round_id,order_id,provider_id,start_at,end_at,timezone,expires_at) VALUES($1,$2,$3,$4,$5,$6,'Asia/Muscat',now()+interval '5 minutes')`,suspendedOfferID,suspendedRoundID,suspendedOrder.ID,providerNoMarketMembership.ID,base.Add(90*time.Minute),base.Add(150*time.Minute));err!=nil { t.Fatal(err) }
+	if _,err=store.AcceptDispatchOffer(ctx,proNoMarketMembership,suspendedOfferID);!errors.Is(err,ErrProviderUnavailable) {
+		t.Fatalf("professional without an active provider-market membership must not accept a pre-existing offer: %v",err)
 	}
 	var suspendedOrderStatus string
 	if err=pool.QueryRow(ctx,`SELECT status FROM orders WHERE id=$1`,suspendedOrder.ID).Scan(&suspendedOrderStatus);err!=nil || suspendedOrderStatus!="requested" {
