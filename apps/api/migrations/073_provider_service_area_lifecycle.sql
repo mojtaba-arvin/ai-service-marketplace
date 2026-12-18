@@ -2,23 +2,17 @@
 -- assigned a market: their historical country/service-area tuple is not proof
 -- of provider-market membership.
 ALTER TABLE provider_service_areas
-    ADD COLUMN IF NOT EXISTS market_code text,
+    ADD COLUMN IF NOT EXISTS market_code text REFERENCES markets(code) ON DELETE RESTRICT,
     ADD COLUMN IF NOT EXISTS version integer NOT NULL DEFAULT 1 CHECK (version > 0),
     ADD COLUMN IF NOT EXISTS created_by_identity_id text REFERENCES phone_identities(id) ON DELETE RESTRICT,
     ADD COLUMN IF NOT EXISTS updated_by_identity_id text REFERENCES phone_identities(id) ON DELETE RESTRICT,
     ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now(),
     ADD COLUMN IF NOT EXISTS deactivated_at timestamptz;
 
-DO $ DECLARE existing_constraint record; BEGIN
-    FOR existing_constraint IN
-        SELECT conname FROM pg_constraint
-        WHERE conrelid='provider_service_areas'::regclass
-          AND contype='u'
-          AND pg_get_constraintdef(oid)='UNIQUE (provider_id, country_code, region_code, city_code, area_code)'
-    LOOP
-        EXECUTE format('ALTER TABLE provider_service_areas DROP CONSTRAINT %I',existing_constraint.conname);
-    END LOOP;
-END $;
+ALTER TABLE provider_service_areas
+    DROP CONSTRAINT IF EXISTS provider_service_areas_provider_id_country_code_region_code_city_code_area_code_key;
+
+
 
 CREATE UNIQUE INDEX IF NOT EXISTS provider_service_areas_legacy_tuple_uidx
     ON provider_service_areas (provider_id,country_code,region_code,city_code,area_code)
@@ -27,16 +21,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS provider_service_areas_market_tuple_uidx
     ON provider_service_areas (provider_id,market_code,region_code,city_code,area_code)
     WHERE market_code IS NOT NULL;
 
-DO $ BEGIN
-    IF NOT EXISTS (
-        SELECT 1 FROM pg_constraint WHERE conname='provider_service_areas_market_fk'
-          AND conrelid='provider_service_areas'::regclass
-    ) THEN
-        ALTER TABLE provider_service_areas
-            ADD CONSTRAINT provider_service_areas_market_fk
-            FOREIGN KEY (market_code) REFERENCES markets(code) ON DELETE RESTRICT;
-    END IF;
-END $;
+
 
 CREATE INDEX IF NOT EXISTS provider_service_areas_market_provider_active_idx
     ON provider_service_areas (market_code, provider_id, active, region_code, city_code, area_code)
