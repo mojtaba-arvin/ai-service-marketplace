@@ -393,11 +393,11 @@ func TestProviderMarketMembershipAuditFailureRollsBackEnrollment(t *testing.T) {
 
     if _,err := pool.Exec(ctx,`
         CREATE FUNCTION reject_provider_market_audit_insert()
-        RETURNS trigger LANGUAGE plpgsql AS $
+        RETURNS trigger LANGUAGE plpgsql AS $fn$
         BEGIN
             RAISE EXCEPTION 'injected provider market audit failure';
         END;
-        $
+        $fn$
     `); err != nil {
         t.Fatal(err)
     }
