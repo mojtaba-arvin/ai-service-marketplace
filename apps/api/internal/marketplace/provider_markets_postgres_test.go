@@ -393,14 +393,18 @@ func TestProviderMarketMembershipAuditFailureRollsBackEnrollment(t *testing.T) {
 
     if _,err := pool.Exec(ctx,`
         CREATE FUNCTION reject_provider_market_audit_insert()
-        RETURNS trigger LANGUAGE plpgsql AS $$
+        RETURNS trigger LANGUAGE plpgsql AS $
         BEGIN
             RAISE EXCEPTION 'injected provider market audit failure';
         END;
-        $$;
+        $
+    `); err != nil {
+        t.Fatal(err)
+    }
+    if _,err := pool.Exec(ctx,`
         CREATE TRIGGER reject_provider_market_audit_insert
         BEFORE INSERT ON provider_market_membership_audit
-        FOR EACH ROW EXECUTE FUNCTION reject_provider_market_audit_insert();
+        FOR EACH ROW EXECUTE FUNCTION reject_provider_market_audit_insert()
     `); err != nil {
         t.Fatal(err)
     }
