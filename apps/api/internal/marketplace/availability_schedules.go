@@ -16,6 +16,7 @@ import (
 var (
     ErrAvailabilityVersionConflict = errors.New("provider availability schedule version conflict")
     ErrAvailabilityPreconditionRequired = errors.New("provider availability schedule If-Match precondition is required")
+    ErrInvalidAvailabilityPrecondition = errors.New("invalid provider availability schedule If-Match precondition")
     ErrAvailabilityServiceAreaNotFound = errors.New("availability references a service area not owned and active for this professional")
 )
 
