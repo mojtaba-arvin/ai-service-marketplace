@@ -215,16 +215,20 @@ class ProfessionalMarketRepository {
     required String cityCode,
     required String areaCode,
   }) async {
+    final market = _normalizeMarketCode(marketCode);
+    final region = _requiredCode(regionCode, 'regionCode');
+    final city = _requiredCode(cityCode, 'cityCode');
+    final area = _requiredCode(areaCode, 'areaCode');
     final response = await api.request(
       'POST',
       '/v1/professional/service-areas',
       body: {
-        'market_code': _normalizeMarketCode(marketCode),
-        'region_code': _requiredCode(regionCode, 'regionCode'),
-        'city_code': _requiredCode(cityCode, 'cityCode'),
-        'area_code': _requiredCode(areaCode, 'areaCode'),
+        'market_code': market,
+        'region_code': region,
+        'city_code': city,
+        'area_code': area,
       },
-      idempotencyKey: 'service-area-${_normalizeMarketCode(marketCode)}-${_requiredCode(regionCode, 'regionCode')}-${_requiredCode(cityCode, 'cityCode')}-${_requiredCode(areaCode, 'areaCode')}',
+      idempotencyKey: 'service-area-$market-$region-$city-$area',
       authenticated: true,
     );
     return ProfessionalServiceArea.fromJson(
