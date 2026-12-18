@@ -217,7 +217,7 @@ void main() {
     }
   });
 
-  test('propagates stale-version conflicts without retrying a mutation', () async {
+  test('propagates stale conflicts without retrying', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     var requests = 0;
     final subscription = server.listen((request) {
