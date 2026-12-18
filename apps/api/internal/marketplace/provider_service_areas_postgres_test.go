@@ -171,9 +171,13 @@ func TestProviderServiceAreaLifecyclePostgres(t *testing.T) {
     if err != nil { t.Fatal(err) }
     if _,err = pool.Exec(ctx,`
         INSERT INTO provider_service_areas(id,provider_id,country_code,region_code,city_code,area_code,active)
-        VALUES($1,$2,$3,'legacy-region','legacy-city','legacy-area',true)
+        VALUES($1,$2,$3,'test-region','test-city','test-area',true)
     `,legacyID,profile.ID,marketCode); err != nil {
         t.Fatalf("insert legacy service area: %v",err)
+    }
+    coexisting,created,err := store.CreateProviderServiceArea(ctx,actor,marketCode,"test-region","test-city","test-area")
+    if err != nil || !created || coexisting.MarketCode!=marketCode {
+        t.Fatalf("legacy and market-scoped service areas must coexist: %#v created=%v err=%v",coexisting,created,err)
     }
     legacy,err := store.DeactivateProviderServiceArea(ctx,actor,legacyID,1)
     if err != nil || legacy.Active || legacy.Version != 2 {
