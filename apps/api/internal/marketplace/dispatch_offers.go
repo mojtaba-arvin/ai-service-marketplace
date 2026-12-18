@@ -55,9 +55,10 @@ func dispatchProviderEligibleTx(ctx context.Context,tx pgx.Tx,tenantID,providerI
 				AND im.role='professional' AND im.status='active'
 			JOIN provider_skills ps ON ps.provider_id=p.id AND ps.category_id=$3 AND ps.verified_at IS NOT NULL
 			JOIN provider_service_areas sa ON sa.provider_id=p.id AND sa.active=true
-			JOIN markets m ON m.code=sa.country_code AND m.enabled=true
+			JOIN provider_market_memberships pm ON pm.provider_id=p.id AND pm.tenant_id=p.tenant_id AND pm.market_code=sa.market_code AND pm.active=true
+		JOIN markets m ON m.code=sa.market_code AND m.enabled=true
 			WHERE p.id=$2 AND p.tenant_id=$1 AND p.active=true AND p.verified_at IS NOT NULL
-			  AND sa.country_code=$4 AND sa.region_code=$5 AND sa.city_code=$6 AND sa.area_code=$7
+			  AND sa.market_code=$4 AND sa.region_code=$5 AND sa.city_code=$6 AND sa.area_code=$7
 			  AND (SELECT COALESCE(bool_and(enabled),false) FROM ancestors)
 			  AND EXISTS(SELECT 1 FROM provider_availability_windows w
 				WHERE w.provider_id=p.id AND w.window_type='available' AND w.start_at<=$8 AND w.end_at>=$9)

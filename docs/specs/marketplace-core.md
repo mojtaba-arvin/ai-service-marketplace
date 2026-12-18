@@ -178,3 +178,16 @@ A professional's market membership is a persisted provider-to-market relation, s
 - Membership state and actor-attributed audit events commit in one transaction. Audit records include tenant, provider, market, actor, old/new state, version and timestamp and are protected against UPDATE, DELETE and TRUNCATE.
 - All responses are `Cache-Control: private, no-store`; cookie-authenticated mutations use the shared CSRF protection. The public contract is defined in `packages/contracts/openapi.v1.json`.
 - Service-area CRUD consumes this relation in #910. Analytics may consume it in #297. Neither consumer may reconstruct provider-market association from service-area rows.
+
+
+## Professional service-area lifecycle
+
+- `GET /v1/professional/service-areas` lists only the authenticated professional's own service areas, including inactive rows and legacy rows that have no explicit market association.
+- `POST /v1/professional/service-areas` creates or reactivates an area only when the professional has active membership in the explicitly supplied enabled market and the region → city → area path is active and selectable in that market's adopter-managed geography catalog.
+- `PATCH /v1/professional/service-areas/{service_area_id}` updates an owned row using its current `If-Match` ETag. The market association is immutable; stale versions return 409.
+- `DELETE /v1/professional/service-areas/{service_area_id}` deactivates an owned row. Active transitions require the current `If-Match` ETag; repeated deletion of an inactive row is idempotent.
+- Provider and tenant scope are derived from the authenticated professional membership and persisted profile. No client-supplied provider, tenant or owner ID is authorization input.
+- Each transition and its actor-attributed append-only audit event commit atomically. Audit UPDATE, DELETE and TRUNCATE are rejected. Responses use `Cache-Control: private, no-store` and writes return a quoted version ETag.
+- Dispatch candidate and offer eligibility require both an active service area and active provider-market membership in an enabled market. Deactivation changes future eligibility only; historical orders, assignments and bookings are not rewritten.
+- Migration 073 deliberately does not infer a market for legacy service-area rows. Such rows remain visible but are excluded from market-aware dispatch until the professional creates an explicit market-scoped area; they can be deactivated with an audit record whose market is null.
+- See [professional service-area operations](../operations/provider-service-areas.md).

@@ -20,12 +20,13 @@ func TestProviderEligibilityPostgres(t *testing.T) {
 	pool,err:=pgxpool.New(ctx,dsn)
 	if err!=nil { t.Fatal(err) }
 	defer pool.Close()
-	for _,name:=range []string{"002_identity.sql","004_catalog.sql","006_provider_eligibility.sql"} {
+	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","003_sessions.sql","004_catalog.sql","005_pricing.sql","006_provider_eligibility.sql","007_market_config.sql","022_identity_memberships.sql","025_auth_devices.sql","052_identity_membership_lifecycle.sql","072_provider_market_memberships.sql","073_provider_service_area_lifecycle.sql"} {
 		migration,readErr:=os.ReadFile(filepath.Join("..","..","migrations",name))
 		if readErr!=nil { t.Fatal(readErr) }
 		if _,err=execMigrationScript(ctx, pool, migration); err!=nil { t.Fatalf("apply %s: %v",name,err) }
 	}
 	store:=&Store{DB:pool}
+	writeProviderServiceAreaCatalog(t,"OM")
 	category,err:=store.CreateCategory(ctx,nil,fmt.Sprintf("electrical-%d",time.Now().UnixNano()),"Electrical")
 	if err!=nil { t.Fatal(err) }
 	identityIDs:=make([]string,3)
@@ -45,7 +46,8 @@ func TestProviderEligibilityPostgres(t *testing.T) {
 	if err!=nil { t.Fatal(err) }
 	for _,provider:=range []struct{actor Actor;id string}{{professional1,provider1.ID},{professional2,provider2.ID}} {
 		if err=store.AddProviderSkill(ctx,provider.actor,provider.id,category.ID); err!=nil { t.Fatal(err) }
-		if err=store.AddProviderServiceArea(ctx,provider.actor,provider.id,"om","Muscat","Muscat","Al-Khuwair"); err!=nil { t.Fatal(err) }
+		enrollProviderMarketForTest(t,ctx,pool,store,provider.actor,"OM")
+		if err=store.AddProviderServiceArea(ctx,provider.actor,provider.id,"OM","muscat-region","muscat-city","al-khuwair"); err!=nil { t.Fatal(err) }
 	}
 	if err=store.VerifyProviderProfile(ctx,Actor{SubjectID:identityIDs[2],TenantID:"market-b",Role:RoleOperator},provider1.ID); !errors.Is(err,ErrForbidden) {
 		t.Fatalf("cross-tenant operator must not verify profile: %v",err)
@@ -56,14 +58,14 @@ func TestProviderEligibilityPostgres(t *testing.T) {
 	if err=store.SetProviderActive(ctx,operator,provider2.ID,true); !errors.Is(err,ErrProviderNotEligible) {
 		t.Fatalf("unverified provider must not activate: %v",err)
 	}
-	candidates,err:=store.FindEligibleProviders(ctx,category.ID,"OM","Muscat","Muscat","Al-Khuwair")
+	candidates,err:=store.FindEligibleProviders(ctx,category.ID,"OM","muscat-region","muscat-city","al-khuwair")
 	if err!=nil { t.Fatal(err) }
 	if len(candidates)!=1 || candidates[0].ProviderID!=provider1.ID {
 		t.Fatalf("expected only verified eligible provider, got %#v",candidates)
 	}
-	wrongArea,err:=store.FindEligibleProviders(ctx,category.ID,"OM","Dhofar","Salalah","Central")
+	wrongArea,err:=store.FindEligibleProviders(ctx,category.ID,"OM","other-region","other-city","other-area")
 	if err!=nil || len(wrongArea)!=0 { t.Fatalf("wrong area must return no providers: %#v %v",wrongArea,err) }
 	if err=store.SetCategoryEnabled(ctx,category.ID,false); err!=nil { t.Fatal(err) }
-	candidates,err=store.FindEligibleProviders(ctx,category.ID,"OM","Muscat","Muscat","Al-Khuwair")
+	candidates,err=store.FindEligibleProviders(ctx,category.ID,"OM","muscat-region","muscat-city","al-khuwair")
 	if err!=nil || len(candidates)!=0 { t.Fatalf("disabled category must return no candidates: %#v %v",candidates,err) }
 }

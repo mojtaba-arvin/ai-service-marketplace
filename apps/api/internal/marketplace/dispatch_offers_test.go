@@ -26,7 +26,7 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	pool,err:=pgxpool.New(ctx,dsn)
 	if err!=nil { t.Fatal(err) }
 	defer pool.Close()
-	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","003_sessions.sql","004_catalog.sql","005_pricing.sql","006_provider_eligibility.sql","007_market_config.sql","026_market_config_audit.sql","008_catalog_localization.sql","015_order_schedule.sql","022_identity_memberships.sql","023_order_tenant_scope.sql","025_auth_devices.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","016_cancellation_policy.sql","017_provider_availability.sql","018_dispatch_offers.sql","049_professional_offline_commands.sql","051_professional_offline_command_key_ring.sql","064_identity_address_book.sql"} {
+	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","003_sessions.sql","004_catalog.sql","005_pricing.sql","006_provider_eligibility.sql","007_market_config.sql","026_market_config_audit.sql","008_catalog_localization.sql","015_order_schedule.sql","022_identity_memberships.sql","023_order_tenant_scope.sql","025_auth_devices.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","016_cancellation_policy.sql","017_provider_availability.sql","018_dispatch_offers.sql","049_professional_offline_commands.sql","051_professional_offline_command_key_ring.sql","064_identity_address_book.sql","072_provider_market_memberships.sql","073_provider_service_area_lifecycle.sql"} {
 		migration,readErr:=os.ReadFile(filepath.Join("..","..","migrations",name))
 		if readErr!=nil { t.Fatal(readErr) }
 		if _,err=execMigrationScript(ctx, pool, migration); err!=nil { t.Fatalf("apply %s: %v",name,err) }
@@ -43,7 +43,7 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	proA:=Actor{SubjectID:ids[1],TenantID:"market-dispatch",Role:RoleProfessional}
 	proB:=Actor{SubjectID:ids[2],TenantID:"market-dispatch",Role:RoleProfessional}
 	operator:=Actor{SubjectID:ids[3],TenantID:"market-dispatch",Role:RoleOperator}
-	proNoMembership:=Actor{SubjectID:ids[4],TenantID:"market-dispatch",Role:RoleProfessional}
+	proNoMarketMembership:=Actor{SubjectID:ids[4],TenantID:"market-dispatch",Role:RoleProfessional}
 	for _,actor:=range []Actor{customer,proA,proB,operator} {
 		if err=store.EnsureIdentityMembership(ctx,actor.SubjectID,actor.TenantID,actor.Role);err!=nil { t.Fatal(err) }
 	}
@@ -51,6 +51,7 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	if err=ensureTestOperatorGrants(ctx,pool,marketOperator,ActionMarketConfigure); err!=nil { t.Fatal(err) }
 	if err=ensureTestOperatorGrants(ctx,pool,operator,ActionProviderVerify,ActionOrderAssign); err!=nil { t.Fatal(err) }
 	if _,err=store.SaveMarket(ctx,marketOperator,MarketConfig{Code:"OM",DefaultLocale:"en",Currency:"OMR",Timezone:"Asia/Muscat",PolicyVersion:"dispatch-offers-v1",Enabled:true,Locales:[]string{"en","ar"}}); err!=nil { t.Fatal(err) }
+	writeProviderServiceAreaCatalog(t,"OM")
 	category,err:=store.CreateCategory(ctx,nil,fmt.Sprintf("offers-%d",time.Now().UnixNano()),"Offers")
 	if err!=nil { t.Fatal(err) }
 	if _,err=pool.Exec(ctx,`INSERT INTO market_category_visibility(market_code,category_id,visible) VALUES('OM',$1,true)`,category.ID);err!=nil { t.Fatal(err) }
@@ -61,7 +62,8 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 		p,createErr:=store.CreateProviderProfile(ctx,actor,name)
 		if createErr!=nil { t.Fatal(createErr) }
 		if createErr=store.AddProviderSkill(ctx,actor,p.ID,category.ID); createErr!=nil { t.Fatal(createErr) }
-		if createErr=store.AddProviderServiceArea(ctx,actor,p.ID,"OM","Muscat","Muscat","Al-Khuwair"); createErr!=nil { t.Fatal(createErr) }
+		enrollProviderMarketForTest(t,ctx,pool,store,actor,"OM")
+		if createErr=store.AddProviderServiceArea(ctx,actor,p.ID,"OM","muscat-region","muscat-city","al-khuwair"); createErr!=nil { t.Fatal(createErr) }
 		if createErr=store.VerifyProviderProfile(ctx,operator,p.ID); createErr!=nil { t.Fatal(createErr) }
 		if createErr=store.VerifyProviderSkill(ctx,operator,p.ID,category.ID); createErr!=nil { t.Fatal(createErr) }
 		if createErr=store.SetProviderActive(ctx,operator,p.ID,true); createErr!=nil { t.Fatal(createErr) }
@@ -69,35 +71,36 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	}
 	providerA:=createProvider(proA,"Provider A")
 	providerB:=createProvider(proB,"Provider B")
-	providerNoMembership:=createProvider(proNoMembership,"Unassigned Provider")
+	providerNoMarketMembership:=createProvider(proNoMarketMembership,"Unassigned Provider")
+	if _,err=store.DeactivateProviderMarketMembership(ctx,proNoMarketMembership,"OM",1); err!=nil { t.Fatalf("deactivate unassigned provider market: %v",err) }
 	loc,err:=time.LoadLocation("Asia/Muscat")
 	if err!=nil { t.Fatal(err) }
 	base:=time.Now().In(loc).Add(3*time.Hour).Truncate(time.Minute)
 	if _,err=store.SetProviderAvailability(ctx,proA,providerA.ID,"available",base.Add(-time.Hour),base.Add(4*time.Hour),loc.String()); err!=nil { t.Fatal(err) }
 	if _,err=store.SetProviderAvailability(ctx,proB,providerB.ID,"available",base.Add(-time.Hour),base.Add(4*time.Hour),loc.String()); err!=nil { t.Fatal(err) }
 
-	if _,err=store.SetProviderAvailability(ctx,proNoMembership,providerNoMembership.ID,"available",base.Add(-time.Hour),base.Add(4*time.Hour),loc.String());err!=nil { t.Fatal(err) }
+	if _,err=store.SetProviderAvailability(ctx,proNoMarketMembership,providerNoMarketMembership.ID,"available",base.Add(-time.Hour),base.Add(4*time.Hour),loc.String());err!=nil { t.Fatal(err) }
 
-	suspendedOrder,createdSuspended,err:=store.CreateScheduledOrder(ctx,customer,"dispatch-unassigned-provider-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base.Add(2*time.Hour),"OM","Muscat","Muscat","Al-Khuwair")
+	suspendedOrder,createdSuspended,err:=store.CreateScheduledOrder(ctx,customer,"dispatch-unassigned-provider-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base.Add(2*time.Hour),"OM","muscat-region","muscat-city","al-khuwair")
 	if err!=nil || !createdSuspended { t.Fatalf("create suspended-provider order: %#v %v",suspendedOrder,err) }
-	if _,err=store.CreateDispatchOffers(ctx,operator,suspendedOrder.ID,[]string{providerNoMembership.ID},1,time.Now().UTC().Add(5*time.Minute));!errors.Is(err,ErrProviderUnavailable) {
-		t.Fatalf("professional without an active tenant membership must not receive dispatch offers: %v",err)
+	if _,err=store.CreateDispatchOffers(ctx,operator,suspendedOrder.ID,[]string{providerNoMarketMembership.ID},1,time.Now().UTC().Add(5*time.Minute));!errors.Is(err,ErrProviderUnavailable) {
+		t.Fatalf("professional without an active provider-market membership must not receive dispatch offers: %v",err)
 	}
 	suspendedRoundID,err:=newID()
 	if err!=nil { t.Fatal(err) }
 	suspendedOfferID,err:=newID()
 	if err!=nil { t.Fatal(err) }
 	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_rounds(id,order_id,round_no,fanout_limit,offer_count,expires_at,created_by_identity_id) VALUES($1,$2,1,1,1,now()+interval '5 minutes',$3)`,suspendedRoundID,suspendedOrder.ID,operator.SubjectID);err!=nil { t.Fatal(err) }
-	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_offers(id,round_id,order_id,provider_id,start_at,end_at,timezone,expires_at) VALUES($1,$2,$3,$4,$5,$6,'Asia/Muscat',now()+interval '5 minutes')`,suspendedOfferID,suspendedRoundID,suspendedOrder.ID,providerNoMembership.ID,base.Add(90*time.Minute),base.Add(150*time.Minute));err!=nil { t.Fatal(err) }
-	if _,err=store.AcceptDispatchOffer(ctx,proNoMembership,suspendedOfferID);!errors.Is(err,ErrForbidden) {
-		t.Fatalf("professional without an active tenant membership must not accept a pre-existing offer: %v",err)
+	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_offers(id,round_id,order_id,provider_id,start_at,end_at,timezone,expires_at) VALUES($1,$2,$3,$4,$5,$6,'Asia/Muscat',now()+interval '5 minutes')`,suspendedOfferID,suspendedRoundID,suspendedOrder.ID,providerNoMarketMembership.ID,base.Add(90*time.Minute),base.Add(150*time.Minute));err!=nil { t.Fatal(err) }
+	if _,err=store.AcceptDispatchOffer(ctx,proNoMarketMembership,suspendedOfferID);!errors.Is(err,ErrProviderUnavailable) {
+		t.Fatalf("professional without an active provider-market membership must not accept a pre-existing offer: %v",err)
 	}
 	var suspendedOrderStatus string
 	if err=pool.QueryRow(ctx,`SELECT status FROM orders WHERE id=$1`,suspendedOrder.ID).Scan(&suspendedOrderStatus);err!=nil || suspendedOrderStatus!="requested" {
 		t.Fatalf("unauthorized professional acceptance must not mutate order: status=%q err=%v",suspendedOrderStatus,err)
 	}
 
-	order,created,err:=store.CreateScheduledOrder(ctx,customer,"dispatch-offer-race-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base,"OM","Muscat","Muscat","Al-Khuwair")
+	order,created,err:=store.CreateScheduledOrder(ctx,customer,"dispatch-offer-race-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base,"OM","muscat-region","muscat-city","al-khuwair")
 	if err!=nil || !created { t.Fatalf("create scheduled order: %#v %v",order,err) }
 	expires:=time.Now().UTC().Add(5*time.Minute)
 	wrongTenantOperator:=operator
@@ -167,7 +170,7 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM dispatch_offers WHERE order_id=$1 AND status='superseded'`,order.ID).Scan(&superseded); err!=nil { t.Fatal(err) }
 	if superseded!=1 { t.Fatalf("losing offer should be superseded, got %d",superseded) }
 
-	declineOrder,created,err:=store.CreateScheduledOrder(ctx,customer,"dispatch-offer-decline-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base.Add(90*time.Minute),"OM","Muscat","Muscat","Al-Khuwair")
+	declineOrder,created,err:=store.CreateScheduledOrder(ctx,customer,"dispatch-offer-decline-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base.Add(90*time.Minute),"OM","muscat-region","muscat-city","al-khuwair")
 	if err!=nil || !created { t.Fatalf("create decline order: %#v %v",declineOrder,err) }
 	declineOffers,err:=store.CreateDispatchOffers(ctx,operator,declineOrder.ID,[]string{providerA.ID},1,time.Now().UTC().Add(5*time.Minute))
 	if err!=nil { t.Fatal(err) }
@@ -433,7 +436,7 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	}
 
 	// A valid assignment belonging to another professional is not authority for this principal.
-	otherOrder,otherCreated,err:=store.CreateScheduledOrder(ctx,customer,"offline-reassigned-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base.Add(2*time.Hour),"OM","Muscat","Muscat","Al-Khuwair")
+	otherOrder,otherCreated,err:=store.CreateScheduledOrder(ctx,customer,"offline-reassigned-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base.Add(2*time.Hour),"OM","muscat-region","muscat-city","al-khuwair")
 	if err!=nil || !otherCreated { t.Fatalf("create second professional order: %#v %v",otherOrder,err) }
 	loserProviderID:=providerA.ID
 	if loserActor.SubjectID==proB.SubjectID { loserProviderID=providerB.ID }
@@ -466,7 +469,7 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	}
 
 	// An offer accepted after its expiry is not a valid offline precondition.
-	expiredOrder,expiredCreated,err:=store.CreateScheduledOrder(ctx,customer,"offline-expired-acceptance-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base.Add(3*time.Hour),"OM","Muscat","Muscat","Al-Khuwair")
+	expiredOrder,expiredCreated,err:=store.CreateScheduledOrder(ctx,customer,"offline-expired-acceptance-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base.Add(3*time.Hour),"OM","muscat-region","muscat-city","al-khuwair")
 	if err!=nil || !expiredCreated { t.Fatalf("create expired-acceptance order: %#v %v",expiredOrder,err) }
 	expiredRoundID,err:=newID()
 	if err!=nil { t.Fatal(err) }

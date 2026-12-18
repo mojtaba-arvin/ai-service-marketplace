@@ -95,20 +95,11 @@ func (s *Store) AddProviderSkill(ctx context.Context, actor Actor, providerID, c
 	return err
 }
 
-func (s *Store) AddProviderServiceArea(ctx context.Context, actor Actor, providerID,country,region,city,area string) error {
-	if _,err:=s.authorizeProvider(ctx,actor,providerID,ActionProfileUpdate); err!=nil { return err }
-	country=strings.ToUpper(strings.TrimSpace(country))
-	region=strings.TrimSpace(region); city=strings.TrimSpace(city); area=strings.TrimSpace(area)
-	if len(country)!=2 || country[0]<'A' || country[0]>'Z' || country[1]<'A' || country[1]>'Z' ||
-		region=="" || city=="" || area=="" || len(region)>100 || len(city)>100 || len(area)>100 {
-		return errors.New("invalid provider service area")
-	}
-	id,err:=newID()
-	if err!=nil { return err }
-	_,err=s.DB.Exec(ctx,`
-		INSERT INTO provider_service_areas(id,provider_id,country_code,region_code,city_code,area_code)
-		VALUES($1,$2,$3,$4,$5,$6)
-	`,id,providerID,country,region,city,area)
+func (s *Store) AddProviderServiceArea(ctx context.Context, actor Actor, providerID,marketCode,region,city,area string) error {
+	profile,err := s.GetProviderProfileForActor(ctx,actor)
+	if err != nil { return err }
+	if profile.ID != providerID { return ErrForbidden }
+	_,_,err = s.CreateProviderServiceArea(ctx,actor,marketCode,region,city,area)
 	return err
 }
 
@@ -172,7 +163,12 @@ func (s *Store) SetProviderActive(ctx context.Context, actor Actor, providerID s
 		err = tx.QueryRow(ctx, `
 			SELECT p.verified_at IS NOT NULL
 				AND EXISTS(SELECT 1 FROM provider_skills ps WHERE ps.provider_id=p.id AND ps.verified_at IS NOT NULL)
-				AND EXISTS(SELECT 1 FROM provider_service_areas sa WHERE sa.provider_id=p.id AND sa.active=true)
+				AND EXISTS(
+                    SELECT 1 FROM provider_service_areas sa
+                    JOIN provider_market_memberships pm ON pm.provider_id=sa.provider_id AND pm.tenant_id=p.tenant_id AND pm.market_code=sa.market_code AND pm.active=true
+                    JOIN markets m ON m.code=sa.market_code AND m.enabled=true
+                    WHERE sa.provider_id=p.id AND sa.active=true
+                )
 			FROM provider_profiles p WHERE p.id=$1
 		`, providerID).Scan(&eligible)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -211,8 +207,10 @@ func (s *Store) FindEligibleProviders(ctx context.Context, categoryID,country,re
 		FROM provider_profiles p
 		JOIN provider_skills ps ON ps.provider_id=p.id AND ps.category_id=$1 AND ps.verified_at IS NOT NULL
 		JOIN provider_service_areas sa ON sa.provider_id=p.id AND sa.active=true
+		JOIN provider_market_memberships pm ON pm.provider_id=p.id AND pm.tenant_id=p.tenant_id AND pm.market_code=sa.market_code AND pm.active=true
+		JOIN markets m ON m.code=sa.market_code AND m.enabled=true
 		WHERE p.active=true AND p.verified_at IS NOT NULL
-		  AND sa.country_code=$2 AND sa.region_code=$3 AND sa.city_code=$4 AND sa.area_code=$5
+		  AND sa.market_code=$2 AND sa.region_code=$3 AND sa.city_code=$4 AND sa.area_code=$5
 		  AND (SELECT COALESCE(bool_and(enabled),false) FROM ancestors)
 		ORDER BY p.id
 	`,categoryID,country,region,city,area)

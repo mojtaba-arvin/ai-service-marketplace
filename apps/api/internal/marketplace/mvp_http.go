@@ -476,6 +476,15 @@ func (h *Handler) serveMVP(w http.ResponseWriter, r *http.Request) bool {
         h.orderTimeline(w,r); return true
     case r.Method == http.MethodPost && strings.HasPrefix(path,"/v1/orders/") && strings.HasSuffix(path,"/cancel"):
         h.cancelOrder(w,r); return true
+    case r.Method == http.MethodGet && path == "/v1/professional/service-areas":
+        h.professionalServiceAreas(w,r); return true
+    case r.Method == http.MethodPost && path == "/v1/professional/service-areas":
+        h.createProfessionalServiceArea(w,r); return true
+    case (r.Method == http.MethodPatch || r.Method == http.MethodDelete) && strings.HasPrefix(path,"/v1/professional/service-areas/"):
+        id,ok := parseProfessionalServiceAreaPath(path)
+        if !ok { writeError(w,http.StatusNotFound,"not found"); return true }
+        if r.Method == http.MethodPatch { h.updateProfessionalServiceArea(w,r,id) } else { h.deleteProfessionalServiceArea(w,r,id) }
+        return true
     case r.Method == http.MethodGet && path == "/v1/professional/markets":
         h.professionalMarkets(w,r); return true
     case (r.Method == http.MethodPut || r.Method == http.MethodDelete) && strings.HasPrefix(path,"/v1/professional/markets/"):
@@ -914,10 +923,15 @@ func (h *Handler) professionalProfile(w http.ResponseWriter, r *http.Request) {
     err = h.Store.DB.QueryRow(r.Context(),`
         SELECT
             EXISTS(SELECT 1 FROM provider_skills WHERE provider_id=$1) AND
-            EXISTS(SELECT 1 FROM provider_service_areas WHERE provider_id=$1 AND active=true) AND
+            EXISTS(
+                SELECT 1 FROM provider_service_areas sa
+                JOIN provider_market_memberships pm ON pm.provider_id=sa.provider_id AND pm.tenant_id=$2 AND pm.market_code=sa.market_code AND pm.active=true
+                JOIN markets m ON m.code=sa.market_code AND m.enabled=true
+                WHERE sa.provider_id=$1 AND sa.active=true
+            ) AND
             EXISTS(SELECT 1 FROM provider_availability_windows
                    WHERE provider_id=$1 AND window_type='available' AND end_at>now())
-    `,profile.ID).Scan(&qualified)
+    `,profile.ID,actor.TenantID).Scan(&qualified)
     if err != nil {
         writeError(w,http.StatusInternalServerError,"could not load professional qualification")
         return
@@ -1167,10 +1181,6 @@ func (h *Handler) professionalQualification(w http.ResponseWriter, r *http.Reque
         in.RegionCode == "" || in.CityCode == "" || in.AreaCode == "" || in.AvailableFrom.IsZero() ||
         in.AvailableUntil.IsZero() || in.Timezone == "" {
         writeError(w,http.StatusBadRequest,"category, service area, availability range, and timezone are required")
-        return
-    }
-    if strings.ToUpper(strings.TrimSpace(in.CountryCode)) != h.DefaultMarketCode {
-        writeError(w,http.StatusUnprocessableEntity,"service areas are limited to the configured launch market")
         return
     }
     if err = h.Store.AddProviderSkill(r.Context(),actor,profile.ID,in.CategoryID); err == nil {

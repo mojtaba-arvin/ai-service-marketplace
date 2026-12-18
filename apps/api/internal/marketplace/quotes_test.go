@@ -21,12 +21,13 @@ func TestInspectionQuoteRequiresCustomerApprovalPostgres(t *testing.T) {
 	pool,err:=pgxpool.New(ctx,dsn)
 	if err!=nil { t.Fatal(err) }
 	defer pool.Close()
-	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","022_identity_memberships.sql","023_order_tenant_scope.sql","004_catalog.sql","005_pricing.sql","006_provider_eligibility.sql","013_inspection_quotes.sql","014_quote_variations.sql","015_order_schedule.sql","017_provider_availability.sql","018_dispatch_offers.sql","052_identity_membership_lifecycle.sql","063_order_variation_commands.sql","065_inspection_quote_commands.sql"} {
+	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","022_identity_memberships.sql","023_order_tenant_scope.sql","004_catalog.sql","005_pricing.sql","006_provider_eligibility.sql","007_market_config.sql","013_inspection_quotes.sql","014_quote_variations.sql","015_order_schedule.sql","017_provider_availability.sql","018_dispatch_offers.sql","025_auth_devices.sql","052_identity_membership_lifecycle.sql","063_order_variation_commands.sql","065_inspection_quote_commands.sql","072_provider_market_memberships.sql","073_provider_service_area_lifecycle.sql"} {
 		migration,readErr:=os.ReadFile(filepath.Join("..","..","migrations",name))
 		if readErr!=nil { t.Fatal(readErr) }
 		if _,err=execMigrationScript(ctx, pool, migration); err!=nil { t.Fatalf("apply %s: %v",name,err) }
 	}
 	store:=&Store{DB:pool}
+	writeProviderServiceAreaCatalog(t,"OM")
 	identities:=make([]string,3)
 	for i:=range identities {
 		identities[i],err=newID()
@@ -55,7 +56,8 @@ func TestInspectionQuoteRequiresCustomerApprovalPostgres(t *testing.T) {
 	provider,err:=store.CreateProviderProfile(ctx,professional,"Licensed repair professional")
 	if err!=nil { t.Fatal(err) }
 	if err=store.AddProviderSkill(ctx,professional,provider.ID,category.ID); err!=nil { t.Fatal(err) }
-	if err=store.AddProviderServiceArea(ctx,professional,provider.ID,"OM","Muscat","Muscat","Al-Khuwair"); err!=nil { t.Fatal(err) }
+	enrollProviderMarketForTest(t,ctx,pool,store,professional,"OM")
+	if err=store.AddProviderServiceArea(ctx,professional,provider.ID,"OM","muscat-region","muscat-city","al-khuwair"); err!=nil { t.Fatal(err) }
 	if err=store.VerifyProviderProfile(ctx,operator,provider.ID); err!=nil { t.Fatal(err) }
 	if err=store.VerifyProviderSkill(ctx,operator,provider.ID,category.ID); err!=nil { t.Fatal(err) }
 	if err=store.SetProviderActive(ctx,operator,provider.ID,true); err!=nil { t.Fatal(err) }
@@ -89,6 +91,7 @@ func TestInspectionQuoteRequiresCustomerApprovalPostgres(t *testing.T) {
 	otherProvider,err:=store.CreateProviderProfile(ctx,otherProfessional,"Other licensed repair professional")
 	if err!=nil { t.Fatal(err) }
 	if err=store.AddProviderSkill(ctx,otherProfessional,otherProvider.ID,category.ID); err!=nil { t.Fatal(err) }
+	enrollProviderMarketForTest(t,ctx,pool,store,otherProfessional,"OM")
 	if err=store.AddProviderServiceArea(ctx,otherProfessional,otherProvider.ID,"OM","test-region","test-city","test-area"); err!=nil { t.Fatal(err) }
 	if err=store.VerifyProviderProfile(ctx,operator,otherProvider.ID); err!=nil { t.Fatal(err) }
 	if err=store.VerifyProviderSkill(ctx,operator,otherProvider.ID,category.ID); err!=nil { t.Fatal(err) }

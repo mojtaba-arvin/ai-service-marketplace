@@ -47,7 +47,7 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
         "015_order_schedule.sql","016_cancellation_policy.sql","017_provider_availability.sql",
         "018_dispatch_offers.sql","019_outbox_delivery.sql","020_professional_verification.sql",
         "021_support_cases.sql","022_identity_memberships.sql","023_order_tenant_scope.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","025_auth_devices.sql","029_order_completion_approval.sql","030_analytics_event_projection.sql",        "031_operator_action_grants.sql","032_operator_permission_event_integrity.sql","041_operator_audit_read_grant.sql","052_identity_membership_lifecycle.sql","062_immutable_order_audit_outbox.sql","063_order_variation_commands.sql","064_identity_address_book.sql","065_inspection_quote_commands.sql","068_analytics_event_time_finality.sql","069_purpose_specific_consent.sql",
-        "072_provider_market_memberships.sql",
+        "072_provider_market_memberships.sql","073_provider_service_area_lifecycle.sql",
     }
     for _, name := range migrations {
         raw, readErr := os.ReadFile(filepath.Join("..","..","migrations",name))
@@ -85,6 +85,7 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
     }
 
     store := &Store{DB:pool}
+    writeProviderServiceAreaCatalog(t,marketCode)
     if _, err = pool.Exec(ctx,`
         INSERT INTO markets(code,default_locale,currency,timezone,policy_version,enabled)
         VALUES($1,'en','USD','UTC','mvp-test-1',true)
@@ -154,7 +155,8 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
     if err = store.AddProviderSkill(ctx,professional,profile.ID,category.ID); err != nil {
         t.Fatal(err)
     }
-    if err = store.AddProviderServiceArea(ctx,professional,profile.ID,marketCode,"Test Region","Test City","Test Area"); err != nil {
+    enrollProviderMarketForTest(t,ctx,pool,store,professional,marketCode)
+    if err = store.AddProviderServiceArea(ctx,professional,profile.ID,marketCode,"test-region","test-city","test-area"); err != nil {
         t.Fatal(err)
     }
     now := time.Now().UTC()
@@ -291,7 +293,7 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
     scheduleOne := time.Now().UTC().Add(2*time.Hour).Truncate(time.Microsecond)
     orderInput := map[string]any{
         "menu_id":menu.ID,"scheduled_at":scheduleOne.Format(time.RFC3339Nano),
-        "country_code":marketCode,"region_code":"Test Region","city_code":"Test City","area_code":"Test Area",
+        "country_code":marketCode,"region_code":"test-region","city_code":"test-city","area_code":"test-area",
     }
     orderResponse,orderBody := call(http.MethodPost,"/v1/orders",tokens["customer"],"mvp-order-1-"+suffix,orderInput)
     if orderResponse.Code != http.StatusCreated {
@@ -656,7 +658,7 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
 
     afterPriceInput := map[string]any{
         "menu_id":menu.ID,"scheduled_at":time.Now().UTC().Add(6*time.Hour).Truncate(time.Microsecond).Format(time.RFC3339Nano),
-        "country_code":marketCode,"region_code":"Test Region","city_code":"Test City","area_code":"Test Area",
+        "country_code":marketCode,"region_code":"test-region","city_code":"test-city","area_code":"test-area",
     }
     afterPriceResponse,afterPriceBody := call(http.MethodPost,"/v1/orders",tokens["customer"],"mvp-order-after-price-"+suffix,afterPriceInput)
     if afterPriceResponse.Code != http.StatusCreated ||
@@ -860,9 +862,9 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
         "menu_id":menu.ID,
         "scheduled_at":projectionSchedule.Format(time.RFC3339Nano),
         "country_code":marketCode,
-        "region_code":"Test Region",
-        "city_code":"Test City",
-        "area_code":"Test Area",
+        "region_code":"test-region",
+        "city_code":"test-city",
+        "area_code":"test-area",
     }
     projectionOrderResponse,projectionOrderBody := call(http.MethodPost,"/v1/orders",tokens["customer"],"mvp-order-projection-"+suffix,projectionOrderInput)
     if projectionOrderResponse.Code != http.StatusCreated {
@@ -890,9 +892,9 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
         "menu_id":menu.ID,
         "scheduled_at":projectionScheduleTwo.Format(time.RFC3339Nano),
         "country_code":marketCode,
-        "region_code":"Test Region",
-        "city_code":"Test City",
-        "area_code":"Test Area",
+        "region_code":"test-region",
+        "city_code":"test-city",
+        "area_code":"test-area",
     }
     projectionOrderResponseTwo,projectionOrderBodyTwo := call(http.MethodPost,"/v1/orders",tokens["customer"],"mvp-order-projection-two-"+suffix,projectionOrderInputTwo)
     if projectionOrderResponseTwo.Code != http.StatusCreated {

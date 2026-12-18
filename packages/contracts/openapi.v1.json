@@ -951,7 +951,8 @@
           {
             "$ref": "#/components/parameters/CSRFToken"
           }
-        ]
+        ],
+        "description": " The supplied country_code value is treated as the explicit market code; service-area creation requires active provider-market membership and a selectable geography path."
       }
     },
     "/v1/professional/orders": {
@@ -10230,6 +10231,348 @@
           }
         }
       }
+    },
+    "/v1/professional/service-areas": {
+      "get": {
+        "summary": "List the authenticated professional's service areas",
+        "operationId": "list_professional_service_areas",
+        "tags": [
+          "Marketplace"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The authenticated professional's service areas, including inactive and legacy entries.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderServiceAreaListResponse"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create or reactivate a service area for the authenticated professional",
+        "operationId": "create_professional_service_area",
+        "tags": [
+          "Marketplace"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "market_code",
+                  "region_code",
+                  "city_code",
+                  "area_code"
+                ],
+                "properties": {
+                  "market_code": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{2,8}$"
+                  },
+                  "region_code": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "city_code": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "area_code": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "An identical active service area already exists, or an inactive matching row was reactivated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderServiceAreaResponse"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Service area created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderServiceAreaResponse"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request body or market code."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "description": "The provider is not enrolled in an enabled market or the geography path is not selectable."
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "The adopter-managed geography catalog is unavailable."
+          }
+        }
+      }
+    },
+    "/v1/professional/service-areas/{service_area_id}": {
+      "patch": {
+        "summary": "Update a service area owned by the authenticated professional",
+        "operationId": "update_professional_service_area",
+        "tags": [
+          "Marketplace"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "service_area_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Current quoted service-area version ETag."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "market_code",
+                  "region_code",
+                  "city_code",
+                  "area_code"
+                ],
+                "properties": {
+                  "market_code": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{2,8}$"
+                  },
+                  "region_code": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "city_code": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "area_code": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated service area.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderServiceAreaResponse"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid If-Match value."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "The supplied version is stale."
+          },
+          "422": {
+            "description": "The provider is not enrolled in an enabled market or the geography path is not selectable."
+          },
+          "428": {
+            "description": "If-Match with the current service-area version is required."
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "The adopter-managed geography catalog is unavailable."
+          }
+        }
+      },
+      "delete": {
+        "summary": "Deactivate a service area owned by the authenticated professional",
+        "operationId": "deactivate_professional_service_area",
+        "tags": [
+          "Marketplace"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "service_area_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Current quoted version for an active service area. Repeated DELETE for an already inactive row is idempotent."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Service area deactivated or already inactive.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderServiceAreaResponse"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid If-Match value."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "The supplied version is stale."
+          },
+          "428": {
+            "description": "If-Match is required for an active service area."
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -14846,6 +15189,91 @@
           "created": {
             "type": "boolean",
             "description": "True only when this request created a new membership; false for idempotent or reactivation responses."
+          }
+        }
+      },
+      "ProviderServiceArea": {
+        "type": "object",
+        "required": [
+          "id",
+          "market_code",
+          "region_code",
+          "city_code",
+          "area_code",
+          "active",
+          "version",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "market_code": {
+            "type": "string",
+            "pattern": "^([A-Z]{2,8})?$",
+            "description": "Explicit provider-market association. Empty string only for legacy rows that predate market assignment."
+          },
+          "region_code": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "city_code": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "area_code": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deactivated_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
+      "ProviderServiceAreaListResponse": {
+        "type": "object",
+        "required": [
+          "service_areas"
+        ],
+        "properties": {
+          "service_areas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProviderServiceArea"
+            }
+          }
+        }
+      },
+      "ProviderServiceAreaResponse": {
+        "type": "object",
+        "required": [
+          "service_area"
+        ],
+        "properties": {
+          "service_area": {
+            "$ref": "#/components/schemas/ProviderServiceArea"
+          },
+          "created": {
+            "type": "boolean"
           }
         }
       }
