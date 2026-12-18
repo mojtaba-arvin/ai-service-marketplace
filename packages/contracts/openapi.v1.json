@@ -951,7 +951,8 @@
           {
             "$ref": "#/components/parameters/CSRFToken"
           }
-        ]
+        ],
+        "description": " The supplied country_code value is treated as the explicit market code; service-area creation requires active provider-market membership and a selectable geography path."
       }
     },
     "/v1/professional/orders": {
