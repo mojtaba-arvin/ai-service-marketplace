@@ -16,7 +16,7 @@ import (
     "github.com/jackc/pgx/v5/pgxpool"
 )
 
-var providerMarketTestSessionPepper = []byte(strings.Repeat("provider-market-session-pepper",2))
+var providerMarketTestSessionPepper = []byte("0123456789abcdef0123456789abcdef")
 
 func openProviderMarketTestDB(t *testing.T) (*pgxpool.Pool,context.Context) {
     t.Helper()
@@ -106,11 +106,26 @@ func createProviderMarketTestActor(t *testing.T, ctx context.Context, pool *pgxp
     if err != nil {
         t.Fatal(err)
     }
-    session,err := store.IssueSession(ctx,VerifiedIdentity{phone:phone},providerMarketTestSessionPepper,15*time.Minute,24*time.Hour)
+    if _,err = store.ResolveActor(ctx,identityID,tenantID,RoleProfessional); err != nil {
+        t.Fatalf("professional membership is not active after provisioning: %v",err)
+    }
+    sessionSuffix,err := newID()
     if err != nil {
         t.Fatal(err)
     }
-    return actor,session.AccessToken,profile
+    token := "provider-market-session-" + sessionSuffix
+    sessionID := "session-" + sessionSuffix
+    if _,err = pool.Exec(ctx,`
+        INSERT INTO auth_sessions(
+            id,family_id,phone_identity_id,access_token_hash,refresh_token_hash,
+            access_expires_at,refresh_expires_at
+        ) VALUES($1,$2,$3,$4,$5,now()+interval '1 hour',now()+interval '2 hours')
+    `,sessionID,"family-"+sessionID,identityID,
+        sessionDigest(token,providerMarketTestSessionPepper),
+        sessionDigest("refresh-"+token,providerMarketTestSessionPepper)); err != nil {
+        t.Fatal(err)
+    }
+    return actor,token,profile
 }
 
 func unusedProviderMarketCode(t *testing.T, ctx context.Context, pool *pgxpool.Pool) string {

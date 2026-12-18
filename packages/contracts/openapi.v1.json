@@ -10047,18 +10047,6 @@
       }
     },
     "/v1/professional/markets/{market_code}": {
-      "parameters": [
-        {
-          "name": "market_code",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string",
-            "pattern": "^[A-Z]{2,8}$"
-          },
-          "description": "Explicit enabled market code. Provider and tenant ownership are always derived from the authenticated professional."
-        }
-      ],
       "put": {
         "summary": "Enroll or reactivate the authenticated professional in an enabled market",
         "operationId": "enroll_professional_market",
@@ -10074,6 +10062,16 @@
           }
         ],
         "parameters": [
+          {
+            "name": "market_code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z]{2,8}$"
+            },
+            "description": "Configured market code. Enrollment/reactivation requires an enabled market; deactivation remains available after a market is disabled."
+          },
           {
             "$ref": "#/components/parameters/CSRFToken"
           }
@@ -10155,6 +10153,16 @@
           }
         ],
         "parameters": [
+          {
+            "name": "market_code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z]{2,8}$"
+            },
+            "description": "Configured market code. Enrollment/reactivation requires an enabled market; deactivation remains available after a market is disabled."
+          },
           {
             "name": "If-Match",
             "in": "header",
