@@ -114,7 +114,10 @@ func TestProviderServiceAreaLifecyclePostgres(t *testing.T) {
 
     legacyID,err := newID()
     if err != nil { t.Fatal(err) }
-    if _,err = pool.Exec(ctx,`\n        INSERT INTO provider_service_areas(id,provider_id,country_code,region_code,city_code,area_code,active)\n        VALUES($1,$2,$3,'legacy-region','legacy-city','legacy-area',true)\n    `,legacyID,profile.ID,marketCode); err != nil {
+    if _,err = pool.Exec(ctx,`
+        INSERT INTO provider_service_areas(id,provider_id,country_code,region_code,city_code,area_code,active)
+        VALUES($1,$2,$3,'legacy-region','legacy-city','legacy-area',true)
+    `,legacyID,profile.ID,marketCode); err != nil {
         t.Fatalf("insert legacy service area: %v",err)
     }
     legacy,err := store.DeactivateProviderServiceArea(ctx,actor,legacyID,1)
