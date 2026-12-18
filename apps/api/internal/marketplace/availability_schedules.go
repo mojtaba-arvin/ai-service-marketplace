@@ -348,6 +348,13 @@ func (s *Store) PauseProviderAvailabilitySchedule(ctx context.Context,actor Acto
     return next,true,nil
 }
 
+func availabilityLocalOffset(value time.Time) time.Duration {
+    return time.Duration(value.Hour())*time.Hour +
+        time.Duration(value.Minute())*time.Minute +
+        time.Duration(value.Second())*time.Second +
+        time.Duration(value.Nanosecond())
+}
+
 func availabilityScheduleAllowsBooking(schedule ProviderAvailabilitySchedule,serviceAreaID string,startAt,endAt time.Time) bool {
     if !schedule.Enabled || serviceAreaID=="" { return false }
     loc,err:=time.LoadLocation(schedule.Timezone)
@@ -355,23 +362,30 @@ func availabilityScheduleAllowsBooking(schedule ProviderAvailabilitySchedule,ser
     startLocal,endLocal:=startAt.In(loc),endAt.In(loc)
     if startLocal.Format("2006-01-02")!=endLocal.Format("2006-01-02") { return false }
     date:=startLocal.Format("2006-01-02")
-    startClock,endClock:=startLocal.Format("15:04"),endLocal.Format("15:04")
+    startOffset,endOffset:=availabilityLocalOffset(startLocal),availabilityLocalOffset(endLocal)
     for _,exception:=range schedule.Exceptions {
-        if exception.ServiceAreaID==serviceAreaID && exception.Date==date &&
-            exception.Type=="unavailable" && startClock<exception.EndTime && exception.StartTime<endClock {
-            return false
-        }
+        if exception.ServiceAreaID!=serviceAreaID || exception.Date!=date { continue }
+        exceptionStart,err1:=parseAvailabilityClock(exception.StartTime)
+        exceptionEnd,err2:=parseAvailabilityClock(exception.EndTime)
+        if err1!=nil || err2!=nil { return false }
+        startBound:=time.Duration(exceptionStart)*time.Minute
+        endBound:=time.Duration(exceptionEnd)*time.Minute
+        if exception.Type=="unavailable" && startOffset<endBound && startBound<endOffset { return false }
     }
     for _,exception:=range schedule.Exceptions {
-        if exception.ServiceAreaID==serviceAreaID && exception.Date==date &&
-            exception.Type=="available" && startClock>=exception.StartTime && endClock<=exception.EndTime {
-            return true
-        }
+        if exception.ServiceAreaID!=serviceAreaID || exception.Date!=date || exception.Type!="available" { continue }
+        exceptionStart,err1:=parseAvailabilityClock(exception.StartTime)
+        exceptionEnd,err2:=parseAvailabilityClock(exception.EndTime)
+        if err1!=nil || err2!=nil { return false }
+        if startOffset>=time.Duration(exceptionStart)*time.Minute && endOffset<=time.Duration(exceptionEnd)*time.Minute { return true }
     }
     weekday:=int(startLocal.Weekday())
     for _,window:=range schedule.WeeklyWindows {
-        if window.ServiceAreaID==serviceAreaID && window.Weekday==weekday &&
-            startClock>=window.StartTime && endClock<=window.EndTime { return true }
+        if window.ServiceAreaID!=serviceAreaID || window.Weekday!=weekday { continue }
+        windowStart,err1:=parseAvailabilityClock(window.StartTime)
+        windowEnd,err2:=parseAvailabilityClock(window.EndTime)
+        if err1!=nil || err2!=nil { return false }
+        if startOffset>=time.Duration(windowStart)*time.Minute && endOffset<=time.Duration(windowEnd)*time.Minute { return true }
     }
     return false
 }
