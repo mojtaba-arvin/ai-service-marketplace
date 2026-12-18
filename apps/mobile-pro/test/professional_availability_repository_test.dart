@@ -435,9 +435,8 @@ void main() {
         etag: '"2"',
         version: 2,
       );
-      final paused = await ProfessionalAvailabilityRepository(api: api).pause(
-        current,
-      );
+      final paused = await ProfessionalAvailabilityRepository(api: api)
+          .pause(current);
       expect(paused.enabled, isFalse);
       expect(paused.version, 3);
       expect(paused.schedule?.weeklyWindows.single.serviceAreaId, 'area-1');
