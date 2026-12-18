@@ -239,8 +239,9 @@ class ProfessionalAvailabilityRepository {
 
 void _validateCurrent(VersionedProfessionalAvailability current) {
   _validateEtag(current.etag, current.version);
-  if (_versionFromEtag(current.etag) != current.version) {
-    throw ArgumentError('The current schedule ETag and version do not match.');
+  if (current.schedule != null &&
+      current.schedule!.version != current.version) {
+    throw ArgumentError('The current schedule and version do not match.');
   }
 }
 
