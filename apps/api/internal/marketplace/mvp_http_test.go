@@ -1001,6 +1001,12 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
         _=json.Unmarshal(rec.Body.Bytes(),&decoded)
         return rec,decoded
     }
+    unauthenticatedAvailabilityReq:=httptest.NewRequest(http.MethodGet,"/v1/professional/availability",nil)
+    unauthenticatedAvailabilityRec:=httptest.NewRecorder()
+    handler.ServeHTTP(unauthenticatedAvailabilityRec,unauthenticatedAvailabilityReq)
+    if unauthenticatedAvailabilityRec.Code!=http.StatusUnauthorized {
+        t.Fatalf("unauthenticated availability access must return 401: status=%d body=%s",unauthenticatedAvailabilityRec.Code,unauthenticatedAvailabilityRec.Body.String())
+    }
     emptyAvailability,emptyAvailabilityBody:=call(http.MethodGet,"/v1/professional/availability",tokens["professional"],"",nil)
     if emptyAvailability.Code!=http.StatusOK || emptyAvailability.Header().Get("ETag")!=strconv.Quote("0") || emptyAvailabilityBody["schedule"]!=nil {
         t.Fatalf("empty professional availability: status=%d headers=%v body=%#v",emptyAvailability.Code,emptyAvailability.Header(),emptyAvailabilityBody)
