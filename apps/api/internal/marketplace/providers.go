@@ -95,11 +95,11 @@ func (s *Store) AddProviderSkill(ctx context.Context, actor Actor, providerID, c
 	return err
 }
 
-func (s *Store) AddProviderServiceArea(ctx context.Context, actor Actor, providerID,country,region,city,area string) error {
+func (s *Store) AddProviderServiceArea(ctx context.Context, actor Actor, providerID,marketCode,region,city,area string) error {
 	profile,err := s.GetProviderProfileForActor(ctx,actor)
 	if err != nil { return err }
 	if profile.ID != providerID { return ErrForbidden }
-	_,_,err = s.CreateProviderServiceArea(ctx,actor,country,region,city,area)
+	_,_,err = s.CreateProviderServiceArea(ctx,actor,marketCode,region,city,area)
 	return err
 }
 
