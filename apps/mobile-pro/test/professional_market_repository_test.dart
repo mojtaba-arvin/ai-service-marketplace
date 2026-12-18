@@ -1,0 +1,128 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:marketplace_pro/src/api/marketplace_api.dart';
+import 'package:marketplace_pro/src/professional/professional_market_repository.dart';
+
+void main() {
+  test('loads memberships and preserves versioned service-area operations', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final calls = <String>[];
+    final ifMatch = <String?>[];
+    final bodies = <Map<String, dynamic>>[];
+    Future<void> respond(HttpRequest request) async {
+      calls.add('${request.method} ${request.uri.path}');
+      ifMatch.add(request.headers.value('If-Match'));
+      final raw = await utf8.decoder.bind(request).join();
+      if (raw.isNotEmpty) bodies.add(jsonDecode(raw) as Map<String, dynamic>);
+      request.response
+        ..headers.contentType = ContentType.json
+        ..statusCode = HttpStatus.ok;
+      if (request.uri.path == '/v1/professional/markets') {
+        request.response.write(jsonEncode({'memberships': [
+          {'id':'membership-1','market_code':'DE','active':true,'market_enabled':true,'version':2}
+        ]}));
+      } else if (request.uri.path == '/v1/professional/markets/DE') {
+        request.response.write(jsonEncode({'membership': {
+          'id':'membership-1','market_code':'DE','active':false,'market_enabled':true,'version':3
+        }}));
+      } else if (request.uri.path == '/v1/professional/service-areas') {
+        request.response.write(jsonEncode({'service_areas': [
+          {'id':'area-1','market_code':'DE','region_code':'BY','city_code':'MUC','area_code':'MUC-1','active':true,'version':4}
+        ]}));
+      } else if (request.uri.path.endsWith('/area-1')) {
+        request.response.write(jsonEncode({'service_area': {
+          'id':'area-1','market_code':'DE','region_code':'BY','city_code':'MUC','area_code':'MUC-2','active':true,'version':5
+        }}));
+      } else {
+        request.response.write(jsonEncode({'service_area': {
+          'id':'area-2','market_code':'DE','region_code':'BY','city_code':'MUC','area_code':'MUC-3','active':true,'version':1
+        }}));
+      }
+      await request.response.close();
+    }
+    final subscription = server.listen((request) => unawaited(respond(request)));
+    final api = MarketplaceApi(
+      baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+      accessTokenProvider: () async => 'session-token',
+    );
+    final repository = ProfessionalMarketRepository(api: api);
+    try {
+      final memberships = await repository.memberships();
+      final inactive = await repository.deactivate(memberships.single);
+      final areas = await repository.serviceAreas();
+      final updated = await repository.updateServiceArea(
+        current: areas.single, regionCode:'BY', cityCode:'MUC', areaCode:'MUC-2',
+      );
+      final created = await repository.createServiceArea(
+        marketCode:'de', regionCode:'BY', cityCode:'MUC', areaCode:'MUC-3',
+      );
+      expect(memberships.single.version, 2);
+      expect(inactive.version, 3);
+      expect(updated.version, 5);
+      expect(created.id, 'area-2');
+      expect(ifMatch, [null, '"2"', null, '"4"', null]);
+      expect(bodies.single['market_code'], 'DE');
+      expect(calls, contains('PATCH /v1/professional/service-areas/area-1'));
+    } finally {
+      api.close(force: true);
+      await subscription.cancel();
+      await server.close(force: true);
+    }
+  });
+
+  test('preserves geography pagination and locale', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final subscription = server.listen((request) {
+      unawaited(() async {
+        expect(request.uri.queryParameters['locale'], 'de-DE');
+        expect(request.uri.queryParameters['parent_code'], 'BY');
+        expect(request.uri.queryParameters['offset'], '50');
+        request.response
+          ..headers.contentType = ContentType.json
+          ..write(jsonEncode({
+            'market_code':'DE','locale':'de-DE','limit':50,'offset':50,'next_offset':100,
+            'nodes':[{'code':'MUC','level':'city','label':'München','parent_code':'BY'}]
+          }));
+        await request.response.close();
+      }());
+    });
+    final api = MarketplaceApi(
+      baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+    );
+    try {
+      final page = await ProfessionalMarketRepository(api: api).geography(
+        marketCode:'DE', locale:'de-DE', parentCode:'BY', offset:50,
+      );
+      expect(page.nodes.single.label, 'München');
+      expect(page.nextOffset, 100);
+      expect(page.hasMore, isTrue);
+    } finally {
+      api.close(force: true);
+      await subscription.cancel();
+      await server.close(force: true);
+    }
+  });
+
+  test('legacy unscoped areas cannot be edited with invented market data', () async {
+    final area = ProfessionalServiceArea(
+      id:'legacy-1', marketCode:'', regionCode:'r', cityCode:'c', areaCode:'a',
+      active:true, version:1,
+    );
+    final api = MarketplaceApi(
+      baseUri: Uri.parse('https://example.invalid/'),
+    );
+    try {
+      await expectLater(
+        ProfessionalMarketRepository(api: api).updateServiceArea(
+          current:area, regionCode:'r', cityCode:'c', areaCode:'a',
+        ),
+        throwsA(isA<StateError>()),
+      );
+    } finally {
+      api.close(force: true);
+    }
+  });
+}
