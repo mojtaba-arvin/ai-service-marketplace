@@ -167,3 +167,14 @@ Scheduled orders are being bound to `tenant_id` by migration `023_order_tenant_s
 No separate independent QA operator, acceptance worker, or external sign-off is required. The project maintainer accepts work after reviewing implementation, automated tests/evaluations, exact-head required CI/security checks, and recorded evidence. Technical gates remain mandatory; merge alone is not acceptance.
 
 
+
+## Explicit professional market membership (PRO-004)
+
+A professional's market membership is a persisted provider-to-market relation, separate from both the provider's tenant and individual service-area rows. The market code is explicitly selected by the authenticated professional and must reference an enabled row in `markets`; it is never inferred from a service-area tuple, a tenant identifier, or a deployment default.
+
+- `GET /v1/professional/markets` lists only the authenticated professional's memberships, including inactive rows and whether each market is currently enabled.
+- `PUT /v1/professional/markets/{market_code}` creates or reactivates the caller's membership. Repeating an active enrollment is idempotent. Provider and tenant IDs are derived from the active professional membership and persisted provider profile.
+- `DELETE /v1/professional/markets/{market_code}` deactivates the caller's membership. An active transition requires the current `If-Match` version; a stale version returns conflict. Repeating DELETE for an already inactive membership is a no-op.
+- Membership state and actor-attributed audit events commit in one transaction. Audit records include tenant, provider, market, actor, old/new state, version and timestamp and are protected against UPDATE, DELETE and TRUNCATE.
+- All responses are `Cache-Control: private, no-store`; cookie-authenticated mutations use the shared CSRF protection. The public contract is defined in `packages/contracts/openapi.v1.json`.
+- Service-area CRUD consumes this relation in #910. Analytics may consume it in #297. Neither consumer may reconstruct provider-market association from service-area rows.

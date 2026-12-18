@@ -476,6 +476,19 @@ func (h *Handler) serveMVP(w http.ResponseWriter, r *http.Request) bool {
         h.orderTimeline(w,r); return true
     case r.Method == http.MethodPost && strings.HasPrefix(path,"/v1/orders/") && strings.HasSuffix(path,"/cancel"):
         h.cancelOrder(w,r); return true
+    case r.Method == http.MethodGet && path == "/v1/professional/markets":
+        h.professionalMarkets(w,r); return true
+    case (r.Method == http.MethodPut || r.Method == http.MethodDelete) && strings.HasPrefix(path,"/v1/professional/markets/"):
+        marketCode := strings.TrimPrefix(path,"/v1/professional/markets/")
+        if marketCode == "" || strings.Contains(marketCode,"/") {
+            writeError(w,http.StatusNotFound,"not found"); return true
+        }
+        if r.Method == http.MethodPut {
+            h.putProfessionalMarket(w,r,marketCode)
+        } else {
+            h.deleteProfessionalMarket(w,r,marketCode)
+        }
+        return true
     case r.Method == http.MethodGet && path == "/v1/professional/profile":
         h.professionalProfile(w,r); return true
     case r.Method == http.MethodPost && path == "/v1/professional/profile":
@@ -803,6 +816,79 @@ func (h *Handler) cancelOrder(w http.ResponseWriter, r *http.Request) {
         return
     }
     writeJSON(w,http.StatusOK,map[string]any{"cancellation":cancellation,"funds_moved":false})
+}
+
+func writeProviderMarketError(w http.ResponseWriter, err error) {
+    switch {
+    case errors.Is(err,ErrInvalidProviderMarketCode), errors.Is(err,ErrInvalidProviderMarketVersion):
+        writeError(w,http.StatusBadRequest,"invalid provider market request")
+    case errors.Is(err,ErrProviderMarketPreconditionRequired):
+        writeError(w,http.StatusPreconditionRequired,"if-match version is required for an active membership")
+    case errors.Is(err,ErrProviderMarketVersionConflict):
+        writeError(w,http.StatusConflict,"provider market membership version conflict")
+    case errors.Is(err,ErrProviderMarketNotFound), errors.Is(err,ErrProviderNotFound), errors.Is(err,ErrMarketUnavailable):
+        writeError(w,http.StatusNotFound,"provider market membership not found")
+    case errors.Is(err,ErrForbidden), errors.Is(err,ErrMembershipNotFound):
+        writeError(w,http.StatusForbidden,"professional membership is required")
+    default:
+        writeError(w,http.StatusInternalServerError,"provider market operation failed")
+    }
+}
+
+func (h *Handler) professionalMarkets(w http.ResponseWriter, r *http.Request) {
+    w.Header().Set("Cache-Control","private, no-store")
+    actor, err := h.actorForRole(r,RoleProfessional)
+    if err != nil {
+        writeError(w,http.StatusForbidden,"professional membership is required")
+        return
+    }
+    memberships, err := h.Store.ListProviderMarketMemberships(r.Context(),actor)
+    if err != nil {
+        writeProviderMarketError(w,err)
+        return
+    }
+    writeJSON(w,http.StatusOK,map[string]any{"markets":memberships})
+}
+
+func (h *Handler) putProfessionalMarket(w http.ResponseWriter, r *http.Request, marketCode string) {
+    w.Header().Set("Cache-Control","private, no-store")
+    actor, err := h.actorForRole(r,RoleProfessional)
+    if err != nil {
+        writeError(w,http.StatusForbidden,"professional membership is required")
+        return
+    }
+    membership, created, err := h.Store.SetProviderMarketMembership(r.Context(),actor,marketCode)
+    if err != nil {
+        writeProviderMarketError(w,err)
+        return
+    }
+    w.Header().Set("ETag","\""+strconv.Itoa(membership.Version)+"\"")
+    status := http.StatusOK
+    if created {
+        status = http.StatusCreated
+    }
+    writeJSON(w,status,map[string]any{"market":membership,"created":created})
+}
+
+func (h *Handler) deleteProfessionalMarket(w http.ResponseWriter, r *http.Request, marketCode string) {
+    w.Header().Set("Cache-Control","private, no-store")
+    expectedVersion, err := parseProviderMarketVersion(r.Header.Get("If-Match"))
+    if err != nil {
+        writeProviderMarketError(w,err)
+        return
+    }
+    actor, err := h.actorForRole(r,RoleProfessional)
+    if err != nil {
+        writeError(w,http.StatusForbidden,"professional membership is required")
+        return
+    }
+    membership, err := h.Store.DeactivateProviderMarketMembership(r.Context(),actor,marketCode,expectedVersion)
+    if err != nil {
+        writeProviderMarketError(w,err)
+        return
+    }
+    w.Header().Set("ETag","\""+strconv.Itoa(membership.Version)+"\"")
+    writeJSON(w,http.StatusOK,map[string]any{"market":membership})
 }
 
 func (h *Handler) professionalProfile(w http.ResponseWriter, r *http.Request) {
