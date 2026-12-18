@@ -7,6 +7,7 @@ import (
     "time"
 
     "github.com/jackc/pgx/v5"
+    "github.com/jackc/pgx/v5/pgconn"
 )
 
 var (
@@ -14,6 +15,7 @@ var (
     ErrProviderServiceAreaPreconditionRequired = errors.New("provider service area version is required")
     ErrInvalidProviderServiceAreaVersion = errors.New("invalid provider service area version")
     ErrProviderServiceAreaVersionConflict = errors.New("provider service area version conflict")
+    ErrProviderServiceAreaAlreadyExists = errors.New("provider service area already exists")
     ErrProviderServiceAreaMarketUnavailable = errors.New("provider must have active membership in an enabled market")
 )
 
@@ -217,7 +219,13 @@ func (s *Store) UpdateProviderServiceArea(ctx context.Context, actor Actor, id, 
     `,id,regionCode,cityCode,areaCode,actor.SubjectID).Scan(
         &item.ID,&item.MarketCode,&item.RegionCode,&item.CityCode,&item.AreaCode,&item.Active,
         &item.Version,&item.CreatedAt,&item.UpdatedAt,&item.DeactivatedAt)
-    if err != nil { return ProviderServiceArea{},err }
+    if err != nil {
+        var pgErr *pgconn.PgError
+        if errors.As(err,&pgErr) && pgErr.Code=="23505" && pgErr.ConstraintName=="provider_service_areas_market_tuple_uidx" {
+            return ProviderServiceArea{},ErrProviderServiceAreaAlreadyExists
+        }
+        return ProviderServiceArea{},err
+    }
     if err = insertProviderServiceAreaAudit(ctx,tx,actor,providerID,tenantID,item,"updated",&previous); err != nil {
         return ProviderServiceArea{},err
     }
