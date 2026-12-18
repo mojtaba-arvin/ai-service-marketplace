@@ -164,7 +164,9 @@ class ProfessionalAvailabilityRepository {
         : ProfessionalAvailabilitySchedule.fromJson(_asMap(rawSchedule));
     final etag = response.header('etag');
     if (etag == null) {
-      throw const FormatException('The availability response is missing its ETag.');
+      throw const FormatException(
+        'The availability response is missing its ETag.',
+      );
     }
     _validateEtag(etag, version);
     if (schedule != null && schedule.version != version) {
@@ -247,7 +249,9 @@ class ProfessionalAvailabilityRepository {
     );
     final etag = response.header('etag');
     if (etag == null) {
-      throw const FormatException('The availability mutation is missing its ETag.');
+      throw const FormatException(
+        'The availability mutation is missing its ETag.',
+      );
     }
     _validateEtag(etag, version);
     if (schedule.version != version) {
