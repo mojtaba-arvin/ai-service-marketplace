@@ -68,7 +68,7 @@ func (h *Handler) createProfessionalServiceArea(w http.ResponseWriter,r *http.Re
     if !decodeProviderServiceAreaBody(w,r,&input) { return }
     item,created,err := h.Store.CreateProviderServiceArea(r.Context(),actor,input.MarketCode,input.RegionCode,input.CityCode,input.AreaCode)
     if err != nil { writeProviderServiceAreaError(w,err); return }
-    w.Header().Set("ETag",`\"`+strconv.Itoa(item.Version)+`\"`)
+    w.Header().Set("ETag","\""+strconv.Itoa(item.Version)+"\"")
     status := http.StatusOK
     if created { status=http.StatusCreated }
     writeJSON(w,status,map[string]any{"service_area":item,"created":created})
@@ -93,7 +93,7 @@ func (h *Handler) updateProfessionalServiceArea(w http.ResponseWriter,r *http.Re
     if !decodeProviderServiceAreaBody(w,r,&input) { return }
     item,err := h.Store.UpdateProviderServiceArea(r.Context(),actor,id,input.MarketCode,input.RegionCode,input.CityCode,input.AreaCode,expectedVersion)
     if err != nil { writeProviderServiceAreaError(w,err); return }
-    w.Header().Set("ETag",`\"`+strconv.Itoa(item.Version)+`\"`)
+    w.Header().Set("ETag","\""+strconv.Itoa(item.Version)+"\"")
     writeJSON(w,http.StatusOK,map[string]any{"service_area":item})
 }
 
@@ -108,7 +108,7 @@ func (h *Handler) deleteProfessionalServiceArea(w http.ResponseWriter,r *http.Re
     if err != nil { writeProfessionalMarketAuthError(w,err); return }
     item,err := h.Store.DeactivateProviderServiceArea(r.Context(),actor,id,expectedVersion)
     if err != nil { writeProviderServiceAreaError(w,err); return }
-    w.Header().Set("ETag",`\"`+strconv.Itoa(item.Version)+`\"`)
+    w.Header().Set("ETag","\""+strconv.Itoa(item.Version)+"\"")
     writeJSON(w,http.StatusOK,map[string]any{"service_area":item})
 }
 
