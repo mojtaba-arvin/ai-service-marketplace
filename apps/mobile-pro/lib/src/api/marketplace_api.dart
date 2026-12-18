@@ -203,7 +203,8 @@ class MarketplaceApi {
     final hasIfMatch = headers.keys.any(
       (name) => name.toLowerCase() == 'if-match',
     );
-    final canRetry = retryUnauthorized ??
+    final canRetry =
+        retryUnauthorized ??
         (verb == 'GET' ||
             verb == 'PUT' ||
             ((verb == 'PATCH' || verb == 'DELETE') && hasIfMatch) ||
