@@ -55,7 +55,7 @@ func (h *Handler) professionalAvailability(w http.ResponseWriter,r *http.Request
             return
         }
         w.Header().Set("ETag",strconv.Quote(strconv.Itoa(schedule.Version)))
-        writeJSON(w,http.StatusOK,map[string]any{"schedule":schedule})
+        writeJSON(w,http.StatusOK,map[string]any{"schedule":schedule,"version":schedule.Version})
     case http.MethodPut:
         expectedVersion,err:=parseAvailabilityIfMatch(r)
         if err!=nil { writeAvailabilityScheduleError(w,err);return }
