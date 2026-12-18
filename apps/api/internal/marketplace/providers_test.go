@@ -46,7 +46,7 @@ func TestProviderEligibilityPostgres(t *testing.T) {
 	if err!=nil { t.Fatal(err) }
 	for _,provider:=range []struct{actor Actor;id string}{{professional1,provider1.ID},{professional2,provider2.ID}} {
 		if err=store.AddProviderSkill(ctx,provider.actor,provider.id,category.ID); err!=nil { t.Fatal(err) }
-		if err=enrollProviderMarketForTest(t,ctx,pool,store,provider.actor,"OM")
+		enrollProviderMarketForTest(t,ctx,pool,store,provider.actor,"OM")
 		if err=store.AddProviderServiceArea(ctx,provider.actor,provider.id,"OM","muscat-region","muscat-city","al-khuwair"); err!=nil { t.Fatal(err) }
 	}
 	if err=store.VerifyProviderProfile(ctx,Actor{SubjectID:identityIDs[2],TenantID:"market-b",Role:RoleOperator},provider1.ID); !errors.Is(err,ErrForbidden) {
