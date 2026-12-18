@@ -269,4 +269,109 @@ void main() {
       await server.close(force: true);
     }
   });
+
+
+  test('reads a populated schedule with its exact ETag', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final subscription = server.listen((request) {
+      unawaited(() async {
+        request.response
+          ..statusCode = HttpStatus.ok
+          ..headers.contentType = ContentType.json
+          ..headers.set('ETag', '"4"')
+          ..write(
+            jsonEncode({
+              'version': 4,
+              'schedule': {
+                'timezone': 'Europe/Berlin',
+                'enabled': true,
+                'version': 4,
+                'weekly_windows': [
+                  {
+                    'service_area_id': 'area-1',
+                    'weekday': 2,
+                    'start_time': '09:00',
+                    'end_time': '17:00',
+                  },
+                ],
+                'exceptions': [
+                  {
+                    'service_area_id': 'area-1',
+                    'date': '2026-12-24',
+                    'start_time': '09:00',
+                    'end_time': '12:00',
+                    'type': 'available',
+                  },
+                ],
+              },
+            }),
+          );
+        await request.response.close();
+      }());
+    });
+    final api = MarketplaceApi(
+      baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+      accessTokenProvider: () async => 'session-token',
+    );
+    try {
+      final current = await ProfessionalAvailabilityRepository(api: api).get();
+      expect(current.etag, '"4"');
+      expect(current.version, 4);
+      expect(current.schedule?.weeklyWindows.single.weekday, 2);
+      expect(current.schedule?.exceptions.single.date, '2026-12-24');
+    } finally {
+      api.close(force: true);
+      await subscription.cancel();
+      await server.close(force: true);
+    }
+  });
+
+  test('propagates precondition-required without retrying', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    var requests = 0;
+    final subscription = server.listen((request) {
+      unawaited(() async {
+        requests++;
+        expect(request.headers.value('If-Match'), '"0"');
+        request.response
+          ..statusCode = 428
+          ..headers.contentType = ContentType.json
+          ..write('{"message":"If-Match required","code":"precondition_required"}');
+        await request.response.close();
+      }());
+    });
+    final api = MarketplaceApi(
+      baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+      accessTokenProvider: () async => 'session-token',
+    );
+    try {
+      const current = VersionedProfessionalAvailability(
+        schedule: null,
+        etag: '"0"',
+        version: 0,
+      );
+      await expectLater(
+        ProfessionalAvailabilityRepository(api: api).replace(
+          current: current,
+          input: const ProfessionalAvailabilityScheduleInput(
+            timezone: 'UTC',
+            weeklyWindows: [],
+            exceptions: [],
+          ),
+        ),
+        throwsA(
+          isA<ApiException>().having(
+            (error) => error.isPreconditionRequired,
+            'isPreconditionRequired',
+            isTrue,
+          ),
+        ),
+      );
+      expect(requests, 1);
+    } finally {
+      api.close(force: true);
+      await subscription.cancel();
+      await server.close(force: true);
+    }
+  });
 }
