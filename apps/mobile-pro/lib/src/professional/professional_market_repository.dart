@@ -104,15 +104,19 @@ class GeographyNode {
 class GeographyPage {
   const GeographyPage({
     required this.marketCode,
-    required this.locale,
+    required this.resolvedLocale,
     required this.nodes,
     required this.limit,
     required this.offset,
     this.nextOffset,
+    this.catalogVersion = '',
+    this.total = 0,
   });
 
   final String marketCode;
-  final String locale;
+  final String resolvedLocale;
+  final String catalogVersion;
+  final int total;
   final List<GeographyNode> nodes;
   final int limit;
   final int offset;
@@ -127,7 +131,9 @@ class GeographyPage {
     }
     return GeographyPage(
       marketCode: _requiredString(json, 'market_code'),
-      locale: _requiredString(json, 'locale'),
+      resolvedLocale: _requiredString(json, 'resolved_locale'),
+      catalogVersion: _optionalString(json['catalog_version']) ?? '',
+      total: _requiredInt(json, 'total'),
       nodes: raw
           .whereType<Map<String, dynamic>>()
           .map(GeographyNode.fromJson)
@@ -150,7 +156,7 @@ class ProfessionalMarketRepository {
     final response = _asMap(
       await api.get('/v1/professional/markets', authenticated: true),
     );
-    final raw = response['memberships'];
+    final raw = response['markets'];
     if (raw is! List) {
       throw const FormatException('The market memberships response is invalid.');
     }
@@ -168,7 +174,7 @@ class ProfessionalMarketRepository {
       authenticated: true,
     );
     return ProviderMarketMembership.fromJson(
-      _asMap(response.body)['membership'] as Map<String, dynamic>,
+      _asMap(response.body)['market'] as Map<String, dynamic>,
     );
   }
 
