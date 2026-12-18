@@ -11,7 +11,7 @@ func TestNormalizeProviderServiceAreaInput(t *testing.T) {
     if market!="OM" || region!="region-1" || city!="city-1" || area!="area-1" {
         t.Fatalf("normalized service-area input = %q/%q/%q/%q",market,region,city,area)
     }
-    if _,_,_,_,err = normalizeProviderServiceAreaInput("invalid","region-1","city-1","area-1"); !errors.Is(err,ErrInvalidProviderMarketCode) {
+    if _,_,_,_,err = normalizeProviderServiceAreaInput("bad code","region-1","city-1","area-1"); !errors.Is(err,ErrInvalidProviderMarketCode) {
         t.Fatalf("invalid market code error = %v",err)
     }
     if _,_,_,_,err = normalizeProviderServiceAreaInput("OM","region with spaces","city-1","area-1"); !errors.Is(err,ErrInvalidGeographyRequest) {
