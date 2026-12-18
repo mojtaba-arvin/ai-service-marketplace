@@ -149,4 +149,87 @@ void main() {
       api.close(force: true);
     }
   });
+
+
+  test('handles a 204 pause response without inventing a schedule', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final subscription = server.listen((request) {
+      unawaited(() async {
+        expect(request.headers.value('If-Match'), '"0"');
+        request.response
+          ..statusCode = HttpStatus.noContent
+          ..headers.set('ETag', '"0"');
+        await request.response.close();
+      }());
+    });
+    final api = MarketplaceApi(
+      baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+      accessTokenProvider: () async => 'session-token',
+    );
+    try {
+      const current = VersionedProfessionalAvailability(
+        schedule: null,
+        etag: '"0"',
+        version: 0,
+      );
+      final paused = await ProfessionalAvailabilityRepository(api: api).pause(
+        current,
+      );
+      expect(paused.exists, isFalse);
+      expect(paused.version, 0);
+      expect(paused.etag, '"0"');
+    } finally {
+      api.close(force: true);
+      await subscription.cancel();
+      await server.close(force: true);
+    }
+  });
+
+  test('propagates stale-version conflicts without retrying a mutation', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    var requests = 0;
+    final subscription = server.listen((request) {
+      unawaited(() async {
+        requests++;
+        request.response
+          ..statusCode = HttpStatus.conflict
+          ..headers.contentType = ContentType.json
+          ..write('{"message":"stale version","code":"version_conflict"}');
+        await request.response.close();
+      }());
+    });
+    final api = MarketplaceApi(
+      baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+      accessTokenProvider: () async => 'session-token',
+    );
+    try {
+      const current = VersionedProfessionalAvailability(
+        schedule: null,
+        etag: '"0"',
+        version: 0,
+      );
+      await expectLater(
+        ProfessionalAvailabilityRepository(api: api).replace(
+          current: current,
+          input: const ProfessionalAvailabilityScheduleInput(
+            timezone: 'UTC',
+            weeklyWindows: [],
+            exceptions: [],
+          ),
+        ),
+        throwsA(
+          isA<ApiException>().having(
+            (error) => error.isConflict,
+            'isConflict',
+            isTrue,
+          ),
+        ),
+      );
+      expect(requests, 1);
+    } finally {
+      api.close(force: true);
+      await subscription.cancel();
+      await server.close(force: true);
+    }
+  });
 }
