@@ -73,7 +73,7 @@ func (h *Handler) professionalAvailability(w http.ResponseWriter,r *http.Request
         schedule,err:=h.Store.ReplaceProviderAvailabilitySchedule(r.Context(),actor,input,expectedVersion)
         if err!=nil { writeAvailabilityScheduleError(w,err);return }
         w.Header().Set("ETag",strconv.Quote(strconv.Itoa(schedule.Version)))
-        writeJSON(w,http.StatusOK,map[string]any{"schedule":schedule})
+        writeJSON(w,http.StatusOK,map[string]any{"schedule":schedule,"version":schedule.Version})
     case http.MethodDelete:
         expectedVersion,err:=parseAvailabilityIfMatch(r)
         if err!=nil { writeAvailabilityScheduleError(w,err);return }
@@ -85,7 +85,7 @@ func (h *Handler) professionalAvailability(w http.ResponseWriter,r *http.Request
             return
         }
         w.Header().Set("ETag",strconv.Quote(strconv.Itoa(schedule.Version)))
-        writeJSON(w,http.StatusOK,map[string]any{"schedule":schedule})
+        writeJSON(w,http.StatusOK,map[string]any{"schedule":schedule,"version":schedule.Version})
     default:
         w.Header().Set("Allow","GET, PUT, DELETE")
         writeError(w,http.StatusMethodNotAllowed,"method not allowed")
