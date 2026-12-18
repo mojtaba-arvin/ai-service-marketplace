@@ -209,6 +209,37 @@ void main() {
     }
   });
 
+  test('does not open a request without a valid authenticated session', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    var requestCount = 0;
+    final subscription = server.listen((request) {
+      requestCount++;
+      unawaited(request.response.close());
+    });
+    final api = MarketplaceApi(
+      baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+      accessTokenProvider: () async => null,
+    );
+
+    try {
+      await expectLater(
+        api.request('GET', '/v1/professional/markets', authenticated: true),
+        throwsA(
+          isA<ApiException>().having(
+            (error) => error.statusCode,
+            'statusCode',
+            HttpStatus.unauthorized,
+          ),
+        ),
+      );
+      expect(requestCount, 0);
+    } finally {
+      api.close(force: true);
+      await subscription.cancel();
+      await server.close(force: true);
+    }
+  });
+
   test('rejects API responses larger than the configured limit', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final subscription = server.listen((request) {
