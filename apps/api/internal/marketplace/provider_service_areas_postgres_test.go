@@ -194,3 +194,25 @@ func TestProviderServiceAreaLifecyclePostgres(t *testing.T) {
         t.Fatalf("create without active market membership = %v",err)
     }
 }
+
+func TestProviderServiceAreaSupportsExtendedMarketCodePostgres(t *testing.T) {
+    pool,ctx := openProviderMarketTestDB(t)
+    installProviderServiceAreaMigration(t,ctx,pool)
+    store := &Store{DB:pool}
+    suffix := fmt.Sprint(time.Now().UnixNano())
+    tenantID := "provider-service-area-extended-market-" + suffix
+    actor,_,profile := createProviderMarketTestActor(t,ctx,pool,store,tenantID,"+1988","Extended market professional")
+    writeProviderServiceAreaCatalog(t,"MENA")
+    enrollProviderMarketForTest(t,ctx,pool,store,actor,"MENA")
+    item,created,err := store.CreateProviderServiceArea(ctx,actor,"MENA","region-1","city-1","area-1")
+    if err != nil || !created || item.MarketCode!="MENA" {
+        t.Fatalf("create extended-market service area = %#v created=%v err=%v",item,created,err)
+    }
+    var legacyCountryCode string
+    if err = pool.QueryRow(ctx,`SELECT country_code FROM provider_service_areas WHERE id=$1 AND provider_id=$2`,item.ID,profile.ID).Scan(&legacyCountryCode); err != nil {
+        t.Fatal(err)
+    }
+    if legacyCountryCode!="MENA" {
+        t.Fatalf("compatibility country_code=%q; want explicit market code MENA",legacyCountryCode)
+    }
+}
