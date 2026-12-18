@@ -50,6 +50,11 @@ func writeProviderServiceAreaCatalog(t *testing.T, marketCode string) {
             map[string]any{"code":"test-region","parent_code":nil,"level":"region","active":active,"sort_order":4,"labels":map[string]string{"en":"Test Region"}},
             map[string]any{"code":"test-city","parent_code":"test-region","level":"city","active":active,"sort_order":4,"labels":map[string]string{"en":"Test City"}},
             map[string]any{"code":"test-area","parent_code":"test-city","level":"area","active":active,"sort_order":4,"labels":map[string]string{"en":"Test Area"}},
+            map[string]any{"code":"region-2","parent_code":nil,"level":"region","active":active,"sort_order":5,"labels":map[string]string{"en":"Region Two"}},
+            map[string]any{"code":"city-2","parent_code":"region-2","level":"city","active":active,"sort_order":5,"labels":map[string]string{"en":"City Two"}},
+            map[string]any{"code":"area-3","parent_code":"city-2","level":"area","active":active,"sort_order":5,"labels":map[string]string{"en":"Area Three"}},
+            map[string]any{"code":"area-4","parent_code":"city-2","level":"area","active":active,"sort_order":6,"labels":map[string]string{"en":"Area Four"}},
+            map[string]any{"code":"area-5","parent_code":"city-2","level":"area","active":active,"sort_order":7,"labels":map[string]string{"en":"Area Five"}},
         },
     }
     raw,err := json.Marshal(document)
@@ -88,6 +93,34 @@ func TestProviderServiceAreaLifecyclePostgres(t *testing.T) {
     if err != nil || updated.Version != 2 || updated.AreaCode != "area-2" {
         t.Fatalf("update service area = %#v err=%v",updated,err)
     }
+    if _,err = store.UpdateProviderServiceArea(ctx,actor,"missing-service-area",marketCode,"region-1","city-1","area-1",1); !errors.Is(err,ErrProviderServiceAreaNotFound) {
+        t.Fatalf("stale service-area ID = %v; want not found",err)
+    }
+
+    concurrentArea,created,err := store.CreateProviderServiceArea(ctx,actor,marketCode,"region-2","city-2","area-3")
+    if err != nil || !created { t.Fatalf("create concurrent service area: %#v %v",concurrentArea,err) }
+    type updateResult struct { item ProviderServiceArea; err error }
+    startUpdates := make(chan struct{})
+    results := make(chan updateResult,2)
+    for _,targetArea := range []string{"area-4","area-5"} {
+        targetArea := targetArea
+        go func() {
+            <-startUpdates
+            item,updateErr := store.UpdateProviderServiceArea(ctx,actor,concurrentArea.ID,marketCode,"region-2","city-2",targetArea,1)
+            results <- updateResult{item:item,err:updateErr}
+        }()
+    }
+    close(startUpdates)
+    succeeded,conflicted := 0,0
+    for range 2 {
+        result := <-results
+        if result.err == nil { succeeded++; continue }
+        if errors.Is(result.err,ErrProviderServiceAreaVersionConflict) { conflicted++; continue }
+        t.Fatalf("concurrent update returned unexpected error: %v",result.err)
+    }
+    if succeeded != 1 || conflicted != 1 {
+        t.Fatalf("concurrent versioned updates: succeeded=%d conflicted=%d; want one each",succeeded,conflicted)
+    }
     if _,err = store.UpdateProviderServiceArea(ctx,actor,first.ID,marketCode,"region-1","city-1","area-1",1); !errors.Is(err,ErrProviderServiceAreaVersionConflict) {
         t.Fatalf("stale update = %v; want version conflict",err)
     }
@@ -95,6 +128,10 @@ func TestProviderServiceAreaLifecyclePostgres(t *testing.T) {
     otherActor,_,_ := createProviderMarketTestActor(t,ctx,pool,store,tenantID,"+1996","Other professional")
     if _,err = store.UpdateProviderServiceArea(ctx,otherActor,first.ID,marketCode,"region-1","city-1","area-1",2); !errors.Is(err,ErrProviderServiceAreaNotFound) {
         t.Fatalf("cross-provider update = %v; want not found",err)
+    }
+    otherTenantActor,_,_ := createProviderMarketTestActor(t,ctx,pool,store,"other-tenant-"+suffix,"+1994","Other tenant professional")
+    if _,err = store.UpdateProviderServiceArea(ctx,otherTenantActor,first.ID,marketCode,"region-1","city-1","area-1",2); !errors.Is(err,ErrProviderServiceAreaNotFound) {
+        t.Fatalf("cross-tenant update = %v; want not found",err)
     }
 
     inactive,err := store.DeactivateProviderServiceArea(ctx,actor,first.ID,2)
