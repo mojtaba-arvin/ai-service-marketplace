@@ -835,11 +835,19 @@ func writeProviderMarketError(w http.ResponseWriter, err error) {
     }
 }
 
+func writeProfessionalMarketAuthError(w http.ResponseWriter, err error) {
+    if errors.Is(err,ErrSessionInvalid) {
+        writeError(w,http.StatusUnauthorized,"authentication is required")
+        return
+    }
+    writeError(w,http.StatusForbidden,"professional membership is required")
+}
+
 func (h *Handler) professionalMarkets(w http.ResponseWriter, r *http.Request) {
     w.Header().Set("Cache-Control","private, no-store")
     actor, err := h.actorForRole(r,RoleProfessional)
     if err != nil {
-        writeError(w,http.StatusForbidden,"professional membership is required")
+        writeProfessionalMarketAuthError(w,err)
         return
     }
     memberships, err := h.Store.ListProviderMarketMemberships(r.Context(),actor)
@@ -854,7 +862,7 @@ func (h *Handler) putProfessionalMarket(w http.ResponseWriter, r *http.Request, 
     w.Header().Set("Cache-Control","private, no-store")
     actor, err := h.actorForRole(r,RoleProfessional)
     if err != nil {
-        writeError(w,http.StatusForbidden,"professional membership is required")
+        writeProfessionalMarketAuthError(w,err)
         return
     }
     membership, created, err := h.Store.SetProviderMarketMembership(r.Context(),actor,marketCode)
@@ -879,7 +887,7 @@ func (h *Handler) deleteProfessionalMarket(w http.ResponseWriter, r *http.Reques
     }
     actor, err := h.actorForRole(r,RoleProfessional)
     if err != nil {
-        writeError(w,http.StatusForbidden,"professional membership is required")
+        writeProfessionalMarketAuthError(w,err)
         return
     }
     membership, err := h.Store.DeactivateProviderMarketMembership(r.Context(),actor,marketCode,expectedVersion)

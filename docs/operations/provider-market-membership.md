@@ -25,3 +25,11 @@ A disabled market prevents new enrollment and reactivation. Existing memberships
 - #297 consumes this relation for market-aware provider analytics; it must not infer market from service-area rows.
 - Membership deactivation does not rewrite orders, assignments, bookings, or historical audit records.
 - Feature acceptance remains owned by the feature roadmap and is not changed by this API implementation.
+
+## Migration rollout and recovery
+
+Migration 072 is additive and the migration runner applies each file in its own transaction. It creates no historical memberships and does not rewrite service-area, order, booking, or assignment data. If any statement fails, the runner rolls back the complete migration transaction rather than leaving a partially applied schema.
+
+The migration adds a narrow unique index on `provider_profiles(id, tenant_id)` to support the tenant-consistent foreign key. Index creation scans the existing provider-profile table and blocks writes for the duration of the index build/transaction. Check the production table size and rollout window before applying it; if that table has become large, split the index into a separately planned concurrent-index rollout rather than silently running a long write-blocking migration.
+
+If the application release must be rolled back, roll back the API binary while retaining the membership and audit tables and their rows. Do not drop membership or audit history after enrollments exist. No destructive down migration is provided; any future data removal requires an explicit retention/export decision.

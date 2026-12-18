@@ -72,6 +72,7 @@ func openProviderMarketTestDB(t *testing.T) (*pgxpool.Pool,context.Context) {
         "006_provider_eligibility.sql",
         "007_market_config.sql",
         "022_identity_memberships.sql",
+        "025_auth_devices.sql",
         "052_identity_membership_lifecycle.sql",
         "072_provider_market_memberships.sql",
     }
@@ -327,6 +328,10 @@ func TestProfessionalMarketHTTPPostgres(t *testing.T) {
     if authErr != nil || resolvedActor.SubjectID != actor.SubjectID || resolvedActor.TenantID != tenantID {
         t.Fatalf("handler professional authentication mismatch: actor=%#v err=%v",resolvedActor,authErr)
     }
+    unauthenticated := callProviderMarketHTTP(t,handler,http.MethodGet,"/v1/professional/markets","","")
+    if unauthenticated.Code != http.StatusUnauthorized {
+        t.Fatalf("unauthenticated GET status=%d body=%s; want 401",unauthenticated.Code,unauthenticated.Body.String())
+    }
 
     list := callProviderMarketHTTP(t,handler,http.MethodGet,"/v1/professional/markets",token,"")
     if list.Code != http.StatusOK || list.Header().Get("Cache-Control") != "private, no-store" {
@@ -375,5 +380,48 @@ func TestProfessionalMarketHTTPPostgres(t *testing.T) {
     unknown := callProviderMarketHTTP(t,handler,http.MethodPut,"/v1/professional/markets/"+unknownCode,token,"")
     if unknown.Code != http.StatusNotFound {
         t.Fatalf("unknown market enrollment status=%d body=%s",unknown.Code,unknown.Body.String())
+    }
+}
+
+
+func TestProviderMarketMembershipAuditFailureRollsBackEnrollment(t *testing.T) {
+    pool,ctx := openProviderMarketTestDB(t)
+    store := &Store{DB:pool}
+    tenantID := "provider-market-audit-rollback-" + fmt.Sprint(time.Now().UnixNano())
+    actor,_,profile := createProviderMarketTestActor(t,ctx,pool,store,tenantID,"+1666","Audit rollback professional")
+    marketCode := createProviderMarketTestMarket(t,ctx,pool,true)
+
+    if _,err := pool.Exec(ctx,`
+        CREATE FUNCTION reject_provider_market_audit_insert()
+        RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+            RAISE EXCEPTION 'injected provider market audit failure';
+        END;
+        $$;
+        CREATE TRIGGER reject_provider_market_audit_insert
+        BEFORE INSERT ON provider_market_membership_audit
+        FOR EACH ROW EXECUTE FUNCTION reject_provider_market_audit_insert();
+    `); err != nil {
+        t.Fatal(err)
+    }
+
+    if _,_,err := store.SetProviderMarketMembership(ctx,actor,marketCode); err == nil {
+        t.Fatal("enrollment unexpectedly succeeded after audit insert failure")
+    }
+    var membershipCount,auditCount int
+    if err := pool.QueryRow(ctx,`
+        SELECT count(*) FROM provider_market_memberships
+        WHERE provider_id=$1 AND tenant_id=$2 AND market_code=$3
+    `,profile.ID,tenantID,marketCode).Scan(&membershipCount); err != nil {
+        t.Fatal(err)
+    }
+    if err := pool.QueryRow(ctx,`
+        SELECT count(*) FROM provider_market_membership_audit
+        WHERE provider_id=$1 AND tenant_id=$2 AND market_code=$3
+    `,profile.ID,tenantID,marketCode).Scan(&auditCount); err != nil {
+        t.Fatal(err)
+    }
+    if membershipCount != 0 || auditCount != 0 {
+        t.Fatalf("failed audit left partial state: memberships=%d audit=%d",membershipCount,auditCount)
     }
 }
