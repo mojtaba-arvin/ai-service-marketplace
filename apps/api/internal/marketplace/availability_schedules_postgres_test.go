@@ -27,8 +27,7 @@ func TestProfessionalAvailabilityScheduleLifecyclePostgres(t *testing.T) {
     suffix:=fmt.Sprint(time.Now().UnixNano())
     tenantID:="availability-schedule-"+suffix
     actor,_,profile:=createProviderMarketTestActor(t,ctx,pool,store,tenantID,"+1977","Schedule professional")
-    marketCode:="OM"
-    createProviderMarketTestMarket(t,ctx,pool,store,marketCode)
+    marketCode:=createProviderMarketTestMarket(t,ctx,pool,true)
     writeProviderServiceAreaCatalog(t,marketCode)
     enrollProviderMarketForTest(t,ctx,pool,store,actor,marketCode)
     area,created,err:=store.CreateProviderServiceArea(ctx,actor,marketCode,"region-1","city-1","area-1")
