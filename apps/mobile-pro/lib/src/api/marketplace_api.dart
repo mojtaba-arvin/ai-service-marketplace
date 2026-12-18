@@ -34,7 +34,7 @@ class ApiException implements Exception {
   bool get isForbidden => statusCode == HttpStatus.forbidden;
   bool get isNotFound => statusCode == HttpStatus.notFound;
   bool get isConflict => statusCode == HttpStatus.conflict;
-  bool get isPreconditionRequired => statusCode == HttpStatus.preconditionRequired;
+  bool get isPreconditionRequired => statusCode == 428;
   bool get isValidationError => statusCode == HttpStatus.unprocessableEntity;
   bool get isUnavailable => statusCode == HttpStatus.serviceUnavailable;
   bool get isRateLimited => statusCode == HttpStatus.tooManyRequests;
