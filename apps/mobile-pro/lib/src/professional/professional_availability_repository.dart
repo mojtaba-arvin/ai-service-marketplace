@@ -164,7 +164,10 @@ class ProfessionalAvailabilityRepository {
         : ProfessionalAvailabilitySchedule.fromJson(
             _asMap(rawSchedule),
           );
-    final etag = response.header('etag') ?? '"$version"';
+    final etag = response.header('etag');
+    if (etag == null) {
+      throw const FormatException('The availability response is missing its ETag.');
+    }
     _validateEtag(etag, version);
     if (schedule != null && schedule.version != version) {
       throw const FormatException(
@@ -207,7 +210,10 @@ class ProfessionalAvailabilityRepository {
       authenticated: true,
     );
     if (response.statusCode == 204) {
-      final etag = response.header('etag') ?? current.etag;
+      final etag = response.header('etag');
+      if (etag == null) {
+        throw const FormatException('The pause response is missing its ETag.');
+      }
       final version = _versionFromEtag(etag);
       return VersionedProfessionalAvailability(
         schedule: current.schedule,
@@ -230,7 +236,10 @@ class ProfessionalAvailabilityRepository {
     final schedule = ProfessionalAvailabilitySchedule.fromJson(
       _asMap(rawSchedule),
     );
-    final etag = response.header('etag') ?? '"$version"';
+    final etag = response.header('etag');
+    if (etag == null) {
+      throw const FormatException('The availability mutation is missing its ETag.');
+    }
     _validateEtag(etag, version);
     if (schedule.version != version) {
       throw const FormatException('The schedule version does not match its response envelope.');
