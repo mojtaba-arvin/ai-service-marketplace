@@ -10,7 +10,7 @@ ALTER TABLE provider_service_areas
     ADD COLUMN IF NOT EXISTS deactivated_at timestamptz;
 
 ALTER TABLE provider_service_areas
-    DROP CONSTRAINT IF EXISTS provider_service_areas_provider_id_country_code_region_code_city_code_area_code_key;
+    DROP CONSTRAINT IF EXISTS provider_service_areas_provider_id_country_code_region_code_key;
 ALTER TABLE provider_service_areas
     DROP CONSTRAINT IF EXISTS provider_service_areas_country_code_check;
 ALTER TABLE provider_service_areas
