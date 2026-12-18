@@ -137,7 +137,7 @@ func (s *Store) CreateProviderServiceArea(ctx context.Context, actor Actor, rawM
             if err = tx.Commit(ctx); err != nil { return ProviderServiceArea{},false,err }
             return item,false,nil
         }
-        previousVersion := item.Version
+        previous := item
         err = tx.QueryRow(ctx,`
             UPDATE provider_service_areas
             SET active=true,version=version+1,updated_by_identity_id=$2,updated_at=now(),deactivated_at=NULL
@@ -148,7 +148,7 @@ func (s *Store) CreateProviderServiceArea(ctx context.Context, actor Actor, rawM
             &item.Version,&item.CreatedAt,&item.UpdatedAt,&item.DeactivatedAt,
         )
         if err != nil { return ProviderServiceArea{},false,err }
-        if err = insertProviderServiceAreaAudit(ctx,tx,actor,providerID,tenantID,item,"reactivated",&previousVersion); err != nil {
+        if err = insertProviderServiceAreaAudit(ctx,tx,actor,providerID,tenantID,item,"reactivated",&previous); err != nil {
             return ProviderServiceArea{},false,err
         }
         if err = tx.Commit(ctx); err != nil { return ProviderServiceArea{},false,err }
@@ -207,7 +207,7 @@ func (s *Store) UpdateProviderServiceArea(ctx context.Context, actor Actor, id, 
         if err = tx.Commit(ctx); err != nil { return ProviderServiceArea{},err }
         return item,nil
     }
-    previousVersion := item.Version
+    previous := item
     err = tx.QueryRow(ctx,`
         UPDATE provider_service_areas
         SET region_code=$2,city_code=$3,area_code=$4,version=version+1,
@@ -218,7 +218,7 @@ func (s *Store) UpdateProviderServiceArea(ctx context.Context, actor Actor, id, 
         &item.ID,&item.MarketCode,&item.RegionCode,&item.CityCode,&item.AreaCode,&item.Active,
         &item.Version,&item.CreatedAt,&item.UpdatedAt,&item.DeactivatedAt)
     if err != nil { return ProviderServiceArea{},err }
-    if err = insertProviderServiceAreaAudit(ctx,tx,actor,providerID,tenantID,item,"updated",&previousVersion); err != nil {
+    if err = insertProviderServiceAreaAudit(ctx,tx,actor,providerID,tenantID,item,"updated",&previous); err != nil {
         return ProviderServiceArea{},err
     }
     if err = tx.Commit(ctx); err != nil { return ProviderServiceArea{},err }
@@ -244,6 +244,7 @@ func (s *Store) DeactivateProviderServiceArea(ctx context.Context, actor Actor, 
         if err = tx.Commit(ctx); err != nil { return ProviderServiceArea{},err }
         return item,nil
     }
+    if item.MarketCode == "" { return ProviderServiceArea{},ErrProviderServiceAreaMarketUnavailable }
     if expectedVersion == 0 { return ProviderServiceArea{},ErrProviderServiceAreaPreconditionRequired }
     if item.Version != expectedVersion { return ProviderServiceArea{},ErrProviderServiceAreaVersionConflict }
     previousVersion := item.Version
@@ -260,7 +261,7 @@ func (s *Store) DeactivateProviderServiceArea(ctx context.Context, actor Actor, 
         if err = tx.QueryRow(ctx,`SELECT tenant_id FROM provider_profiles WHERE id=$1`,providerID).Scan(&tenantID); err != nil {
             return ProviderServiceArea{},err
         }
-        if err = insertProviderServiceAreaAudit(ctx,tx,actor,providerID,tenantID,item,"deactivated",&previousVersion); err != nil {
+        if err = insertProviderServiceAreaAudit(ctx,tx,actor,providerID,tenantID,item,"deactivated",&previous); err != nil {
             return ProviderServiceArea{},err
         }
     }
@@ -268,23 +269,18 @@ func (s *Store) DeactivateProviderServiceArea(ctx context.Context, actor Actor, 
     return item,nil
 }
 
-func insertProviderServiceAreaAudit(ctx context.Context, tx pgx.Tx, actor Actor, providerID, tenantID string, item ProviderServiceArea, action string, previousVersion *int) error {
+func insertProviderServiceAreaAudit(ctx context.Context, tx pgx.Tx, actor Actor, providerID, tenantID string, item ProviderServiceArea, action string, previous *ProviderServiceArea) error {
     auditID,err := newID()
     if err != nil { return err }
     var previousRegion,previousCity,previousArea *string
     var previousActive *bool
-    if previousVersion != nil {
-        var old ProviderServiceArea
-        err = tx.QueryRow(ctx,`
-            SELECT region_code,city_code,area_code,NOT active FROM provider_service_areas WHERE id=$1
-        `,item.ID).Scan(&old.RegionCode,&old.CityCode,&old.AreaCode,&old.Active)
-        if err != nil { return err }
-        previousRegion=&old.RegionCode
-        previousCity=&old.CityCode
-        previousArea=&old.AreaCode
-        active := true
-        previousActive=&active
-        if action == "reactivated" { inactive:=false; previousActive=&inactive }
+    var previousVersion *int
+    if previous != nil {
+        previousRegion=&previous.RegionCode
+        previousCity=&previous.CityCode
+        previousArea=&previous.AreaCode
+        previousActive=&previous.Active
+        previousVersion=&previous.Version
     }
     _,err = tx.Exec(ctx,`
         INSERT INTO provider_service_area_audit(
