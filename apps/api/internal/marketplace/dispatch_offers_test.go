@@ -100,7 +100,7 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 		t.Fatalf("unauthorized professional acceptance must not mutate order: status=%q err=%v",suspendedOrderStatus,err)
 	}
 
-	order,created,err:=store.CreateScheduledOrder(ctx,customer,"dispatch-offer-race-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base,"OM","Muscat","Muscat","Al-Khuwair")
+	order,created,err:=store.CreateScheduledOrder(ctx,customer,"dispatch-offer-race-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base,"OM","muscat-region","muscat-city","al-khuwair")
 	if err!=nil || !created { t.Fatalf("create scheduled order: %#v %v",order,err) }
 	expires:=time.Now().UTC().Add(5*time.Minute)
 	wrongTenantOperator:=operator
@@ -170,7 +170,7 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM dispatch_offers WHERE order_id=$1 AND status='superseded'`,order.ID).Scan(&superseded); err!=nil { t.Fatal(err) }
 	if superseded!=1 { t.Fatalf("losing offer should be superseded, got %d",superseded) }
 
-	declineOrder,created,err:=store.CreateScheduledOrder(ctx,customer,"dispatch-offer-decline-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base.Add(90*time.Minute),"OM","Muscat","Muscat","Al-Khuwair")
+	declineOrder,created,err:=store.CreateScheduledOrder(ctx,customer,"dispatch-offer-decline-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base.Add(90*time.Minute),"OM","muscat-region","muscat-city","al-khuwair")
 	if err!=nil || !created { t.Fatalf("create decline order: %#v %v",declineOrder,err) }
 	declineOffers,err:=store.CreateDispatchOffers(ctx,operator,declineOrder.ID,[]string{providerA.ID},1,time.Now().UTC().Add(5*time.Minute))
 	if err!=nil { t.Fatal(err) }
@@ -436,7 +436,7 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	}
 
 	// A valid assignment belonging to another professional is not authority for this principal.
-	otherOrder,otherCreated,err:=store.CreateScheduledOrder(ctx,customer,"offline-reassigned-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base.Add(2*time.Hour),"OM","Muscat","Muscat","Al-Khuwair")
+	otherOrder,otherCreated,err:=store.CreateScheduledOrder(ctx,customer,"offline-reassigned-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base.Add(2*time.Hour),"OM","muscat-region","muscat-city","al-khuwair")
 	if err!=nil || !otherCreated { t.Fatalf("create second professional order: %#v %v",otherOrder,err) }
 	loserProviderID:=providerA.ID
 	if loserActor.SubjectID==proB.SubjectID { loserProviderID=providerB.ID }
@@ -469,7 +469,7 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	}
 
 	// An offer accepted after its expiry is not a valid offline precondition.
-	expiredOrder,expiredCreated,err:=store.CreateScheduledOrder(ctx,customer,"offline-expired-acceptance-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base.Add(3*time.Hour),"OM","Muscat","Muscat","Al-Khuwair")
+	expiredOrder,expiredCreated,err:=store.CreateScheduledOrder(ctx,customer,"offline-expired-acceptance-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base.Add(3*time.Hour),"OM","muscat-region","muscat-city","al-khuwair")
 	if err!=nil || !expiredCreated { t.Fatalf("create expired-acceptance order: %#v %v",expiredOrder,err) }
 	expiredRoundID,err:=newID()
 	if err!=nil { t.Fatal(err) }
