@@ -248,7 +248,9 @@ class ProfessionalAvailabilityRepository {
     }
     _validateEtag(etag, version);
     if (schedule.version != version) {
-      throw const FormatException('The schedule version does not match its response envelope.');
+      throw const FormatException(
+        'The schedule version does not match its response envelope.',
+      );
     }
     return VersionedProfessionalAvailability(
       schedule: schedule,
@@ -275,7 +277,9 @@ void _validateEtag(String etag, int version) {
 int _versionFromEtag(String etag) {
   final match = RegExp(r'^"(0|[1-9][0-9]*)"$').firstMatch(etag.trim());
   if (match == null) {
-    throw FormatException('A strong quoted availability ETag is required: $etag');
+    throw FormatException(
+      'A strong quoted availability ETag is required: $etag',
+    );
   }
   return int.parse(match.group(1)!);
 }
