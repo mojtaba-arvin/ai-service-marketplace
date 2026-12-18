@@ -314,6 +314,7 @@ func (s *Store) PauseProviderAvailabilitySchedule(ctx context.Context,actor Acto
     current,exists,err:=getAvailabilityScheduleTx(ctx,tx,providerID)
     if err!=nil { return ProviderAvailabilitySchedule{},false,err }
     if !exists {
+        if expectedVersion!=0 { return ProviderAvailabilitySchedule{},false,ErrAvailabilityVersionConflict }
         if err=tx.Commit(ctx);err!=nil { return ProviderAvailabilitySchedule{},false,err }
         return ProviderAvailabilitySchedule{},false,nil
     }
