@@ -93,6 +93,11 @@ func TestProviderServiceAreaLifecyclePostgres(t *testing.T) {
     if err != nil || updated.Version != 2 || updated.AreaCode != "area-2" {
         t.Fatalf("update service area = %#v err=%v",updated,err)
     }
+    duplicateTarget,created,err := store.CreateProviderServiceArea(ctx,actor,marketCode,"region-1","city-1","area-1")
+    if err != nil || !created { t.Fatalf("create duplicate target: %#v %v",duplicateTarget,err) }
+    if _,err = store.UpdateProviderServiceArea(ctx,actor,first.ID,marketCode,"region-1","city-1","area-1",2); !errors.Is(err,ErrProviderServiceAreaAlreadyExists) {
+        t.Fatalf("duplicate service-area update = %v; want conflict",err)
+    }
     if _,err = store.UpdateProviderServiceArea(ctx,actor,"missing-service-area",marketCode,"region-1","city-1","area-1",1); !errors.Is(err,ErrProviderServiceAreaNotFound) {
         t.Fatalf("stale service-area ID = %v; want not found",err)
     }
