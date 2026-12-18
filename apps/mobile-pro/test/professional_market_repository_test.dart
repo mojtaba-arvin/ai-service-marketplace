@@ -95,7 +95,9 @@ void main() {
       }
       await request.response.close();
     }
-    final subscription = server.listen((request) => unawaited(respond(request)));
+    final subscription = server.listen(
+      (request) => unawaited(respond(request)),
+    );
     final api = MarketplaceApi(
       baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
       accessTokenProvider: () async => 'session-token',
@@ -188,7 +190,7 @@ void main() {
     }
   });
 
-  test('legacy unscoped areas cannot be edited with invented market data', () async {
+  test('legacy unscoped areas cannot be edited', () async {
     final area = ProfessionalServiceArea(
       id: 'legacy-1',
       marketCode: '',
