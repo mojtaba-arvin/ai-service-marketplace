@@ -158,7 +158,6 @@ func providerAvailabilityProfileTx(ctx context.Context,tx pgx.Tx,actor Actor)(st
     `,actor.SubjectID,actor.TenantID).Scan(&providerID,&tenantID)
     if errors.Is(err,pgx.ErrNoRows) { return "","",ErrProviderNotEligible }
     if err!=nil { return "","",err }
-    if err=Authorize(actor,Resource{TenantID:tenantID,OwnerID:actor.SubjectID},ActionProfileUpdate);err!=nil { return "","",err }
     return providerID,tenantID,nil
 }
 
