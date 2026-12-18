@@ -20,7 +20,7 @@ void main() {
         request.response
           ..statusCode = HttpStatus.ok
           ..headers.contentType = ContentType.json
-          ..headers.set(HttpHeaders.etagHeader, '"2"')
+          ..headers.set('ETag', '"2"')
           ..write('{"schedule":{"version":2},"version":2}');
         await request.response.close();
       }());
@@ -61,7 +61,7 @@ void main() {
       unawaited(() async {
         request.response
           ..statusCode = HttpStatus.noContent
-          ..headers.set(HttpHeaders.etagHeader, '"3"');
+          ..headers.set('ETag', '"3"');
         await request.response.close();
       }());
     });
