@@ -109,7 +109,9 @@ class ProfessionalAvailabilitySchedule {
     final weekly = json['weekly_windows'];
     final exceptions = json['exceptions'];
     if (weekly is! List || exceptions is! List) {
-      throw const FormatException('The availability schedule collections are invalid.');
+      throw const FormatException(
+        'The availability schedule collections are invalid.',
+      );
     }
     return ProfessionalAvailabilitySchedule(
       timezone: _requiredString(json, 'timezone'),
@@ -165,7 +167,9 @@ class ProfessionalAvailabilityRepository {
     final etag = response.header('etag') ?? '"$version"';
     _validateEtag(etag, version);
     if (schedule != null && schedule.version != version) {
-      throw const FormatException('The schedule version does not match its response envelope.');
+      throw const FormatException(
+        'The schedule version does not match its response envelope.',
+      );
     }
     return VersionedProfessionalAvailability(
       schedule: schedule,
@@ -219,7 +223,9 @@ class ProfessionalAvailabilityRepository {
     final version = _requiredInt(body, 'version');
     final rawSchedule = body['schedule'];
     if (rawSchedule == null) {
-      throw const FormatException('A successful schedule mutation must return a schedule.');
+      throw const FormatException(
+        'A successful schedule mutation must return a schedule.',
+      );
     }
     final schedule = ProfessionalAvailabilitySchedule.fromJson(
       _asMap(rawSchedule),
