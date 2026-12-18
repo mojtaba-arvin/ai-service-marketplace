@@ -20,6 +20,13 @@ func installProviderServiceAreaMigration(t *testing.T, ctx context.Context, pool
     if _,err = execMigrationScript(ctx,pool,raw); err != nil { t.Fatalf("apply migration 073: %v",err) }
 }
 
+func enrollProviderMarketForTest(t *testing.T, ctx context.Context, pool *pgxpool.Pool, store *Store, actor Actor, marketCode string) {
+    t.Helper()
+    if _,err := pool.Exec(ctx,`INSERT INTO markets(code,default_locale,currency,timezone,policy_version,enabled) VALUES($1,'en','USD','UTC','service-area-test-1',true) ON CONFLICT(code) DO NOTHING`,marketCode); err != nil { t.Fatal(err) }
+    if err := store.EnsureIdentityMembership(ctx,actor.SubjectID,actor.TenantID,RoleProfessional); err != nil { t.Fatal(err) }
+    if _,_,err := store.SetProviderMarketMembership(ctx,actor,marketCode); err != nil { t.Fatal(err) }
+}
+
 func writeProviderServiceAreaCatalog(t *testing.T, marketCode string) {
     t.Helper()
     directory := t.TempDir()
@@ -37,6 +44,12 @@ func writeProviderServiceAreaCatalog(t *testing.T, marketCode string) {
             map[string]any{"code":city,"parent_code":region,"level":"city","active":active,"sort_order":one,"labels":map[string]string{"en":"City"}},
             map[string]any{"code":"area-1","parent_code":city,"level":"area","active":active,"sort_order":one,"labels":map[string]string{"en":"Area"}},
             map[string]any{"code":"area-2","parent_code":city,"level":"area","active":active,"sort_order":2,"labels":map[string]string{"en":"Other area"}},
+            map[string]any{"code":"muscat-region","parent_code":nil,"level":"region","active":active,"sort_order":3,"labels":map[string]string{"en":"Muscat Region"}},
+            map[string]any{"code":"muscat-city","parent_code":"muscat-region","level":"city","active":active,"sort_order":3,"labels":map[string]string{"en":"Muscat City"}},
+            map[string]any{"code":"al-khuwair","parent_code":"muscat-city","level":"area","active":active,"sort_order":3,"labels":map[string]string{"en":"Al Khuwair"}},
+            map[string]any{"code":"test-region","parent_code":nil,"level":"region","active":active,"sort_order":4,"labels":map[string]string{"en":"Test Region"}},
+            map[string]any{"code":"test-city","parent_code":"test-region","level":"city","active":active,"sort_order":4,"labels":map[string]string{"en":"Test City"}},
+            map[string]any{"code":"test-area","parent_code":"test-city","level":"area","active":active,"sort_order":4,"labels":map[string]string{"en":"Test Area"}},
         },
     }
     raw,err := json.Marshal(document)
