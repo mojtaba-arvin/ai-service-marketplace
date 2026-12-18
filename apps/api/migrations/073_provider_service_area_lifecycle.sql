@@ -19,9 +19,16 @@ CREATE UNIQUE INDEX IF NOT EXISTS provider_service_areas_market_tuple_uidx
     ON provider_service_areas (provider_id,market_code,region_code,city_code,area_code)
     WHERE market_code IS NOT NULL;
 
-ALTER TABLE provider_service_areas
-    ADD CONSTRAINT provider_service_areas_market_fk
-    FOREIGN KEY (market_code) REFERENCES markets(code) ON DELETE RESTRICT;
+DO $ BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conname='provider_service_areas_market_fk'
+          AND conrelid='provider_service_areas'::regclass
+    ) THEN
+        ALTER TABLE provider_service_areas
+            ADD CONSTRAINT provider_service_areas_market_fk
+            FOREIGN KEY (market_code) REFERENCES markets(code) ON DELETE RESTRICT;
+    END IF;
+END $;
 
 CREATE INDEX IF NOT EXISTS provider_service_areas_market_provider_active_idx
     ON provider_service_areas (market_code, provider_id, active, region_code, city_code, area_code)
