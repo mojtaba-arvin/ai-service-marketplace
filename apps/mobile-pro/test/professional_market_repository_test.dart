@@ -50,7 +50,8 @@ void main() {
             },
           }),
         );
-      } else if (request.uri.path == '/v1/professional/service-areas') {
+      } else if (request.uri.path == '/v1/professional/service-areas' &&
+          request.method == 'GET') {
         request.response.write(
           jsonEncode({
             'service_areas': [
@@ -80,7 +81,8 @@ void main() {
             },
           }),
         );
-      } else {
+      } else if (request.uri.path == '/v1/professional/service-areas' &&
+          request.method == 'POST') {
         request.response.write(
           jsonEncode({
             'service_area': {
