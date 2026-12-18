@@ -26,11 +26,43 @@ func openProviderMarketTestDB(t *testing.T) (*pgxpool.Pool,context.Context) {
     }
     ctx,cancel := context.WithTimeout(context.Background(),90*time.Second)
     t.Cleanup(cancel)
-    pool,err := pgxpool.New(ctx,dsn)
+    adminPool,err := pgxpool.New(ctx,dsn)
     if err != nil {
         t.Fatal(err)
     }
-    t.Cleanup(pool.Close)
+    schemaID,err := newID()
+    if err != nil {
+        adminPool.Close()
+        t.Fatal(err)
+    }
+    schemaName := "provider_market_test_" + strings.ReplaceAll(schemaID,"-","")
+    if _,err = adminPool.Exec(ctx,"CREATE SCHEMA "+schemaName); err != nil {
+        adminPool.Close()
+        t.Fatal(err)
+    }
+    config,err := pgxpool.ParseConfig(dsn)
+    if err != nil {
+        _,_ = adminPool.Exec(ctx,"DROP SCHEMA "+schemaName+" CASCADE")
+        adminPool.Close()
+        t.Fatal(err)
+    }
+    if config.ConnConfig.RuntimeParams == nil {
+        config.ConnConfig.RuntimeParams = map[string]string{}
+    }
+    config.ConnConfig.RuntimeParams["search_path"] = schemaName + ",public"
+    pool,err := pgxpool.NewWithConfig(ctx,config)
+    if err != nil {
+        _,_ = adminPool.Exec(ctx,"DROP SCHEMA "+schemaName+" CASCADE")
+        adminPool.Close()
+        t.Fatal(err)
+    }
+    t.Cleanup(func() {
+        pool.Close()
+        cleanupCtx,cleanupCancel := context.WithTimeout(context.Background(),15*time.Second)
+        defer cleanupCancel()
+        _,_ = adminPool.Exec(cleanupCtx,"DROP SCHEMA "+schemaName+" CASCADE")
+        adminPool.Close()
+    })
     migrations := []string{
         "001_walking_skeleton.sql",
         "002_identity.sql",
@@ -81,7 +113,7 @@ func createProviderMarketTestActor(t *testing.T, ctx context.Context, pool *pgxp
     return actor,session.AccessToken,profile
 }
 
-func createProviderMarketTestMarket(t *testing.T, ctx context.Context, pool *pgxpool.Pool, enabled bool) string {
+func unusedProviderMarketCode(t *testing.T, ctx context.Context, pool *pgxpool.Pool) string {
     t.Helper()
     start := int(time.Now().UnixNano()%676)
     for offset:=0;offset<676;offset++ {
@@ -91,20 +123,25 @@ func createProviderMarketTestMarket(t *testing.T, ctx context.Context, pool *pgx
         if err := pool.QueryRow(ctx,`SELECT EXISTS(SELECT 1 FROM markets WHERE code=$1)`,code).Scan(&exists); err != nil {
             t.Fatal(err)
         }
-        if exists {
-            continue
-        }
-        _,err := pool.Exec(ctx,`
-            INSERT INTO markets(code,default_locale,currency,timezone,policy_version,enabled)
-            VALUES($1,'en','USD','UTC','provider-market-test-1',$2)
-        `,code,enabled)
-        if err == nil {
+        if !exists {
             return code
         }
-        t.Fatalf("insert test market %s: %v",code,err)
     }
     t.Fatal("no unused two-letter market code available")
     return ""
+}
+
+func createProviderMarketTestMarket(t *testing.T, ctx context.Context, pool *pgxpool.Pool, enabled bool) string {
+    t.Helper()
+    code := unusedProviderMarketCode(t,ctx,pool)
+    _,err := pool.Exec(ctx,`
+        INSERT INTO markets(code,default_locale,currency,timezone,policy_version,enabled)
+        VALUES($1,'en','USD','UTC','provider-market-test-1',$2)
+    `,code,enabled)
+    if err != nil {
+        t.Fatalf("insert test market %s: %v",code,err)
+    }
+    return code
 }
 
 func countProviderMarketAudit(t *testing.T, ctx context.Context, pool *pgxpool.Pool, membershipID string) int {
@@ -134,6 +171,16 @@ func TestProviderMarketMembershipPostgres(t *testing.T) {
     }
     if count := countProviderMarketAudit(t,ctx,pool,first.ID); count != 1 {
         t.Fatalf("idempotent enrollment produced %d audit events; want 1",count)
+    }
+    if _,err = pool.Exec(ctx,`UPDATE markets SET enabled=false WHERE code=$1`,marketCode); err != nil {
+        t.Fatal(err)
+    }
+    disabledReplay,created,err := store.SetProviderMarketMembership(ctx,actor,marketCode)
+    if err != nil || created || disabledReplay.MarketEnabled || disabledReplay.Version != 1 {
+        t.Fatalf("existing enrollment after market disable = %#v, created=%v, err=%v",disabledReplay,created,err)
+    }
+    if _,err = pool.Exec(ctx,`UPDATE markets SET enabled=true WHERE code=$1`,marketCode); err != nil {
+        t.Fatal(err)
     }
 
     if _,err = store.DeactivateProviderMarketMembership(ctx,actor,marketCode,0); !errors.Is(err,ErrProviderMarketPreconditionRequired) {
@@ -308,7 +355,8 @@ func TestProfessionalMarketHTTPPostgres(t *testing.T) {
         t.Fatalf("cross-provider list leaked membership: status=%d body=%s",otherList.Code,otherList.Body.String())
     }
 
-    unknown := callProviderMarketHTTP(t,handler,http.MethodPut,"/v1/professional/markets/ZZZZ",token,"")
+    unknownCode := unusedProviderMarketCode(t,ctx,pool)
+    unknown := callProviderMarketHTTP(t,handler,http.MethodPut,"/v1/professional/markets/"+unknownCode,token,"")
     if unknown.Code != http.StatusNotFound {
         t.Fatalf("unknown market enrollment status=%d body=%s",unknown.Code,unknown.Body.String())
     }
