@@ -498,6 +498,8 @@ func (h *Handler) serveMVP(w http.ResponseWriter, r *http.Request) bool {
             h.deleteProfessionalMarket(w,r,marketCode)
         }
         return true
+    case (r.Method == http.MethodGet || r.Method == http.MethodPut || r.Method == http.MethodDelete) && path == "/v1/professional/availability":
+        h.professionalAvailability(w,r); return true
     case r.Method == http.MethodGet && path == "/v1/professional/profile":
         h.professionalProfile(w,r); return true
     case r.Method == http.MethodPost && path == "/v1/professional/profile":
@@ -929,8 +931,18 @@ func (h *Handler) professionalProfile(w http.ResponseWriter, r *http.Request) {
                 JOIN markets m ON m.code=sa.market_code AND m.enabled=true
                 WHERE sa.provider_id=$1 AND sa.active=true
             ) AND
-            EXISTS(SELECT 1 FROM provider_availability_windows
-                   WHERE provider_id=$1 AND window_type='available' AND end_at>now())
+            (
+                EXISTS(SELECT 1 FROM provider_availability_windows
+                       WHERE provider_id=$1 AND window_type='available' AND end_at>now())
+                OR EXISTS(
+                    SELECT 1 FROM provider_availability_schedules s
+                    WHERE s.provider_id=$1 AND s.enabled=true AND (
+                        jsonb_array_length(s.weekly_windows)>0 OR EXISTS(
+                            SELECT 1 FROM jsonb_array_elements(s.exceptions) e WHERE e->>'type'='available'
+                        )
+                    )
+                )
+            )
     `,profile.ID,actor.TenantID).Scan(&qualified)
     if err != nil {
         writeError(w,http.StatusInternalServerError,"could not load professional qualification")
