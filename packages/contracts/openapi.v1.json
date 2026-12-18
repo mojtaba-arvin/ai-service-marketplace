@@ -10382,17 +10382,6 @@
       }
     },
     "/v1/professional/service-areas/{service_area_id}": {
-      "parameters": [
-        {
-          "name": "service_area_id",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string",
-            "maxLength": 200
-          }
-        }
-      ],
       "patch": {
         "summary": "Update a service area owned by the authenticated professional",
         "operationId": "update_professional_service_area",
@@ -10408,6 +10397,15 @@
           }
         ],
         "parameters": [
+          {
+            "name": "service_area_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
           {
             "name": "If-Match",
             "in": "header",
@@ -10515,6 +10513,15 @@
           }
         ],
         "parameters": [
+          {
+            "name": "service_area_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
           {
             "name": "If-Match",
             "in": "header",
