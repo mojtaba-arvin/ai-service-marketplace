@@ -14,6 +14,9 @@ func TestNormalizeProviderServiceAreaInput(t *testing.T) {
     if _,_,_,_,err = normalizeProviderServiceAreaInput("bad code","region-1","city-1","area-1"); !errors.Is(err,ErrInvalidProviderMarketCode) {
         t.Fatalf("invalid market code error = %v",err)
     }
+    if market,_,_,_,err = normalizeProviderServiceAreaInput("mena","region-1","city-1","area-1"); err != nil || market!="MENA" {
+        t.Fatalf("valid extended market code normalization = %q, %v",market,err)
+    }
     if _,_,_,_,err = normalizeProviderServiceAreaInput("OM","region with spaces","city-1","area-1"); !errors.Is(err,ErrInvalidGeographyRequest) {
         t.Fatalf("invalid geography code error = %v",err)
     }
