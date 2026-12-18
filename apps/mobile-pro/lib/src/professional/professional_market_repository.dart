@@ -302,10 +302,11 @@ class ProfessionalMarketRepository {
       if (parentCode != null && parentCode.trim().isNotEmpty)
         'parent_code': _requiredCode(parentCode, 'parentCode'),
     };
+    final encodedMarketCode = Uri.encodeComponent(
+      _normalizeMarketCode(marketCode),
+    );
     final response = await api.get(
-      '/v1/markets/${Uri.encodeComponent(
-        _normalizeMarketCode(marketCode),
-      )}/geography',
+      '/v1/markets/$encodedMarketCode/geography',
       query: query,
     );
     return GeographyPage.fromJson(_asMap(response));
