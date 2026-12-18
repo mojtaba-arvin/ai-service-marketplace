@@ -476,6 +476,15 @@ func (h *Handler) serveMVP(w http.ResponseWriter, r *http.Request) bool {
         h.orderTimeline(w,r); return true
     case r.Method == http.MethodPost && strings.HasPrefix(path,"/v1/orders/") && strings.HasSuffix(path,"/cancel"):
         h.cancelOrder(w,r); return true
+    case r.Method == http.MethodGet && path == "/v1/professional/service-areas":
+        h.professionalServiceAreas(w,r); return true
+    case r.Method == http.MethodPost && path == "/v1/professional/service-areas":
+        h.createProfessionalServiceArea(w,r); return true
+    case (r.Method == http.MethodPatch || r.Method == http.MethodDelete) && strings.HasPrefix(path,"/v1/professional/service-areas/"):
+        id,ok := parseProfessionalServiceAreaPath(path)
+        if !ok { writeError(w,http.StatusNotFound,"not found"); return true }
+        if r.Method == http.MethodPatch { h.updateProfessionalServiceArea(w,r,id) } else { h.deleteProfessionalServiceArea(w,r,id) }
+        return true
     case r.Method == http.MethodGet && path == "/v1/professional/markets":
         h.professionalMarkets(w,r); return true
     case (r.Method == http.MethodPut || r.Method == http.MethodDelete) && strings.HasPrefix(path,"/v1/professional/markets/"):
