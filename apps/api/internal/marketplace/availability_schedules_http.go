@@ -12,9 +12,10 @@ import (
 func parseAvailabilityIfMatch(r *http.Request)(int,error) {
     value:=strings.TrimSpace(r.Header.Get("If-Match"))
     if value=="" { return 0,ErrAvailabilityPreconditionRequired }
-    value=strings.TrimSpace(strings.TrimPrefix(value,"W/"))
-    value=strings.Trim(value,"\"")
-    version,err:=strconv.Atoi(value)
+    if len(value)<2 || value[0]!='"' || value[len(value)-1]!='"' {
+        return 0,ErrInvalidAvailabilityPrecondition
+    }
+    version,err:=strconv.Atoi(value[1:len(value)-1])
     if err!=nil || version<0 { return 0,ErrInvalidAvailabilityPrecondition }
     return version,nil
 }
@@ -61,7 +62,7 @@ func (h *Handler) professionalAvailability(w http.ResponseWriter,r *http.Request
     case http.MethodPut:
         expectedVersion,err:=parseAvailabilityIfMatch(r)
         if err!=nil { writeAvailabilityScheduleError(w,err);return }
-        decoder:=json.NewDecoder(r.Body)
+        decoder:=json.NewDecoder(http.MaxBytesReader(w,r.Body,64*1024))
         decoder.DisallowUnknownFields()
         var input ProviderAvailabilityScheduleInput
         if err=decoder.Decode(&input);err!=nil {
