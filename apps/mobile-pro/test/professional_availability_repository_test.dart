@@ -183,6 +183,30 @@ void main() {
         ),
         throwsA(isA<FormatException>()),
       );
+
+      const mismatch = VersionedProfessionalAvailability(
+        schedule: ProfessionalAvailabilitySchedule(
+          timezone: 'UTC',
+          enabled: true,
+          version: 1,
+          weeklyWindows: [],
+          exceptions: [],
+        ),
+        etag: '"2"',
+        version: 2,
+      );
+      await expectLater(
+        ProfessionalAvailabilityRepository(api: api).replace(
+          current: mismatch,
+          input: const ProfessionalAvailabilityScheduleInput(
+            timezone: 'UTC',
+            weeklyWindows: [],
+            exceptions: [],
+          ),
+        ),
+        throwsA(isA<ArgumentError>()),
+      );
+
     } finally {
       api.close(force: true);
     }
