@@ -42,9 +42,9 @@ void main() {
     final subscription = server.listen((request) {
       unawaited(() async {
         ifMatch = request.headers.value('If-Match');
-        received =
-            jsonDecode(await utf8.decoder.bind(request).join())
-                as Map<String, dynamic>;
+        received = jsonDecode(
+          await utf8.decoder.bind(request).join(),
+        ) as Map<String, dynamic>;
         request.response
           ..statusCode = HttpStatus.ok
           ..headers.contentType = ContentType.json
@@ -52,18 +52,18 @@ void main() {
           ..write(
             jsonEncode({
               'schedule': {
-              'timezone': 'Europe/Berlin',
-              'enabled': true,
-              'version': 1,
-              'weekly_windows': [
-                {
-                  'service_area_id': 'area-1',
-                  'weekday': 1,
-                  'start_time': '09:00',
-                  'end_time': '17:00',
-                },
-              ],
-              'exceptions': [],
+                'timezone': 'Europe/Berlin',
+                'enabled': true,
+                'version': 1,
+                'weekly_windows': [
+                  {
+                    'service_area_id': 'area-1',
+                    'weekday': 1,
+                    'start_time': '09:00',
+                    'end_time': '17:00',
+                  },
+                ],
+                'exceptions': [],
               },
               'version': 1,
             }),
@@ -93,12 +93,8 @@ void main() {
         ],
         exceptions: [],
       );
-      final updated = await ProfessionalAvailabilityRepository(
-        api: api,
-      ).replace(
-        current: current,
-        input: input,
-      );
+      final updated = await ProfessionalAvailabilityRepository(api: api)
+          .replace(current: current, input: input);
       expect(ifMatch, '"0"');
       expect(received?['timezone'], 'Europe/Berlin');
       expect((received?['weekly_windows'] as List).length, 1);
@@ -125,10 +121,10 @@ void main() {
           ..write(
             jsonEncode({
               'schedule': {
-              'timezone': 'UTC',
-              'enabled': false,
-              'version': 3,
-              'weekly_windows': [],
+                'timezone': 'UTC',
+                'enabled': false,
+                'version': 3,
+                'weekly_windows': [],
                 'exceptions': [],
               },
               'version': 3,
@@ -154,9 +150,8 @@ void main() {
         etag: '"2"',
         version: 2,
       );
-      final paused = await ProfessionalAvailabilityRepository(
-        api: api,
-      ).pause(current);
+      final paused = await ProfessionalAvailabilityRepository(api: api)
+          .pause(current);
       expect(ifMatch, '"2"');
       expect(paused.version, 3);
       expect(paused.enabled, isFalse);
@@ -236,9 +231,8 @@ void main() {
         etag: '"0"',
         version: 0,
       );
-      final paused = await ProfessionalAvailabilityRepository(api: api).pause(
-        current,
-      );
+      final paused = await ProfessionalAvailabilityRepository(api: api)
+          .pause(current);
       expect(paused.exists, isFalse);
       expect(paused.version, 0);
       expect(paused.etag, '"0"');
@@ -476,16 +470,18 @@ void main() {
           request.response
             ..statusCode = HttpStatus.ok
             ..headers.set('ETag', '"1"')
-            ..write(jsonEncode({
-              'version': 1,
-              'schedule': {
-                'timezone': 'UTC',
-                'enabled': true,
+            ..write(
+              jsonEncode({
                 'version': 1,
-                'weekly_windows': [],
-                'exceptions': [],
-              },
-            }));
+                'schedule': {
+                  'timezone': 'UTC',
+                  'enabled': true,
+                  'version': 1,
+                  'weekly_windows': [],
+                  'exceptions': [],
+                },
+              }),
+            );
         } else {
           request.response
             ..statusCode = HttpStatus.noContent
@@ -524,5 +520,4 @@ void main() {
       await server.close(force: true);
     }
   });
-
 }
