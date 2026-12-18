@@ -66,6 +66,6 @@ func TestProviderEligibilityPostgres(t *testing.T) {
 	wrongArea,err:=store.FindEligibleProviders(ctx,category.ID,"OM","other-region","other-city","other-area")
 	if err!=nil || len(wrongArea)!=0 { t.Fatalf("wrong area must return no providers: %#v %v",wrongArea,err) }
 	if err=store.SetCategoryEnabled(ctx,category.ID,false); err!=nil { t.Fatal(err) }
-	candidates,err=store.FindEligibleProviders(ctx,category.ID,"OM","Muscat","Muscat","Al-Khuwair")
+	candidates,err=store.FindEligibleProviders(ctx,category.ID,"OM","muscat-region","muscat-city","al-khuwair")
 	if err!=nil || len(candidates)!=0 { t.Fatalf("disabled category must return no candidates: %#v %v",candidates,err) }
 }
