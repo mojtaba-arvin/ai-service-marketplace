@@ -49,8 +49,9 @@ void main() {
           ..statusCode = HttpStatus.ok
           ..headers.contentType = ContentType.json
           ..headers.set('ETag', '"1"')
-          ..write(jsonEncode({
-            'schedule': {
+          ..write(
+            jsonEncode({
+              'schedule': {
               'timezone': 'Europe/Berlin',
               'enabled': true,
               'version': 1,
@@ -63,9 +64,10 @@ void main() {
                 },
               ],
               'exceptions': [],
-            },
-            'version': 1,
-          }));
+              },
+              'version': 1,
+            }),
+          );
         await request.response.close();
       }());
     });
@@ -120,16 +122,18 @@ void main() {
           ..statusCode = HttpStatus.ok
           ..headers.contentType = ContentType.json
           ..headers.set('ETag', '"3"')
-          ..write(jsonEncode({
-            'schedule': {
+          ..write(
+            jsonEncode({
+              'schedule': {
               'timezone': 'UTC',
               'enabled': false,
               'version': 3,
               'weekly_windows': [],
-              'exceptions': [],
-            },
-            'version': 3,
-          }));
+                'exceptions': [],
+              },
+              'version': 3,
+            }),
+          );
         await request.response.close();
       }());
     });
@@ -293,7 +297,6 @@ void main() {
     }
   });
 
-
   test('reads a populated schedule with its exact ETag', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final subscription = server.listen((request) {
@@ -402,7 +405,6 @@ void main() {
       await server.close(force: true);
     }
   });
-
 
   test('204 pause preserves the schedule snapshot as disabled', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
