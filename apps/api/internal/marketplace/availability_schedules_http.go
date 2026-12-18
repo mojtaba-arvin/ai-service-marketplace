@@ -50,7 +50,7 @@ func (h *Handler) professionalAvailability(w http.ResponseWriter,r *http.Request
         schedule,exists,err:=h.Store.GetProviderAvailabilitySchedule(r.Context(),actor)
         if err!=nil { writeAvailabilityScheduleError(w,err);return }
         if !exists {
-            w.Header().Set("ETag",\"\\\"0\\\"\")
+            w.Header().Set("ETag",strconv.Quote("0"))
             writeJSON(w,http.StatusOK,map[string]any{"schedule":nil,"version":0})
             return
         }
@@ -80,7 +80,7 @@ func (h *Handler) professionalAvailability(w http.ResponseWriter,r *http.Request
         schedule,exists,err:=h.Store.PauseProviderAvailabilitySchedule(r.Context(),actor,expectedVersion)
         if err!=nil { writeAvailabilityScheduleError(w,err);return }
         if !exists {
-            w.Header().Set("ETag",\"\\\"0\\\"\")
+            w.Header().Set("ETag",strconv.Quote("0"))
             w.WriteHeader(http.StatusNoContent)
             return
         }
