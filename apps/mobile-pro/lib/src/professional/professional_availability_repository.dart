@@ -103,9 +103,7 @@ class ProfessionalAvailabilitySchedule {
   final List<ProfessionalAvailabilityException> exceptions;
   final DateTime? updatedAt;
 
-  factory ProfessionalAvailabilitySchedule.fromJson(
-    Map<String, dynamic> json,
-  ) {
+  factory ProfessionalAvailabilitySchedule.fromJson(Map<String, dynamic> json) {
     final weekly = json['weekly_windows'];
     final exceptions = json['exceptions'];
     if (weekly is! List || exceptions is! List) {
