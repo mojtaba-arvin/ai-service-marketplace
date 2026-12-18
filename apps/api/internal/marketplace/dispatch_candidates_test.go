@@ -20,7 +20,7 @@ func TestDispatchCandidatesRequireAllEligibilityAndAvailabilityGatesPostgres(t *
 	pool,err:=pgxpool.New(ctx,dsn)
 	if err!=nil { t.Fatal(err) }
 	defer pool.Close()
-	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","004_catalog.sql","005_pricing.sql","006_provider_eligibility.sql","007_market_config.sql","026_market_config_audit.sql","008_catalog_localization.sql","015_order_schedule.sql","022_identity_memberships.sql","023_order_tenant_scope.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","016_cancellation_policy.sql","017_provider_availability.sql","064_identity_address_book.sql"} {
+	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","004_catalog.sql","005_pricing.sql","006_provider_eligibility.sql","007_market_config.sql","026_market_config_audit.sql","008_catalog_localization.sql","015_order_schedule.sql","022_identity_memberships.sql","023_order_tenant_scope.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","016_cancellation_policy.sql","017_provider_availability.sql","064_identity_address_book.sql","072_provider_market_memberships.sql","073_provider_service_area_lifecycle.sql"} {
 		migration,readErr:=os.ReadFile(filepath.Join("..","..","migrations",name))
 		if readErr!=nil { t.Fatal(readErr) }
 		if _,err=execMigrationScript(ctx, pool, migration); err!=nil { t.Fatalf("apply %s: %v",name,err) }
@@ -52,7 +52,8 @@ func TestDispatchCandidatesRequireAllEligibilityAndAvailabilityGatesPostgres(t *
 		provider,createErr:=store.CreateProviderProfile(ctx,actor,name)
 		if createErr!=nil { t.Fatal(createErr) }
 		if createErr=store.AddProviderSkill(ctx,actor,provider.ID,category.ID); createErr!=nil { t.Fatal(createErr) }
-		if createErr=store.AddProviderServiceArea(ctx,actor,provider.ID,"OM","Muscat","Muscat","Al-Khuwair"); createErr!=nil { t.Fatal(createErr) }
+		enrollProviderMarketForTest(t,ctx,pool,store,actor,"OM")
+		if createErr=store.AddProviderServiceArea(ctx,actor,provider.ID,"OM","muscat-region","muscat-city","al-khuwair"); createErr!=nil { t.Fatal(createErr) }
 		if createErr=store.VerifyProviderProfile(ctx,operator,provider.ID); createErr!=nil { t.Fatal(createErr) }
 		if createErr=store.VerifyProviderSkill(ctx,operator,provider.ID,category.ID); createErr!=nil { t.Fatal(createErr) }
 		if createErr=store.SetProviderActive(ctx,operator,provider.ID,true); createErr!=nil { t.Fatal(createErr) }
@@ -68,7 +69,7 @@ func TestDispatchCandidatesRequireAllEligibilityAndAvailabilityGatesPostgres(t *
 		t.Fatal(err)
 	}
 	order,created,err:=store.CreateScheduledOrder(ctx,customer,"dispatch-order-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,
-		start.Add(30*time.Minute),"OM","Muscat","Muscat","Al-Khuwair")
+		start.Add(30*time.Minute),"OM","muscat-region","muscat-city","al-khuwair")
 	if err!=nil || !created { t.Fatalf("create dispatch order: %#v %v",order,err) }
 
 	candidates,err:=store.FindDispatchCandidatesForOrder(ctx,customer,order.ID,start,end)
