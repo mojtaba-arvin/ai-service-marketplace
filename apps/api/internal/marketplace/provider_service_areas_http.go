@@ -17,7 +17,7 @@ func writeProviderServiceAreaError(w http.ResponseWriter, err error) {
         writeError(w,http.StatusForbidden,"professional membership is required")
     case errors.Is(err,ErrProviderServiceAreaNotFound), errors.Is(err,ErrProviderNotFound):
         writeError(w,http.StatusNotFound,"provider service area not found")
-    case errors.Is(err,ErrProviderServiceAreaVersionConflict):
+    case errors.Is(err,ErrProviderServiceAreaVersionConflict), errors.Is(err,ErrProviderServiceAreaAlreadyExists):
         writeError(w,http.StatusConflict,"provider service area version conflict")
     case errors.Is(err,ErrProviderServiceAreaPreconditionRequired):
         writeError(w,http.StatusPreconditionRequired,"If-Match with the current service-area version is required")
