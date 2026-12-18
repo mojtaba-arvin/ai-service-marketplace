@@ -424,6 +424,12 @@ func (h *Handler) serveMVP(w http.ResponseWriter, r *http.Request) bool {
         h.publishServiceFormVersion(w,r); return true
     case r.Method == http.MethodGet && path == "/v1/catalog/service-forms":
         h.getPublishedServiceForm(w,r); return true
+    case r.Method == http.MethodGet && strings.HasPrefix(path,"/v1/markets/") && strings.HasSuffix(path,"/geography"):
+        parts:=strings.Split(strings.Trim(path,"/"),"/")
+        if len(parts)!=4 || parts[0]!="v1" || parts[1]!="markets" || parts[2]=="" || parts[3]!="geography" {
+            writeError(w,http.StatusNotFound,"not found"); return true
+        }
+        h.marketGeography(w,r,parts[2]); return true
     case r.Method == http.MethodGet && path == "/v1/catalog":
         h.publicCatalog(w,r); return true
     case r.Method == http.MethodGet && path == "/v1/operator/pricing/menus":
@@ -692,6 +698,7 @@ func (h *Handler) orderHistory(w http.ResponseWriter, r *http.Request) {
         writeError(w,http.StatusInternalServerError,"could not load order history")
         return
     }
+    w.Header().Set("Cache-Control","public, max-age=60")
     writeJSON(w,http.StatusOK,page)
 }
 
@@ -1450,3 +1457,75 @@ func (h *Handler) orderAddressSnapshot(w http.ResponseWriter, r *http.Request, r
  writeJSON(w,http.StatusOK,map[string]any{"address":snapshot})
 }
 
+
+
+func (h *Handler) marketGeography(w http.ResponseWriter, r *http.Request, marketCode string) {
+    marketCode = strings.ToUpper(strings.TrimSpace(marketCode))
+    if !marketCodePattern.MatchString(marketCode) {
+        writeError(w,http.StatusBadRequest,"invalid_market_code")
+        return
+    }
+    market, err := h.Store.GetMarket(r.Context(),marketCode)
+    if errors.Is(err,ErrMarketUnavailable) {
+        writeError(w,http.StatusNotFound,"market_unavailable")
+        return
+    }
+    if err != nil {
+        writeError(w,http.StatusServiceUnavailable,"market_lookup_unavailable")
+        return
+    }
+    catalog, err := LoadGeographyCatalog(GeographyCatalogDirectory(),market.Code)
+    if errors.Is(err,ErrGeographyCatalogUnavailable) {
+        writeError(w,http.StatusServiceUnavailable,"geography_catalog_unavailable")
+        return
+    }
+    if err != nil {
+        writeError(w,http.StatusServiceUnavailable,"geography_catalog_unavailable")
+        return
+    }
+    locale := strings.TrimSpace(r.URL.Query().Get("locale"))
+    if locale != "" && !marketLocalePattern.MatchString(normalizeMarketLocale(locale)) {
+        writeError(w,http.StatusBadRequest,"invalid_locale")
+        return
+    }
+    limit := 50
+    if raw := strings.TrimSpace(r.URL.Query().Get("limit")); raw != "" {
+        parsed, parseErr := strconv.Atoi(raw)
+        if parseErr != nil || parsed < 1 || parsed > maxGeographyPageLimit {
+            writeError(w,http.StatusBadRequest,"invalid_limit")
+            return
+        }
+        limit = parsed
+    }
+    offset := 0
+    if raw := strings.TrimSpace(r.URL.Query().Get("offset")); raw != "" {
+        parsed, parseErr := strconv.Atoi(raw)
+        if parseErr != nil || parsed < 0 || parsed > maxGeographyOffset {
+            writeError(w,http.StatusBadRequest,"invalid_offset")
+            return
+        }
+        offset = parsed
+    }
+    parentCode := strings.TrimSpace(r.URL.Query().Get("parent_code"))
+    if parentCode != "" && !geographyNodeCodePattern.MatchString(parentCode) {
+        writeError(w,http.StatusBadRequest,"invalid_parent_code")
+        return
+    }
+    page, err := catalog.ResolvePage(market,locale,parentCode,limit,offset)
+    switch {
+    case errors.Is(err,ErrGeographyNodeUnavailable):
+        writeError(w,http.StatusNotFound,"geography_node_unavailable")
+        return
+    case errors.Is(err,ErrInvalidGeographyRequest):
+        writeError(w,http.StatusBadRequest,"invalid_geography_request")
+        return
+    case errors.Is(err,ErrGeographyCatalogUnavailable):
+        writeError(w,http.StatusServiceUnavailable,"geography_catalog_unavailable")
+        return
+    case err != nil:
+        writeError(w,http.StatusServiceUnavailable,"geography_catalog_unavailable")
+        return
+    }
+    w.Header().Set("Cache-Control","public, max-age=60")
+    writeJSON(w,http.StatusOK,page)
+}
