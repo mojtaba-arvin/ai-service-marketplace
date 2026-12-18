@@ -22,7 +22,7 @@ func TestProviderAvailabilityAndNonOverlappingBookingsPostgres(t *testing.T) {
 	pool,err:=pgxpool.New(ctx,dsn)
 	if err!=nil { t.Fatal(err) }
 	defer pool.Close()
-	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","004_catalog.sql","005_pricing.sql","006_provider_eligibility.sql","007_market_config.sql","026_market_config_audit.sql","008_catalog_localization.sql","015_order_schedule.sql","022_identity_memberships.sql","023_order_tenant_scope.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","016_cancellation_policy.sql","017_provider_availability.sql","064_identity_address_book.sql"} {
+	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","004_catalog.sql","005_pricing.sql","006_provider_eligibility.sql","007_market_config.sql","026_market_config_audit.sql","008_catalog_localization.sql","015_order_schedule.sql","022_identity_memberships.sql","023_order_tenant_scope.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","016_cancellation_policy.sql","017_provider_availability.sql","064_identity_address_book.sql","072_provider_market_memberships.sql","073_provider_service_area_lifecycle.sql"} {
 		migration,readErr:=os.ReadFile(filepath.Join("..","..","migrations",name))
 		if readErr!=nil { t.Fatal(readErr) }
 		if _,err=execMigrationScript(ctx, pool, migration); err!=nil { t.Fatalf("apply %s: %v",name,err) }
@@ -42,6 +42,7 @@ func TestProviderAvailabilityAndNonOverlappingBookingsPostgres(t *testing.T) {
 	if err=ensureTestOperatorGrants(ctx,pool,marketOperator,ActionMarketConfigure); err!=nil { t.Fatal(err) }
 	if err=ensureTestOperatorGrants(ctx,pool,operator,ActionPolicyManage,ActionProviderVerify,ActionOrderAssign); err!=nil { t.Fatal(err) }
 	if _,err=store.SaveMarket(ctx,marketOperator,MarketConfig{Code:"OM",DefaultLocale:"en",Currency:"OMR",Timezone:"Asia/Muscat",PolicyVersion:"dispatch-market-v1",Enabled:true,Locales:[]string{"en","ar"}}); err!=nil { t.Fatal(err) }
+	writeProviderServiceAreaCatalog(t,"OM")
 	policyVersion:="dispatch-cancel-"+fmt.Sprint(time.Now().UnixNano())
 	if _,err=store.SaveCancellationPolicy(ctx,operator,CancellationPolicy{MarketCode:"OM",PolicyVersion:policyVersion,ActorRole:RoleCustomer,FromStatus:"requested",CutoffMinutes:60,FeeBasisPoints:1000,EffectiveFrom:time.Now().UTC().Add(-time.Hour)}); err!=nil { t.Fatal(err) }
 	category,err:=store.CreateCategory(ctx,nil,fmt.Sprintf("availability-%d",time.Now().UnixNano()),"Availability")
@@ -53,7 +54,8 @@ func TestProviderAvailabilityAndNonOverlappingBookingsPostgres(t *testing.T) {
 	provider,err:=store.CreateProviderProfile(ctx,professional,"Verified service professional")
 	if err!=nil { t.Fatal(err) }
 	if err=store.AddProviderSkill(ctx,professional,provider.ID,category.ID); err!=nil { t.Fatal(err) }
-	if err=store.AddProviderServiceArea(ctx,professional,provider.ID,"OM","Muscat","Muscat","Al-Khuwair"); err!=nil { t.Fatal(err) }
+	enrollProviderMarketForTest(t,ctx,pool,store,professional,"OM")
+	if err=store.AddProviderServiceArea(ctx,professional,provider.ID,"OM","muscat-region","muscat-city","al-khuwair"); err!=nil { t.Fatal(err) }
 	if err=store.VerifyProviderProfile(ctx,operator,provider.ID); err!=nil { t.Fatal(err) }
 	if err=store.VerifyProviderSkill(ctx,operator,provider.ID,category.ID); err!=nil { t.Fatal(err) }
 	if err=store.SetProviderActive(ctx,operator,provider.ID,true); err!=nil { t.Fatal(err) }
@@ -76,7 +78,7 @@ func TestProviderAvailabilityAndNonOverlappingBookingsPostgres(t *testing.T) {
 	}
 
 	createOrder:=func(key string,scheduled time.Time) Order {
-		order,created,createErr:=store.CreateScheduledOrder(ctx,customer,key,menu.ID,scheduled,"OM","Muscat","Muscat","Al-Khuwair")
+		order,created,createErr:=store.CreateScheduledOrder(ctx,customer,key,menu.ID,scheduled,"OM","muscat-region","muscat-city","al-khuwair")
 		if createErr!=nil || !created { t.Fatalf("create scheduled order: %#v %v",order,createErr) }
 		return order
 	}
