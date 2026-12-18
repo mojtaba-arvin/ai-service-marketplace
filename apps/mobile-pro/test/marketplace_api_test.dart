@@ -209,3 +209,39 @@ void main() {
     }
   });
 }
+
+
+  test('rejects API responses larger than the configured limit', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final subscription = server.listen((request) {
+      unawaited(() async {
+        request.response
+          ..statusCode = HttpStatus.ok
+          ..headers.contentType = ContentType.json
+          ..write('{"payload":"this response is deliberately too large"}');
+        await request.response.close();
+      }());
+    });
+    final api = MarketplaceApi(
+      baseUri: Uri.parse('http://127.0.0.1:\${server.port}/'),
+      maxResponseBytes: 16,
+    );
+
+    try {
+      await expectLater(
+        api.request('GET', '/v1/catalog'),
+        throwsA(
+          isA<ApiException>().having(
+            (error) => error.code,
+            'code',
+            'response_too_large',
+          ),
+        ),
+      );
+    } finally {
+      api.close(force: true);
+      await subscription.cancel();
+      await server.close(force: true);
+    }
+  });
+}
