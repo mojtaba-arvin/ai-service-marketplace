@@ -51,7 +51,7 @@ func TestProviderServiceAreaLifecyclePostgres(t *testing.T) {
     store := &Store{DB:pool}
     suffix := fmt.Sprint(time.Now().UnixNano())
     tenantID := "provider-service-area-test-" + suffix
-    actor,_,_ := createProviderMarketTestActor(t,ctx,pool,store,tenantID,"+1999","Service area owner")
+    actor,_,profile := createProviderMarketTestActor(t,ctx,pool,store,tenantID,"+1999","Service area owner")
     marketCode := createProviderMarketTestMarket(t,ctx,pool,true)
     writeProviderServiceAreaCatalog(t,marketCode)
     if _,_,err := store.SetProviderMarketMembership(ctx,actor,marketCode); err != nil {
@@ -110,6 +110,23 @@ func TestProviderServiceAreaLifecyclePostgres(t *testing.T) {
     }
     if _,err = pool.Exec(ctx,`TRUNCATE provider_service_area_audit`); err == nil {
         t.Fatal("audit TRUNCATE unexpectedly succeeded")
+    }
+
+    legacyID,err := newID()
+    if err != nil { t.Fatal(err) }
+    if _,err = pool.Exec(ctx,`\n        INSERT INTO provider_service_areas(id,provider_id,country_code,region_code,city_code,area_code,active)\n        VALUES($1,$2,$3,'legacy-region','legacy-city','legacy-area',true)\n    `,legacyID,profile.ID,marketCode); err != nil {
+        t.Fatalf("insert legacy service area: %v",err)
+    }
+    legacy,err := store.DeactivateProviderServiceArea(ctx,actor,legacyID,1)
+    if err != nil || legacy.Active || legacy.Version != 2 {
+        t.Fatalf("deactivate legacy area = %#v err=%v",legacy,err)
+    }
+    var legacyAuditMarket *string
+    if err = pool.QueryRow(ctx,`SELECT market_code FROM provider_service_area_audit WHERE service_area_id=$1`,legacyID).Scan(&legacyAuditMarket); err != nil {
+        t.Fatal(err)
+    }
+    if legacyAuditMarket != nil {
+        t.Fatalf("legacy audit inferred market %q; want NULL",*legacyAuditMarket)
     }
 
     if _,err = store.DeactivateProviderMarketMembership(ctx,actor,marketCode,1); err != nil {
