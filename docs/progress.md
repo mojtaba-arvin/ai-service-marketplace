@@ -1,3 +1,25 @@
+## Live progress update — 2026-12-18 (after PR #935 provider-market membership merge)
+
+- Protected `main`: `fde16407df431faa12c22539c19f8ba7adb43d83` (squash merge of PR #935).
+- Complete live branch inventory: **1 ref total / 0 non-default** — `main` only. Complete open-PR inventory: **none**. GitHub auto-deleted `feature/issue-934-provider-market-membership` after merge; no non-default branch remains to preserve, merge, or delete.
+- PR #935 merged successfully at `fde16407df431faa12c22539c19f8ba7adb43d83`; Issue #934 is closed. The merged slice adds migration 072, explicit provider-to-market membership, professional-self GET/PUT/DELETE API, tenant/provider scoping, versioned idempotent transitions, ETags, enabled-market checks, transactional append-only audit history, OpenAPI, ADR, and operating/recovery guidance.
+- Exact-head verification on PR head `b3f4b0586dbdf90547336ad8e579bfeccd0dac38` passed:
+  - CI [50226549541](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50226549541): `make verify`, `go test -race ./...`, Compose validation, `make verify-full`, PostgreSQL/browser/backup-restore E2E (`bash scripts/e2e-walking-skeleton.sh`), production API image build, and aggregate `verify` all passed.
+  - Security [50226549604](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50226549604): dependency review and CodeQL Go, JavaScript/TypeScript and Python passed.
+  - Work Item Guard [50226547296](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50226547296) passed.
+  - Commit Identity [50226549603](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50226549603) passed.
+  - Android, iOS Simulator and Flutter build jobs were intentionally path-skipped because the PR changed only API, migration, contract and documentation files.
+- PR #889 merged at `5e98db43cc335cd2b346f4f5d296b2aa9794f40e`; PR #892 merged at `00c8ca0ff76c8b8d292c5a2d59f7a5045163aebc`. Both source branches are absent. Issue #339 remains open: the merged mobile slices do not by themselves establish full mobile-workspace acceptance.
+- Next implementation allocation: #910 is next after #934, owns migration 073, and retains branch `feature/issue-910-professional-service-area-crud`. It must add explicit market-aware service-area lifecycle and require active provider-market membership in dispatch eligibility.
+- Follow-on reservations: #909 owns migration 075 and branch `feature/issue-909-professional-availability-management`, and waits for #910 to merge; #297 owns migration 076 and waits for #934 and #910; #714 retains migration 074 after #235/#6 prerequisites. #339 mobile workspace remains downstream of #910 and #909. #232 remains the coordinator for shared migration and path allocation.
+- #908 stable geography codes were delivered through PR #930. No market is inferred from tenant, default configuration or service-area geography.
+- `feature_list.json` remains authoritative. No feature acceptance field was changed and no product-wide acceptance is claimed by this infrastructure/API merge.
+- Branch-lifecycle disposition: no orphan, obsolete, or unmerged branch remains in the live inventory. The only source branch was consumed by the merged PR and auto-deleted by GitHub; no archive/provenance artifact was created.
+
+This snapshot supersedes earlier live-inventory counts and SHA snapshots below; historical audit entries remain historical evidence.
+
+---
+
 ## Live progress update — 2026-12-16 (after current mobile branch refresh)
 
 - Protected `main`: `c780100d2480fdb9a11b913905e4d23ebe1dbbc4`.
