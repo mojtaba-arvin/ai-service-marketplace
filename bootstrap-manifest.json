@@ -758,5 +758,49 @@
   },
   "migration_state": {
     "history": []
+  },
+  "repository_administration": {
+    "contract_version": 1,
+    "desired": null,
+    "observed": {
+      "status": "NOT_CONFIGURED",
+      "observed_at": "2026-12-18T08:04:45.138684Z",
+      "settings": {
+        "allow_auto_merge": true,
+        "delete_branch_on_merge": true,
+        "allow_merge_commit": true,
+        "allow_rebase_merge": true,
+        "allow_squash_merge": true
+      },
+      "rulesets": "PRESERVED",
+      "evidence": {
+        "source_merged_pr_number": 938,
+        "source_merge_sha": "1a7b24c9d28eb5b5ec5e7c3718b08396b066079d",
+        "audit_request_id": "gateway-20261218-audit-retry2-ai-service-marketplace",
+        "audit_idempotency_key": "7b4c2b588dd8a008f47e8061ba34745fab54edb565d3188219638c6a6c6ed12a",
+        "manifest_blob_sha": "ecf77bca4167afecc746ddb405b54298967ecf6f",
+        "target_repository_id": 1463819374,
+        "gateway_sha": "e9b2b6a3c0cca83d2a3c1aac96b8f1399598c251",
+        "rulesets_sha256": "dce82f5cfd778903fadbea4f67e7ee9e1c4b2906673c05775238a3d95c0d67d2",
+        "branch_protection_state": "NOT_CONFIGURED"
+      }
+    },
+    "reconciliation": {
+      "status": "NOT_REQUESTED",
+      "gateway_operation": "NOT_APPLICABLE",
+      "request_id": null,
+      "readback": "UNAVAILABLE",
+      "terminal_evidence": {
+        "request_id": null,
+        "issue_number": null,
+        "terminal_status": "NOT_REQUESTED",
+        "run_url": null,
+        "result_url": null,
+        "result_sha256": null,
+        "readback_value": null,
+        "readback_at": null,
+        "authorization_issue_number": null
+      }
+    }
   }
 }
