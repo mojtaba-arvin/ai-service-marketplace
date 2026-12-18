@@ -171,18 +171,21 @@ class ProviderAvailabilitySchedule {
   factory ProviderAvailabilitySchedule.fromJson(Map<String, dynamic> json) {
     final rawWindows = json['weekly_windows'];
     final rawExceptions = json['exceptions'];
-    if (rawWindows is! List<Object?> || rawExceptions is! List<Object?>) {
+    if ((rawWindows != null && rawWindows is! List) ||
+        (rawExceptions != null && rawExceptions is! List)) {
       throw const FormatException('The availability schedule lists are invalid.');
     }
+    final windows = rawWindows as List? ?? const [];
+    final exceptions = rawExceptions as List? ?? const [];
     return ProviderAvailabilitySchedule(
       timezone: _requiredString(json, 'timezone'),
       enabled: _requiredBool(json, 'enabled'),
       version: _requiredInt(json, 'version'),
-      weeklyWindows: rawWindows
+      weeklyWindows: windows
           .whereType<Map<String, dynamic>>()
           .map(ProviderWeeklyAvailabilityWindow.fromJson)
           .toList(growable: false),
-      exceptions: rawExceptions
+      exceptions: exceptions
           .whereType<Map<String, dynamic>>()
           .map(ProviderAvailabilityException.fromJson)
           .toList(growable: false),
