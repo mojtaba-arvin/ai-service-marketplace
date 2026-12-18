@@ -862,9 +862,9 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
         "menu_id":menu.ID,
         "scheduled_at":projectionSchedule.Format(time.RFC3339Nano),
         "country_code":marketCode,
-        "region_code":"Test Region",
-        "city_code":"Test City",
-        "area_code":"Test Area",
+        "region_code":"test-region",
+        "city_code":"test-city",
+        "area_code":"test-area",
     }
     projectionOrderResponse,projectionOrderBody := call(http.MethodPost,"/v1/orders",tokens["customer"],"mvp-order-projection-"+suffix,projectionOrderInput)
     if projectionOrderResponse.Code != http.StatusCreated {
@@ -892,9 +892,9 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
         "menu_id":menu.ID,
         "scheduled_at":projectionScheduleTwo.Format(time.RFC3339Nano),
         "country_code":marketCode,
-        "region_code":"Test Region",
-        "city_code":"Test City",
-        "area_code":"Test Area",
+        "region_code":"test-region",
+        "city_code":"test-city",
+        "area_code":"test-area",
     }
     projectionOrderResponseTwo,projectionOrderBodyTwo := call(http.MethodPost,"/v1/orders",tokens["customer"],"mvp-order-projection-two-"+suffix,projectionOrderInputTwo)
     if projectionOrderResponseTwo.Code != http.StatusCreated {
