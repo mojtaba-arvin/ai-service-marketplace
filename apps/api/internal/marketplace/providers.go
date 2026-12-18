@@ -163,7 +163,12 @@ func (s *Store) SetProviderActive(ctx context.Context, actor Actor, providerID s
 		err = tx.QueryRow(ctx, `
 			SELECT p.verified_at IS NOT NULL
 				AND EXISTS(SELECT 1 FROM provider_skills ps WHERE ps.provider_id=p.id AND ps.verified_at IS NOT NULL)
-				AND EXISTS(SELECT 1 FROM provider_service_areas sa WHERE sa.provider_id=p.id AND sa.active=true)
+				AND EXISTS(
+                    SELECT 1 FROM provider_service_areas sa
+                    JOIN provider_market_memberships pm ON pm.provider_id=sa.provider_id AND pm.tenant_id=p.tenant_id AND pm.market_code=sa.market_code AND pm.active=true
+                    JOIN markets m ON m.code=sa.market_code AND m.enabled=true
+                    WHERE sa.provider_id=p.id AND sa.active=true
+                )
 			FROM provider_profiles p WHERE p.id=$1
 		`, providerID).Scan(&eligible)
 		if errors.Is(err, pgx.ErrNoRows) {
