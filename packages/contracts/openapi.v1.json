@@ -10610,7 +10610,8 @@
           "403": {
             "description": "Professional role required"
           }
-        }
+        },
+        "operationId": "getProfessionalAvailability"
       },
       "put": {
         "tags": [
@@ -10681,7 +10682,8 @@
           "428": {
             "description": "If-Match is required"
           }
-        }
+        },
+        "operationId": "replaceProfessionalAvailability"
       },
       "delete": {
         "tags": [
@@ -10746,7 +10748,8 @@
           "428": {
             "description": "If-Match is required"
           }
-        }
+        },
+        "operationId": "pauseProfessionalAvailability"
       }
     }
   },
