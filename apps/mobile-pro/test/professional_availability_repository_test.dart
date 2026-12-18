@@ -1,0 +1,152 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:marketplace_pro/src/api/marketplace_api.dart';
+import 'package:marketplace_pro/src/professional/professional_availability_repository.dart';
+
+void main() {
+  test('reads a missing schedule with the zero-version ETag', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final subscription = server.listen((request) {
+      unawaited(() async {
+        request.response
+          ..statusCode = HttpStatus.ok
+          ..headers.contentType = ContentType.json
+          ..headers.set('ETag', '"0"')
+          ..write('{"schedule":null,"version":0}');
+        await request.response.close();
+      }());
+    });
+    final api = MarketplaceApi(
+      baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+      accessTokenProvider: () async => 'session-token',
+    );
+    try {
+      final current = await ProfessionalAvailabilityRepository(api: api).get();
+      expect(current.exists, isFalse);
+      expect(current.version, 0);
+      expect(current.etag, '"0"');
+    } finally {
+      api.close(force: true);
+      await subscription.cancel();
+      await server.close(force: true);
+    }
+  });
+
+  test('replaces a schedule with exact ETag and round-trips the response', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    Map<String, dynamic>? received;
+    String? ifMatch;
+    final subscription = server.listen((request) {
+      unawaited(() async {
+        ifMatch = request.headers.value('If-Match');
+        received = jsonDecode(await utf8.decoder.bind(request).join()) as Map<String, dynamic>;
+        request.response
+          ..statusCode = HttpStatus.ok
+          ..headers.contentType = ContentType.json
+          ..headers.set('ETag', '"1"')
+          ..write(jsonEncode({
+            'schedule': {
+              'timezone':'Europe/Berlin','enabled':true,'version':1,
+              'weekly_windows':[{'service_area_id':'area-1','weekday':1,'start_time':'09:00','end_time':'17:00'}],
+              'exceptions':[]
+            },
+            'version':1
+          }));
+        await request.response.close();
+      }());
+    });
+    final api = MarketplaceApi(
+      baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+      accessTokenProvider: () async => 'session-token',
+    );
+    try {
+      const current = VersionedProfessionalAvailability(schedule:null, etag:'"0"', version:0);
+      const input = ProfessionalAvailabilityScheduleInput(
+        timezone:'Europe/Berlin',
+        weeklyWindows:[ProfessionalWeeklyAvailabilityWindow(
+          serviceAreaId:'area-1',weekday:1,startTime:'09:00',endTime:'17:00',
+        )],
+        exceptions:[],
+      );
+      final updated = await ProfessionalAvailabilityRepository(api: api).replace(
+        current:current,input:input,
+      );
+      expect(ifMatch, '"0"');
+      expect(received?['timezone'], 'Europe/Berlin');
+      expect((received?['weekly_windows'] as List).length, 1);
+      expect(updated.version, 1);
+      expect(updated.etag, '"1"');
+      expect(updated.schedule?.weeklyWindows.single.serviceAreaId, 'area-1');
+    } finally {
+      api.close(force: true);
+      await subscription.cancel();
+      await server.close(force: true);
+    }
+  });
+
+  test('pauses without discarding the retained schedule snapshot', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    String? ifMatch;
+    final subscription = server.listen((request) {
+      unawaited(() async {
+        ifMatch = request.headers.value('If-Match');
+        request.response
+          ..statusCode = HttpStatus.ok
+          ..headers.contentType = ContentType.json
+          ..headers.set('ETag', '"3"')
+          ..write(jsonEncode({
+            'schedule': {
+              'timezone':'UTC','enabled':false,'version':3,
+              'weekly_windows':[],'exceptions':[]
+            },
+            'version':3
+          }));
+        await request.response.close();
+      }());
+    });
+    final api = MarketplaceApi(
+      baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+      accessTokenProvider: () async => 'session-token',
+    );
+    try {
+      const schedule = ProfessionalAvailabilitySchedule(
+        timezone:'UTC',enabled:true,version:2,weeklyWindows:[],exceptions:[],
+      );
+      const current = VersionedProfessionalAvailability(
+        schedule:schedule,etag:'"2"',version:2,
+      );
+      final paused = await ProfessionalAvailabilityRepository(api: api).pause(current);
+      expect(ifMatch, '"2"');
+      expect(paused.version, 3);
+      expect(paused.enabled, isFalse);
+      expect(paused.schedule?.timezone, 'UTC');
+    } finally {
+      api.close(force: true);
+      await subscription.cancel();
+      await server.close(force: true);
+    }
+  });
+
+  test('rejects weak ETags and mismatched schedule versions', () async {
+    const weak = VersionedProfessionalAvailability(
+      schedule:null,etag:'W/"0"',version:0,
+    );
+    final api = MarketplaceApi(baseUri: Uri.parse('https://example.invalid/'));
+    try {
+      await expectLater(
+        ProfessionalAvailabilityRepository(api: api).replace(
+          current:weak,
+          input: const ProfessionalAvailabilityScheduleInput(
+            timezone:'UTC',weeklyWindows:[],exceptions:[],
+          ),
+        ),
+        throwsA(isA<FormatException>()),
+      );
+    } finally {
+      api.close(force: true);
+    }
+  });
+}
