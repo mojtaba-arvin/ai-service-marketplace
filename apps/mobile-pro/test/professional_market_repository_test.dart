@@ -148,23 +148,25 @@ void main() {
         expect(request.uri.queryParameters['offset'], '50');
         request.response
           ..headers.contentType = ContentType.json
-          ..write(jsonEncode({
-            'market_code': 'DE',
-            'resolved_locale': 'de-DE',
-            'catalog_version': 'v1',
-            'limit': 50,
-            'offset': 50,
-            'total': 101,
-            'next_offset': 100,
-            'nodes': [
-              {
-                'code': 'MUC',
-                'level': 'city',
-                'label': 'München',
-                'parent_code': 'BY',
-              },
-            ],
-          }));
+          ..write(
+            jsonEncode({
+              'market_code': 'DE',
+              'resolved_locale': 'de-DE',
+              'catalog_version': 'v1',
+              'limit': 50,
+              'offset': 50,
+              'total': 101,
+              'next_offset': 100,
+              'nodes': [
+                {
+                  'code': 'MUC',
+                  'level': 'city',
+                  'label': 'München',
+                  'parent_code': 'BY',
+                },
+              ],
+            }),
+          );
         await request.response.close();
       }());
     });
