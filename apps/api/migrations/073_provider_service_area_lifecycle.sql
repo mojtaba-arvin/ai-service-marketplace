@@ -10,6 +10,16 @@ ALTER TABLE provider_service_areas
     ADD COLUMN IF NOT EXISTS deactivated_at timestamptz;
 
 ALTER TABLE provider_service_areas
+    DROP CONSTRAINT IF EXISTS provider_service_areas_provider_id_country_code_region_code_city_code_area_code_key;
+
+CREATE UNIQUE INDEX IF NOT EXISTS provider_service_areas_legacy_tuple_uidx
+    ON provider_service_areas (provider_id,country_code,region_code,city_code,area_code)
+    WHERE market_code IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS provider_service_areas_market_tuple_uidx
+    ON provider_service_areas (provider_id,market_code,region_code,city_code,area_code)
+    WHERE market_code IS NOT NULL;
+
+ALTER TABLE provider_service_areas
     ADD CONSTRAINT provider_service_areas_market_fk
     FOREIGN KEY (market_code) REFERENCES markets(code) ON DELETE RESTRICT;
 
@@ -22,7 +32,7 @@ CREATE TABLE IF NOT EXISTS provider_service_area_audit (
     service_area_id text NOT NULL REFERENCES provider_service_areas(id) ON DELETE RESTRICT,
     provider_id text NOT NULL REFERENCES provider_profiles(id) ON DELETE RESTRICT,
     tenant_id text NOT NULL,
-    market_code text NOT NULL REFERENCES markets(code) ON DELETE RESTRICT,
+    market_code text REFERENCES markets(code) ON DELETE RESTRICT,
     actor_identity_id text NOT NULL REFERENCES phone_identities(id) ON DELETE RESTRICT,
     action text NOT NULL CHECK (action IN ('created', 'reactivated', 'updated', 'deactivated')),
     previous_region_code text,
