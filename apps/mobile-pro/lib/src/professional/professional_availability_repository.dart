@@ -219,8 +219,19 @@ class ProfessionalAvailabilityRepository {
         );
       }
       final version = _versionFromEtag(etag);
+      final previous = current.schedule;
+      final pausedSchedule = previous == null
+          ? null
+          : ProfessionalAvailabilitySchedule(
+              timezone: previous.timezone,
+              enabled: false,
+              version: version,
+              weeklyWindows: previous.weeklyWindows,
+              exceptions: previous.exceptions,
+              updatedAt: previous.updatedAt,
+            );
       return VersionedProfessionalAvailability(
-        schedule: current.schedule,
+        schedule: pausedSchedule,
         etag: etag,
         version: version,
       );
