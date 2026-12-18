@@ -193,7 +193,7 @@ class ProfessionalMarketRepository {
       authenticated: true,
     );
     return ProviderMarketMembership.fromJson(
-      _asMap(response.body)['membership'] as Map<String, dynamic>,
+      _asMap(response.body)['market'] as Map<String, dynamic>,
     );
   }
 
