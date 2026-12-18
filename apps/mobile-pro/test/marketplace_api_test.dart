@@ -26,7 +26,7 @@ void main() {
       }());
     });
     final api = MarketplaceApi(
-      baseUri: Uri.parse('http://127.0.0.1:\${server.port}/'),
+      baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
       accessTokenProvider: () async => 'session-token',
     );
 
@@ -66,7 +66,7 @@ void main() {
       }());
     });
     final api = MarketplaceApi(
-      baseUri: Uri.parse('http://127.0.0.1:\${server.port}/'),
+      baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
       accessTokenProvider: () async => 'session-token',
     );
 
@@ -120,7 +120,7 @@ void main() {
       }());
     });
     final api = MarketplaceApi(
-      baseUri: Uri.parse('http://127.0.0.1:\${server.port}/'),
+      baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
       accessTokenProvider: () async => token,
     );
     api.refreshSession = () async {
@@ -184,7 +184,7 @@ void main() {
       }());
     });
     final api = MarketplaceApi(
-      baseUri: Uri.parse('http://127.0.0.1:\${server.port}/'),
+      baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
       accessTokenProvider: () async => token,
     );
     api.refreshSession = () async {
