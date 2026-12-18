@@ -130,7 +130,7 @@ void main() {
       expect(created.id, 'area-2');
       expect(ifMatch, [null, null, '"2"', null, '"4"', '"5"', null]);
       expect(bodies.last['market_code'], 'DE');
-      expect(bodies.single['market_code'], 'DE');
+      expect(bodies.first['market_code'], 'DE');
       expect(calls, contains('PATCH /v1/professional/service-areas/area-1'));
     } finally {
       api.close(force: true);
