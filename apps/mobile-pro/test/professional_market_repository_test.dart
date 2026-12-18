@@ -99,6 +99,7 @@ void main() {
       }
       await request.response.close();
     }
+
     final subscription = server.listen(
       (request) => unawaited(respond(request)),
     );
@@ -215,9 +216,7 @@ void main() {
       active: true,
       version: 1,
     );
-    final api = MarketplaceApi(
-      baseUri: Uri.parse('https://example.invalid/'),
-    );
+    final api = MarketplaceApi(baseUri: Uri.parse('https://example.invalid/'));
     try {
       await expectLater(
         ProfessionalMarketRepository(api: api).updateServiceArea(
