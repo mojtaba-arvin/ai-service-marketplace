@@ -122,10 +122,13 @@ void main() {
           ..headers.set('ETag', '"3"')
           ..write(jsonEncode({
             'schedule': {
-              'timezone':'UTC','enabled':false,'version':3,
-              'weekly_windows':[],'exceptions':[]
+              'timezone': 'UTC',
+              'enabled': false,
+              'version': 3,
+              'weekly_windows': [],
+              'exceptions': [],
             },
-            'version':3
+            'version': 3,
           }));
         await request.response.close();
       }());
@@ -171,9 +174,11 @@ void main() {
     try {
       await expectLater(
         ProfessionalAvailabilityRepository(api: api).replace(
-          current:weak,
+          current: weak,
           input: const ProfessionalAvailabilityScheduleInput(
-            timezone:'UTC',weeklyWindows:[],exceptions:[],
+            timezone: 'UTC',
+            weeklyWindows: [],
+            exceptions: [],
           ),
         ),
         throwsA(isA<FormatException>()),
