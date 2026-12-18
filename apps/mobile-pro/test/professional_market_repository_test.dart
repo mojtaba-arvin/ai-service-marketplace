@@ -21,11 +21,11 @@ void main() {
         ..headers.contentType = ContentType.json
         ..statusCode = HttpStatus.ok;
       if (request.uri.path == '/v1/professional/markets') {
-        request.response.write(jsonEncode({'memberships': [
+        request.response.write(jsonEncode({'markets': [
           {'id':'membership-1','market_code':'DE','active':true,'market_enabled':true,'version':2}
         ]}));
       } else if (request.uri.path == '/v1/professional/markets/DE') {
-        request.response.write(jsonEncode({'membership': {
+        request.response.write(jsonEncode({'market': {
           'id':'membership-1','market_code':'DE','active':false,'market_enabled':true,'version':3
         }}));
       } else if (request.uri.path == '/v1/professional/service-areas') {
@@ -83,7 +83,7 @@ void main() {
         request.response
           ..headers.contentType = ContentType.json
           ..write(jsonEncode({
-            'market_code':'DE','locale':'de-DE','limit':50,'offset':50,'next_offset':100,
+            'market_code':'DE','resolved_locale':'de-DE','catalog_version':'v1','limit':50,'offset':50,'total':101,'next_offset':100,
             'nodes':[{'code':'MUC','level':'city','label':'München','parent_code':'BY'}]
           }));
         await request.response.close();
@@ -97,6 +97,8 @@ void main() {
         marketCode:'DE', locale:'de-DE', parentCode:'BY', offset:50,
       );
       expect(page.nodes.single.label, 'München');
+      expect(page.resolvedLocale, 'de-DE');
+      expect(page.total, 101);
       expect(page.nextOffset, 100);
       expect(page.hasMore, isTrue);
     } finally {
