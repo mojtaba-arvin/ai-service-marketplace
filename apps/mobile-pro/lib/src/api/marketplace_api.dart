@@ -5,6 +5,20 @@ import 'dart:io';
 typedef AccessTokenProvider = Future<String?> Function();
 typedef SessionRefreshHandler = Future<void> Function();
 
+class ApiResponse {
+  const ApiResponse({
+    required this.statusCode,
+    required this.headers,
+    required this.body,
+  });
+
+  final int statusCode;
+  final Map<String, String> headers;
+  final Object? body;
+
+  String? header(String name) => headers[name.toLowerCase()];
+}
+
 class ApiException implements Exception {
   const ApiException({
     required this.statusCode,
@@ -17,7 +31,12 @@ class ApiException implements Exception {
   final String? code;
 
   bool get isUnauthorized => statusCode == HttpStatus.unauthorized;
+  bool get isForbidden => statusCode == HttpStatus.forbidden;
+  bool get isNotFound => statusCode == HttpStatus.notFound;
   bool get isConflict => statusCode == HttpStatus.conflict;
+  bool get isPreconditionRequired => statusCode == HttpStatus.preconditionRequired;
+  bool get isValidationError => statusCode == HttpStatus.unprocessableEntity;
+  bool get isUnavailable => statusCode == HttpStatus.serviceUnavailable;
   bool get isRateLimited => statusCode == HttpStatus.tooManyRequests;
 
   @override
@@ -65,8 +84,13 @@ class MarketplaceApi {
     String path, {
     Map<String, String> query = const {},
     bool authenticated = false,
-  }) {
-    return _send('GET', path, query: query, authenticated: authenticated);
+  }) async {
+    return (await request(
+      'GET',
+      path,
+      query: query,
+      authenticated: authenticated,
+    )).body;
   }
 
   Future<Object?> post(
@@ -74,25 +98,32 @@ class MarketplaceApi {
     Object? body,
     String? idempotencyKey,
     bool authenticated = true,
-  }) {
-    return _send(
+  }) async {
+    return (await request(
       'POST',
       path,
       body: body,
       idempotencyKey: idempotencyKey,
       authenticated: authenticated,
-    );
+    )).body;
   }
 
-  Future<Object?> _send(
+  Future<ApiResponse> request(
     String method,
     String path, {
     Object? body,
     Map<String, String> query = const {},
+    Map<String, String> headers = const {},
     String? idempotencyKey,
     bool authenticated = false,
-    bool retryUnauthorized = true,
+    bool? retryUnauthorized,
   }) async {
+    final verb = method.toUpperCase();
+    const allowedMethods = {'GET', 'POST', 'PUT', 'PATCH', 'DELETE'};
+    if (!allowedMethods.contains(verb)) {
+      throw ArgumentError.value(method, 'method', 'Unsupported API method.');
+    }
+
     final relativePath = path.startsWith('/') ? path.substring(1) : path;
     final resolved = baseUri.resolve(relativePath);
     final uri = query.isEmpty
@@ -101,10 +132,13 @@ class MarketplaceApi {
             queryParameters: {...resolved.queryParameters, ...query},
           );
 
-    final request = await _client.openUrl(method, uri).timeout(timeout);
+    final request = await _client.openUrl(verb, uri).timeout(timeout);
     request.headers.set(HttpHeaders.acceptHeader, 'application/json');
     if (body != null) {
       request.headers.contentType = ContentType.json;
+    }
+    for (final entry in headers.entries) {
+      request.headers.set(entry.key, entry.value);
     }
     if (idempotencyKey != null && idempotencyKey.isNotEmpty) {
       request.headers.set('Idempotency-Key', idempotencyKey);
@@ -124,6 +158,10 @@ class MarketplaceApi {
     if (body != null) request.write(jsonEncode(body));
 
     final response = await request.close().timeout(timeout);
+    final responseHeaders = <String, String>{};
+    response.headers.forEach((name, values) {
+      responseHeaders[name.toLowerCase()] = values.join(', ');
+    });
     if (response.contentLength > maxResponseBytes) {
       throw const ApiException(
         statusCode: HttpStatus.badGateway,
@@ -134,8 +172,10 @@ class MarketplaceApi {
     final bytes = await response
         .fold<List<int>>(<int>[], (buffer, chunk) {
           if (buffer.length + chunk.length > maxResponseBytes) {
-            throw const FormatException(
-              'API response exceeded the configured size limit',
+            throw const ApiException(
+              statusCode: HttpStatus.badGateway,
+              message: 'The API response exceeded the configured size limit.',
+              code: 'response_too_large',
             );
           }
           buffer.addAll(chunk);
@@ -156,16 +196,27 @@ class MarketplaceApi {
       }
     }
 
+    final hasIfMatch = headers.keys.any(
+      (name) => name.toLowerCase() == 'if-match',
+    );
+    final canRetry = retryUnauthorized ??
+        (verb == 'GET' ||
+            verb == 'PUT' ||
+            ((verb == 'PATCH' || verb == 'DELETE') && hasIfMatch) ||
+            (verb == 'POST' &&
+                idempotencyKey != null &&
+                idempotencyKey.isNotEmpty));
     if (response.statusCode == HttpStatus.unauthorized &&
         authenticated &&
-        retryUnauthorized &&
+        canRetry &&
         refreshSession != null) {
       await refreshSession!();
-      return _send(
-        method,
+      return request(
+        verb,
         path,
         body: body,
         query: query,
+        headers: headers,
         idempotencyKey: idempotencyKey,
         authenticated: true,
         retryUnauthorized: false,
@@ -188,7 +239,11 @@ class MarketplaceApi {
         code: code,
       );
     }
-    return decoded;
+    return ApiResponse(
+      statusCode: response.statusCode,
+      headers: Map.unmodifiable(responseHeaders),
+      body: decoded,
+    );
   }
 
   void close({bool force = false}) {
