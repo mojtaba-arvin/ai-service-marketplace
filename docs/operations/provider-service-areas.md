@@ -32,3 +32,5 @@ Configure the market in the normal market registry and supply its geography cata
 ## Verification
 
 Run the repository's API verification and PostgreSQL integration suite. The service-area PostgreSQL tests apply migrations 001–073 in an isolated schema and cover idempotency, stale versions, provider isolation, membership gating and append-only audit behavior.
+
+The existing `POST /v1/professional/profile/qualification` contract retains its v1 `country_code` property for compatibility. Its value is treated as an explicit market code (not inferred from a service-area row), and the professional must first enroll in that enabled market through `PUT /v1/professional/markets/{market_code}`. The qualification endpoint also validates the submitted geography against that market's catalog.
