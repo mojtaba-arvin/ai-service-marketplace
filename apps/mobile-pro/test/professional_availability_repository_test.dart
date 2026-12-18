@@ -402,4 +402,53 @@ void main() {
       await server.close(force: true);
     }
   });
+
+
+  test('204 pause preserves the schedule snapshot as disabled', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final subscription = server.listen((request) {
+      unawaited(() async {
+        expect(request.headers.value('If-Match'), '"2"');
+        request.response
+          ..statusCode = HttpStatus.noContent
+          ..headers.set('ETag', '"3"');
+        await request.response.close();
+      }());
+    });
+    final api = MarketplaceApi(
+      baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+      accessTokenProvider: () async => 'session-token',
+    );
+    try {
+      const schedule = ProfessionalAvailabilitySchedule(
+        timezone: 'Europe/Berlin',
+        enabled: true,
+        version: 2,
+        weeklyWindows: [
+          ProfessionalWeeklyAvailabilityWindow(
+            serviceAreaId: 'area-1',
+            weekday: 2,
+            startTime: '09:00',
+            endTime: '17:00',
+          ),
+        ],
+        exceptions: [],
+      );
+      const current = VersionedProfessionalAvailability(
+        schedule: schedule,
+        etag: '"2"',
+        version: 2,
+      );
+      final paused = await ProfessionalAvailabilityRepository(api: api).pause(
+        current,
+      );
+      expect(paused.enabled, isFalse);
+      expect(paused.version, 3);
+      expect(paused.schedule?.weeklyWindows.single.serviceAreaId, 'area-1');
+    } finally {
+      api.close(force: true);
+      await subscription.cancel();
+      await server.close(force: true);
+    }
+  });
 }
