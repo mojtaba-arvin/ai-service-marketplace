@@ -2,6 +2,7 @@ package marketplace
 
 import (
     "errors"
+    "net/http"
     "testing"
     "time"
 )
@@ -92,5 +93,33 @@ func TestAvailabilityScheduleAllowsBooking(t *testing.T) {
     schedule.Enabled=true
     if availabilityScheduleAllowsBooking(schedule,"area-1",mondayStart,mondayStart.Add(15*time.Hour)) {
         t.Fatal("booking spanning beyond the local day/window must be rejected")
+    }
+}
+
+
+func TestParseAvailabilityIfMatchRequiresStrongQuotedVersion(t *testing.T) {
+    cases:=[]struct{
+        name string
+        header string
+        want int
+        wantErr error
+    }{
+        {name:"initial version",header:"\"0\"",want:0},
+        {name:"current version",header:"\"12\"",want:12},
+        {name:"missing",wantErr:ErrAvailabilityPreconditionRequired},
+        {name:"weak validator",header:"W/\"12\"",wantErr:ErrInvalidAvailabilityPrecondition},
+        {name:"unquoted",header:"12",wantErr:ErrInvalidAvailabilityPrecondition},
+        {name:"unterminated",header:"\"12",wantErr:ErrInvalidAvailabilityPrecondition},
+        {name:"negative",header:"\"-1\"",wantErr:ErrInvalidAvailabilityPrecondition},
+        {name:"wildcard",header:"*",wantErr:ErrInvalidAvailabilityPrecondition},
+    }
+    for _,tt:=range cases {
+        t.Run(tt.name,func(t *testing.T) {
+            request:=&http.Request{Header:make(http.Header)}
+            if tt.header!="" { request.Header.Set("If-Match",tt.header) }
+            got,err:=parseAvailabilityIfMatch(request)
+            if err!=tt.wantErr { t.Fatalf("error=%v; want %v",err,tt.wantErr) }
+            if err==nil && got!=tt.want { t.Fatalf("version=%d; want %d",got,tt.want) }
+        })
     }
 }
