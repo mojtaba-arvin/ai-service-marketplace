@@ -73,6 +73,9 @@ func TestAvailabilityScheduleAllowsBooking(t *testing.T) {
     if !availabilityScheduleAllowsBooking(schedule,"area-1",mondayStart,mondayStart.Add(time.Hour)) {
         t.Fatal("weekly window should allow booking")
     }
+    if availabilityScheduleAllowsBooking(schedule,"area-1",mondayStart.Add(59*time.Minute),mondayStart.Add(60*time.Minute+30*time.Second)) {
+        t.Fatal("booking that exceeds the window by sub-minute precision must be rejected")
+    }
     if availabilityScheduleAllowsBooking(schedule,"area-1",mondayStart,mondayStart.Add(45*time.Minute)) {
         t.Fatal("unavailable exception must block an overlapping booking")
     }
