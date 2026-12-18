@@ -982,4 +982,75 @@ func TestMVPHTTPVerticalSlicePostgres(t *testing.T) {
         t.Fatalf("second order must retain its own assignment context: %#v",projectionListBody)
     }
 
+    var serviceAreaID string
+    if err=pool.QueryRow(ctx,`SELECT id FROM provider_service_areas WHERE provider_id=$1 AND active=true ORDER BY created_at LIMIT 1`,profile.ID).Scan(&serviceAreaID);err!=nil {
+        t.Fatalf("load professional service-area reference: %v",err)
+    }
+    availabilityCall:=func(method,etag string,payload any)(*httptest.ResponseRecorder,map[string]any) {
+        var body bytes.Buffer
+        if payload!=nil {
+            if encodeErr:=json.NewEncoder(&body).Encode(payload);encodeErr!=nil { t.Fatal(encodeErr) }
+        }
+        req:=httptest.NewRequest(method,"/v1/professional/availability",&body)
+        req.Header.Set("Authorization","Bearer "+tokens["professional"])
+        if etag!="" { req.Header.Set("If-Match",etag) }
+        rec:=httptest.NewRecorder()
+        handler.ServeHTTP(rec,req)
+        var decoded map[string]any
+        _=json.Unmarshal(rec.Body.Bytes(),&decoded)
+        return rec,decoded
+    }
+    emptyAvailability,emptyAvailabilityBody:=call(http.MethodGet,"/v1/professional/availability",tokens["professional"],"",nil)
+    if emptyAvailability.Code!=http.StatusOK || emptyAvailability.Header().Get("ETag")!=strconv.Quote("0") || emptyAvailabilityBody["schedule"]!=nil {
+        t.Fatalf("empty professional availability: status=%d headers=%v body=%#v",emptyAvailability.Code,emptyAvailability.Header(),emptyAvailabilityBody)
+    }
+    scheduleInput:=ProviderAvailabilityScheduleInput{
+        Timezone:"UTC",
+        WeeklyWindows:[]ProviderWeeklyAvailabilityWindow{{ServiceAreaID:serviceAreaID,Weekday:1,StartTime:"09:00",EndTime:"17:00"}},
+        Exceptions:[]ProviderAvailabilityException{},
+    }
+    createdSchedule,createdScheduleBody:=availabilityCall(http.MethodPut,strconv.Quote("0"),scheduleInput)
+    if createdSchedule.Code!=http.StatusOK || createdSchedule.Header().Get("ETag")!=strconv.Quote("1") {
+        t.Fatalf("create professional availability: status=%d body=%s",createdSchedule.Code,createdSchedule.Body.String())
+    }
+    scheduleObject,ok:=createdScheduleBody["schedule"].(map[string]any)
+    if !ok || scheduleObject["version"]!=float64(1) || scheduleObject["enabled"]!=true {
+        t.Fatalf("created availability schedule response: %#v",createdScheduleBody)
+    }
+    replaySchedule,_:=availabilityCall(http.MethodPut,strconv.Quote("0"),scheduleInput)
+    if replaySchedule.Code!=http.StatusOK || replaySchedule.Header().Get("ETag")!=strconv.Quote("1") {
+        t.Fatalf("idempotent availability retry: status=%d body=%s",replaySchedule.Code,replaySchedule.Body.String())
+    }
+    staleInput:=scheduleInput
+    staleInput.WeeklyWindows=append([]ProviderWeeklyAvailabilityWindow(nil),scheduleInput.WeeklyWindows...)
+    staleInput.WeeklyWindows[0].EndTime="18:00"
+    staleSchedule,_:=availabilityCall(http.MethodPut,strconv.Quote("0"),staleInput)
+    if staleSchedule.Code!=http.StatusConflict {
+        t.Fatalf("stale availability update must conflict: status=%d body=%s",staleSchedule.Code,staleSchedule.Body.String())
+    }
+    var bookingsBeforePause int
+    if err=pool.QueryRow(ctx,`SELECT count(*) FROM provider_bookings WHERE provider_id=$1`,profile.ID).Scan(&bookingsBeforePause);err!=nil { t.Fatal(err) }
+    pausedSchedule,pausedScheduleBody:=availabilityCall(http.MethodDelete,strconv.Quote("1"),nil)
+    if pausedSchedule.Code!=http.StatusOK || pausedSchedule.Header().Get("ETag")!=strconv.Quote("2") {
+        t.Fatalf("pause professional availability: status=%d body=%s",pausedSchedule.Code,pausedSchedule.Body.String())
+    }
+    pausedObject,ok:=pausedScheduleBody["schedule"].(map[string]any)
+    if !ok || pausedObject["version"]!=float64(2) || pausedObject["enabled"]!=false {
+        t.Fatalf("paused availability schedule response: %#v",pausedScheduleBody)
+    }
+    pauseReplay,_:=availabilityCall(http.MethodDelete,strconv.Quote("1"),nil)
+    if pauseReplay.Code!=http.StatusOK || pauseReplay.Header().Get("ETag")!=strconv.Quote("2") {
+        t.Fatalf("idempotent pause retry: status=%d body=%s",pauseReplay.Code,pauseReplay.Body.String())
+    }
+    var bookingsAfterPause,auditRows int
+    if err=pool.QueryRow(ctx,`SELECT count(*) FROM provider_bookings WHERE provider_id=$1`,profile.ID).Scan(&bookingsAfterPause);err!=nil { t.Fatal(err) }
+    if bookingsAfterPause!=bookingsBeforePause { t.Fatalf("pausing future availability changed existing bookings: before=%d after=%d",bookingsBeforePause,bookingsAfterPause) }
+    if err=pool.QueryRow(ctx,`SELECT count(*) FROM provider_availability_schedule_audit WHERE provider_id=$1`,profile.ID).Scan(&auditRows);err!=nil || auditRows!=2 {
+        t.Fatalf("availability audit rows=%d err=%v; want create+pause only",auditRows,err)
+    }
+    forbiddenAvailability,_:=call(http.MethodGet,"/v1/professional/availability",tokens["customer"],"",nil)
+    if forbiddenAvailability.Code!=http.StatusForbidden {
+        t.Fatalf("non-professional availability access must be forbidden: status=%d body=%s",forbiddenAvailability.Code,forbiddenAvailability.Body.String())
+    }
+
 }
