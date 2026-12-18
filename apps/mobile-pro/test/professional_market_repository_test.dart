@@ -10,10 +10,12 @@ void main() {
   test('market and service-area operations', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final calls = <String>[];
+    final authorization = <String?>[];
     final ifMatch = <String?>[];
     final bodies = <Map<String, dynamic>>[];
     Future<void> respond(HttpRequest request) async {
       calls.add('${request.method} ${request.uri.path}');
+      authorization.add(request.headers.value(HttpHeaders.authorizationHeader));
       ifMatch.add(request.headers.value('If-Match'));
       final raw = await utf8.decoder.bind(request).join();
       if (raw.isNotEmpty) {
@@ -131,7 +133,16 @@ void main() {
       expect(ifMatch, [null, null, '"2"', null, '"4"', '"5"', null]);
       expect(bodies.last['market_code'], 'DE');
       expect(bodies.first['market_code'], 'DE');
-      expect(calls, contains('PATCH /v1/professional/service-areas/area-1'));
+      expect(calls, [
+        'GET /v1/professional/markets',
+        'PUT /v1/professional/markets/DE',
+        'DELETE /v1/professional/markets/DE',
+        'GET /v1/professional/service-areas',
+        'PATCH /v1/professional/service-areas/area-1',
+        'DELETE /v1/professional/service-areas/area-1',
+        'POST /v1/professional/service-areas',
+      ]);
+      expect(authorization, List.filled(7, 'Bearer session-token'));
     } finally {
       api.close(force: true);
       await subscription.cancel();
