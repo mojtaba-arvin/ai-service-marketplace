@@ -256,14 +256,12 @@ func (s *Store) DeactivateProviderServiceArea(ctx context.Context, actor Actor, 
     `,id,actor.SubjectID).Scan(&item.ID,&item.MarketCode,&item.RegionCode,&item.CityCode,&item.AreaCode,&item.Active,
         &item.Version,&item.CreatedAt,&item.UpdatedAt,&item.DeactivatedAt)
     if err != nil { return ProviderServiceArea{},err }
-    if item.MarketCode != "" {
-        var tenantID string
-        if err = tx.QueryRow(ctx,`SELECT tenant_id FROM provider_profiles WHERE id=$1`,providerID).Scan(&tenantID); err != nil {
-            return ProviderServiceArea{},err
-        }
-        if err = insertProviderServiceAreaAudit(ctx,tx,actor,providerID,tenantID,item,"deactivated",&previous); err != nil {
-            return ProviderServiceArea{},err
-        }
+    var tenantID string
+    if err = tx.QueryRow(ctx,`SELECT tenant_id FROM provider_profiles WHERE id=$1`,providerID).Scan(&tenantID); err != nil {
+        return ProviderServiceArea{},err
+    }
+    if err = insertProviderServiceAreaAudit(ctx,tx,actor,providerID,tenantID,item,"deactivated",&previous); err != nil {
+        return ProviderServiceArea{},err
     }
     if err = tx.Commit(ctx); err != nil { return ProviderServiceArea{},err }
     return item,nil
@@ -288,7 +286,7 @@ func insertProviderServiceAreaAudit(ctx context.Context, tx pgx.Tx, actor Actor,
             previous_region_code,previous_city_code,previous_area_code,new_region_code,new_city_code,new_area_code,
             previous_active,new_active,previous_version,new_version
         ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
-    `,auditID,item.ID,providerID,tenantID,item.MarketCode,actor.SubjectID,action,
+    `,auditID,item.ID,providerID,tenantID,marketCode,actor.SubjectID,action,
         previousRegion,previousCity,previousArea,item.RegionCode,item.CityCode,item.AreaCode,
         previousActive,item.Active,previousVersion,item.Version)
     return err
