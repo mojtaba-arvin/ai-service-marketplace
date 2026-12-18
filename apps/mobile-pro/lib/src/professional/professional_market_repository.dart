@@ -127,9 +127,7 @@ class GeographyPage {
   factory GeographyPage.fromJson(Map<String, dynamic> json) {
     final raw = json['nodes'];
     if (raw is! List) {
-      throw const FormatException(
-        'The geography nodes response is invalid.',
-      );
+      throw const FormatException('The geography nodes response is invalid.');
     }
     return GeographyPage(
       marketCode: _requiredString(json, 'market_code'),
@@ -160,9 +158,7 @@ class ProfessionalMarketRepository {
     );
     final raw = response['markets'];
     if (raw is! List) {
-      throw const FormatException(
-        'The market memberships response is invalid.',
-      );
+      throw const FormatException('The market memberships response is invalid.');
     }
     return raw
         .whereType<Map<String, dynamic>>()
