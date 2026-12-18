@@ -840,7 +840,7 @@ func writeProfessionalMarketAuthError(w http.ResponseWriter, err error) {
         writeError(w,http.StatusUnauthorized,"authentication is required")
         return
     }
-    writeError(w,http.StatusForbidden,"professional membership is required")
+    writeProviderMarketError(w,err)
 }
 
 func (h *Handler) professionalMarkets(w http.ResponseWriter, r *http.Request) {
