@@ -44,7 +44,7 @@ func (h *Handler) professionalAvailability(w http.ResponseWriter,r *http.Request
     w.Header().Set("Cache-Control","no-store")
     actor,err:=h.actorForRole(r,RoleProfessional)
     if err!=nil {
-        writeError(w,http.StatusForbidden,"professional membership is required")
+        writeProfessionalMarketAuthError(w,err)
         return
     }
     switch r.Method {
