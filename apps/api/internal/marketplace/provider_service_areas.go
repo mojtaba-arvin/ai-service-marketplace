@@ -244,7 +244,6 @@ func (s *Store) DeactivateProviderServiceArea(ctx context.Context, actor Actor, 
         if err = tx.Commit(ctx); err != nil { return ProviderServiceArea{},err }
         return item,nil
     }
-    if item.MarketCode == "" { return ProviderServiceArea{},ErrProviderServiceAreaMarketUnavailable }
     if expectedVersion == 0 { return ProviderServiceArea{},ErrProviderServiceAreaPreconditionRequired }
     if item.Version != expectedVersion { return ProviderServiceArea{},ErrProviderServiceAreaVersionConflict }
     previousVersion := item.Version
@@ -280,6 +279,8 @@ func insertProviderServiceAreaAudit(ctx context.Context, tx pgx.Tx, actor Actor,
         previousActive=&previous.Active
         previousVersion=&previous.Version
     }
+    var marketCode *string
+    if item.MarketCode != "" { marketCode=&item.MarketCode }
     _,err = tx.Exec(ctx,`
         INSERT INTO provider_service_area_audit(
             id,service_area_id,provider_id,tenant_id,market_code,actor_identity_id,action,
