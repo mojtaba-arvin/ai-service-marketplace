@@ -109,23 +109,18 @@ func createProviderMarketTestActor(t *testing.T, ctx context.Context, pool *pgxp
     if _,err = store.ResolveActor(ctx,identityID,tenantID,RoleProfessional); err != nil {
         t.Fatalf("professional membership is not active after provisioning: %v",err)
     }
-    sessionSuffix,err := newID()
+    session,err := store.IssueSession(ctx,VerifiedIdentity{phone:phone},providerMarketTestSessionPepper,15*time.Minute,24*time.Hour)
     if err != nil {
         t.Fatal(err)
     }
-    token := "provider-market-session-" + sessionSuffix
-    sessionID := "session-" + sessionSuffix
-    if _,err = pool.Exec(ctx,`
-        INSERT INTO auth_sessions(
-            id,family_id,phone_identity_id,access_token_hash,refresh_token_hash,
-            access_expires_at,refresh_expires_at
-        ) VALUES($1,$2,$3,$4,$5,now()+interval '1 hour',now()+interval '2 hours')
-    `,sessionID,"family-"+sessionID,identityID,
-        sessionDigest(token,providerMarketTestSessionPepper),
-        sessionDigest("refresh-"+token,providerMarketTestSessionPepper)); err != nil {
-        t.Fatal(err)
+    principal,err := store.AuthenticateAccessToken(ctx,session.AccessToken,providerMarketTestSessionPepper)
+    if err != nil || principal.IdentityID != identityID {
+        t.Fatalf("issued session did not authenticate the expected identity: principal=%#v err=%v",principal,err)
     }
-    return actor,token,profile
+    if _,err = store.ResolveActor(ctx,principal.IdentityID,tenantID,RoleProfessional); err != nil {
+        t.Fatalf("authenticated professional membership cannot be resolved: %v",err)
+    }
+    return actor,session.AccessToken,profile
 }
 
 func unusedProviderMarketCode(t *testing.T, ctx context.Context, pool *pgxpool.Pool) string {
@@ -322,10 +317,16 @@ func TestProfessionalMarketHTTPPostgres(t *testing.T) {
     pool,ctx := openProviderMarketTestDB(t)
     store := &Store{DB:pool}
     tenantID := "provider-market-http-" + fmt.Sprint(time.Now().UnixNano())
-    _,token,_ := createProviderMarketTestActor(t,ctx,pool,store,tenantID,"+1888","HTTP professional")
+    actor,token,_ := createProviderMarketTestActor(t,ctx,pool,store,tenantID,"+1888","HTTP professional")
     _,otherToken,_ := createProviderMarketTestActor(t,ctx,pool,store,tenantID,"+1777","Other HTTP professional")
     marketCode := createProviderMarketTestMarket(t,ctx,pool,true)
     handler := &Handler{Store:store,DefaultTenantID:tenantID,SessionPepper:providerMarketTestSessionPepper}
+    authRequest := httptest.NewRequest(http.MethodGet,"/v1/professional/markets",nil)
+    authRequest.Header.Set("Authorization","Bearer "+token)
+    resolvedActor,authErr := handler.actorForRole(authRequest,RoleProfessional)
+    if authErr != nil || resolvedActor.SubjectID != actor.SubjectID || resolvedActor.TenantID != tenantID {
+        t.Fatalf("handler professional authentication mismatch: actor=%#v err=%v",resolvedActor,authErr)
+    }
 
     list := callProviderMarketHTTP(t,handler,http.MethodGet,"/v1/professional/markets",token,"")
     if list.Code != http.StatusOK || list.Header().Get("Cache-Control") != "private, no-store" {
