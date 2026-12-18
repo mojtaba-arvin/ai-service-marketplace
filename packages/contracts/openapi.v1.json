@@ -10327,11 +10327,18 @@
         },
         "responses": {
           "200": {
-            "description": "An identical active service area already exists; the operation is idempotent.",
+            "description": "An identical active service area already exists, or an inactive matching row was reactivated.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProviderServiceAreaResponse"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -10352,6 +10359,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Invalid request body or market code."
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -10478,6 +10488,9 @@
           },
           "422": {
             "description": "The provider is not enrolled in an enabled market or the geography path is not selectable."
+          },
+          "428": {
+            "description": "If-Match with the current service-area version is required."
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
