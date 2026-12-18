@@ -206,7 +206,6 @@ void main() {
         ),
         throwsA(isA<ArgumentError>()),
       );
-
     } finally {
       api.close(force: true);
     }
