@@ -143,32 +143,42 @@ func (s *Store) CreateProviderBooking(ctx context.Context,actor Actor,providerID
 	if err=tx.QueryRow(ctx,`
 		SELECT m.category_id FROM service_price_versions v JOIN service_price_menus m ON m.id=v.menu_id WHERE v.id=$1
 	`,*priceVersionID).Scan(&categoryID); err!=nil { return ProviderBooking{},err }
-	var eligible bool
+	var serviceAreaID string
 	err=tx.QueryRow(ctx,`
-		SELECT EXISTS(
+		SELECT a.id
+		FROM provider_service_areas a
+		JOIN provider_market_memberships pm
+		  ON pm.provider_id=a.provider_id AND pm.tenant_id=$7
+		 AND pm.market_code=a.market_code AND pm.active=true
+		JOIN markets market ON market.code=a.market_code AND market.enabled=true
+		WHERE a.provider_id=$1 AND a.active=true AND a.market_code=$3
+		  AND a.region_code=$4 AND a.city_code=$5 AND a.area_code=$6
+		  AND EXISTS(
 			SELECT 1 FROM provider_skills s
 			WHERE s.provider_id=$1 AND s.category_id=$2 AND s.verified_at IS NOT NULL
-		) AND EXISTS(
-			SELECT 1 FROM provider_service_areas a
-			WHERE a.provider_id=$1 AND a.active=true AND a.country_code=$3
-				AND a.region_code=$4 AND a.city_code=$5 AND a.area_code=$6
-		)
-	`,providerID,categoryID,country,region,city,area).Scan(&eligible)
+		  )
+		LIMIT 1
+	`,providerID,categoryID,country,region,city,area,orderTenantID).Scan(&serviceAreaID)
+	if errors.Is(err,pgx.ErrNoRows) { return ProviderBooking{},ErrProviderNotEligible }
 	if err!=nil { return ProviderBooking{},err }
-	if !eligible { return ProviderBooking{},ErrProviderNotEligible }
 
-	var available bool
-	err=tx.QueryRow(ctx,`
-		SELECT EXISTS(
-			SELECT 1 FROM provider_availability_windows w
-			WHERE w.provider_id=$1 AND w.window_type='available' AND w.start_at<=$2 AND w.end_at>=$3
-		) AND NOT EXISTS(
-			SELECT 1 FROM provider_availability_windows w
-			WHERE w.provider_id=$1 AND w.window_type='unavailable'
-				AND tstzrange(w.start_at,w.end_at,'[)') && tstzrange($2,$3,'[)')
-		)
-	`,providerID,startAt,endAt).Scan(&available)
-	if err!=nil { return ProviderBooking{},err }
+	schedule,err:=scanAvailabilitySchedule(tx.QueryRow(ctx,availabilityScheduleSelect+` FOR SHARE`,providerID))
+	available:=false
+	if err==nil {
+		available=availabilityScheduleAllowsBooking(schedule,serviceAreaID,startAt,endAt)
+	} else if errors.Is(err,pgx.ErrNoRows) {
+		err=tx.QueryRow(ctx,`
+			SELECT EXISTS(
+				SELECT 1 FROM provider_availability_windows w
+				WHERE w.provider_id=$1 AND w.window_type='available' AND w.start_at<=$2 AND w.end_at>=$3
+			) AND NOT EXISTS(
+				SELECT 1 FROM provider_availability_windows w
+				WHERE w.provider_id=$1 AND w.window_type='unavailable'
+					AND tstzrange(w.start_at,w.end_at,'[)') && tstzrange($2,$3,'[)')
+			)
+		`,providerID,startAt,endAt).Scan(&available)
+		if err!=nil { return ProviderBooking{},err }
+	} else { return ProviderBooking{},err }
 	if !available { return ProviderBooking{},ErrProviderUnavailable }
 
 	id,err:=newID()
