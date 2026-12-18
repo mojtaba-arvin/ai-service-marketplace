@@ -55,7 +55,7 @@ func normalizeAvailabilityScheduleInput(input ProviderAvailabilityScheduleInput)
     loc,err:=time.LoadLocation(input.Timezone)
     if err!=nil { return ProviderAvailabilityScheduleInput{},ErrInvalidAvailability }
     if len(input.WeeklyWindows)>84 || len(input.Exceptions)>200 { return ProviderAvailabilityScheduleInput{},ErrInvalidAvailability }
-    weekly:=append([]ProviderWeeklyAvailabilityWindow(nil),input.WeeklyWindows...)
+    weekly:=append([]ProviderWeeklyAvailabilityWindow{},input.WeeklyWindows...)
     for i:=range weekly {
         weekly[i].ServiceAreaID=strings.TrimSpace(weekly[i].ServiceAreaID)
         if weekly[i].ServiceAreaID=="" || weekly[i].Weekday<0 || weekly[i].Weekday>6 { return ProviderAvailabilityScheduleInput{},ErrInvalidAvailability }
@@ -79,7 +79,7 @@ func normalizeAvailabilityScheduleInput(input ProviderAvailabilityScheduleInput)
         }
     }
 
-    exceptions:=append([]ProviderAvailabilityException(nil),input.Exceptions...)
+    exceptions:=append([]ProviderAvailabilityException{},input.Exceptions...)
     for i:=range exceptions {
         exceptions[i].ServiceAreaID=strings.TrimSpace(exceptions[i].ServiceAreaID)
         exceptions[i].Date=strings.TrimSpace(exceptions[i].Date)
@@ -261,7 +261,7 @@ func (s *Store) ReplaceProviderAvailabilitySchedule(ctx context.Context,actor Ac
         previousVersion=current.Version
         snapshot,marshalErr:=availabilitySnapshot(current)
         if marshalErr!=nil { return ProviderAvailabilitySchedule{},marshalErr }
-        previousSnapshot=snapshot
+        previousSnapshot=string(snapshot)
         action="replaced"
         if !current.Enabled { action="resumed" }
     }
@@ -273,7 +273,7 @@ func (s *Store) ReplaceProviderAvailabilitySchedule(ctx context.Context,actor Ac
                 version=$5,updated_by_identity_id=$6,updated_at=$7
             WHERE provider_id=$1
             RETURNING provider_id,timezone,enabled,version,weekly_windows,exceptions,updated_at
-        `,providerID,normalized.Timezone,weeklyJSON,exceptionsJSON,nextVersion,actor.SubjectID,now).Scan(
+        `,providerID,normalized.Timezone,string(weeklyJSON),string(exceptionsJSON),nextVersion,actor.SubjectID,now).Scan(
             &schedule.ProviderID,&schedule.Timezone,&schedule.Enabled,&schedule.Version,&weeklyJSON,&exceptionsJSON,&schedule.UpdatedAt)
     } else {
         err=tx.QueryRow(ctx,`
@@ -282,7 +282,7 @@ func (s *Store) ReplaceProviderAvailabilitySchedule(ctx context.Context,actor Ac
                 created_by_identity_id,updated_by_identity_id,created_at,updated_at
             ) VALUES($1,$2,$3,true,$4::jsonb,$5::jsonb,1,$6,$6,$7,$7)
             RETURNING provider_id,timezone,enabled,version,weekly_windows,exceptions,updated_at
-        `,providerID,tenantID,normalized.Timezone,weeklyJSON,exceptionsJSON,actor.SubjectID,now).Scan(
+        `,providerID,tenantID,normalized.Timezone,string(weeklyJSON),string(exceptionsJSON),actor.SubjectID,now).Scan(
             &schedule.ProviderID,&schedule.Timezone,&schedule.Enabled,&schedule.Version,&weeklyJSON,&exceptionsJSON,&schedule.UpdatedAt)
     }
     if err!=nil { return ProviderAvailabilitySchedule{},err }
@@ -297,7 +297,7 @@ func (s *Store) ReplaceProviderAvailabilitySchedule(ctx context.Context,actor Ac
             id,provider_id,tenant_id,actor_identity_id,action,previous_version,new_version,
             previous_snapshot,new_snapshot
         ) VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb)
-    `,auditID,providerID,tenantID,actor.SubjectID,action,previousVersion,nextVersion,previousSnapshot,newSnapshot);err!=nil {
+    `,auditID,providerID,tenantID,actor.SubjectID,action,previousVersion,nextVersion,previousSnapshot,string(newSnapshot));err!=nil {
         return ProviderAvailabilitySchedule{},err
     }
     if err=tx.Commit(ctx);err!=nil { return ProviderAvailabilitySchedule{},err }
@@ -342,7 +342,7 @@ func (s *Store) PauseProviderAvailabilitySchedule(ctx context.Context,actor Acto
             id,provider_id,tenant_id,actor_identity_id,action,previous_version,new_version,
             previous_snapshot,new_snapshot
         ) VALUES($1,$2,$3,$4,'paused',$5,$6,$7::jsonb,$8::jsonb)
-    `,auditID,providerID,tenantID,actor.SubjectID,current.Version,next.Version,previous,newSnapshot);err!=nil {
+    `,auditID,providerID,tenantID,actor.SubjectID,current.Version,next.Version,string(previous),string(newSnapshot));err!=nil {
         return ProviderAvailabilitySchedule{},false,err
     }
     if err=tx.Commit(ctx);err!=nil { return ProviderAvailabilitySchedule{},false,err }
