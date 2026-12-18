@@ -86,6 +86,7 @@ var migrationFiles = []string{
 	"069_purpose_specific_consent.sql",
 	"070_growth_recurrence.sql",
 	"071_identity_retention_cleanup.sql",
+	"072_provider_market_memberships.sql",
 }
 
 const advisoryLockID int64 = 824713921734
