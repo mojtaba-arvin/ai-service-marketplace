@@ -15,7 +15,7 @@ func parseAvailabilityIfMatch(r *http.Request)(int,error) {
     value=strings.TrimSpace(strings.TrimPrefix(value,"W/"))
     value=strings.Trim(value,"\"")
     version,err:=strconv.Atoi(value)
-    if err!=nil || version<0 { return 0,ErrInvalidAvailability }
+    if err!=nil || version<0 { return 0,ErrInvalidAvailabilityPrecondition }
     return version,nil
 }
 
@@ -30,6 +30,8 @@ func writeAvailabilityScheduleError(w http.ResponseWriter,err error) {
         status=http.StatusConflict
     case errors.Is(err,ErrAvailabilityPreconditionRequired):
         status=428
+    case errors.Is(err,ErrInvalidAvailabilityPrecondition):
+        status=http.StatusBadRequest
     case errors.Is(err,ErrAvailabilityOverlap):
         status=http.StatusConflict
     case errors.Is(err,ErrInvalidAvailability),errors.Is(err,ErrAvailabilityServiceAreaNotFound):
