@@ -26,7 +26,9 @@ void main() {
         ]}));
       } else if (request.uri.path == '/v1/professional/markets/DE') {
         request.response.write(jsonEncode({'market': {
-          'id':'membership-1','market_code':'DE','active':false,'market_enabled':true,'version':3
+          'id':'membership-1','market_code':'DE',
+          'active':request.method == 'PUT','market_enabled':true,
+          'version':request.method == 'PUT' ? 2 : 3
         }}));
       } else if (request.uri.path == '/v1/professional/service-areas') {
         request.response.write(jsonEncode({'service_areas': [
@@ -34,7 +36,9 @@ void main() {
         ]}));
       } else if (request.uri.path.endsWith('/area-1')) {
         request.response.write(jsonEncode({'service_area': {
-          'id':'area-1','market_code':'DE','region_code':'BY','city_code':'MUC','area_code':'MUC-2','active':true,'version':5
+          'id':'area-1','market_code':'DE','region_code':'BY','city_code':'MUC',
+          'area_code':'MUC-2','active':request.method != 'DELETE',
+          'version':request.method == 'DELETE' ? 6 : 5
         }}));
       } else {
         request.response.write(jsonEncode({'service_area': {
@@ -51,19 +55,25 @@ void main() {
     final repository = ProfessionalMarketRepository(api: api);
     try {
       final memberships = await repository.memberships();
-      final inactive = await repository.deactivate(memberships.single);
+      final enrolled = await repository.enroll('de');
+      final inactive = await repository.deactivate(enrolled);
       final areas = await repository.serviceAreas();
       final updated = await repository.updateServiceArea(
         current: areas.single, regionCode:'BY', cityCode:'MUC', areaCode:'MUC-2',
       );
+      final deactivated = await repository.deactivateServiceArea(updated);
       final created = await repository.createServiceArea(
         marketCode:'de', regionCode:'BY', cityCode:'MUC', areaCode:'MUC-3',
       );
       expect(memberships.single.version, 2);
-      expect(inactive.version, 3);
+      expect(enrolled.active, isTrue);
+      expect(inactive.active, isFalse);
       expect(updated.version, 5);
+      expect(deactivated.version, 6);
+      expect(deactivated.active, isFalse);
       expect(created.id, 'area-2');
-      expect(ifMatch, [null, '"2"', null, '"4"', null]);
+      expect(ifMatch, [null, null, '"2"', null, '"4"', '"5"', null]);
+      expect(bodies.last['market_code'], 'DE');
       expect(bodies.single['market_code'], 'DE');
       expect(calls, contains('PATCH /v1/professional/service-areas/area-1'));
     } finally {
