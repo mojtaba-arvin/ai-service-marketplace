@@ -79,8 +79,9 @@ func TestProfessionalAvailabilityScheduleLifecyclePostgres(t *testing.T) {
     }
 
     otherActor,_,_:=createProviderMarketTestActor(t,ctx,pool,store,tenantID,"+1976","Other schedule professional")
-    if _,_,err=store.GetProviderAvailabilitySchedule(ctx,otherActor); err==nil {
-        t.Fatal("another professional must not read this schedule")
+    otherSchedule,otherScheduleExists,otherScheduleErr:=store.GetProviderAvailabilitySchedule(ctx,otherActor)
+    if otherScheduleErr!=nil || otherScheduleExists || otherSchedule.ProviderID==profile.ID {
+        t.Fatalf("another professional must not see this provider's schedule: schedule=%#v exists=%v err=%v",otherSchedule,otherScheduleExists,otherScheduleErr)
     }
     otherTenantActor,_,_:=createProviderMarketTestActor(t,ctx,pool,store,"other-"+suffix,"+1975","Other tenant professional")
     if _,err=store.ReplaceProviderAvailabilitySchedule(ctx,otherTenantActor,input,0); !errors.Is(err,ErrAvailabilityServiceAreaNotFound) {
