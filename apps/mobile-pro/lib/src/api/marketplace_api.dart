@@ -144,24 +144,24 @@ class MarketplaceApi {
       }
     }
 
-    final request = await _client.openUrl(verb, uri).timeout(timeout);
-    request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+    final httpRequest = await _client.openUrl(verb, uri).timeout(timeout);
+    httpRequest.headers.set(HttpHeaders.acceptHeader, 'application/json');
     if (body != null) {
-      request.headers.contentType = ContentType.json;
+      httpRequest.headers.contentType = ContentType.json;
     }
     for (final entry in headers.entries) {
-      request.headers.set(entry.key, entry.value);
+      httpRequest.headers.set(entry.key, entry.value);
     }
     if (idempotencyKey != null && idempotencyKey.isNotEmpty) {
-      request.headers.set('Idempotency-Key', idempotencyKey);
+      httpRequest.headers.set('Idempotency-Key', idempotencyKey);
     }
     if (token != null) {
-      request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+      httpRequest.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
     }
 
-    if (body != null) request.write(jsonEncode(body));
+    if (body != null) httpRequest.write(jsonEncode(body));
 
-    final response = await request.close().timeout(timeout);
+    final response = await httpRequest.close().timeout(timeout);
     final responseHeaders = <String, String>{};
     response.headers.forEach((name, values) {
       responseHeaders[name.toLowerCase()] = values.join(', ');
