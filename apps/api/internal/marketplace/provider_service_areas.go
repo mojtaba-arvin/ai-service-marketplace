@@ -246,7 +246,7 @@ func (s *Store) DeactivateProviderServiceArea(ctx context.Context, actor Actor, 
     }
     if expectedVersion == 0 { return ProviderServiceArea{},ErrProviderServiceAreaPreconditionRequired }
     if item.Version != expectedVersion { return ProviderServiceArea{},ErrProviderServiceAreaVersionConflict }
-    previousVersion := item.Version
+    previous := item
     err = tx.QueryRow(ctx,`
         UPDATE provider_service_areas
         SET active=false,version=version+1,updated_by_identity_id=$2,updated_at=now(),deactivated_at=now()
