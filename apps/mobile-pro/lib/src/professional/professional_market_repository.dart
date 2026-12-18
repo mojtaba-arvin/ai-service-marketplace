@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import '../api/marketplace_api.dart';
 
 class ProviderMarketMembership {
