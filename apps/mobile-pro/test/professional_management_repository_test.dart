@@ -46,7 +46,7 @@ void main() {
         } else if (key == 'PUT /v1/professional/markets/DE') {
           request.response
             ..statusCode = HttpStatus.created
-            ..headers.set(HttpHeaders.etagHeader, '"1"')
+            ..headers.set('ETag', '"1"')
             ..write(jsonEncode({
               'market': {
                 'id': 'membership-1',
@@ -59,7 +59,7 @@ void main() {
             }));
         } else if (key == 'DELETE /v1/professional/markets/DE') {
           request.response
-            ..headers.set(HttpHeaders.etagHeader, '"2"')
+            ..headers.set('ETag', '"2"')
             ..write(jsonEncode({
               'market': {
                 'id': 'membership-1',
@@ -95,7 +95,7 @@ void main() {
         } else if (key == 'POST /v1/professional/service-areas') {
           request.response
             ..statusCode = HttpStatus.created
-            ..headers.set(HttpHeaders.etagHeader, '"1"')
+            ..headers.set('ETag', '"1"')
             ..write(jsonEncode({
               'service_area': {
                 'id': 'area-2',
@@ -110,7 +110,7 @@ void main() {
             }));
         } else if (key == 'PATCH /v1/professional/service-areas/area-2') {
           request.response
-            ..headers.set(HttpHeaders.etagHeader, '"2"')
+            ..headers.set('ETag', '"2"')
             ..write(jsonEncode({
               'service_area': {
                 'id': 'area-2',
@@ -124,7 +124,7 @@ void main() {
             }));
         } else if (key == 'DELETE /v1/professional/service-areas/area-2') {
           request.response
-            ..headers.set(HttpHeaders.etagHeader, '"3"')
+            ..headers.set('ETag', '"3"')
             ..write(jsonEncode({
               'service_area': {
                 'id': 'area-2',
@@ -138,7 +138,7 @@ void main() {
             }));
         } else if (key == 'GET /v1/professional/availability') {
           request.response
-            ..headers.set(HttpHeaders.etagHeader, '"4"')
+            ..headers.set('ETag', '"4"')
             ..write(jsonEncode({
               'schedule': {
                 'provider_id': 'server-owned-provider',
@@ -159,7 +159,7 @@ void main() {
             }));
         } else if (key == 'PUT /v1/professional/availability') {
           request.response
-            ..headers.set(HttpHeaders.etagHeader, '"5"')
+            ..headers.set('ETag', '"5"')
             ..write(jsonEncode({
               'schedule': {
                 'timezone': 'Europe/Berlin',
@@ -172,7 +172,7 @@ void main() {
             }));
         } else if (key == 'DELETE /v1/professional/availability') {
           request.response
-            ..headers.set(HttpHeaders.etagHeader, '"6"')
+            ..headers.set('ETag', '"6"')
             ..write(jsonEncode({
               'schedule': {
                 'timezone': 'Europe/Berlin',
@@ -343,7 +343,7 @@ void main() {
       unawaited(() async {
         request.response
           ..statusCode = HttpStatus.noContent
-          ..headers.set(HttpHeaders.etagHeader, '"0"');
+          ..headers.set('ETag', '"0"');
         await request.response.close();
       }());
     });
