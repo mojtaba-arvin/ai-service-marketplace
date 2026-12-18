@@ -15596,12 +15596,19 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "schedule"
+          "schedule",
+          "version"
         ],
         "properties": {
           "schedule": {
-            "$ref": "#/components/schemas/ProviderAvailabilitySchedule",
-            "nullable": true
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProviderAvailabilitySchedule"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "version": {
             "type": "integer",
