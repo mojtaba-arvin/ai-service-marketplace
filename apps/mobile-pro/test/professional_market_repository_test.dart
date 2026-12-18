@@ -7,9 +7,7 @@ import 'package:marketplace_pro/src/api/marketplace_api.dart';
 import 'package:marketplace_pro/src/professional/professional_market_repository.dart';
 
 void main() {
-  test(
-    'loads memberships and preserves versioned service-area operations',
-    () async {
+  test('market and service-area operations', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final calls = <String>[];
     final ifMatch = <String?>[];
@@ -18,7 +16,9 @@ void main() {
       calls.add('${request.method} ${request.uri.path}');
       ifMatch.add(request.headers.value('If-Match'));
       final raw = await utf8.decoder.bind(request).join();
-      if (raw.isNotEmpty) bodies.add(jsonDecode(raw) as Map<String, dynamic>);
+      if (raw.isNotEmpty) {
+        bodies.add(jsonDecode(raw) as Map<String, dynamic>);
+      }
       request.response
         ..headers.contentType = ContentType.json
         ..statusCode = HttpStatus.ok;
