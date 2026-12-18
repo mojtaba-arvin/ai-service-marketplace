@@ -35,25 +35,38 @@ void main() {
     }
   });
 
-  test('replaces a schedule with exact ETag and round-trips the response', () async {
+  test(
+    'replaces a schedule with exact ETag and round-trips the response',
+    () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     Map<String, dynamic>? received;
     String? ifMatch;
     final subscription = server.listen((request) {
       unawaited(() async {
         ifMatch = request.headers.value('If-Match');
-        received = jsonDecode(await utf8.decoder.bind(request).join()) as Map<String, dynamic>;
+        received =
+            jsonDecode(await utf8.decoder.bind(request).join())
+                as Map<String, dynamic>;
         request.response
           ..statusCode = HttpStatus.ok
           ..headers.contentType = ContentType.json
           ..headers.set('ETag', '"1"')
           ..write(jsonEncode({
             'schedule': {
-              'timezone':'Europe/Berlin','enabled':true,'version':1,
-              'weekly_windows':[{'service_area_id':'area-1','weekday':1,'start_time':'09:00','end_time':'17:00'}],
-              'exceptions':[]
+              'timezone': 'Europe/Berlin',
+              'enabled': true,
+              'version': 1,
+              'weekly_windows': [
+                {
+                  'service_area_id': 'area-1',
+                  'weekday': 1,
+                  'start_time': '09:00',
+                  'end_time': '17:00',
+                },
+              ],
+              'exceptions': []
             },
-            'version':1
+            'version': 1
           }));
         await request.response.close();
       }());
@@ -63,16 +76,28 @@ void main() {
       accessTokenProvider: () async => 'session-token',
     );
     try {
-      const current = VersionedProfessionalAvailability(schedule:null, etag:'"0"', version:0);
-      const input = ProfessionalAvailabilityScheduleInput(
-        timezone:'Europe/Berlin',
-        weeklyWindows:[ProfessionalWeeklyAvailabilityWindow(
-          serviceAreaId:'area-1',weekday:1,startTime:'09:00',endTime:'17:00',
-        )],
-        exceptions:[],
+      const current = VersionedProfessionalAvailability(
+        schedule: null,
+        etag: '"0"',
+        version: 0,
       );
-      final updated = await ProfessionalAvailabilityRepository(api: api).replace(
-        current:current,input:input,
+      const input = ProfessionalAvailabilityScheduleInput(
+        timezone: 'Europe/Berlin',
+        weeklyWindows: [
+          ProfessionalWeeklyAvailabilityWindow(
+            serviceAreaId: 'area-1',
+            weekday: 1,
+            startTime: '09:00',
+            endTime: '17:00',
+          ),
+        ],
+        exceptions: [],
+      );
+      final updated = await ProfessionalAvailabilityRepository(
+        api: api,
+      ).replace(
+        current: current,
+        input: input,
       );
       expect(ifMatch, '"0"');
       expect(received?['timezone'], 'Europe/Berlin');
@@ -113,12 +138,20 @@ void main() {
     );
     try {
       const schedule = ProfessionalAvailabilitySchedule(
-        timezone:'UTC',enabled:true,version:2,weeklyWindows:[],exceptions:[],
+        timezone: 'UTC',
+        enabled: true,
+        version: 2,
+        weeklyWindows: [],
+        exceptions: [],
       );
       const current = VersionedProfessionalAvailability(
-        schedule:schedule,etag:'"2"',version:2,
+        schedule: schedule,
+        etag: '"2"',
+        version: 2,
       );
-      final paused = await ProfessionalAvailabilityRepository(api: api).pause(current);
+      final paused = await ProfessionalAvailabilityRepository(
+        api: api,
+      ).pause(current);
       expect(ifMatch, '"2"');
       expect(paused.version, 3);
       expect(paused.enabled, isFalse);
@@ -132,7 +165,9 @@ void main() {
 
   test('rejects weak ETags and mismatched schedule versions', () async {
     const weak = VersionedProfessionalAvailability(
-      schedule:null,etag:'W/"0"',version:0,
+      schedule: null,
+      etag: 'W/"0"',
+      version: 0,
     );
     final api = MarketplaceApi(baseUri: Uri.parse('https://example.invalid/'));
     try {
@@ -149,7 +184,6 @@ void main() {
       api.close(force: true);
     }
   });
-
 
   test('handles a 204 pause response without inventing a schedule', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
