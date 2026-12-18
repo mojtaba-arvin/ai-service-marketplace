@@ -453,4 +453,76 @@ void main() {
       await server.close(force: true);
     }
   });
+
+  test('uses authenticated GET, PUT and DELETE availability routes', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final calls = <String>[];
+    final authorization = <String?>[];
+    final ifMatch = <String?>[];
+    final subscription = server.listen((request) {
+      unawaited(() async {
+        calls.add('${request.method} ${request.uri.path}');
+        authorization.add(
+          request.headers.value(HttpHeaders.authorizationHeader),
+        );
+        ifMatch.add(request.headers.value('If-Match'));
+        request.response.headers.contentType = ContentType.json;
+        if (request.method == 'GET') {
+          request.response
+            ..statusCode = HttpStatus.ok
+            ..headers.set('ETag', '"0"')
+            ..write('{"schedule":null,"version":0}');
+        } else if (request.method == 'PUT') {
+          request.response
+            ..statusCode = HttpStatus.ok
+            ..headers.set('ETag', '"1"')
+            ..write(jsonEncode({
+              'version': 1,
+              'schedule': {
+                'timezone': 'UTC',
+                'enabled': true,
+                'version': 1,
+                'weekly_windows': [],
+                'exceptions': [],
+              },
+            }));
+        } else {
+          request.response
+            ..statusCode = HttpStatus.noContent
+            ..headers.set('ETag', '"2"');
+        }
+        await request.response.close();
+      }());
+    });
+    final api = MarketplaceApi(
+      baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+      accessTokenProvider: () async => 'session-token',
+    );
+    try {
+      final repository = ProfessionalAvailabilityRepository(api: api);
+      final current = await repository.get();
+      final updated = await repository.replace(
+        current: current,
+        input: const ProfessionalAvailabilityScheduleInput(
+          timezone: 'UTC',
+          weeklyWindows: [],
+          exceptions: [],
+        ),
+      );
+      final paused = await repository.pause(updated);
+      expect(paused.version, 2);
+      expect(calls, [
+        'GET /v1/professional/availability',
+        'PUT /v1/professional/availability',
+        'DELETE /v1/professional/availability',
+      ]);
+      expect(authorization, List.filled(3, 'Bearer session-token'));
+      expect(ifMatch, [null, '"0"', '"1"']);
+    } finally {
+      api.close(force: true);
+      await subscription.cancel();
+      await server.close(force: true);
+    }
+  });
+
 }
