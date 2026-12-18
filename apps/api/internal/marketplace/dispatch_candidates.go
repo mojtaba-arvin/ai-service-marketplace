@@ -41,9 +41,10 @@ func findDispatchCandidatesTx(ctx context.Context, tx pgx.Tx, tenantID, category
 		FROM provider_profiles p
 		JOIN provider_skills ps ON ps.provider_id=p.id AND ps.category_id=$1 AND ps.verified_at IS NOT NULL
 		JOIN provider_service_areas sa ON sa.provider_id=p.id AND sa.active=true
-		JOIN markets m ON m.code=sa.country_code AND m.enabled=true
+		JOIN provider_market_memberships pm ON pm.provider_id=p.id AND pm.tenant_id=p.tenant_id AND pm.market_code=sa.market_code AND pm.active=true
+		JOIN markets m ON m.code=sa.market_code AND m.enabled=true
 		WHERE p.active=true AND p.verified_at IS NOT NULL AND p.tenant_id=$8
-		  AND sa.country_code=$2 AND sa.region_code=$3 AND sa.city_code=$4 AND sa.area_code=$5
+		  AND sa.market_code=$2 AND sa.region_code=$3 AND sa.city_code=$4 AND sa.area_code=$5
 		  AND (SELECT COALESCE(bool_and(enabled),false) FROM ancestors)
 		  AND EXISTS (
 			SELECT 1 FROM provider_availability_windows w
