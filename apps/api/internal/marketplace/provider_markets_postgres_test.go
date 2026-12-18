@@ -307,7 +307,7 @@ func TestProfessionalMarketHTTPPostgres(t *testing.T) {
     pool,ctx := openProviderMarketTestDB(t)
     store := &Store{DB:pool}
     tenantID := "provider-market-http-" + fmt.Sprint(time.Now().UnixNano())
-    actor,token,_ := createProviderMarketTestActor(t,ctx,pool,store,tenantID,"+1888","HTTP professional")
+    _,token,_ := createProviderMarketTestActor(t,ctx,pool,store,tenantID,"+1888","HTTP professional")
     _,otherToken,_ := createProviderMarketTestActor(t,ctx,pool,store,tenantID,"+1777","Other HTTP professional")
     marketCode := createProviderMarketTestMarket(t,ctx,pool,true)
     handler := &Handler{Store:store,DefaultTenantID:tenantID,SessionPepper:providerMarketTestSessionPepper}
