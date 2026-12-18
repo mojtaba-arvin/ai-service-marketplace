@@ -35,9 +35,7 @@ void main() {
     }
   });
 
-  test(
-    'replaces a schedule with exact ETag and round-trips the response',
-    () async {
+  test('replaces schedule with ETag round-trip', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     Map<String, dynamic>? received;
     String? ifMatch;
@@ -64,9 +62,9 @@ void main() {
                   'end_time': '17:00',
                 },
               ],
-              'exceptions': []
+              'exceptions': [],
             },
-            'version': 1
+            'version': 1,
           }));
         await request.response.close();
       }());
