@@ -1,0 +1,122 @@
+package marketplace
+
+import (
+    "context"
+    "encoding/json"
+    "errors"
+    "fmt"
+    "os"
+    "path/filepath"
+    "testing"
+    "time"
+)
+
+func installProviderServiceAreaMigration(t *testing.T, ctx context.Context, pool interface {
+    Exec(context.Context,string,...any) (interface{ RowsAffected() int64 },error)
+}) {
+    t.Helper()
+    raw,err := os.ReadFile(filepath.Join("..","..","migrations","073_provider_service_area_lifecycle.sql"))
+    if err != nil { t.Fatal(err) }
+    if _,err = execMigrationScript(ctx,pool,raw); err != nil { t.Fatalf("apply migration 073: %v",err) }
+}
+
+func writeProviderServiceAreaCatalog(t *testing.T, marketCode string) {
+    t.Helper()
+    directory := t.TempDir()
+    active := true
+    one := 1
+    region := "region-1"
+    city := "city-1"
+    document := map[string]any{
+        "market_code":marketCode,
+        "catalog_version":"service-area-test-1",
+        "default_locale":"en",
+        "supported_locales":[]string{"en"},
+        "nodes":[]any{
+            map[string]any{"code":region,"parent_code":nil,"level":"region","active":active,"sort_order":one,"labels":map[string]string{"en":"Region"}},
+            map[string]any{"code":city,"parent_code":region,"level":"city","active":active,"sort_order":one,"labels":map[string]string{"en":"City"}},
+            map[string]any{"code":"area-1","parent_code":city,"level":"area","active":active,"sort_order":one,"labels":map[string]string{"en":"Area"}},
+            map[string]any{"code":"area-2","parent_code":city,"level":"area","active":active,"sort_order":2,"labels":map[string]string{"en":"Other area"}},
+        },
+    }
+    raw,err := json.Marshal(document)
+    if err != nil { t.Fatal(err) }
+    if err = os.WriteFile(filepath.Join(directory,marketCode+".json"),raw,0600); err != nil { t.Fatal(err) }
+    t.Setenv("GEOGRAPHY_CATALOG_DIR",directory)
+}
+
+func TestProviderServiceAreaLifecyclePostgres(t *testing.T) {
+    pool,ctx := openProviderMarketTestDB(t)
+    installProviderServiceAreaMigration(t,ctx,pool)
+    store := &Store{DB:pool}
+    suffix := fmt.Sprint(time.Now().UnixNano())
+    tenantID := "provider-service-area-test-" + suffix
+    actor,_,profile := createProviderMarketTestActor(t,ctx,pool,store,tenantID,"+1999","Service area owner")
+    marketCode := createProviderMarketTestMarket(t,ctx,pool,true)
+    writeProviderServiceAreaCatalog(t,marketCode)
+    if _,_,err := store.SetProviderMarketMembership(ctx,actor,marketCode); err != nil {
+        t.Fatalf("enroll provider market: %v",err)
+    }
+
+    first,created,err := store.CreateProviderServiceArea(ctx,actor,marketCode,"region-1","city-1","area-1")
+    if err != nil || !created || !first.Active || first.Version != 1 || first.MarketCode != marketCode {
+        t.Fatalf("create service area = %#v created=%v err=%v",first,created,err)
+    }
+    replay,created,err := store.CreateProviderServiceArea(ctx,actor,marketCode,"region-1","city-1","area-1")
+    if err != nil || created || replay.ID != first.ID || replay.Version != 1 {
+        t.Fatalf("idempotent create = %#v created=%v err=%v",replay,created,err)
+    }
+
+    items,err := store.ListProviderServiceAreas(ctx,actor)
+    if err != nil || len(items) != 1 || items[0].ID != first.ID {
+        t.Fatalf("list service areas = %#v err=%v",items,err)
+    }
+    updated,err := store.UpdateProviderServiceArea(ctx,actor,first.ID,marketCode,"region-1","city-1","area-2",1)
+    if err != nil || updated.Version != 2 || updated.AreaCode != "area-2" {
+        t.Fatalf("update service area = %#v err=%v",updated,err)
+    }
+    if _,err = store.UpdateProviderServiceArea(ctx,actor,first.ID,marketCode,"region-1","city-1","area-1",1); !errors.Is(err,ErrProviderServiceAreaVersionConflict) {
+        t.Fatalf("stale update = %v; want version conflict",err)
+    }
+
+    otherActor,_,_ := createProviderMarketTestActor(t,ctx,pool,store,tenantID,"+1996","Other professional")
+    if _,err = store.UpdateProviderServiceArea(ctx,otherActor,first.ID,marketCode,"region-1","city-1","area-1",2); !errors.Is(err,ErrProviderServiceAreaNotFound) {
+        t.Fatalf("cross-provider update = %v; want not found",err)
+    }
+
+    inactive,err := store.DeactivateProviderServiceArea(ctx,actor,first.ID,2)
+    if err != nil || inactive.Active || inactive.Version != 3 || inactive.DeactivatedAt == nil {
+        t.Fatalf("deactivate service area = %#v err=%v",inactive,err)
+    }
+    repeated,err := store.DeactivateProviderServiceArea(ctx,actor,first.ID,0)
+    if err != nil || repeated.Active || repeated.Version != 3 {
+        t.Fatalf("idempotent deactivate = %#v err=%v",repeated,err)
+    }
+
+    var auditCount int
+    if err = pool.QueryRow(ctx,`SELECT count(*) FROM provider_service_area_audit WHERE service_area_id=$1`,first.ID).Scan(&auditCount); err != nil {
+        t.Fatal(err)
+    }
+    if auditCount != 3 { t.Fatalf("audit count=%d; want 3",auditCount) }
+    var auditID string
+    if err = pool.QueryRow(ctx,`SELECT id FROM provider_service_area_audit WHERE service_area_id=$1 ORDER BY new_version LIMIT 1`,first.ID).Scan(&auditID); err != nil {
+        t.Fatal(err)
+    }
+    if _,err = pool.Exec(ctx,`UPDATE provider_service_area_audit SET action='updated' WHERE id=$1`,auditID); err == nil {
+        t.Fatal("audit UPDATE unexpectedly succeeded")
+    }
+    if _,err = pool.Exec(ctx,`DELETE FROM provider_service_area_audit WHERE id=$1`,auditID); err == nil {
+        t.Fatal("audit DELETE unexpectedly succeeded")
+    }
+    if _,err = pool.Exec(ctx,`TRUNCATE provider_service_area_audit`); err == nil {
+        t.Fatal("audit TRUNCATE unexpectedly succeeded")
+    }
+
+    if _,err = store.DeactivateProviderMarketMembership(ctx,actor,marketCode,1); err != nil {
+        t.Fatalf("deactivate market membership: %v",err)
+    }
+    if _,_,err = store.CreateProviderServiceArea(ctx,actor,marketCode,"region-1","city-1","area-2"); !errors.Is(err,ErrProviderServiceAreaMarketUnavailable) {
+        t.Fatalf("create without active market membership = %v",err)
+    }
+    _ = profile
+}
