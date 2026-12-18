@@ -127,7 +127,9 @@ class GeographyPage {
   factory GeographyPage.fromJson(Map<String, dynamic> json) {
     final raw = json['nodes'];
     if (raw is! List) {
-      throw const FormatException('The geography nodes response is invalid.');
+      throw const FormatException(
+        'The geography nodes response is invalid.',
+      );
     }
     return GeographyPage(
       marketCode: _requiredString(json, 'market_code'),
@@ -287,7 +289,9 @@ class ProfessionalMarketRepository {
     int offset = 0,
   }) async {
     if (limit < 1 || limit > 100 || offset < 0 || offset > 10000) {
-      throw ArgumentError('Geography pagination is outside the supported bounds.');
+      throw ArgumentError(
+        'Geography pagination is outside the supported bounds.',
+      );
     }
     final query = <String, String>{
       'limit': '$limit',
@@ -297,7 +301,9 @@ class ProfessionalMarketRepository {
         'parent_code': _requiredCode(parentCode, 'parentCode'),
     };
     final response = await api.get(
-      '/v1/markets/${Uri.encodeComponent(_normalizeMarketCode(marketCode))}/geography',
+      '/v1/markets/${Uri.encodeComponent(
+        _normalizeMarketCode(marketCode),
+      )}/geography',
       query: query,
     );
     return GeographyPage.fromJson(_asMap(response));
