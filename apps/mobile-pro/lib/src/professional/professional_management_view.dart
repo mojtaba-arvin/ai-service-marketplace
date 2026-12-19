@@ -92,14 +92,19 @@ class _ProfessionalManagementViewState
         _memberships = results[0] as List<ProviderMarketMembership>;
         _serviceAreas = results[1] as List<ProfessionalServiceArea>;
         _current = results[2] as VersionedProfessionalAvailability;
-        _selectedMarket ??= _memberships
-            .where((item) => item.active && item.marketEnabled)
-            .map((item) => item.marketCode)
-            .firstOrNull;
-        _selectedServiceArea ??= _serviceAreas
-            .where((item) => item.active && !item.isLegacyUnscoped)
-            .map((item) => item.id)
-            .firstOrNull;
+        if (_selectedMarket == null) {
+          final eligible = _memberships.where(
+            (item) => item.active && item.marketEnabled,
+          );
+          _selectedMarket = eligible.isEmpty ? null : eligible.first.marketCode;
+        }
+        if (_selectedServiceArea == null) {
+          final eligibleAreas = _serviceAreas.where(
+            (item) => item.active && !item.isLegacyUnscoped,
+          );
+          _selectedServiceArea =
+              eligibleAreas.isEmpty ? null : eligibleAreas.first.id;
+        }
       });
       await _loadRegions();
     } on ApiException catch (error) {
