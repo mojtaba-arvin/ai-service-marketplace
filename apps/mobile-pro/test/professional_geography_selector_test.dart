@@ -28,7 +28,8 @@ void main() {
       await server.close(force: true);
     });
 
-    await tester.pumpWidget(MaterialApp(
+    await tester.pumpWidget(
+      MaterialApp(
       home: Scaffold(
         body: ProfessionalGeographySelector(
           markets: ProfessionalMarketRepository(api: api),
@@ -37,14 +38,16 @@ void main() {
           onChanged: (region, city, area) {},
         ),
       ),
-    ));
+      ),
+    );
 
     expect(find.text('Enroll in the configured market first'), findsOneWidget);
     expect(requests, 0);
   });
 
-  testWidgets('loads dependent geography only from the selected market',
-      (tester) async {
+  testWidgets('loads dependent geography only from the selected market', (
+    tester,
+  ) async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final requestedParents = <String?>[];
     final subscription = server.listen((request) {
@@ -101,7 +104,8 @@ void main() {
     String? selectedRegion;
     String? selectedCity;
     String? selectedArea;
-    await tester.pumpWidget(MaterialApp(
+    await tester.pumpWidget(
+      MaterialApp(
       home: Scaffold(
         body: ProfessionalGeographySelector(
           markets: ProfessionalMarketRepository(api: api),
@@ -114,7 +118,8 @@ void main() {
           },
         ),
       ),
-    ));
+      ),
+    );
     await tester.pumpAndSettle();
 
     final dropdowns = find.byType(DropdownButtonFormField<String>);
@@ -179,7 +184,8 @@ void main() {
       await server.close(force: true);
     });
 
-    await tester.pumpWidget(MaterialApp(
+    await tester.pumpWidget(
+      MaterialApp(
       home: Scaffold(
         body: ProfessionalGeographySelector(
           markets: ProfessionalMarketRepository(api: api),
@@ -188,13 +194,15 @@ void main() {
           onChanged: (region, city, area) {},
         ),
       ),
-    ));
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('The selected market has no published regions.'),
         findsOneWidget);
     expect(requests, 1);
 
-    await tester.pumpWidget(MaterialApp(
+    await tester.pumpWidget(
+      MaterialApp(
       home: Scaffold(
         body: ProfessionalGeographySelector(
           markets: ProfessionalMarketRepository(api: api),
@@ -203,7 +211,8 @@ void main() {
           onChanged: (region, city, area) {},
         ),
       ),
-    ));
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('The market geography catalog is unavailable.'),
         findsOneWidget);
@@ -271,7 +280,8 @@ void main() {
       await server.close(force: true);
     });
 
-    await tester.pumpWidget(MaterialApp(
+    await tester.pumpWidget(
+      MaterialApp(
       home: Scaffold(
         body: ProfessionalManagementView(
           markets: ProfessionalMarketRepository(api: api),
@@ -280,7 +290,8 @@ void main() {
           configuredTimezone: 'Europe/Berlin',
         ),
       ),
-    ));
+      ),
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('Legacy unscoped area'), findsOneWidget);
@@ -298,8 +309,9 @@ void main() {
     },
   );
 
-  testWidgets('refreshes authoritative state after a service-area conflict',
-      (tester) async {
+  testWidgets('refreshes authoritative state after a service-area conflict', (
+    tester,
+  ) async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final calls = <String>[];
     final subscription = server.listen((request) {
@@ -384,7 +396,8 @@ void main() {
       await server.close(force: true);
     });
 
-    await tester.pumpWidget(MaterialApp(
+    await tester.pumpWidget(
+      MaterialApp(
       home: Scaffold(
         body: ProfessionalManagementView(
           markets: ProfessionalMarketRepository(api: api),
@@ -393,7 +406,8 @@ void main() {
           configuredTimezone: 'Europe/Berlin',
         ),
       ),
-    ));
+      ),
+    );
     await tester.pumpAndSettle();
 
     final dropdowns = find.byType(DropdownButtonFormField<String>);
