@@ -121,8 +121,9 @@ class _ProfessionalManagementViewState
       if (mounted) setState(() => _error = _messageFor(error));
     } catch (_) {
       if (mounted) {
-        setState(() => _error =
-            'Management data could not be loaded. Refresh before making changes.');
+        setState(
+          () => _error = 'Management data could not be loaded. Refresh before making changes.',
+        );
       }
     } finally {
       if (mounted) setState(() {
@@ -156,7 +157,9 @@ class _ProfessionalManagementViewState
       final next = page.nextOffset;
       if (next == null) return nodes;
       if (next <= offset || next > 10000) {
-        throw const FormatException('The geography pagination cursor is invalid.');
+        throw const FormatException(
+          'The geography pagination cursor is invalid.',
+        );
       }
       offset = next;
     }
@@ -295,12 +298,17 @@ class _ProfessionalManagementViewState
     final region = _selectedRegion;
     final city = _selectedCity;
     final area = _selectedArea;
-    final membership = _memberships.where((item) =>
-        item.marketCode == market && item.active && item.marketEnabled);
-    if (market == null || membership.isEmpty ||
-        region == null || city == null || area == null) {
-      setState(() => _error =
-          'Choose an enabled market with active enrollment and a complete region, city and area hierarchy.');
+    final membership = _memberships.where(
+      (item) => item.marketCode == market && item.active && item.marketEnabled,
+    );
+    if (market == null ||
+        membership.isEmpty ||
+        region == null ||
+        city == null ||
+        area == null) {
+      setState(
+        () => _error = 'Choose an enabled market with active enrollment and a complete region, city and area hierarchy.',
+      );
       return;
     }
     await _mutate(() async {
@@ -324,10 +332,12 @@ class _ProfessionalManagementViewState
 
   Future<void> _editServiceArea(ProfessionalServiceArea item) async {
     if (item.isLegacyUnscoped || !item.active) return;
-    final membership = _memberships.where((entry) =>
-        entry.marketCode == item.marketCode &&
-        entry.active &&
-        entry.marketEnabled);
+    final membership = _memberships.where(
+      (entry) =>
+          entry.marketCode == item.marketCode &&
+          entry.active &&
+          entry.marketEnabled,
+    );
     if (membership.isEmpty) return;
     String? region;
     String? city;
@@ -377,13 +387,15 @@ class _ProfessionalManagementViewState
   Future<void> _saveAvailability() async {
     final current = _current;
     final areaId = _selectedServiceArea;
-    if (current == null || areaId == null ||
+    if (current == null ||
+        areaId == null ||
         _timezoneController.text.trim().isEmpty ||
         !_validTime(_startController.text) ||
         !_validTime(_endController.text) ||
         _startController.text.compareTo(_endController.text) >= 0) {
-      setState(() => _error =
-          'Select an active service area, a valid IANA timezone and an increasing time window.');
+      setState(
+        () => _error = 'Select an active service area, a valid IANA timezone and an increasing time window.',
+      );
       return;
     }
     final existing = current.schedule;
@@ -414,12 +426,19 @@ class _ProfessionalManagementViewState
     final current = _current;
     final areaId = _selectedServiceArea;
     final date = _exceptionDateController.text.trim();
-    if (current == null || areaId == null ||
+    if (current == null ||
+        areaId == null ||
         DateTime.tryParse(date) == null ||
         !_validTime(_exceptionStartController.text) ||
         !_validTime(_exceptionEndController.text) ||
-        _exceptionStartController.text.compareTo(_exceptionEndController.text) >= 0) {
-      setState(() => _error = 'Enter a valid date and increasing exception time window.');
+        _exceptionStartController.text.compareTo(
+              _exceptionEndController.text,
+            ) >=
+            0) {
+      setState(
+        () =>
+            _error = 'Enter a valid date and increasing exception time window.',
+      );
       return;
     }
     final existing = current.schedule;
@@ -551,17 +570,22 @@ class _ProfessionalManagementViewState
     final configuredMembership = _memberships.where(
       (item) => item.marketCode == widget.configuredMarketCode,
     );
-    final canEnroll = widget.configuredMarketCode.isNotEmpty &&
+    final canEnroll =
+        widget.configuredMarketCode.isNotEmpty &&
         (configuredMembership.isEmpty ||
             configuredMembership.every((item) => !item.active));
     final eligibleMarkets = _memberships
         .where((item) => item.active && item.marketEnabled)
         .map((item) => item.marketCode)
         .toSet();
-    final eligibleAreas = _serviceAreas.where(
-      (item) => item.active && !item.isLegacyUnscoped &&
-          eligibleMarkets.contains(item.marketCode),
-    ).toList();
+    final eligibleAreas = _serviceAreas
+        .where(
+          (item) =>
+              item.active &&
+              !item.isLegacyUnscoped &&
+              eligibleMarkets.contains(item.marketCode),
+        )
+        .toList();
     final schedule = _current?.schedule;
 
     return RefreshIndicator(
@@ -572,14 +596,17 @@ class _ProfessionalManagementViewState
           if (_error != null)
             Semantics(
               liveRegion: true,
-              child: Text(_error!, style: TextStyle(
-                color: Theme.of(context).colorScheme.error,
-              )),
+              child: Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
             ),
           if (_notice != null)
             Semantics(liveRegion: true, child: Text(_notice!)),
-          const Text('Market memberships',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+          const Text(
+            'Market memberships',
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+          ),
           const Text('Enrollment and deactivation are explicit actions.'),
           for (final item in _memberships)
             Card(
@@ -603,8 +630,10 @@ class _ProfessionalManagementViewState
               child: Text('Enroll in ${widget.configuredMarketCode}'),
             ),
           const Divider(height: 32),
-          const Text('Service areas',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+          const Text(
+            'Service areas',
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+          ),
           for (final item in _serviceAreas)
             Card(
               child: ListTile(
@@ -703,11 +732,15 @@ class _ProfessionalManagementViewState
             child: const Text('Add service area'),
           ),
           const Divider(height: 32),
-          const Text('Availability schedule',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-          Text(schedule == null
-              ? 'No schedule saved · version ${_current?.version ?? 0}'
-              : '${schedule.enabled ? 'Enabled' : 'Paused'} · ${schedule.timezone} · version ${schedule.version}'),
+          const Text(
+            'Availability schedule',
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+          ),
+          Text(
+            schedule == null
+                ? 'No schedule saved · version ${_current?.version ?? 0}'
+                : '${schedule.enabled ? 'Enabled' : 'Paused'} · ${schedule.timezone} · version ${schedule.version}',
+          ),
           TextField(
             controller: _timezoneController,
             decoration: const InputDecoration(
