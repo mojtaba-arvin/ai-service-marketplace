@@ -256,6 +256,8 @@ Future<_QualificationWorkspaceHarness> _qualificationWorkspaceHarness({
 }) async {
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
   final requests = <String>[];
+  // The harness retains and cancels this subscription in close().
+  // ignore: cancel_subscriptions
   final subscription = server.listen((request) async {
     final path = request.uri.path;
     requests.add('${request.method} $path');
