@@ -14,7 +14,7 @@ func TestNotificationDispatcherChecksPreferenceBeforeAdapter(t *testing.T) {
 			return nil
 		},
 	)}
-	notification := Notification{ID: "notice-1", Class: NotificationMarketing, Payload: []byte(`{"campaign":"spring"}`)}
+	notification := Notification{ID: "notice-1", TenantID: "tenant-1", RecipientID: "identity-1", MarketID: "DE", Locale: "de", Purpose: "campaigns", Class: NotificationMarketing, Payload: []byte(`{"campaign":"spring"}`)}
 
 	err := dispatcher.Dispatch(context.Background(), NotificationPreferences{
 		MarketingConsent: MarketingConsentOptedOut,
@@ -46,7 +46,7 @@ func TestNotificationDispatcherFailsClosedForUnconfiguredPreference(t *testing.T
 		},
 	)}
 	err := dispatcher.Dispatch(context.Background(), NotificationPreferences{},
-		Notification{ID: "notice-2", Class: NotificationMarketing, Payload: []byte("{}")})
+		Notification{ID: "notice-2", TenantID: "tenant-1", RecipientID: "identity-1", MarketID: "DE", Locale: "de", Purpose: "campaigns", Class: NotificationMarketing, Payload: []byte("{}")})
 	if !errors.Is(err, ErrNotificationPreferenceNotConfigured) {
 		t.Fatalf("got %v, want preference-not-configured error", err)
 	}
@@ -56,7 +56,7 @@ func TestNotificationDispatcherFailsClosedForUnconfiguredPreference(t *testing.T
 }
 
 func TestNotificationDispatcherRejectsInvalidInputAndMissingAdapter(t *testing.T) {
-	valid := Notification{ID: "notice-3", Class: NotificationTransactional, Payload: []byte("{}")}
+	valid := Notification{ID: "notice-3", TenantID: "tenant-1", RecipientID: "identity-1", MarketID: "DE", Locale: "de", Purpose: "service_updates", Class: NotificationTransactional, Payload: []byte("{}")}
 	if err := (NotificationDispatcher{}).Dispatch(context.Background(),
 		NotificationPreferences{TransactionalEnabled: boolPointer(true)}, valid); !errors.Is(err, ErrNotificationAdapterNotConfigured) {
 		t.Fatalf("got %v, want adapter-not-configured error", err)
