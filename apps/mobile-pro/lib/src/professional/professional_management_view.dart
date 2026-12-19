@@ -286,6 +286,58 @@ class _ProfessionalManagementViewState
     });
   }
 
+  Future<void> _editServiceArea(ProfessionalServiceArea item) async {
+    if (item.isLegacyUnscoped || !item.active) return;
+    final membership = _memberships.where((entry) =>
+        entry.marketCode == item.marketCode &&
+        entry.active &&
+        entry.marketEnabled);
+    if (membership.isEmpty) return;
+    String? region;
+    String? city;
+    String? area;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Update service area'),
+        content: SingleChildScrollView(
+          child: ProfessionalGeographySelector(
+            markets: widget.markets,
+            marketCode: item.marketCode,
+            enabled: true,
+            onChanged: (r, c, a) {
+              region = r;
+              city = c;
+              area = a;
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || region == null || city == null || area == null) {
+      return;
+    }
+    await _mutate(() async {
+      await widget.markets.updateServiceArea(
+        current: item,
+        regionCode: region!,
+        cityCode: city!,
+        areaCode: area!,
+      );
+      _notice = 'Service area updated.';
+    });
+  }
+
   Future<void> _saveAvailability() async {
     final current = _current;
     final areaId = _selectedServiceArea;
@@ -486,10 +538,19 @@ class _ProfessionalManagementViewState
                     ? 'Market unknown · read-only · version ${item.version}'
                     : '${item.marketCode} · ${item.active ? 'Active' : 'Inactive'} · version ${item.version}'),
                 trailing: item.active && !item.isLegacyUnscoped
-                    ? IconButton(
-                        tooltip: 'Deactivate service area',
-                        onPressed: _busy ? null : () => _deactivateArea(item),
-                        icon: const Icon(Icons.remove_circle_outline),
+                    ? Wrap(
+                        children: [
+                          IconButton(
+                            tooltip: 'Edit service area',
+                            onPressed: _busy ? null : () => _editServiceArea(item),
+                            icon: const Icon(Icons.edit_outlined),
+                          ),
+                          IconButton(
+                            tooltip: 'Deactivate service area',
+                            onPressed: _busy ? null : () => _deactivateArea(item),
+                            icon: const Icon(Icons.remove_circle_outline),
+                          ),
+                        ],
                       )
                     : null,
               ),
