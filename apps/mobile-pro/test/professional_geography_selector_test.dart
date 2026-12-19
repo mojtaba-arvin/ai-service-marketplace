@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'test_support.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -21,6 +22,7 @@ void main() {
     });
     final api = MarketplaceApi(
       baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+      client: createTestHttpClient(),
     );
     addTearDown(() async {
       api.close(force: true);
@@ -96,6 +98,7 @@ void main() {
     });
     final api = MarketplaceApi(
       baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+      client: createTestHttpClient(),
     );
     addTearDown(() async {
       api.close(force: true);
@@ -181,6 +184,7 @@ void main() {
       });
       final api = MarketplaceApi(
         baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+        client: createTestHttpClient(),
       );
       addTearDown(() async {
         api.close(force: true);
@@ -285,6 +289,7 @@ void main() {
       });
       final api = MarketplaceApi(
         baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+        client: createTestHttpClient(),
       );
       addTearDown(() async {
         api.close(force: true);
@@ -417,6 +422,7 @@ void main() {
     });
     final api = MarketplaceApi(
       baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+      client: createTestHttpClient(),
     );
     addTearDown(() async {
       api.close(force: true);
@@ -558,6 +564,7 @@ void main() {
     });
     final api = MarketplaceApi(
       baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+      client: createTestHttpClient(),
     );
     addTearDown(() async {
       api.close(force: true);
@@ -644,6 +651,7 @@ void main() {
     });
     final api = MarketplaceApi(
       baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+      client: createTestHttpClient(),
     );
     final semantics = tester.ensureSemantics();
     addTearDown(() async {
@@ -705,6 +713,7 @@ void main() {
     });
     final api = MarketplaceApi(
       baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+      client: createTestHttpClient(),
     );
     addTearDown(() async {
       api.close(force: true);
@@ -781,6 +790,7 @@ void main() {
       });
       final api = MarketplaceApi(
         baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+        client: createTestHttpClient(),
       );
       addTearDown(() async {
         api.close(force: true);
@@ -878,6 +888,7 @@ void main() {
       });
       final api = MarketplaceApi(
         baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+        client: createTestHttpClient(),
       );
       final semantics = tester.ensureSemantics();
       addTearDown(() async {
@@ -980,6 +991,7 @@ void main() {
     });
     final api = MarketplaceApi(
       baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+      client: createTestHttpClient(),
     );
     addTearDown(() async {
       api.close(force: true);
@@ -1100,6 +1112,7 @@ void main() {
       });
       final api = MarketplaceApi(
         baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+        client: createTestHttpClient(),
       );
       addTearDown(() async {
         api.close(force: true);

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'test_support.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:marketplace_pro/src/api/marketplace_api.dart';
@@ -170,6 +171,7 @@ void main() {
     );
     final api = MarketplaceApi(
       baseUri: Uri.parse('http://127.0.0.1:' + server.port.toString() + '/'),
+      client: createTestHttpClient(),
       accessTokenProvider: () async => 'session-token',
     );
     try {
@@ -218,6 +220,7 @@ void main() {
       });
       final api = MarketplaceApi(
         baseUri: Uri.parse('http://127.0.0.1:' + server.port.toString() + '/'),
+        client: createTestHttpClient(),
       );
       final queue = await _queue(_MemoryQueueStorage());
       await queue.enqueueStartIntent(
