@@ -583,7 +583,9 @@ class _ProfessionalManagementViewState
     final canEnroll =
         widget.configuredMarketCode.isNotEmpty &&
         (configuredMembership.isEmpty ||
-            configuredMembership.every((item) => !item.active));
+            configuredMembership.every(
+              (item) => !item.active && item.marketEnabled,
+            ));
     final eligibleMarkets = _memberships
         .where((item) => item.active && item.marketEnabled)
         .map((item) => item.marketCode)
@@ -624,6 +626,8 @@ class _ProfessionalManagementViewState
             style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
           ),
           const Text('Enrollment and deactivation are explicit actions.'),
+          if (_memberships.isEmpty)
+            const Text('No market memberships are registered.'),
           for (final item in _memberships)
             Card(
               child: ListTile(
@@ -652,6 +656,8 @@ class _ProfessionalManagementViewState
             'Service areas',
             style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
           ),
+          if (_serviceAreas.isEmpty)
+            const Text('No service areas are registered.'),
           for (final item in _serviceAreas)
             Card(
               child: ListTile(
@@ -669,8 +675,11 @@ class _ProfessionalManagementViewState
                     ? Wrap(
                         children: [
                           IconButton(
-                            tooltip: 'Edit service area',
-                            onPressed: _busy
+                            tooltip: eligibleMarkets.contains(item.marketCode)
+                                ? 'Edit service area'
+                                : 'Edit requires active membership in an enabled market',
+                            onPressed: _busy ||
+                                    !eligibleMarkets.contains(item.marketCode)
                                 ? null
                                 : () => _editServiceArea(item),
                             icon: const Icon(Icons.edit_outlined),
@@ -954,7 +963,10 @@ class _ProfessionalManagementViewState
               ),
             ],
           ),
-          if (_busy) const LinearProgressIndicator(),
+          if (_busy)
+            const LinearProgressIndicator(
+              semanticsLabel: 'Updating professional management',
+            ),
         ],
       ),
     );
@@ -1136,7 +1148,10 @@ class _ProfessionalGeographySelectorState
     }
     return Column(
       children: [
-        if (_loading) const LinearProgressIndicator(),
+        if (_loading)
+          const LinearProgressIndicator(
+            semanticsLabel: 'Loading market geography',
+          ),
         DropdownButtonFormField<String>(
           initialValue: _region,
           decoration: const InputDecoration(labelText: 'Region'),
