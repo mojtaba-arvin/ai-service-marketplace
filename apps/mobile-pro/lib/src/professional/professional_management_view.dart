@@ -649,3 +649,201 @@ class _ProfessionalManagementViewState
     );
   }
 }
+
+
+class ProfessionalGeographySelector extends StatefulWidget {
+  const ProfessionalGeographySelector({
+    required this.markets,
+    required this.marketCode,
+    required this.enabled,
+    required this.onChanged,
+    super.key,
+  });
+
+  final ProfessionalMarketRepository markets;
+  final String marketCode;
+  final bool enabled;
+  final void Function(String regionCode, String cityCode, String areaCode)
+      onChanged;
+
+  @override
+  State<ProfessionalGeographySelector> createState() =>
+      _ProfessionalGeographySelectorState();
+}
+
+class _ProfessionalGeographySelectorState
+    extends State<ProfessionalGeographySelector> {
+  List<GeographyNode> _regions = const [];
+  List<GeographyNode> _cities = const [];
+  List<GeographyNode> _areas = const [];
+  String? _region;
+  String? _city;
+  String? _area;
+  bool _loading = false;
+  bool _unavailable = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.enabled) _loadRegions();
+  }
+
+  @override
+  void didUpdateWidget(covariant ProfessionalGeographySelector oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.enabled && (!oldWidget.enabled ||
+        oldWidget.marketCode != widget.marketCode)) {
+      _region = null;
+      _city = null;
+      _area = null;
+      _cities = const [];
+      _areas = const [];
+      _loadRegions();
+    }
+  }
+
+  Future<List<GeographyNode>> _loadAll({String? parent}) async {
+    final result = <GeographyNode>[];
+    var offset = 0;
+    while (true) {
+      final page = await widget.markets.geography(
+        marketCode: widget.marketCode,
+        parentCode: parent,
+        limit: 100,
+        offset: offset,
+      );
+      result.addAll(page.nodes);
+      if (page.nextOffset == null) return result;
+      if (page.nextOffset! <= offset || page.nextOffset! > 10000) {
+        throw const FormatException('Invalid geography pagination cursor.');
+      }
+      offset = page.nextOffset!;
+    }
+  }
+
+  Future<void> _loadRegions() async {
+    if (!widget.enabled) return;
+    setState(() {
+      _loading = true;
+      _unavailable = false;
+    });
+    try {
+      final result = await _loadAll();
+      if (!mounted) return;
+      setState(() {
+        _regions = result.where((node) => node.level == 'region').toList();
+      });
+    } catch (_) {
+      if (mounted) setState(() => _unavailable = true);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _loadChildren(String parent, String level) async {
+    setState(() => _loading = true);
+    try {
+      final result = await _loadAll(parent: parent);
+      if (!mounted) return;
+      setState(() {
+        if (level == 'city') {
+          _cities = result.where((node) => node.level == 'city').toList();
+          _areas = const [];
+          _city = null;
+          _area = null;
+        } else {
+          _areas = result.where((node) => node.level == 'area').toList();
+          _area = null;
+        }
+      });
+    } catch (_) {
+      if (mounted) setState(() => _unavailable = true);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  void _notify() {
+    final region = _region;
+    final city = _city;
+    final area = _area;
+    if (region != null && city != null && area != null) {
+      widget.onChanged(region, city, area);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.enabled) {
+      return const ListTile(
+        title: Text('Enroll in the configured market first'),
+        subtitle: Text('Geography selectors remain disabled until the server confirms active enrollment.'),
+      );
+    }
+    if (_unavailable) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('The market geography catalog is unavailable.'),
+          TextButton(
+            onPressed: _loading ? null : _loadRegions,
+            child: const Text('Retry geography catalog'),
+          ),
+        ],
+      );
+    }
+    if (_regions.isEmpty && !_loading) {
+      return const Text('The selected market has no published regions.');
+    }
+    return Column(
+      children: [
+        if (_loading) const LinearProgressIndicator(),
+        DropdownButtonFormField<String>(
+          initialValue: _region,
+          decoration: const InputDecoration(labelText: 'Region'),
+          items: _regions.map((node) => DropdownMenuItem(
+            value: node.code, child: Text(node.label),
+          )).toList(),
+          onChanged: _loading ? null : (value) {
+            if (value == null) return;
+            setState(() {
+              _region = value;
+              _city = null;
+              _area = null;
+              _cities = const [];
+              _areas = const [];
+            });
+            _loadChildren(value, 'city');
+          },
+        ),
+        DropdownButtonFormField<String>(
+          initialValue: _city,
+          decoration: const InputDecoration(labelText: 'City'),
+          items: _cities.map((node) => DropdownMenuItem(
+            value: node.code, child: Text(node.label),
+          )).toList(),
+          onChanged: _loading ? null : (value) {
+            if (value == null) return;
+            setState(() {
+              _city = value;
+              _area = null;
+              _areas = const [];
+            });
+            _loadChildren(value, 'area');
+          },
+        ),
+        DropdownButtonFormField<String>(
+          initialValue: _area,
+          decoration: const InputDecoration(labelText: 'Area'),
+          items: _areas.map((node) => DropdownMenuItem(
+            value: node.code, child: Text(node.label),
+          )).toList(),
+          onChanged: _loading ? null : (value) {
+            setState(() => _area = value);
+            _notify();
+          },
+        ),
+      ],
+    );
+  }
+}
