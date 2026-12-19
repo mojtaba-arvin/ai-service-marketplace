@@ -37,13 +37,16 @@ type notificationRequest struct {
 func NewHTTPNotificationAdapter(endpoint, token string, client *http.Client) (*HTTPNotificationAdapter, error) {
 	parsed, err := url.Parse(strings.TrimSpace(endpoint))
 	if err != nil || parsed.Scheme != "https" || parsed.Host == "" ||
-		parsed.User != nil || parsed.Fragment != "" || strings.TrimSpace(token) == "" {
+		parsed.User != nil || parsed.Fragment != "" || strings.TrimSpace(token) == "" || strings.TrimSpace(token) != token {
 		return nil, ErrInvalidHTTPNotificationAdapter
 	}
 	if client == nil {
 		client = &http.Client{Timeout: 10 * time.Second}
 	}
 	safe := *client
+	if safe.Timeout <= 0 {
+		safe.Timeout = 10 * time.Second
+	}
 	safe.CheckRedirect = func(_ *http.Request, _ []*http.Request) error {
 		return http.ErrUseLastResponse
 	}
@@ -59,7 +62,7 @@ func (a *HTTPNotificationAdapter) Send(ctx context.Context, notification outbox.
 		!localePattern.MatchString(notification.Locale) ||
 		!purposePattern.MatchString(notification.Purpose) ||
 		(notification.Class != outbox.NotificationTransactional && notification.Class != outbox.NotificationMarketing) ||
-		len(notification.Payload) == 0 || !json.Valid(notification.Payload) {
+		len(notification.Payload) == 0 || len(notification.Payload) > 64*1024 || !json.Valid(notification.Payload) {
 		return ErrInvalidNotification
 	}
 	body, err := json.Marshal(notificationRequest{
