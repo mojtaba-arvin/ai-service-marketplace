@@ -454,4 +454,150 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets('keeps a paused availability schedule read-only until resumed', (
+    tester,
+  ) async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final calls = <String>[];
+    final subscription = server.listen((request) {
+      unawaited(() async {
+        calls.add('${request.method} ${request.uri.path}');
+        request.response.headers.contentType = ContentType.json;
+        if (request.uri.path == '/v1/professional/markets') {
+          request.response.write(
+            jsonEncode({
+              'markets': [
+                {
+                  'id': 'membership-1',
+                  'market_code': 'DE',
+                  'active': true,
+                  'market_enabled': true,
+                  'version': 1,
+                },
+              ],
+            }),
+          );
+        } else if (request.uri.path == '/v1/professional/service-areas') {
+          request.response.write(
+            jsonEncode({
+              'service_areas': [
+                {
+                  'id': 'area-1',
+                  'market_code': 'DE',
+                  'region_code': 'BY',
+                  'city_code': 'MUC',
+                  'area_code': 'CENTRAL',
+                  'active': true,
+                  'version': 1,
+                },
+              ],
+            }),
+          );
+        } else if (request.uri.path == '/v1/professional/availability') {
+          request.response.headers.set('ETag', '"2"');
+          request.response.write(
+            jsonEncode({
+              'version': 2,
+              'schedule': {
+                'timezone': 'Europe/Berlin',
+                'enabled': false,
+                'version': 2,
+                'weekly_windows': [
+                  {
+                    'service_area_id': 'area-1',
+                    'weekday': 1,
+                    'start_time': '09:00',
+                    'end_time': '17:00',
+                  },
+                ],
+                'exceptions': [
+                  {
+                    'service_area_id': 'area-1',
+                    'date': '2026-12-20',
+                    'start_time': '09:00',
+                    'end_time': '17:00',
+                    'type': 'unavailable',
+                  },
+                ],
+              },
+            }),
+          );
+        } else {
+          request.response.write(
+            jsonEncode({
+              'market_code': 'DE',
+              'resolved_locale': 'de',
+              'catalog_version': 'v1',
+              'total': 0,
+              'limit': 100,
+              'offset': 0,
+              'next_offset': null,
+              'nodes': [],
+            }),
+          );
+        }
+        await request.response.close();
+      }());
+    });
+    final api = MarketplaceApi(
+      baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+    );
+    addTearDown(() async {
+      api.close(force: true);
+      await subscription.cancel();
+      await server.close(force: true);
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ProfessionalManagementView(
+            markets: ProfessionalMarketRepository(api: api),
+            availability: ProfessionalAvailabilityRepository(api: api),
+            configuredMarketCode: 'DE',
+            configuredTimezone: 'Europe/Berlin',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text(
+        'Availability is paused. Resume it before editing; saving schedule changes activates it.',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'Add weekly availability window'),
+      ).onPressed,
+      isNull,
+    );
+    expect(
+      tester.widget<OutlinedButton>(
+        find.widgetWithText(OutlinedButton, 'Add date exception'),
+      ).onPressed,
+      isNull,
+    );
+    expect(
+      tester.widget<OutlinedButton>(
+        find.widgetWithText(OutlinedButton, 'Resume availability'),
+      ).onPressed,
+      isNotNull,
+    );
+    expect(
+      tester.widget<IconButton>(find.byTooltip('Remove availability window'))
+          .onPressed,
+      isNull,
+    );
+    expect(
+      tester.widget<IconButton>(find.byTooltip('Remove date exception'))
+          .onPressed,
+      isNull,
+    );
+    expect(calls.where((call) => call.startsWith('PUT ')), isEmpty);
+  });
+
 }
