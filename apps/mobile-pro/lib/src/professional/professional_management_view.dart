@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../api/marketplace_api.dart';
+
 import 'professional_availability_repository.dart';
 import 'professional_market_repository.dart';
 
@@ -56,9 +58,7 @@ class _ProfessionalManagementViewState
   void initState() {
     super.initState();
     _timezoneController.text = widget.configuredTimezone;
-    _selectedMarket = widget.configuredMarketCode.isEmpty
-        ? null
-        : widget.configuredMarketCode;
+    _selectedMarket = null;
     _refresh();
   }
 
@@ -92,16 +92,18 @@ class _ProfessionalManagementViewState
         _memberships = results[0] as List<ProviderMarketMembership>;
         _serviceAreas = results[1] as List<ProfessionalServiceArea>;
         _current = results[2] as VersionedProfessionalAvailability;
-        if (_selectedMarket == null) {
-          final eligible = _memberships.where(
-            (item) => item.active && item.marketEnabled,
-          );
+        final eligible = _memberships.where(
+          (item) => item.active && item.marketEnabled,
+        );
+        if (_selectedMarket == null ||
+            !eligible.any((item) => item.marketCode == _selectedMarket)) {
           _selectedMarket = eligible.isEmpty ? null : eligible.first.marketCode;
         }
-        if (_selectedServiceArea == null) {
-          final eligibleAreas = _serviceAreas.where(
-            (item) => item.active && !item.isLegacyUnscoped,
-          );
+        final eligibleAreas = _serviceAreas.where(
+          (item) => item.active && !item.isLegacyUnscoped,
+        );
+        if (_selectedServiceArea == null ||
+            !eligibleAreas.any((item) => item.id == _selectedServiceArea)) {
           _selectedServiceArea =
               eligibleAreas.isEmpty ? null : eligibleAreas.first.id;
         }
