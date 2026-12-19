@@ -1220,4 +1220,3 @@ class _ProfessionalGeographySelectorState
     );
   }
 }
-
