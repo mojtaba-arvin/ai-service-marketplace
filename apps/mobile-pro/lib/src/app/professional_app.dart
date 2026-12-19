@@ -8,6 +8,9 @@ import '../api/marketplace_api.dart';
 import '../auth/auth_repository.dart';
 import '../catalog/catalog_repository.dart';
 import '../professional/professional_repository.dart';
+import '../professional/professional_market_repository.dart';
+import '../professional/professional_availability_repository.dart';
+import '../professional/professional_management_view.dart';
 import '../offline/professional_offline_queue.dart';
 
 class ProfessionalApp extends StatefulWidget {
@@ -581,6 +584,7 @@ class _ProfessionalAppState extends State<ProfessionalApp>
       'Assigned work',
       'Offline queue',
       'Profile',
+      'Management',
       'Account',
     ];
     return Scaffold(
@@ -607,6 +611,12 @@ class _ProfessionalAppState extends State<ProfessionalApp>
                 _ordersView(),
                 _offlineQueueView(),
                 _profileView(),
+                ProfessionalManagementView(
+                  markets: ProfessionalMarketRepository(api: widget.api),
+                  availability: ProfessionalAvailabilityRepository(api: widget.api),
+                  configuredMarketCode: _catalog?.market ?? '',
+                  configuredTimezone: _catalog?.timezone ?? 'UTC',
+                ),
                 _accountView(),
               ],
             ),
@@ -630,6 +640,10 @@ class _ProfessionalAppState extends State<ProfessionalApp>
                 NavigationDestination(
                   icon: Icon(Icons.person_outline),
                   label: 'Profile',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.tune_outlined),
+                  label: 'Manage',
                 ),
                 NavigationDestination(
                   icon: Icon(Icons.settings_outlined),
