@@ -25,3 +25,6 @@ The generic outbox worker owns leases, at-least-once publication, stable outbox-
 ## Verification
 
 Unit tests cover exact-scope preference resolution, explicit opt-out suppression, unconfigured fail-closed behavior, malformed event rejection, and adapter delivery. PostgreSQL durability, lease, retry, dead-letter, replay, and concurrent-claim behavior remain owned by the shared outbox integration suite.
+
+
+Notification adapters must use `Notification.ID` as their stable idempotency key. Replaying the same ID with the same payload must be acknowledged without repeating the external side effect; reusing the ID with a different payload must be rejected as a conflict. The integration suite exercises this contract with an idempotent fake adapter; it does not claim a live provider delivery.
