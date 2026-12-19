@@ -152,6 +152,42 @@ void main() {
     },
   );
 
+
+  testWidgets(
+    'disables initial qualification enrollment when the configured market is disabled',
+    (tester) async {
+      final harness = await _qualificationWorkspaceHarness(
+        memberships: [
+          {
+            'id': 'membership-1',
+            'market_code': 'DE',
+            'active': false,
+            'market_enabled': false,
+            'version': 1,
+          },
+        ],
+      );
+      addTearDown(harness.close);
+
+      await tester.pumpWidget(harness.app);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Market DE is disabled'), findsOneWidget);
+      final enroll = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'Market DE is disabled'),
+      );
+      expect(enroll.onPressed, isNull);
+      final submit = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'Submit qualification'),
+      );
+      expect(submit.onPressed, isNull);
+      expect(
+        harness.requests,
+        isNot(contains('GET /v1/markets/DE/geography')),
+      );
+    },
+  );
+
 }
 
 class _PendingSessionStore extends MemorySessionStore {
@@ -201,7 +237,6 @@ class _MemoryQueueStorage implements SecureQueueStorage {
     queueEnvelope = null;
   }
 }
-
 
 class _QualificationWorkspaceHarness {
   _QualificationWorkspaceHarness({
@@ -281,7 +316,7 @@ Future<_QualificationWorkspaceHarness> _qualificationWorkspaceHarness({
         'catalog_version': 'test-v1',
         'total': 0,
         'nodes': [],
-        'limit': 50,
+        'limit': 100,
         'offset': 0,
         'next_offset': null,
       };
