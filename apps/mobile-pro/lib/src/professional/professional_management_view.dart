@@ -112,8 +112,9 @@ class _ProfessionalManagementViewState
         );
         if (_selectedServiceArea == null ||
             !eligibleAreas.any((item) => item.id == _selectedServiceArea)) {
-          _selectedServiceArea =
-              eligibleAreas.isEmpty ? null : eligibleAreas.first.id;
+          _selectedServiceArea = eligibleAreas.isEmpty
+              ? null
+              : eligibleAreas.first.id;
         }
       });
       await _loadRegions();
@@ -126,10 +127,11 @@ class _ProfessionalManagementViewState
         );
       }
     } finally {
-      if (mounted) setState(() {
-        _loading = false;
-        _busy = false;
-      });
+      if (mounted)
+        setState(() {
+          _loading = false;
+          _busy = false;
+        });
     }
   }
 
@@ -169,11 +171,12 @@ class _ProfessionalManagementViewState
     final request = ++_geographyRequestGeneration;
     final market = _selectedMarket;
     if (market == null) {
-      if (mounted) setState(() {
-        _regions = const [];
-        _cities = const [];
-        _areas = const [];
-      });
+      if (mounted)
+        setState(() {
+          _regions = const [];
+          _cities = const [];
+          _areas = const [];
+        });
       return;
     }
     try {
@@ -222,7 +225,8 @@ class _ProfessionalManagementViewState
         _selectedArea = null;
       });
     } catch (_) {
-      if (mounted && request == _geographyRequestGeneration &&
+      if (mounted &&
+          request == _geographyRequestGeneration &&
           market == _selectedMarket) {
         setState(() => _error = 'Cities could not be loaded.');
       }
@@ -247,7 +251,8 @@ class _ProfessionalManagementViewState
         _selectedArea = null;
       });
     } catch (_) {
-      if (mounted && request == _geographyRequestGeneration &&
+      if (mounted &&
+          request == _geographyRequestGeneration &&
           market == _selectedMarket) {
         setState(() => _error = 'Areas could not be loaded.');
       }
@@ -546,13 +551,16 @@ class _ProfessionalManagementViewState
     } on ApiException catch (error) {
       if (error.statusCode == 409 || error.statusCode == 428) {
         await _refresh();
-        if (mounted) setState(() => _error =
-            'The server rejected a stale version. Latest state has been reloaded; review and retry explicitly.');
+        if (mounted)
+          setState(
+            () => _error = 'The server rejected a stale version. Latest state has been reloaded; review and retry explicitly.',
+          );
       } else if (mounted) {
         setState(() => _error = error.message);
       }
     } catch (_) {
-      if (mounted) setState(() => _error = 'The change could not be completed.');
+      if (mounted)
+        setState(() => _error = 'The change could not be completed.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -618,7 +626,9 @@ class _ProfessionalManagementViewState
                 trailing: item.active
                     ? IconButton(
                         tooltip: 'Deactivate ${item.marketCode}',
-                        onPressed: _busy ? null : () => _deactivateMembership(item),
+                        onPressed: _busy
+                            ? null
+                            : () => _deactivateMembership(item),
                         icon: const Icon(Icons.pause_circle_outline),
                       )
                     : const Icon(Icons.remove_circle_outline),
@@ -637,23 +647,31 @@ class _ProfessionalManagementViewState
           for (final item in _serviceAreas)
             Card(
               child: ListTile(
-                title: Text(item.isLegacyUnscoped
-                    ? 'Legacy unscoped area'
-                    : '${item.regionCode} / ${item.cityCode} / ${item.areaCode}'),
-                subtitle: Text(item.isLegacyUnscoped
-                    ? 'Market unknown · read-only · version ${item.version}'
-                    : '${item.marketCode} · ${item.active ? 'Active' : 'Inactive'} · version ${item.version}'),
+                title: Text(
+                  item.isLegacyUnscoped
+                      ? 'Legacy unscoped area'
+                      : '${item.regionCode} / ${item.cityCode} / ${item.areaCode}',
+                ),
+                subtitle: Text(
+                  item.isLegacyUnscoped
+                      ? 'Market unknown · read-only · version ${item.version}'
+                      : '${item.marketCode} · ${item.active ? 'Active' : 'Inactive'} · version ${item.version}',
+                ),
                 trailing: item.active && !item.isLegacyUnscoped
                     ? Wrap(
                         children: [
                           IconButton(
                             tooltip: 'Edit service area',
-                            onPressed: _busy ? null : () => _editServiceArea(item),
+                            onPressed: _busy
+                                ? null
+                                : () => _editServiceArea(item),
                             icon: const Icon(Icons.edit_outlined),
                           ),
                           IconButton(
                             tooltip: 'Deactivate service area',
-                            onPressed: _busy ? null : () => _deactivateArea(item),
+                            onPressed: _busy
+                                ? null
+                                : () => _deactivateArea(item),
                             icon: const Icon(Icons.remove_circle_outline),
                           ),
                         ],
@@ -666,64 +684,94 @@ class _ProfessionalManagementViewState
             decoration: const InputDecoration(labelText: 'Enrolled market'),
             items: _memberships
                 .where((item) => item.active && item.marketEnabled)
-                .map((item) => DropdownMenuItem(
-                      value: item.marketCode,
-                      child: Text(item.marketCode),
-                    )).toList(),
-            onChanged: _busy ? null : (value) {
-              setState(() {
-                _selectedMarket = value;
-                _selectedRegion = null;
-                _selectedCity = null;
-                _selectedArea = null;
-                _cities = const [];
-                _areas = const [];
-              });
-              _loadRegions();
-            },
+                .map(
+                  (item) => DropdownMenuItem(
+                    value: item.marketCode,
+                    child: Text(item.marketCode),
+                  ),
+                )
+                .toList(),
+            onChanged: _busy
+                ? null
+                : (value) {
+                    setState(() {
+                      _selectedMarket = value;
+                      _selectedRegion = null;
+                      _selectedCity = null;
+                      _selectedArea = null;
+                      _cities = const [];
+                      _areas = const [];
+                    });
+                    _loadRegions();
+                  },
           ),
           DropdownButtonFormField<String>(
             initialValue: _selectedRegion,
             decoration: const InputDecoration(labelText: 'Region'),
-            items: _regions.map((item) => DropdownMenuItem(
-              value: item.code, child: Text(item.label),
-            )).toList(),
-            onChanged: _busy ? null : (value) {
-              if (value == null) return;
-              setState(() {
-                _selectedRegion = value;
-                _selectedCity = null;
-                _selectedArea = null;
-                _cities = const [];
-                _areas = const [];
-              });
-              _loadCities(value);
-            },
+            items: _regions
+                .map(
+                  (item) => DropdownMenuItem(
+                    value: item.code,
+                    child: Text(item.label),
+                  ),
+                )
+                .toList(),
+            onChanged: _busy
+                ? null
+                : (value) {
+                    if (value == null) return;
+                    setState(() {
+                      _selectedRegion = value;
+                      _selectedCity = null;
+                      _selectedArea = null;
+                      _cities = const [];
+                      _areas = const [];
+                    });
+                    _loadCities(value);
+                  },
           ),
           DropdownButtonFormField<String>(
             initialValue: _selectedCity,
             decoration: const InputDecoration(labelText: 'City'),
-            items: _cities.map((item) => DropdownMenuItem(
-              value: item.code, child: Text(item.label),
-            )).toList(),
-            onChanged: _busy ? null : (value) {
-              if (value != null) _loadAreas(value);
-            },
+            items: _cities
+                .map(
+                  (item) => DropdownMenuItem(
+                    value: item.code,
+                    child: Text(item.label),
+                  ),
+                )
+                .toList(),
+            onChanged: _busy
+                ? null
+                : (value) {
+                    if (value != null) _loadAreas(value);
+                  },
           ),
           DropdownButtonFormField<String>(
             initialValue: _selectedArea,
             decoration: const InputDecoration(labelText: 'Area'),
-            items: _areas.map((item) => DropdownMenuItem(
-              value: item.code, child: Text(item.label),
-            )).toList(),
-            onChanged: _busy ? null : (value) =>
-                setState(() => _selectedArea = value),
+            items: _areas
+                .map(
+                  (item) => DropdownMenuItem(
+                    value: item.code,
+                    child: Text(item.label),
+                  ),
+                )
+                .toList(),
+            onChanged: _busy
+                ? null
+                : (value) => setState(() => _selectedArea = value),
           ),
           FilledButton(
-            onPressed: _busy || _selectedMarket == null ||
-                    !_memberships.any((item) =>
-                        item.marketCode == _selectedMarket &&
-                        item.active && item.marketEnabled) ||
+            onPressed:
+                _busy ||
+                    _selectedMarket == null ||
+                    !_memberships.any(
+                      (item) =>
+                          item.marketCode == _selectedMarket &&
+                          item.active &&
+                          item.marketEnabled,
+                    ) ||
                     _selectedRegion == null ||
                     _selectedCity == null ||
                     _selectedArea == null
@@ -750,25 +798,42 @@ class _ProfessionalManagementViewState
           DropdownButtonFormField<String>(
             initialValue: _selectedServiceArea,
             decoration: const InputDecoration(labelText: 'Active service area'),
-            items: eligibleAreas.map((item) => DropdownMenuItem(
-              value: item.id,
-              child: Text('${item.marketCode}: ${item.areaCode}'),
-            )).toList(),
-            onChanged: _busy ? null : (value) =>
-                setState(() => _selectedServiceArea = value),
+            items: eligibleAreas
+                .map(
+                  (item) => DropdownMenuItem(
+                    value: item.id,
+                    child: Text('${item.marketCode}: ${item.areaCode}'),
+                  ),
+                )
+                .toList(),
+            onChanged: _busy
+                ? null
+                : (value) => setState(() => _selectedServiceArea = value),
           ),
           DropdownButtonFormField<int>(
             initialValue: _weekday,
             decoration: const InputDecoration(labelText: 'Weekday'),
-            items: List.generate(7, (index) => DropdownMenuItem(
-              value: index + 1,
-              child: Text(const [
-                'Monday', 'Tuesday', 'Wednesday', 'Thursday',
-                'Friday', 'Saturday', 'Sunday',
-              ][index]),
-            )),
-            onChanged: _busy ? null : (value) =>
-                setState(() => _weekday = value ?? DateTime.monday),
+            items: List.generate(
+              7,
+              (index) => DropdownMenuItem(
+                value: index + 1,
+                child: Text(
+                  const [
+                    'Monday',
+                    'Tuesday',
+                    'Wednesday',
+                    'Thursday',
+                    'Friday',
+                    'Saturday',
+                    'Sunday',
+                  ][index],
+                ),
+              ),
+            ),
+            onChanged: _busy
+                ? null
+                : (value) =>
+                      setState(() => _weekday = value ?? DateTime.monday),
           ),
           TextField(
             controller: _startController,
@@ -779,15 +844,17 @@ class _ProfessionalManagementViewState
             decoration: const InputDecoration(labelText: 'End time (HH:MM)'),
           ),
           FilledButton(
-            onPressed: _busy || eligibleAreas.isEmpty ||
-                    _selectedServiceArea == null
+            onPressed:
+                _busy || eligibleAreas.isEmpty || _selectedServiceArea == null
                 ? null
                 : _saveAvailability,
             child: const Text('Add weekly availability window'),
           ),
           for (final item in schedule?.weeklyWindows ?? const [])
             ListTile(
-              title: Text('Day ${item.weekday}: ${item.startTime}–${item.endTime}'),
+              title: Text(
+                'Day ${item.weekday}: ${item.startTime}–${item.endTime}',
+              ),
               subtitle: Text('Service area ${item.serviceAreaId}'),
               trailing: IconButton(
                 tooltip: 'Remove availability window',
@@ -796,8 +863,10 @@ class _ProfessionalManagementViewState
               ),
             ),
           const Divider(height: 16),
-          const Text('Date exceptions',
-              style: TextStyle(fontWeight: FontWeight.bold)),
+          const Text(
+            'Date exceptions',
+            style: TextStyle(fontWeight: FontWeight.bold),
+          ),
           TextField(
             controller: _exceptionDateController,
             decoration: const InputDecoration(labelText: 'Date (YYYY-MM-DD)'),
@@ -807,22 +876,31 @@ class _ProfessionalManagementViewState
             decoration: const InputDecoration(labelText: 'Exception type'),
             items: const [
               DropdownMenuItem(value: 'available', child: Text('Available')),
-              DropdownMenuItem(value: 'unavailable', child: Text('Unavailable')),
+              DropdownMenuItem(
+                value: 'unavailable',
+                child: Text('Unavailable'),
+              ),
             ],
-            onChanged: _busy ? null : (value) =>
-                setState(() => _exceptionType = value ?? 'unavailable'),
+            onChanged: _busy
+                ? null
+                : (value) =>
+                      setState(() => _exceptionType = value ?? 'unavailable'),
           ),
           TextField(
             controller: _exceptionStartController,
-            decoration: const InputDecoration(labelText: 'Exception start (HH:MM)'),
+            decoration: const InputDecoration(
+              labelText: 'Exception start (HH:MM)',
+            ),
           ),
           TextField(
             controller: _exceptionEndController,
-            decoration: const InputDecoration(labelText: 'Exception end (HH:MM)'),
+            decoration: const InputDecoration(
+              labelText: 'Exception end (HH:MM)',
+            ),
           ),
           OutlinedButton(
-            onPressed: _busy || eligibleAreas.isEmpty ||
-                    _selectedServiceArea == null
+            onPressed:
+                _busy || eligibleAreas.isEmpty || _selectedServiceArea == null
                 ? null
                 : _addException,
             child: const Text('Add date exception'),
@@ -830,7 +908,9 @@ class _ProfessionalManagementViewState
           for (final item in schedule?.exceptions ?? const [])
             ListTile(
               title: Text('${item.date}: ${item.type}'),
-              subtitle: Text('${item.startTime}–${item.endTime} · ${item.serviceAreaId}'),
+              subtitle: Text(
+                '${item.startTime}–${item.endTime} · ${item.serviceAreaId}',
+              ),
               trailing: IconButton(
                 tooltip: 'Remove date exception',
                 onPressed: _busy ? null : () => _removeException(item),
@@ -842,13 +922,18 @@ class _ProfessionalManagementViewState
             children: [
               OutlinedButton(
                 onPressed: _busy || !(_current?.enabled ?? false)
-                    ? null : _pauseAvailability,
+                    ? null
+                    : _pauseAvailability,
                 child: const Text('Pause availability'),
               ),
               OutlinedButton(
-                onPressed: _busy || _current == null ||
-                    schedule == null || _current!.enabled
-                    ? null : _resumeAvailability,
+                onPressed:
+                    _busy ||
+                        _current == null ||
+                        schedule == null ||
+                        _current!.enabled
+                    ? null
+                    : _resumeAvailability,
                 child: const Text('Resume availability'),
               ),
             ],
@@ -859,7 +944,6 @@ class _ProfessionalManagementViewState
     );
   }
 }
-
 
 class ProfessionalGeographySelector extends StatefulWidget {
   const ProfessionalGeographySelector({
@@ -874,7 +958,7 @@ class ProfessionalGeographySelector extends StatefulWidget {
   final String marketCode;
   final bool enabled;
   final void Function(String regionCode, String cityCode, String areaCode)
-      onChanged;
+  onChanged;
 
   @override
   State<ProfessionalGeographySelector> createState() =>
@@ -905,8 +989,8 @@ class _ProfessionalGeographySelectorState
     if (!widget.enabled || oldWidget.marketCode != widget.marketCode) {
       _geographyRequestGeneration++;
     }
-    if (widget.enabled && (!oldWidget.enabled ||
-        oldWidget.marketCode != widget.marketCode)) {
+    if (widget.enabled &&
+        (!oldWidget.enabled || oldWidget.marketCode != widget.marketCode)) {
       _region = null;
       _city = null;
       _area = null;
@@ -948,8 +1032,11 @@ class _ProfessionalGeographySelectorState
     });
     try {
       final result = await _loadAll(marketCode: marketCode);
-      if (!mounted || request != _geographyRequestGeneration ||
-          !widget.enabled || marketCode != widget.marketCode) return;
+      if (!mounted ||
+          request != _geographyRequestGeneration ||
+          !widget.enabled ||
+          marketCode != widget.marketCode)
+        return;
       setState(() {
         _regions = result.where((node) => node.level == 'region').toList();
       });
@@ -970,8 +1057,11 @@ class _ProfessionalGeographySelectorState
     setState(() => _loading = true);
     try {
       final result = await _loadAll(marketCode: marketCode, parent: parent);
-      if (!mounted || request != _geographyRequestGeneration ||
-          !widget.enabled || marketCode != widget.marketCode) return;
+      if (!mounted ||
+          request != _geographyRequestGeneration ||
+          !widget.enabled ||
+          marketCode != widget.marketCode)
+        return;
       setState(() {
         if (level == 'city') {
           _cities = result.where((node) => node.level == 'city').toList();
@@ -1008,7 +1098,9 @@ class _ProfessionalGeographySelectorState
     if (!widget.enabled) {
       return const ListTile(
         title: Text('Enroll in the configured market first'),
-        subtitle: Text('Geography selectors remain disabled until the server confirms active enrollment.'),
+        subtitle: Text(
+          'Geography selectors remain disabled until the server confirms active enrollment.',
+        ),
       );
     }
     if (_unavailable) {
@@ -1032,47 +1124,62 @@ class _ProfessionalGeographySelectorState
         DropdownButtonFormField<String>(
           initialValue: _region,
           decoration: const InputDecoration(labelText: 'Region'),
-          items: _regions.map((node) => DropdownMenuItem(
-            value: node.code, child: Text(node.label),
-          )).toList(),
-          onChanged: _loading ? null : (value) {
-            if (value == null) return;
-            setState(() {
-              _region = value;
-              _city = null;
-              _area = null;
-              _cities = const [];
-              _areas = const [];
-            });
-            _loadChildren(value, 'city');
-          },
+          items: _regions
+              .map(
+                (node) =>
+                    DropdownMenuItem(value: node.code, child: Text(node.label)),
+              )
+              .toList(),
+          onChanged: _loading
+              ? null
+              : (value) {
+                  if (value == null) return;
+                  setState(() {
+                    _region = value;
+                    _city = null;
+                    _area = null;
+                    _cities = const [];
+                    _areas = const [];
+                  });
+                  _loadChildren(value, 'city');
+                },
         ),
         DropdownButtonFormField<String>(
           initialValue: _city,
           decoration: const InputDecoration(labelText: 'City'),
-          items: _cities.map((node) => DropdownMenuItem(
-            value: node.code, child: Text(node.label),
-          )).toList(),
-          onChanged: _loading ? null : (value) {
-            if (value == null) return;
-            setState(() {
-              _city = value;
-              _area = null;
-              _areas = const [];
-            });
-            _loadChildren(value, 'area');
-          },
+          items: _cities
+              .map(
+                (node) =>
+                    DropdownMenuItem(value: node.code, child: Text(node.label)),
+              )
+              .toList(),
+          onChanged: _loading
+              ? null
+              : (value) {
+                  if (value == null) return;
+                  setState(() {
+                    _city = value;
+                    _area = null;
+                    _areas = const [];
+                  });
+                  _loadChildren(value, 'area');
+                },
         ),
         DropdownButtonFormField<String>(
           initialValue: _area,
           decoration: const InputDecoration(labelText: 'Area'),
-          items: _areas.map((node) => DropdownMenuItem(
-            value: node.code, child: Text(node.label),
-          )).toList(),
-          onChanged: _loading ? null : (value) {
-            setState(() => _area = value);
-            _notify();
-          },
+          items: _areas
+              .map(
+                (node) =>
+                    DropdownMenuItem(value: node.code, child: Text(node.label)),
+              )
+              .toList(),
+          onChanged: _loading
+              ? null
+              : (value) {
+                  setState(() => _area = value);
+                  _notify();
+                },
         ),
       ],
     );
