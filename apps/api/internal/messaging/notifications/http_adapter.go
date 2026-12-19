@@ -63,7 +63,7 @@ func (a *HTTPNotificationAdapter) Send(ctx context.Context, notification outbox.
 		!purposePattern.MatchString(notification.Purpose) ||
 		(notification.Class != outbox.NotificationTransactional && notification.Class != outbox.NotificationMarketing) ||
 		len(notification.Payload) == 0 || len(notification.Payload) > 64*1024 || !json.Valid(notification.Payload) {
-		return ErrInvalidNotification
+		return outbox.ErrInvalidNotification
 	}
 	body, err := json.Marshal(notificationRequest{
 		ID: notification.ID,
@@ -76,7 +76,7 @@ func (a *HTTPNotificationAdapter) Send(ctx context.Context, notification outbox.
 		Payload: json.RawMessage(notification.Payload),
 	})
 	if err != nil {
-		return ErrInvalidNotification
+		return outbox.ErrInvalidNotification
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, a.endpoint.String(), bytes.NewReader(body))
 	if err != nil {
