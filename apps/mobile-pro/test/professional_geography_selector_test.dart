@@ -1171,4 +1171,3 @@ Future<void> _writeJson(
   request.response.write(jsonEncode(body));
   await request.response.close();
 }
-
