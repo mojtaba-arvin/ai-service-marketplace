@@ -318,6 +318,22 @@ void main() {
       expect(addArea.onPressed, isNull);
       expect(addWindow.onPressed, isNull);
       expect(find.text('Enroll in DE'), findsNothing);
+      expect(
+        tester
+            .widget<IconButton>(
+              find.byTooltip(
+                'Edit requires active membership in an enabled market',
+              ),
+            )
+            .onPressed,
+        isNull,
+      );
+      expect(
+        tester
+            .widget<IconButton>(find.byTooltip('Deactivate service area'))
+            .onPressed,
+        isNotNull,
+      );
     },
   );
 
@@ -599,5 +615,297 @@ void main() {
     );
     expect(calls.where((call) => call.startsWith('PUT ')), isEmpty);
   });
+
+
+  testWidgets('announces market geography loading accessibly', (tester) async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final responseGate = Completer<void>();
+    final subscription = server.listen((request) {
+      unawaited(() async {
+        await responseGate.future;
+        await _writeJson(request, {
+          'market_code': 'DE',
+          'resolved_locale': 'de',
+          'catalog_version': 'v1',
+          'total': 0,
+          'limit': 100,
+          'offset': 0,
+          'next_offset': null,
+          'nodes': [],
+        });
+      }());
+    });
+    final api = MarketplaceApi(
+      baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+    );
+    final semantics = tester.ensureSemantics();
+    addTearDown(() async {
+      semantics.dispose();
+      api.close(force: true);
+      await subscription.cancel();
+      await server.close(force: true);
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ProfessionalGeographySelector(
+            markets: ProfessionalMarketRepository(api: api),
+            marketCode: 'DE',
+            enabled: true,
+            onChanged: (region, city, area) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.bySemanticsLabel('Loading market geography'), findsOneWidget);
+    responseGate.complete();
+    await tester.pumpAndSettle();
+    expect(
+      find.text('The selected market has no published regions.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('shows explicit empty management states', (tester) async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final subscription = server.listen((request) {
+      unawaited(() async {
+        if (request.uri.path == '/v1/professional/markets') {
+          await _writeJson(request, {'markets': []});
+        } else if (request.uri.path == '/v1/professional/service-areas') {
+          await _writeJson(request, {'service_areas': []});
+        } else if (request.uri.path == '/v1/professional/availability') {
+          await _writeJson(
+            request,
+            {'schedule': null, 'version': 0},
+            etag: '"0"',
+          );
+        } else {
+          await _writeJson(request, {
+            'market_code': 'DE',
+            'resolved_locale': 'de',
+            'catalog_version': 'v1',
+            'total': 0,
+            'limit': 100,
+            'offset': 0,
+            'next_offset': null,
+            'nodes': [],
+          });
+        }
+      }());
+    });
+    final api = MarketplaceApi(
+      baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+    );
+    addTearDown(() async {
+      api.close(force: true);
+      await subscription.cancel();
+      await server.close(force: true);
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ProfessionalManagementView(
+            markets: ProfessionalMarketRepository(api: api),
+            availability: ProfessionalAvailabilityRepository(api: api),
+            configuredMarketCode: 'DE',
+            configuredTimezone: 'Europe/Berlin',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('No market memberships are registered.'), findsOneWidget);
+    expect(find.text('No service areas are registered.'), findsOneWidget);
+    expect(find.text('No schedule saved · version 0'), findsOneWidget);
+    expect(
+      tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'Enroll in DE'),
+      ).onPressed,
+      isNotNull,
+    );
+  });
+
+  testWidgets(
+    'does not offer enrollment or editing for an inactive disabled market',
+    (tester) async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final subscription = server.listen((request) {
+        unawaited(() async {
+          if (request.uri.path == '/v1/professional/markets') {
+            await _writeJson(request, {
+              'markets': [
+                {
+                  'id': 'membership-1',
+                  'market_code': 'DE',
+                  'active': false,
+                  'market_enabled': false,
+                  'version': 2,
+                },
+              ],
+            });
+          } else if (request.uri.path == '/v1/professional/service-areas') {
+            await _writeJson(request, {
+              'service_areas': [
+                {
+                  'id': 'area-1',
+                  'market_code': 'DE',
+                  'region_code': 'BY',
+                  'city_code': 'MUC',
+                  'area_code': 'CENTRAL',
+                  'active': true,
+                  'version': 2,
+                },
+              ],
+            });
+          } else {
+            await _writeJson(
+              request,
+              {'schedule': null, 'version': 0},
+              etag: '"0"',
+            );
+          }
+        }());
+      });
+      final api = MarketplaceApi(
+        baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+      );
+      addTearDown(() async {
+        api.close(force: true);
+        await subscription.cancel();
+        await server.close(force: true);
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ProfessionalManagementView(
+              markets: ProfessionalMarketRepository(api: api),
+              availability: ProfessionalAvailabilityRepository(api: api),
+              configuredMarketCode: 'DE',
+              configuredTimezone: 'Europe/Berlin',
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Inactive · market disabled'), findsOneWidget);
+      expect(find.text('Enroll in DE'), findsNothing);
+      expect(
+        tester
+            .widget<IconButton>(
+              find.byTooltip(
+                'Edit requires active membership in an enabled market',
+              ),
+            )
+            .onPressed,
+        isNull,
+      );
+      expect(
+        tester
+            .widget<IconButton>(find.byTooltip('Deactivate service area'))
+            .onPressed,
+        isNotNull,
+      );
+    },
+  );
+
+  testWidgets(
+    'rejects invalid weekly availability windows and announces the error',
+    (tester) async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final calls = <String>[];
+      final subscription = server.listen((request) {
+        unawaited(() async {
+          calls.add('${request.method} ${request.uri.path}');
+          if (request.uri.path == '/v1/professional/markets') {
+            await _writeJson(request, {
+              'markets': [
+                {
+                  'id': 'membership-1',
+                  'market_code': 'DE',
+                  'active': true,
+                  'market_enabled': true,
+                  'version': 1,
+                },
+              ],
+            });
+          } else if (request.uri.path == '/v1/professional/service-areas') {
+            await _writeJson(request, {
+              'service_areas': [
+                {
+                  'id': 'area-1',
+                  'market_code': 'DE',
+                  'region_code': 'BY',
+                  'city_code': 'MUC',
+                  'area_code': 'CENTRAL',
+                  'active': true,
+                  'version': 1,
+                },
+              ],
+            });
+          } else {
+            await _writeJson(
+              request,
+              {'schedule': null, 'version': 0},
+              etag: '"0"',
+            );
+          }
+        }());
+      });
+      final api = MarketplaceApi(
+        baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+      );
+      final semantics = tester.ensureSemantics();
+      addTearDown(() async {
+        semantics.dispose();
+        api.close(force: true);
+        await subscription.cancel();
+        await server.close(force: true);
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ProfessionalManagementView(
+              markets: ProfessionalMarketRepository(api: api),
+              availability: ProfessionalAvailabilityRepository(api: api),
+              configuredMarketCode: 'DE',
+              configuredTimezone: 'Europe/Berlin',
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      Finder field(String label) => find.byWidgetPredicate(
+        (widget) =>
+            widget is TextField && widget.decoration?.labelText == label,
+      );
+      await tester.enterText(field('Start time (HH:MM)'), '18:00');
+      await tester.enterText(field('End time (HH:MM)'), '09:00');
+      await tester.tap(
+        find.widgetWithText(FilledButton, 'Add weekly availability window'),
+      );
+      await tester.pump();
+
+      const error =
+          'Select an active service area, a valid IANA timezone and an increasing time window.';
+      expect(find.text(error), findsOneWidget);
+      expect(
+        tester.getSemantics(find.text(error)).hasFlag(
+          SemanticsFlag.isLiveRegion,
+        ),
+        isTrue,
+      );
+      expect(calls.where((call) => call.startsWith('PUT ')), isEmpty);
+    },
+  );
 
 }
