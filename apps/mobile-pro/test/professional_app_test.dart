@@ -95,7 +95,10 @@ void main() {
       await tester.pumpWidget(harness.app);
       await tester.pumpAndSettle();
 
-      expect(find.text('Service area and initial availability'), findsOneWidget);
+      expect(
+        find.text('Service area and initial availability'),
+        findsOneWidget,
+      );
       expect(find.text('Enroll in DE'), findsOneWidget);
       final enroll = tester.widget<FilledButton>(
         find.widgetWithText(FilledButton, 'Enroll in DE'),
@@ -106,10 +109,7 @@ void main() {
       );
       expect(submit.onPressed, isNull);
       expect(harness.requests, contains('GET /v1/professional/markets'));
-      expect(
-        harness.requests,
-        isNot(contains('GET /v1/markets/DE/geography')),
-      );
+      expect(harness.requests, isNot(contains('GET /v1/markets/DE/geography')));
       expect(
         harness.requests,
         isNot(contains('POST /v1/professional/profile/qualification')),
@@ -117,40 +117,36 @@ void main() {
     },
   );
 
-  testWidgets(
-    'recognizes an existing active configured-market membership',
-    (tester) async {
-      final harness = await _qualificationWorkspaceHarness(
-        memberships: [
-          {
-            'id': 'membership-1',
-            'market_code': 'DE',
-            'active': true,
-            'market_enabled': true,
-            'version': 1,
-          },
-        ],
-      );
-      addTearDown(harness.close);
+  testWidgets('recognizes an existing active configured-market membership', (
+    tester,
+  ) async {
+    final harness = await _qualificationWorkspaceHarness(
+      memberships: [
+        {
+          'id': 'membership-1',
+          'market_code': 'DE',
+          'active': true,
+          'market_enabled': true,
+          'version': 1,
+        },
+      ],
+    );
+    addTearDown(harness.close);
 
-      await tester.pumpWidget(harness.app);
-      await tester.pumpAndSettle();
+    await tester.pumpWidget(harness.app);
+    await tester.pumpAndSettle();
 
-      expect(find.text('Market enrollment confirmed'), findsOneWidget);
-      expect(
-        harness.requests,
-        contains('GET /v1/markets/DE/geography'),
-      );
-      expect(
-        harness.requests,
-        isNot(contains('PUT /v1/professional/markets/DE')),
-      );
-      final submit = tester.widget<FilledButton>(
-        find.widgetWithText(FilledButton, 'Submit qualification'),
-      );
-      expect(submit.onPressed, isNull);
-    },
-  );
+    expect(find.text('Market enrollment confirmed'), findsOneWidget);
+    expect(harness.requests, contains('GET /v1/markets/DE/geography'));
+    expect(
+      harness.requests,
+      isNot(contains('PUT /v1/professional/markets/DE')),
+    );
+    final submit = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'Submit qualification'),
+    );
+    expect(submit.onPressed, isNull);
+  });
 
 
   testWidgets(
@@ -181,13 +177,9 @@ void main() {
         find.widgetWithText(FilledButton, 'Submit qualification'),
       );
       expect(submit.onPressed, isNull);
-      expect(
-        harness.requests,
-        isNot(contains('GET /v1/markets/DE/geography')),
-      );
+      expect(harness.requests, isNot(contains('GET /v1/markets/DE/geography')));
     },
   );
-
 }
 
 class _PendingSessionStore extends MemorySessionStore {
