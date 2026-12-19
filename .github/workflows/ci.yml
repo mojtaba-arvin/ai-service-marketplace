@@ -238,19 +238,6 @@ jobs:
         run: test -f pubspec.yaml && test -f pubspec.lock
       - name: Resolve locked dependencies
         run: flutter pub get --enforce-lockfile
-      - name: Generate exact formatter output for professional UI repair
-        if: github.event_name == 'pull_request'
-        run: dart format --output=write lib/src/professional/professional_management_view.dart test/professional_geography_selector_test.dart
-      - name: Upload exact formatted professional sources
-        if: github.event_name == 'pull_request'
-        uses: actions/upload-artifact@v4
-        with:
-          name: professional-dart-format-${{ github.event.pull_request.head.sha }}
-          path: |
-            lib/src/professional/professional_management_view.dart
-            test/professional_geography_selector_test.dart
-          if-no-files-found: error
-          retention-days: 1
       - name: Check Dart formatting
         run: dart format --output=none --set-exit-if-changed .
       - name: Analyze Flutter app
