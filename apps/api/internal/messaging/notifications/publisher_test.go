@@ -70,6 +70,11 @@ func TestPublisherResolvesPreferenceAndSendsStableNotification(t *testing.T) {
 	if adapter.calls[0].ID != "notice-1" || adapter.calls[0].Class != outbox.NotificationTransactional {
 		t.Fatalf("wrong notification delivered: %#v", adapter.calls[0])
 	}
+	if adapter.calls[0].TenantID != "tenant-1" || adapter.calls[0].RecipientID != "identity-1" ||
+		adapter.calls[0].MarketID != "DE" || adapter.calls[0].Locale != "de" ||
+		adapter.calls[0].Purpose != "service_updates" {
+		t.Fatalf("adapter did not receive the exact delivery scope: %#v", adapter.calls[0])
+	}
 }
 
 func TestPublisherSuppressesOptOutAndIgnoresUnrelatedEvents(t *testing.T) {
