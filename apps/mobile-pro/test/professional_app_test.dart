@@ -148,7 +148,6 @@ void main() {
     expect(submit.onPressed, isNull);
   });
 
-
   testWidgets(
     'disables initial qualification enrollment when the configured market is disabled',
     (tester) async {
