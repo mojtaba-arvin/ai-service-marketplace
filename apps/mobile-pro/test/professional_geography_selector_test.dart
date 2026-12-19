@@ -586,36 +586,43 @@ void main() {
       findsOneWidget,
     );
     expect(
-      tester.widget<FilledButton>(
-        find.widgetWithText(FilledButton, 'Add weekly availability window'),
-      ).onPressed,
-      isNull,
-    );
-    expect(
-      tester.widget<OutlinedButton>(
-        find.widgetWithText(OutlinedButton, 'Add date exception'),
-      ).onPressed,
-      isNull,
-    );
-    expect(
-      tester.widget<OutlinedButton>(
-        find.widgetWithText(OutlinedButton, 'Resume availability'),
-      ).onPressed,
-      isNotNull,
-    );
-    expect(
-      tester.widget<IconButton>(find.byTooltip('Remove availability window'))
+      tester
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, 'Add weekly availability window'),
+          )
           .onPressed,
       isNull,
     );
     expect(
-      tester.widget<IconButton>(find.byTooltip('Remove date exception'))
+      tester
+          .widget<OutlinedButton>(
+            find.widgetWithText(OutlinedButton, 'Add date exception'),
+          )
+          .onPressed,
+      isNull,
+    );
+    expect(
+      tester
+          .widget<OutlinedButton>(
+            find.widgetWithText(OutlinedButton, 'Resume availability'),
+          )
+          .onPressed,
+      isNotNull,
+    );
+    expect(
+      tester
+          .widget<IconButton>(find.byTooltip('Remove availability window'))
+          .onPressed,
+      isNull,
+    );
+    expect(
+      tester
+          .widget<IconButton>(find.byTooltip('Remove date exception'))
           .onPressed,
       isNull,
     );
     expect(calls.where((call) => call.startsWith('PUT ')), isEmpty);
   });
-
 
   testWidgets('announces market geography loading accessibly', (tester) async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -678,11 +685,10 @@ void main() {
         } else if (request.uri.path == '/v1/professional/service-areas') {
           await _writeJson(request, {'service_areas': []});
         } else if (request.uri.path == '/v1/professional/availability') {
-          await _writeJson(
-            request,
-            {'schedule': null, 'version': 0},
-            etag: '"0"',
-          );
+          await _writeJson(request, {
+            'schedule': null,
+            'version': 0,
+          }, etag: '"0"');
         } else {
           await _writeJson(request, {
             'market_code': 'DE',
@@ -724,9 +730,11 @@ void main() {
     expect(find.text('No service areas are registered.'), findsOneWidget);
     expect(find.text('No schedule saved · version 0'), findsOneWidget);
     expect(
-      tester.widget<FilledButton>(
-        find.widgetWithText(FilledButton, 'Enroll in DE'),
-      ).onPressed,
+      tester
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, 'Enroll in DE'),
+          )
+          .onPressed,
       isNotNull,
     );
   });
@@ -764,11 +772,10 @@ void main() {
               ],
             });
           } else {
-            await _writeJson(
-              request,
-              {'schedule': null, 'version': 0},
-              etag: '"0"',
-            );
+            await _writeJson(request, {
+              'schedule': null,
+              'version': 0,
+            }, etag: '"0"');
           }
         }());
       });
@@ -851,11 +858,10 @@ void main() {
               ],
             });
           } else if (request.uri.path == '/v1/professional/availability') {
-            await _writeJson(
-              request,
-              {'schedule': null, 'version': 0},
-              etag: '"0"',
-            );
+            await _writeJson(request, {
+              'schedule': null,
+              'version': 0,
+            }, etag: '"0"');
           } else {
             await _writeJson(request, {
               'market_code': 'DE',
@@ -910,15 +916,14 @@ void main() {
           'Select an active service area, a valid IANA timezone and an increasing time window.';
       expect(find.text(error), findsOneWidget);
       expect(
-        tester.getSemantics(find.text(error)).hasFlag(
-          SemanticsFlag.isLiveRegion,
-        ),
+        tester
+            .getSemantics(find.text(error))
+            .hasFlag(SemanticsFlag.isLiveRegion),
         isTrue,
       );
       expect(calls.where((call) => call.startsWith('PUT ')), isEmpty);
     },
   );
-
 
   testWidgets('requires an explicit action to reactivate an enabled market', (
     tester,
@@ -957,11 +962,10 @@ void main() {
         } else if (request.uri.path == '/v1/professional/service-areas') {
           await _writeJson(request, {'service_areas': []});
         } else if (request.uri.path == '/v1/professional/availability') {
-          await _writeJson(
-            request,
-            {'schedule': null, 'version': 0},
-            etag: '"0"',
-          );
+          await _writeJson(request, {
+            'schedule': null,
+            'version': 0,
+          }, etag: '"0"');
         } else {
           await _writeJson(request, {
             'market_code': 'DE',
@@ -1000,10 +1004,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Inactive · market enabled · version 1'), findsOneWidget);
-    expect(
-      calls.where((call) => call.startsWith('PUT ')),
-      isEmpty,
-    );
+    expect(calls.where((call) => call.startsWith('PUT ')), isEmpty);
     await tester.tap(find.widgetWithText(FilledButton, 'Enroll in DE'));
     await tester.pumpAndSettle();
 
@@ -1014,52 +1015,50 @@ void main() {
     expect(find.text('Active · market enabled · version 2'), findsOneWidget);
   });
 
-
-  testWidgets('preserves the persisted timezone when editing an existing schedule', (
-    tester,
-  ) async {
-    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    var scheduleTimezone = 'America/New_York';
-    var scheduleVersion = 2;
-    var putTimezone = '';
-    final subscription = server.listen((request) {
-      unawaited(() async {
-        if (request.uri.path == '/v1/professional/markets') {
-          await _writeJson(request, {
-            'markets': [
-              {
-                'id': 'membership-1',
-                'market_code': 'DE',
-                'active': true,
-                'market_enabled': true,
-                'version': 1,
-              },
-            ],
-          });
-        } else if (request.uri.path == '/v1/professional/service-areas') {
-          await _writeJson(request, {
-            'service_areas': [
-              {
-                'id': 'area-1',
-                'market_code': 'DE',
-                'region_code': 'BY',
-                'city_code': 'MUC',
-                'area_code': 'CENTRAL',
-                'active': true,
-                'version': 1,
-              },
-            ],
-          });
-        } else if (request.uri.path == '/v1/professional/availability' &&
-            request.method == 'PUT') {
-          final body = jsonDecode(await utf8.decoder.bind(request).join())
-              as Map<String, dynamic>;
-          putTimezone = body['timezone'] as String;
-          scheduleTimezone = putTimezone;
-          scheduleVersion = 3;
-          await _writeJson(
-            request,
-            {
+  testWidgets(
+    'preserves the persisted timezone when editing an existing schedule',
+    (tester) async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      var scheduleTimezone = 'America/New_York';
+      var scheduleVersion = 2;
+      var putTimezone = '';
+      final subscription = server.listen((request) {
+        unawaited(() async {
+          if (request.uri.path == '/v1/professional/markets') {
+            await _writeJson(request, {
+              'markets': [
+                {
+                  'id': 'membership-1',
+                  'market_code': 'DE',
+                  'active': true,
+                  'market_enabled': true,
+                  'version': 1,
+                },
+              ],
+            });
+          } else if (request.uri.path == '/v1/professional/service-areas') {
+            await _writeJson(request, {
+              'service_areas': [
+                {
+                  'id': 'area-1',
+                  'market_code': 'DE',
+                  'region_code': 'BY',
+                  'city_code': 'MUC',
+                  'area_code': 'CENTRAL',
+                  'active': true,
+                  'version': 1,
+                },
+              ],
+            });
+          } else if (request.uri.path == '/v1/professional/availability' &&
+              request.method == 'PUT') {
+            final body = jsonDecode(
+              await utf8.decoder.bind(request).join(),
+            ) as Map<String, dynamic>;
+            putTimezone = body['timezone'] as String;
+            scheduleTimezone = putTimezone;
+            scheduleVersion = 3;
+            await _writeJson(request, {
               'version': scheduleVersion,
               'schedule': {
                 'timezone': scheduleTimezone,
@@ -1068,13 +1067,9 @@ void main() {
                 'weekly_windows': body['weekly_windows'],
                 'exceptions': body['exceptions'],
               },
-            },
-            etag: '"3"',
-          );
-        } else if (request.uri.path == '/v1/professional/availability') {
-          await _writeJson(
-            request,
-            {
+            }, etag: '"3"');
+          } else if (request.uri.path == '/v1/professional/availability') {
+            await _writeJson(request, {
               'version': scheduleVersion,
               'schedule': {
                 'timezone': scheduleTimezone,
@@ -1090,79 +1085,77 @@ void main() {
                 ],
                 'exceptions': [],
               },
-            },
-            etag: '"$scheduleVersion"',
-          );
-        } else {
-          await _writeJson(request, {
-            'market_code': 'DE',
-            'resolved_locale': 'de',
-            'catalog_version': 'v1',
-            'total': 0,
-            'limit': 100,
-            'offset': 0,
-            'next_offset': null,
-            'nodes': [],
-          });
-        }
-      }());
-    });
-    final api = MarketplaceApi(
-      baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
-    );
-    addTearDown(() async {
-      api.close(force: true);
-      await subscription.cancel();
-      await server.close(force: true);
-    });
+            }, etag: '"$scheduleVersion"');
+          } else {
+            await _writeJson(request, {
+              'market_code': 'DE',
+              'resolved_locale': 'de',
+              'catalog_version': 'v1',
+              'total': 0,
+              'limit': 100,
+              'offset': 0,
+              'next_offset': null,
+              'nodes': [],
+            });
+          }
+        }());
+      });
+      final api = MarketplaceApi(
+        baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+      );
+      addTearDown(() async {
+        api.close(force: true);
+        await subscription.cancel();
+        await server.close(force: true);
+      });
 
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: ProfessionalManagementView(
-            markets: ProfessionalMarketRepository(api: api),
-            availability: ProfessionalAvailabilityRepository(api: api),
-            configuredMarketCode: 'DE',
-            configuredTimezone: 'Europe/Berlin',
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ProfessionalManagementView(
+              markets: ProfessionalMarketRepository(api: api),
+              availability: ProfessionalAvailabilityRepository(api: api),
+              configuredMarketCode: 'DE',
+              configuredTimezone: 'Europe/Berlin',
+            ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    Finder field(String label) => find.byWidgetPredicate(
-      (widget) =>
-          widget is TextField && widget.decoration?.labelText == label,
-    );
-    expect(
-      tester
-          .widget<TextField>(
-            field('IANA timezone (for example Europe/Berlin)'),
-          )
-          .controller
-          ?.text,
-      'America/New_York',
-    );
+      Finder field(String label) => find.byWidgetPredicate(
+        (widget) =>
+            widget is TextField && widget.decoration?.labelText == label,
+      );
+      expect(
+        tester
+            .widget<TextField>(
+              field('IANA timezone (for example Europe/Berlin)'),
+            )
+            .controller
+            ?.text,
+        'America/New_York',
+      );
 
-    await tester.enterText(field('Start time (HH:MM)'), '13:00');
-    await tester.enterText(field('End time (HH:MM)'), '17:00');
-    await tester.tap(
-      find.widgetWithText(FilledButton, 'Add weekly availability window'),
-    );
-    await tester.pumpAndSettle();
+      await tester.enterText(field('Start time (HH:MM)'), '13:00');
+      await tester.enterText(field('End time (HH:MM)'), '17:00');
+      await tester.tap(
+        find.widgetWithText(FilledButton, 'Add weekly availability window'),
+      );
+      await tester.pumpAndSettle();
 
-    expect(putTimezone, 'America/New_York');
-    expect(
-      tester
-          .widget<TextField>(
-            field('IANA timezone (for example Europe/Berlin)'),
-          )
-          .controller
-          ?.text,
-      'America/New_York',
-    );
-  });
-
+      expect(putTimezone, 'America/New_York');
+      expect(
+        tester
+            .widget<TextField>(
+              field('IANA timezone (for example Europe/Berlin)'),
+            )
+            .controller
+            ?.text,
+        'America/New_York',
+      );
+    },
+  );
 }
 
 Future<void> _writeJson(
@@ -1178,3 +1171,4 @@ Future<void> _writeJson(
   request.response.write(jsonEncode(body));
   await request.response.close();
 }
+
