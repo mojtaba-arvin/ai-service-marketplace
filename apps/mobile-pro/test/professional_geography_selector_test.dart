@@ -916,10 +916,7 @@ void main() {
           'Select an active service area, a valid IANA timezone and an increasing time window.';
       expect(find.text(error), findsOneWidget);
       expect(
-        tester
-            .getSemantics(find.text(error))
-            .flagsCollection
-            .isLiveRegion,
+        tester.getSemantics(find.text(error)).flagsCollection.isLiveRegion,
         isTrue,
       );
       expect(calls.where((call) => call.startsWith('PUT ')), isEmpty);
