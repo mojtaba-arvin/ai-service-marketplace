@@ -8,15 +8,20 @@ import (
 
 var (
 	ErrNotificationAdapterNotConfigured = errors.New("notification adapter is not configured")
-	ErrInvalidNotification              = errors.New("invalid notification")
+	ErrInvalidNotification = errors.New("invalid notification")
 )
 
 // Notification is the provider-neutral unit handed to a notification adapter.
-// Payload is opaque to this package; channel adapters own its interpretation.
+// The exact delivery scope is explicit; adapters must not infer recipient or market.
 type Notification struct {
-	ID      string
-	Class   NotificationClass
-	Payload []byte
+	ID string `json:"id"`
+	TenantID string `json:"tenant_id"`
+	RecipientID string `json:"recipient_id"`
+	MarketID string `json:"market_id"`
+	Locale string `json:"locale"`
+	Purpose string `json:"purpose"`
+	Class NotificationClass `json:"class"`
+	Payload []byte `json:"payload"`
 }
 
 // NotificationAdapter is intentionally small so delivery transports can be
@@ -46,7 +51,13 @@ func (d NotificationDispatcher) Dispatch(
 	if d.Adapter == nil {
 		return ErrNotificationAdapterNotConfigured
 	}
-	if strings.TrimSpace(notification.ID) == "" || len(notification.Payload) == 0 {
+	if !validNotificationField(notification.ID) ||
+		!validNotificationField(notification.TenantID) ||
+		!validNotificationField(notification.RecipientID) ||
+		!validNotificationField(notification.MarketID) ||
+		!validNotificationField(notification.Locale) ||
+		!validNotificationField(notification.Purpose) ||
+		len(notification.Payload) == 0 {
 		return ErrInvalidNotification
 	}
 	allowed, err := preferences.Allows(notification.Class)
@@ -57,4 +68,8 @@ func (d NotificationDispatcher) Dispatch(
 		return nil
 	}
 	return d.Adapter.Send(ctx, notification)
+}
+
+func validNotificationField(value string) bool {
+	return value != "" && strings.TrimSpace(value) == value
 }
