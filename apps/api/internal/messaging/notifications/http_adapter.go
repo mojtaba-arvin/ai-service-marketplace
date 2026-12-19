@@ -52,12 +52,12 @@ func NewHTTPNotificationAdapter(endpoint, token string, client *http.Client) (*H
 
 func (a *HTTPNotificationAdapter) Send(ctx context.Context, notification outbox.Notification) error {
 	if a == nil || a.endpoint == nil || a.client == nil || a.token == "" ||
-		!validNotificationField(notification.ID) ||
-		!validNotificationField(notification.TenantID) ||
-		!validNotificationField(notification.RecipientID) ||
-		!validNotificationField(notification.MarketID) ||
-		!validNotificationField(notification.Locale) ||
-		!validNotificationField(notification.Purpose) ||
+		!validIdentifier(notification.ID, 200) ||
+		!validIdentifier(notification.TenantID, 120) ||
+		!validIdentifier(notification.RecipientID, 120) ||
+		!marketPattern.MatchString(notification.MarketID) ||
+		!localePattern.MatchString(notification.Locale) ||
+		!purposePattern.MatchString(notification.Purpose) ||
 		(notification.Class != outbox.NotificationTransactional && notification.Class != outbox.NotificationMarketing) ||
 		len(notification.Payload) == 0 || !json.Valid(notification.Payload) {
 		return ErrInvalidNotification
