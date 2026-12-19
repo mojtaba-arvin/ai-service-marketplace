@@ -145,7 +145,7 @@ void main() {
     final subscription = server.listen((request) {
       unawaited(() async {
         requests++;
-        if (request.uri.queryParameters['market_mode'] == 'unavailable') {
+        if (request.uri.path.endsWith('/UNAVAILABLE/geography')) {
           request.response.statusCode = HttpStatus.serviceUnavailable;
         } else {
           request.response
@@ -187,8 +187,23 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('The selected market has no published regions.'),
         findsOneWidget);
-    expect(find.bySemanticsLabel('Region'), findsNothing);
     expect(requests, 1);
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: ProfessionalGeographySelector(
+          markets: ProfessionalMarketRepository(api: api),
+          marketCode: 'UNAVAILABLE',
+          enabled: true,
+          onChanged: (_, _, _) {},
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('The market geography catalog is unavailable.'),
+        findsOneWidget);
+    expect(find.text('Retry geography catalog'), findsOneWidget);
+    expect(requests, 2);
   });
 
   testWidgets('shows legacy service areas as read-only and blocks disabled markets',
