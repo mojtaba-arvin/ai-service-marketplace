@@ -1091,7 +1091,7 @@ void main() {
                 'exceptions': [],
               },
             },
-            etag: '"2"',
+            etag: '"$scheduleVersion"',
           );
         } else {
           await _writeJson(request, {
