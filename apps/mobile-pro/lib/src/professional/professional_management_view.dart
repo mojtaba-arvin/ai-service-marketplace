@@ -411,6 +411,44 @@ class _ProfessionalManagementViewState
     });
   }
 
+  Future<void> _removeWindow(ProfessionalWeeklyAvailabilityWindow item) async {
+    final current = _current;
+    final schedule = current?.schedule;
+    if (current == null || schedule == null) return;
+    await _mutate(() async {
+      _current = await widget.availability.replace(
+        current: current,
+        input: ProfessionalAvailabilityScheduleInput(
+          timezone: schedule.timezone,
+          weeklyWindows: schedule.weeklyWindows
+              .where((entry) => !identical(entry, item))
+              .toList(),
+          exceptions: schedule.exceptions,
+        ),
+      );
+      _notice = 'Availability window removed.';
+    });
+  }
+
+  Future<void> _removeException(ProfessionalAvailabilityException item) async {
+    final current = _current;
+    final schedule = current?.schedule;
+    if (current == null || schedule == null) return;
+    await _mutate(() async {
+      _current = await widget.availability.replace(
+        current: current,
+        input: ProfessionalAvailabilityScheduleInput(
+          timezone: schedule.timezone,
+          weeklyWindows: schedule.weeklyWindows,
+          exceptions: schedule.exceptions
+              .where((entry) => !identical(entry, item))
+              .toList(),
+        ),
+      );
+      _notice = 'Availability exception removed.';
+    });
+  }
+
   Future<void> _pauseAvailability() async {
     final current = _current;
     if (current == null || !current.enabled) return;
@@ -480,8 +518,13 @@ class _ProfessionalManagementViewState
     final canEnroll = widget.configuredMarketCode.isNotEmpty &&
         (configuredMembership.isEmpty ||
             configuredMembership.every((item) => !item.active));
+    final eligibleMarkets = _memberships
+        .where((item) => item.active && item.marketEnabled)
+        .map((item) => item.marketCode)
+        .toSet();
     final eligibleAreas = _serviceAreas.where(
-      (item) => item.active && !item.isLegacyUnscoped,
+      (item) => item.active && !item.isLegacyUnscoped &&
+          eligibleMarkets.contains(item.marketCode),
     ).toList();
     final schedule = _current?.schedule;
 
@@ -653,6 +696,11 @@ class _ProfessionalManagementViewState
             ListTile(
               title: Text('Day ${item.weekday}: ${item.startTime}–${item.endTime}'),
               subtitle: Text('Service area ${item.serviceAreaId}'),
+              trailing: IconButton(
+                tooltip: 'Remove availability window',
+                onPressed: _busy ? null : () => _removeWindow(item),
+                icon: const Icon(Icons.delete_outline),
+              ),
             ),
           const Divider(height: 16),
           const Text('Date exceptions',
@@ -687,6 +735,11 @@ class _ProfessionalManagementViewState
             ListTile(
               title: Text('${item.date}: ${item.type}'),
               subtitle: Text('${item.startTime}–${item.endTime} · ${item.serviceAreaId}'),
+              trailing: IconButton(
+                tooltip: 'Remove date exception',
+                onPressed: _busy ? null : () => _removeException(item),
+                icon: const Icon(Icons.delete_outline),
+              ),
             ),
           Wrap(
             spacing: 8,
