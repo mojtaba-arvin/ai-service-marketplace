@@ -53,6 +53,7 @@ class _ProfessionalManagementViewState
   bool _busy = false;
   int _weekday = DateTime.monday;
   String _exceptionType = 'unavailable';
+  int _geographyRequestGeneration = 0;
 
   @override
   void initState() {
@@ -162,6 +163,7 @@ class _ProfessionalManagementViewState
   }
 
   Future<void> _loadRegions() async {
+    final request = ++_geographyRequestGeneration;
     final market = _selectedMarket;
     if (market == null) {
       if (mounted) setState(() {
@@ -173,7 +175,8 @@ class _ProfessionalManagementViewState
     }
     try {
       final nodes = await _allGeography(market: market);
-      if (!mounted) return;
+      if (!mounted || request != _geographyRequestGeneration ||
+          market != _selectedMarket) return;
       setState(() {
         _regions = nodes.where((item) => item.level == 'region').toList();
         _cities = const [];
@@ -183,17 +186,22 @@ class _ProfessionalManagementViewState
         _selectedArea = null;
       });
     } catch (_) {
-      if (mounted) setState(() => _error =
-          'The selected market geography catalog is unavailable. It is not treated as an empty catalog.');
+      if (mounted && request == _geographyRequestGeneration &&
+          market == _selectedMarket) {
+        setState(() => _error =
+            'The selected market geography catalog is unavailable. It is not treated as an empty catalog.');
+      }
     }
   }
 
   Future<void> _loadCities(String regionCode) async {
+    final request = ++_geographyRequestGeneration;
     final market = _selectedMarket;
     if (market == null) return;
     try {
       final nodes = await _allGeography(market: market, parent: regionCode);
-      if (!mounted) return;
+      if (!mounted || request != _geographyRequestGeneration ||
+          market != _selectedMarket || regionCode != _selectedRegion) return;
       setState(() {
         _cities = nodes.where((item) => item.level == 'city').toList();
         _areas = const [];
@@ -202,23 +210,31 @@ class _ProfessionalManagementViewState
         _selectedArea = null;
       });
     } catch (_) {
-      if (mounted) setState(() => _error = 'Cities could not be loaded.');
+      if (mounted && request == _geographyRequestGeneration &&
+          market == _selectedMarket) {
+        setState(() => _error = 'Cities could not be loaded.');
+      }
     }
   }
 
   Future<void> _loadAreas(String cityCode) async {
+    final request = ++_geographyRequestGeneration;
     final market = _selectedMarket;
     if (market == null) return;
     try {
       final nodes = await _allGeography(market: market, parent: cityCode);
-      if (!mounted) return;
+      if (!mounted || request != _geographyRequestGeneration ||
+          market != _selectedMarket || cityCode != _selectedCity) return;
       setState(() {
         _areas = nodes.where((item) => item.level == 'area').toList();
         _selectedCity = cityCode;
         _selectedArea = null;
       });
     } catch (_) {
-      if (mounted) setState(() => _error = 'Areas could not be loaded.');
+      if (mounted && request == _geographyRequestGeneration &&
+          market == _selectedMarket) {
+        setState(() => _error = 'Areas could not be loaded.');
+      }
     }
   }
 
@@ -613,7 +629,14 @@ class _ProfessionalManagementViewState
                       child: Text(item.marketCode),
                     )).toList(),
             onChanged: _busy ? null : (value) {
-              setState(() => _selectedMarket = value);
+              setState(() {
+                _selectedMarket = value;
+                _selectedRegion = null;
+                _selectedCity = null;
+                _selectedArea = null;
+                _cities = const [];
+                _areas = const [];
+              });
               _loadRegions();
             },
           ),
