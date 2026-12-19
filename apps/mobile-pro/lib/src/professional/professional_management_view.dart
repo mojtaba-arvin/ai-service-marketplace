@@ -102,6 +102,14 @@ class _ProfessionalManagementViewState
         final eligibleAreas = _serviceAreas.where(
           (item) => item.active && !item.isLegacyUnscoped,
         );
+        final eligibleMarketCodes = _memberships
+            .where((item) => item.active && item.marketEnabled)
+            .map((item) => item.marketCode)
+            .toSet();
+        final eligibleAreas = _serviceAreas.where(
+          (item) => item.active && !item.isLegacyUnscoped &&
+              eligibleMarketCodes.contains(item.marketCode),
+        );
         if (_selectedServiceArea == null ||
             !eligibleAreas.any((item) => item.id == _selectedServiceArea)) {
           _selectedServiceArea =
