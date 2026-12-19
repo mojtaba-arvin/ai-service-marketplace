@@ -10,9 +10,9 @@ import 'package:marketplace_pro/src/professional/professional_management_view.da
 import 'package:marketplace_pro/src/professional/professional_market_repository.dart';
 
 void main() {
-  testWidgets(
-    'keeps geography disabled until market enrollment is confirmed',
-    (tester) async {
+  testWidgets('keeps geography disabled until market enrollment is confirmed', (
+    tester,
+  ) async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     var requests = 0;
     final subscription = server.listen((request) {
@@ -30,14 +30,14 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-      home: Scaffold(
-        body: ProfessionalGeographySelector(
-          markets: ProfessionalMarketRepository(api: api),
-          marketCode: 'DE',
-          enabled: false,
-          onChanged: (region, city, area) {},
+        home: Scaffold(
+          body: ProfessionalGeographySelector(
+            markets: ProfessionalMarketRepository(api: api),
+            marketCode: 'DE',
+            enabled: false,
+            onChanged: (region, city, area) {},
+          ),
         ),
-      ),
       ),
     );
 
@@ -56,39 +56,41 @@ void main() {
         requestedParents.add(parent);
         final nodes = switch (parent) {
           null => [
-              {'code': 'DE-BY', 'level': 'region', 'label': 'Bavaria'},
-            ],
+            {'code': 'DE-BY', 'level': 'region', 'label': 'Bavaria'},
+          ],
           'DE-BY' => [
-              {
-                'code': 'DE-BY-MUC',
-                'level': 'city',
-                'label': 'Munich',
-                'parent_code': 'DE-BY',
-              },
-            ],
+            {
+              'code': 'DE-BY-MUC',
+              'level': 'city',
+              'label': 'Munich',
+              'parent_code': 'DE-BY',
+            },
+          ],
           'DE-BY-MUC' => [
-              {
-                'code': 'DE-BY-MUC-1',
-                'level': 'area',
-                'label': 'Central Munich',
-                'parent_code': 'DE-BY-MUC',
-              },
-            ],
+            {
+              'code': 'DE-BY-MUC-1',
+              'level': 'area',
+              'label': 'Central Munich',
+              'parent_code': 'DE-BY-MUC',
+            },
+          ],
           _ => <Map<String, dynamic>>[],
         };
         request.response
           ..statusCode = HttpStatus.ok
           ..headers.contentType = ContentType.json
-          ..write(jsonEncode({
-            'market_code': 'DE',
-            'resolved_locale': 'en',
-            'catalog_version': 'v1',
-            'total': nodes.length,
-            'limit': 100,
-            'offset': 0,
-            'next_offset': null,
-            'nodes': nodes,
-          }));
+          ..write(
+            jsonEncode({
+              'market_code': 'DE',
+              'resolved_locale': 'en',
+              'catalog_version': 'v1',
+              'total': nodes.length,
+              'limit': 100,
+              'offset': 0,
+              'next_offset': null,
+              'nodes': nodes,
+            }),
+          );
         await request.response.close();
       }());
     });
@@ -106,18 +108,18 @@ void main() {
     String? selectedArea;
     await tester.pumpWidget(
       MaterialApp(
-      home: Scaffold(
-        body: ProfessionalGeographySelector(
-          markets: ProfessionalMarketRepository(api: api),
-          marketCode: 'DE',
-          enabled: true,
-          onChanged: (region, city, area) {
-            selectedRegion = region;
-            selectedCity = city;
-            selectedArea = area;
-          },
+        home: Scaffold(
+          body: ProfessionalGeographySelector(
+            markets: ProfessionalMarketRepository(api: api),
+            marketCode: 'DE',
+            enabled: true,
+            onChanged: (region, city, area) {
+              selectedRegion = region;
+              selectedCity = city;
+              selectedArea = area;
+            },
+          ),
         ),
-      ),
       ),
     );
     await tester.pumpAndSettle();
@@ -150,162 +152,172 @@ void main() {
   testWidgets(
     'distinguishes an empty geography catalog from an unavailable one',
     (tester) async {
-    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    var requests = 0;
-    final subscription = server.listen((request) {
-      unawaited(() async {
-        requests++;
-        if (request.uri.path.endsWith('/UNAVAILABLE/geography')) {
-          request.response.statusCode = HttpStatus.serviceUnavailable;
-        } else {
-          request.response
-            ..statusCode = HttpStatus.ok
-            ..headers.contentType = ContentType.json
-            ..write(jsonEncode({
-              'market_code': 'DE',
-              'resolved_locale': 'de',
-              'catalog_version': 'v1',
-              'total': 0,
-              'limit': 100,
-              'offset': 0,
-              'next_offset': null,
-              'nodes': [],
-            }));
-        }
-        await request.response.close();
-      }());
-    });
-    final api = MarketplaceApi(
-      baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
-    );
-    addTearDown(() async {
-      api.close(force: true);
-      await subscription.cancel();
-      await server.close(force: true);
-    });
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      var requests = 0;
+      final subscription = server.listen((request) {
+        unawaited(() async {
+          requests++;
+          if (request.uri.path.endsWith('/UNAVAILABLE/geography')) {
+            request.response.statusCode = HttpStatus.serviceUnavailable;
+          } else {
+            request.response
+              ..statusCode = HttpStatus.ok
+              ..headers.contentType = ContentType.json
+              ..write(
+                jsonEncode({
+                  'market_code': 'DE',
+                  'resolved_locale': 'de',
+                  'catalog_version': 'v1',
+                  'total': 0,
+                  'limit': 100,
+                  'offset': 0,
+                  'next_offset': null,
+                  'nodes': [],
+                }),
+              );
+          }
+          await request.response.close();
+        }());
+      });
+      final api = MarketplaceApi(
+        baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+      );
+      addTearDown(() async {
+        api.close(force: true);
+        await subscription.cancel();
+        await server.close(force: true);
+      });
 
-    await tester.pumpWidget(
-      MaterialApp(
-      home: Scaffold(
-        body: ProfessionalGeographySelector(
-          markets: ProfessionalMarketRepository(api: api),
-          marketCode: 'DE',
-          enabled: true,
-          onChanged: (region, city, area) {},
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ProfessionalGeographySelector(
+              markets: ProfessionalMarketRepository(api: api),
+              marketCode: 'DE',
+              enabled: true,
+              onChanged: (region, city, area) {},
+            ),
+          ),
         ),
-      ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('The selected market has no published regions.'),
-        findsOneWidget);
-    expect(requests, 1);
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('The selected market has no published regions.'),
+        findsOneWidget,
+      );
+      expect(requests, 1);
 
-    await tester.pumpWidget(
-      MaterialApp(
-      home: Scaffold(
-        body: ProfessionalGeographySelector(
-          markets: ProfessionalMarketRepository(api: api),
-          marketCode: 'UNAVAILABLE',
-          enabled: true,
-          onChanged: (region, city, area) {},
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ProfessionalGeographySelector(
+              markets: ProfessionalMarketRepository(api: api),
+              marketCode: 'UNAVAILABLE',
+              enabled: true,
+              onChanged: (region, city, area) {},
+            ),
+          ),
         ),
-      ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('The market geography catalog is unavailable.'),
-        findsOneWidget);
-    expect(find.text('Retry geography catalog'), findsOneWidget);
-    expect(requests, 2);
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('The market geography catalog is unavailable.'),
+        findsOneWidget,
+      );
+      expect(find.text('Retry geography catalog'), findsOneWidget);
+      expect(requests, 2);
     },
   );
 
   testWidgets(
     'shows legacy service areas as read-only and blocks disabled markets',
     (tester) async {
-    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    final subscription = server.listen((request) {
-      unawaited(() async {
-        request.response
-          ..statusCode = HttpStatus.ok
-          ..headers.contentType = ContentType.json;
-        if (request.uri.path == '/v1/professional/markets') {
-          request.response.write(jsonEncode({
-            'markets': [
-              {
-                'id': 'membership-1',
-                'market_code': 'DE',
-                'active': true,
-                'market_enabled': false,
-                'version': 1,
-              },
-            ],
-          }));
-        } else if (request.uri.path == '/v1/professional/service-areas') {
-          request.response.write(jsonEncode({
-            'service_areas': [
-              {
-                'id': 'legacy-1',
-                'region_code': 'legacy-region',
-                'city_code': 'legacy-city',
-                'area_code': 'legacy-area',
-                'active': true,
-                'version': 1,
-              },
-              {
-                'id': 'area-1',
-                'market_code': 'DE',
-                'region_code': 'BY',
-                'city_code': 'MUC',
-                'area_code': 'CENTRAL',
-                'active': true,
-                'version': 2,
-              },
-            ],
-          }));
-        } else {
-          request.response.headers.set('ETag', '"0"');
-          request.response.write('{"schedule":null,"version":0}');
-        }
-        await request.response.close();
-      }());
-    });
-    final api = MarketplaceApi(
-      baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
-    );
-    addTearDown(() async {
-      api.close(force: true);
-      await subscription.cancel();
-      await server.close(force: true);
-    });
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final subscription = server.listen((request) {
+        unawaited(() async {
+          request.response
+            ..statusCode = HttpStatus.ok
+            ..headers.contentType = ContentType.json;
+          if (request.uri.path == '/v1/professional/markets') {
+            request.response.write(
+              jsonEncode({
+                'markets': [
+                  {
+                    'id': 'membership-1',
+                    'market_code': 'DE',
+                    'active': true,
+                    'market_enabled': false,
+                    'version': 1,
+                  },
+                ],
+              }),
+            );
+          } else if (request.uri.path == '/v1/professional/service-areas') {
+            request.response.write(
+              jsonEncode({
+                'service_areas': [
+                  {
+                    'id': 'legacy-1',
+                    'region_code': 'legacy-region',
+                    'city_code': 'legacy-city',
+                    'area_code': 'legacy-area',
+                    'active': true,
+                    'version': 1,
+                  },
+                  {
+                    'id': 'area-1',
+                    'market_code': 'DE',
+                    'region_code': 'BY',
+                    'city_code': 'MUC',
+                    'area_code': 'CENTRAL',
+                    'active': true,
+                    'version': 2,
+                  },
+                ],
+              }),
+            );
+          } else {
+            request.response.headers.set('ETag', '"0"');
+            request.response.write('{"schedule":null,"version":0}');
+          }
+          await request.response.close();
+        }());
+      });
+      final api = MarketplaceApi(
+        baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+      );
+      addTearDown(() async {
+        api.close(force: true);
+        await subscription.cancel();
+        await server.close(force: true);
+      });
 
-    await tester.pumpWidget(
-      MaterialApp(
-      home: Scaffold(
-        body: ProfessionalManagementView(
-          markets: ProfessionalMarketRepository(api: api),
-          availability: ProfessionalAvailabilityRepository(api: api),
-          configuredMarketCode: 'DE',
-          configuredTimezone: 'Europe/Berlin',
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ProfessionalManagementView(
+              markets: ProfessionalMarketRepository(api: api),
+              availability: ProfessionalAvailabilityRepository(api: api),
+              configuredMarketCode: 'DE',
+              configuredTimezone: 'Europe/Berlin',
+            ),
+          ),
         ),
-      ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.text('Legacy unscoped area'), findsOneWidget);
-    expect(find.textContaining('Market unknown'), findsOneWidget);
-    expect(find.textContaining('Active · market disabled'), findsOneWidget);
-    final addArea = tester.widget<FilledButton>(
-      find.widgetWithText(FilledButton, 'Add service area'),
-    );
-    final addWindow = tester.widget<FilledButton>(
-      find.widgetWithText(FilledButton, 'Add weekly availability window'),
-    );
-    expect(addArea.onPressed, isNull);
-    expect(addWindow.onPressed, isNull);
-    expect(find.text('Enroll in DE'), findsNothing);
+      expect(find.text('Legacy unscoped area'), findsOneWidget);
+      expect(find.textContaining('Market unknown'), findsOneWidget);
+      expect(find.textContaining('Active · market disabled'), findsOneWidget);
+      final addArea = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'Add service area'),
+      );
+      final addWindow = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'Add weekly availability window'),
+      );
+      expect(addArea.onPressed, isNull);
+      expect(addWindow.onPressed, isNull);
+      expect(find.text('Enroll in DE'), findsNothing);
     },
   );
 
@@ -321,17 +333,19 @@ void main() {
         if (request.uri.path == '/v1/professional/markets') {
           request.response
             ..statusCode = HttpStatus.ok
-            ..write(jsonEncode({
-              'markets': [
-                {
-                  'id': 'membership-1',
-                  'market_code': 'DE',
-                  'active': true,
-                  'market_enabled': true,
-                  'version': 1,
-                },
-              ],
-            }));
+            ..write(
+              jsonEncode({
+                'markets': [
+                  {
+                    'id': 'membership-1',
+                    'market_code': 'DE',
+                    'active': true,
+                    'market_enabled': true,
+                    'version': 1,
+                  },
+                ],
+              }),
+            );
         } else if (request.uri.path == '/v1/professional/service-areas') {
           if (request.method == 'POST') {
             request.response
@@ -353,36 +367,34 @@ void main() {
           final parent = request.uri.queryParameters['parent_code'];
           final nodes = switch (parent) {
             null => [
-                {'code': 'DE-BY', 'level': 'region', 'label': 'Bavaria'},
-              ],
+              {'code': 'DE-BY', 'level': 'region', 'label': 'Bavaria'},
+            ],
             'DE-BY' => [
-                {
-                  'code': 'DE-BY-MUC',
-                  'level': 'city',
-                  'label': 'Munich',
-                },
-              ],
+              {'code': 'DE-BY-MUC', 'level': 'city', 'label': 'Munich'},
+            ],
             'DE-BY-MUC' => [
-                {
-                  'code': 'DE-BY-MUC-1',
-                  'level': 'area',
-                  'label': 'Central Munich',
-                },
-              ],
+              {
+                'code': 'DE-BY-MUC-1',
+                'level': 'area',
+                'label': 'Central Munich',
+              },
+            ],
             _ => <Map<String, dynamic>>[],
           };
           request.response
             ..statusCode = HttpStatus.ok
-            ..write(jsonEncode({
-              'market_code': 'DE',
-              'resolved_locale': 'de',
-              'catalog_version': 'v1',
-              'total': nodes.length,
-              'limit': 100,
-              'offset': 0,
-              'next_offset': null,
-              'nodes': nodes,
-            }));
+            ..write(
+              jsonEncode({
+                'market_code': 'DE',
+                'resolved_locale': 'de',
+                'catalog_version': 'v1',
+                'total': nodes.length,
+                'limit': 100,
+                'offset': 0,
+                'next_offset': null,
+                'nodes': nodes,
+              }),
+            );
         }
         await request.response.close();
       }());
@@ -398,14 +410,14 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-      home: Scaffold(
-        body: ProfessionalManagementView(
-          markets: ProfessionalMarketRepository(api: api),
-          availability: ProfessionalAvailabilityRepository(api: api),
-          configuredMarketCode: 'DE',
-          configuredTimezone: 'Europe/Berlin',
+        home: Scaffold(
+          body: ProfessionalManagementView(
+            markets: ProfessionalMarketRepository(api: api),
+            availability: ProfessionalAvailabilityRepository(api: api),
+            configuredMarketCode: 'DE',
+            configuredTimezone: 'Europe/Berlin',
+          ),
         ),
-      ),
       ),
     );
     await tester.pumpAndSettle();
@@ -433,12 +445,13 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Add service area'));
     await tester.pumpAndSettle();
 
-    expect(calls.where((call) => call == 'POST /v1/professional/service-areas'),
-        hasLength(1));
+    expect(
+      calls.where((call) => call == 'POST /v1/professional/service-areas'),
+      hasLength(1),
+    );
     expect(
       find.textContaining('The server rejected a stale version.'),
       findsOneWidget,
     );
   });
-
 }
