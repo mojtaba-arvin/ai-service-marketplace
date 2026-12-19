@@ -218,6 +218,17 @@ func TestConsentPreferenceResolverUsesCurrentExactScope(t *testing.T) {
 		t.Fatalf("missing consent must suppress marketing: prefs=%#v err=%v", prefs, err)
 	}
 
+	stale := current
+	stale.PolicyVersion = "v0"
+	resolver.Consent.Repository = fakeConsentRepository{current: stale}
+	prefs, err = resolver.Resolve(context.Background(), Intent{
+		TenantID: scope.TenantID, RecipientID: "identity-1", MarketID: scope.MarketID,
+		Locale: scope.Locale, Purpose: scope.Purpose, Class: outbox.NotificationMarketing,
+	})
+	if err != nil || prefs.MarketingConsent != outbox.MarketingConsentOptedOut {
+		t.Fatalf("stale policy consent must suppress marketing: prefs=%#v err=%v", prefs, err)
+	}
+
 	resolver.Consent.Policies = fakePolicyResolver{err: consent.ErrPolicyUnavailable}
 	if _, err = resolver.Resolve(context.Background(), Intent{
 		TenantID: scope.TenantID, RecipientID: "identity-1", MarketID: scope.MarketID,
@@ -242,6 +253,16 @@ func TestConsentPreferenceResolverKeepsTransactionalPreferenceSeparate(t *testin
 	})
 	if err != nil || prefs.TransactionalEnabled == nil || !*prefs.TransactionalEnabled {
 		t.Fatalf("explicit transactional preference: prefs=%#v err=%v", prefs, err)
+	}
+	resolver.Transactional = transactionalPreferenceFunc(func(context.Context, string, string, string, string) (bool, bool, error) {
+		return false, true, nil
+	})
+	prefs, err = resolver.Resolve(context.Background(), Intent{
+		TenantID: "tenant-1", RecipientID: "identity-1", MarketID: "DE", Locale: "de",
+		Class: outbox.NotificationTransactional,
+	})
+	if err != nil || prefs.TransactionalEnabled == nil || *prefs.TransactionalEnabled {
+		t.Fatalf("explicit transactional opt-out must remain false: prefs=%#v err=%v", prefs, err)
 	}
 	resolver.Transactional = transactionalPreferenceFunc(func(context.Context, string, string, string, string) (bool, bool, error) {
 		return false, false, nil
