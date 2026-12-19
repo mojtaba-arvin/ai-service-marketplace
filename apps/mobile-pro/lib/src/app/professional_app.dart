@@ -282,7 +282,9 @@ class _ProfessionalAppState extends State<ProfessionalApp>
       final membership = await ProfessionalMarketRepository(api: widget.api)
           .enroll(market);
       if (!membership.active || !membership.marketEnabled) {
-        throw StateError('The configured market is not enabled for enrollment.');
+        throw StateError(
+          'The configured market is not enabled for enrollment.',
+        );
       }
       _qualificationMembershipActive = true;
       _notice = 'Market enrollment confirmed. Select your service area from its catalog.';
@@ -295,7 +297,9 @@ class _ProfessionalAppState extends State<ProfessionalApp>
         _qualificationRegionCode == null ||
         _qualificationCityCode == null ||
         _qualificationAreaCode == null) {
-      setState(() => _error = 'Enroll in the configured market and select a complete catalog-backed service area first.');
+      setState(
+        () => _error = 'Enroll in the configured market and select a complete catalog-backed service area first.',
+      );
       return;
     }
     final catalog = _catalog;
@@ -635,7 +639,9 @@ class _ProfessionalAppState extends State<ProfessionalApp>
                 _profileView(),
                 ProfessionalManagementView(
                   markets: ProfessionalMarketRepository(api: widget.api),
-                  availability: ProfessionalAvailabilityRepository(api: widget.api),
+                  availability: ProfessionalAvailabilityRepository(
+                    api: widget.api,
+                  ),
                   configuredMarketCode: _catalog?.market ?? '',
                   configuredTimezone: _catalog?.timezone ?? 'UTC',
                 ),
@@ -768,9 +774,11 @@ class _ProfessionalAppState extends State<ProfessionalApp>
                 onPressed: _busy || _qualificationMembershipActive
                     ? null
                     : _enrollQualificationMarket,
-                child: Text(_qualificationMembershipActive
-                    ? 'Market enrollment confirmed'
-                    : 'Enroll in ${catalog?.market ?? 'configured market'}'),
+                child: Text(
+                  _qualificationMembershipActive
+                      ? 'Market enrollment confirmed'
+                      : 'Enroll in ${catalog?.market ?? 'configured market'}',
+                ),
               ),
               ProfessionalGeographySelector(
                 markets: ProfessionalMarketRepository(api: widget.api),
@@ -804,7 +812,10 @@ class _ProfessionalAppState extends State<ProfessionalApp>
         ),
         const SizedBox(height: 12),
         FilledButton(
-          onPressed: _busy || catalog == null || catalog.items.isEmpty ||
+          onPressed:
+              _busy ||
+                  catalog == null ||
+                  catalog.items.isEmpty ||
                   !_qualificationMembershipActive ||
                   _qualificationRegionCode == null ||
                   _qualificationCityCode == null ||
