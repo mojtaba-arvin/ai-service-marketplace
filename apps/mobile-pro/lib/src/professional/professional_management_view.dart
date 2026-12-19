@@ -99,9 +99,6 @@ class _ProfessionalManagementViewState
             !eligible.any((item) => item.marketCode == _selectedMarket)) {
           _selectedMarket = eligible.isEmpty ? null : eligible.first.marketCode;
         }
-        final eligibleAreas = _serviceAreas.where(
-          (item) => item.active && !item.isLegacyUnscoped,
-        );
         final eligibleMarketCodes = _memberships
             .where((item) => item.active && item.marketEnabled)
             .map((item) => item.marketCode)
