@@ -419,6 +419,7 @@ func TestNotificationReplayUsesStableIDAndSuppressesDuplicateSideEffect(t *testi
 		t.Fatal(err)
 	}
 	data.Payload = json.RawMessage(`{"template":"different-content"}`)
+	var err error
 	envelope.Data, err = json.Marshal(data)
 	if err != nil {
 		t.Fatal(err)
