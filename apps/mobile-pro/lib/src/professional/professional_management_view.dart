@@ -647,7 +647,15 @@ class _ProfessionalManagementViewState
               value: item.code, child: Text(item.label),
             )).toList(),
             onChanged: _busy ? null : (value) {
-              if (value != null) _loadCities(value);
+              if (value == null) return;
+              setState(() {
+                _selectedRegion = value;
+                _selectedCity = null;
+                _selectedArea = null;
+                _cities = const [];
+                _areas = const [];
+              });
+              _loadCities(value);
             },
           ),
           DropdownButtonFormField<String>(
@@ -837,6 +845,7 @@ class _ProfessionalGeographySelectorState
   String? _area;
   bool _loading = false;
   bool _unavailable = false;
+  int _geographyRequestGeneration = 0;
 
   @override
   void initState() {
@@ -847,6 +856,9 @@ class _ProfessionalGeographySelectorState
   @override
   void didUpdateWidget(covariant ProfessionalGeographySelector oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!widget.enabled || oldWidget.marketCode != widget.marketCode) {
+      _geographyRequestGeneration++;
+    }
     if (widget.enabled && (!oldWidget.enabled ||
         oldWidget.marketCode != widget.marketCode)) {
       _region = null;
@@ -858,12 +870,15 @@ class _ProfessionalGeographySelectorState
     }
   }
 
-  Future<List<GeographyNode>> _loadAll({String? parent}) async {
+  Future<List<GeographyNode>> _loadAll({
+    required String marketCode,
+    String? parent,
+  }) async {
     final result = <GeographyNode>[];
     var offset = 0;
     while (true) {
       final page = await widget.markets.geography(
-        marketCode: widget.marketCode,
+        marketCode: marketCode,
         parentCode: parent,
         limit: 100,
         offset: offset,
@@ -878,29 +893,39 @@ class _ProfessionalGeographySelectorState
   }
 
   Future<void> _loadRegions() async {
+    final request = ++_geographyRequestGeneration;
+    final marketCode = widget.marketCode;
     if (!widget.enabled) return;
     setState(() {
       _loading = true;
       _unavailable = false;
     });
     try {
-      final result = await _loadAll();
-      if (!mounted) return;
+      final result = await _loadAll(marketCode: marketCode);
+      if (!mounted || request != _geographyRequestGeneration ||
+          !widget.enabled || marketCode != widget.marketCode) return;
       setState(() {
         _regions = result.where((node) => node.level == 'region').toList();
       });
     } catch (_) {
-      if (mounted) setState(() => _unavailable = true);
+      if (mounted && request == _geographyRequestGeneration) {
+        setState(() => _unavailable = true);
+      }
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && request == _geographyRequestGeneration) {
+        setState(() => _loading = false);
+      }
     }
   }
 
   Future<void> _loadChildren(String parent, String level) async {
+    final request = ++_geographyRequestGeneration;
+    final marketCode = widget.marketCode;
     setState(() => _loading = true);
     try {
-      final result = await _loadAll(parent: parent);
-      if (!mounted) return;
+      final result = await _loadAll(marketCode: marketCode, parent: parent);
+      if (!mounted || request != _geographyRequestGeneration ||
+          !widget.enabled || marketCode != widget.marketCode) return;
       setState(() {
         if (level == 'city') {
           _cities = result.where((node) => node.level == 'city').toList();
@@ -913,9 +938,13 @@ class _ProfessionalGeographySelectorState
         }
       });
     } catch (_) {
-      if (mounted) setState(() => _unavailable = true);
+      if (mounted && request == _geographyRequestGeneration) {
+        setState(() => _unavailable = true);
+      }
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && request == _geographyRequestGeneration) {
+        setState(() => _loading = false);
+      }
     }
   }
 
