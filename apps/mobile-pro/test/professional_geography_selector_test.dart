@@ -850,12 +850,23 @@ void main() {
                 },
               ],
             });
-          } else {
+          } else if (request.uri.path == '/v1/professional/availability') {
             await _writeJson(
               request,
               {'schedule': null, 'version': 0},
               etag: '"0"',
             );
+          } else {
+            await _writeJson(request, {
+              'market_code': 'DE',
+              'resolved_locale': 'de',
+              'catalog_version': 'v1',
+              'total': 0,
+              'limit': 100,
+              'offset': 0,
+              'next_offset': null,
+              'nodes': [],
+            });
           }
         }());
       });
@@ -908,4 +919,18 @@ void main() {
     },
   );
 
+}
+
+Future<void> _writeJson(
+  HttpRequest request,
+  Map<String, Object?> body, {
+  int statusCode = HttpStatus.ok,
+  String? etag,
+}) async {
+  request.response
+    ..statusCode = statusCode
+    ..headers.contentType = ContentType.json;
+  if (etag != null) request.response.headers.set('ETag', etag);
+  request.response.write(jsonEncode(body));
+  await request.response.close();
 }
