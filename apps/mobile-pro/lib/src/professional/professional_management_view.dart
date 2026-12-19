@@ -683,7 +683,8 @@ class _ProfessionalManagementViewState
                             tooltip: eligibleMarkets.contains(item.marketCode)
                                 ? 'Edit service area'
                                 : 'Edit requires active membership in an enabled market',
-                            onPressed: _busy ||
+                            onPressed:
+                                _busy ||
                                     !eligibleMarkets.contains(item.marketCode)
                                 ? null
                                 : () => _editServiceArea(item),
@@ -884,9 +885,7 @@ class _ProfessionalManagementViewState
               subtitle: Text('Service area ${item.serviceAreaId}'),
               trailing: IconButton(
                 tooltip: 'Remove availability window',
-                onPressed: canEditSchedule
-                    ? () => _removeWindow(item)
-                    : null,
+                onPressed: canEditSchedule ? () => _removeWindow(item) : null,
                 icon: const Icon(Icons.delete_outline),
               ),
             ),
@@ -1221,3 +1220,4 @@ class _ProfessionalGeographySelectorState
     );
   }
 }
+
