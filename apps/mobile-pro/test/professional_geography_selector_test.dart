@@ -919,6 +919,101 @@ void main() {
     },
   );
 
+
+  testWidgets('requires an explicit action to reactivate an enabled market', (
+    tester,
+  ) async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final calls = <String>[];
+    var active = false;
+    final subscription = server.listen((request) {
+      unawaited(() async {
+        calls.add('${request.method} ${request.uri.path}');
+        if (request.uri.path == '/v1/professional/markets' &&
+            request.method == 'GET') {
+          await _writeJson(request, {
+            'markets': [
+              {
+                'id': 'membership-1',
+                'market_code': 'DE',
+                'active': active,
+                'market_enabled': true,
+                'version': active ? 2 : 1,
+              },
+            ],
+          });
+        } else if (request.uri.path == '/v1/professional/markets/DE' &&
+            request.method == 'PUT') {
+          active = true;
+          await _writeJson(request, {
+            'market': {
+              'id': 'membership-1',
+              'market_code': 'DE',
+              'active': true,
+              'market_enabled': true,
+              'version': 2,
+            },
+          });
+        } else if (request.uri.path == '/v1/professional/service-areas') {
+          await _writeJson(request, {'service_areas': []});
+        } else if (request.uri.path == '/v1/professional/availability') {
+          await _writeJson(
+            request,
+            {'schedule': null, 'version': 0},
+            etag: '"0"',
+          );
+        } else {
+          await _writeJson(request, {
+            'market_code': 'DE',
+            'resolved_locale': 'de',
+            'catalog_version': 'v1',
+            'total': 0,
+            'limit': 100,
+            'offset': 0,
+            'next_offset': null,
+            'nodes': [],
+          });
+        }
+      }());
+    });
+    final api = MarketplaceApi(
+      baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+    );
+    addTearDown(() async {
+      api.close(force: true);
+      await subscription.cancel();
+      await server.close(force: true);
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ProfessionalManagementView(
+            markets: ProfessionalMarketRepository(api: api),
+            availability: ProfessionalAvailabilityRepository(api: api),
+            configuredMarketCode: 'DE',
+            configuredTimezone: 'Europe/Berlin',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Inactive · market enabled · version 1'), findsOneWidget);
+    expect(
+      calls.where((call) => call.startsWith('PUT ')),
+      isEmpty,
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Enroll in DE'));
+    await tester.pumpAndSettle();
+
+    expect(
+      calls.where((call) => call == 'PUT /v1/professional/markets/DE'),
+      hasLength(1),
+    );
+    expect(find.text('Active · market enabled · version 2'), findsOneWidget);
+  });
+
 }
 
 Future<void> _writeJson(
