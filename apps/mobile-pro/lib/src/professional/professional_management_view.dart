@@ -495,7 +495,7 @@ class _ProfessionalManagementViewState
   Future<void> _removeException(ProfessionalAvailabilityException item) async {
     final current = _current;
     final schedule = current?.schedule;
-    if (current == null || schedule == null) return;
+    if (current == null || schedule == null || !current.enabled) return;
     await _mutate(() async {
       _current = await widget.availability.replace(
         current: current,
