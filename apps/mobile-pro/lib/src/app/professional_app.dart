@@ -793,7 +793,7 @@ class _ProfessionalAppState extends State<ProfessionalApp>
                 decoration: InputDecoration(
                   labelText:
                       'Available from (ISO-8601 with UTC offset; market timezone ' +
-                      (catalog?.timezone ?? 'UTC') +
+                      (catalog?.timezone ?? 'not available') +
                       ')',
                 ),
                 validator: _validDate,
