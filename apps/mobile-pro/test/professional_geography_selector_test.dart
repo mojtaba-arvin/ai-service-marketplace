@@ -290,4 +290,132 @@ void main() {
     expect(find.text('Enroll in DE'), findsNothing);
   });
 
+
+  testWidgets('refreshes authoritative state after a service-area conflict',
+      (tester) async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final calls = <String>[];
+    final subscription = server.listen((request) {
+      unawaited(() async {
+        calls.add('${request.method} ${request.uri.path}');
+        request.response.headers.contentType = ContentType.json;
+        if (request.uri.path == '/v1/professional/markets') {
+          request.response
+            ..statusCode = HttpStatus.ok
+            ..write(jsonEncode({
+              'markets': [
+                {
+                  'id': 'membership-1',
+                  'market_code': 'DE',
+                  'active': true,
+                  'market_enabled': true,
+                  'version': 1,
+                },
+              ],
+            }));
+        } else if (request.uri.path == '/v1/professional/service-areas') {
+          if (request.method == 'POST') {
+            request.response
+              ..statusCode = HttpStatus.conflict
+              ..write('{"message":"stale service area","code":"version_conflict"}');
+          } else {
+            request.response
+              ..statusCode = HttpStatus.ok
+              ..write('{"service_areas":[]}');
+          }
+        } else if (request.uri.path == '/v1/professional/availability') {
+          request.response
+            ..statusCode = HttpStatus.ok
+            ..headers.set('ETag', '"0"')
+            ..write('{"schedule":null,"version":0}');
+        } else {
+          final parent = request.uri.queryParameters['parent_code'];
+          final nodes = switch (parent) {
+            null => [
+                {'code': 'DE-BY', 'level': 'region', 'label': 'Bavaria'},
+              ],
+            'DE-BY' => [
+                {
+                  'code': 'DE-BY-MUC',
+                  'level': 'city',
+                  'label': 'Munich',
+                },
+              ],
+            'DE-BY-MUC' => [
+                {
+                  'code': 'DE-BY-MUC-1',
+                  'level': 'area',
+                  'label': 'Central Munich',
+                },
+              ],
+            _ => <Map<String, dynamic>>[],
+          };
+          request.response
+            ..statusCode = HttpStatus.ok
+            ..write(jsonEncode({
+              'market_code': 'DE',
+              'resolved_locale': 'de',
+              'catalog_version': 'v1',
+              'total': nodes.length,
+              'limit': 100,
+              'offset': 0,
+              'next_offset': null,
+              'nodes': nodes,
+            }));
+        }
+        await request.response.close();
+      }());
+    });
+    final api = MarketplaceApi(
+      baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+    );
+    addTearDown(() async {
+      api.close(force: true);
+      await subscription.cancel();
+      await server.close(force: true);
+    });
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: ProfessionalManagementView(
+          markets: ProfessionalMarketRepository(api: api),
+          availability: ProfessionalAvailabilityRepository(api: api),
+          configuredMarketCode: 'DE',
+          configuredTimezone: 'Europe/Berlin',
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    final dropdowns = find.byType(DropdownButtonFormField<String>);
+    await tester.tap(dropdowns.at(1));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bavaria').last);
+    await tester.pumpAndSettle();
+
+    await tester.tap(dropdowns.at(2));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Munich').last);
+    await tester.pumpAndSettle();
+
+    await tester.tap(dropdowns.at(3));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Central Munich').last);
+    await tester.pumpAndSettle();
+
+    final addArea = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'Add service area'),
+    );
+    expect(addArea.onPressed, isNotNull);
+    await tester.tap(find.widgetWithText(FilledButton, 'Add service area'));
+    await tester.pumpAndSettle();
+
+    expect(calls.where((call) => call == 'POST /v1/professional/service-areas'),
+        hasLength(1));
+    expect(
+      find.textContaining('The server rejected a stale version.'),
+      findsOneWidget,
+    );
+  });
+
 }
