@@ -92,7 +92,12 @@ class _ProfessionalManagementViewState
       setState(() {
         _memberships = results[0] as List<ProviderMarketMembership>;
         _serviceAreas = results[1] as List<ProfessionalServiceArea>;
-        _current = results[2] as VersionedProfessionalAvailability;
+        final availability = results[2] as VersionedProfessionalAvailability;
+        _current = availability;
+        final savedTimezone = availability.schedule?.timezone;
+        if (savedTimezone != null && savedTimezone.isNotEmpty) {
+          _timezoneController.text = savedTimezone;
+        }
         final eligible = _memberships.where(
           (item) => item.active && item.marketEnabled,
         );
