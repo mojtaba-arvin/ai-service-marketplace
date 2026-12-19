@@ -563,9 +563,7 @@ class _ProfessionalManagementViewState
                 trailing: item.active
                     ? IconButton(
                         tooltip: 'Deactivate ${item.marketCode}',
-                        onPressed: _busy || !item.marketEnabled
-                            ? null
-                            : () => _deactivateMembership(item),
+                        onPressed: _busy ? null : () => _deactivateMembership(item),
                         icon: const Icon(Icons.pause_circle_outline),
                       )
                     : const Icon(Icons.remove_circle_outline),
@@ -650,7 +648,15 @@ class _ProfessionalManagementViewState
                 setState(() => _selectedArea = value),
           ),
           FilledButton(
-            onPressed: _busy ? null : _createServiceArea,
+            onPressed: _busy || _selectedMarket == null ||
+                    !_memberships.any((item) =>
+                        item.marketCode == _selectedMarket &&
+                        item.active && item.marketEnabled) ||
+                    _selectedRegion == null ||
+                    _selectedCity == null ||
+                    _selectedArea == null
+                ? null
+                : _createServiceArea,
             child: const Text('Add service area'),
           ),
           const Divider(height: 32),
@@ -697,7 +703,10 @@ class _ProfessionalManagementViewState
             decoration: const InputDecoration(labelText: 'End time (HH:MM)'),
           ),
           FilledButton(
-            onPressed: _busy ? null : _saveAvailability,
+            onPressed: _busy || eligibleAreas.isEmpty ||
+                    _selectedServiceArea == null
+                ? null
+                : _saveAvailability,
             child: const Text('Add weekly availability window'),
           ),
           for (final item in schedule?.weeklyWindows ?? const [])
@@ -736,7 +745,10 @@ class _ProfessionalManagementViewState
             decoration: const InputDecoration(labelText: 'Exception end (HH:MM)'),
           ),
           OutlinedButton(
-            onPressed: _busy ? null : _addException,
+            onPressed: _busy || eligibleAreas.isEmpty ||
+                    _selectedServiceArea == null
+                ? null
+                : _addException,
             child: const Text('Add date exception'),
           ),
           for (final item in schedule?.exceptions ?? const [])
