@@ -368,3 +368,69 @@ func TestAggregateAndNotificationOutboxEventRollbackAtomically(t *testing.T) {
 		t.Fatalf("aggregate/outbox rollback was not atomic: aggregate=%d outbox=%d", aggregateCount, eventCount)
 	}
 }
+
+type idempotentNotificationAdapter struct {
+	mu sync.Mutex
+	seen map[string]string
+	sends int
+}
+
+func (a *idempotentNotificationAdapter) Send(_ context.Context, notification outbox.Notification) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.seen == nil {
+		a.seen = make(map[string]string)
+	}
+	payload := string(notification.Payload)
+	if previous, ok := a.seen[notification.ID]; ok {
+		if previous != payload {
+			return errors.New("notification ID was reused with a different payload")
+		}
+		return nil
+	}
+	a.seen[notification.ID] = payload
+	a.sends++
+	return nil
+}
+
+func TestNotificationReplayUsesStableIDAndSuppressesDuplicateSideEffect(t *testing.T) {
+	pool, ctx := newNotificationTestPool(t)
+	eventID, event := appendNotificationEvent(t, ctx, pool, outbox.NotificationTransactional)
+	adapter := &idempotentNotificationAdapter{}
+	publisher := transactionalPublisher(adapter)
+
+	key := fmt.Sprint(eventID)
+	if err := publisher.Publish(ctx, event, key); err != nil {
+		t.Fatal(err)
+	}
+	if err := publisher.Publish(ctx, event, key); err != nil {
+		t.Fatalf("same notification replay should be idempotent: %v", err)
+	}
+	if adapter.sends != 1 {
+		t.Fatalf("duplicate replay repeated the external side effect: sends=%d", adapter.sends)
+	}
+
+	var envelope outbox.DomainEvent
+	if err := json.Unmarshal(event.Payload, &envelope); err != nil {
+		t.Fatal(err)
+	}
+	var data intentData
+	if err := json.Unmarshal(envelope.Data, &data); err != nil {
+		t.Fatal(err)
+	}
+	data.Payload = json.RawMessage(`{"template":"different-content"}`)
+	envelope.Data, err = json.Marshal(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	event.Payload, err = json.Marshal(envelope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = publisher.Publish(ctx, event, key); err == nil {
+		t.Fatal("same notification ID with changed payload must be rejected")
+	}
+	if adapter.sends != 1 {
+		t.Fatalf("conflicting replay reached external side effect: sends=%d", adapter.sends)
+	}
+}
