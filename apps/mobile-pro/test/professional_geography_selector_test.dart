@@ -5,8 +5,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:marketplace_pro/src/api/marketplace_api.dart';
-import 'package:marketplace_pro/src/professional/professional_management_view.dart';
 import 'package:marketplace_pro/src/professional/professional_availability_repository.dart';
+import 'package:marketplace_pro/src/professional/professional_management_view.dart';
 import 'package:marketplace_pro/src/professional/professional_market_repository.dart';
 
 void main() {
@@ -141,8 +141,9 @@ void main() {
     expect(selectedCity, 'DE-BY-MUC');
     expect(selectedArea, 'DE-BY-MUC-1');
   });
-  testWidgets('distinguishes an empty geography catalog from an unavailable one',
-      (tester) async {
+  testWidgets(
+    'distinguishes an empty geography catalog from an unavailable one',
+    (tester) async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     var requests = 0;
     final subscription = server.listen((request) {
@@ -209,8 +210,9 @@ void main() {
     expect(requests, 2);
   });
 
-  testWidgets('shows legacy service areas as read-only and blocks disabled markets',
-      (tester) async {
+  testWidgets(
+    'shows legacy service areas as read-only and blocks disabled markets',
+    (tester) async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final subscription = server.listen((request) {
       unawaited(() async {
@@ -320,7 +322,9 @@ void main() {
           if (request.method == 'POST') {
             request.response
               ..statusCode = HttpStatus.conflict
-              ..write('{"message":"stale service area","code":"version_conflict"}');
+              ..write(
+                '{"message":"stale service area","code":"version_conflict"}',
+              );
           } else {
             request.response
               ..statusCode = HttpStatus.ok
