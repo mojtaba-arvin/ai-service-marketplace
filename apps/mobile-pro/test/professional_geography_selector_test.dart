@@ -10,8 +10,9 @@ import 'package:marketplace_pro/src/professional/professional_management_view.da
 import 'package:marketplace_pro/src/professional/professional_market_repository.dart';
 
 void main() {
-  testWidgets('keeps geography disabled until market enrollment is confirmed',
-      (tester) async {
+  testWidgets(
+    'keeps geography disabled until market enrollment is confirmed',
+    (tester) async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     var requests = 0;
     final subscription = server.listen((request) {
@@ -208,7 +209,8 @@ void main() {
         findsOneWidget);
     expect(find.text('Retry geography catalog'), findsOneWidget);
     expect(requests, 2);
-  });
+    },
+  );
 
   testWidgets(
     'shows legacy service areas as read-only and blocks disabled markets',
@@ -293,8 +295,8 @@ void main() {
     expect(addArea.onPressed, isNull);
     expect(addWindow.onPressed, isNull);
     expect(find.text('Enroll in DE'), findsNothing);
-  });
-
+    },
+  );
 
   testWidgets('refreshes authoritative state after a service-area conflict',
       (tester) async {
