@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:marketplace_pro/src/api/marketplace_api.dart';
 import 'package:marketplace_pro/src/professional/professional_management_view.dart';
+import 'package:marketplace_pro/src/professional/professional_availability_repository.dart';
 import 'package:marketplace_pro/src/professional/professional_market_repository.dart';
 
 void main() {
@@ -137,4 +138,141 @@ void main() {
     expect(selectedCity, 'DE-BY-MUC');
     expect(selectedArea, 'DE-BY-MUC-1');
   });
+  testWidgets('distinguishes an empty geography catalog from an unavailable one',
+      (tester) async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    var requests = 0;
+    final subscription = server.listen((request) {
+      unawaited(() async {
+        requests++;
+        if (request.uri.queryParameters['market_mode'] == 'unavailable') {
+          request.response.statusCode = HttpStatus.serviceUnavailable;
+        } else {
+          request.response
+            ..statusCode = HttpStatus.ok
+            ..headers.contentType = ContentType.json
+            ..write(jsonEncode({
+              'market_code': 'DE',
+              'resolved_locale': 'de',
+              'catalog_version': 'v1',
+              'total': 0,
+              'limit': 100,
+              'offset': 0,
+              'next_offset': null,
+              'nodes': [],
+            }));
+        }
+        await request.response.close();
+      }());
+    });
+    final api = MarketplaceApi(
+      baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+    );
+    addTearDown(() async {
+      api.close(force: true);
+      await subscription.cancel();
+      await server.close(force: true);
+    });
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: ProfessionalGeographySelector(
+          markets: ProfessionalMarketRepository(api: api),
+          marketCode: 'DE',
+          enabled: true,
+          onChanged: (_, _, _) {},
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('The selected market has no published regions.'),
+        findsOneWidget);
+    expect(find.bySemanticsLabel('Region'), findsNothing);
+    expect(requests, 1);
+  });
+
+  testWidgets('shows legacy service areas as read-only and blocks disabled markets',
+      (tester) async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final subscription = server.listen((request) {
+      unawaited(() async {
+        request.response
+          ..statusCode = HttpStatus.ok
+          ..headers.contentType = ContentType.json;
+        if (request.uri.path == '/v1/professional/markets') {
+          request.response.write(jsonEncode({
+            'markets': [
+              {
+                'id': 'membership-1',
+                'market_code': 'DE',
+                'active': true,
+                'market_enabled': false,
+                'version': 1,
+              },
+            ],
+          }));
+        } else if (request.uri.path == '/v1/professional/service-areas') {
+          request.response.write(jsonEncode({
+            'service_areas': [
+              {
+                'id': 'legacy-1',
+                'region_code': 'legacy-region',
+                'city_code': 'legacy-city',
+                'area_code': 'legacy-area',
+                'active': true,
+                'version': 1,
+              },
+              {
+                'id': 'area-1',
+                'market_code': 'DE',
+                'region_code': 'BY',
+                'city_code': 'MUC',
+                'area_code': 'CENTRAL',
+                'active': true,
+                'version': 2,
+              },
+            ],
+          }));
+        } else {
+          request.response.headers.set('ETag', '"0"');
+          request.response.write('{"schedule":null,"version":0}');
+        }
+        await request.response.close();
+      }());
+    });
+    final api = MarketplaceApi(
+      baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+    );
+    addTearDown(() async {
+      api.close(force: true);
+      await subscription.cancel();
+      await server.close(force: true);
+    });
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: ProfessionalManagementView(
+          markets: ProfessionalMarketRepository(api: api),
+          availability: ProfessionalAvailabilityRepository(api: api),
+          configuredMarketCode: 'DE',
+          configuredTimezone: 'Europe/Berlin',
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Legacy unscoped area'), findsOneWidget);
+    expect(find.textContaining('Market unknown'), findsOneWidget);
+    expect(find.textContaining('Active · market disabled'), findsOneWidget);
+    final addArea = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'Add service area'),
+    );
+    final addWindow = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'Add weekly availability window'),
+    );
+    expect(addArea.onPressed, isNull);
+    expect(addWindow.onPressed, isNull);
+    expect(find.text('Enroll in DE'), findsNothing);
+  });
+
 }
