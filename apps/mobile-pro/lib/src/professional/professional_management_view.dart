@@ -393,6 +393,7 @@ class _ProfessionalManagementViewState
     final current = _current;
     final areaId = _selectedServiceArea;
     if (current == null ||
+        (current.schedule != null && !current.enabled) ||
         areaId == null ||
         _timezoneController.text.trim().isEmpty ||
         !_validTime(_startController.text) ||
@@ -432,6 +433,7 @@ class _ProfessionalManagementViewState
     final areaId = _selectedServiceArea;
     final date = _exceptionDateController.text.trim();
     if (current == null ||
+        (current.schedule != null && !current.enabled) ||
         areaId == null ||
         DateTime.tryParse(date) == null ||
         !_validTime(_exceptionStartController.text) ||
@@ -474,7 +476,7 @@ class _ProfessionalManagementViewState
   Future<void> _removeWindow(ProfessionalWeeklyAvailabilityWindow item) async {
     final current = _current;
     final schedule = current?.schedule;
-    if (current == null || schedule == null) return;
+    if (current == null || schedule == null || !current.enabled) return;
     await _mutate(() async {
       _current = await widget.availability.replace(
         current: current,
@@ -595,6 +597,12 @@ class _ProfessionalManagementViewState
         )
         .toList();
     final schedule = _current?.schedule;
+    final canEditSchedule = schedule == null || schedule.enabled;
+    final canSaveSchedule =
+        !_busy &&
+        canEditSchedule &&
+        eligibleAreas.isNotEmpty &&
+        _selectedServiceArea != null;
 
     return RefreshIndicator(
       onRefresh: _refresh,
@@ -789,7 +797,12 @@ class _ProfessionalManagementViewState
                 ? 'No schedule saved · version ${_current?.version ?? 0}'
                 : '${schedule.enabled ? 'Enabled' : 'Paused'} · ${schedule.timezone} · version ${schedule.version}',
           ),
+          if (schedule != null && !schedule.enabled)
+            const Text(
+              'Availability is paused. Resume it before editing; saving schedule changes activates it.',
+            ),
           TextField(
+            enabled: canEditSchedule,
             controller: _timezoneController,
             decoration: const InputDecoration(
               labelText: 'IANA timezone (for example Europe/Berlin)',
@@ -830,24 +843,23 @@ class _ProfessionalManagementViewState
                 ),
               ),
             ),
-            onChanged: _busy
+            onChanged: !canEditSchedule
                 ? null
                 : (value) =>
                       setState(() => _weekday = value ?? DateTime.monday),
           ),
           TextField(
+            enabled: canEditSchedule,
             controller: _startController,
             decoration: const InputDecoration(labelText: 'Start time (HH:MM)'),
           ),
           TextField(
+            enabled: canEditSchedule,
             controller: _endController,
             decoration: const InputDecoration(labelText: 'End time (HH:MM)'),
           ),
           FilledButton(
-            onPressed:
-                _busy || eligibleAreas.isEmpty || _selectedServiceArea == null
-                ? null
-                : _saveAvailability,
+            onPressed: canSaveSchedule ? _saveAvailability : null,
             child: const Text('Add weekly availability window'),
           ),
           for (final item in schedule?.weeklyWindows ?? const [])
@@ -858,7 +870,9 @@ class _ProfessionalManagementViewState
               subtitle: Text('Service area ${item.serviceAreaId}'),
               trailing: IconButton(
                 tooltip: 'Remove availability window',
-                onPressed: _busy ? null : () => _removeWindow(item),
+                onPressed: canEditSchedule
+                    ? () => _removeWindow(item)
+                    : null,
                 icon: const Icon(Icons.delete_outline),
               ),
             ),
@@ -868,6 +882,7 @@ class _ProfessionalManagementViewState
             style: TextStyle(fontWeight: FontWeight.bold),
           ),
           TextField(
+            enabled: canEditSchedule,
             controller: _exceptionDateController,
             decoration: const InputDecoration(labelText: 'Date (YYYY-MM-DD)'),
           ),
@@ -881,28 +896,27 @@ class _ProfessionalManagementViewState
                 child: Text('Unavailable'),
               ),
             ],
-            onChanged: _busy
+            onChanged: !canEditSchedule
                 ? null
                 : (value) =>
                       setState(() => _exceptionType = value ?? 'unavailable'),
           ),
           TextField(
+            enabled: canEditSchedule,
             controller: _exceptionStartController,
             decoration: const InputDecoration(
               labelText: 'Exception start (HH:MM)',
             ),
           ),
           TextField(
+            enabled: canEditSchedule,
             controller: _exceptionEndController,
             decoration: const InputDecoration(
               labelText: 'Exception end (HH:MM)',
             ),
           ),
           OutlinedButton(
-            onPressed:
-                _busy || eligibleAreas.isEmpty || _selectedServiceArea == null
-                ? null
-                : _addException,
+            onPressed: canSaveSchedule ? _addException : null,
             child: const Text('Add date exception'),
           ),
           for (final item in schedule?.exceptions ?? const [])
@@ -913,7 +927,9 @@ class _ProfessionalManagementViewState
               ),
               trailing: IconButton(
                 tooltip: 'Remove date exception',
-                onPressed: _busy ? null : () => _removeException(item),
+                onPressed: canEditSchedule
+                    ? () => _removeException(item)
+                    : null,
                 icon: const Icon(Icons.delete_outline),
               ),
             ),
