@@ -175,8 +175,11 @@ class _ProfessionalManagementViewState
     }
     try {
       final nodes = await _allGeography(market: market);
-      if (!mounted || request != _geographyRequestGeneration ||
-          market != _selectedMarket) return;
+      if (!mounted ||
+          request != _geographyRequestGeneration ||
+          market != _selectedMarket) {
+        return;
+      }
       setState(() {
         _regions = nodes.where((item) => item.level == 'region').toList();
         _cities = const [];
@@ -186,10 +189,12 @@ class _ProfessionalManagementViewState
         _selectedArea = null;
       });
     } catch (_) {
-      if (mounted && request == _geographyRequestGeneration &&
+      if (mounted &&
+          request == _geographyRequestGeneration &&
           market == _selectedMarket) {
-        setState(() => _error =
-            'The selected market geography catalog is unavailable. It is not treated as an empty catalog.');
+        setState(
+          () => _error = 'The selected market geography catalog is unavailable. It is not treated as an empty catalog.',
+        );
       }
     }
   }
@@ -200,8 +205,12 @@ class _ProfessionalManagementViewState
     if (market == null) return;
     try {
       final nodes = await _allGeography(market: market, parent: regionCode);
-      if (!mounted || request != _geographyRequestGeneration ||
-          market != _selectedMarket || regionCode != _selectedRegion) return;
+      if (!mounted ||
+          request != _geographyRequestGeneration ||
+          market != _selectedMarket ||
+          regionCode != _selectedRegion) {
+        return;
+      }
       setState(() {
         _cities = nodes.where((item) => item.level == 'city').toList();
         _areas = const [];
@@ -223,8 +232,12 @@ class _ProfessionalManagementViewState
     if (market == null) return;
     try {
       final nodes = await _allGeography(market: market, parent: cityCode);
-      if (!mounted || request != _geographyRequestGeneration ||
-          market != _selectedMarket || cityCode != _selectedCity) return;
+      if (!mounted ||
+          request != _geographyRequestGeneration ||
+          market != _selectedMarket ||
+          cityCode != _selectedCity) {
+        return;
+      }
       setState(() {
         _areas = nodes.where((item) => item.level == 'area').toList();
         _selectedCity = cityCode;
