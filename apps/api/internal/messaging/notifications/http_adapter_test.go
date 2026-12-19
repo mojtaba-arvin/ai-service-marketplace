@@ -118,3 +118,31 @@ func TestHTTPNotificationAdapterRejectsInvalidNotificationBeforeNetwork(t *testi
 		t.Fatalf("got %v, want invalid notification", err)
 	}
 }
+
+func TestHTTPNotificationAdapterDoesNotFollowRedirects(t *testing.T) {
+	var targetCalls int
+	target := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		targetCalls++
+		w.WriteHeader(http.StatusAccepted)
+	}))
+	defer target.Close()
+
+	redirect := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Location", target.URL)
+		w.WriteHeader(http.StatusFound)
+	}))
+	defer redirect.Close()
+
+	adapter, err := NewHTTPNotificationAdapter(redirect.URL, "test-token", redirect.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = adapter.Send(context.Background(), validHTTPNotification())
+	var responseErr *outbox.HTTPPublishError
+	if !errors.As(err, &responseErr) || responseErr.StatusCode != http.StatusFound {
+		t.Fatalf("redirect response must be surfaced, got %v", err)
+	}
+	if targetCalls != 0 {
+		t.Fatalf("adapter followed a redirect to another endpoint %d times", targetCalls)
+	}
+}
