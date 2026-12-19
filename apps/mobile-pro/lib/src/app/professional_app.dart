@@ -38,9 +38,6 @@ class _ProfessionalAppState extends State<ProfessionalApp>
   final _phone = TextEditingController();
   final _otp = TextEditingController();
   final _displayName = TextEditingController();
-  final _region = TextEditingController();
-  final _city = TextEditingController();
-  final _area = TextEditingController();
   final _availableFrom = TextEditingController();
   final _availableUntil = TextEditingController();
   final _formKey = GlobalKey<FormState>();
@@ -96,9 +93,6 @@ class _ProfessionalAppState extends State<ProfessionalApp>
     _phone.dispose();
     _otp.dispose();
     _displayName.dispose();
-    _region.dispose();
-    _city.dispose();
-    _area.dispose();
     _availableFrom.dispose();
     _availableUntil.dispose();
     for (final controller in _noteControllers.values) {
@@ -827,9 +821,6 @@ class _ProfessionalAppState extends State<ProfessionalApp>
       ],
     );
   }
-
-  String? _required(String? value) =>
-      value == null || value.trim().isEmpty ? 'This field is required.' : null;
 
   String? _validDate(String? value) {
     if (value == null || value.trim().isEmpty)
