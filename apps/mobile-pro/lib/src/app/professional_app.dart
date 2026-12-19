@@ -59,6 +59,7 @@ class _ProfessionalAppState extends State<ProfessionalApp>
   bool _busy = false;
   bool _qualificationComplete = false;
   bool _qualificationMembershipActive = false;
+  bool? _qualificationMarketEnabled;
   String? _qualificationRegionCode;
   String? _qualificationCityCode;
   String? _qualificationAreaCode;
@@ -222,6 +223,8 @@ class _ProfessionalAppState extends State<ProfessionalApp>
     ProfessionalProfile? profile;
     List<ProfessionalOffer> offers = const [];
     List<ProfessionalWorkOrder> orders = const [];
+    var qualificationMembershipActive = false;
+    bool? qualificationMarketEnabled;
     if (isProfessional) {
       profile = await widget.professionals.profile();
       if (profile != null) {
@@ -237,6 +240,19 @@ class _ProfessionalAppState extends State<ProfessionalApp>
               ),
             )
             .toList(growable: false);
+        if (!profile.qualificationComplete && catalog != null) {
+          final memberships = await ProfessionalMarketRepository(
+            api: widget.api,
+          ).memberships();
+          for (final membership in memberships) {
+            if (membership.marketCode == catalog.market.toUpperCase()) {
+              qualificationMarketEnabled = membership.marketEnabled;
+              qualificationMembershipActive =
+                  membership.active && membership.marketEnabled;
+              break;
+            }
+          }
+        }
       }
     }
     if (!mounted) return;
@@ -245,6 +261,8 @@ class _ProfessionalAppState extends State<ProfessionalApp>
       _catalog = catalog;
       _profile = profile;
       _qualificationComplete = profile?.qualificationComplete ?? false;
+      _qualificationMembershipActive = qualificationMembershipActive;
+      _qualificationMarketEnabled = qualificationMarketEnabled;
       _profileLoaded = true;
       _offers = offers;
       _orders = orders;
@@ -284,7 +302,8 @@ class _ProfessionalAppState extends State<ProfessionalApp>
           'The configured market is not enabled for enrollment.',
         );
       }
-      _qualificationMembershipActive = true;
+      _qualificationMarketEnabled = membership.marketEnabled;
+      _qualificationMembershipActive = membership.active && membership.marketEnabled;
       _notice = 'Market enrollment confirmed. Select your service area from its catalog.';
     });
   }
@@ -769,12 +788,17 @@ class _ProfessionalAppState extends State<ProfessionalApp>
                     : null,
               ),
               FilledButton.tonal(
-                onPressed: _busy || _qualificationMembershipActive
+                onPressed:
+                    _busy ||
+                        _qualificationMembershipActive ||
+                        _qualificationMarketEnabled == false
                     ? null
                     : _enrollQualificationMarket,
                 child: Text(
                   _qualificationMembershipActive
                       ? 'Market enrollment confirmed'
+                      : _qualificationMarketEnabled == false
+                      ? 'Market ${catalog?.market ?? ''} is disabled'
                       : 'Enroll in ${catalog?.market ?? 'configured market'}',
                 ),
               ),
@@ -822,6 +846,10 @@ class _ProfessionalAppState extends State<ProfessionalApp>
               : _submitQualification,
           child: const Text('Submit qualification'),
         ),
+        if (_qualificationMarketEnabled == false)
+          Text(
+            'Market ${catalog?.market ?? ''} is disabled. Enrollment is unavailable.',
+          ),
         if (catalog == null || catalog.items.isEmpty)
           const Text(
             'Published service categories are unavailable. Refresh and retry before submitting.',
