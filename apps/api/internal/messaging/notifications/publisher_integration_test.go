@@ -373,6 +373,7 @@ type idempotentNotificationAdapter struct {
 	mu sync.Mutex
 	seen map[string]string
 	sends int
+	failAfterFirst bool
 }
 
 func (a *idempotentNotificationAdapter) Send(_ context.Context, notification outbox.Notification) error {
@@ -390,24 +391,30 @@ func (a *idempotentNotificationAdapter) Send(_ context.Context, notification out
 	}
 	a.seen[notification.ID] = payload
 	a.sends++
+	if a.failAfterFirst {
+		a.failAfterFirst = false
+		return errors.New("delivery accepted but acknowledgement was lost")
+	}
 	return nil
 }
 
 func TestNotificationReplayUsesStableIDAndSuppressesDuplicateSideEffect(t *testing.T) {
 	pool, ctx := newNotificationTestPool(t)
 	eventID, event := appendNotificationEvent(t, ctx, pool, outbox.NotificationTransactional)
-	adapter := &idempotentNotificationAdapter{}
+	adapter := &idempotentNotificationAdapter{failAfterFirst: true}
 	publisher := transactionalPublisher(adapter)
+	worker := notificationWorker(pool, publisher, "notification-worker-replay", func(error) bool { return true })
 
-	key := fmt.Sprint(eventID)
-	if err := publisher.Publish(ctx, event, key); err != nil {
-		t.Fatal(err)
+	first, err := worker.RunOnce(ctx)
+	if err != nil || first != 0 {
+		t.Fatalf("first delivery should be retried after lost acknowledgement: published=%d err=%v", first, err)
 	}
-	if err := publisher.Publish(ctx, event, key); err != nil {
-		t.Fatalf("same notification replay should be idempotent: %v", err)
+	second, err := worker.RunOnce(ctx)
+	if err != nil || second != 1 {
+		t.Fatalf("replayed delivery should be acknowledged: published=%d err=%v", second, err)
 	}
 	if adapter.sends != 1 {
-		t.Fatalf("duplicate replay repeated the external side effect: sends=%d", adapter.sends)
+		t.Fatalf("replay repeated the external side effect: sends=%d", adapter.sends)
 	}
 
 	var envelope outbox.DomainEvent
@@ -419,16 +426,16 @@ func TestNotificationReplayUsesStableIDAndSuppressesDuplicateSideEffect(t *testi
 		t.Fatal(err)
 	}
 	data.Payload = json.RawMessage(`{"template":"different-content"}`)
-	var err error
-	envelope.Data, err = json.Marshal(data)
-	if err != nil {
-		t.Fatal(err)
+	var marshalErr error
+	envelope.Data, marshalErr = json.Marshal(data)
+	if marshalErr != nil {
+		t.Fatal(marshalErr)
 	}
-	event.Payload, err = json.Marshal(envelope)
-	if err != nil {
-		t.Fatal(err)
+	event.Payload, marshalErr = json.Marshal(envelope)
+	if marshalErr != nil {
+		t.Fatal(marshalErr)
 	}
-	if err = publisher.Publish(ctx, event, key); err == nil {
+	if err = publisher.Publish(ctx, event, fmt.Sprint(eventID)); err == nil {
 		t.Fatal("same notification ID with changed payload must be rejected")
 	}
 	if adapter.sends != 1 {
