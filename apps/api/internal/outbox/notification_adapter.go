@@ -2,6 +2,7 @@ package outbox
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 )
@@ -21,7 +22,7 @@ type Notification struct {
 	Locale string `json:"locale"`
 	Purpose string `json:"purpose"`
 	Class NotificationClass `json:"class"`
-	Payload []byte `json:"payload"`
+	Payload json.RawMessage `json:"payload"`
 }
 
 // NotificationAdapter is intentionally small so delivery transports can be
