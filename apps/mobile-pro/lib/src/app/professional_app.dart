@@ -303,7 +303,8 @@ class _ProfessionalAppState extends State<ProfessionalApp>
         );
       }
       _qualificationMarketEnabled = membership.marketEnabled;
-      _qualificationMembershipActive = membership.active && membership.marketEnabled;
+      _qualificationMembershipActive =
+          membership.active && membership.marketEnabled;
       _notice = 'Market enrollment confirmed. Select your service area from its catalog.';
     });
   }
