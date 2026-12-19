@@ -78,7 +78,9 @@ func (p Publisher) Publish(ctx context.Context, event outbox.Event, idempotencyK
 		return err
 	}
 	return p.Dispatcher.Dispatch(ctx, preferences, outbox.Notification{
-		ID: intent.ID, Class: intent.Class, Payload: intent.Payload,
+		ID: intent.ID, TenantID: intent.TenantID, RecipientID: intent.RecipientID,
+		MarketID: intent.MarketID, Locale: intent.Locale, Purpose: intent.Purpose,
+		Class: intent.Class, Payload: intent.Payload,
 	})
 }
 
