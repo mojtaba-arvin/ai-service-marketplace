@@ -918,7 +918,8 @@ void main() {
       expect(
         tester
             .getSemantics(find.text(error))
-            .hasFlag(SemanticsFlag.isLiveRegion),
+            .flagsCollection
+            .isLiveRegion,
         isTrue,
       );
       expect(calls.where((call) => call.startsWith('PUT ')), isEmpty);
