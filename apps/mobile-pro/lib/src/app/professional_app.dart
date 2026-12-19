@@ -641,7 +641,7 @@ class _ProfessionalAppState extends State<ProfessionalApp>
                     api: widget.api,
                   ),
                   configuredMarketCode: _catalog?.market ?? '',
-                  configuredTimezone: _catalog?.timezone ?? 'UTC',
+                  configuredTimezone: _catalog?.timezone ?? '',
                 ),
                 _accountView(),
               ],
@@ -1188,7 +1188,7 @@ class _ProfessionalAppState extends State<ProfessionalApp>
         ),
         const SizedBox(height: 12),
         const Text(
-          'Qualification and initial availability are server-managed. The current public API does not expose editing or listing individual availability windows.',
+          'Manage market enrollment, service areas and availability from the Management tab. Qualification and dispatch eligibility remain server-managed.',
         ),
       ],
     );
