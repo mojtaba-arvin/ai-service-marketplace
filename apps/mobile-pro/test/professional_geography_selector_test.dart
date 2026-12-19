@@ -33,7 +33,7 @@ void main() {
           markets: ProfessionalMarketRepository(api: api),
           marketCode: 'DE',
           enabled: false,
-          onChanged: (_, _, _) {},
+          onChanged: (region, city, area) {},
         ),
       ),
     ));
@@ -118,6 +118,9 @@ void main() {
 
     final dropdowns = find.byType(DropdownButtonFormField<String>);
     expect(dropdowns, findsNWidgets(3));
+    final semantics = tester.ensureSemantics();
+    expect(find.bySemanticsLabel('Region'), findsOneWidget);
+    semantics.dispose();
     await tester.tap(dropdowns.at(0));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Bavaria').last);
@@ -180,7 +183,7 @@ void main() {
           markets: ProfessionalMarketRepository(api: api),
           marketCode: 'DE',
           enabled: true,
-          onChanged: (_, _, _) {},
+          onChanged: (region, city, area) {},
         ),
       ),
     ));
@@ -195,7 +198,7 @@ void main() {
           markets: ProfessionalMarketRepository(api: api),
           marketCode: 'UNAVAILABLE',
           enabled: true,
-          onChanged: (_, _, _) {},
+          onChanged: (region, city, area) {},
         ),
       ),
     ));
