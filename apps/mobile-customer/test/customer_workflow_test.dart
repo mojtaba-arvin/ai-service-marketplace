@@ -710,6 +710,73 @@ void main() {
   );
 
   testWidgets(
+    'customer geography fails closed and retries an unavailable catalog',
+    (tester) async {
+      final api = _testApi();
+      addTearDown(() => api.close(force: true));
+      var attempts = 0;
+      final catalog = _FakeCatalogRepository(
+        api: api,
+        geographyLoader:
+            ({
+              required marketCode,
+              required locale,
+              required expectedLevel,
+              parentCode,
+            }) async {
+              attempts++;
+              if (attempts == 1) {
+                throw const ApiException(
+                  statusCode: 503,
+                  message: 'catalog unavailable',
+                  code: 'geography_catalog_unavailable',
+                );
+              }
+              return const [
+                GeographyNode(
+                  code: 'region-1',
+                  level: 'region',
+                  label: 'Region One',
+                ),
+              ];
+            },
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Form(
+              child: CustomerGeographySelector(
+                catalog: catalog,
+                marketCode: 'OM',
+                locale: 'en',
+                onSessionExpired: () {},
+                onChanged: (region, city, area) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await _pumpAndSettleBounded(tester);
+
+      expect(
+        find.text(
+          'Location data is unavailable for this market. Try again later.',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Retry locations'));
+      await _pumpAndSettleBounded(tester);
+
+      final regionField = tester.widget<DropdownButtonFormField<String>>(
+        find.byKey(const ValueKey('customer-region-dropdown')),
+      );
+      expect(regionField.items!.map((item) => item.value), ['region-1']);
+      expect(find.text('Retry locations'), findsNothing);
+    },
+  );
+
+  testWidgets(
     'announces session restoration and supports keyboard navigation',
     (tester) async {
       final semantics = tester.ensureSemantics();
