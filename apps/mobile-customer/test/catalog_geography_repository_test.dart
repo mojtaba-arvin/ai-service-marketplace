@@ -198,11 +198,7 @@ void main() {
             total: 2,
             nextOffset: offset == 0 ? 1 : null,
             nodes: [
-              {
-                'code': 'region-1',
-                'level': 'region',
-                'label': 'Muscat',
-              },
+              {'code': 'region-1', 'level': 'region', 'label': 'Muscat'},
             ],
           ),
         );
