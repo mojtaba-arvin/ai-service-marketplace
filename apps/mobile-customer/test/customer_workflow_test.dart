@@ -152,8 +152,57 @@ class _FakeAuthRepository extends AuthRepository {
   }
 }
 
+typedef _GeographyLoader = Future<List<GeographyNode>> Function({
+  required String marketCode,
+  required String locale,
+  required String expectedLevel,
+  String? parentCode,
+});
+
 class _FakeCatalogRepository extends CatalogRepository {
-  _FakeCatalogRepository({required super.api});
+  _FakeCatalogRepository({required super.api, this.geographyLoader});
+
+  final _GeographyLoader? geographyLoader;
+
+  @override
+  Future<List<GeographyNode>> geographyChildren({
+    required String marketCode,
+    required String locale,
+    required String expectedLevel,
+    String? parentCode,
+  }) async {
+    final loader = geographyLoader;
+    if (loader != null) {
+      return loader(
+        marketCode: marketCode,
+        locale: locale,
+        expectedLevel: expectedLevel,
+        parentCode: parentCode,
+      );
+    }
+    return switch (expectedLevel) {
+      'region' => const [
+        GeographyNode(code: 'region-1', level: 'region', label: 'Region One'),
+      ],
+      'city' => [
+        GeographyNode(
+          code: 'city-1',
+          level: 'city',
+          label: 'City One',
+          parentCode: parentCode,
+        ),
+      ],
+      'area' => [
+        GeographyNode(
+          code: 'area-1',
+          level: 'area',
+          label: 'Area One',
+          parentCode: parentCode,
+        ),
+      ],
+      _ => const [],
+    };
+  }
 
   @override
   Future<CatalogSnapshot> listVisibleServices() async {
@@ -397,15 +446,26 @@ void main() {
     await _pumpAndSettleBounded(tester);
     expect(find.text('Schedule service'), findsOneWidget);
 
-    final regionField = find.byKey(const ValueKey('service-region-field'));
-    final cityField = find.byKey(const ValueKey('service-city-field'));
-    final areaField = find.byKey(const ValueKey('service-area-field'));
+    final regionField = find.byKey(
+      const ValueKey('customer-region-dropdown'),
+    );
+    final cityField = find.byKey(const ValueKey('customer-city-dropdown'));
+    final areaField = find.byKey(const ValueKey('customer-area-dropdown'));
     await tester.ensureVisible(regionField);
-    await tester.enterText(regionField, 'region-1');
+    await tester.tap(regionField);
+    await _pumpAndSettleBounded(tester);
+    await tester.tap(find.text('Region One').last);
+    await _pumpAndSettleBounded(tester);
     await tester.ensureVisible(cityField);
-    await tester.enterText(cityField, 'city-1');
+    await tester.tap(cityField);
+    await _pumpAndSettleBounded(tester);
+    await tester.tap(find.text('City One').last);
+    await _pumpAndSettleBounded(tester);
     await tester.ensureVisible(areaField);
-    await tester.enterText(areaField, 'area-1');
+    await tester.tap(areaField);
+    await _pumpAndSettleBounded(tester);
+    await tester.tap(find.text('Area One').last);
+    await _pumpAndSettleBounded(tester);
 
     final serviceTypeField = find.byWidgetPredicate(
       (widget) =>
@@ -491,6 +551,111 @@ void main() {
     expect(answers['rooms'], ['Living room']);
     expect(orders.submittedIdempotencyKey, startsWith('customer-order-'));
   });
+
+  testWidgets(
+    'customer geography ignores a late city response for a previous region',
+    (tester) async {
+      final api = _testApi();
+      addTearDown(() => api.close(force: true));
+      final delayedCities = Completer<List<GeographyNode>>();
+      final catalog = _FakeCatalogRepository(
+        api: api,
+        geographyLoader:
+            ({
+              required marketCode,
+              required locale,
+              required expectedLevel,
+              parentCode,
+            }) async {
+              if (expectedLevel == 'region') {
+                return const [
+                  GeographyNode(
+                    code: 'region-1',
+                    level: 'region',
+                    label: 'Region One',
+                  ),
+                  GeographyNode(
+                    code: 'region-2',
+                    level: 'region',
+                    label: 'Region Two',
+                  ),
+                ];
+              }
+              if (expectedLevel == 'city' && parentCode == 'region-1') {
+                return delayedCities.future;
+              }
+              if (expectedLevel == 'city' && parentCode == 'region-2') {
+                return [
+                  const GeographyNode(
+                    code: 'city-2',
+                    level: 'city',
+                    label: 'City Two',
+                    parentCode: 'region-2',
+                  ),
+                ];
+              }
+              return const [];
+            },
+      );
+      String? selectedRegion;
+      String? selectedCity;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Form(
+              child: CustomerGeographySelector(
+                catalog: catalog,
+                marketCode: 'OM',
+                locale: 'en',
+                onChanged: (region, city, area) {
+                  selectedRegion = region;
+                  selectedCity = city;
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      await _pumpAndSettleBounded(tester);
+
+      final regionField = find.byKey(
+        const ValueKey('customer-region-dropdown'),
+      );
+      await tester.tap(regionField);
+      await _pumpAndSettleBounded(tester);
+      await tester.tap(find.text('Region One').last);
+      await tester.pump();
+
+      await tester.tap(regionField);
+      await tester.pump();
+      await tester.tap(find.text('Region Two').last);
+      await _pumpAndSettleBounded(tester);
+
+      final cityField = tester.widget<DropdownButtonFormField<String>>(
+        find.byKey(const ValueKey('customer-city-dropdown')),
+      );
+      expect(cityField.items!.map((item) => item.value), ['city-2']);
+      expect(selectedRegion, 'region-2');
+      expect(selectedCity, isNull);
+
+      delayedCities.complete([
+        const GeographyNode(
+          code: 'city-1',
+          level: 'city',
+          label: 'City One',
+          parentCode: 'region-1',
+        ),
+      ]);
+      await _pumpAndSettleBounded(tester);
+
+      final refreshedCityField = tester.widget<DropdownButtonFormField<String>>(
+        find.byKey(const ValueKey('customer-city-dropdown')),
+      );
+      expect(refreshedCityField.items!.map((item) => item.value), ['city-2']);
+      expect(find.text('City One'), findsNothing);
+    },
+  );
 
   testWidgets(
     'announces session restoration and supports keyboard navigation',
