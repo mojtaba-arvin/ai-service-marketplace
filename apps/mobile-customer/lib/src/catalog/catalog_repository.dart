@@ -200,45 +200,7 @@ class CatalogRepository {
   }) async {
     final market = marketCode.trim().toUpperCase();
     final requestedLocale = locale.trim();
-    if (!RegExp(r'^[A-Z0-9][A-Z0-9_-]{0,15}
-    required String menuId,
-    required String market,
-    required String locale,
-  }) async {
-    try {
-      final response = await api.get(
-        '/v1/catalog/service-forms',
-        query: {'menu_id': menuId, 'market': market, 'locale': locale},
-      );
-      if (response is! Map<String, dynamic> ||
-          response['form'] is! Map<String, dynamic>) {
-        throw const FormatException(
-          'The published questionnaire response is invalid.',
-        );
-      }
-      return PublishedServiceForm.fromJson(
-        response['form'] as Map<String, dynamic>,
-      );
-    } on ApiException catch (error) {
-      if (error.statusCode == 404) return null;
-      rethrow;
-    }
-  }
-}
-
-String _requiredString(Map<String, dynamic> json, String key) {
-  final value = json[key];
-  if (value is! String || value.isEmpty)
-    throw FormatException('Missing or invalid $key.');
-  return value;
-}
-
-int _requiredInt(Map<String, dynamic> json, String key) {
-  final value = json[key];
-  if (value is int) return value;
-  throw FormatException('Missing or invalid $key.');
-}
-).hasMatch(market) ||
+    if (!RegExp(r'^[A-Z0-9][A-Z0-9_-]{0,15}$').hasMatch(market) ||
         requestedLocale.isEmpty ||
         !const {'region', 'city', 'area'}.contains(expectedLevel) ||
         (expectedLevel == 'region' && parentCode != null) ||
