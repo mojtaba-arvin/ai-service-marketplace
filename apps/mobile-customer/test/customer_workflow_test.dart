@@ -608,6 +608,7 @@ void main() {
                 catalog: catalog,
                 marketCode: 'OM',
                 locale: 'en',
+                onSessionExpired: () {},
                 onChanged: (region, city, area) {
                   selectedRegion = region;
                   selectedCity = city;
@@ -654,6 +655,57 @@ void main() {
       );
       expect(refreshedCityField.items!.map((item) => item.value), ['city-2']);
       expect(find.text('City One'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'customer geography offers reauthentication after session expiry',
+    (tester) async {
+      final api = _testApi();
+      addTearDown(() => api.close(force: true));
+      var reauthenticationRequested = false;
+      final catalog = _FakeCatalogRepository(
+        api: api,
+        geographyLoader:
+            ({
+              required marketCode,
+              required locale,
+              required expectedLevel,
+              parentCode,
+            }) async {
+              throw const ApiException(
+                statusCode: 401,
+                message: 'session expired',
+                code: 'session_expired',
+              );
+            },
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Form(
+              child: CustomerGeographySelector(
+                catalog: catalog,
+                marketCode: 'OM',
+                locale: 'en',
+                onSessionExpired: () => reauthenticationRequested = true,
+                onChanged: (region, city, area) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await _pumpAndSettleBounded(tester);
+
+      expect(
+        find.text(
+          'Your session expired. Sign in again to load service locations.',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Sign in again'));
+      expect(reauthenticationRequested, isTrue);
     },
   );
 
