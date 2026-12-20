@@ -2142,8 +2142,6 @@ class _ErrorPanel extends StatelessWidget {
   }
 }
 
-String? _required(String? value) =>
-    value == null || value.trim().isEmpty ? 'Required' : null;
 
 String _money(int minor, String currency) {
   return currency + ' ' + (minor / 100).toStringAsFixed(2);
