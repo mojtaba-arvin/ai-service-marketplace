@@ -100,8 +100,7 @@ class SavedAddressInput {
       'address_line2': addressLine2,
     'locality': locality,
     if (region != null && region!.isNotEmpty) 'region': region,
-    if (postalCode != null && postalCode!.isNotEmpty)
-      'postal_code': postalCode,
+    if (postalCode != null && postalCode!.isNotEmpty) 'postal_code': postalCode,
     'country_code': countryCode,
   };
 }
@@ -156,7 +155,9 @@ class SavedAddressRepository implements SavedAddressStore {
     );
     if (response is! Map<String, dynamic> ||
         response['addresses'] is! List<Object?>) {
-      throw const FormatException('The saved-address list response is invalid.');
+      throw const FormatException(
+        'The saved-address list response is invalid.',
+      );
     }
     return (response['addresses'] as List<Object?>)
         .map((raw) {
@@ -258,7 +259,9 @@ class SavedAddressRepository implements SavedAddressStore {
   SavedAddress _addressFromMutation(Object? response) {
     if (response is! Map<String, dynamic> ||
         response['address'] is! Map<String, dynamic>) {
-      throw const FormatException('The saved-address mutation response is invalid.');
+      throw const FormatException(
+        'The saved-address mutation response is invalid.',
+      );
     }
     return SavedAddress.fromJson(response['address'] as Map<String, dynamic>);
   }
