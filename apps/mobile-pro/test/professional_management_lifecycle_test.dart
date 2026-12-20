@@ -274,11 +274,9 @@ void main() {
             await utf8.decoder.bind(request).join(),
           ) as Map<String, dynamic>;
           if (body['timezone'] != 'Europe/Berlin') {
-            await _writeJson(
-              request,
-              {'message': 'invalid timezone'},
-              statusCode: HttpStatus.unprocessableEntity,
-            );
+            await _writeJson(request, {
+              'message': 'invalid timezone',
+            }, statusCode: HttpStatus.unprocessableEntity);
             return;
           }
           version++;
