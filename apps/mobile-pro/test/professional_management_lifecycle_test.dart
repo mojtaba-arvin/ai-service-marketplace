@@ -1,0 +1,402 @@
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'test_support.dart';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:marketplace_pro/src/api/marketplace_api.dart';
+import 'package:marketplace_pro/src/professional/professional_availability_repository.dart';
+import 'package:marketplace_pro/src/professional/professional_management_view.dart';
+import 'package:marketplace_pro/src/professional/professional_market_repository.dart';
+
+void main() {
+  testWidgets('updates and deactivates service areas and market membership', (
+    tester,
+  ) async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    var membershipActive = true;
+    var areaActive = true;
+    var areaVersion = 4;
+    var areaCode = 'CENTRAL';
+    final ifMatches = <String>[];
+    final subscription = server.listen((request) {
+      unawaited(() async {
+        if (request.uri.path == '/v1/professional/markets' &&
+            request.method == 'GET') {
+          await _writeJson(request, {
+            'markets': [
+              {
+                'id': 'membership-1',
+                'market_code': 'DE',
+                'active': membershipActive,
+                'market_enabled': true,
+                'version': membershipActive ? 3 : 4,
+              },
+            ],
+          });
+        } else if (request.uri.path == '/v1/professional/markets/DE' &&
+            request.method == 'DELETE') {
+          ifMatches.add(request.headers.value('if-match') ?? '');
+          membershipActive = false;
+          await _writeJson(request, {
+            'market': {
+              'id': 'membership-1',
+              'market_code': 'DE',
+              'active': false,
+              'market_enabled': true,
+              'version': 4,
+            },
+          });
+        } else if (request.uri.path == '/v1/professional/service-areas' &&
+            request.method == 'GET') {
+          await _writeJson(request, {
+            'service_areas': [
+              {
+                'id': 'area-1',
+                'market_code': 'DE',
+                'region_code': 'BY',
+                'city_code': 'MUC',
+                'area_code': areaCode,
+                'active': areaActive,
+                'version': areaVersion,
+              },
+            ],
+          });
+        } else if (request.uri.path ==
+                '/v1/professional/service-areas/area-1' &&
+            request.method == 'PATCH') {
+          ifMatches.add(request.headers.value('if-match') ?? '');
+          final body = jsonDecode(
+            await utf8.decoder.bind(request).join(),
+          ) as Map<String, dynamic>;
+          areaCode = body['area_code'] as String;
+          areaVersion++;
+          await _writeJson(request, {
+            'service_area': {
+              'id': 'area-1',
+              'market_code': 'DE',
+              'region_code': body['region_code'],
+              'city_code': body['city_code'],
+              'area_code': areaCode,
+              'active': true,
+              'version': areaVersion,
+            },
+          });
+        } else if (request.uri.path ==
+                '/v1/professional/service-areas/area-1' &&
+            request.method == 'DELETE') {
+          ifMatches.add(request.headers.value('if-match') ?? '');
+          areaActive = false;
+          areaVersion++;
+          await _writeJson(request, {
+            'service_area': {
+              'id': 'area-1',
+              'market_code': 'DE',
+              'region_code': 'BY',
+              'city_code': 'MUC',
+              'area_code': areaCode,
+              'active': false,
+              'version': areaVersion,
+            },
+          });
+        } else if (request.uri.path == '/v1/professional/availability') {
+          await _writeJson(
+            request,
+            {'schedule': null, 'version': 0},
+            etag: '"0"',
+          );
+        } else if (request.uri.path == '/v1/markets/DE/geography') {
+          final parent = request.uri.queryParameters['parent_code'];
+          final nodes = switch (parent) {
+            null => [
+                {'code': 'BY', 'level': 'region', 'label': 'Bavaria'},
+              ],
+            'BY' => [
+                {'code': 'MUC', 'level': 'city', 'label': 'Munich'},
+              ],
+            'MUC' => [
+                {'code': 'NORTH', 'level': 'area', 'label': 'North Munich'},
+              ],
+            _ => <Map<String, dynamic>>[],
+          };
+          await _writeJson(request, {
+            'market_code': 'DE',
+            'resolved_locale': 'de',
+            'catalog_version': 'v1',
+            'total': nodes.length,
+            'limit': 100,
+            'offset': 0,
+            'next_offset': null,
+            'nodes': nodes,
+          });
+        } else {
+          await _writeJson(
+            request,
+            {'message': 'unexpected request'},
+            statusCode: 404,
+          );
+        }
+      }());
+    });
+    final api = MarketplaceApi(
+      baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+      client: createTestHttpClient(),
+    );
+    addTearDown(() async {
+      api.close(force: true);
+      await subscription.cancel();
+      await server.close(force: true);
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ProfessionalManagementView(
+            markets: ProfessionalMarketRepository(api: api),
+            availability: ProfessionalAvailabilityRepository(api: api),
+            configuredMarketCode: 'DE',
+            configuredTimezone: 'Europe/Berlin',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Edit service area'));
+    await tester.pumpAndSettle();
+
+    Finder geographyField(String label) => find.byWidgetPredicate(
+      (widget) =>
+          widget is DropdownButtonFormField<String> &&
+          widget.decoration?.labelText == label,
+    );
+
+    await tester.tap(geographyField('Region'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bavaria').last);
+    await tester.pumpAndSettle();
+
+    await tester.tap(geographyField('City'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Munich').last);
+    await tester.pumpAndSettle();
+
+    await tester.tap(geographyField('Area'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('North Munich').last);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    expect(areaCode, 'NORTH');
+    expect(ifMatches, ['"4"']);
+
+    await tester.tap(find.byTooltip('Deactivate service area'));
+    await tester.pumpAndSettle();
+    expect(areaActive, isFalse);
+    expect(ifMatches, ['"4"', '"5"']);
+
+    await tester.tap(find.byTooltip('Deactivate DE'));
+    await tester.pumpAndSettle();
+    expect(find.text('Deactivate market membership?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Deactivate'));
+    await tester.pumpAndSettle();
+    expect(membershipActive, isFalse);
+    expect(ifMatches, ['"4"', '"5"', '"3"']);
+    expect(find.text('Inactive · market enabled · version 4'), findsOneWidget);
+  });
+
+  testWidgets('manages weekly availability and date exceptions with ETags', (
+    tester,
+  ) async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    var version = 2;
+    var schedule = <String, dynamic>{
+      'timezone': 'Europe/Berlin',
+      'enabled': true,
+      'version': version,
+      'weekly_windows': [
+        {
+          'service_area_id': 'area-1',
+          'weekday': 1,
+          'start_time': '09:00',
+          'end_time': '12:00',
+        },
+      ],
+      'exceptions': [
+        {
+          'service_area_id': 'area-1',
+          'date': '2026-12-21',
+          'start_time': '09:00',
+          'end_time': '12:00',
+          'type': 'unavailable',
+        },
+      ],
+    };
+    final ifMatches = <String>[];
+    final subscription = server.listen((request) {
+      unawaited(() async {
+        if (request.uri.path == '/v1/professional/markets') {
+          await _writeJson(request, {
+            'markets': [
+              {
+                'id': 'membership-1',
+                'market_code': 'DE',
+                'active': true,
+                'market_enabled': true,
+                'version': 1,
+              },
+            ],
+          });
+        } else if (request.uri.path == '/v1/professional/service-areas') {
+          await _writeJson(request, {
+            'service_areas': [
+              {
+                'id': 'area-1',
+                'market_code': 'DE',
+                'region_code': 'BY',
+                'city_code': 'MUC',
+                'area_code': 'CENTRAL',
+                'active': true,
+                'version': 1,
+              },
+            ],
+          });
+        } else if (request.uri.path == '/v1/professional/availability' &&
+            request.method == 'GET') {
+          await _writeJson(
+            request,
+            {'version': version, 'schedule': schedule},
+            etag: '"$version"',
+          );
+        } else if (request.uri.path == '/v1/professional/availability' &&
+            request.method == 'PUT') {
+          ifMatches.add(request.headers.value('if-match') ?? '');
+          final body = jsonDecode(
+            await utf8.decoder.bind(request).join(),
+          ) as Map<String, dynamic>;
+          version++;
+          schedule = {
+            'timezone': body['timezone'],
+            'enabled': true,
+            'version': version,
+            'weekly_windows': body['weekly_windows'],
+            'exceptions': body['exceptions'],
+          };
+          await _writeJson(
+            request,
+            {'version': version, 'schedule': schedule},
+            etag: '"$version"',
+          );
+        } else if (request.uri.path == '/v1/professional/availability' &&
+            request.method == 'DELETE') {
+          ifMatches.add(request.headers.value('if-match') ?? '');
+          version++;
+          schedule = {...schedule, 'enabled': false, 'version': version};
+          request.response
+            ..statusCode = HttpStatus.noContent
+            ..headers.set('ETag', '"$version"');
+          await request.response.close();
+        } else if (request.uri.path == '/v1/markets/DE/geography') {
+          await _writeJson(request, {
+            'market_code': 'DE',
+            'resolved_locale': 'de',
+            'catalog_version': 'v1',
+            'total': 0,
+            'limit': 100,
+            'offset': 0,
+            'next_offset': null,
+            'nodes': [],
+          });
+        } else {
+          await _writeJson(
+            request,
+            {'message': 'unexpected request'},
+            statusCode: 404,
+          );
+        }
+      }());
+    });
+    final api = MarketplaceApi(
+      baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+      client: createTestHttpClient(),
+    );
+    addTearDown(() async {
+      api.close(force: true);
+      await subscription.cancel();
+      await server.close(force: true);
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ProfessionalManagementView(
+            markets: ProfessionalMarketRepository(api: api),
+            availability: ProfessionalAvailabilityRepository(api: api),
+            configuredMarketCode: 'DE',
+            configuredTimezone: 'Europe/Berlin',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Remove availability window'));
+    await tester.pumpAndSettle();
+    expect(schedule['weekly_windows'], isEmpty);
+
+    await tester.tap(
+      find.widgetWithText(FilledButton, 'Add weekly availability window'),
+    );
+    await tester.pumpAndSettle();
+    expect(schedule['weekly_windows'], hasLength(1));
+
+    Finder field(String label) => find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField && widget.decoration?.labelText == label,
+    );
+    await tester.enterText(field('Date (YYYY-MM-DD)'), '2026-12-22');
+    await tester.tap(
+      find.widgetWithText(OutlinedButton, 'Add date exception'),
+    );
+    await tester.pumpAndSettle();
+    expect(schedule['exceptions'], hasLength(2));
+
+    await tester.tap(find.byTooltip('Remove date exception').first);
+    await tester.pumpAndSettle();
+    expect(schedule['exceptions'], hasLength(1));
+
+    await tester.tap(
+      find.widgetWithText(OutlinedButton, 'Pause availability'),
+    );
+    await tester.pumpAndSettle();
+    expect(schedule['enabled'], isFalse);
+    expect(find.textContaining('Paused · Europe/Berlin'), findsOneWidget);
+
+    await tester.tap(
+      find.widgetWithText(OutlinedButton, 'Resume availability'),
+    );
+    await tester.pumpAndSettle();
+    expect(schedule['enabled'], isTrue);
+    expect(schedule['weekly_windows'], hasLength(1));
+    expect(schedule['exceptions'], hasLength(1));
+    expect(ifMatches, ['"2"', '"3"', '"4"', '"5"', '"6"', '"7"']);
+  });
+}
+
+Future<void> _writeJson(
+  HttpRequest request,
+  Map<String, Object?> body, {
+  int statusCode = HttpStatus.ok,
+  String? etag,
+}) async {
+  request.response
+    ..statusCode = statusCode
+    ..headers.contentType = ContentType.json;
+  if (etag != null) request.response.headers.set('ETag', etag);
+  request.response.write(jsonEncode(body));
+  await request.response.close();
+}
