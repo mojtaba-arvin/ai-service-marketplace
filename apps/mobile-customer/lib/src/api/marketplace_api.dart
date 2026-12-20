@@ -84,6 +84,34 @@ class MarketplaceApi {
     );
   }
 
+  Future<Object?> put(
+    String path, {
+    Object? body,
+    String? idempotencyKey,
+    bool authenticated = true,
+  }) {
+    return _send(
+      'PUT',
+      path,
+      body: body,
+      idempotencyKey: idempotencyKey,
+      authenticated: authenticated,
+    );
+  }
+
+  Future<Object?> delete(
+    String path, {
+    String? idempotencyKey,
+    bool authenticated = true,
+  }) {
+    return _send(
+      'DELETE',
+      path,
+      idempotencyKey: idempotencyKey,
+      authenticated: authenticated,
+    );
+  }
+
   Future<Object?> _send(
     String method,
     String path, {
