@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import '../api/marketplace_api.dart';
 
 class SavedAddress {
@@ -50,8 +48,10 @@ class SavedAddress {
   factory SavedAddress.fromJson(Map<String, dynamic> json) {
     final latitude = _optionalDouble(json, 'latitude');
     final longitude = _optionalDouble(json, 'longitude');
-    if ((latitude == null) != (longitude == null)) {
-      throw const FormatException('Saved address coordinates are incomplete.');
+    if ((latitude == null) != (longitude == null) ||
+        (latitude != null && (latitude < -90 || latitude > 90)) ||
+        (longitude != null && (longitude < -180 || longitude > 180))) {
+      throw const FormatException('Saved address coordinates are invalid.');
     }
     return SavedAddress(
       id: _requiredString(json, 'id'),
@@ -158,7 +158,7 @@ class SavedAddressRepository {
       '/v1/customer/addresses',
       body: input.toJson(),
       query: _scope,
-      idempotencyKey: idempotencyKey ?? _newMutationKey(),
+      idempotencyKey: idempotencyKey,
       authenticated: true,
     );
     return _addressFromMutation(response);
@@ -202,14 +202,78 @@ class SavedAddressRepository {
   }
 
   void _validateInput(SavedAddressInput input) {
-    if (input.countryCode != marketCode) {
-      throw ArgumentError('The address country must match the active market.');
+    final fields = <(String?, int, bool)>[
+      (input.label, 80, true),
+      (input.addressLine1, 200, true),
+      (input.addressLine2, 200, false),
+      (input.locality, 120, true),
+      (input.region, 120, false),
+      (input.postalCode, 32, false),
+    ];
+    for (final (value, maxLength, required) in fields) {
+      if (value == null) {
+        if (required) throw ArgumentError('Required saved-address field is missing.');
+        continue;
+      }
+      if (value.trim() != value ||
+          value.length > maxLength ||
+          (required && value.isEmpty)) {
+        throw ArgumentError('A saved-address field is invalid.');
+      }
     }
-    if (input.label.trim().isEmpty ||
-        input.addressLine1.trim().isEmpty ||
-        input.locality.trim().isEmpty ||
-        input.countryCode.length != 2) {
-      throw ArgumentError('Required saved-address fields are missing.');
+    if (input.countryCode != marketCode ||
+        input.countryCode.length != 2 ||
+        input.countryCode.toUpperCase() != input.countryCode ||
+        !RegExp(r'^[A-Z]{2}
+  String _requiredId(String id) {
+    if (id.trim().isEmpty || id != id.trim()) {
+      throw ArgumentError.value(id, 'addressId');
+    }
+    return id;
+  }
+
+  SavedAddress _addressFromMutation(Object? response) {
+    if (response is! Map<String, dynamic> ||
+        response['address'] is! Map<String, dynamic>) {
+      throw const FormatException('The saved-address mutation response is invalid.');
+    }
+    return SavedAddress.fromJson(response['address'] as Map<String, dynamic>);
+  }
+
+}
+
+String _requiredString(Map<String, dynamic> json, String key) {
+  final value = json[key];
+  if (value is! String || value.isEmpty) {
+    throw FormatException('Missing or invalid $key.');
+  }
+  return value;
+}
+
+String? _optionalString(Map<String, dynamic> json, String key) {
+  final value = json[key];
+  if (value == null) return null;
+  if (value is! String) throw FormatException('Invalid $key.');
+  return value;
+}
+
+double? _optionalDouble(Map<String, dynamic> json, String key) {
+  final value = json[key];
+  if (value == null) return null;
+  if (value is num && value.isFinite) return value.toDouble();
+  throw FormatException('Invalid $key.');
+}
+
+DateTime? _optionalDateTime(Map<String, dynamic> json, String key) {
+  final value = json[key];
+  if (value == null) return null;
+  if (value is! String) throw FormatException('Invalid $key.');
+  final parsed = DateTime.tryParse(value);
+  if (parsed == null) throw FormatException('Invalid $key.');
+  return parsed;
+}
+).hasMatch(input.countryCode)) {
+      throw ArgumentError('The address country must match the active market.');
     }
   }
 
