@@ -657,10 +657,9 @@ void main() {
           matching: find.byType(DropdownButton<String>),
         ),
       );
-      expect(
-        refreshedCityDropdown.items!.map((item) => item.value),
-        ['city-2'],
-      );
+      expect(refreshedCityDropdown.items!.map((item) => item.value), [
+        'city-2',
+      ]);
       expect(find.text('City One'), findsNothing);
     },
   );

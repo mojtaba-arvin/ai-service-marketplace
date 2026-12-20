@@ -2142,7 +2142,6 @@ class _ErrorPanel extends StatelessWidget {
   }
 }
 
-
 String _money(int minor, String currency) {
   return currency + ' ' + (minor / 100).toStringAsFixed(2);
 }
