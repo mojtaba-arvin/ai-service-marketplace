@@ -106,7 +106,26 @@ class SavedAddressInput {
   };
 }
 
-class SavedAddressRepository {
+abstract interface class SavedAddressStore {
+  Future<List<SavedAddress>> list();
+
+  Future<SavedAddress> create(
+    SavedAddressInput input, {
+    String? idempotencyKey,
+  });
+
+  Future<SavedAddress> update(
+    String addressId,
+    SavedAddressInput input, {
+    String? idempotencyKey,
+  });
+
+  Future<void> delete(String addressId, {String? idempotencyKey});
+
+  Future<void> setDefault(String addressId, {String? idempotencyKey});
+}
+
+class SavedAddressRepository implements SavedAddressStore {
   SavedAddressRepository({
     required this.api,
     required this.marketCode,
