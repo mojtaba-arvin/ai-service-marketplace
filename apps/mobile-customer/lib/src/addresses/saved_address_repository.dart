@@ -210,14 +210,14 @@ class SavedAddressRepository {
       (input.region, 120, false),
       (input.postalCode, 32, false),
     ];
-    for (final (value, maxLength, required) in fields) {
+    for (final (value, maxLength, isRequired) in fields) {
       if (value == null) {
-        if (required) throw ArgumentError('Required saved-address field is missing.');
+        if (isRequired) throw ArgumentError('Required saved-address field is missing.');
         continue;
       }
       if (value.trim() != value ||
           value.length > maxLength ||
-          (required && value.isEmpty)) {
+          (isRequired && value.isEmpty)) {
         throw ArgumentError('A saved-address field is invalid.');
       }
     }
