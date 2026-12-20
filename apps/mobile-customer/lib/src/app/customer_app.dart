@@ -510,6 +510,7 @@ class CustomerGeographySelector extends StatefulWidget {
     required this.marketCode,
     required this.locale,
     required this.onChanged,
+    required this.onSessionExpired,
     this.enabled = true,
     super.key,
   });
@@ -519,6 +520,7 @@ class CustomerGeographySelector extends StatefulWidget {
   final String locale;
   final bool enabled;
   final void Function(String? region, String? city, String? area) onChanged;
+  final VoidCallback onSessionExpired;
 
   @override
   State<CustomerGeographySelector> createState() =>
@@ -533,6 +535,7 @@ class _CustomerGeographySelectorState extends State<CustomerGeographySelector> {
   String? _cityCode;
   String? _areaCode;
   String? _error;
+  bool _sessionExpired = false;
   bool _regionsLoading = false;
   bool _citiesLoading = false;
   bool _areasLoading = false;
@@ -570,6 +573,7 @@ class _CustomerGeographySelectorState extends State<CustomerGeographySelector> {
       _citiesLoading = false;
       _areasLoading = false;
       _error = null;
+      _sessionExpired = false;
     });
     try {
       final nodes = await widget.catalog.geographyChildren(
@@ -581,7 +585,10 @@ class _CustomerGeographySelectorState extends State<CustomerGeographySelector> {
       setState(() => _regions = nodes);
     } catch (error) {
       if (!mounted || request != _regionRequest) return;
-      setState(() => _error = _locationErrorMessage(error));
+      setState(() {
+        _sessionExpired = error is ApiException && error.isUnauthorized;
+        _error = _locationErrorMessage(error);
+      });
     } finally {
       if (mounted && request == _regionRequest) {
         setState(() => _regionsLoading = false);
@@ -637,7 +644,10 @@ class _CustomerGeographySelectorState extends State<CustomerGeographySelector> {
           _regionCode != regionCode) {
         return;
       }
-      setState(() => _error = _locationErrorMessage(error));
+      setState(() {
+        _sessionExpired = error is ApiException && error.isUnauthorized;
+        _error = _locationErrorMessage(error);
+      });
     } finally {
       if (mounted && request == _cityRequest) {
         setState(() => _citiesLoading = false);
@@ -685,7 +695,10 @@ class _CustomerGeographySelectorState extends State<CustomerGeographySelector> {
           _cityCode != cityCode) {
         return;
       }
-      setState(() => _error = _locationErrorMessage(error));
+      setState(() {
+        _sessionExpired = error is ApiException && error.isUnauthorized;
+        _error = _locationErrorMessage(error);
+      });
     } finally {
       if (mounted && request == _areaRequest) {
         setState(() => _areasLoading = false);
@@ -838,10 +851,16 @@ class _CustomerGeographySelectorState extends State<CustomerGeographySelector> {
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
           ),
-          TextButton(
-            onPressed: widget.enabled ? _retry : null,
-            child: const Text('Retry locations'),
-          ),
+          if (_sessionExpired)
+            TextButton(
+              onPressed: widget.enabled ? widget.onSessionExpired : null,
+              child: const Text('Sign in again'),
+            )
+          else
+            TextButton(
+              onPressed: widget.enabled ? _retry : null,
+              child: const Text('Retry locations'),
+            ),
         ],
       ],
     );
@@ -892,6 +911,17 @@ class _OrderComposerScreenState extends State<OrderComposerScreen> {
       market: widget.market,
       locale: widget.locale,
     );
+  }
+
+  @override
+  void didUpdateWidget(covariant OrderComposerScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.market != widget.market ||
+        oldWidget.locale != widget.locale) {
+      _regionCode = null;
+      _cityCode = null;
+      _areaCode = null;
+    }
   }
 
   Future<void> _chooseSchedule() async {
@@ -1037,6 +1067,7 @@ class _OrderComposerScreenState extends State<OrderComposerScreen> {
                   marketCode: widget.market,
                   locale: widget.locale,
                   enabled: !_busy,
+                  onSessionExpired: widget.onSessionExpired,
                   onChanged: (region, city, area) {
                     setState(() {
                       _regionCode = region;
