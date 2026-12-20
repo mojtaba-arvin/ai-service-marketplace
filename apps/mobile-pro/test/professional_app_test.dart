@@ -168,10 +168,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Enroll in DE'), findsOneWidget);
-      expect(
-        find.text('Market enrollment confirmed'),
-        findsNothing,
-      );
+      expect(find.text('Market enrollment confirmed'), findsNothing);
       expect(
         harness.requests,
         isNot(contains('PUT /v1/professional/markets/DE')),
