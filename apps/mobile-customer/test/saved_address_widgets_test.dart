@@ -4,8 +4,7 @@ import 'package:marketplace_customer/src/addresses/saved_address_repository.dart
 import 'package:marketplace_customer/src/addresses/saved_address_widgets.dart';
 
 class FakeSavedAddressStore implements SavedAddressStore {
-  FakeSavedAddressStore([List<SavedAddress>? initial])
-    : values = initial ?? [];
+  FakeSavedAddressStore([List<SavedAddress>? initial]) : values = initial ?? [];
 
   final List<SavedAddress> values;
 
@@ -26,7 +25,8 @@ class FakeSavedAddressStore implements SavedAddressStore {
       region: input.region,
       postalCode: input.postalCode,
       countryCode: input.countryCode,
-      formattedAddress: '${input.addressLine1}, ${input.locality}, ${input.countryCode}',
+      formattedAddress:
+          '${input.addressLine1}, ${input.locality}, ${input.countryCode}',
       isDefault: values.isEmpty,
       createdAt: DateTime.utc(2026, 12, 20),
       updatedAt: DateTime.utc(2026, 12, 20),
@@ -120,7 +120,12 @@ void main() {
   ) async {
     final store = FakeSavedAddressStore([
       _address(),
-      _address(id: 'address-2', label: 'Office', geocoded: true, isDefault: false),
+      _address(
+        id: 'address-2',
+        label: 'Office',
+        geocoded: true,
+        isDefault: false,
+      ),
     ]);
     String? selected;
 
@@ -143,7 +148,9 @@ void main() {
     expect(find.textContaining('map location not verified'), findsOneWidget);
     expect(find.textContaining('Location verified'), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('saved-address-option-address-2')));
+    await tester.tap(
+      find.byKey(const ValueKey('saved-address-option-address-2')),
+    );
     expect(selected, 'address-2');
   });
 
@@ -173,7 +180,9 @@ void main() {
       'Muscat',
     );
     expect(
-      find.text('Map verification is optional and is not requested while saving this address.'),
+      find.text(
+        'Map verification is optional and is not requested while saving this address.',
+      ),
       findsOneWidget,
     );
 
@@ -186,36 +195,46 @@ void main() {
     expect(find.text('1 Example Street, Muscat, OM'), findsOneWidget);
   });
 
-  testWidgets('address book changes the default and deletes with confirmation', (
-    tester,
-  ) async {
-    final store = FakeSavedAddressStore([
-      _address(),
-      _address(id: 'address-2', label: 'Office', isDefault: false),
-    ]);
-    await tester.pumpWidget(
-      MaterialApp(
-        home: SavedAddressBookScreen(repository: store, countryCode: 'OM'),
-      ),
-    );
-    await tester.pumpAndSettle();
+  testWidgets(
+    'address book changes the default and deletes with confirmation',
+    (tester) async {
+      final store = FakeSavedAddressStore([
+        _address(),
+        _address(id: 'address-2', label: 'Office', isDefault: false),
+      ]);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SavedAddressBookScreen(repository: store, countryCode: 'OM'),
+        ),
+      );
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey('saved-address-menu-address-2')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Make default'));
-    await tester.pumpAndSettle();
-    expect(store.values.singleWhere((item) => item.id == 'address-2').isDefault, isTrue);
+      await tester.tap(
+        find.byKey(const ValueKey('saved-address-menu-address-2')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Make default'));
+      await tester.pumpAndSettle();
+      expect(
+        store.values.singleWhere((item) => item.id == 'address-2').isDefault,
+        isTrue,
+      );
 
-    await tester.tap(find.byKey(const ValueKey('saved-address-menu-address-1')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Delete'));
-    await tester.pumpAndSettle();
-    expect(find.text('Delete saved address?'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('confirm-delete-saved-address')));
-    await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('saved-address-menu-address-1')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+      expect(find.text('Delete saved address?'), findsOneWidget);
+      await tester.tap(
+        find.byKey(const ValueKey('confirm-delete-saved-address')),
+      );
+      await tester.pumpAndSettle();
 
-    expect(store.values.map((item) => item.id), ['address-2']);
-    expect(find.text('Office'), findsOneWidget);
-    expect(find.text('Home'), findsNothing);
-  });
+      expect(store.values.map((item) => item.id), ['address-2']);
+      expect(find.text('Office'), findsOneWidget);
+      expect(find.text('Home'), findsNothing);
+    },
+  );
 }
