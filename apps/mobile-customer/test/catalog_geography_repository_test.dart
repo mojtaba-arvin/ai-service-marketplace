@@ -6,10 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:marketplace_customer/src/api/marketplace_api.dart';
 import 'package:marketplace_customer/src/catalog/catalog_repository.dart';
 
-Future<void> _writeJson(
-  HttpRequest request,
-  Map<String, dynamic> body,
-) async {
+Future<void> _writeJson(HttpRequest request, Map<String, dynamic> body) async {
   request.response.statusCode = HttpStatus.ok;
   request.response.headers.contentType = ContentType.json;
   request.response.write(jsonEncode(body));
@@ -124,11 +121,7 @@ void main() {
             offset: 0,
             total: 1,
             nodes: [
-              {
-                'code': 'BE',
-                'level': 'region',
-                'label': 'Berlin',
-              },
+              {'code': 'BE', 'level': 'region', 'label': 'Berlin'},
             ],
           ),
         ),
@@ -166,11 +159,7 @@ void main() {
             total: 2,
             nextOffset: 0,
             nodes: [
-              {
-                'code': 'region-1',
-                'level': 'region',
-                'label': 'Muscat',
-              },
+              {'code': 'region-1', 'level': 'region', 'label': 'Muscat'},
             ],
           ),
         ),
