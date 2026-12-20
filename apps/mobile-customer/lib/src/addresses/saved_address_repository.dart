@@ -155,8 +155,9 @@ class SavedAddressRepository {
   }) async {
     _validateInput(input);
     final response = await api.post(
-      '/v1/customer/addresses?market_code=${Uri.encodeQueryComponent(marketCode)}&locale=${Uri.encodeQueryComponent(locale)}',
+      '/v1/customer/addresses',
       body: input.toJson(),
+      query: _scope,
       idempotencyKey: idempotencyKey ?? _newMutationKey(),
       authenticated: true,
     );
@@ -172,6 +173,7 @@ class SavedAddressRepository {
     final response = await api.put(
       '/v1/customer/addresses/${Uri.encodeComponent(_requiredId(addressId))}',
       body: input.toJson(),
+      query: _scope,
       idempotencyKey: idempotencyKey ?? _newMutationKey(),
       authenticated: true,
     );
@@ -180,7 +182,8 @@ class SavedAddressRepository {
 
   Future<void> delete(String addressId, {String? idempotencyKey}) async {
     await api.delete(
-      '/v1/customer/addresses/${Uri.encodeComponent(_requiredId(addressId))}?market_code=${Uri.encodeQueryComponent(marketCode)}&locale=${Uri.encodeQueryComponent(locale)}',
+      '/v1/customer/addresses/${Uri.encodeComponent(_requiredId(addressId))}',
+      query: _scope,
       idempotencyKey: idempotencyKey ?? _newMutationKey(),
       authenticated: true,
     );
@@ -188,7 +191,8 @@ class SavedAddressRepository {
 
   Future<void> setDefault(String addressId, {String? idempotencyKey}) async {
     final response = await api.post(
-      '/v1/customer/addresses/${Uri.encodeComponent(_requiredId(addressId))}/default?market_code=${Uri.encodeQueryComponent(marketCode)}&locale=${Uri.encodeQueryComponent(locale)}',
+      '/v1/customer/addresses/${Uri.encodeComponent(_requiredId(addressId))}/default',
+      query: _scope,
       idempotencyKey: idempotencyKey ?? _newMutationKey(),
       authenticated: true,
     );
