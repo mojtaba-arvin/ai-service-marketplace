@@ -157,9 +157,7 @@ class GeographyPage {
     final rawNodes = json['nodes'];
     if (rawNodes is! List ||
         rawNodes.any((node) => node is! Map<String, dynamic>)) {
-      throw const FormatException(
-        'The geography nodes response is invalid.',
-      );
+      throw const FormatException('The geography nodes response is invalid.');
     }
     final rawNextOffset = json['next_offset'];
     if (rawNextOffset != null && rawNextOffset is! int) {
