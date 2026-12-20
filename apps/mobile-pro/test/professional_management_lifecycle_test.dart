@@ -1,4 +1,3 @@
-
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -103,23 +102,22 @@ void main() {
             },
           });
         } else if (request.uri.path == '/v1/professional/availability') {
-          await _writeJson(
-            request,
-            {'schedule': null, 'version': 0},
-            etag: '"0"',
-          );
+          await _writeJson(request, {
+            'schedule': null,
+            'version': 0,
+          }, etag: '"0"');
         } else if (request.uri.path == '/v1/markets/DE/geography') {
           final parent = request.uri.queryParameters['parent_code'];
           final nodes = switch (parent) {
             null => [
-                {'code': 'BY', 'level': 'region', 'label': 'Bavaria'},
-              ],
+              {'code': 'BY', 'level': 'region', 'label': 'Bavaria'},
+            ],
             'BY' => [
-                {'code': 'MUC', 'level': 'city', 'label': 'Munich'},
-              ],
+              {'code': 'MUC', 'level': 'city', 'label': 'Munich'},
+            ],
             'MUC' => [
-                {'code': 'NORTH', 'level': 'area', 'label': 'North Munich'},
-              ],
+              {'code': 'NORTH', 'level': 'area', 'label': 'North Munich'},
+            ],
             _ => <Map<String, dynamic>>[],
           };
           await _writeJson(request, {
@@ -133,11 +131,9 @@ void main() {
             'nodes': nodes,
           });
         } else {
-          await _writeJson(
-            request,
-            {'message': 'unexpected request'},
-            statusCode: 404,
-          );
+          await _writeJson(request, {
+            'message': 'unexpected request',
+          }, statusCode: 404);
         }
       }());
     });
@@ -267,11 +263,10 @@ void main() {
           });
         } else if (request.uri.path == '/v1/professional/availability' &&
             request.method == 'GET') {
-          await _writeJson(
-            request,
-            {'version': version, 'schedule': schedule},
-            etag: '"$version"',
-          );
+          await _writeJson(request, {
+            'version': version,
+            'schedule': schedule,
+          }, etag: '"$version"');
         } else if (request.uri.path == '/v1/professional/availability' &&
             request.method == 'PUT') {
           ifMatches.add(request.headers.value('if-match') ?? '');
@@ -294,11 +289,10 @@ void main() {
             'weekly_windows': body['weekly_windows'],
             'exceptions': body['exceptions'],
           };
-          await _writeJson(
-            request,
-            {'version': version, 'schedule': schedule},
-            etag: '"$version"',
-          );
+          await _writeJson(request, {
+            'version': version,
+            'schedule': schedule,
+          }, etag: '"$version"');
         } else if (request.uri.path == '/v1/professional/availability' &&
             request.method == 'DELETE') {
           ifMatches.add(request.headers.value('if-match') ?? '');
@@ -320,11 +314,9 @@ void main() {
             'nodes': [],
           });
         } else {
-          await _writeJson(
-            request,
-            {'message': 'unexpected request'},
-            statusCode: 404,
-          );
+          await _writeJson(request, {
+            'message': 'unexpected request',
+          }, statusCode: 404);
         }
       }());
     });
@@ -353,8 +345,7 @@ void main() {
     await tester.pumpAndSettle();
 
     Finder field(String label) => find.byWidgetPredicate(
-      (widget) =>
-          widget is TextField && widget.decoration?.labelText == label,
+      (widget) => widget is TextField && widget.decoration?.labelText == label,
     );
     await tester.enterText(
       field('IANA timezone (for example Europe/Berlin)'),
@@ -382,9 +373,7 @@ void main() {
     expect(schedule['weekly_windows'], hasLength(1));
 
     await tester.enterText(field('Date (YYYY-MM-DD)'), '2026-12-22');
-    await tester.tap(
-      find.widgetWithText(OutlinedButton, 'Add date exception'),
-    );
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Add date exception'));
     await tester.pumpAndSettle();
     expect(schedule['exceptions'], hasLength(2));
 
@@ -392,9 +381,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(schedule['exceptions'], hasLength(1));
 
-    await tester.tap(
-      find.widgetWithText(OutlinedButton, 'Pause availability'),
-    );
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Pause availability'));
     await tester.pumpAndSettle();
     expect(schedule['enabled'], isFalse);
     expect(find.textContaining('Paused · Europe/Berlin'), findsOneWidget);
