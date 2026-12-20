@@ -149,6 +149,46 @@ void main() {
   });
 
   testWidgets(
+    'requires an explicit action to reactivate an inactive configured-market membership',
+    (tester) async {
+      final harness = await _qualificationWorkspaceHarness(
+        memberships: [
+          {
+            'id': 'membership-1',
+            'market_code': 'DE',
+            'active': false,
+            'market_enabled': true,
+            'version': 7,
+          },
+        ],
+      );
+      addTearDown(harness.close);
+
+      await tester.pumpWidget(harness.app);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Enroll in DE'), findsOneWidget);
+      expect(
+        find.text('Market enrollment confirmed'),
+        findsNothing,
+      );
+      expect(
+        harness.requests,
+        isNot(contains('PUT /v1/professional/markets/DE')),
+      );
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Enroll in DE'));
+      await tester.pumpAndSettle();
+
+      expect(
+        harness.requests,
+        contains('PUT /v1/professional/markets/DE'),
+      );
+      expect(find.text('Market enrollment confirmed'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'disables initial qualification enrollment when the configured market is disabled',
     (tester) async {
       final harness = await _qualificationWorkspaceHarness(
