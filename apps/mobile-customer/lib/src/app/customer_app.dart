@@ -504,6 +504,350 @@ class _ServicesScreenState extends State<ServicesScreen> {
   }
 }
 
+class CustomerGeographySelector extends StatefulWidget {
+  const CustomerGeographySelector({
+    required this.catalog,
+    required this.marketCode,
+    required this.locale,
+    required this.onChanged,
+    this.enabled = true,
+    super.key,
+  });
+
+  final CatalogRepository catalog;
+  final String marketCode;
+  final String locale;
+  final bool enabled;
+  final void Function(String? region, String? city, String? area) onChanged;
+
+  @override
+  State<CustomerGeographySelector> createState() =>
+      _CustomerGeographySelectorState();
+}
+
+class _CustomerGeographySelectorState extends State<CustomerGeographySelector> {
+  List<GeographyNode> _regions = const [];
+  List<GeographyNode> _cities = const [];
+  List<GeographyNode> _areas = const [];
+  String? _regionCode;
+  String? _cityCode;
+  String? _areaCode;
+  String? _error;
+  bool _regionsLoading = false;
+  bool _citiesLoading = false;
+  bool _areasLoading = false;
+  int _regionRequest = 0;
+  int _cityRequest = 0;
+  int _areaRequest = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadRegions());
+  }
+
+  @override
+  void didUpdateWidget(covariant CustomerGeographySelector oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.marketCode != widget.marketCode ||
+        oldWidget.locale != widget.locale) {
+      unawaited(_loadRegions());
+    }
+  }
+
+  Future<void> _loadRegions() async {
+    final request = ++_regionRequest;
+    _cityRequest++;
+    _areaRequest++;
+    setState(() {
+      _regions = const [];
+      _cities = const [];
+      _areas = const [];
+      _regionCode = null;
+      _cityCode = null;
+      _areaCode = null;
+      _regionsLoading = true;
+      _citiesLoading = false;
+      _areasLoading = false;
+      _error = null;
+    });
+    try {
+      final nodes = await widget.catalog.geographyChildren(
+        marketCode: widget.marketCode,
+        locale: widget.locale,
+        expectedLevel: 'region',
+      );
+      if (!mounted || request != _regionRequest) return;
+      setState(() => _regions = nodes);
+    } catch (error) {
+      if (!mounted || request != _regionRequest) return;
+      setState(() => _error = _locationErrorMessage(error));
+    } finally {
+      if (mounted && request == _regionRequest) {
+        setState(() => _regionsLoading = false);
+      }
+    }
+  }
+
+  Future<void> _selectRegion(String? value) async {
+    _cityRequest++;
+    _areaRequest++;
+    setState(() {
+      _regionCode = value;
+      _cityCode = null;
+      _areaCode = null;
+      _cities = const [];
+      _areas = const [];
+      _citiesLoading = value != null;
+      _areasLoading = false;
+      _error = null;
+    });
+    widget.onChanged(value, null, null);
+    if (value != null) await _loadCities(value);
+  }
+
+  Future<void> _loadCities(String regionCode) async {
+    final request = ++_cityRequest;
+    _areaRequest++;
+    setState(() {
+      _cities = const [];
+      _areas = const [];
+      _cityCode = null;
+      _areaCode = null;
+      _citiesLoading = true;
+      _areasLoading = false;
+      _error = null;
+    });
+    try {
+      final nodes = await widget.catalog.geographyChildren(
+        marketCode: widget.marketCode,
+        locale: widget.locale,
+        parentCode: regionCode,
+        expectedLevel: 'city',
+      );
+      if (!mounted ||
+          request != _cityRequest ||
+          _regionCode != regionCode) {
+        return;
+      }
+      setState(() => _cities = nodes);
+    } catch (error) {
+      if (!mounted ||
+          request != _cityRequest ||
+          _regionCode != regionCode) {
+        return;
+      }
+      setState(() => _error = _locationErrorMessage(error));
+    } finally {
+      if (mounted && request == _cityRequest) {
+        setState(() => _citiesLoading = false);
+      }
+    }
+  }
+
+  Future<void> _selectCity(String? value) async {
+    _areaRequest++;
+    setState(() {
+      _cityCode = value;
+      _areaCode = null;
+      _areas = const [];
+      _areasLoading = value != null;
+      _error = null;
+    });
+    widget.onChanged(_regionCode, value, null);
+    if (value != null) await _loadAreas(value);
+  }
+
+  Future<void> _loadAreas(String cityCode) async {
+    final request = ++_areaRequest;
+    setState(() {
+      _areas = const [];
+      _areaCode = null;
+      _areasLoading = true;
+      _error = null;
+    });
+    try {
+      final nodes = await widget.catalog.geographyChildren(
+        marketCode: widget.marketCode,
+        locale: widget.locale,
+        parentCode: cityCode,
+        expectedLevel: 'area',
+      );
+      if (!mounted ||
+          request != _areaRequest ||
+          _cityCode != cityCode) {
+        return;
+      }
+      setState(() => _areas = nodes);
+    } catch (error) {
+      if (!mounted ||
+          request != _areaRequest ||
+          _cityCode != cityCode) {
+        return;
+      }
+      setState(() => _error = _locationErrorMessage(error));
+    } finally {
+      if (mounted && request == _areaRequest) {
+        setState(() => _areasLoading = false);
+      }
+    }
+  }
+
+  void _selectArea(String? value) {
+    setState(() {
+      _areaCode = value;
+      _error = null;
+    });
+    widget.onChanged(_regionCode, _cityCode, value);
+  }
+
+  Future<void> _retry() async {
+    if (_regionCode == null) {
+      await _loadRegions();
+    } else if (_cityCode == null) {
+      await _loadCities(_regionCode!);
+    } else {
+      await _loadAreas(_cityCode!);
+    }
+  }
+
+  String _locationErrorMessage(Object error) {
+    if (error is ApiException && error.isUnauthorized) {
+      return 'Your session expired. Sign in again to load service locations.';
+    }
+    if (error is ApiException && error.statusCode == 503) {
+      return 'Location data is unavailable for this market. Try again later.';
+    }
+    return 'Could not load market locations. Check your connection and retry.';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final loading = _regionsLoading || _citiesLoading || _areasLoading;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (loading)
+          const LinearProgressIndicator(
+            semanticsLabel: 'Loading market locations',
+          ),
+        DropdownButtonFormField<String>(
+          key: const ValueKey('customer-region-dropdown'),
+          value: _regionCode,
+          decoration: const InputDecoration(labelText: 'Region'),
+          items: _regions
+              .map(
+                (node) => DropdownMenuItem(
+                  value: node.code,
+                  child: Text(node.label),
+                ),
+              )
+              .toList(growable: false),
+          onChanged: widget.enabled && !_regionsLoading && _regions.isNotEmpty
+              ? _selectRegion
+              : null,
+          validator: (value) =>
+              value == null ? 'Select a region from the market catalog.' : null,
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String>(
+          key: const ValueKey('customer-city-dropdown'),
+          value: _cityCode,
+          decoration: const InputDecoration(labelText: 'City'),
+          items: _cities
+              .map(
+                (node) => DropdownMenuItem(
+                  value: node.code,
+                  child: Text(node.label),
+                ),
+              )
+              .toList(growable: false),
+          onChanged:
+              widget.enabled &&
+                  _regionCode != null &&
+                  !_citiesLoading &&
+                  _cities.isNotEmpty
+              ? _selectCity
+              : null,
+          validator: (value) =>
+              value == null ? 'Select a city from the market catalog.' : null,
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String>(
+          key: const ValueKey('customer-area-dropdown'),
+          value: _areaCode,
+          decoration: const InputDecoration(labelText: 'Area'),
+          items: _areas
+              .map(
+                (node) => DropdownMenuItem(
+                  value: node.code,
+                  child: Text(node.label),
+                ),
+              )
+              .toList(growable: false),
+          onChanged:
+              widget.enabled &&
+                  _cityCode != null &&
+                  !_areasLoading &&
+                  _areas.isNotEmpty
+              ? _selectArea
+              : null,
+          validator: (value) =>
+              value == null ? 'Select an area from the market catalog.' : null,
+        ),
+        if (!_regionsLoading && _regions.isEmpty && _error == null)
+          const Semantics(
+            container: true,
+            liveRegion: true,
+            child: Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text('No regions are configured for this market.'),
+            ),
+          ),
+        if (_regionCode != null &&
+            !_citiesLoading &&
+            _cities.isEmpty &&
+            _error == null)
+          const Semantics(
+            container: true,
+            liveRegion: true,
+            child: Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text('No cities are available for this region.'),
+            ),
+          ),
+        if (_cityCode != null &&
+            !_areasLoading &&
+            _areas.isEmpty &&
+            _error == null)
+          const Semantics(
+            container: true,
+            liveRegion: true,
+            child: Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text('No areas are available for this city.'),
+            ),
+          ),
+        if (_error != null) ...[
+          const SizedBox(height: 8),
+          Semantics(
+            container: true,
+            liveRegion: true,
+            child: Text(
+              _error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
+          TextButton(
+            onPressed: widget.enabled ? _retry : null,
+            child: const Text('Retry locations'),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
 class OrderComposerScreen extends StatefulWidget {
   const OrderComposerScreen({
     required this.catalog,
@@ -527,10 +871,10 @@ class OrderComposerScreen extends StatefulWidget {
 }
 
 class _OrderComposerScreenState extends State<OrderComposerScreen> {
-  final _region = TextEditingController();
-  final _city = TextEditingController();
-  final _area = TextEditingController();
   final _formKey = GlobalKey<FormState>();
+  String? _regionCode;
+  String? _cityCode;
+  String? _areaCode;
   final Map<String, dynamic> _answers = {};
   late Future<PublishedServiceForm?> _form;
   DateTime _scheduledAt = DateTime.now().add(const Duration(hours: 2));
@@ -548,14 +892,6 @@ class _OrderComposerScreenState extends State<OrderComposerScreen> {
       market: widget.market,
       locale: widget.locale,
     );
-  }
-
-  @override
-  void dispose() {
-    _region.dispose();
-    _city.dispose();
-    _area.dispose();
-    super.dispose();
   }
 
   Future<void> _chooseSchedule() async {
@@ -602,9 +938,9 @@ class _OrderComposerScreenState extends State<OrderComposerScreen> {
         menuId: widget.item.menuId,
         scheduledAt: _scheduledAt,
         countryCode: widget.market,
-        regionCode: _region.text.trim(),
-        cityCode: _city.text.trim(),
-        areaCode: _area.text.trim(),
+        regionCode: _regionCode!,
+        cityCode: _cityCode!,
+        areaCode: _areaCode!,
         answers: form == null ? null : Map<String, dynamic>.from(_answers),
         idempotencyKey: _idempotencyKey,
       );
@@ -696,23 +1032,18 @@ class _OrderComposerScreenState extends State<OrderComposerScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                TextFormField(
-                  key: const ValueKey('service-region-field'),
-                  controller: _region,
-                  decoration: const InputDecoration(labelText: 'Region'),
-                  validator: _required,
-                ),
-                TextFormField(
-                  key: const ValueKey('service-city-field'),
-                  controller: _city,
-                  decoration: const InputDecoration(labelText: 'City'),
-                  validator: _required,
-                ),
-                TextFormField(
-                  key: const ValueKey('service-area-field'),
-                  controller: _area,
-                  decoration: const InputDecoration(labelText: 'Area'),
-                  validator: _required,
+                CustomerGeographySelector(
+                  catalog: widget.catalog,
+                  marketCode: widget.market,
+                  locale: widget.locale,
+                  enabled: !_busy,
+                  onChanged: (region, city, area) {
+                    setState(() {
+                      _regionCode = region;
+                      _cityCode = city;
+                      _areaCode = area;
+                    });
+                  },
                 ),
                 if (form != null) ...[
                   const SizedBox(height: 20),
