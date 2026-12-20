@@ -278,6 +278,14 @@ void main() {
           final body = jsonDecode(
             await utf8.decoder.bind(request).join(),
           ) as Map<String, dynamic>;
+          if (body['timezone'] != 'Europe/Berlin') {
+            await _writeJson(
+              request,
+              {'message': 'invalid timezone'},
+              statusCode: HttpStatus.unprocessableEntity,
+            );
+            return;
+          }
           version++;
           schedule = {
             'timezone': body['timezone'],
@@ -344,6 +352,25 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    Finder field(String label) => find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField && widget.decoration?.labelText == label,
+    );
+    await tester.enterText(
+      field('IANA timezone (for example Europe/Berlin)'),
+      'Invalid/Timezone',
+    );
+    await tester.tap(
+      find.widgetWithText(FilledButton, 'Add weekly availability window'),
+    );
+    await tester.pumpAndSettle();
+    expect(schedule['version'], 2);
+    expect(schedule['weekly_windows'], hasLength(1));
+    await tester.enterText(
+      field('IANA timezone (for example Europe/Berlin)'),
+      'Europe/Berlin',
+    );
+
     await tester.tap(find.byTooltip('Remove availability window'));
     await tester.pumpAndSettle();
     expect(schedule['weekly_windows'], isEmpty);
@@ -354,10 +381,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(schedule['weekly_windows'], hasLength(1));
 
-    Finder field(String label) => find.byWidgetPredicate(
-      (widget) =>
-          widget is TextField && widget.decoration?.labelText == label,
-    );
     await tester.enterText(field('Date (YYYY-MM-DD)'), '2026-12-22');
     await tester.tap(
       find.widgetWithText(OutlinedButton, 'Add date exception'),
@@ -383,7 +406,7 @@ void main() {
     expect(schedule['enabled'], isTrue);
     expect(schedule['weekly_windows'], hasLength(1));
     expect(schedule['exceptions'], hasLength(1));
-    expect(ifMatches, ['"2"', '"3"', '"4"', '"5"', '"6"', '"7"']);
+    expect(ifMatches, ['"2"', '"2"', '"3"', '"4"', '"5"', '"6"', '"7"']);
   });
 }
 
