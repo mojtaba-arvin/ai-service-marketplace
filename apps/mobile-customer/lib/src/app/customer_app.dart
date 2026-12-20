@@ -780,11 +780,10 @@ class _CustomerGeographySelectorState extends State<CustomerGeographySelector> {
                 ),
               )
               .toList(growable: false),
-          onChanged:
-              widget.enabled &&
-                  _regionCode != null &&
-                  !_citiesLoading &&
-                  _cities.isNotEmpty
+          onChanged: widget.enabled &&
+              _regionCode != null &&
+              !_citiesLoading &&
+              _cities.isNotEmpty
               ? _selectCity
               : null,
           validator: (value) => _regionCode != null && value == null
@@ -804,11 +803,10 @@ class _CustomerGeographySelectorState extends State<CustomerGeographySelector> {
                 ),
               )
               .toList(growable: false),
-          onChanged:
-              widget.enabled &&
-                  _cityCode != null &&
-                  !_areasLoading &&
-                  _areas.isNotEmpty
+          onChanged: widget.enabled &&
+              _cityCode != null &&
+              !_areasLoading &&
+              _areas.isNotEmpty
               ? _selectArea
               : null,
           validator: (value) => _cityCode != null && value == null
@@ -816,7 +814,7 @@ class _CustomerGeographySelectorState extends State<CustomerGeographySelector> {
               : null,
         ),
         if (!_regionsLoading && _regions.isEmpty && _error == null)
-          const Semantics(
+          Semantics(
             container: true,
             liveRegion: true,
             child: Padding(
@@ -828,7 +826,7 @@ class _CustomerGeographySelectorState extends State<CustomerGeographySelector> {
             !_citiesLoading &&
             _cities.isEmpty &&
             _error == null)
-          const Semantics(
+          Semantics(
             container: true,
             liveRegion: true,
             child: Padding(
@@ -840,7 +838,7 @@ class _CustomerGeographySelectorState extends State<CustomerGeographySelector> {
             !_areasLoading &&
             _areas.isEmpty &&
             _error == null)
-          const Semantics(
+          Semantics(
             container: true,
             liveRegion: true,
             child: Padding(
