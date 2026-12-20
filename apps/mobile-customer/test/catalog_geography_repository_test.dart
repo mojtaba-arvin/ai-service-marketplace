@@ -34,81 +34,84 @@ Map<String, dynamic> _page({
 };
 
 void main() {
-  test('loads every geography page with exact market and parent scope', () async {
-    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    final requests = <Uri>[];
-    final subscription = server.listen((request) {
-      unawaited(() async {
-        requests.add(request.uri);
-        final offset = int.parse(request.uri.queryParameters['offset']!);
-        if (offset == 0) {
-          await _writeJson(
-            request,
-            _page(
-              market: 'OM',
-              offset: 0,
-              total: 2,
-              nextOffset: 1,
-              nodes: [
-                {
-                  'code': 'city-1',
-                  'level': 'city',
-                  'label': 'Muscat',
-                  'parent_code': 'region-1',
-                },
-              ],
-            ),
-          );
-        } else {
-          await _writeJson(
-            request,
-            _page(
-              market: 'OM',
-              offset: 1,
-              total: 2,
-              nodes: [
-                {
-                  'code': 'city-2',
-                  'level': 'city',
-                  'label': 'Seeb',
-                  'parent_code': 'region-1',
-                },
-              ],
-            ),
-          );
-        }
-      }());
-    });
-    final api = MarketplaceApi(
-      baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
-      client: HttpClient(),
-    );
-    addTearDown(() async {
-      api.close(force: true);
-      await subscription.cancel();
-      await server.close(force: true);
-    });
+  test(
+    'loads every geography page with exact market and parent scope',
+    () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final requests = <Uri>[];
+      final subscription = server.listen((request) {
+        unawaited(() async {
+          requests.add(request.uri);
+          final offset = int.parse(request.uri.queryParameters['offset']!);
+          if (offset == 0) {
+            await _writeJson(
+              request,
+              _page(
+                market: 'OM',
+                offset: 0,
+                total: 2,
+                nextOffset: 1,
+                nodes: [
+                  {
+                    'code': 'city-1',
+                    'level': 'city',
+                    'label': 'Muscat',
+                    'parent_code': 'region-1',
+                  },
+                ],
+              ),
+            );
+          } else {
+            await _writeJson(
+              request,
+              _page(
+                market: 'OM',
+                offset: 1,
+                total: 2,
+                nodes: [
+                  {
+                    'code': 'city-2',
+                    'level': 'city',
+                    'label': 'Seeb',
+                    'parent_code': 'region-1',
+                  },
+                ],
+              ),
+            );
+          }
+        }());
+      });
+      final api = MarketplaceApi(
+        baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+        client: HttpClient(),
+      );
+      addTearDown(() async {
+        api.close(force: true);
+        await subscription.cancel();
+        await server.close(force: true);
+      });
 
-    final nodes = await CatalogRepository(api: api).geographyChildren(
-      marketCode: 'om',
-      locale: 'en',
-      expectedLevel: 'city',
-      parentCode: 'region-1',
-    );
+      final nodes = await CatalogRepository(api: api).geographyChildren(
+        marketCode: 'om',
+        locale: 'en',
+        expectedLevel: 'city',
+        parentCode: 'region-1',
+      );
 
-    expect(nodes.map((node) => node.code), ['city-1', 'city-2']);
-    expect(requests, hasLength(2));
-    for (final request in requests) {
-      expect(request.path, '/v1/markets/OM/geography');
-      expect(request.queryParameters['locale'], 'en');
-      expect(request.queryParameters['parent_code'], 'region-1');
-      expect(request.queryParameters['limit'], '100');
-    }
-    expect(requests.map((request) => request.queryParameters['offset']), [
-      '0',
-      '1',
-    ]);
-  });
+      expect(nodes.map((node) => node.code), ['city-1', 'city-2']);
+      expect(requests, hasLength(2));
+      for (final request in requests) {
+        expect(request.path, '/v1/markets/OM/geography');
+        expect(request.queryParameters['locale'], 'en');
+        expect(request.queryParameters['parent_code'], 'region-1');
+        expect(request.queryParameters['limit'], '100');
+      }
+      expect(requests.map((request) => request.queryParameters['offset']), [
+        '0',
+        '1',
+      ]);
+    },
+  );
 
   test('rejects a response for a different market', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
