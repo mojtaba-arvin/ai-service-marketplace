@@ -500,7 +500,10 @@ void main() {
       await tester.tap(find.text('cleaning').last);
       await _pumpAndSettleBounded(tester);
       expect(find.widgetWithText(TextField, 'Repair details'), findsNothing);
-      expect(find.widgetWithText(TextField, 'Repair instructions'), findsNothing);
+      expect(
+        find.widgetWithText(TextField, 'Repair instructions'),
+        findsNothing,
+      );
       await tester.enterText(
         find.widgetWithText(TextField, 'Cleaning notes'),
         'Standard clean',
