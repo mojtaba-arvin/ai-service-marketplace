@@ -767,7 +767,13 @@ class _ProfessionalManagementViewState
             onChanged: _busy
                 ? null
                 : (value) {
-                    if (value != null) _loadAreas(value);
+                    if (value == null) return;
+                    setState(() {
+                      _selectedCity = value;
+                      _selectedArea = null;
+                      _areas = const [];
+                    });
+                    _loadAreas(value);
                   },
           ),
           DropdownButtonFormField<String>(
