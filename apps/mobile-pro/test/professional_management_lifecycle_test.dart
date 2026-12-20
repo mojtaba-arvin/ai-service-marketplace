@@ -167,7 +167,7 @@ void main() {
     Finder geographyField(String label) => find.byWidgetPredicate(
       (widget) =>
           widget is DropdownButtonFormField<String> &&
-          widget.decoration?.labelText == label,
+          widget.decoration.labelText == label,
     );
 
     await tester.tap(geographyField('Region'));
