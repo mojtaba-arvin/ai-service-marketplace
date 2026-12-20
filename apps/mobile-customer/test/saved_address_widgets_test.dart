@@ -53,7 +53,8 @@ class FakeSavedAddressStore implements SavedAddressStore {
       region: input.region,
       postalCode: input.postalCode,
       countryCode: input.countryCode,
-      formattedAddress: '${input.addressLine1}, ${input.locality}, ${input.countryCode}',
+      formattedAddress:
+          '${input.addressLine1}, ${input.locality}, ${input.countryCode}',
       isDefault: old.isDefault,
       createdAt: old.createdAt,
       updatedAt: DateTime.utc(2026, 12, 20),
