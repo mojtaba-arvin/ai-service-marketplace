@@ -580,7 +580,7 @@
     ],
     "passes": false,
     "verified_by": null,
-    "notes": "Implementation merged (PR #49). passes remains false."
+    "notes": "Implementation merged (PR #49). PostgreSQL-backed tests cover requester ownership and cross-tenant non-disclosure, inactive support-agent access denial, and permission revocation on the next request. Exact main CI run #50523565230 ran go test -race ./... with TEST_DATABASE_URL configured; package apps/api/internal/marketplace passed. passes remains false and verified_by null pending maintainer acceptance."
   },
   {
     "id": "SUP-002",
@@ -600,7 +600,7 @@
     ],
     "passes": false,
     "verified_by": null,
-    "notes": "Implementation is present in support_cases.go and migration 021: case creation, assignment and status transitions append actor/action/reason/before-after events in the same transaction; PostgreSQL rejects UPDATE/DELETE. Integration coverage verifies the lifecycle and event count. maintainer verification evidence is pending; passes remains false."
+    "notes": "Implementation is present in support_cases.go and migration 021. PostgreSQL-backed tests assert actor/action/reason/before/after snapshots for create, assignment and transition; reject UPDATE/DELETE against audit rows; preserve audit history; and cover concurrent transitions/assignments. Exact main CI run #50523565230 ran go test -race ./... with TEST_DATABASE_URL configured; package apps/api/internal/marketplace passed. Security run #50523565251 passed. passes remains false and verified_by null pending maintainer acceptance."
   },
   {
     "id": "ADMIN-001",
