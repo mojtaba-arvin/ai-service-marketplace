@@ -608,6 +608,7 @@ class _CustomerGeographySelectorState extends State<CustomerGeographySelector> {
       _citiesLoading = value != null;
       _areasLoading = false;
       _error = null;
+      _sessionExpired = false;
     });
     widget.onChanged(value, null, null);
     if (value != null) await _loadCities(value);
@@ -624,6 +625,7 @@ class _CustomerGeographySelectorState extends State<CustomerGeographySelector> {
       _citiesLoading = true;
       _areasLoading = false;
       _error = null;
+      _sessionExpired = false;
     });
     try {
       final nodes = await widget.catalog.geographyChildren(
@@ -663,6 +665,7 @@ class _CustomerGeographySelectorState extends State<CustomerGeographySelector> {
       _areas = const [];
       _areasLoading = value != null;
       _error = null;
+      _sessionExpired = false;
     });
     widget.onChanged(_regionCode, value, null);
     if (value != null) await _loadAreas(value);
@@ -675,6 +678,7 @@ class _CustomerGeographySelectorState extends State<CustomerGeographySelector> {
       _areaCode = null;
       _areasLoading = true;
       _error = null;
+      _sessionExpired = false;
     });
     try {
       final nodes = await widget.catalog.geographyChildren(
@@ -710,6 +714,7 @@ class _CustomerGeographySelectorState extends State<CustomerGeographySelector> {
     setState(() {
       _areaCode = value;
       _error = null;
+      _sessionExpired = false;
     });
     widget.onChanged(_regionCode, _cityCode, value);
   }
