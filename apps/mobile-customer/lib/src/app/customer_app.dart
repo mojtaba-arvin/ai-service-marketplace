@@ -755,10 +755,8 @@ class _CustomerGeographySelectorState extends State<CustomerGeographySelector> {
           decoration: const InputDecoration(labelText: 'Region'),
           items: _regions
               .map(
-                (node) => DropdownMenuItem(
-                  value: node.code,
-                  child: Text(node.label),
-                ),
+                (node) =>
+                    DropdownMenuItem(value: node.code, child: Text(node.label)),
               )
               .toList(growable: false),
           onChanged: widget.enabled && !_regionsLoading && _regions.isNotEmpty
@@ -774,16 +772,15 @@ class _CustomerGeographySelectorState extends State<CustomerGeographySelector> {
           decoration: const InputDecoration(labelText: 'City'),
           items: _cities
               .map(
-                (node) => DropdownMenuItem(
-                  value: node.code,
-                  child: Text(node.label),
-                ),
+                (node) =>
+                    DropdownMenuItem(value: node.code, child: Text(node.label)),
               )
               .toList(growable: false),
-          onChanged: widget.enabled &&
-              _regionCode != null &&
-              !_citiesLoading &&
-              _cities.isNotEmpty
+          onChanged:
+              widget.enabled &&
+                  _regionCode != null &&
+                  !_citiesLoading &&
+                  _cities.isNotEmpty
               ? _selectCity
               : null,
           validator: (value) => _regionCode != null && value == null
@@ -797,16 +794,15 @@ class _CustomerGeographySelectorState extends State<CustomerGeographySelector> {
           decoration: const InputDecoration(labelText: 'Area'),
           items: _areas
               .map(
-                (node) => DropdownMenuItem(
-                  value: node.code,
-                  child: Text(node.label),
-                ),
+                (node) =>
+                    DropdownMenuItem(value: node.code, child: Text(node.label)),
               )
               .toList(growable: false),
-          onChanged: widget.enabled &&
-              _cityCode != null &&
-              !_areasLoading &&
-              _areas.isNotEmpty
+          onChanged:
+              widget.enabled &&
+                  _cityCode != null &&
+                  !_areasLoading &&
+                  _areas.isNotEmpty
               ? _selectArea
               : null,
           validator: (value) => _cityCode != null && value == null
