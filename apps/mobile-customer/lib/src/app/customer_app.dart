@@ -787,8 +787,9 @@ class _CustomerGeographySelectorState extends State<CustomerGeographySelector> {
                   _cities.isNotEmpty
               ? _selectCity
               : null,
-          validator: (value) =>
-              value == null ? 'Select a city from the market catalog.' : null,
+          validator: (value) => _regionCode != null && value == null
+              ? 'Select a city from the market catalog.'
+              : null,
         ),
         const SizedBox(height: 12),
         DropdownButtonFormField<String>(
@@ -810,8 +811,9 @@ class _CustomerGeographySelectorState extends State<CustomerGeographySelector> {
                   _areas.isNotEmpty
               ? _selectArea
               : null,
-          validator: (value) =>
-              value == null ? 'Select an area from the market catalog.' : null,
+          validator: (value) => _cityCode != null && value == null
+              ? 'Select an area from the market catalog.'
+              : null,
         ),
         if (!_regionsLoading && _regions.isEmpty && _error == null)
           const Semantics(
