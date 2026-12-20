@@ -185,6 +185,16 @@ class _ProfessionalManagementViewState
       return;
     }
     try {
+      if (mounted) {
+        setState(() {
+          _regions = const [];
+          _cities = const [];
+          _areas = const [];
+          _selectedRegion = null;
+          _selectedCity = null;
+          _selectedArea = null;
+        });
+      }
       final nodes = await _allGeography(market: market);
       if (!mounted ||
           request != _geographyRequestGeneration ||
@@ -722,6 +732,7 @@ class _ProfessionalManagementViewState
                       _selectedRegion = null;
                       _selectedCity = null;
                       _selectedArea = null;
+                      _regions = const [];
                       _cities = const [];
                       _areas = const [];
                     });
@@ -1032,6 +1043,7 @@ class _ProfessionalGeographySelectorState
       _region = null;
       _city = null;
       _area = null;
+      _regions = const [];
       _cities = const [];
       _areas = const [];
       _loadRegions();
@@ -1067,6 +1079,12 @@ class _ProfessionalGeographySelectorState
     setState(() {
       _loading = true;
       _unavailable = false;
+      _regions = const [];
+      _cities = const [];
+      _areas = const [];
+      _region = null;
+      _city = null;
+      _area = null;
     });
     try {
       final result = await _loadAll(marketCode: marketCode);
