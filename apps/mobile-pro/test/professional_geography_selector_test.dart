@@ -12,9 +12,9 @@ import 'package:marketplace_pro/src/professional/professional_management_view.da
 import 'package:marketplace_pro/src/professional/professional_market_repository.dart';
 
 void main() {
-  testWidgets('keeps geography disabled until market enrollment is confirmed', (
-    tester,
-  ) async {
+  testWidgets(
+    'keeps geography disabled until market enrollment is confirmed',
+    (tester) async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     var requests = 0;
     final subscription = server.listen((request) {
@@ -48,9 +48,9 @@ void main() {
     expect(requests, 0);
   });
 
-  testWidgets('loads dependent geography only from the selected market', (
-    tester,
-  ) async {
+  testWidgets(
+    'loads dependent geography only from the selected market',
+    (tester) async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final requestedParents = <String?>[];
     final subscription = server.listen((request) {
@@ -343,9 +343,9 @@ void main() {
     },
   );
 
-  testWidgets('refreshes authoritative state after a service-area conflict', (
-    tester,
-  ) async {
+  testWidgets(
+    'refreshes authoritative state after a service-area conflict',
+    (tester) async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final calls = <String>[];
     final subscription = server.listen((request) {
@@ -478,9 +478,9 @@ void main() {
     );
   });
 
-  testWidgets('keeps a paused availability schedule read-only until resumed', (
-    tester,
-  ) async {
+  testWidgets(
+    'keeps a paused availability schedule read-only until resumed',
+    (tester) async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final calls = <String>[];
     final subscription = server.listen((request) {
@@ -1018,9 +1018,9 @@ void main() {
     },
   );
 
-  testWidgets('requires an explicit action to reactivate an enabled market', (
-    tester,
-  ) async {
+  testWidgets(
+    'requires an explicit action to reactivate an enabled market',
+    (tester) async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final calls = <String>[];
     var active = false;
