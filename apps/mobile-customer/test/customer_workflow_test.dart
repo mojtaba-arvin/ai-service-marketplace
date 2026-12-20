@@ -344,38 +344,39 @@ class _PendingSessionStore extends MemorySessionStore {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('customer can request and verify an OTP challenge', (
-    tester,
-  ) async {
-    final api = _testApi();
-    addTearDown(() => api.close(force: true));
-    final sessions = MemorySessionStore();
-    final auth = _FakeAuthRepository(api: api, sessions: sessions);
-    var signedIn = false;
+  testWidgets(
+    'customer can request and verify an OTP challenge',
+    (tester) async {
+      final api = _testApi();
+      addTearDown(() => api.close(force: true));
+      final sessions = MemorySessionStore();
+      final auth = _FakeAuthRepository(api: api, sessions: sessions);
+      var signedIn = false;
 
-    await tester.pumpWidget(
-      MaterialApp(
-        home: OtpSignInScreen(
-          auth: auth,
-          onSignedIn: () async {
-            signedIn = true;
-          },
+      await tester.pumpWidget(
+        MaterialApp(
+          home: OtpSignInScreen(
+            auth: auth,
+            onSignedIn: () async {
+              signedIn = true;
+            },
+          ),
         ),
-      ),
-    );
-    await tester.enterText(find.byType(TextField).first, '+96890000000');
-    await tester.tap(find.text('Request code'));
-    await _pumpAndSettleBounded(tester);
+      );
+      await tester.enterText(find.byType(TextField).first, '+96890000000');
+      await tester.tap(find.text('Request code'));
+      await _pumpAndSettleBounded(tester);
 
-    expect(find.text('Verify your phone'), findsOneWidget);
-    await tester.enterText(find.byType(TextField).first, '123456');
-    await tester.tap(find.text('Verify and continue'));
-    await _pumpAndSettleBounded(tester);
+      expect(find.text('Verify your phone'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).first, '123456');
+      await tester.tap(find.text('Verify and continue'));
+      await _pumpAndSettleBounded(tester);
 
-    expect(signedIn, isTrue);
-    expect((await sessions.read())?.accessToken, 'access-test');
-    expect((await sessions.read())?.refreshToken, 'refresh-test');
-  });
+      expect(signedIn, isTrue);
+      expect((await sessions.read())?.accessToken, 'access-test');
+      expect((await sessions.read())?.refreshToken, 'refresh-test');
+    },
+  );
 
   testWidgets(
     'catalog network errors expose retry and accessible empty state',
@@ -421,136 +422,137 @@ void main() {
     },
   );
 
-  testWidgets('customer can discover a visible service and schedule an order', (
-    tester,
-  ) async {
-    final api = _testApi();
-    addTearDown(() => api.close(force: true));
-    final catalog = _FakeCatalogRepository(api: api);
-    final orders = _FakeOrderRepository(api: api);
+  testWidgets(
+    'customer can discover a visible service and schedule an order',
+    (tester) async {
+      final api = _testApi();
+      addTearDown(() => api.close(force: true));
+      final catalog = _FakeCatalogRepository(api: api);
+      final orders = _FakeOrderRepository(api: api);
 
-    await tester.pumpWidget(
-      MaterialApp(
-        home: ServicesScreen(
-          catalog: catalog,
-          orders: orders,
-          onSessionExpired: () {},
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ServicesScreen(
+            catalog: catalog,
+            orders: orders,
+            onSessionExpired: () {},
+          ),
         ),
-      ),
-    );
-    await _pumpAndSettleBounded(tester);
-    expect(find.text('Home Cleaning'), findsOneWidget);
-    expect(find.text('OMR 125.00'), findsOneWidget);
+      );
+      await _pumpAndSettleBounded(tester);
+      expect(find.text('Home Cleaning'), findsOneWidget);
+      expect(find.text('OMR 125.00'), findsOneWidget);
 
-    await tester.tap(find.text('Home Cleaning'));
-    await _pumpAndSettleBounded(tester);
-    expect(find.text('Schedule service'), findsOneWidget);
+      await tester.tap(find.text('Home Cleaning'));
+      await _pumpAndSettleBounded(tester);
+      expect(find.text('Schedule service'), findsOneWidget);
 
-    final regionField = find.byKey(
-      const ValueKey('customer-region-dropdown'),
-    );
-    final cityField = find.byKey(const ValueKey('customer-city-dropdown'));
-    final areaField = find.byKey(const ValueKey('customer-area-dropdown'));
-    await tester.ensureVisible(regionField);
-    await tester.tap(regionField);
-    await _pumpAndSettleBounded(tester);
-    await tester.tap(find.text('Region One').last);
-    await _pumpAndSettleBounded(tester);
-    await tester.ensureVisible(cityField);
-    await tester.tap(cityField);
-    await _pumpAndSettleBounded(tester);
-    await tester.tap(find.text('City One').last);
-    await _pumpAndSettleBounded(tester);
-    await tester.ensureVisible(areaField);
-    await tester.tap(areaField);
-    await _pumpAndSettleBounded(tester);
-    await tester.tap(find.text('Area One').last);
-    await _pumpAndSettleBounded(tester);
+      final regionField = find.byKey(
+        const ValueKey('customer-region-dropdown'),
+      );
+      final cityField = find.byKey(const ValueKey('customer-city-dropdown'));
+      final areaField = find.byKey(const ValueKey('customer-area-dropdown'));
+      await tester.ensureVisible(regionField);
+      await tester.tap(regionField);
+      await _pumpAndSettleBounded(tester);
+      await tester.tap(find.text('Region One').last);
+      await _pumpAndSettleBounded(tester);
+      await tester.ensureVisible(cityField);
+      await tester.tap(cityField);
+      await _pumpAndSettleBounded(tester);
+      await tester.tap(find.text('City One').last);
+      await _pumpAndSettleBounded(tester);
+      await tester.ensureVisible(areaField);
+      await tester.tap(areaField);
+      await _pumpAndSettleBounded(tester);
+      await tester.tap(find.text('Area One').last);
+      await _pumpAndSettleBounded(tester);
 
-    final serviceTypeField = find.byWidgetPredicate(
-      (widget) =>
-          widget is DropdownButtonFormField<Object?> &&
-          widget.decoration.labelText == 'Service type',
-    );
-    await tester.ensureVisible(serviceTypeField);
-    await _pumpAndSettleBounded(tester);
-    await tester.tap(serviceTypeField);
-    await _pumpAndSettleBounded(tester);
-    await tester.tap(find.text('repair').last);
-    await _pumpAndSettleBounded(tester);
-    expect(find.widgetWithText(TextField, 'Repair details'), findsOneWidget);
-    expect(
-      find.widgetWithText(TextField, 'Repair instructions'),
-      findsOneWidget,
-    );
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Repair details'),
-      'Leaking kitchen tap',
-    );
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Repair instructions'),
-      'Check seals',
-    );
-    expect(find.text('Fallback note'), findsOneWidget);
-    await tester.ensureVisible(serviceTypeField);
-    await _pumpAndSettleBounded(tester);
-    await tester.tap(serviceTypeField);
-    await _pumpAndSettleBounded(tester);
-    await tester.tap(find.text('cleaning').last);
-    await _pumpAndSettleBounded(tester);
-    expect(find.widgetWithText(TextField, 'Repair details'), findsNothing);
-    expect(find.widgetWithText(TextField, 'Repair instructions'), findsNothing);
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Cleaning notes'),
-      'Standard clean',
-    );
+      final serviceTypeField = find.byWidgetPredicate(
+        (widget) =>
+            widget is DropdownButtonFormField<Object?> &&
+            widget.decoration.labelText == 'Service type',
+      );
+      await tester.ensureVisible(serviceTypeField);
+      await _pumpAndSettleBounded(tester);
+      await tester.tap(serviceTypeField);
+      await _pumpAndSettleBounded(tester);
+      await tester.tap(find.text('repair').last);
+      await _pumpAndSettleBounded(tester);
+      expect(find.widgetWithText(TextField, 'Repair details'), findsOneWidget);
+      expect(
+        find.widgetWithText(TextField, 'Repair instructions'),
+        findsOneWidget,
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Repair details'),
+        'Leaking kitchen tap',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Repair instructions'),
+        'Check seals',
+      );
+      expect(find.text('Fallback note'), findsOneWidget);
+      await tester.ensureVisible(serviceTypeField);
+      await _pumpAndSettleBounded(tester);
+      await tester.tap(serviceTypeField);
+      await _pumpAndSettleBounded(tester);
+      await tester.tap(find.text('cleaning').last);
+      await _pumpAndSettleBounded(tester);
+      expect(find.widgetWithText(TextField, 'Repair details'), findsNothing);
+      expect(find.widgetWithText(TextField, 'Repair instructions'), findsNothing);
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Cleaning notes'),
+        'Standard clean',
+      );
 
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Instructions'),
-      'Keep pets safe',
-    );
-    await tester.tap(find.text('Add item'));
-    await _pumpAndSettleBounded(tester);
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Item 1'),
-      'Living room',
-    );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Instructions'),
+        'Keep pets safe',
+      );
+      await tester.tap(find.text('Add item'));
+      await _pumpAndSettleBounded(tester);
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Item 1'),
+        'Living room',
+      );
 
-    final submitOrder = find.text('Create scheduled order');
-    await tester.scrollUntilVisible(
-      submitOrder,
-      250,
-      scrollable: find.byType(Scrollable).last,
-    );
-    await _pumpAndSettleBounded(tester);
-    await tester.tap(submitOrder);
-    await _pumpAndSettleBounded(tester);
+      final submitOrder = find.text('Create scheduled order');
+      await tester.scrollUntilVisible(
+        submitOrder,
+        250,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await _pumpAndSettleBounded(tester);
+      await tester.tap(submitOrder);
+      await _pumpAndSettleBounded(tester);
 
-    expect(find.text('Order details'), findsOneWidget);
-    expect(find.text('Order order-1'), findsOneWidget);
-    expect(find.text('Price version: price-v1'), findsOneWidget);
-    expect(find.text('Form version: form-v1'), findsOneWidget);
-    expect(
-      find.text('Service area: OM · region-1 · city-1 · area-1'),
-      findsOneWidget,
-    );
-    expect(orders.submittedOrder?['menu_id'], 'menu-1');
-    expect(orders.submittedOrder?['country_code'], 'OM');
-    expect(orders.submittedOrder?['region_code'], 'region-1');
-    expect(orders.submittedOrder?['city_code'], 'city-1');
-    expect(orders.submittedOrder?['area_code'], 'area-1');
-    expect(orders.submittedOrder?['scheduled_at'], isA<String>());
-    final answers = orders.submittedOrder?['answers'] as Map<String, dynamic>;
-    expect(answers['service_type'], 'cleaning');
-    expect(answers['cleaning_notes'], 'Standard clean');
-    expect(answers.containsKey('repair_details'), isFalse);
-    expect(answers.containsKey('fallback_note'), isFalse);
-    final details = answers['details'] as Map<String, dynamic>;
-    expect(details['instructions'], 'Keep pets safe');
-    expect(details.containsKey('repair_instructions'), isFalse);
-    expect(answers['rooms'], ['Living room']);
-    expect(orders.submittedIdempotencyKey, startsWith('customer-order-'));
-  });
+      expect(find.text('Order details'), findsOneWidget);
+      expect(find.text('Order order-1'), findsOneWidget);
+      expect(find.text('Price version: price-v1'), findsOneWidget);
+      expect(find.text('Form version: form-v1'), findsOneWidget);
+      expect(
+        find.text('Service area: OM · region-1 · city-1 · area-1'),
+        findsOneWidget,
+      );
+      expect(orders.submittedOrder?['menu_id'], 'menu-1');
+      expect(orders.submittedOrder?['country_code'], 'OM');
+      expect(orders.submittedOrder?['region_code'], 'region-1');
+      expect(orders.submittedOrder?['city_code'], 'city-1');
+      expect(orders.submittedOrder?['area_code'], 'area-1');
+      expect(orders.submittedOrder?['scheduled_at'], isA<String>());
+      final answers = orders.submittedOrder?['answers'] as Map<String, dynamic>;
+      expect(answers['service_type'], 'cleaning');
+      expect(answers['cleaning_notes'], 'Standard clean');
+      expect(answers.containsKey('repair_details'), isFalse);
+      expect(answers.containsKey('fallback_note'), isFalse);
+      final details = answers['details'] as Map<String, dynamic>;
+      expect(details['instructions'], 'Keep pets safe');
+      expect(details.containsKey('repair_instructions'), isFalse);
+      expect(answers['rooms'], ['Living room']);
+      expect(orders.submittedIdempotencyKey, startsWith('customer-order-'));
+    },
+  );
 
   testWidgets(
     'customer geography ignores a late city response for a previous region',
