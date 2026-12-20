@@ -157,11 +157,15 @@ class GeographyPage {
     final rawNodes = json['nodes'];
     if (rawNodes is! List ||
         rawNodes.any((node) => node is! Map<String, dynamic>)) {
-      throw const FormatException('The geography nodes response is invalid.');
+      throw const FormatException(
+        'The geography nodes response is invalid.',
+      );
     }
     final rawNextOffset = json['next_offset'];
     if (rawNextOffset != null && rawNextOffset is! int) {
-      throw const FormatException('The geography pagination cursor is invalid.');
+      throw const FormatException(
+        'The geography pagination cursor is invalid.',
+      );
     }
     return GeographyPage(
       marketCode: _requiredString(json, 'market_code'),
@@ -221,7 +225,9 @@ class CatalogRepository {
 
     while (true) {
       if (offset > maximumOffset || !visitedOffsets.add(offset)) {
-        throw const FormatException('The geography pagination cursor is invalid.');
+        throw const FormatException(
+          'The geography pagination cursor is invalid.',
+        );
       }
       final query = <String, String>{
         'locale': requestedLocale,
@@ -242,7 +248,9 @@ class CatalogRepository {
           page.limit != pageSize ||
           page.catalogVersion.isEmpty ||
           page.resolvedLocale.isEmpty) {
-        throw const FormatException('The geography page identity is inconsistent.');
+        throw const FormatException(
+          'The geography page identity is inconsistent.',
+        );
       }
       catalogVersion ??= page.catalogVersion;
       resolvedLocale ??= page.resolvedLocale;
@@ -262,7 +270,9 @@ class CatalogRepository {
                 ? node.parentCode != null
                 : node.parentCode != parentCode) ||
             !seenCodes.add(node.code)) {
-          throw const FormatException('The geography node hierarchy is invalid.');
+          throw const FormatException(
+            'The geography node hierarchy is invalid.',
+          );
         }
         nodes.add(node);
       }
@@ -278,7 +288,9 @@ class CatalogRepository {
           nextOffset <= offset ||
           nextOffset > maximumOffset ||
           nodes.length >= total) {
-        throw const FormatException('The geography pagination cursor did not advance.');
+        throw const FormatException(
+          'The geography pagination cursor did not advance.',
+        );
       }
       offset = nextOffset;
     }
