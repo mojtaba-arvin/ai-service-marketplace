@@ -631,10 +631,13 @@ void main() {
       await tester.tap(find.text('Region Two').last);
       await _pumpAndSettleBounded(tester);
 
-      final cityField = tester.widget<DropdownButtonFormField<String>>(
-        find.byKey(const ValueKey('customer-city-dropdown')),
+      final cityDropdown = tester.widget<DropdownButton<String>>(
+        find.descendant(
+          of: find.byKey(const ValueKey('customer-city-dropdown')),
+          matching: find.byType(DropdownButton<String>),
+        ),
       );
-      expect(cityField.items!.map((item) => item.value), ['city-2']);
+      expect(cityDropdown.items!.map((item) => item.value), ['city-2']);
       expect(selectedRegion, 'region-2');
       expect(selectedCity, isNull);
 
@@ -648,10 +651,16 @@ void main() {
       ]);
       await _pumpAndSettleBounded(tester);
 
-      final refreshedCityField = tester.widget<DropdownButtonFormField<String>>(
-        find.byKey(const ValueKey('customer-city-dropdown')),
+      final refreshedCityDropdown = tester.widget<DropdownButton<String>>(
+        find.descendant(
+          of: find.byKey(const ValueKey('customer-city-dropdown')),
+          matching: find.byType(DropdownButton<String>),
+        ),
       );
-      expect(refreshedCityField.items!.map((item) => item.value), ['city-2']);
+      expect(
+        refreshedCityDropdown.items!.map((item) => item.value),
+        ['city-2'],
+      );
       expect(find.text('City One'), findsNothing);
     },
   );
@@ -766,10 +775,13 @@ void main() {
       await tester.tap(find.text('Retry locations'));
       await _pumpAndSettleBounded(tester);
 
-      final regionField = tester.widget<DropdownButtonFormField<String>>(
-        find.byKey(const ValueKey('customer-region-dropdown')),
+      final regionDropdown = tester.widget<DropdownButton<String>>(
+        find.descendant(
+          of: find.byKey(const ValueKey('customer-region-dropdown')),
+          matching: find.byType(DropdownButton<String>),
+        ),
       );
-      expect(regionField.items!.map((item) => item.value), ['region-1']);
+      expect(regionDropdown.items!.map((item) => item.value), ['region-1']);
       expect(find.text('Retry locations'), findsNothing);
     },
   );
