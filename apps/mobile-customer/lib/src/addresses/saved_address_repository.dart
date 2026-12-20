@@ -174,7 +174,7 @@ class SavedAddressRepository {
       '/v1/customer/addresses/${Uri.encodeComponent(_requiredId(addressId))}',
       body: input.toJson(),
       query: _scope,
-      idempotencyKey: idempotencyKey ?? _newMutationKey(),
+      idempotencyKey: idempotencyKey,
       authenticated: true,
     );
     return _addressFromMutation(response);
@@ -184,7 +184,7 @@ class SavedAddressRepository {
     await api.delete(
       '/v1/customer/addresses/${Uri.encodeComponent(_requiredId(addressId))}',
       query: _scope,
-      idempotencyKey: idempotencyKey ?? _newMutationKey(),
+      idempotencyKey: idempotencyKey,
       authenticated: true,
     );
   }
@@ -193,7 +193,7 @@ class SavedAddressRepository {
     final response = await api.post(
       '/v1/customer/addresses/${Uri.encodeComponent(_requiredId(addressId))}/default',
       query: _scope,
-      idempotencyKey: idempotencyKey ?? _newMutationKey(),
+      idempotencyKey: idempotencyKey,
       authenticated: true,
     );
     if (response is! Map<String, dynamic> || response['is_default'] != true) {
@@ -212,7 +212,9 @@ class SavedAddressRepository {
     ];
     for (final (value, maxLength, isRequired) in fields) {
       if (value == null) {
-        if (isRequired) throw ArgumentError('Required saved-address field is missing.');
+        if (isRequired) {
+          throw ArgumentError('Required saved-address field is missing.');
+        }
         continue;
       }
       if (value.trim() != value ||
@@ -222,9 +224,11 @@ class SavedAddressRepository {
       }
     }
     if (input.countryCode != marketCode ||
-        input.countryCode.length != 2 ||
-        input.countryCode.toUpperCase() != input.countryCode ||
-        !RegExp(r'^[A-Z]{2}
+        !RegExp(r'^[A-Z]{2}$').hasMatch(input.countryCode)) {
+      throw ArgumentError('The address country must match the active market.');
+    }
+  }
+
   String _requiredId(String id) {
     if (id.trim().isEmpty || id != id.trim()) {
       throw ArgumentError.value(id, 'addressId');
@@ -239,7 +243,6 @@ class SavedAddressRepository {
     }
     return SavedAddress.fromJson(response['address'] as Map<String, dynamic>);
   }
-
 }
 
 String _requiredString(Map<String, dynamic> json, String key) {
@@ -271,62 +274,4 @@ DateTime? _optionalDateTime(Map<String, dynamic> json, String key) {
   final parsed = DateTime.tryParse(value);
   if (parsed == null) throw FormatException('Invalid $key.');
   return parsed;
-}
-).hasMatch(input.countryCode)) {
-      throw ArgumentError('The address country must match the active market.');
-    }
-  }
-
-  String _requiredId(String id) {
-    if (id.trim().isEmpty || id != id.trim()) {
-      throw ArgumentError.value(id, 'addressId');
-    }
-    return id;
-  }
-
-  SavedAddress _addressFromMutation(Object? response) {
-    if (response is! Map<String, dynamic> ||
-        response['address'] is! Map<String, dynamic>) {
-      throw const FormatException('The saved-address mutation response is invalid.');
-    }
-    return SavedAddress.fromJson(response['address'] as Map<String, dynamic>);
-  }
-
-  String _newMutationKey() {
-    final random = Random.secure();
-    final bytes = List<int>.generate(24, (_) => random.nextInt(256));
-    final suffix = bytes
-        .map((value) => value.toRadixString(16).padLeft(2, '0'))
-        .join();
-    return 'customer-address-$suffix';
-  }
-}
-
-String _requiredString(Map<String, dynamic> json, String key) {
-  final value = json[key];
-  if (value is! String || value.isEmpty) {
-    throw FormatException('Missing or invalid $key.');
-  }
-  return value;
-}
-
-String? _optionalString(Map<String, dynamic> json, String key) {
-  final value = json[key];
-  if (value == null) return null;
-  if (value is! String) throw FormatException('Invalid $key.');
-  return value;
-}
-
-double? _optionalDouble(Map<String, dynamic> json, String key) {
-  final value = json[key];
-  if (value == null) return null;
-  if (value is num && value.isFinite) return value.toDouble();
-  throw FormatException('Invalid $key.');
-}
-
-DateTime? _optionalDateTime(Map<String, dynamic> json, String key) {
-  final value = json[key];
-  if (value == null) return null;
-  if (value is! String) throw FormatException('Invalid $key.');
-  return DateTime.tryParse(value);
 }
