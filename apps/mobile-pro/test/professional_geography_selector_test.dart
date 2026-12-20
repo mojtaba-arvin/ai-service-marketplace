@@ -685,87 +685,86 @@ void main() {
   testWidgets('clears prior market regions and ignores a late previous catalog response', (
     tester,
   ) async {
-      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-      final austriaGate = Completer<void>();
-      final franceGate = Completer<void>();
-      final subscription = server.listen((request) {
-        unawaited(() async {
-          final marketCode = request.uri.path.split('/')[3];
-          if (marketCode == 'AT') await austriaGate.future;
-          if (marketCode == 'FR') await franceGate.future;
-          final region = switch (marketCode) {
-            'DE' => ('DE-BY', 'Bavaria'),
-            'AT' => ('AT-WIEN', 'Vienna'),
-            _ => ('FR-IDF', 'Ile-de-France'),
-          };
-          await _writeJson(request, {
-            'market_code': marketCode,
-            'resolved_locale': 'en',
-            'catalog_version': 'v1',
-            'total': 1,
-            'limit': 100,
-            'offset': 0,
-            'next_offset': null,
-            'nodes': [
-              {'code': region.$1, 'level': 'region', 'label': region.$2},
-            ],
-          });
-        }());
-      });
-      final api = MarketplaceApi(
-        baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
-        client: createTestHttpClient(),
-      );
-      addTearDown(() async {
-        api.close(force: true);
-        await subscription.cancel();
-        await server.close(force: true);
-      });
-
-      Widget selector(String marketCode) => MaterialApp(
-        home: Scaffold(
-          body: ProfessionalGeographySelector(
-            key: const ValueKey('market-geography'),
-            markets: ProfessionalMarketRepository(api: api),
-            marketCode: marketCode,
-            enabled: true,
-            onChanged: (region, city, area) {},
-          ),
-        ),
-      );
-      List<String?> regionCodes() =>
-          tester
-              .widget<DropdownButtonFormField<String>>(
-                find.byType(DropdownButtonFormField<String>).first,
-              )
-              .items!
-              .map((item) => item.value)
-              .toList();
-
-      await tester.pumpWidget(selector('DE'));
-      await tester.pumpAndSettle();
-      expect(regionCodes(), contains('DE-BY'));
-
-      await tester.pumpWidget(selector('AT'));
-      await tester.pump();
-      expect(regionCodes(), isEmpty);
-
-      await tester.pumpWidget(selector('FR'));
-      await tester.pump();
-      expect(regionCodes(), isEmpty);
-
-      franceGate.complete();
-      await tester.pumpAndSettle();
-      expect(regionCodes(), contains('FR-IDF'));
-
-      austriaGate.complete();
-      await tester.pumpAndSettle();
-      expect(regionCodes(), contains('FR-IDF'));
-      expect(regionCodes(), isNot(contains('AT-WIEN')));
-    },
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final austriaGate = Completer<void>();
+    final franceGate = Completer<void>();
+    final subscription = server.listen((request) {
+      unawaited(() async {
+        final marketCode = request.uri.path.split('/')[3];
+        if (marketCode == 'AT') await austriaGate.future;
+        if (marketCode == 'FR') await franceGate.future;
+        final region = switch (marketCode) {
+          'DE' => ('DE-BY', 'Bavaria'),
+          'AT' => ('AT-WIEN', 'Vienna'),
+          _ => ('FR-IDF', 'Ile-de-France'),
+        };
+        await _writeJson(request, {
+          'market_code': marketCode,
+          'resolved_locale': 'en',
+          'catalog_version': 'v1',
+          'total': 1,
+          'limit': 100,
+          'offset': 0,
+          'next_offset': null,
+          'nodes': [
+            {'code': region.$1, 'level': 'region', 'label': region.$2},
+          ],
+        });
+      }());
+    });
+    final api = MarketplaceApi(
+      baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+      client: createTestHttpClient(),
     );
+    addTearDown(() async {
+      api.close(force: true);
+      await subscription.cancel();
+      await server.close(force: true);
+    });
 
-    testWidgets('shows explicit empty management states', (tester) async {
+    Widget selector(String marketCode) => MaterialApp(
+      home: Scaffold(
+        body: ProfessionalGeographySelector(
+          key: const ValueKey('market-geography'),
+          markets: ProfessionalMarketRepository(api: api),
+          marketCode: marketCode,
+          enabled: true,
+          onChanged: (region, city, area) {},
+        ),
+      ),
+    );
+    List<String?> regionCodes() =>
+        tester
+            .widget<DropdownButtonFormField<String>>(
+              find.byType(DropdownButtonFormField<String>).first,
+            )
+            .items!
+            .map((item) => item.value)
+            .toList();
+
+    await tester.pumpWidget(selector('DE'));
+    await tester.pumpAndSettle();
+    expect(regionCodes(), contains('DE-BY'));
+
+    await tester.pumpWidget(selector('AT'));
+    await tester.pump();
+    expect(regionCodes(), isEmpty);
+
+    await tester.pumpWidget(selector('FR'));
+    await tester.pump();
+    expect(regionCodes(), isEmpty);
+
+    franceGate.complete();
+    await tester.pumpAndSettle();
+    expect(regionCodes(), contains('FR-IDF'));
+
+    austriaGate.complete();
+    await tester.pumpAndSettle();
+    expect(regionCodes(), contains('FR-IDF'));
+    expect(regionCodes(), isNot(contains('AT-WIEN')));
+  });
+
+  testWidgets('shows explicit empty management states', (tester) async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final subscription = server.listen((request) {
       unawaited(() async {
