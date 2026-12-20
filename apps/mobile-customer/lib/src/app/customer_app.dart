@@ -634,16 +634,12 @@ class _CustomerGeographySelectorState extends State<CustomerGeographySelector> {
         parentCode: regionCode,
         expectedLevel: 'city',
       );
-      if (!mounted ||
-          request != _cityRequest ||
-          _regionCode != regionCode) {
+      if (!mounted || request != _cityRequest || _regionCode != regionCode) {
         return;
       }
       setState(() => _cities = nodes);
     } catch (error) {
-      if (!mounted ||
-          request != _cityRequest ||
-          _regionCode != regionCode) {
+      if (!mounted || request != _cityRequest || _regionCode != regionCode) {
         return;
       }
       setState(() {
@@ -687,16 +683,12 @@ class _CustomerGeographySelectorState extends State<CustomerGeographySelector> {
         parentCode: cityCode,
         expectedLevel: 'area',
       );
-      if (!mounted ||
-          request != _areaRequest ||
-          _cityCode != cityCode) {
+      if (!mounted || request != _areaRequest || _cityCode != cityCode) {
         return;
       }
       setState(() => _areas = nodes);
     } catch (error) {
-      if (!mounted ||
-          request != _areaRequest ||
-          _cityCode != cityCode) {
+      if (!mounted || request != _areaRequest || _cityCode != cityCode) {
         return;
       }
       setState(() {
