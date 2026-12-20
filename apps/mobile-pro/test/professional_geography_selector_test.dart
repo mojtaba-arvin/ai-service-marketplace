@@ -45,7 +45,10 @@ void main() {
         ),
       );
 
-      expect(find.text('Enroll in the configured market first'), findsOneWidget);
+      expect(
+        find.text('Enroll in the configured market first'),
+        findsOneWidget,
+      );
       expect(requests, 0);
     },
   );
@@ -600,7 +603,10 @@ void main() {
       expect(
         tester
             .widget<FilledButton>(
-              find.widgetWithText(FilledButton, 'Add weekly availability window'),
+              find.widgetWithText(
+                FilledButton,
+                'Add weekly availability window',
+              ),
             )
             .onPressed,
         isNull,
@@ -824,7 +830,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('No market memberships are registered.'), findsOneWidget);
+      expect(
+        find.text('No market memberships are registered.'),
+        findsOneWidget,
+      );
       expect(find.text('No service areas are registered.'), findsOneWidget);
       expect(find.text('No schedule saved · version 0'), findsOneWidget);
       expect(
@@ -1103,7 +1112,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Inactive · market enabled · version 1'), findsOneWidget);
+      expect(
+        find.text('Inactive · market enabled · version 1'),
+        findsOneWidget,
+      );
       expect(calls.where((call) => call.startsWith('PUT ')), isEmpty);
       await tester.tap(find.widgetWithText(FilledButton, 'Enroll in DE'));
       await tester.pumpAndSettle();
