@@ -63,9 +63,8 @@ class _SavedAddressPickerState extends State<SavedAddressPicker> {
             children: [
               const Text('Saved addresses could not be loaded.'),
               TextButton(
-                onPressed: () => setState(
-                  () => _addresses = widget.repository.list(),
-                ),
+                onPressed: () =>
+                    setState(() => _addresses = widget.repository.list()),
                 child: const Text('Retry'),
               ),
             ],
@@ -154,7 +153,10 @@ class _SavedAddressBookScreenState extends State<SavedAddressBookScreen> {
       }
       await _reload();
     } catch (_) {
-      if (mounted) _showError('The address could not be saved. Check the details and try again.');
+      if (mounted)
+        _showError(
+          'The address could not be saved. Check the details and try again.',
+        );
     }
   }
 
@@ -182,7 +184,10 @@ class _SavedAddressBookScreenState extends State<SavedAddressBookScreen> {
       await widget.repository.delete(address.id);
       await _reload();
     } catch (_) {
-      if (mounted) _showError('The address could not be deleted. It may be used by an existing order.');
+      if (mounted)
+        _showError(
+          'The address could not be deleted. It may be used by an existing order.',
+        );
     }
   }
 
@@ -196,7 +201,8 @@ class _SavedAddressBookScreenState extends State<SavedAddressBookScreen> {
   }
 
   void _showError(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -222,9 +228,8 @@ class _SavedAddressBookScreenState extends State<SavedAddressBookScreen> {
                 children: [
                   const Text('Saved addresses could not be loaded.'),
                   TextButton(
-                    onPressed: () => setState(
-                      () => _addresses = widget.repository.list(),
-                    ),
+                    onPressed: () =>
+                        setState(() => _addresses = widget.repository.list()),
                     child: const Text('Retry'),
                   ),
                 ],
@@ -264,10 +269,7 @@ class _SavedAddressBookScreenState extends State<SavedAddressBookScreen> {
                         }
                       },
                       itemBuilder: (context) => [
-                        const PopupMenuItem(
-                          value: 'edit',
-                          child: Text('Edit'),
-                        ),
+                        const PopupMenuItem(value: 'edit', child: Text('Edit')),
                         if (!address.isDefault)
                           const PopupMenuItem(
                             value: 'default',
@@ -291,10 +293,7 @@ class _SavedAddressBookScreenState extends State<SavedAddressBookScreen> {
 }
 
 class _SavedAddressEditorDialog extends StatefulWidget {
-  const _SavedAddressEditorDialog({
-    required this.countryCode,
-    this.address,
-  });
+  const _SavedAddressEditorDialog({required this.countryCode, this.address});
 
   final String countryCode;
   final SavedAddress? address;
@@ -392,7 +391,9 @@ class _SavedAddressEditorDialogState extends State<_SavedAddressEditorDialog> {
                   key: const ValueKey('saved-address-locality'),
                   controller: _locality,
                   maxLength: 120,
-                  decoration: const InputDecoration(labelText: 'City / locality'),
+                  decoration: const InputDecoration(
+                    labelText: 'City / locality',
+                  ),
                   validator: _required,
                 ),
                 TextFormField(
