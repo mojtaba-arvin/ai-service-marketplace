@@ -29,6 +29,7 @@ class AuthorizationTests(unittest.TestCase):
         "scripts/work_item_guard.py",
         "scripts/work_item_guard_authorization.py",
         "scripts/bootstrap_adoption_authorization.py",
+        "scripts/template_update_authorization.py",
     ]
 
     def fixture(self, *, permission: str = "admin", event: str = "labeled",
@@ -85,6 +86,30 @@ class AuthorizationTests(unittest.TestCase):
     def test_bootstrap_adoption_authorization_is_classified_as_protected(self) -> None:
         path = "scripts/bootstrap_adoption_authorization.py"
         self.assertEqual(protected_paths([path]), [path])
+
+    def test_template_update_authorization_is_classified_as_protected(self) -> None:
+        path = "scripts/template_update_authorization.py"
+        self.assertEqual(protected_paths([path]), [path])
+
+    def test_template_update_branch_uses_preview_authorizer_before_other_routes(self) -> None:
+        branch = "chore/issue-962-template-update-8d648c91cca2-linear"
+        changed = [".github/agent-capabilities.md", "bootstrap-manifest.json"]
+        with patch(
+            "work_item_guard_authorization.authorize_template_update_paths",
+            return_value=changed,
+        ) as authorize:
+            with patch(
+                "work_item_guard_authorization.authorize_bootstrap_adoption_paths"
+            ) as bootstrap:
+                result = authorized_paths(
+                    self.repository, 983, branch, "main", changed, "test-token",
+                    lambda url, token: None,
+                    base_sha="b" * 40,
+                    head_sha="h" * 40,
+                )
+        self.assertEqual(result, changed)
+        authorize.assert_called_once()
+        bootstrap.assert_not_called()
 
     def test_gateway_generated_bootstrap_branch_uses_pinned_adoption_authorizer(self) -> None:
         branch = f"feat/issue-123-bootstrap-adoption-{BOOTSTRAP_SOURCE_SHA[:12]}"
