@@ -164,10 +164,16 @@ def gateway_preview_ready(
             or result.get("operation") != "bootstrap.adoption"
             or result.get("request_id") != request_id
             or result.get("repository") != repository
+            or data.get("adoption_status") != "TEMPLATE_UPDATE_READY"
+            or data.get("template_update_mode") != "preview"
+            or data.get("repository") != repository
+            or data.get("source_repository") != SOURCE_REPOSITORY
+            or data.get("source_commit") != SOURCE_SHA
+            or data.get("destination_base_sha") != base_sha
+            or data.get("plan_digest") != plan_digest
             or plan_digest not in serialized
             or SOURCE_SHA not in serialized
             or base_sha not in serialized
-            or "READY" not in serialized
             or data.get("no_writes") is not True
             or data.get("writes_performed") is not False
         ):
