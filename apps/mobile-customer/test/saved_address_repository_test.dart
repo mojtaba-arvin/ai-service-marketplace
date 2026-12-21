@@ -52,6 +52,46 @@ void main() {
     await server.close(force: true);
   });
 
+  test('reuses mutation keys for identical retries and rotates for changed payloads', () {
+    const input = SavedAddressInput(
+      label: 'Home',
+      addressLine1: '1 Example Street',
+      locality: 'Muscat',
+      countryCode: 'OM',
+    );
+    final first = addresses.idempotencyKeyFor(
+      operation: 'create',
+      identity: 'new',
+      payload: input.toJson(),
+    );
+    final retry = addresses.idempotencyKeyFor(
+      operation: 'create',
+      identity: 'new',
+      payload: input.toJson(),
+    );
+    final changed = addresses.idempotencyKeyFor(
+      operation: 'create',
+      identity: 'new',
+      payload: const SavedAddressInput(
+        label: 'Home',
+        addressLine1: '2 Example Street',
+        locality: 'Muscat',
+        countryCode: 'OM',
+      ).toJson(),
+    );
+    expect(first, startsWith('customer-address-'));
+    expect(retry, first);
+    expect(changed, isNot(first));
+
+    addresses.clearIdempotencyKey(operation: 'create', identity: 'new');
+    final afterSuccess = addresses.idempotencyKeyFor(
+      operation: 'create',
+      identity: 'new',
+      payload: input.toJson(),
+    );
+    expect(afterSuccess, isNot(first));
+  });
+
   test(
     'lists only the exact active market and locale and distinguishes geocoding',
     () async {
