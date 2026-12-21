@@ -438,6 +438,7 @@ void main() {
           home: ServicesScreen(
             catalog: catalog,
             orders: _FakeOrderRepository(api: api),
+            savedAddresses: _savedAddressFactory(),
             onSessionExpired: () {},
           ),
         ),
@@ -857,6 +858,7 @@ void main() {
           auth: AuthRepository(api: api, sessions: sessions),
           catalog: _FakeCatalogRepository(api: api),
           orders: _FakeOrderRepository(api: api),
+          savedAddresses: _savedAddressFactory(),
         ),
       );
       await tester.pump();
