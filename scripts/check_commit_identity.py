@@ -13,7 +13,9 @@ EXPECTED_NAME = "Mojtaba Arvin"
 EXPECTED_EMAIL = "m.arvin@live.com"
 AUTOMATION_LABEL = "allow-automation-commits"
 MAINTAINER_MARKER = "<!-- maintainer-directed-ai-work -->"
-APPROVED_AUTOMATION_LOGINS = {"github-actions[bot]", "dependabot[bot]", "mojtaba-repository-automation[bot]"}
+# Keep this literal set statically parseable by Gateway update-branch preflight.
+AUTO_LOGINS = {"github-actions[bot]", "dependabot[bot]", "mojtaba-repository-automation[bot]"}
+APPROVED_AUTOMATION_LOGINS = AUTO_LOGINS
 BOT_MARKERS = (
     "[bot]", "ai agent", "ai-agent", "agent bot", "agent assistant",
     "copilot", "claude", "cursor", "windsurf", "codex", "chatgpt", "gemini", "openai", "gpt", "ai assistant", "assistant bot",
@@ -131,6 +133,11 @@ def fetch_all_commits(repository: str, pr_number: int, token: str) -> list[dict]
 
 
 def run_self_tests() -> None:
+    assert AUTO_LOGINS == {
+        "github-actions[bot]",
+        "dependabot[bot]",
+        "mojtaba-repository-automation[bot]",
+    }
     def item(name: str, email: str, login: str | None, account_type: str | None,
              message: str = "feat: test") -> dict:
         return {
