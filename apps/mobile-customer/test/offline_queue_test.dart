@@ -166,6 +166,49 @@ void main() {
     );
   });
 
+  test('allows only the opaque saved-address ID in an offline order', () async {
+    final queue = await _boundQueue(FakeSecureQueueStore());
+    await queue.enqueue(
+      path: '/v1/orders',
+      body: {
+        'menu_id': 'menu-1',
+        'country_code': 'OM',
+        'region_code': 'OM-MA',
+        'city_code': 'MUS',
+        'area_code': 'CENTRAL',
+        'saved_address_id': 'opaque-address-1',
+      },
+      idempotencyKey: 'customer-order-with-saved-address',
+    );
+    final pending = await queue.pending();
+    expect(pending.single.body['saved_address_id'], 'opaque-address-1');
+    for (final field in [
+      'address',
+      'address_line1',
+      'address_line2',
+      'formatted_address',
+      'latitude',
+      'longitude',
+      'coordinates',
+      'postal_code',
+      'locality',
+      'street',
+      'building',
+      'unit',
+      'geocoder',
+      'geocoder_version',
+    ]) {
+      await expectLater(
+        queue.enqueue(
+          path: '/v1/orders',
+          body: {'menu_id': 'menu-1', field: 'must-not-be-queued'},
+        ),
+        throwsArgumentError,
+        reason: 'raw address field $field must be rejected',
+      );
+    }
+  });
+
   test('rejects oversized mutations and non-order queue paths', () async {
     final queue = await _boundQueue(
       FakeSecureQueueStore(),

@@ -375,6 +375,22 @@ class OfflineMutationQueue {
             key.contains('evidence') ||
             key.contains('file') ||
             key.contains('phone') ||
+            const {
+              'address',
+              'address_line1',
+              'address_line2',
+              'formatted_address',
+              'latitude',
+              'longitude',
+              'coordinates',
+              'postal_code',
+              'locality',
+              'street',
+              'building',
+              'unit',
+              'geocoder',
+              'geocoder_version',
+            }.contains(key) ||
             key == 'authorization' ||
             key == 'otp' ||
             key == 'otp_code' ||

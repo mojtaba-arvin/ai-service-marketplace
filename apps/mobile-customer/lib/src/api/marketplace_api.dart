@@ -72,6 +72,7 @@ class MarketplaceApi {
   Future<Object?> post(
     String path, {
     Object? body,
+    Map<String, String> query = const {},
     String? idempotencyKey,
     bool authenticated = true,
   }) {
@@ -79,6 +80,39 @@ class MarketplaceApi {
       'POST',
       path,
       body: body,
+      query: query,
+      idempotencyKey: idempotencyKey,
+      authenticated: authenticated,
+    );
+  }
+
+  Future<Object?> put(
+    String path, {
+    Object? body,
+    Map<String, String> query = const {},
+    String? idempotencyKey,
+    bool authenticated = true,
+  }) {
+    return _send(
+      'PUT',
+      path,
+      body: body,
+      query: query,
+      idempotencyKey: idempotencyKey,
+      authenticated: authenticated,
+    );
+  }
+
+  Future<Object?> delete(
+    String path, {
+    Map<String, String> query = const {},
+    String? idempotencyKey,
+    bool authenticated = true,
+  }) {
+    return _send(
+      'DELETE',
+      path,
+      query: query,
       idempotencyKey: idempotencyKey,
       authenticated: authenticated,
     );
