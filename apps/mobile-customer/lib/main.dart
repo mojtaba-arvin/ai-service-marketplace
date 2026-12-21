@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 
 import 'src/api/marketplace_api.dart';
+import 'src/addresses/saved_address_repository.dart';
 import 'src/app/customer_app.dart';
 import 'src/auth/auth_repository.dart';
 import 'src/catalog/catalog_repository.dart';
@@ -38,6 +39,12 @@ void main() {
       auth: AuthRepository(api: api, sessions: sessions),
       catalog: CatalogRepository(api: api),
       orders: OrderRepository(api: api, offlineQueue: offlineQueue),
+      savedAddresses: ({required marketCode, required locale}) =>
+          SavedAddressRepository(
+            api: api,
+            marketCode: marketCode,
+            locale: locale,
+          ),
     ),
   );
 }

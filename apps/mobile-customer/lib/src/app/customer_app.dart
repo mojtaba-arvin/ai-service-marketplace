@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 
 import '../api/marketplace_api.dart';
 import '../auth/auth_repository.dart';
+import '../addresses/saved_address_repository.dart';
+import '../addresses/saved_address_widgets.dart';
 import '../catalog/catalog_repository.dart';
 import '../orders/order_repository.dart';
 import '../offline/offline_queue.dart';
@@ -16,12 +18,14 @@ class CustomerApp extends StatelessWidget {
     required this.auth,
     required this.catalog,
     required this.orders,
+    required this.savedAddresses,
     super.key,
   });
 
   final AuthRepository auth;
   final CatalogRepository catalog;
   final OrderRepository orders;
+  final SavedAddressStoreFactory savedAddresses;
 
   @override
   Widget build(BuildContext context) {
@@ -33,7 +37,12 @@ class CustomerApp extends StatelessWidget {
       ),
       home: FocusTraversalGroup(
         policy: ReadingOrderTraversalPolicy(),
-        child: AuthenticationGate(auth: auth, catalog: catalog, orders: orders),
+        child: AuthenticationGate(
+          auth: auth,
+          catalog: catalog,
+          orders: orders,
+          savedAddresses: savedAddresses,
+        ),
       ),
     );
   }
@@ -44,12 +53,14 @@ class AuthenticationGate extends StatefulWidget {
     required this.auth,
     required this.catalog,
     required this.orders,
+    required this.savedAddresses,
     super.key,
   });
 
   final AuthRepository auth;
   final CatalogRepository catalog;
   final OrderRepository orders;
+  final SavedAddressStoreFactory savedAddresses;
 
   @override
   State<AuthenticationGate> createState() => _AuthenticationGateState();
@@ -138,6 +149,7 @@ class _AuthenticationGateState extends State<AuthenticationGate> {
       auth: widget.auth,
       catalog: widget.catalog,
       orders: widget.orders,
+      savedAddresses: widget.savedAddresses,
       queueLocked: _queueLocked,
       onSignedOut: _handleSignedOut,
     );
@@ -312,6 +324,7 @@ class CustomerHomeScreen extends StatefulWidget {
     required this.auth,
     required this.catalog,
     required this.orders,
+    required this.savedAddresses,
     required this.queueLocked,
     required this.onSignedOut,
     super.key,
@@ -320,6 +333,7 @@ class CustomerHomeScreen extends StatefulWidget {
   final AuthRepository auth;
   final CatalogRepository catalog;
   final OrderRepository orders;
+  final SavedAddressStoreFactory savedAddresses;
   final bool queueLocked;
   final Future<void> Function() onSignedOut;
 
@@ -373,6 +387,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen>
       ServicesScreen(
         catalog: widget.catalog,
         orders: widget.orders,
+        savedAddresses: widget.savedAddresses,
         onSessionExpired: _handleSessionExpired,
       ),
       OrdersScreen(
@@ -408,12 +423,14 @@ class ServicesScreen extends StatefulWidget {
   const ServicesScreen({
     required this.catalog,
     required this.orders,
+    required this.savedAddresses,
     required this.onSessionExpired,
     super.key,
   });
 
   final CatalogRepository catalog;
   final OrderRepository orders;
+  final SavedAddressStoreFactory savedAddresses;
   final VoidCallback onSessionExpired;
 
   @override
@@ -487,6 +504,7 @@ class _ServicesScreenState extends State<ServicesScreen> {
                         builder: (_) => OrderComposerScreen(
                           catalog: widget.catalog,
                           orders: widget.orders,
+                          savedAddresses: widget.savedAddresses,
                           item: item,
                           market: catalog.market,
                           locale: catalog.locale,
@@ -864,6 +882,7 @@ class OrderComposerScreen extends StatefulWidget {
   const OrderComposerScreen({
     required this.catalog,
     required this.orders,
+    required this.savedAddresses,
     required this.item,
     required this.market,
     required this.locale,
@@ -873,6 +892,7 @@ class OrderComposerScreen extends StatefulWidget {
 
   final CatalogRepository catalog;
   final OrderRepository orders;
+  final SavedAddressStoreFactory savedAddresses;
   final CatalogItem item;
   final String market;
   final String locale;
@@ -887,6 +907,8 @@ class _OrderComposerScreenState extends State<OrderComposerScreen> {
   String? _regionCode;
   String? _cityCode;
   String? _areaCode;
+  String? _selectedAddressId;
+  late SavedAddressStore _savedAddressStore;
   final Map<String, dynamic> _answers = {};
   late Future<PublishedServiceForm?> _form;
   DateTime _scheduledAt = DateTime.now().add(const Duration(hours: 2));
@@ -899,6 +921,10 @@ class _OrderComposerScreenState extends State<OrderComposerScreen> {
   void initState() {
     super.initState();
     _idempotencyKey = widget.orders.newIdempotencyKey();
+    _savedAddressStore = widget.savedAddresses(
+      marketCode: widget.market,
+      locale: widget.locale,
+    );
     _form = widget.catalog.publishedForm(
       menuId: widget.item.menuId,
       market: widget.market,
@@ -914,6 +940,11 @@ class _OrderComposerScreenState extends State<OrderComposerScreen> {
       _regionCode = null;
       _cityCode = null;
       _areaCode = null;
+      _selectedAddressId = null;
+      _savedAddressStore = widget.savedAddresses(
+        marketCode: widget.market,
+        locale: widget.locale,
+      );
     }
   }
 
@@ -964,6 +995,7 @@ class _OrderComposerScreenState extends State<OrderComposerScreen> {
         regionCode: _regionCode!,
         cityCode: _cityCode!,
         areaCode: _areaCode!,
+        savedAddressId: _selectedAddressId,
         answers: form == null ? null : Map<String, dynamic>.from(_answers),
         idempotencyKey: _idempotencyKey,
       );
@@ -1068,6 +1100,22 @@ class _OrderComposerScreenState extends State<OrderComposerScreen> {
                       _areaCode = area;
                     });
                   },
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'Saved address (optional)',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 8),
+                IgnorePointer(
+                  ignoring: _busy,
+                  child: SavedAddressPicker(
+                    repository: _savedAddressStore,
+                    countryCode: widget.market,
+                    selectedAddressId: _selectedAddressId,
+                    onChanged: (addressId) =>
+                        setState(() => _selectedAddressId = addressId),
+                  ),
                 ),
                 if (form != null) ...[
                   const SizedBox(height: 20),
