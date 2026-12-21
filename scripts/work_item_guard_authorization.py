@@ -20,6 +20,10 @@ from bootstrap_adoption_authorization import (
     is_bootstrap_adoption_branch,
     authorized_paths as authorize_bootstrap_adoption_paths,
 )
+from template_update_authorization import (
+    is_template_update_branch,
+    authorized_paths as authorize_template_update_paths,
+)
 
 AUTHORIZATION_LABEL = "needs-human"
 AUTHORIZED_BRANCH = "ci/issue-581-maintainer-authorized-workflow-change-path"
@@ -37,12 +41,14 @@ ALLOWED_PROTECTED_PATHS = frozenset({
     "scripts/work_item_guard.py",
     "scripts/work_item_guard_authorization.py",
     "scripts/bootstrap_adoption_authorization.py",
+    "scripts/template_update_authorization.py",
 })
 PROTECTED_PREFIXES = (".github/", "tests/spec/")
 PROTECTED_FILES = frozenset({
     "scripts/work_item_guard.py",
     "scripts/work_item_guard_authorization.py",
     "scripts/bootstrap_adoption_authorization.py",
+    "scripts/template_update_authorization.py",
 })
 
 
@@ -98,6 +104,11 @@ def authorized_paths(repository: str, pr_number: int, head_ref: str, base_ref: s
     protected = protected_paths(changed)
     if not protected:
         return []
+    if is_template_update_branch(head_ref):
+        return authorize_template_update_paths(
+            repository, pr_number, head_ref, base_ref, changed, token, get_json,
+            base_sha=base_sha, head_sha=head_sha,
+        )
     if is_bootstrap_adoption_branch(head_ref):
         return authorize_bootstrap_adoption_paths(
             repository, pr_number, head_ref, base_ref, changed, token, get_json,
