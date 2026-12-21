@@ -1,23 +1,106 @@
-## Live progress update — 2026-12-18 (after PR #935 provider-market membership merge)
+## Live progress update — 2026-12-20 (after PR #965 merge and PR #967 implementation start)
 
-- Protected `main`: `fde16407df431faa12c22539c19f8ba7adb43d83` (squash merge of PR #935).
-- Complete live branch inventory: **1 ref total / 0 non-default** — `main` only. Complete open-PR inventory: **none**. GitHub auto-deleted `feature/issue-934-provider-market-membership` after merge; no non-default branch remains to preserve, merge, or delete.
-- PR #935 merged successfully at `fde16407df431faa12c22539c19f8ba7adb43d83`; Issue #934 is closed. The merged slice adds migration 072, explicit provider-to-market membership, professional-self GET/PUT/DELETE API, tenant/provider scoping, versioned idempotent transitions, ETags, enabled-market checks, transactional append-only audit history, OpenAPI, ADR, and operating/recovery guidance.
-- Exact-head verification on PR head `b3f4b0586dbdf90547336ad8e579bfeccd0dac38` passed:
-  - CI [50226549541](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50226549541): `make verify`, `go test -race ./...`, Compose validation, `make verify-full`, PostgreSQL/browser/backup-restore E2E (`bash scripts/e2e-walking-skeleton.sh`), production API image build, and aggregate `verify` all passed.
-  - Security [50226549604](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50226549604): dependency review and CodeQL Go, JavaScript/TypeScript and Python passed.
-  - Work Item Guard [50226547296](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50226547296) passed.
-  - Commit Identity [50226549603](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50226549603) passed.
-  - Android, iOS Simulator and Flutter build jobs were intentionally path-skipped because the PR changed only API, migration, contract and documentation files.
-- PR #889 merged at `5e98db43cc335cd2b346f4f5d296b2aa9794f40e`; PR #892 merged at `00c8ca0ff76c8b8d292c5a2d59f7a5045163aebc`. Both source branches are absent. Issue #339 remains open: the merged mobile slices do not by themselves establish full mobile-workspace acceptance.
-- Next implementation allocation: #910 is next after #934, owns migration 073, and retains branch `feature/issue-910-professional-service-area-crud`. It must add explicit market-aware service-area lifecycle and require active provider-market membership in dispatch eligibility.
-- Follow-on reservations: #909 owns migration 075 and branch `feature/issue-909-professional-availability-management`, and waits for #910 to merge; #297 owns migration 076 and waits for #934 and #910; #714 retains migration 074 after #235/#6 prerequisites. #339 mobile workspace remains downstream of #910 and #909. #232 remains the coordinator for shared migration and path allocation.
-- #908 stable geography codes were delivered through PR #930. No market is inferred from tenant, default configuration or service-area geography.
-- `feature_list.json` remains authoritative. No feature acceptance field was changed and no product-wide acceptance is claimed by this infrastructure/API merge.
-- Branch-lifecycle disposition: no orphan, obsolete, or unmerged branch remains in the live inventory. The only source branch was consumed by the merged PR and auto-deleted by GitHub; no archive/provenance artifact was created.
+**Protected default:** `main` at `470af21d09858d24c041afa5eb2763a2a277cff7`. PR #965 merged as `470af21d09858d24c041afa5eb2763a2a277cff7`; its exact-head CI [50658836158](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50658836158), Security [50658836112](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50658836112), Work Item Guard [50658834662](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50658834662), and Commit Identity [50658836157](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50658836157) passed. Issue #964 closed and its docs branch was deleted automatically.
 
-This snapshot supersedes earlier live-inventory counts and SHA snapshots below; historical audit entries remain historical evidence.
+**Live inventory at this snapshot (before opening this #968 documentation PR):** 7 refs total / 6 non-default; 5 open PRs. Branch and PR pagination returned no second page.
+- `main` — `470af21d09858d24c041afa5eb2763a2a277cff7`.
+- `feature/issue-943-professional-availability-ui` — PR #949, head `fff9589634ea6179b465589889bd949146f60a07`.
+- `ci/issue-581-maintainer-authorized-workflow-change-path` — PR #954, head `85f7efed6a76d6e7326cdf0710551fd7188221a0`.
+- `chore/issue-951-work-item-guard-concurrency` — exact duplicate of PR #954's head `85f7efed6a76d6e7326cdf0710551fd7188221a0`; no unique tree delta, but preserve while linked Issue #951/PR #954 remain active.
+- `feature/issue-955-customer-location-selection` — PR #957, head `6b9cbd89f6686e70ad2a54857a44fd9285b08ac7`.
+- `chore/issue-962-template-update-8d648c91cca2` — PR #963, head `410850536d65d65512e14c9bb813beffd6e21a35`.
+- `feature/issue-956-customer-saved-address-management` — PR #967, head `5cdc6b83a3ede663e8e27f1b57bb3915ee687390`.
+- This progress refresh is on `docs/issue-968-reconcile-progress-after-pr-965`, based on the exact current main SHA above.
 
+### Active PR status and exact-head evidence
+
+- **PR #949 — professional availability/service-area mobile UI.** Head `fff9589634ea6179b465589889bd949146f60a07`; current compare is 87 ahead / 2 behind. Repository verification, Android/iOS builds, CodeQL, Work Item Guard and Commit Identity passed, but Flutter professional verification failed only at Dart formatting in `apps/mobile-pro/test/professional_geography_selector_test.dart`. Exact formatter patch artifact `17374363754` from preview run [50647144646](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50647144646) is available and downloaded, but not applied. Keep Draft; do not merge until formatter correction, exact-head tests, and current-base update are complete.
+- **PR #954 — Work Item Guard concurrency.** Head `85f7efed6a76d6e7326cdf0710551fd7188221a0`; current compare is 1 ahead / 3 behind. CI and Security passed on the exact head; Work Item Guard still requires the separate protected-path owner authorization. Gateway GH-022 verified that installation App 6081322 has `contents:write` but lacks `pull_requests:write` and `actions:write`; Issue #961 tracks owner permission approval. No direct API/CLI, PAT, force update or bypass was used.
+- **PR #957 — customer market-geography selector.** Head `6b9cbd89f6686e70ad2a54857a44fd9285b08ac7`; current compare is 24 ahead / 2 behind. Applied exact two-file formatter artifact `17379256190`. CI [50658751817](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50658751817) passed Repository Verification, Flutter Customer analysis/tests, Android debug APK and iOS Simulator build. Security [50658751811](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50658751811), Work Item Guard [50658748784](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50658748784), and Commit Identity [50658863237](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50658863237) passed. PR is Ready for Review with squash auto-merge enabled; it still needs GH-020 update from current main before merge.
+- **PR #963 — Bootstrap template update.** Head `410850536d65d65512e14c9bb813beffd6e21a35`; current compare is 1 ahead / 1 behind. CI, Security and Commit Identity passed, but Work Item Guard [50648874357](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50648874357) rejected six protected paths. The fail-closed authorization path remains tracked in #933; do not merge or weaken the guard.
+- **PR #967 — saved-address client foundation.** Head `5cdc6b83a3ede663e8e27f1b57bb3915ee687390`; current compare is 9 ahead / 1 behind. Draft PR adds authenticated market/locale-scoped saved-address repository operations, PUT/DELETE transport support, response parsing that distinguishes geocoded from non-geocoded addresses, and offline-queue rejection of raw address/coordinate data while permitting only opaque `saved_address_id`. Work Item Guard [50659357536](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50659357536) and Commit Identity [50659357412](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50659357412) passed; CI [50659357373](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50659357373) and Security [50659357399](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50659357399) are in progress. UI picker/order submission remains dependent on #955 and is not claimed complete.
+
+### Additional API gap discovered
+
+Issue #966 tracks server-side idempotency for saved-address create/update/delete/default. The current backend handlers do not persist or enforce idempotency keys for these operations; the key is only required by the optional geocoding path. The mobile client does not claim server-side deduplication. #232 must allocate the required backend/store/migration paths before that separate implementation.
+
+### Branch lifecycle and roadmap
+
+- Preserve active PR branches #949, #954, #957, #963 and #967.
+- Preserve the exact duplicate #951 branch until its linked issue/PR work is terminal; then perform GH-005 preflight and exact-SHA read-back before deletion.
+- Do not delete the Bootstrap template branch while PR #963 remains active.
+- Current-base updates for #949/#954/#957/#963/#967 are blocked by missing Gateway `pull_requests:write`; GH-020 must be used after owner permission approval and a fresh GH-022 qualification. PR #957 already has auto-merge enabled and will merge only after the current-base and exact-head required checks pass.
+- `feature_list.json` remains unchanged: 95 feature records, 0 accepted. No capability is marked accepted from PR/CI status alone.
+- Current operational follow-ups: #933 (Bootstrap protected paths), #958 (CI queue/formatting diagnostics), #961 (Gateway permissions), #966 (address mutation idempotency), and #968 (this progress refresh).
+
+---
+
+## Live progress update — 2026-12-20 (after PR #960 merge and current branch reconciliation)
+
+**Protected default branch:** `main` at `cf8ae8f84d2028b069749ef5284ec7b095b0c76d` (PR #960 merged as the current snapshot commit). The latest Task-v1 rebuild on this SHA is still running: [run 50657296381](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50657296381) is in progress and [run 50657324522](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50657324522) is pending. Do not treat either as completed evidence.
+
+**Complete live inventory:** 7 refs total / 6 non-default; page 2 returned an empty array. Open PR inventory at this snapshot: #949, #954, #957, #963 and #965 (this documentation PR); page 2 returned an empty array.
+- `main` — `cf8ae8f84d2028b069749ef5284ec7b095b0c76d`, protected default.
+- `feature/issue-943-professional-availability-ui` — PR #949, head `fff9589634ea6179b465589889bd949146f60a07`.
+- `ci/issue-581-maintainer-authorized-workflow-change-path` — PR #954, head `85f7efed6a76d6e7326cdf0710551fd7188221a0`.
+- `chore/issue-951-work-item-guard-concurrency` — same exact head `85f7efed6a76d6e7326cdf0710551fd7188221a0` as the active PR #954 branch; no open PR uses this duplicate ref.
+- `feature/issue-955-customer-location-selection` — PR #957, head `3d6fffe2df7eb69a7a5fd0635fb589b8fb7ba7eb`.
+- `chore/issue-962-template-update-8d648c91cca2` — PR #963, head `410850536d65d65512e14c9bb813beffd6e21a35`.
+- `docs/issue-964-refresh-live-progress-after-pr-updates` — this documentation update, tracked by Draft PR #965.
+
+### Active pull requests and exact-head evidence
+
+- **PR #949 — professional availability/service-area mobile UI.** Compare against current main: 87 commits ahead / 1 behind. Exact head `fff9589634ea6179b465589889bd949146f60a07`. Repository verification, Android/iOS builds, CodeQL, Work Item Guard and Commit Identity passed on this head; aggregate `verify` and Flutter professional verification failed because Dart formatting reported `apps/mobile-pro/test/professional_geography_selector_test.dart`. Exact preview artifact `dart-format-pr-949-run-50646716028` (artifact ID `17374363754`) was downloaded and metadata-verified against this head, but its patch has not yet been applied. Keep Draft until applied, current-head Flutter analysis/tests pass, the branch is updated from current main, and required checks pass.
+- **PR #957 — customer market-geography selector.** Current exact head `6b9cbd89f6686e70ad2a54857a44fd9285b08ac7`, based on implementation head `7055bd8e26badbb59b5e14e758f961731fa9b33a`. Exact-head CI [50657579774](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50657579774) passed repository verification, customer Android and iOS builds, Security, Work Item Guard and Commit Identity; only Dart formatting failed in `customer_app.dart` and `customer_workflow_test.dart`. Applied the exact two-file formatter-preview artifact `dart-format-pr-957-run-50657579774` (artifact ID `17379256190`) in commit `6b9cbd89f6686e70ad2a54857a44fd9285b08ac7`. New exact-head CI, Security, Work Item Guard and Commit Identity must complete before merge; keep Draft until then and until current-main base reconciliation is completed.
+- **PR #954 — Work Item Guard concurrency.** Exact head `85f7efed6a76d6e7326cdf0710551fd7188221a0`; compare against current main: 1 commit ahead / 2 behind. CI run [50520636189](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50520636189) and Security [50520636298](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50520636298) passed on this head; Work Item Guard [50520636252](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50520636252) failed because the protected-path owner authorization is still pending; Commit Identity [50638046742](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50638046742) passed. Issue #961 verifies that the installed Gateway App lacks `pull_requests:write` (needed for GH-020 branch update) and `actions:write` (needed for GH-006 workflow dispatch). No raw API/CLI, force update or check bypass was used. Keep the PR/branch active until the owner authorization and exact current-base update are completed.
+- **PR #963 — Bootstrap template update from immutable source `8d648c91cca290e0b238747093491fce6d87f764`.** Exact head `410850536d65d65512e14c9bb813beffd6e21a35`, current main base, 1 commit ahead / 0 behind. Repository verification, aggregate `verify` and CodeQL passed. Work Item Guard run [50648874357](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50648874357) failed because the ordinary issue-scoped implementation branch attempted to change six protected paths: `.github/agent-capabilities.md`, `.github/agent-gateway-skill.json`, `.github/agent-gateway.json`, `.github/workflows/bootstrap-cancel-closed-pr-runs.yml`, `.github/workflows/pending-actions-manual.yml`, and `.github/workflows/pending-actions.yml`. The exact follow-up is tracked in #933, using the fail-closed design in #764. Do not merge or broaden the guard.
+
+- **PR #965 — live progress snapshot refresh.** This documentation PR records the current protected-main SHA, complete inventories, exact-head check evidence and active blockers. It preserves the historical entries and does not change `feature_list.json`; its own exact-head checks are pending.
+
+### Branch lifecycle decisions
+
+- Preserve PR #949, #954, #957 and #963 branches: each contains active, issue-linked work and unresolved required gates.
+- Preserve the new #964 documentation branch until its PR is merged.
+- `chore/issue-951-work-item-guard-concurrency` is a redundant ref with the exact same commit as the active `ci/issue-581-maintainer-authorized-workflow-change-path` PR branch. It is not the PR head, but Issue #951 remains linked to open PR #954; defer GH-005 deletion until the issue/PR dependency is terminal and Gateway confirms no linked work or active runs. The user's branch-cleanup authorization does not waive GH-005's exact-SHA/default-SHA checks or its non-atomic delete-ref race guard.
+- No non-default branch was deleted in this snapshot; no branch with active issue/PR work was discarded.
+
+### Roadmap and acceptance baseline
+
+The product roadmap remains the complete W0–W11 open-source marketplace plan in `docs/ROADMAP.md`, not an MVP boundary. The feature inventory currently contains 95 records; 0 are marked accepted (`passes=true`). This snapshot does not change `feature_list.json` or claim feature acceptance. The immediate execution order is: finish the customer/professional mobile PR exact-head validation; obtain the narrowly scoped owner authorization and Gateway App permissions for PR #954; resolve the Bootstrap Template Update protected-path authorization for PR #963; then merge eligible PRs and perform exact-SHA branch cleanup.
+
+**Open governance/engineering blockers:** #933/#764 (Bootstrap protected-path authorization), #958 (CI queue/formatting diagnostics), #961 (Gateway App permissions and GH-020), and #962 (current template update). Reconcile these against live state before acting; this snapshot is a point-in-time record.
+
+---
+
+## Live progress update — 2026-12-20 (after current branch audit and roadmap reconciliation)
+
+- Protected `main`: `278dd2876040378fc518016ed1a1c98d7bd8906f`. Main CI [#50523565230](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50523565230) passed, including `go test -race ./...` with `TEST_DATABASE_URL` configured; Security [#50523565251](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50523565251) passed.
+- Complete branch enumeration: **6 refs total / 5 non-default** — `main`, `feature/issue-943-professional-availability-ui`, `ci/issue-581-maintainer-authorized-workflow-change-path`, `chore/issue-951-work-item-guard-concurrency`, `feature/issue-955-customer-location-selection`, and `docs/issue-959-refresh-live-roadmap-progress`. The follow-up page was empty and terminal.
+- Complete open-PR inventory: exactly **#949, #954, #957 and #960**. All four are Draft/open; no PR is represented as merged.
+- PR #949 — professional mobile availability/service-area management:
+  - Branch `feature/issue-943-professional-availability-ui`, exact head `890f3ae9a63e2b8cc0dda54bb9e2ce7b9145007c`, **83 commits ahead / 0 behind** current main.
+  - CI [#50642844305](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50642844305): repository verification and Android/iOS builds passed; Flutter professional verification still fails the Dart format check in `apps/mobile-pro/test/professional_geography_selector_test.dart`; aggregate `verify` remains queued.
+  - Security [#50642844264](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50642844264) is in progress; Work Item Guard [#50642842153](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50642842153) and Commit Identity [#50642891359](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50642891359) passed.
+  - The five-signature manual formatting attempt was insufficient. Do not merge until the exact formatter output is applied and current-head Flutter analysis/tests plus all required checks pass.
+- PR #957 — customer mobile market-geography selector:
+  - Branch `feature/issue-955-customer-location-selection`, exact head `d1e051819fe1b1f562e422620b54c6791c120b31`, **10 commits ahead / 0 behind** current main.
+  - CI [#50643203330](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50643203330): Repository verification and customer iOS Simulator build are running; customer Flutter verification and Android build are queued.
+  - Security [#50643203158](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50643203158), Work Item Guard [#50643199416](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50643199416), and Commit Identity [#50643221665](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50643221665) passed.
+  - Superseded CI run #50642382975 failed on an earlier malformed repository insertion; the file was reconstructed from current main and corrected at the current head. Only current-head results count.
+- PR #954 — Work Item Guard concurrency:
+  - Branch `ci/issue-581-maintainer-authorized-workflow-change-path`, head `85f7efed6a76d6e7326cdf0710551fd7188221a0`; it is **1 commit ahead / 1 behind** current main and remains mergeable without conflicts. GH-022 qualification confirmed the installed Gateway App has `pull_requests:read` only; GH-020 requires `pull_requests:write`. Owner permission action is tracked in #961. Do not use a direct API/CLI fallback; update the branch through GH-020 only after the permission read-back succeeds.
+  - CI [#50520636189](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50520636189), Security [#50520636298](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50520636298), and Commit Identity [#50638046742](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50638046742) passed. Work Item Guard [#50520636252](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50520636252) failed because the required owner `needs-human` authorization label is absent.
+  - Do not bypass the protected workflow path or self-authorize. The PR remains Draft until the repository owner applies the required label and the exact-head guard passes.
+- PR #960 — this live progress snapshot refresh:
+  - Branch `docs/issue-959-refresh-live-roadmap-progress`, Draft/open against `main`. Its exact current head and check-run IDs are intentionally maintained in PR metadata rather than duplicated inside this self-referential snapshot.
+  - Scope is limited to `docs/progress.md`. The protected `feature_list.json` registry remains unchanged because Work Item Guard permits only additive registration or the maintainer acceptance workflow; SUP-001/SUP-002 verification evidence is recorded in issue #13 instead.
+- Branch-lifecycle disposition: the `chore/issue-951-work-item-guard-concurrency` branch is identical to the `ci/issue-581` branch at SHA `85f7efed6a76d6e7326cdf0710551fd7188221a0` (zero ahead/behind, identical tree). Preserve both while PR #954 is open; after its content is merged, delete the redundant `chore/` ref through the authorized Gateway GH-005 path. Preserve the active feature branches and the documentation branch while their PRs are open. No branch has been deleted in this snapshot; no archive/provenance branch is retained.
+- Customer mobile parent #338 now tracks #955 (geography selector, PR #957) and #956 (saved-address management, dependent on #955). Professional mobile parent #339 tracks #943 (PR #949).
+- CI queue investigation is #958. Runner delay and deterministic formatter failure are tracked separately; no required check is skipped or weakened.
+- Notification epic #245 remains dependent on shared-path allocation through #232. Do not invent a migration number, shared worker allocation, or preference/producer ownership.
+- Support issue #13 has been reconciled with current PostgreSQL test coverage and successful main CI evidence. SUP-001/SUP-002 remain unaccepted pending maintainer review; their `passes=false` and `verified_by=null` values are preserved.
+- `feature_list.json` contains 95 records and zero `passes=true` features. No acceptance fields were changed.
+- This snapshot supersedes earlier live-inventory counts and SHA snapshots below; historical audit entries remain historical evidence.
 ---
 
 ## Live progress update — 2026-12-16 (after current mobile branch refresh)
