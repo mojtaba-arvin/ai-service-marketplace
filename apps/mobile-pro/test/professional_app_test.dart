@@ -44,7 +44,7 @@ void main() {
         findsOneWidget,
       );
       sessions.release();
-      await tester.pumpAndSettle();
+      await pumpNetworkAndSettle(tester);
 
       expect(find.bySemanticsLabel('Phone number'), findsOneWidget);
       expect(
@@ -77,7 +77,7 @@ void main() {
         professionals: ProfessionalRepository(api: api),
       ),
     );
-    await tester.pumpAndSettle();
+    await pumpNetworkAndSettle(tester);
 
     expect(find.text('Professional sign in'), findsOneWidget);
     expect(find.text('Phone number'), findsOneWidget);
@@ -93,6 +93,7 @@ void main() {
       addTearDown(harness.close);
 
       await tester.pumpWidget(harness.app);
+      await tester.pump();
       await tester.runAsync(() async {
         final deadline = DateTime.now().add(const Duration(seconds: 5));
         while (DateTime.now().isBefore(deadline) &&
@@ -143,7 +144,7 @@ void main() {
     addTearDown(harness.close);
 
     await tester.pumpWidget(harness.app);
-    await tester.pumpAndSettle();
+    await pumpNetworkAndSettle(tester);
 
     expect(find.text('Market enrollment confirmed'), findsOneWidget);
     expect(harness.requests, contains('GET /v1/markets/DE/geography'));
@@ -174,7 +175,7 @@ void main() {
       addTearDown(harness.close);
 
       await tester.pumpWidget(harness.app);
-      await tester.pumpAndSettle();
+      await pumpNetworkAndSettle(tester);
 
       expect(find.text('Enroll in DE'), findsOneWidget);
       expect(find.text('Market enrollment confirmed'), findsNothing);
@@ -184,7 +185,7 @@ void main() {
       );
 
       await tester.tap(find.widgetWithText(FilledButton, 'Enroll in DE'));
-      await tester.pumpAndSettle();
+      await pumpNetworkAndSettle(tester);
 
       expect(harness.requests, contains('PUT /v1/professional/markets/DE'));
       expect(find.text('Market enrollment confirmed'), findsOneWidget);
@@ -208,7 +209,7 @@ void main() {
       addTearDown(harness.close);
 
       await tester.pumpWidget(harness.app);
-      await tester.pumpAndSettle();
+      await pumpNetworkAndSettle(tester);
 
       expect(find.text('Market DE is disabled'), findsOneWidget);
       final enroll = tester.widget<FilledButton>(

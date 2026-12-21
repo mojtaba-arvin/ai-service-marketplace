@@ -92,7 +92,7 @@ class AuthorizationTests(unittest.TestCase):
         self.assertEqual(protected_paths([path]), [path])
 
     def test_template_update_branch_uses_preview_authorizer_before_other_routes(self) -> None:
-        branch = "chore/issue-962-template-update-8d648c91cca2-linear"
+        branch = "chore/issue-962-template-update-76f2b3281fd-linear"
         changed = [".github/agent-capabilities.md", "bootstrap-manifest.json"]
         with patch(
             "work_item_guard_authorization.authorize_template_update_paths",

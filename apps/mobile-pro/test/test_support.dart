@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:flutter_test/flutter_test.dart';
+
 /// Creates a real IO client for tests that exercise local HttpServer endpoints.
 ///
 /// TestWidgetsFlutterBinding installs a fake HttpClient that returns HTTP 400.
@@ -17,4 +19,18 @@ HttpClient createTestHttpClient() {
     () => HttpClient(),
     _RealHttpOverrides(),
   );
+}
+
+
+/// Pumps real local HTTP work before settling widget frames.
+///
+/// Widget tests run in a fake-async zone; local HttpServer callbacks and
+/// HttpClient responses need a short real-async turn to complete. The bounded
+/// settle timeout prevents an unhandled loading animation from stalling CI.
+Future<void> pumpNetworkAndSettle(WidgetTester tester) async {
+  await tester.runAsync(() async {
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+  });
+  await tester.pump();
+  await tester.pumpAndSettle(timeout: const Duration(seconds: 5));
 }

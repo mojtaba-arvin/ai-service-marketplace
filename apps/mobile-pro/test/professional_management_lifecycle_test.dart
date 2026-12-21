@@ -159,10 +159,10 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await pumpNetworkAndSettle(tester);
 
     await tester.tap(find.byTooltip('Edit service area'));
-    await tester.pumpAndSettle();
+    await pumpNetworkAndSettle(tester);
 
     Finder geographyField(String label) => find.byWidgetPredicate(
       (widget) =>
@@ -171,35 +171,35 @@ void main() {
     );
 
     await tester.tap(geographyField('Region'));
-    await tester.pumpAndSettle();
+    await pumpNetworkAndSettle(tester);
     await tester.tap(find.text('Bavaria').last);
-    await tester.pumpAndSettle();
+    await pumpNetworkAndSettle(tester);
 
     await tester.tap(geographyField('City'));
-    await tester.pumpAndSettle();
+    await pumpNetworkAndSettle(tester);
     await tester.tap(find.text('Munich').last);
-    await tester.pumpAndSettle();
+    await pumpNetworkAndSettle(tester);
 
     await tester.tap(geographyField('Area'));
-    await tester.pumpAndSettle();
+    await pumpNetworkAndSettle(tester);
     await tester.tap(find.text('North Munich').last);
-    await tester.pumpAndSettle();
+    await pumpNetworkAndSettle(tester);
 
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));
-    await tester.pumpAndSettle();
+    await pumpNetworkAndSettle(tester);
     expect(areaCode, 'NORTH');
     expect(ifMatches, ['"4"']);
 
     await tester.tap(find.byTooltip('Deactivate service area'));
-    await tester.pumpAndSettle();
+    await pumpNetworkAndSettle(tester);
     expect(areaActive, isFalse);
     expect(ifMatches, ['"4"', '"5"']);
 
     await tester.tap(find.byTooltip('Deactivate DE'));
-    await tester.pumpAndSettle();
+    await pumpNetworkAndSettle(tester);
     expect(find.text('Deactivate market membership?'), findsOneWidget);
     await tester.tap(find.widgetWithText(FilledButton, 'Deactivate'));
-    await tester.pumpAndSettle();
+    await pumpNetworkAndSettle(tester);
     expect(membershipActive, isFalse);
     expect(ifMatches, ['"4"', '"5"', '"3"']);
     expect(find.text('Inactive · market enabled · version 4'), findsOneWidget);
@@ -340,7 +340,7 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await pumpNetworkAndSettle(tester);
 
     Finder field(String label) => find.byWidgetPredicate(
       (widget) => widget is TextField && widget.decoration?.labelText == label,
@@ -352,7 +352,7 @@ void main() {
     await tester.tap(
       find.widgetWithText(FilledButton, 'Add weekly availability window'),
     );
-    await tester.pumpAndSettle();
+    await pumpNetworkAndSettle(tester);
     expect(schedule['version'], 2);
     expect(schedule['weekly_windows'], hasLength(1));
     await tester.enterText(
@@ -361,33 +361,33 @@ void main() {
     );
 
     await tester.tap(find.byTooltip('Remove availability window'));
-    await tester.pumpAndSettle();
+    await pumpNetworkAndSettle(tester);
     expect(schedule['weekly_windows'], isEmpty);
 
     await tester.tap(
       find.widgetWithText(FilledButton, 'Add weekly availability window'),
     );
-    await tester.pumpAndSettle();
+    await pumpNetworkAndSettle(tester);
     expect(schedule['weekly_windows'], hasLength(1));
 
     await tester.enterText(field('Date (YYYY-MM-DD)'), '2026-12-22');
     await tester.tap(find.widgetWithText(OutlinedButton, 'Add date exception'));
-    await tester.pumpAndSettle();
+    await pumpNetworkAndSettle(tester);
     expect(schedule['exceptions'], hasLength(2));
 
     await tester.tap(find.byTooltip('Remove date exception').first);
-    await tester.pumpAndSettle();
+    await pumpNetworkAndSettle(tester);
     expect(schedule['exceptions'], hasLength(1));
 
     await tester.tap(find.widgetWithText(OutlinedButton, 'Pause availability'));
-    await tester.pumpAndSettle();
+    await pumpNetworkAndSettle(tester);
     expect(schedule['enabled'], isFalse);
     expect(find.textContaining('Paused · Europe/Berlin'), findsOneWidget);
 
     await tester.tap(
       find.widgetWithText(OutlinedButton, 'Resume availability'),
     );
-    await tester.pumpAndSettle();
+    await pumpNetworkAndSettle(tester);
     expect(schedule['enabled'], isTrue);
     expect(schedule['weekly_windows'], hasLength(1));
     expect(schedule['exceptions'], hasLength(1));

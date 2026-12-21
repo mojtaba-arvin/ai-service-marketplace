@@ -126,7 +126,7 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await pumpNetworkAndSettle(tester);
 
     final dropdowns = find.byType(DropdownButtonFormField<String>);
     expect(dropdowns, findsNWidgets(3));
@@ -134,19 +134,19 @@ void main() {
     expect(find.bySemanticsLabel('Region'), findsOneWidget);
     semantics.dispose();
     await tester.tap(dropdowns.at(0));
-    await tester.pumpAndSettle();
+    await pumpNetworkAndSettle(tester);
     await tester.tap(find.text('Bavaria').last);
-    await tester.pumpAndSettle();
+    await pumpNetworkAndSettle(tester);
 
     await tester.tap(dropdowns.at(1));
-    await tester.pumpAndSettle();
+    await pumpNetworkAndSettle(tester);
     await tester.tap(find.text('Munich').last);
-    await tester.pumpAndSettle();
+    await pumpNetworkAndSettle(tester);
 
     await tester.tap(dropdowns.at(2));
-    await tester.pumpAndSettle();
+    await pumpNetworkAndSettle(tester);
     await tester.tap(find.text('Central Munich').last);
-    await tester.pumpAndSettle();
+    await pumpNetworkAndSettle(tester);
 
     expect(requestedParents, [null, 'DE-BY', 'DE-BY-MUC']);
     expect(selectedRegion, 'DE-BY');
@@ -161,8 +161,16 @@ void main() {
       final subscription = server.listen((request) {
         unawaited(() async {
           requests++;
-          if (request.uri.path.endsWith('/UNAVAILABLE/geography')) {
-            request.response.statusCode = HttpStatus.serviceUnavailable;
+          if (request.uri.path.endsWith('/FR/geography')) {
+            request.response
+              ..statusCode = HttpStatus.serviceUnavailable
+              ..headers.contentType = ContentType.json
+              ..write(
+                jsonEncode({
+                  'code': 'geography_unavailable',
+                  'message': 'The market geography catalog is temporarily unavailable.',
+                }),
+              );
           } else {
             request.response
               ..statusCode = HttpStatus.ok
@@ -205,7 +213,7 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await pumpNetworkAndSettle(tester);
       expect(
         find.text('The selected market has no published regions.'),
         findsOneWidget,
@@ -217,14 +225,14 @@ void main() {
           home: Scaffold(
             body: ProfessionalGeographySelector(
               markets: ProfessionalMarketRepository(api: api),
-              marketCode: 'UNAVAILABLE',
+              marketCode: 'FR',
               enabled: true,
               onChanged: (region, city, area) {},
             ),
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await pumpNetworkAndSettle(tester);
       expect(
         find.text('The market geography catalog is unavailable.'),
         findsOneWidget,
@@ -310,7 +318,7 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await pumpNetworkAndSettle(tester);
 
       expect(find.text('Legacy unscoped area'), findsOneWidget);
       expect(find.textContaining('Market unknown'), findsOneWidget);
@@ -443,30 +451,30 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await pumpNetworkAndSettle(tester);
 
     final dropdowns = find.byType(DropdownButtonFormField<String>);
     await tester.tap(dropdowns.at(1));
-    await tester.pumpAndSettle();
+    await pumpNetworkAndSettle(tester);
     await tester.tap(find.text('Bavaria').last);
-    await tester.pumpAndSettle();
+    await pumpNetworkAndSettle(tester);
 
     await tester.tap(dropdowns.at(2));
-    await tester.pumpAndSettle();
+    await pumpNetworkAndSettle(tester);
     await tester.tap(find.text('Munich').last);
-    await tester.pumpAndSettle();
+    await pumpNetworkAndSettle(tester);
 
     await tester.tap(dropdowns.at(3));
-    await tester.pumpAndSettle();
+    await pumpNetworkAndSettle(tester);
     await tester.tap(find.text('Central Munich').last);
-    await tester.pumpAndSettle();
+    await pumpNetworkAndSettle(tester);
 
     final addArea = tester.widget<FilledButton>(
       find.widgetWithText(FilledButton, 'Add service area'),
     );
     expect(addArea.onPressed, isNotNull);
     await tester.tap(find.widgetWithText(FilledButton, 'Add service area'));
-    await tester.pumpAndSettle();
+    await pumpNetworkAndSettle(tester);
 
     expect(
       calls.where((call) => call == 'POST /v1/professional/service-areas'),
@@ -585,7 +593,7 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await pumpNetworkAndSettle(tester);
 
     expect(
       find.text(
@@ -678,7 +686,7 @@ void main() {
 
     expect(find.bySemanticsLabel('Loading market geography'), findsOneWidget);
     responseGate.complete();
-    await tester.pumpAndSettle();
+    await pumpNetworkAndSettle(tester);
     expect(
       find.text('The selected market has no published regions.'),
       findsOneWidget,
@@ -747,7 +755,7 @@ void main() {
       }
 
       await tester.pumpWidget(selector('DE'));
-      await tester.pumpAndSettle();
+      await pumpNetworkAndSettle(tester);
       expect(regionCodes(), contains('DE-BY'));
 
       await tester.pumpWidget(selector('AT'));
@@ -759,11 +767,11 @@ void main() {
       expect(regionCodes(), isEmpty);
 
       franceGate.complete();
-      await tester.pumpAndSettle();
+      await pumpNetworkAndSettle(tester);
       expect(regionCodes(), contains('FR-IDF'));
 
       austriaGate.complete();
-      await tester.pumpAndSettle();
+      await pumpNetworkAndSettle(tester);
       expect(regionCodes(), contains('FR-IDF'));
       expect(regionCodes(), isNot(contains('AT-WIEN')));
     },
@@ -818,7 +826,7 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await pumpNetworkAndSettle(tester);
 
     expect(find.text('No market memberships are registered.'), findsOneWidget);
     expect(find.text('No service areas are registered.'), findsOneWidget);
@@ -895,7 +903,7 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await pumpNetworkAndSettle(tester);
 
       expect(find.textContaining('Inactive · market disabled'), findsOneWidget);
       expect(find.text('Enroll in DE'), findsNothing);
@@ -995,7 +1003,7 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await pumpNetworkAndSettle(tester);
 
       Finder field(String label) => find.byWidgetPredicate(
         (widget) =>
@@ -1096,12 +1104,12 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await pumpNetworkAndSettle(tester);
 
     expect(find.text('Inactive · market enabled · version 1'), findsOneWidget);
     expect(calls.where((call) => call.startsWith('PUT ')), isEmpty);
     await tester.tap(find.widgetWithText(FilledButton, 'Enroll in DE'));
-    await tester.pumpAndSettle();
+    await pumpNetworkAndSettle(tester);
 
     expect(
       calls.where((call) => call == 'PUT /v1/professional/markets/DE'),
@@ -1217,7 +1225,7 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await pumpNetworkAndSettle(tester);
 
       Finder field(String label) => find.byWidgetPredicate(
         (widget) =>
@@ -1238,7 +1246,7 @@ void main() {
       await tester.tap(
         find.widgetWithText(FilledButton, 'Add weekly availability window'),
       );
-      await tester.pumpAndSettle();
+      await pumpNetworkAndSettle(tester);
 
       expect(putTimezone, 'America/New_York');
       expect(

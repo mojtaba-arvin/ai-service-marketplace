@@ -18,7 +18,7 @@ PREVIEW_ID_RE = re.compile(r"(?m)^Gateway-Preview-Request-ID: ([A-Za-z0-9._-]+)$
 def is_template_update_branch(head_ref: str) -> bool:
     return bool(re.fullmatch(r"chore/issue-962-template-update-[a-z0-9][a-z0-9._-]*", head_ref))
 SOURCE_REPOSITORY = "mojtaba-arvin/github-repository-bootstrap"
-SOURCE_SHA = "8d648c91cca290e0b238747093491fce6d87f764"
+SOURCE_SHA = "76f2b3281fd198b71b26c7bc55b3d3bd3490c86a"
 GATEWAY_CHILD_PATHS = frozenset({
     ".github/agent-capabilities.md",
     ".github/agent-gateway-skill.json",
@@ -203,7 +203,7 @@ def authorized_paths(repository: str, pr_number: int, head_ref: str, base_ref: s
         f"https://api.github.com/repos/{repository}/issues/{TRACKING_ISSUE}", token
     )
     if (not isinstance(tracking, dict) or tracking.get("state") != "open"
-            or tracking.get("title") != "[Template update] Apply baseline 8d648c91cca2"):
+            or tracking.get("title") != "[Template update] Apply baseline 76f2b3281fd"):
         return []
     tracking_body = tracking.get("body") or ""
     active_prs, active_branches = ACTIVE_PR_RE.findall(tracking_body), ACTIVE_BRANCH_RE.findall(tracking_body)
