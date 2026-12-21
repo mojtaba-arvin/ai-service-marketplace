@@ -100,13 +100,14 @@ SavedAddress _address({
   String label = 'Home',
   bool geocoded = false,
   bool isDefault = true,
+  String countryCode = 'OM',
 }) => SavedAddress(
   id: id,
   label: label,
   addressLine1: '1 Example Street',
   locality: 'Muscat',
-  countryCode: 'OM',
-  formattedAddress: '1 Example Street, Muscat, OM',
+  countryCode: countryCode,
+  formattedAddress: '1 Example Street, Muscat, $countryCode',
   latitude: geocoded ? 23.5880 : null,
   longitude: geocoded ? 58.3829 : null,
   geocoder: geocoded ? 'test-geocoder' : null,
@@ -154,6 +155,60 @@ void main() {
       find.byKey(const ValueKey('saved-address-option-address-2')),
     );
     expect(selected, 'address-2');
+  });
+
+  testWidgets('picker filters by market and clears the optional selection', (
+    tester,
+  ) async {
+    final store = FakeSavedAddressStore([
+      _address(),
+      _address(id: 'address-ae', label: 'Dubai', countryCode: 'AE'),
+    ]);
+    String? selected = 'address-1';
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SavedAddressPicker(
+            repository: store,
+            countryCode: 'OM',
+            selectedAddressId: selected,
+            onChanged: (value) => selected = value,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Home'), findsOneWidget);
+    expect(find.text('Dubai'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('saved-address-none')));
+    expect(selected, isNull);
+  });
+
+  testWidgets('editing an address preserves its original country code', (
+    tester,
+  ) async {
+    final store = FakeSavedAddressStore([
+      _address(id: 'address-ae', label: 'Dubai', countryCode: 'AE'),
+    ]);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SavedAddressBookScreen(repository: store, countryCode: 'OM'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.byKey(const ValueKey('saved-address-menu-address-ae')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('save-saved-address')));
+    await tester.pumpAndSettle();
+
+    expect(store.values.single.countryCode, 'AE');
   });
 
   testWidgets('address book creates an address without requesting geocoding', (
