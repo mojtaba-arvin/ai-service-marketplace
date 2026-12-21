@@ -83,37 +83,37 @@ class _SavedAddressPickerState extends State<SavedAddressPicker> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            RadioListTile<String>(
-              key: const ValueKey('saved-address-none'),
-              value: '',
-              title: const Text('No saved address'),
-            ),
-            if (addresses.isEmpty)
-              const Text('No saved addresses yet.')
-            else
-              RadioGroup<String>(
-                groupValue: widget.selectedAddressId ?? '',
-                onChanged: (value) => widget.onChanged(
-                  value == null || value.isEmpty ? null : value,
-                ),
-                child: Column(
-                  children: addresses
-                      .map(
-                        (address) => RadioListTile<String>(
-                          key: ValueKey('saved-address-option-${address.id}'),
-                          value: address.id,
-                          title: Text(address.label),
-                          subtitle: Text(
-                            '${address.formattedAddress}\\n'
-                            '${address.isGeocoded ? 'Location verified' : 'Address saved; map location not verified'}'
-                            '${address.isDefault ? ' · Default' : ''}',
-                          ),
-                          isThreeLine: true,
-                        ),
-                      )
-                      .toList(),
-                ),
+            RadioGroup<String>(
+              groupValue: widget.selectedAddressId ?? '',
+              onChanged: (value) => widget.onChanged(
+                value == null || value.isEmpty ? null : value,
               ),
+              child: Column(
+                children: [
+                  const RadioListTile<String>(
+                    key: ValueKey('saved-address-none'),
+                    value: '',
+                    title: Text('No saved address'),
+                  ),
+                  if (addresses.isEmpty)
+                    const Text('No saved addresses yet.')
+                  else
+                    ...addresses.map(
+                      (address) => RadioListTile<String>(
+                        key: ValueKey('saved-address-option-${address.id}'),
+                        value: address.id,
+                        title: Text(address.label),
+                        subtitle: Text(
+                          '${address.formattedAddress}\\n'
+                          '${address.isGeocoded ? 'Location verified' : 'Address saved; map location not verified'}'
+                          '${address.isDefault ? ' · Default' : ''}',
+                        ),
+                        isThreeLine: true,
+                      ),
+                    ),
+                ],
+              ),
+            ),
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton.icon(
