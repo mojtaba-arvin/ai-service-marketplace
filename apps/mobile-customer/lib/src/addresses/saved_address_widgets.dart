@@ -27,15 +27,23 @@ class _SavedAddressPickerState extends State<SavedAddressPicker> {
   @override
   void initState() {
     super.initState();
-    _addresses = widget.repository.list();
+    _addresses = _loadAddresses();
   }
 
   @override
   void didUpdateWidget(covariant SavedAddressPicker oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.repository != widget.repository) {
-      _addresses = widget.repository.list();
+    if (oldWidget.repository != widget.repository ||
+        oldWidget.countryCode != widget.countryCode) {
+      _addresses = _loadAddresses();
     }
+  }
+
+  Future<List<SavedAddress>> _loadAddresses() async {
+    final addresses = await widget.repository.list();
+    return addresses
+        .where((address) => address.countryCode == widget.countryCode)
+        .toList();
   }
 
   Future<void> _openAddressBook() async {
@@ -47,7 +55,7 @@ class _SavedAddressPickerState extends State<SavedAddressPicker> {
         ),
       ),
     );
-    if (mounted) setState(() => _addresses = widget.repository.list());
+    if (mounted) setState(() => _addresses = _loadAddresses());
   }
 
   @override
@@ -75,12 +83,19 @@ class _SavedAddressPickerState extends State<SavedAddressPicker> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            RadioListTile<String>(
+              key: const ValueKey('saved-address-none'),
+              value: '',
+              title: const Text('No saved address'),
+            ),
             if (addresses.isEmpty)
               const Text('No saved addresses yet.')
             else
               RadioGroup<String>(
-                groupValue: widget.selectedAddressId,
-                onChanged: widget.onChanged,
+                groupValue: widget.selectedAddressId ?? '',
+                onChanged: (value) => widget.onChanged(
+                  value == null || value.isEmpty ? null : value,
+                ),
                 child: Column(
                   children: addresses
                       .map(
@@ -169,7 +184,7 @@ class _SavedAddressBookScreenState extends State<SavedAddressBookScreen> {
     final input = await showDialog<SavedAddressInput>(
       context: context,
       builder: (_) => _SavedAddressEditorDialog(
-        countryCode: widget.countryCode,
+        countryCode: address?.countryCode ?? widget.countryCode,
         address: address,
       ),
     );
