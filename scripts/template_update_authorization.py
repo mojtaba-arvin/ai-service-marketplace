@@ -72,7 +72,8 @@ def read_manifest(repo: str, ref: str, token: str,
     if (not isinstance(response, dict) or response.get("path") != "bootstrap-manifest.json"
             or response.get("encoding") != "base64" or not isinstance(response.get("content"), str)):
         raise RuntimeError("Manifest is not readable base64 content")
-    raw = base64.b64decode(response["content"], validate=True)
+    encoded = "".join(response["content"].split())
+    raw = base64.b64decode(encoded, validate=True)
     manifest = json.loads(raw.decode("utf-8"))
     if not isinstance(manifest, dict):
         raise RuntimeError("Manifest root must be an object")
