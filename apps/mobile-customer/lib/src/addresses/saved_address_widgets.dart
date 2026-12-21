@@ -139,8 +139,9 @@ class _SavedAddressBookScreenState extends State<SavedAddressBookScreen> {
   }
 
   Future<void> _reload() async {
-    setState(() => _addresses = widget.repository.list());
-    await _addresses;
+    final addresses = await widget.repository.list();
+    if (!mounted) return;
+    setState(() => _addresses = Future<List<SavedAddress>>.value(addresses));
   }
 
   Future<void> _editAddress([SavedAddress? address]) async {
