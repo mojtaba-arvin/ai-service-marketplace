@@ -31,5 +31,5 @@ Future<void> pumpNetworkAndSettle(WidgetTester tester) async {
     await Future<void>.delayed(const Duration(milliseconds: 50));
   });
   await tester.pump();
-  await tester.pumpAndSettle(timeout: const Duration(seconds: 5));
+  await tester.pumpAndSettle(const Duration(milliseconds: 100));
 }
