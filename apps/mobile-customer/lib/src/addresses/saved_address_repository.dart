@@ -105,6 +105,11 @@ class SavedAddressInput {
   };
 }
 
+typedef SavedAddressStoreFactory = SavedAddressStore Function({
+  required String marketCode,
+  required String locale,
+});
+
 abstract interface class SavedAddressStore {
   Future<List<SavedAddress>> list();
 
