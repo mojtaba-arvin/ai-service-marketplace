@@ -21,7 +21,6 @@ HttpClient createTestHttpClient() {
   );
 }
 
-
 /// Pumps real local HTTP work before settling widget frames.
 ///
 /// Widget tests run in a fake-async zone; local HttpServer callbacks and
