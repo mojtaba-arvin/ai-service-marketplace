@@ -250,7 +250,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.mobile_pro == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: apps/mobile-pro
