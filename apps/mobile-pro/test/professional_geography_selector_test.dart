@@ -736,14 +736,13 @@ void main() {
           ),
         ),
       );
-      List<String?> regionCodes() =>
-          tester
-              .widget<DropdownButtonFormField<String>>(
-                find.byType(DropdownButtonFormField<String>).first,
-              )
-              .items!
-              .map((item) => item.value)
-              .toList();
+      List<String?> regionCodes() => tester
+          .widget<DropdownButtonFormField<String>>(
+            find.byType(DropdownButtonFormField<String>).first,
+          )
+          .items!
+          .map((item) => item.value)
+          .toList();
 
       await tester.pumpWidget(selector('DE'));
       await tester.pumpAndSettle();
