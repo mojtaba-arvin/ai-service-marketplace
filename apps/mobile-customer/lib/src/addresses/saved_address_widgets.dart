@@ -275,10 +275,15 @@ class _SavedAddressBookScreenState extends State<SavedAddressBookScreen> {
               key: ValueKey('saved-address-card-${address.id}'),
               child: ListTile(
                 title: Text(address.label),
-                subtitle: Text(
-                  '${address.formattedAddress}\\n'
-                  '${address.isGeocoded ? 'Location verified' : 'Address saved; map location not verified'}'
-                  '${address.isDefault ? ' · Default' : ''}',
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(address.formattedAddress),
+                    Text(
+                      '${address.isGeocoded ? 'Location verified' : 'Address saved; map location not verified'}'
+                      '${address.isDefault ? ' · Default' : ''}',
+                    ),
+                  ],
                 ),
                 isThreeLine: true,
                 trailing: PopupMenuButton<String>(
