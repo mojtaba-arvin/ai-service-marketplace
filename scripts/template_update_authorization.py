@@ -13,6 +13,10 @@ ACTIVE_PR_RE = re.compile(r"(?m)^Template-Update-PR: ([1-9][0-9]*)$")
 ACTIVE_BRANCH_RE = re.compile(r"(?m)^Template-Update-Branch: ([A-Za-z0-9._/-]+)$")
 PREVIEW_ISSUE_RE = re.compile(r"(?m)^Gateway-Preview-Request: #([1-9][0-9]*)$")
 PREVIEW_ID_RE = re.compile(r"(?m)^Gateway-Preview-Request-ID: ([A-Za-z0-9._-]+)$")
+
+
+def is_template_update_branch(head_ref: str) -> bool:
+    return bool(re.fullmatch(r"chore/issue-962-template-update-[a-z0-9][a-z0-9._-]*", head_ref))
 SOURCE_REPOSITORY = "mojtaba-arvin/github-repository-bootstrap"
 SOURCE_SHA = "8d648c91cca290e0b238747093491fce6d87f764"
 GATEWAY_CHILD_PATHS = frozenset({
