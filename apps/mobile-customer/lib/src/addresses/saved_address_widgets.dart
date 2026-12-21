@@ -130,18 +130,39 @@ class SavedAddressBookScreen extends StatefulWidget {
 }
 
 class _SavedAddressBookScreenState extends State<SavedAddressBookScreen> {
-  late Future<List<SavedAddress>> _addresses;
+  List<SavedAddress> _addresses = const <SavedAddress>[];
+  bool _loading = true;
+  bool _loadFailed = false;
 
   @override
   void initState() {
     super.initState();
-    _addresses = widget.repository.list();
+    _loadInitial();
+  }
+
+  Future<void> _loadInitial() async {
+    try {
+      final addresses = await widget.repository.list();
+      if (!mounted) return;
+      setState(() {
+        _addresses = addresses;
+        _loadFailed = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _loadFailed = true);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   Future<void> _reload() async {
     final addresses = await widget.repository.list();
     if (!mounted) return;
-    setState(() => _addresses = Future<List<SavedAddress>>.value(addresses));
+    setState(() {
+      _addresses = addresses;
+      _loadFailed = false;
+      _loading = false;
+    });
   }
 
   Future<void> _editAddress([SavedAddress? address]) async {
@@ -217,6 +238,7 @@ class _SavedAddressBookScreenState extends State<SavedAddressBookScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final addresses = _addresses;
     return Scaffold(
       appBar: AppBar(title: const Text('Saved addresses')),
       floatingActionButton: FloatingActionButton.extended(
@@ -225,79 +247,78 @@ class _SavedAddressBookScreenState extends State<SavedAddressBookScreen> {
         icon: const Icon(Icons.add),
         label: const Text('Add address'),
       ),
-      body: FutureBuilder<List<SavedAddress>>(
-        future: _addresses,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (snapshot.hasError) {
-            return Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text('Saved addresses could not be loaded.'),
-                  TextButton(
-                    onPressed: () =>
-                        setState(() => _addresses = widget.repository.list()),
-                    child: const Text('Retry'),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _loadFailed
+              ? Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text('Saved addresses could not be loaded.'),
+                      TextButton(
+                        onPressed: () {
+                          setState(() {
+                            _loading = true;
+                            _loadFailed = false;
+                          });
+                          _loadInitial();
+                        },
+                        child: const Text('Retry'),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-            );
-          }
-          final addresses = snapshot.data ?? const <SavedAddress>[];
-          if (addresses.isEmpty) {
-            return const Center(child: Text('No saved addresses yet.'));
-          }
-          return RefreshIndicator(
-            onRefresh: _reload,
-            child: ListView.builder(
-              padding: const EdgeInsets.only(bottom: 96),
-              itemCount: addresses.length,
-              itemBuilder: (context, index) {
-                final address = addresses[index];
-                return Card(
-                  child: ListTile(
-                    title: Text(address.label),
-                    subtitle: Text(
-                      '${address.formattedAddress}\\n'
-                      '${address.isGeocoded ? 'Location verified' : 'Address saved; map location not verified'}'
-                      '${address.isDefault ? ' · Default' : ''}',
+                )
+              : addresses.isEmpty
+                  ? const Center(child: Text('No saved addresses yet.'))
+                  : RefreshIndicator(
+                      onRefresh: _reload,
+                      child: ListView.builder(
+                        padding: const EdgeInsets.only(bottom: 96),
+                        itemCount: addresses.length,
+                        itemBuilder: (context, index) {
+                          final address = addresses[index];
+                          return Card(
+                            child: ListTile(
+                              title: Text(address.label),
+                              subtitle: Text(
+                                '${address.formattedAddress}\\n'
+                                '${address.isGeocoded ? 'Location verified' : 'Address saved; map location not verified'}'
+                                '${address.isDefault ? ' · Default' : ''}',
+                              ),
+                              isThreeLine: true,
+                              trailing: PopupMenuButton<String>(
+                                key: ValueKey('saved-address-menu-${address.id}'),
+                                onSelected: (action) {
+                                  switch (action) {
+                                    case 'edit':
+                                      _editAddress(address);
+                                    case 'delete':
+                                      _deleteAddress(address);
+                                    case 'default':
+                                      _makeDefault(address);
+                                  }
+                                },
+                                itemBuilder: (context) => [
+                                  const PopupMenuItem(
+                                    value: 'edit',
+                                    child: Text('Edit'),
+                                  ),
+                                  if (!address.isDefault)
+                                    const PopupMenuItem(
+                                      value: 'default',
+                                      child: Text('Make default'),
+                                    ),
+                                  const PopupMenuItem(
+                                    value: 'delete',
+                                    child: Text('Delete'),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
                     ),
-                    isThreeLine: true,
-                    trailing: PopupMenuButton<String>(
-                      key: ValueKey('saved-address-menu-${address.id}'),
-                      onSelected: (action) {
-                        switch (action) {
-                          case 'edit':
-                            _editAddress(address);
-                          case 'delete':
-                            _deleteAddress(address);
-                          case 'default':
-                            _makeDefault(address);
-                        }
-                      },
-                      itemBuilder: (context) => [
-                        const PopupMenuItem(value: 'edit', child: Text('Edit')),
-                        if (!address.isDefault)
-                          const PopupMenuItem(
-                            value: 'default',
-                            child: Text('Make default'),
-                          ),
-                        const PopupMenuItem(
-                          value: 'delete',
-                          child: Text('Delete'),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            ),
-          );
-        },
-      ),
     );
   }
 }
