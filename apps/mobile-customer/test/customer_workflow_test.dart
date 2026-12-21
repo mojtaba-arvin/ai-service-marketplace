@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:marketplace_customer/src/api/marketplace_api.dart';
+import 'package:marketplace_customer/src/addresses/saved_address_repository.dart';
 import 'package:marketplace_customer/src/app/customer_app.dart';
 import 'package:marketplace_customer/src/auth/auth_repository.dart';
 import 'package:marketplace_customer/src/catalog/catalog_repository.dart';
@@ -22,6 +23,53 @@ Future<void> _pumpAndSettleBounded(WidgetTester tester) async {
 
 MarketplaceApi _testApi() =>
     MarketplaceApi(baseUri: Uri.parse('http://127.0.0.1:8080/'));
+
+const _savedAddress = SavedAddress(
+  id: 'address-1',
+  label: 'Home',
+  addressLine1: '1 Example Street',
+  locality: 'Muscat',
+  countryCode: 'OM',
+  formattedAddress: '1 Example Street, Muscat, OM',
+  isDefault: true,
+  createdAt: null,
+  updatedAt: null,
+);
+
+class _FakeSavedAddressStore implements SavedAddressStore {
+  _FakeSavedAddressStore(this.addresses);
+
+  final List<SavedAddress> addresses;
+
+  @override
+  Future<List<SavedAddress>> list() async => addresses;
+
+  @override
+  Future<SavedAddress> create(
+    SavedAddressInput input, {
+    String? idempotencyKey,
+  }) async => throw UnimplementedError();
+
+  @override
+  Future<SavedAddress> update(
+    String addressId,
+    SavedAddressInput input, {
+    String? idempotencyKey,
+  }) async => throw UnimplementedError();
+
+  @override
+  Future<void> delete(String addressId, {String? idempotencyKey}) async =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> setDefault(String addressId, {String? idempotencyKey}) async =>
+      throw UnimplementedError();
+}
+
+SavedAddressStoreFactory _savedAddressFactory([
+  List<SavedAddress> addresses = const [],
+]) => ({required String marketCode, required String locale}) =>
+    _FakeSavedAddressStore(addresses);
 
 const _serviceFormSchema = <String, dynamic>{
   'type': 'object',
@@ -434,6 +482,7 @@ void main() {
         home: ServicesScreen(
           catalog: catalog,
           orders: orders,
+          savedAddresses: _savedAddressFactory([_savedAddress]),
           onSessionExpired: () {},
         ),
       ),
@@ -463,6 +512,13 @@ void main() {
     await tester.tap(areaField);
     await _pumpAndSettleBounded(tester);
     await tester.tap(find.text('Area One').last);
+    await _pumpAndSettleBounded(tester);
+
+    final savedAddressOption = find.byKey(
+      const ValueKey('saved-address-option-address-1'),
+    );
+    await tester.ensureVisible(savedAddressOption);
+    await tester.tap(savedAddressOption);
     await _pumpAndSettleBounded(tester);
 
     final serviceTypeField = find.byWidgetPredicate(
@@ -537,6 +593,9 @@ void main() {
     expect(orders.submittedOrder?['region_code'], 'region-1');
     expect(orders.submittedOrder?['city_code'], 'city-1');
     expect(orders.submittedOrder?['area_code'], 'area-1');
+    expect(orders.submittedOrder?['saved_address_id'], 'address-1');
+    expect(orders.submittedOrder?.containsKey('address_line1'), isFalse);
+    expect(orders.submittedOrder?.containsKey('latitude'), isFalse);
     expect(orders.submittedOrder?['scheduled_at'], isA<String>());
     final answers = orders.submittedOrder?['answers'] as Map<String, dynamic>;
     expect(answers['service_type'], 'cleaning');
