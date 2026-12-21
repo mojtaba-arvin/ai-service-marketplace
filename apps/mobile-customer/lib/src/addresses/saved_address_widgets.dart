@@ -189,12 +189,27 @@ class _SavedAddressBookScreenState extends State<SavedAddressBookScreen> {
       ),
     );
     if (input == null || !mounted) return;
+    final operation = address == null ? 'create' : 'update';
+    final identity = address?.id ?? 'new';
+    final idempotencyKey = widget.repository.idempotencyKeyFor(
+      operation: operation,
+      identity: identity,
+      payload: input.toJson(),
+    );
     try {
       if (address == null) {
-        await widget.repository.create(input);
+        await widget.repository.create(input, idempotencyKey: idempotencyKey);
       } else {
-        await widget.repository.update(address.id, input);
+        await widget.repository.update(
+          address.id,
+          input,
+          idempotencyKey: idempotencyKey,
+        );
       }
+      widget.repository.clearIdempotencyKey(
+        operation: operation,
+        identity: identity,
+      );
       await _reload();
     } catch (_) {
       if (mounted) {
@@ -225,8 +240,21 @@ class _SavedAddressBookScreenState extends State<SavedAddressBookScreen> {
       ),
     );
     if (confirmed != true || !mounted) return;
+    const operation = 'delete';
+    final idempotencyKey = widget.repository.idempotencyKeyFor(
+      operation: operation,
+      identity: address.id,
+      payload: {'address_id': address.id},
+    );
     try {
-      await widget.repository.delete(address.id);
+      await widget.repository.delete(
+        address.id,
+        idempotencyKey: idempotencyKey,
+      );
+      widget.repository.clearIdempotencyKey(
+        operation: operation,
+        identity: address.id,
+      );
       await _reload();
     } catch (_) {
       if (mounted) {
@@ -238,8 +266,21 @@ class _SavedAddressBookScreenState extends State<SavedAddressBookScreen> {
   }
 
   Future<void> _makeDefault(SavedAddress address) async {
+    const operation = 'default';
+    final idempotencyKey = widget.repository.idempotencyKeyFor(
+      operation: operation,
+      identity: address.id,
+      payload: {'address_id': address.id},
+    );
     try {
-      await widget.repository.setDefault(address.id);
+      await widget.repository.setDefault(
+        address.id,
+        idempotencyKey: idempotencyKey,
+      );
+      widget.repository.clearIdempotencyKey(
+        operation: operation,
+        identity: address.id,
+      );
       await _reload();
     } catch (_) {
       if (mounted) _showError('The default address could not be changed.');
