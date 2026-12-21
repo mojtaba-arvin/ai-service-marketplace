@@ -294,19 +294,13 @@ class _SavedAddressBookScreenState extends State<SavedAddressBookScreen> {
                     }
                   },
                   itemBuilder: (context) => [
-                    const PopupMenuItem(
-                      value: 'edit',
-                      child: Text('Edit'),
-                    ),
+                    const PopupMenuItem(value: 'edit', child: Text('Edit')),
                     if (!address.isDefault)
                       const PopupMenuItem(
                         value: 'default',
                         child: Text('Make default'),
                       ),
-                    const PopupMenuItem(
-                      value: 'delete',
-                      child: Text('Delete'),
-                    ),
+                    const PopupMenuItem(value: 'delete', child: Text('Delete')),
                   ],
                 ),
               ),
