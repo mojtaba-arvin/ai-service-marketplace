@@ -7,8 +7,8 @@ from datetime import datetime
 from typing import Any
 
 AUTHORIZATION_LABEL = "needs-human"
-AUTHORIZATION_ISSUE, TRACKING_ISSUE, TEMPLATE_PR = 933, 962, 963
-TEMPLATE_BRANCH = "chore/issue-962-template-update-8d648c91cca2"
+AUTHORIZATION_ISSUE, TRACKING_ISSUE, TEMPLATE_PR = 933, 962, 974
+TEMPLATE_BRANCH = "chore/issue-962-template-update-8d648c91cca2-linear"
 SOURCE_REPOSITORY = "mojtaba-arvin/github-repository-bootstrap"
 SOURCE_SHA = "8d648c91cca290e0b238747093491fce6d87f764"
 GATEWAY_CHILD_PATHS = frozenset({
