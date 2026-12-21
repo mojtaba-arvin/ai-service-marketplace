@@ -14,6 +14,12 @@ A catalog entry is a selection aid, not a request to execute every Skill. Load o
 
 Repository guidance contains the minimum always-on GitHub routing invariants. The full routing Skill and detailed Gateway procedure load only when their triggers match.
 
+## Product definition and execution
+
+| Skill | Trigger | Non-trigger |
+|---|---|---|
+| [Project Execution Specification](project-execution-specification/SKILL.md) | Start a new project, prepare its execution plan, or create/review a missing or stale product execution specification. | Routine implementation when the current specification is adequate. |
+
 ## Backlog and issue lifecycle
 
 | Skill | Trigger | Non-trigger |
@@ -56,7 +62,7 @@ Repository guidance contains the minimum always-on GitHub routing invariants. Th
 
 | Skill | Trigger | Non-trigger |
 |---|---|---|
-| [ci Optimization](ci-optimization/SKILL.md) | Diagnose, redesign, measure, or continuously improve ci triggers, path/job selection, duplicated runs, validation cost, or feedback latency. | Fixing an isolated test failure without a ci design/efficiency question, or bypassing required checks. |
+| [CI Optimization](ci-optimization/SKILL.md) | Diagnose and improve GitHub Actions routing, workflow scheduling, runner use, test sharding, cache correctness, or language-specific build performance. | Fixing an isolated test failure without a CI design/efficiency question, or bypassing required checks. |
 
 ## Code review
 
