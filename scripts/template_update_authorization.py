@@ -119,15 +119,21 @@ def gateway_preview_ready(
         request_payload = json.loads(request_body.split(marker, 1)[1].strip())
     except json.JSONDecodeError:
         return False
-    params = request_payload.get("params") if isinstance(request_payload, dict) else None
-    existing = params.get("existing_pr") if isinstance(params, dict) else None
+    if not isinstance(request_payload, dict):
+        return False
+    params = request_payload.get("params")
+    target = request_payload.get("target")
+    if not isinstance(params, dict) or not isinstance(target, dict):
+        return False
+    existing = params.get("existing_pr")
+    if not isinstance(existing, dict):
+        return False
     if (
         request_payload.get("request_id") != request_id
         or request_payload.get("operation") != "bootstrap.adoption"
-        or request_payload.get("target", {}).get("repository") != repository
+        or target.get("repository") != repository
         or params.get("operation") != "template_update_preview"
         or params.get("source_commit") != SOURCE_SHA
-        or not isinstance(existing, dict)
         or existing.get("pull_request_number") != pr_number
         or existing.get("tracking_issue_number") != TRACKING_ISSUE
         or existing.get("head_branch") != head_ref
