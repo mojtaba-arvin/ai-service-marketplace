@@ -168,7 +168,9 @@ class SavedAddressRepository implements SavedAddressStore {
     required Map<String, dynamic> payload,
   }) {
     if (operation.trim().isEmpty || identity.trim().isEmpty) {
-      throw ArgumentError('An exact mutation operation and identity are required.');
+      throw ArgumentError(
+        'An exact mutation operation and identity are required.',
+      );
     }
     final key = '$operation:$identity';
     final fingerprint = jsonEncode(payload);
