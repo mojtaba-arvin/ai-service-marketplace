@@ -125,9 +125,9 @@ class TemplateUpdateAuthorizationTests(unittest.TestCase):
         if url.endswith(f"/issues/{TRACKING_ISSUE}"):
             return self.tracking
         if url.endswith(f"/issues/{PREVIEW_ISSUE}"):
-            return {"number": PREVIEW_ISSUE, "body": "gateway-request:v1\\n" + json.dumps(self.preview_request)}
+            return {"number": PREVIEW_ISSUE, "body": "gateway-request:v1\n" + json.dumps(self.preview_request)}
         if f"/issues/{PREVIEW_ISSUE}/comments?" in url:
-            return [{"body": "gateway-result:v1\\nStatus: ok\\nJSON result:\\n" + json.dumps(self.preview_result)}]
+            return [{"body": "gateway-result:v1\nStatus: ok\nJSON result:\n" + json.dumps(self.preview_result)}]
         if f"/pulls/{TEMPLATE_PR}/files?" in url:
             return self.files
         if url.endswith(f"/contents/bootstrap-manifest.json?ref={SOURCE_SHA}"):
