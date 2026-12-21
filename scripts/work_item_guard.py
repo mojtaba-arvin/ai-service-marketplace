@@ -31,6 +31,7 @@ PROTECTED_FILES = frozenset({
     "scripts/work_item_guard.py",
     "scripts/work_item_guard_authorization.py",
     "scripts/bootstrap_adoption_authorization.py",
+    "scripts/template_update_authorization.py",
 })
 PROTECTED_PATH_EXCEPTIONS = {
     "feature/issue-246-conventional-branch-naming": frozenset(
@@ -165,6 +166,11 @@ class WorkItemGuardTests(unittest.TestCase):
             validate_protected_paths(
                 "feature/issue-123-provider-supply",
                 ["scripts/work_item_guard_authorization.py"],
+            )
+        with self.assertRaisesRegex(ValueError, "protected policy"):
+            validate_protected_paths(
+                "feature/issue-123-provider-supply",
+                ["scripts/template_update_authorization.py"],
             )
 
     def test_guard_repair_exception_allows_only_its_two_workflows_and_guard_script(self) -> None:
