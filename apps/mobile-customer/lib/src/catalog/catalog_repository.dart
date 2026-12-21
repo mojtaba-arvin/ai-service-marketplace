@@ -105,6 +105,82 @@ class PublishedServiceForm {
   }
 }
 
+class GeographyNode {
+  const GeographyNode({
+    required this.code,
+    required this.level,
+    required this.label,
+    this.parentCode,
+  });
+
+  final String code;
+  final String level;
+  final String label;
+  final String? parentCode;
+
+  factory GeographyNode.fromJson(Map<String, dynamic> json) {
+    final parentCode = json['parent_code'];
+    if (parentCode != null && parentCode is! String) {
+      throw const FormatException('The geography parent code is invalid.');
+    }
+    return GeographyNode(
+      code: _requiredString(json, 'code'),
+      level: _requiredString(json, 'level'),
+      label: _requiredString(json, 'label'),
+      parentCode: parentCode as String?,
+    );
+  }
+}
+
+class GeographyPage {
+  const GeographyPage({
+    required this.marketCode,
+    required this.catalogVersion,
+    required this.resolvedLocale,
+    required this.nodes,
+    required this.limit,
+    required this.offset,
+    required this.total,
+    this.nextOffset,
+  });
+
+  final String marketCode;
+  final String catalogVersion;
+  final String resolvedLocale;
+  final List<GeographyNode> nodes;
+  final int limit;
+  final int offset;
+  final int total;
+  final int? nextOffset;
+
+  factory GeographyPage.fromJson(Map<String, dynamic> json) {
+    final rawNodes = json['nodes'];
+    if (rawNodes is! List ||
+        rawNodes.any((node) => node is! Map<String, dynamic>)) {
+      throw const FormatException('The geography nodes response is invalid.');
+    }
+    final rawNextOffset = json['next_offset'];
+    if (rawNextOffset != null && rawNextOffset is! int) {
+      throw const FormatException(
+        'The geography pagination cursor is invalid.',
+      );
+    }
+    return GeographyPage(
+      marketCode: _requiredString(json, 'market_code'),
+      catalogVersion: _requiredString(json, 'catalog_version'),
+      resolvedLocale: _requiredString(json, 'resolved_locale'),
+      nodes: rawNodes
+          .cast<Map<String, dynamic>>()
+          .map(GeographyNode.fromJson)
+          .toList(growable: false),
+      limit: _requiredInt(json, 'limit'),
+      offset: _requiredInt(json, 'offset'),
+      total: _requiredInt(json, 'total'),
+      nextOffset: rawNextOffset as int?,
+    );
+  }
+}
+
 class CatalogRepository {
   CatalogRepository({required this.api});
 
@@ -116,6 +192,107 @@ class CatalogRepository {
       throw const FormatException('The catalog response is invalid.');
     }
     return CatalogSnapshot.fromJson(response);
+  }
+
+  Future<List<GeographyNode>> geographyChildren({
+    required String marketCode,
+    required String locale,
+    required String expectedLevel,
+    String? parentCode,
+  }) async {
+    final market = marketCode.trim().toUpperCase();
+    final requestedLocale = locale.trim();
+    if (!RegExp(r'^[A-Z0-9][A-Z0-9_-]{0,15}$').hasMatch(market) ||
+        requestedLocale.isEmpty ||
+        !const {'region', 'city', 'area'}.contains(expectedLevel) ||
+        (expectedLevel == 'region' && parentCode != null) ||
+        (expectedLevel != 'region' &&
+            (parentCode == null || parentCode.trim().isEmpty))) {
+      throw ArgumentError('The requested market geography scope is invalid.');
+    }
+
+    const pageSize = 100;
+    const maximumOffset = 10000;
+    var offset = 0;
+    String? catalogVersion;
+    String? resolvedLocale;
+    int? total;
+    final visitedOffsets = <int>{};
+    final seenCodes = <String>{};
+    final nodes = <GeographyNode>[];
+
+    while (true) {
+      if (offset > maximumOffset || !visitedOffsets.add(offset)) {
+        throw const FormatException(
+          'The geography pagination cursor is invalid.',
+        );
+      }
+      final query = <String, String>{
+        'locale': requestedLocale,
+        'limit': '$pageSize',
+        'offset': '$offset',
+        if (parentCode != null) 'parent_code': parentCode,
+      };
+      final response = await api.get(
+        '/v1/markets/${Uri.encodeComponent(market)}/geography',
+        query: query,
+      );
+      if (response is! Map<String, dynamic>) {
+        throw const FormatException('The geography response is invalid.');
+      }
+      final page = GeographyPage.fromJson(response);
+      if (page.marketCode != market ||
+          page.offset != offset ||
+          page.limit != pageSize ||
+          page.catalogVersion.isEmpty ||
+          page.resolvedLocale.isEmpty) {
+        throw const FormatException(
+          'The geography page identity is inconsistent.',
+        );
+      }
+      catalogVersion ??= page.catalogVersion;
+      resolvedLocale ??= page.resolvedLocale;
+      total ??= page.total;
+      if (page.catalogVersion != catalogVersion ||
+          page.resolvedLocale != resolvedLocale ||
+          page.total != total ||
+          page.nodes.length > page.limit ||
+          nodes.length + page.nodes.length > total) {
+        throw const FormatException('The geography pages are inconsistent.');
+      }
+      for (final node in page.nodes) {
+        if (node.level != expectedLevel ||
+            node.code.trim().isEmpty ||
+            node.label.trim().isEmpty ||
+            (parentCode == null
+                ? node.parentCode != null
+                : node.parentCode != parentCode) ||
+            !seenCodes.add(node.code)) {
+          throw const FormatException(
+            'The geography node hierarchy is invalid.',
+          );
+        }
+        nodes.add(node);
+      }
+
+      final nextOffset = page.nextOffset;
+      if (nextOffset == null) {
+        if (nodes.length != total) {
+          throw const FormatException('The geography response is incomplete.');
+        }
+        break;
+      }
+      if (nextOffset != offset + page.nodes.length ||
+          nextOffset <= offset ||
+          nextOffset > maximumOffset ||
+          nodes.length >= total) {
+        throw const FormatException(
+          'The geography pagination cursor did not advance.',
+        );
+      }
+      offset = nextOffset;
+    }
+    return List<GeographyNode>.unmodifiable(nodes);
   }
 
   Future<PublishedServiceForm?> publishedForm({
