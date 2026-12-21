@@ -2,6 +2,9 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+
+import 'test_support.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -82,6 +85,146 @@ void main() {
     expect(find.text('Accept'), findsNothing);
     api.close(force: true);
   });
+
+  testWidgets(
+    'requires explicit configured-market enrollment before initial qualification',
+    (tester) async {
+      final harness = await _qualificationWorkspaceHarness(memberships: []);
+      addTearDown(harness.close);
+
+      await tester.pumpWidget(harness.app);
+      await tester.runAsync(() async {
+        final deadline = DateTime.now().add(const Duration(seconds: 5));
+        while (!harness.requests.contains('GET /v1/professional/markets') &&
+            DateTime.now().isBefore(deadline)) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      });
+      await tester.pump();
+
+      expect(
+        harness.requests,
+        contains('GET /v1/professional/markets'),
+      );
+      expect(
+        find.text('Service area and initial availability'),
+        findsOneWidget,
+      );
+      expect(find.text('Enroll in DE'), findsOneWidget);
+      final enroll = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'Enroll in DE'),
+      );
+      expect(enroll.onPressed, isNotNull);
+      final submit = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'Submit qualification'),
+      );
+      expect(submit.onPressed, isNull);
+      expect(harness.requests, contains('GET /v1/professional/markets'));
+      expect(harness.requests, isNot(contains('GET /v1/markets/DE/geography')));
+      expect(
+        harness.requests,
+        isNot(contains('POST /v1/professional/profile/qualification')),
+      );
+    },
+  );
+
+  testWidgets('recognizes an existing active configured-market membership', (
+    tester,
+  ) async {
+    final harness = await _qualificationWorkspaceHarness(
+      memberships: [
+        {
+          'id': 'membership-1',
+          'market_code': 'DE',
+          'active': true,
+          'market_enabled': true,
+          'version': 1,
+        },
+      ],
+    );
+    addTearDown(harness.close);
+
+    await tester.pumpWidget(harness.app);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Market enrollment confirmed'), findsOneWidget);
+    expect(harness.requests, contains('GET /v1/markets/DE/geography'));
+    expect(
+      harness.requests,
+      isNot(contains('PUT /v1/professional/markets/DE')),
+    );
+    final submit = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'Submit qualification'),
+    );
+    expect(submit.onPressed, isNull);
+  });
+
+  testWidgets(
+    'requires an explicit action to reactivate an inactive configured-market membership',
+    (tester) async {
+      final harness = await _qualificationWorkspaceHarness(
+        memberships: [
+          {
+            'id': 'membership-1',
+            'market_code': 'DE',
+            'active': false,
+            'market_enabled': true,
+            'version': 7,
+          },
+        ],
+      );
+      addTearDown(harness.close);
+
+      await tester.pumpWidget(harness.app);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Enroll in DE'), findsOneWidget);
+      expect(find.text('Market enrollment confirmed'), findsNothing);
+      expect(
+        harness.requests,
+        isNot(contains('PUT /v1/professional/markets/DE')),
+      );
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Enroll in DE'));
+      await tester.pumpAndSettle();
+
+      expect(harness.requests, contains('PUT /v1/professional/markets/DE'));
+      expect(find.text('Market enrollment confirmed'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'disables initial qualification enrollment when the configured market is disabled',
+    (tester) async {
+      final harness = await _qualificationWorkspaceHarness(
+        memberships: [
+          {
+            'id': 'membership-1',
+            'market_code': 'DE',
+            'active': false,
+            'market_enabled': false,
+            'version': 1,
+          },
+        ],
+      );
+      addTearDown(harness.close);
+
+      await tester.pumpWidget(harness.app);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Market DE is disabled'), findsOneWidget);
+      final enroll = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'Market DE is disabled'),
+      );
+      expect(enroll.onPressed, isNull);
+      final submit = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'Submit qualification'),
+      );
+      expect(submit.onPressed, isNull);
+      expect(harness.requests, isNot(contains('GET /v1/markets/DE/geography')));
+    },
+  );
 }
 
 class _PendingSessionStore extends MemorySessionStore {
@@ -130,4 +273,137 @@ class _MemoryQueueStorage implements SecureQueueStorage {
   Future<void> deleteQueueEnvelope() async {
     queueEnvelope = null;
   }
+}
+
+class _QualificationWorkspaceHarness {
+  _QualificationWorkspaceHarness({
+    required this.server,
+    required this.subscription,
+    required this.requests,
+    required this.api,
+    required this.app,
+  });
+
+  final HttpServer server;
+  final StreamSubscription<HttpRequest> subscription;
+  final List<String> requests;
+  final MarketplaceApi api;
+  final Widget app;
+
+  Future<void> close() async {
+    await subscription.cancel();
+    await server.close(force: true);
+    api.close(force: true);
+  }
+}
+
+Future<_QualificationWorkspaceHarness> _qualificationWorkspaceHarness({
+  required List<Map<String, dynamic>> memberships,
+}) async {
+  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+  final requests = <String>[];
+  // The harness retains and cancels this subscription in close().
+  // ignore: cancel_subscriptions
+  final subscription = server.listen((request) async {
+    final path = request.uri.path;
+    requests.add('${request.method} $path');
+    request.response.headers.contentType = ContentType.json;
+    Object? response;
+
+    if (path == '/v1/auth/me') {
+      response = {
+        'identity_id': 'identity-1',
+        'roles': ['professional'],
+      };
+    } else if (path == '/v1/catalog') {
+      response = {
+        'market': 'DE',
+        'currency': 'EUR',
+        'timezone': 'Europe/Berlin',
+        'locale': 'de-DE',
+        'items': [
+          {
+            'category_id': 'category-1',
+            'category_name': 'Cleaning',
+            'category_slug': 'cleaning',
+            'menu_id': 'menu-1',
+            'service_code': 'cleaning',
+            'amount_minor': 5000,
+            'currency': 'EUR',
+          },
+        ],
+      };
+    } else if (path == '/v1/professional/profile') {
+      response = {
+        'profile': {
+          'id': 'professional-1',
+          'display_name': 'Test professional',
+          'active': true,
+        },
+        'qualification_complete': false,
+      };
+    } else if (path == '/v1/professional/offers') {
+      response = {'offers': []};
+    } else if (path == '/v1/professional/orders') {
+      response = {'orders': []};
+    } else if (path == '/v1/professional/markets') {
+      response = {'markets': memberships};
+    } else if (path == '/v1/markets/DE/geography') {
+      response = {
+        'market_code': 'DE',
+        'resolved_locale': 'de-DE',
+        'catalog_version': 'test-v1',
+        'total': 0,
+        'nodes': [],
+        'limit': 100,
+        'offset': 0,
+        'next_offset': null,
+      };
+    } else if (request.method == 'PUT' &&
+        path == '/v1/professional/markets/DE') {
+      response = {
+        'market': {
+          'id': 'membership-1',
+          'market_code': 'DE',
+          'active': true,
+          'market_enabled': true,
+          'version': 2,
+        },
+      };
+    } else {
+      request.response.statusCode = HttpStatus.notFound;
+      response = {'message': 'Not found', 'code': 'not_found'};
+    }
+
+    request.response.write(jsonEncode(response));
+    await request.response.close();
+  });
+
+  final api = MarketplaceApi(
+    baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+    client: createTestHttpClient(),
+    accessTokenProvider: () async => 'test-access-token',
+  );
+  final sessions = MemorySessionStore();
+  await sessions.write(
+    const SessionTokens(
+      accessToken: 'test-access-token',
+      refreshToken: 'test-refresh-token',
+    ),
+  );
+  final app = ProfessionalApp(
+    api: api,
+    auth: AuthRepository(api: api, sessions: sessions),
+    offlineQueue: ProfessionalOfflineQueue(storage: _MemoryQueueStorage()),
+    catalog: CatalogRepository(api: api),
+    professionals: ProfessionalRepository(api: api),
+  );
+
+  return _QualificationWorkspaceHarness(
+    server: server,
+    subscription: subscription,
+    requests: requests,
+    api: api,
+    app: app,
+  );
 }
