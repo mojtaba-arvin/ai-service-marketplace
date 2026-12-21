@@ -7,8 +7,16 @@ from datetime import datetime
 from typing import Any
 
 AUTHORIZATION_LABEL = "needs-human"
-AUTHORIZATION_ISSUE, TRACKING_ISSUE, TEMPLATE_PR = 933, 962, 974
-TEMPLATE_BRANCH = "chore/issue-962-template-update-8d648c91cca2-linear"
+AUTHORIZATION_ISSUE, TRACKING_ISSUE = 933, 962
+GATEWAY_REPOSITORY = "mojtaba-arvin/github-agent-gateway"
+ACTIVE_PR_RE = re.compile(r"(?m)^Template-Update-PR: ([1-9][0-9]*)$")
+ACTIVE_BRANCH_RE = re.compile(r"(?m)^Template-Update-Branch: ([A-Za-z0-9._/-]+)$")
+PREVIEW_ISSUE_RE = re.compile(r"(?m)^Gateway-Preview-Request: #([1-9][0-9]*)$")
+PREVIEW_ID_RE = re.compile(r"(?m)^Gateway-Preview-Request-ID: ([A-Za-z0-9._-]+)$")
+
+
+def is_template_update_branch(head_ref: str) -> bool:
+    return bool(re.fullmatch(r"chore/issue-962-template-update-[a-z0-9][a-z0-9._-]*", head_ref))
 SOURCE_REPOSITORY = "mojtaba-arvin/github-repository-bootstrap"
 SOURCE_SHA = "8d648c91cca290e0b238747093491fce6d87f764"
 GATEWAY_CHILD_PATHS = frozenset({
@@ -87,26 +95,131 @@ def issue_paths(body: str) -> list[str]:
     return [x.strip().replace(chr(96), "") for x in line[len("- Paths:"):].split(",")]
 
 
+
+def gateway_preview_ready(
+    request_issue_number: int,
+    request_id: str,
+    repository: str,
+    pr_number: int,
+    head_ref: str,
+    head_sha: str,
+    base_sha: str,
+    plan_digest: str,
+    token: str,
+    get_json: Callable[[str, str], Any],
+) -> bool:
+    """Require the exact GH-021 read-only Preview request and successful result."""
+    request_issue = get_json(
+        f"https://api.github.com/repos/{GATEWAY_REPOSITORY}/issues/{request_issue_number}",
+        token,
+    )
+    if not isinstance(request_issue, dict):
+        return False
+    request_body = request_issue.get("body") or ""
+    marker = "gateway-request:v1"
+    if marker not in request_body:
+        return False
+    try:
+        request_payload = json.loads(request_body.split(marker, 1)[1].strip())
+    except json.JSONDecodeError:
+        return False
+    if not isinstance(request_payload, dict):
+        return False
+    params = request_payload.get("params")
+    target = request_payload.get("target")
+    if not isinstance(params, dict) or not isinstance(target, dict):
+        return False
+    existing = params.get("existing_pr")
+    if not isinstance(existing, dict):
+        return False
+    if (
+        request_payload.get("request_id") != request_id
+        or request_payload.get("operation") != "bootstrap.adoption"
+        or target.get("repository") != repository
+        or params.get("operation") != "template_update_preview"
+        or params.get("source_commit") != SOURCE_SHA
+        or existing.get("pull_request_number") != pr_number
+        or existing.get("tracking_issue_number") != TRACKING_ISSUE
+        or existing.get("head_branch") != head_ref
+        or existing.get("head_sha") != head_sha
+    ):
+        return False
+
+    comments = fetch_all(
+        GATEWAY_REPOSITORY, f"issues/{request_issue_number}/comments", token, get_json
+    )
+    for comment in reversed(comments):
+        comment_body = comment.get("body") or ""
+        if "gateway-result:v1" not in comment_body or "JSON result:" not in comment_body:
+            continue
+        try:
+            result = json.loads(comment_body.split("JSON result:", 1)[1].strip())
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(result, dict):
+            continue
+        data = result.get("data")
+        if not isinstance(data, dict):
+            continue
+        serialized = json.dumps(result, sort_keys=True)
+        if (
+            result.get("status") != "ok"
+            or result.get("capability_id") != "GH-021"
+            or result.get("operation") != "bootstrap.adoption"
+            or result.get("request_id") != request_id
+            or result.get("repository") != repository
+            or data.get("adoption_status") != "TEMPLATE_UPDATE_READY"
+            or data.get("template_update_mode") != "preview"
+            or data.get("repository") != repository
+            or data.get("source_repository") != SOURCE_REPOSITORY
+            or data.get("source_commit") != SOURCE_SHA
+            or data.get("destination_base_sha") != base_sha
+            or data.get("plan_digest") != plan_digest
+            or plan_digest not in serialized
+            or SOURCE_SHA not in serialized
+            or base_sha not in serialized
+            or data.get("no_writes") is not True
+            or data.get("writes_performed") is not False
+        ):
+            continue
+        return True
+    return False
+
+
 def authorized_paths(repository: str, pr_number: int, head_ref: str, base_ref: str,
                      changed: list[str], token: str,
                      get_json: Callable[[str, str], Any] = request_json, *,
                      base_sha: str | None = None, head_sha: str | None = None) -> list[str]:
     """Authorize only the exact reviewed PR, pinned source, manifest, paths and approval."""
-    if (repository != "mojtaba-arvin/ai-service-marketplace" or pr_number != TEMPLATE_PR
-            or head_ref != TEMPLATE_BRANCH or base_ref != "main" or not base_sha or not head_sha
+    if (repository != "mojtaba-arvin/ai-service-marketplace" or base_ref != "main"
+            or not base_sha or not head_sha
             or not re.fullmatch(r"[0-9a-f]{40}", base_sha)
             or not re.fullmatch(r"[0-9a-f]{40}", head_sha)
             or not changed or len(changed) != len(set(changed))
             or any(not safe_path(x) for x in changed)):
         return []
 
+    tracking = get_json(
+        f"https://api.github.com/repos/{repository}/issues/{TRACKING_ISSUE}", token
+    )
+    if (not isinstance(tracking, dict) or tracking.get("state") != "open"
+            or tracking.get("title") != "[Template update] Apply baseline 8d648c91cca2"):
+        return []
+    tracking_body = tracking.get("body") or ""
+    active_prs, active_branches = ACTIVE_PR_RE.findall(tracking_body), ACTIVE_BRANCH_RE.findall(tracking_body)
+    preview_issues, preview_ids = PREVIEW_ISSUE_RE.findall(tracking_body), PREVIEW_ID_RE.findall(tracking_body)
+    if (len(active_prs) != 1 or len(active_branches) != 1
+            or len(preview_issues) != 1 or len(preview_ids) != 1
+            or pr_number != int(active_prs[0]) or head_ref != active_branches[0]):
+        return []
+
     pr = get_json(f"https://api.github.com/repos/{repository}/pulls/{pr_number}", token)
-    if not isinstance(pr, dict) or pr.get("state") != "open" or pr.get("number") != TEMPLATE_PR:
+    if not isinstance(pr, dict) or pr.get("state") != "open" or pr.get("number") != pr_number:
         return []
     base, head = pr.get("base"), pr.get("head")
     if (not isinstance(base, dict) or base.get("ref") != "main" or base.get("sha") != base_sha
             or not isinstance(base.get("repo"), dict) or base["repo"].get("full_name") != repository
-            or not isinstance(head, dict) or head.get("ref") != TEMPLATE_BRANCH
+            or not isinstance(head, dict) or head.get("ref") != head_ref
             or head.get("sha") != head_sha or not isinstance(head.get("repo"), dict)
             or head["repo"].get("full_name") != repository):
         return []
@@ -127,19 +240,17 @@ def authorized_paths(repository: str, pr_number: int, head_ref: str, base_ref: s
     auth_issue = get_json(
         f"https://api.github.com/repos/{repository}/issues/{AUTHORIZATION_ISSUE}", token
     )
-    tracking = get_json(
-        f"https://api.github.com/repos/{repository}/issues/{TRACKING_ISSUE}", token
-    )
     if not isinstance(auth_issue, dict) or auth_issue.get("state") != "open":
         return []
-    if (not isinstance(tracking, dict) or tracking.get("state") != "open"
-            or tracking.get("title") != "[Template update] Apply baseline 8d648c91cca2"):
-        return []
-    tracking_body = tracking.get("body") or ""
     if (f"Immutable source commit: {chr(96)}{SOURCE_SHA}{chr(96)}" not in tracking_body
             or f"template-update-source:{SOURCE_SHA}" not in tracking_body
             or plans[0] not in tracking_body or manifests[0] not in tracking_body
             or base_sha not in tracking_body):
+        return []
+    if not gateway_preview_ready(
+        int(preview_issues[0]), preview_ids[0], repository, pr_number, head_ref,
+        head_sha, base_sha, plans[0], token, get_json,
+    ):
         return []
 
     listed = issue_paths(tracking_body)
