@@ -8,6 +8,20 @@ class FakeSavedAddressStore implements SavedAddressStore {
   FakeSavedAddressStore([List<SavedAddress>? initial]) : values = initial ?? [];
 
   final List<SavedAddress> values;
+  final List<String> mutationKeys = [];
+
+  @override
+  String idempotencyKeyFor({
+    required String operation,
+    required String identity,
+    required Map<String, dynamic> payload,
+  }) => 'test-$operation-$identity';
+
+  @override
+  void clearIdempotencyKey({
+    required String operation,
+    required String identity,
+  }) {}
 
   @override
   Future<List<SavedAddress>> list() async => List.unmodifiable(values);
@@ -17,6 +31,10 @@ class FakeSavedAddressStore implements SavedAddressStore {
     SavedAddressInput input, {
     String? idempotencyKey,
   }) async {
+    if (idempotencyKey == null || idempotencyKey.isEmpty) {
+      throw StateError('Create idempotency key is required.');
+    }
+    mutationKeys.add(idempotencyKey);
     final address = SavedAddress(
       id: 'address-${values.length + 1}',
       label: input.label,
@@ -42,6 +60,10 @@ class FakeSavedAddressStore implements SavedAddressStore {
     SavedAddressInput input, {
     String? idempotencyKey,
   }) async {
+    if (idempotencyKey == null || idempotencyKey.isEmpty) {
+      throw StateError('Update idempotency key is required.');
+    }
+    mutationKeys.add(idempotencyKey);
     final index = values.indexWhere((item) => item.id == addressId);
     if (index < 0) throw StateError('Address not found.');
     final old = values[index];
@@ -66,11 +88,19 @@ class FakeSavedAddressStore implements SavedAddressStore {
 
   @override
   Future<void> delete(String addressId, {String? idempotencyKey}) async {
+    if (idempotencyKey == null || idempotencyKey.isEmpty) {
+      throw StateError('Delete idempotency key is required.');
+    }
+    mutationKeys.add(idempotencyKey);
     values.removeWhere((item) => item.id == addressId);
   }
 
   @override
   Future<void> setDefault(String addressId, {String? idempotencyKey}) async {
+    if (idempotencyKey == null || idempotencyKey.isEmpty) {
+      throw StateError('Default idempotency key is required.');
+    }
+    mutationKeys.add(idempotencyKey);
     for (var index = 0; index < values.length; index++) {
       final item = values[index];
       values[index] = SavedAddress(
