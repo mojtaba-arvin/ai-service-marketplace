@@ -81,8 +81,9 @@ class _FakeSavedAddressStore implements SavedAddressStore {
 
 SavedAddressStoreFactory _savedAddressFactory([
   List<SavedAddress> addresses = const [],
-]) => ({required String marketCode, required String locale}) =>
-    _FakeSavedAddressStore(addresses);
+]) =>
+    ({required String marketCode, required String locale}) =>
+        _FakeSavedAddressStore(addresses);
 
 const _serviceFormSchema = <String, dynamic>{
   'type': 'object',
