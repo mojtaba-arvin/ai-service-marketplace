@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:math';
+
 import '../api/marketplace_api.dart';
 
 class SavedAddress {
@@ -111,6 +114,17 @@ typedef SavedAddressStoreFactory = SavedAddressStore Function({
 });
 
 abstract interface class SavedAddressStore {
+  String idempotencyKeyFor({
+    required String operation,
+    required String identity,
+    required Map<String, dynamic> payload,
+  });
+
+  void clearIdempotencyKey({
+    required String operation,
+    required String identity,
+  });
+
   Future<List<SavedAddress>> list();
 
   Future<SavedAddress> create(
@@ -146,6 +160,36 @@ class SavedAddressRepository implements SavedAddressStore {
   final MarketplaceApi api;
   final String marketCode;
   final String locale;
+  final Map<String, MapEntry<String, String>> _pendingMutationKeys = {};
+
+  String idempotencyKeyFor({
+    required String operation,
+    required String identity,
+    required Map<String, dynamic> payload,
+  }) {
+    if (operation.trim().isEmpty || identity.trim().isEmpty) {
+      throw ArgumentError('An exact mutation operation and identity are required.');
+    }
+    final key = '$operation:$identity';
+    final fingerprint = jsonEncode(payload);
+    final pending = _pendingMutationKeys[key];
+    if (pending != null && pending.key == fingerprint) return pending.value;
+    final random = Random.secure();
+    final bytes = List<int>.generate(24, (_) => random.nextInt(256));
+    final suffix = bytes
+        .map((value) => value.toRadixString(16).padLeft(2, '0'))
+        .join();
+    final idempotencyKey = 'customer-address-$suffix';
+    _pendingMutationKeys[key] = MapEntry(fingerprint, idempotencyKey);
+    return idempotencyKey;
+  }
+
+  void clearIdempotencyKey({
+    required String operation,
+    required String identity,
+  }) {
+    _pendingMutationKeys.remove('$operation:$identity');
+  }
 
   Map<String, String> get _scope => {
     'market_code': marketCode,
