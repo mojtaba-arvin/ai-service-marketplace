@@ -5,10 +5,15 @@ import base64, hashlib, json, unittest
 from typing import Any
 from template_update_authorization import (
     AUTHORIZATION_ISSUE, AUTHORIZATION_LABEL, SOURCE_REPOSITORY, SOURCE_SHA,
-    TEMPLATE_BRANCH, TEMPLATE_PR, TRACKING_ISSUE, authorized_paths,
+    TRACKING_ISSUE, authorized_paths,
 )
 
 REPOSITORY = "mojtaba-arvin/ai-service-marketplace"
+TEMPLATE_PR = 974
+TEMPLATE_BRANCH = "chore/issue-962-template-update-8d648c91cca2-linear"
+GATEWAY_REPOSITORY = "mojtaba-arvin/github-agent-gateway"
+PREVIEW_ISSUE = 10799
+PREVIEW_REQUEST_ID = "ai-marketplace-gh021-pr974-template-preview-20261221-04"
 BASE_SHA = "a" * 40
 HEAD_SHA = "b" * 40
 PLAN = "c" * 64
@@ -66,6 +71,10 @@ class TemplateUpdateAuthorizationTests(unittest.TestCase):
                 f"Template-Plan-Digest: {PLAN}",
                 f"Template-Manifest-SHA256: {self.manifest_digest}",
                 f"Template-Destination-Base-SHA: {BASE_SHA}",
+                f"Template-Update-PR: {TEMPLATE_PR}",
+                f"Template-Update-Branch: {TEMPLATE_BRANCH}",
+                f"Gateway-Preview-Request: #{PREVIEW_ISSUE}",
+                f"Gateway-Preview-Request-ID: {PREVIEW_REQUEST_ID}",
                 f"- Paths: {paths}",
             ]),
         }
@@ -75,6 +84,37 @@ class TemplateUpdateAuthorizationTests(unittest.TestCase):
         }]
         self.permission = {"permission": "admin"}
         self.files = [{"filename": path, "status": "modified"} for path in PATHS]
+        self.preview_request = {
+            "request_id": PREVIEW_REQUEST_ID,
+            "operation": "bootstrap.adoption",
+            "target": {"repository": REPOSITORY},
+            "params": {
+                "contract_version": 1,
+                "operation": "template_update_preview",
+                "source_commit": SOURCE_SHA,
+                "existing_pr": {
+                    "pull_request_number": TEMPLATE_PR,
+                    "tracking_issue_number": TRACKING_ISSUE,
+                    "head_branch": TEMPLATE_BRANCH,
+                    "head_sha": HEAD_SHA,
+                },
+            },
+        }
+        self.preview_result = {
+            "capability_id": "GH-021",
+            "operation": "bootstrap.adoption",
+            "request_id": PREVIEW_REQUEST_ID,
+            "repository": REPOSITORY,
+            "status": "ok",
+            "data": {
+                "adoption_status": "TEMPLATE_UPDATE_PREVIEW_READY",
+                "source_commit": SOURCE_SHA,
+                "plan_digest": PLAN,
+                "base_sha": BASE_SHA,
+                "no_writes": True,
+                "writes_performed": False,
+            },
+        }
 
     def get_json(self, url: str, token: str) -> Any:
         self.assertEqual(token, "test-token")
@@ -84,6 +124,10 @@ class TemplateUpdateAuthorizationTests(unittest.TestCase):
             return {"number": AUTHORIZATION_ISSUE, "state": "open"}
         if url.endswith(f"/issues/{TRACKING_ISSUE}"):
             return self.tracking
+        if url.endswith(f"/issues/{PREVIEW_ISSUE}"):
+            return {"number": PREVIEW_ISSUE, "body": "gateway-request:v1\\n" + json.dumps(self.preview_request)}
+        if f"/issues/{PREVIEW_ISSUE}/comments?" in url:
+            return [{"body": "gateway-result:v1\\nStatus: ok\\nJSON result:\\n" + json.dumps(self.preview_result)}]
         if f"/pulls/{TEMPLATE_PR}/files?" in url:
             return self.files
         if url.endswith(f"/contents/bootstrap-manifest.json?ref={SOURCE_SHA}"):
@@ -140,6 +184,17 @@ class TemplateUpdateAuthorizationTests(unittest.TestCase):
 
     def test_non_maintainer_actor_is_rejected(self) -> None:
         self.permission = {"permission": "write"}
+        self.assertEqual(self.authorize(), [])
+
+    def test_preview_request_must_bind_exact_pr_branch_and_head(self) -> None:
+        self.preview_request["params"]["existing_pr"]["head_sha"] = "d" * 40
+        self.assertEqual(self.authorize(), [])
+
+    def test_preview_result_must_be_ready_and_match_plan_digest(self) -> None:
+        self.preview_result["data"]["plan_digest"] = "d" * 64
+        self.assertEqual(self.authorize(), [])
+        self.preview_result["data"]["plan_digest"] = PLAN
+        self.preview_result["status"] = "error"
         self.assertEqual(self.authorize(), [])
 
     def test_manifest_digest_mismatch_is_rejected(self) -> None:
