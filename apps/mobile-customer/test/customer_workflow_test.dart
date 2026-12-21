@@ -42,6 +42,19 @@ class _FakeSavedAddressStore implements SavedAddressStore {
   final List<SavedAddress> addresses;
 
   @override
+  String idempotencyKeyFor({
+    required String operation,
+    required String identity,
+    required Map<String, dynamic> payload,
+  }) => 'test-$operation-$identity';
+
+  @override
+  void clearIdempotencyKey({
+    required String operation,
+    required String identity,
+  }) {}
+
+  @override
   Future<List<SavedAddress>> list() async => addresses;
 
   @override
