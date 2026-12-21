@@ -93,8 +93,20 @@ void main() {
       addTearDown(harness.close);
 
       await tester.pumpWidget(harness.app);
-      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        final deadline = DateTime.now().add(const Duration(seconds: 5));
+        while (!harness.requests.contains('GET /v1/professional/markets') &&
+            DateTime.now().isBefore(deadline)) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      });
+      await tester.pump();
 
+      expect(
+        harness.requests,
+        contains('GET /v1/professional/markets'),
+      );
       expect(
         find.text('Service area and initial availability'),
         findsOneWidget,
