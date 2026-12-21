@@ -5,7 +5,7 @@ import base64, hashlib, json, unittest
 from typing import Any
 from template_update_authorization import (
     AUTHORIZATION_ISSUE, AUTHORIZATION_LABEL, SOURCE_REPOSITORY, SOURCE_SHA,
-    TRACKING_ISSUE, authorized_paths,
+    TRACKING_ISSUE, authorized_paths, is_template_update_branch,
 )
 
 REPOSITORY = "mojtaba-arvin/ai-service-marketplace"
@@ -26,6 +26,10 @@ def encoded(value: dict[str, Any]) -> str:
 
 
 class TemplateUpdateAuthorizationTests(unittest.TestCase):
+    def test_template_update_branch_matcher_is_narrow(self) -> None:
+        self.assertTrue(is_template_update_branch(TEMPLATE_BRANCH))
+        self.assertFalse(is_template_update_branch("chore/issue-962-unrelated"))
+        self.assertFalse(is_template_update_branch("chore/issue-963-template-update-linear"))
     def setUp(self) -> None:
         self.source_manifest = {
             "schema_version": 2, "repository": SOURCE_REPOSITORY, "profile": "standard-agent",
