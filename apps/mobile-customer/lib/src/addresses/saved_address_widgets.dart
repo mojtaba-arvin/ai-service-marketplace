@@ -1,3 +1,4 @@
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import 'saved_address_repository.dart';
@@ -77,19 +78,25 @@ class _SavedAddressPickerState extends State<SavedAddressPicker> {
             if (addresses.isEmpty)
               const Text('No saved addresses yet.')
             else
-              ...addresses.map(
-                (address) => RadioListTile<String>(
-                  key: ValueKey('saved-address-option-${address.id}'),
-                  value: address.id,
-                  groupValue: widget.selectedAddressId,
-                  onChanged: widget.onChanged,
-                  title: Text(address.label),
-                  subtitle: Text(
-                    '${address.formattedAddress}\n'
-                    '${address.isGeocoded ? 'Location verified' : 'Address saved; map location not verified'}'
-                    '${address.isDefault ? ' · Default' : ''}',
-                  ),
-                  isThreeLine: true,
+              RadioGroup<String>(
+                groupValue: widget.selectedAddressId,
+                onChanged: widget.onChanged,
+                child: Column(
+                  children: addresses
+                      .map(
+                        (address) => RadioListTile<String>(
+                          key: ValueKey('saved-address-option-${address.id}'),
+                          value: address.id,
+                          title: Text(address.label),
+                          subtitle: Text(
+                            '${address.formattedAddress}\\n'
+                            '${address.isGeocoded ? 'Location verified' : 'Address saved; map location not verified'}'
+                            '${address.isDefault ? ' · Default' : ''}',
+                          ),
+                          isThreeLine: true,
+                        ),
+                      )
+                      .toList(),
                 ),
               ),
             Align(
@@ -153,10 +160,11 @@ class _SavedAddressBookScreenState extends State<SavedAddressBookScreen> {
       }
       await _reload();
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         _showError(
           'The address could not be saved. Check the details and try again.',
         );
+      }
     }
   }
 
@@ -184,10 +192,11 @@ class _SavedAddressBookScreenState extends State<SavedAddressBookScreen> {
       await widget.repository.delete(address.id);
       await _reload();
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         _showError(
           'The address could not be deleted. It may be used by an existing order.',
         );
+      }
     }
   }
 
@@ -251,7 +260,7 @@ class _SavedAddressBookScreenState extends State<SavedAddressBookScreen> {
                   child: ListTile(
                     title: Text(address.label),
                     subtitle: Text(
-                      '${address.formattedAddress}\n'
+                      '${address.formattedAddress}\\n'
                       '${address.isGeocoded ? 'Location verified' : 'Address saved; map location not verified'}'
                       '${address.isDefault ? ' · Default' : ''}',
                     ),
