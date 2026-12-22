@@ -414,8 +414,7 @@ class _QualificationWorkspaceHarness {
   final Widget app;
 
   Future<void> close() async {
-    await subscription.cancel();
-    await server.close(force: true);
+    await closeTestHttpServer(tester, server, subscription);
     api.close(force: true);
   }
 }
@@ -425,10 +424,11 @@ Future<_QualificationWorkspaceHarness> _qualificationWorkspaceHarness(
   required List<Map<String, dynamic>> memberships,
   Map<String?, List<Map<String, dynamic>>> geographyByParent = const {},
 }) async {
-  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+  final server = await createTestHttpServer(tester);
   final requests = <String>[];
   // ignore: cancel_subscriptions
-  final subscription = server.listen((request) async {
+  // ignore: cancel_subscriptions
+  final subscription = await listenTestHttpServer(tester, server, (request) async {
     final path = request.uri.path;
     requests.add('${request.method} $path');
     request.response.headers.contentType = ContentType.json;

@@ -15,9 +15,9 @@ void main() {
   testWidgets('keeps geography disabled until market enrollment is confirmed', (
     tester,
   ) async {
-    final server = await createTestHttpServer();
+    final server = await createTestHttpServer(tester);
     var requests = 0;
-    final subscription = await listenTestHttpServer(server, (request) {
+    final subscription = await listenTestHttpServer(tester, server, (request) {
       requests++;
       unawaited(request.response.close());
     });
@@ -28,7 +28,7 @@ void main() {
     );
     addTearDown(() async {
       api.close(force: true);
-      await closeTestHttpServer(server, subscription);
+      await closeTestHttpServer(tester, server, subscription);
     });
 
     await tester.pumpWidget(
@@ -51,11 +51,11 @@ void main() {
   testWidgets('loads dependent geography only from the selected market', (
     tester,
   ) async {
-    final server = await createTestHttpServer();
+    final server = await createTestHttpServer(tester);
     final requestedParents = <String?>[];
     final requestedOffsets = <int>[];
     final requestedLocales = <String?>[];
-    final subscription = await listenTestHttpServer(server, (request) {
+    final subscription = await listenTestHttpServer(tester, server, (request) {
       unawaited(() async {
         final parent = request.uri.queryParameters['parent_code'];
         final offset = int.parse(request.uri.queryParameters['offset'] ?? '0');
@@ -126,7 +126,7 @@ void main() {
     );
     addTearDown(() async {
       api.close(force: true);
-      await closeTestHttpServer(server, subscription);
+      await closeTestHttpServer(tester, server, subscription);
     });
 
     String? selectedRegion;
@@ -230,7 +230,7 @@ void main() {
       );
       addTearDown(() async {
         api.close(force: true);
-        await closeTestHttpServer(server, subscription);
+        await closeTestHttpServer(tester, server, subscription);
       });
 
       await tester.pumpWidget(
@@ -277,8 +277,8 @@ void main() {
   testWidgets(
     'shows legacy service areas as read-only and blocks disabled markets',
     (tester) async {
-      final server = await createTestHttpServer();
-      final subscription = await listenTestHttpServer(server, (request) {
+      final server = await createTestHttpServer(tester);
+      final subscription = await listenTestHttpServer(tester, server, (request) {
         unawaited(() async {
           request.response
             ..statusCode = HttpStatus.ok
@@ -335,7 +335,7 @@ void main() {
       );
       addTearDown(() async {
         api.close(force: true);
-        await closeTestHttpServer(server, subscription);
+        await closeTestHttpServer(tester, server, subscription);
       });
 
       await tester.pumpWidget(
@@ -386,9 +386,9 @@ void main() {
   testWidgets('refreshes authoritative state after a service-area conflict', (
     tester,
   ) async {
-    final server = await createTestHttpServer();
+    final server = await createTestHttpServer(tester);
     final calls = <String>[];
-    final subscription = await listenTestHttpServer(server, (request) {
+    final subscription = await listenTestHttpServer(tester, server, (request) {
       unawaited(() async {
         calls.add('${request.method} ${request.uri.path}');
         request.response.headers.contentType = ContentType.json;
@@ -474,7 +474,7 @@ void main() {
     );
     addTearDown(() async {
       api.close(force: true);
-      await closeTestHttpServer(server, subscription);
+      await closeTestHttpServer(tester, server, subscription);
     });
 
     await tester.pumpWidget(
@@ -527,9 +527,9 @@ void main() {
   testWidgets('keeps a paused availability schedule read-only until resumed', (
     tester,
   ) async {
-    final server = await createTestHttpServer();
+    final server = await createTestHttpServer(tester);
     final calls = <String>[];
-    final subscription = await listenTestHttpServer(server, (request) {
+    final subscription = await listenTestHttpServer(tester, server, (request) {
       unawaited(() async {
         calls.add('${request.method} ${request.uri.path}');
         request.response.headers.contentType = ContentType.json;
@@ -616,7 +616,7 @@ void main() {
     );
     addTearDown(() async {
       api.close(force: true);
-      await closeTestHttpServer(server, subscription);
+      await closeTestHttpServer(tester, server, subscription);
     });
 
     await tester.pumpWidget(
@@ -679,9 +679,9 @@ void main() {
   });
 
   testWidgets('announces market geography loading accessibly', (tester) async {
-    final server = await createTestHttpServer();
+    final server = await createTestHttpServer(tester);
     final responseGate = Completer<void>();
-    final subscription = await listenTestHttpServer(server, (request) {
+    final subscription = await listenTestHttpServer(tester, server, (request) {
       unawaited(() async {
         await responseGate.future;
         await _writeJson(request, {
@@ -705,7 +705,7 @@ void main() {
     addTearDown(() async {
       semantics.dispose();
       api.close(force: true);
-      await closeTestHttpServer(server, subscription);
+      await closeTestHttpServer(tester, server, subscription);
     });
 
     await tester.pumpWidget(
@@ -734,10 +734,10 @@ void main() {
   testWidgets(
     'clears prior market regions and ignores a late previous catalog response',
     (tester) async {
-      final server = await createTestHttpServer();
+      final server = await createTestHttpServer(tester);
       final austriaGate = Completer<void>();
       final franceGate = Completer<void>();
-      final subscription = await listenTestHttpServer(server, (request) {
+      final subscription = await listenTestHttpServer(tester, server, (request) {
         unawaited(() async {
           final marketCode = request.uri.path.split('/')[3];
           if (marketCode == 'AT') await austriaGate.future;
@@ -768,7 +768,7 @@ void main() {
       );
       addTearDown(() async {
         api.close(force: true);
-        await closeTestHttpServer(server, subscription);
+        await closeTestHttpServer(tester, server, subscription);
       });
 
       Widget selector(String marketCode) => MaterialApp(
@@ -816,8 +816,8 @@ void main() {
   );
 
   testWidgets('shows explicit empty management states', (tester) async {
-    final server = await createTestHttpServer();
-    final subscription = await listenTestHttpServer(server, (request) {
+    final server = await createTestHttpServer(tester);
+    final subscription = await listenTestHttpServer(tester, server, (request) {
       unawaited(() async {
         if (request.uri.path == '/v1/professional/markets') {
           await _writeJson(request, {'markets': []});
@@ -849,7 +849,7 @@ void main() {
     );
     addTearDown(() async {
       api.close(force: true);
-      await closeTestHttpServer(server, subscription);
+      await closeTestHttpServer(tester, server, subscription);
     });
 
     await tester.pumpWidget(
@@ -882,8 +882,8 @@ void main() {
   testWidgets(
     'does not offer enrollment or editing for an inactive disabled market',
     (tester) async {
-      final server = await createTestHttpServer();
-      final subscription = await listenTestHttpServer(server, (request) {
+      final server = await createTestHttpServer(tester);
+      final subscription = await listenTestHttpServer(tester, server, (request) {
         unawaited(() async {
           if (request.uri.path == '/v1/professional/markets') {
             await _writeJson(request, {
@@ -926,7 +926,7 @@ void main() {
       );
       addTearDown(() async {
         api.close(force: true);
-        await closeTestHttpServer(server, subscription);
+        await closeTestHttpServer(tester, server, subscription);
       });
 
       await tester.pumpWidget(
@@ -967,9 +967,9 @@ void main() {
   testWidgets(
     'rejects invalid weekly availability windows and announces the error',
     (tester) async {
-      final server = await createTestHttpServer();
+      final server = await createTestHttpServer(tester);
       final calls = <String>[];
-      final subscription = await listenTestHttpServer(server, (request) {
+      final subscription = await listenTestHttpServer(tester, server, (request) {
         unawaited(() async {
           calls.add('${request.method} ${request.uri.path}');
           if (request.uri.path == '/v1/professional/markets') {
@@ -1026,7 +1026,7 @@ void main() {
       addTearDown(() async {
         semantics.dispose();
         api.close(force: true);
-        await closeTestHttpServer(server, subscription);
+        await closeTestHttpServer(tester, server, subscription);
       });
 
       await tester.pumpWidget(
@@ -1068,10 +1068,10 @@ void main() {
   testWidgets('requires an explicit action to reactivate an enabled market', (
     tester,
   ) async {
-    final server = await createTestHttpServer();
+    final server = await createTestHttpServer(tester);
     final calls = <String>[];
     var active = false;
-    final subscription = await listenTestHttpServer(server, (request) {
+    final subscription = await listenTestHttpServer(tester, server, (request) {
       unawaited(() async {
         calls.add('${request.method} ${request.uri.path}');
         if (request.uri.path == '/v1/professional/markets' &&
@@ -1127,7 +1127,7 @@ void main() {
     );
     addTearDown(() async {
       api.close(force: true);
-      await closeTestHttpServer(server, subscription);
+      await closeTestHttpServer(tester, server, subscription);
     });
 
     await tester.pumpWidget(
@@ -1159,11 +1159,11 @@ void main() {
   testWidgets(
     'preserves the persisted timezone when editing an existing schedule',
     (tester) async {
-      final server = await createTestHttpServer();
+      final server = await createTestHttpServer(tester);
       var scheduleTimezone = 'America/New_York';
       var scheduleVersion = 2;
       var putTimezone = '';
-      final subscription = await listenTestHttpServer(server, (request) {
+      final subscription = await listenTestHttpServer(tester, server, (request) {
         unawaited(() async {
           if (request.uri.path == '/v1/professional/markets') {
             await _writeJson(request, {
@@ -1248,7 +1248,7 @@ void main() {
       );
       addTearDown(() async {
         api.close(force: true);
-        await closeTestHttpServer(server, subscription);
+        await closeTestHttpServer(tester, server, subscription);
       });
 
       await tester.pumpWidget(
