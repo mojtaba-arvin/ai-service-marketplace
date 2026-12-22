@@ -5,9 +5,22 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// Creates a real IO client for tests that exercise local HttpServer endpoints.
 ///
-/// Call this from [WidgetTester.runAsync] so the client is constructed outside
-/// the widget test binding's fake-async zone and uses the real IO implementation.
-HttpClient createTestHttpClient() => HttpClient();
+/// TestWidgetsFlutterBinding installs a fake HttpClient that returns HTTP 400.
+/// Use a zone-scoped override whose default implementation constructs the real
+/// HttpClient; no process-wide HttpOverrides state is read or changed.
+class _RealHttpOverrides extends HttpOverrides {
+  @override
+  HttpClient createHttpClient(SecurityContext? context) {
+    return super.createHttpClient(context);
+  }
+}
+
+HttpClient createTestHttpClient() {
+  return HttpOverrides.runWithHttpOverrides(
+    () => HttpClient(),
+    _RealHttpOverrides(),
+  );
+}
 
 /// Starts a local HTTP server outside the widget test's fake-async zone.
 Future<HttpServer> createTestHttpServer(WidgetTester tester) async {
@@ -24,12 +37,17 @@ Future<HttpServer> createTestHttpServer(WidgetTester tester) async {
 Future<StreamSubscription<HttpRequest>> listenTestHttpServer(
   WidgetTester tester,
   HttpServer server,
-  void Function(HttpRequest) onRequest,
+  FutureOr<void> Function(HttpRequest) onRequest,
 ) async {
+  // Keep the socket callback and its asynchronous response work in the real
+  // async zone; a callback that only starts in the test zone can leave the
+  // HttpClient request pending while the fake clock advances.
   // Ownership is intentionally transferred to the caller for test teardown.
   // ignore: cancel_subscriptions
   final subscription = await tester.runAsync(
-    () async => server.listen(onRequest),
+    () async => server.listen((request) {
+      unawaited(tester.runAsync(() async => onRequest(request)));
+    }),
   );
   return subscription!;
 }
