@@ -230,6 +230,7 @@ void main() {
             widget.decoration.labelText == label,
       );
 
+      // The qualification form is a lazy ListView; reveal each dependent field before tapping it.
       await tester.scrollUntilVisible(geographyField('Region'), 240);
       await tester.tap(geographyField('Region'));
       await pumpNetworkAndSettle(tester);
