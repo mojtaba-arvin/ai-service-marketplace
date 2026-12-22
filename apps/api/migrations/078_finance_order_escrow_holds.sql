@@ -38,7 +38,7 @@ CREATE TABLE escrow_holds (
 );
 
 CREATE FUNCTION prevent_escrow_hold_identity_mutation() RETURNS trigger
-LANGUAGE plpgsql AS $
+LANGUAGE plpgsql AS $function$
 BEGIN
     IF NEW.id IS DISTINCT FROM OLD.id
        OR NEW.tenant_id IS DISTINCT FROM OLD.tenant_id
@@ -57,9 +57,7 @@ BEGIN
     END IF;
     RETURN NEW;
 END;
-$;
-
-CREATE TRIGGER escrow_holds_immutable_identity
+$function$;
     BEFORE UPDATE ON escrow_holds
     FOR EACH ROW EXECUTE FUNCTION prevent_escrow_hold_identity_mutation();
 
