@@ -18,6 +18,11 @@ import 'package:marketplace_pro/src/offline/professional_offline_queue.dart';
 import 'package:marketplace_pro/src/security/secure_queue_storage.dart';
 
 void main() {
+  Finder verticalScrollable() => find.byWidgetPredicate(
+    (widget) =>
+        widget is Scrollable && widget.axisDirection == AxisDirection.down,
+  ).first;
+
   testWidgetsWithRealHttp(
     'announces session restoration and supports keyboard navigation',
     (tester) async {
@@ -224,29 +229,27 @@ void main() {
       await tester.pumpWidget(harness.app);
       await pumpNetworkAndSettle(tester);
 
-      Finder geographyField(String label) => find
-          .byWidgetPredicate(
-            (widget) =>
-                widget is DropdownButtonFormField<String> &&
-                widget.decoration.labelText == label,
-          )
-          .last;
+      Finder geographyField(String label) => find.byWidgetPredicate(
+        (widget) =>
+            widget is DropdownButtonFormField<String> &&
+            widget.decoration.labelText == label,
+      );
 
       // The qualification form is a lazy ListView; reveal each dependent field before tapping it.
-      await tester.scrollUntilVisible(geographyField('Region'), 240);
-      await tester.tap(geographyField('Region'));
+      await tester.scrollUntilVisible(geographyField('Region'), 240, scrollable: verticalScrollable());
+      await tester.tap(geographyField('Region').last);
       await pumpNetworkAndSettle(tester);
       await tester.tap(find.text('Bavaria').last);
       await pumpNetworkAndSettle(tester);
 
-      await tester.scrollUntilVisible(geographyField('City'), 240);
-      await tester.tap(geographyField('City'));
+      await tester.scrollUntilVisible(geographyField('City'), 240, scrollable: verticalScrollable());
+      await tester.tap(geographyField('City').last);
       await pumpNetworkAndSettle(tester);
       await tester.tap(find.text('Munich').last);
       await pumpNetworkAndSettle(tester);
 
-      await tester.scrollUntilVisible(geographyField('Area'), 240);
-      await tester.tap(geographyField('Area'));
+      await tester.scrollUntilVisible(geographyField('Area'), 240, scrollable: verticalScrollable());
+      await tester.tap(geographyField('Area').last);
       await pumpNetworkAndSettle(tester);
       await tester.tap(find.text('Central Munich').last);
       await pumpNetworkAndSettle(tester);
