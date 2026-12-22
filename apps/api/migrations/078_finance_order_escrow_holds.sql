@@ -11,8 +11,8 @@ ALTER TABLE finance_ledger_account_mappings
 CREATE TABLE escrow_holds (
     id text PRIMARY KEY,
     tenant_id text NOT NULL,
-    order_id text NOT NULL REFERENCES orders(id),
-    payment_operation_id text NOT NULL UNIQUE REFERENCES payment_operations(id),
+    order_id text NOT NULL,
+    payment_operation_id text NOT NULL UNIQUE,
     market_code text NOT NULL REFERENCES markets(code),
     amount_minor bigint NOT NULL CHECK (amount_minor > 0),
     currency char(3) NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
@@ -29,6 +29,8 @@ CREATE TABLE escrow_holds (
     updated_at timestamptz NOT NULL DEFAULT now(),
     UNIQUE (id, tenant_id),
     UNIQUE (tenant_id, idempotency_key),
+    FOREIGN KEY (order_id, tenant_id) REFERENCES orders(id, tenant_id) ON DELETE RESTRICT,
+    FOREIGN KEY (payment_operation_id, order_id, tenant_id) REFERENCES payment_operations(id, order_id, tenant_id) ON DELETE RESTRICT,
     CHECK (policy_snapshot->>'version' = policy_version),
     CHECK (policy_snapshot->>'market_code' = market_code),
     CHECK (policy_snapshot->>'currency' = currency::text)

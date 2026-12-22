@@ -1,7 +1,7 @@
 package marketplace
 
 import (
-	"bytes"
+	"reflect"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -153,7 +153,10 @@ func insertEscrowHoldEventTx(
 		`, holdID, eventKey).Scan(&existingType, &existingDetails); err != nil {
 			return err
 		}
-		if existingType != eventType || !bytes.Equal(existingDetails, detailsJSON) {
+		var existingValue, requestedValue any
+		if json.Unmarshal(existingDetails, &existingValue) != nil ||
+			json.Unmarshal(detailsJSON, &requestedValue) != nil ||
+			existingType != eventType || !reflect.DeepEqual(existingValue, requestedValue) {
 			return ErrEscrowStateConflict
 		}
 	}
@@ -201,10 +204,7 @@ func (s *EscrowService) CreateHold(
 	actor Actor,
 	orderID, idempotencyKey string,
 ) (EscrowHold, bool, error) {
-	if s == nil || s.Store == nil || s.Provider == nil {
-		return EscrowHold{}, false, ErrEscrowProviderUnavailable
-	}
-	if s.PolicyResolver == nil || !validPaymentProviderCode(strings.ToLower(strings.TrimSpace(s.ProviderCode))) {
+	if s == nil || s.Store == nil {
 		return EscrowHold{}, false, ErrEscrowPolicyUnavailable
 	}
 	idempotencyKey = strings.TrimSpace(idempotencyKey)
@@ -246,6 +246,12 @@ func (s *EscrowService) CreateHold(
 	if !created {
 		return EscrowHold{}, false, ErrEscrowIdempotencyConflict
 	}
+	if s.PolicyResolver == nil {
+		return EscrowHold{}, false, ErrEscrowPolicyUnavailable
+	}
+	if s.Provider == nil || !validPaymentProviderCode(strings.ToLower(strings.TrimSpace(s.ProviderCode))) {
+		return EscrowHold{}, false, ErrEscrowProviderUnavailable
+	}
 
 	policy, err := s.PolicyResolver.ResolveEscrowPolicy(ctx, source.TenantID, source.MarketCode, source.Currency)
 	if err != nil {
@@ -263,7 +269,7 @@ func (s *EscrowService) CreateHold(
 	mapping, err := ResolveFinanceLedgerAccountMappingTx(
 		ctx, tx, source.TenantID, source.MarketCode, source.Currency, "escrow", "cash",
 	)
-	if errors.Is(err, ErrFinanceLedgerAccountMappingNotFound) {
+	if errors.Is(err, ErrFinanceLedgerAccountMappingNotFound) || errors.Is(err, ErrFinanceLedgerAccountMappingUnavailable) {
 		return EscrowHold{}, false, ErrEscrowPolicyUnavailable
 	}
 	if err != nil {
@@ -339,10 +345,17 @@ func (s *EscrowService) CreateHold(
 	if status == "succeeded" && strings.TrimSpace(result.ExternalReference) == "" {
 		status = "unknown"
 	}
-	if _, err = s.Store.RecordPaymentOutcome(ctx, op.ID, status, result.ExternalReference, result.FailureCode); err != nil {
-		return EscrowHold{}, true, err
+	persistCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	_, outcomeErr := s.Store.RecordPaymentOutcome(persistCtx, op.ID, status, result.ExternalReference, result.FailureCode)
+	hold, loadErr := s.Store.loadEscrowHold(persistCtx, holdID)
+	cancel()
+	if outcomeErr != nil {
+		return EscrowHold{}, true, outcomeErr
 	}
-	hold, err := s.Store.loadEscrowHold(ctx, holdID)
+	if loadErr != nil {
+		return EscrowHold{}, true, loadErr
+	}
+	var err error
 	if err != nil {
 		return EscrowHold{}, true, err
 	}
@@ -424,7 +437,11 @@ func (s *EscrowService) RequestRelease(ctx context.Context, actor Actor, holdID 
 	if hold.Status != "held" || hold.HoldJournalID == "" {
 		return EscrowHold{}, ErrEscrowStateConflict
 	}
-	details := map[string]string{"approval_order_id": approval.OrderID, "policy_version": hold.PolicyVersion}
+	details := map[string]string{
+		"approval_order_id": approval.OrderID,
+		"approved_at": approval.ApprovedAt.UTC().Format(time.RFC3339Nano),
+		"policy_version": hold.PolicyVersion,
+	}
 	if err = insertEscrowHoldEventTx(ctx, tx, hold.ID, hold.TenantID,
 		"release-requested", "release_requested", "held", "release_requested", details); err != nil {
 		return EscrowHold{}, err

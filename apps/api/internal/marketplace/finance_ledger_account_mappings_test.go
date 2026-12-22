@@ -45,7 +45,7 @@ func newFinanceLedgerMappingPool(t *testing.T) (*pgxpool.Pool, func()) {
 		"009_ledger_accounts.sql", "010_ledger_idempotency_reversal.sql",
 		"011_payment_adapter_contract.sql", "012_settlement_reconciliation.sql",
 		"015_order_schedule.sql", "022_identity_memberships.sql", "023_order_tenant_scope.sql",
-		"031_operator_action_grants.sql", "032_operator_permission_event_integrity.sql",
+		"029_order_completion_approval.sql", "031_operator_action_grants.sql", "032_operator_permission_event_integrity.sql",
 		"033_incident_report_intake.sql", "040_finance_rule_lifecycle.sql",
 		"041_operator_audit_read_grant.sql", "042_order_payment_attribution.sql", "052_identity_membership_lifecycle.sql",
 		"043_finance_ledger_account_mappings.sql",

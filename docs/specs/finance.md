@@ -62,3 +62,16 @@ The current module-private domain implementation in `internal/marketplace/invoic
 ## FIN-007 validation boundary
 
 The module-private calculator rejects source-reference IDs that are empty, overlong, duplicated or changed by trimming; references are treated as exact identifiers, not normalized guesses. The domain package does not issue an invoice, persist a tax decision, authorize a tenant, or infer missing Order→Payment→Journal attribution. Until the coordinator integrates durable storage and approved source attribution, the production invoice path remains unavailable.
+
+
+## FIN-005 — Order-scoped escrow authorization holds
+
+The application exposes a provider-neutral escrow hold workflow that reuses the existing tenant/order-attributed `authorize` payment operation. It is intentionally not a production payment integration: no Capture, transfer, settlement, or real-money movement is performed, and no production provider is wired.
+
+A hold can be created only when an injected adopter/market `EscrowPolicyResolver` returns an explicit non-empty policy version matching the persisted order market and currency, and an operator has configured an active `escrow` cash ledger-account mapping. The exact policy and ledger-account mapping identifiers/account codes are snapshotted immutably with the hold. Missing policy or mapping fails closed; no account codes, legal release rules, or expiry durations are defaulted by application code. Expiry is driven only by the explicit timestamp in the policy snapshot; a nil timestamp means no expiry is configured.
+
+Provider authorization outcomes update the payment operation and escrow projection in one database transaction. A successful authorization creates a balanced immutable hold journal; failed and unknown outcomes create no journal. Unknown outcomes remain blocked from release/expiry until a verified webhook or explicit reconciliation resolves them. Duplicate and out-of-order webhooks cannot create duplicate journals or reverse terminal outcomes.
+
+Release requires the existing order-completion state and the customer's persisted completion approval. Release and expiry serialize on the order and hold rows and create an immutable compensating journal reversal in the same transaction as the terminal hold-state update. `released` and `expired` describe application/ledger workflow state only; they do not assert that a payment provider released funds. Hold event history is append-only, and hold identities cannot be deleted.
+
+The escrow service is not wired to an HTTP endpoint, worker, or production provider in this increment. An adopter must explicitly inject the versioned policy resolver and provider before any authorization can be attempted.
