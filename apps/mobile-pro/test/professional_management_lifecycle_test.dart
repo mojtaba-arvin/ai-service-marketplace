@@ -478,8 +478,9 @@ void main() {
       );
       await pumpNetworkAndSettle(tester);
       expect(schedule['enabled'], isFalse);
-      await tester.drag(verticalScrollable(), const Offset(0, 1000));
-      await tester.pump();
+      // Return to the top of the long management form before checking its status summary.
+      await tester.drag(verticalScrollable(), const Offset(0, 10000));
+      await tester.pumpAndSettle();
       expect(find.textContaining('Paused · Europe/Berlin'), findsOneWidget);
 
       await tester.scrollUntilVisible(
