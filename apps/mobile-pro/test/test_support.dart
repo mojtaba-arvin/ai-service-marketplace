@@ -15,12 +15,13 @@ class _RealHttpOverrides extends HttpOverrides {
   }
 }
 
-HttpClient createTestHttpClient() {
-  return HttpOverrides.runWithHttpOverrides(
-    () => HttpClient(),
-    _RealHttpOverrides(),
-  );
-}
+Future<HttpClient> createTestHttpClient(WidgetTester tester) async =>
+    (await tester.runAsync(
+      () => HttpOverrides.runWithHttpOverrides(
+        () => HttpClient(),
+        _RealHttpOverrides(),
+      ),
+    ))!;
 
 /// Starts a local HTTP server outside the widget test's fake-async zone.
 Future<HttpServer> createTestHttpServer(WidgetTester tester) async =>

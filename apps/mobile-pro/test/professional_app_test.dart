@@ -505,7 +505,7 @@ Future<_QualificationWorkspaceHarness> _qualificationWorkspaceHarness(
     await request.response.close();
   });
 
-  final client = createTestHttpClient();
+  final client = await createTestHttpClient(tester);
   final api = MarketplaceApi(
     baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
     client: client,
