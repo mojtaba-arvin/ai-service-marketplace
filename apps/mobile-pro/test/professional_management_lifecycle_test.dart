@@ -380,8 +380,10 @@ void main() {
             widget is TextField && widget.decoration?.labelText == label,
       );
       await tester.scrollUntilVisible(
-        field('IANA timezone (for example Europe/Berlin)').last,
-        240, scrollable: verticalScrollable(),);
+        field('IANA timezone (for example Europe/Berlin)'),
+        240,
+        scrollable: verticalScrollable(),
+      );
       await tester.enterText(
         field('IANA timezone (for example Europe/Berlin)').last,
         'Invalid/Timezone',
