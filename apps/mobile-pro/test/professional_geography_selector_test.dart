@@ -700,15 +700,22 @@ void main() {
             .onPressed,
         isNotNull,
       );
+      Finder iconButtonWithTooltip(String tooltip) => find.byWidgetPredicate(
+        (widget) => widget is IconButton && widget.tooltip == tooltip,
+      );
       expect(
         tester
-            .widget<IconButton>(find.byTooltip('Remove availability window'))
+            .widget<IconButton>(
+              iconButtonWithTooltip('Remove availability window'),
+            )
             .onPressed,
         isNull,
       );
       expect(
         tester
-            .widget<IconButton>(find.byTooltip('Remove date exception'))
+            .widget<IconButton>(
+              iconButtonWithTooltip('Remove date exception'),
+            )
             .onPressed,
         isNull,
       );
@@ -1122,6 +1129,10 @@ void main() {
         240,
         scrollable: verticalScrollable(),
       );
+      final addWindow = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'Add weekly availability window'),
+      );
+      expect(addWindow.onPressed, isNotNull);
       await tester.tap(
         find.widgetWithText(FilledButton, 'Add weekly availability window'),
       );
@@ -1346,12 +1357,10 @@ void main() {
       );
       await pumpNetworkAndSettle(tester);
 
-      Finder field(String label) => find
-          .byWidgetPredicate(
-            (widget) =>
-                widget is TextField && widget.decoration?.labelText == label,
-          )
-          .last;
+      Finder field(String label) => find.byWidgetPredicate(
+        (widget) =>
+            widget is TextField && widget.decoration?.labelText == label,
+      );
       await tester.scrollUntilVisible(
         field('IANA timezone (for example Europe/Berlin)'),
         240,
@@ -1368,7 +1377,7 @@ void main() {
       );
 
       await tester.scrollUntilVisible(
-        field('Start time (HH:MM)').last,
+        field('Start time (HH:MM)'),
         240,
         scrollable: verticalScrollable(),
       );
