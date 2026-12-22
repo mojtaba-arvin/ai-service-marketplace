@@ -1123,7 +1123,20 @@ void main() {
         scrollable: verticalScrollable(),
       );
       await tester.enterText(field('Start time (HH:MM)').last, '18:00');
+      await tester.scrollUntilVisible(
+        field('End time (HH:MM)'),
+        240,
+        scrollable: verticalScrollable(),
+      );
       await tester.enterText(field('End time (HH:MM)').last, '09:00');
+      expect(
+        tester.widget<TextField>(field('Start time (HH:MM)').last).controller?.text,
+        '18:00',
+      );
+      expect(
+        tester.widget<TextField>(field('End time (HH:MM)').last).controller?.text,
+        '09:00',
+      );
       await tester.scrollUntilVisible(
         find.widgetWithText(FilledButton, 'Add weekly availability window'),
         240,
