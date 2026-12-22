@@ -1100,6 +1100,7 @@ void main() {
                 widget is TextField && widget.decoration?.labelText == label,
           )
           .last;
+      // Availability controls are below the fold in the lazy management list.
       await tester.scrollUntilVisible(field('Start time (HH:MM)'), 240);
       await tester.enterText(field('Start time (HH:MM)'), '18:00');
       await tester.enterText(field('End time (HH:MM)'), '09:00');
