@@ -738,6 +738,7 @@ void main() {
         semanticsDisposed = true;
       }
     }
+
     addTearDown(() async {
       disposeSemantics();
       api.close(force: true);
