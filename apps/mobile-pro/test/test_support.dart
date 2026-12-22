@@ -42,6 +42,18 @@ Future<StreamSubscription<HttpRequest>> listenTestHttpServer(
   return subscription!;
 }
 
+/// Closes a local HTTP server and listener in the real-async zone.
+Future<void> closeTestHttpServer(
+  WidgetTester tester,
+  HttpServer server,
+  StreamSubscription<HttpRequest> subscription,
+) async {
+  await tester.runAsync(() async {
+    await subscription.cancel();
+    await server.close(force: true);
+  });
+}
+
 /// Creates the real IO client in the real-async zone.
 Future<HttpClient> createTestHttpClientAsync(WidgetTester tester) async {
   final client = await tester.runAsync(
