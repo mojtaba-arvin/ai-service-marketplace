@@ -310,7 +310,9 @@ Future<_QualificationWorkspaceHarness> _qualificationWorkspaceHarness(
   ))!;
   final requests = <String>[];
   // Register the listener in real async time; Flutter widget tests use fake async.
-  late StreamSubscription<HttpRequest> subscription;
+  // Ownership transfers to the harness, whose close() cancels on teardown.
+  // ignore: cancel_subscriptions
+  late final StreamSubscription<HttpRequest> subscription;
   await tester.runAsync(() async {
     subscription = server.listen((request) async {
       final path = request.uri.path;

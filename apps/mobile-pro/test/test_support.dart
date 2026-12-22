@@ -33,6 +33,7 @@ Future<void> pumpNetworkAndSettle(WidgetTester tester) async {
   await tester.pump();
   await tester.pumpAndSettle(
     const Duration(milliseconds: 100),
-    timeout: const Duration(seconds: 3),
+    EnginePhase.sendSemanticsUpdate,
+    const Duration(seconds: 3),
   );
 }
