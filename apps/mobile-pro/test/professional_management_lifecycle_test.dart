@@ -370,10 +370,12 @@ void main() {
       );
       await pumpNetworkAndSettle(tester);
 
-      Finder field(String label) => find.byWidgetPredicate(
-        (widget) =>
-            widget is TextField && widget.decoration?.labelText == label,
-      );
+      Finder field(String label) => find
+          .byWidgetPredicate(
+            (widget) =>
+                widget is TextField && widget.decoration?.labelText == label,
+          )
+          .last;
       await tester.scrollUntilVisible(
         field('IANA timezone (for example Europe/Berlin)'),
         240,
@@ -392,11 +394,19 @@ void main() {
       await pumpNetworkAndSettle(tester);
       expect(schedule['version'], 2);
       expect(schedule['weekly_windows'], hasLength(1));
+      await tester.scrollUntilVisible(
+        field('IANA timezone (for example Europe/Berlin)'),
+        240,
+      );
       await tester.enterText(
         field('IANA timezone (for example Europe/Berlin)'),
         'Europe/Berlin',
       );
 
+      await tester.scrollUntilVisible(
+        find.byTooltip('Remove availability window'),
+        240,
+      );
       await tester.tap(find.byTooltip('Remove availability window'));
       await pumpNetworkAndSettle(tester);
       expect(schedule['weekly_windows'], isEmpty);
@@ -419,6 +429,10 @@ void main() {
       await pumpNetworkAndSettle(tester);
       expect(schedule['exceptions'], hasLength(2));
 
+      await tester.scrollUntilVisible(
+        find.byTooltip('Remove date exception').first,
+        240,
+      );
       await tester.tap(find.byTooltip('Remove date exception').first);
       await pumpNetworkAndSettle(tester);
       expect(schedule['exceptions'], hasLength(1));
