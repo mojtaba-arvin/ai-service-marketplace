@@ -15,13 +15,13 @@ void main() {
   testWidgets('updates and deactivates service areas and market membership', (
     tester,
   ) async {
-    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final server = await createTestHttpServer(tester);
     var membershipActive = true;
     var areaActive = true;
     var areaVersion = 4;
     var areaCode = 'CENTRAL';
     final ifMatches = <String>[];
-    final subscription = server.listen((request) {
+    final subscription = await listenTestHttpServer(tester, server, (request) {
       unawaited(() async {
         if (request.uri.path == '/v1/professional/markets' &&
             request.method == 'GET') {
@@ -139,13 +139,15 @@ void main() {
     });
     final api = MarketplaceApi(
       baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
-      client: createTestHttpClient(),
+      client: await createTestHttpClientAsync(tester),
       accessTokenProvider: () async => 'test-access-token',
     );
     addTearDown(() async {
       api.close(force: true);
-      await subscription.cancel();
-      await server.close(force: true);
+      await tester.runAsync(() async {
+        await subscription.cancel();
+        await server.close(force: true);
+      });
     });
 
     await tester.pumpWidget(
@@ -209,7 +211,7 @@ void main() {
   testWidgets('manages weekly availability and date exceptions with ETags', (
     tester,
   ) async {
-    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final server = await createTestHttpServer(tester);
     var version = 2;
     var schedule = <String, dynamic>{
       'timezone': 'Europe/Berlin',
@@ -234,7 +236,7 @@ void main() {
       ],
     };
     final ifMatches = <String>[];
-    final subscription = server.listen((request) {
+    final subscription = await listenTestHttpServer(tester, server, (request) {
       unawaited(() async {
         if (request.uri.path == '/v1/professional/markets') {
           await _writeJson(request, {
@@ -321,13 +323,15 @@ void main() {
     });
     final api = MarketplaceApi(
       baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
-      client: createTestHttpClient(),
+      client: await createTestHttpClientAsync(tester),
       accessTokenProvider: () async => 'test-access-token',
     );
     addTearDown(() async {
       api.close(force: true);
-      await subscription.cancel();
-      await server.close(force: true);
+      await tester.runAsync(() async {
+        await subscription.cancel();
+        await server.close(force: true);
+      });
     });
 
     await tester.pumpWidget(
