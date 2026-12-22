@@ -27,6 +27,9 @@ HttpClient createTestHttpClient() {
 /// HttpClient responses need a short real-async turn to complete. The bounded
 /// settle timeout prevents an unhandled loading animation from stalling CI.
 Future<void> pumpNetworkAndSettle(WidgetTester tester) async {
+  // Start widget lifecycle microtasks and HTTP requests in the test zone before
+  // yielding to real async time for local HttpServer callbacks to respond.
+  await tester.pump();
   await tester.runAsync(() async {
     await Future<void>.delayed(const Duration(milliseconds: 250));
   });
