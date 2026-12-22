@@ -31,7 +31,7 @@ CREATE TABLE escrow_holds (
     UNIQUE (tenant_id, idempotency_key),
     CHECK (policy_snapshot->>'version' = policy_version),
     CHECK (policy_snapshot->>'market_code' = market_code),
-    CHECK (policy_snapshot->>'currency' = currency)
+    CHECK (policy_snapshot->>'currency' = currency::text)
 );
 
 CREATE UNIQUE INDEX escrow_holds_one_active_per_order_idx
@@ -65,6 +65,7 @@ CREATE FUNCTION prevent_escrow_hold_event_mutation() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
     RAISE EXCEPTION 'escrow hold events are append-only';
+    RETURN NULL;
 END;
 $$;
 
@@ -80,6 +81,7 @@ CREATE FUNCTION prevent_escrow_hold_delete() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
     RAISE EXCEPTION 'escrow hold identities cannot be deleted';
+    RETURN NULL;
 END;
 $$;
 
