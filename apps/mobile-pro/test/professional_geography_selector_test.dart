@@ -23,7 +23,7 @@ void main() {
     });
     final api = MarketplaceApi(
       baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
-      client: await createTestHttpClient(tester),
+      client: await createWidgetTestHttpClient(tester),
       accessTokenProvider: () async => 'test-access-token',
     );
     addTearDown(() async {
@@ -121,7 +121,7 @@ void main() {
     });
     final api = MarketplaceApi(
       baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
-      client: await createTestHttpClient(tester),
+      client: await createWidgetTestHttpClient(tester),
       accessTokenProvider: () async => 'test-access-token',
     );
     addTearDown(() async {
@@ -221,7 +221,7 @@ void main() {
           }());
         });
       });
-      final client = await createTestHttpClient(tester);
+      final client = await createWidgetTestHttpClient(tester);
       final api = MarketplaceApi(
         baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
         client: client,
@@ -328,7 +328,7 @@ void main() {
       });
       final api = MarketplaceApi(
         baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
-        client: await createTestHttpClient(tester),
+        client: await createWidgetTestHttpClient(tester),
         accessTokenProvider: () async => 'test-access-token',
       );
       addTearDown(() async {
@@ -467,7 +467,7 @@ void main() {
     });
     final api = MarketplaceApi(
       baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
-      client: await createTestHttpClient(tester),
+      client: await createWidgetTestHttpClient(tester),
       accessTokenProvider: () async => 'test-access-token',
     );
     addTearDown(() async {
@@ -609,7 +609,7 @@ void main() {
     });
     final api = MarketplaceApi(
       baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
-      client: await createTestHttpClient(tester),
+      client: await createWidgetTestHttpClient(tester),
       accessTokenProvider: () async => 'test-access-token',
     );
     addTearDown(() async {
@@ -696,7 +696,7 @@ void main() {
     });
     final api = MarketplaceApi(
       baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
-      client: await createTestHttpClient(tester),
+      client: await createWidgetTestHttpClient(tester),
       accessTokenProvider: () async => 'test-access-token',
     );
     final semantics = tester.ensureSemantics();
@@ -761,7 +761,7 @@ void main() {
       });
       final api = MarketplaceApi(
         baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
-        client: await createTestHttpClient(tester),
+        client: await createWidgetTestHttpClient(tester),
         accessTokenProvider: () async => 'test-access-token',
       );
       addTearDown(() async {
@@ -842,7 +842,7 @@ void main() {
     });
     final api = MarketplaceApi(
       baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
-      client: await createTestHttpClient(tester),
+      client: await createWidgetTestHttpClient(tester),
       accessTokenProvider: () async => 'test-access-token',
     );
     addTearDown(() async {
@@ -919,7 +919,7 @@ void main() {
       });
       final api = MarketplaceApi(
         baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
-        client: await createTestHttpClient(tester),
+        client: await createWidgetTestHttpClient(tester),
         accessTokenProvider: () async => 'test-access-token',
       );
       addTearDown(() async {
@@ -1017,7 +1017,7 @@ void main() {
       });
       final api = MarketplaceApi(
         baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
-        client: await createTestHttpClient(tester),
+        client: await createWidgetTestHttpClient(tester),
         accessTokenProvider: () async => 'test-access-token',
       );
       final semantics = tester.ensureSemantics();
@@ -1120,7 +1120,7 @@ void main() {
     });
     final api = MarketplaceApi(
       baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
-      client: await createTestHttpClient(tester),
+      client: await createWidgetTestHttpClient(tester),
       accessTokenProvider: () async => 'test-access-token',
     );
     addTearDown(() async {
@@ -1241,7 +1241,7 @@ void main() {
       });
       final api = MarketplaceApi(
         baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
-        client: await createTestHttpClient(tester),
+        client: await createWidgetTestHttpClient(tester),
         accessTokenProvider: () async => 'test-access-token',
       );
       addTearDown(() async {
