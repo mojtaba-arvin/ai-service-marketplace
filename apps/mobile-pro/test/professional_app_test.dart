@@ -18,6 +18,7 @@ import 'package:marketplace_pro/src/offline/professional_offline_queue.dart';
 import 'package:marketplace_pro/src/security/secure_queue_storage.dart';
 
 void main() {
+  // Ignore horizontal scrollables introduced by editable fields in the form.
   Finder verticalScrollable() => find
       .byWidgetPredicate(
         (widget) =>
