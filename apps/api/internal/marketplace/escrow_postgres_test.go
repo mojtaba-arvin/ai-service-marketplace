@@ -113,6 +113,18 @@ func TestEscrowHoldAuthorizationReleaseLifecycleAndSerializationPostgres(t *test
 	if captureCount != 0 {
 		t.Fatalf("escrow authorization must never capture; capture operations=%d", captureCount)
 	}
+	if _, err = f.pool.Exec(ctx, `
+		UPDATE escrow_holds
+		SET policy_snapshot = jsonb_set(policy_snapshot, '{unapproved}', '"tampered"'::jsonb, true)
+		WHERE id=$1
+	`, hold.ID); err == nil {
+		t.Fatal("escrow policy snapshot must be immutable")
+	}
+	if _, err = f.pool.Exec(ctx, `
+		UPDATE escrow_holds SET amount_minor=amount_minor+1 WHERE id=$1
+	`, hold.ID); err == nil {
+		t.Fatal("escrow hold amount identity must be immutable")
+	}
 
 	if _, err = f.pool.Exec(ctx, `UPDATE orders SET status='completed' WHERE id=$1`, f.orderID); err != nil {
 		t.Fatal(err)
