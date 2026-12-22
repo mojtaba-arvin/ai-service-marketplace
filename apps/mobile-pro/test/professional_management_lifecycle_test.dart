@@ -144,10 +144,7 @@ void main() {
     );
     addTearDown(() async {
       api.close(force: true);
-      await tester.runAsync(() async {
-        await subscription.cancel();
-        await server.close(force: true);
-      });
+      await closeTestHttpServer(tester, server, subscription);
     });
 
     await tester.pumpWidget(
@@ -328,10 +325,7 @@ void main() {
     );
     addTearDown(() async {
       api.close(force: true);
-      await tester.runAsync(() async {
-        await subscription.cancel();
-        await server.close(force: true);
-      });
+      await closeTestHttpServer(tester, server, subscription);
     });
 
     await tester.pumpWidget(
