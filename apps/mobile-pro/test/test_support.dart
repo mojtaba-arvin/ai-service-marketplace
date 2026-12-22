@@ -44,11 +44,11 @@ Future<void> closeTestHttpServer(
   await server.close(force: true);
 }
 
-/// Pumps real local HTTP work before settling widget frames.
+/// Pumps real local HTTP work and a bounded number of widget frames.
 ///
 /// Widget tests run in a fake-async zone; local HttpServer callbacks and
-/// HttpClient responses need a short real-async turn to complete. The bounded
-/// settle timeout prevents an unhandled loading animation from stalling CI.
+/// HttpClient responses need short real-async turns. Do not wait for all
+/// animations to settle because indeterminate loading indicators are expected.
 Future<void> pumpNetworkAndSettle(WidgetTester tester) async {
   await tester.pump();
   await tester.runAsync(() async {
