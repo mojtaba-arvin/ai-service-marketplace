@@ -1,0 +1,42 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+
+/// Creates a real IO client for tests that exercise local HttpServer endpoints.
+///
+/// TestWidgetsFlutterBinding installs a fake HttpClient that returns HTTP 400.
+/// Use a zone-scoped override whose default implementation constructs the real
+/// HttpClient; no process-wide HttpOverrides state is read or changed.
+class _RealHttpOverrides extends HttpOverrides {
+  @override
+  HttpClient createHttpClient(SecurityContext? context) {
+    return super.createHttpClient(context);
+  }
+}
+
+HttpClient createTestHttpClient() {
+  return HttpOverrides.runWithHttpOverrides(
+    () => HttpClient(),
+    _RealHttpOverrides(),
+  );
+}
+
+/// Pumps real local HTTP work before settling widget frames.
+///
+/// Widget tests run in a fake-async zone; local HttpServer callbacks and
+/// HttpClient responses need a short real-async turn to complete. The bounded
+/// settle timeout prevents an unhandled loading animation from stalling CI.
+Future<void> pumpNetworkAndSettle(WidgetTester tester) async {
+  // Start widget lifecycle microtasks and HTTP requests in the test zone before
+  // yielding to real async time for local HttpServer callbacks to respond.
+  await tester.pump();
+  await tester.runAsync(() async {
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+  });
+  await tester.pump();
+  await tester.pumpAndSettle(
+    const Duration(milliseconds: 100),
+    EnginePhase.sendSemanticsUpdate,
+    const Duration(seconds: 3),
+  );
+}
