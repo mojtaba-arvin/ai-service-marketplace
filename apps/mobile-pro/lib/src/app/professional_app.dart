@@ -762,7 +762,7 @@ class _ProfessionalAppState extends State<ProfessionalApp>
         ),
         const SizedBox(height: 8),
         const Text(
-          'Choose a published service category and enter the service-area codes used by the launch market. The server remains authoritative for qualification and dispatch eligibility.',
+          'Choose a published service category and select a region, city and area from the configured market catalog. The server remains authoritative for qualification and dispatch eligibility.',
         ),
         Form(
           key: _formKey,
@@ -808,9 +808,11 @@ class _ProfessionalAppState extends State<ProfessionalApp>
                 marketCode: catalog?.market ?? '',
                 enabled: _qualificationMembershipActive,
                 onChanged: (region, city, area) {
-                  _qualificationRegionCode = region;
-                  _qualificationCityCode = city;
-                  _qualificationAreaCode = area;
+                  setState(() {
+                    _qualificationRegionCode = region;
+                    _qualificationCityCode = city;
+                    _qualificationAreaCode = area;
+                  });
                 },
               ),
               TextFormField(
