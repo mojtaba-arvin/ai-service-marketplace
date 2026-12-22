@@ -22,52 +22,26 @@ HttpClient createTestHttpClient() {
   );
 }
 
-/// Starts a local HTTP server outside the widget test's fake-async zone.
-Future<HttpServer> createTestHttpServer(WidgetTester tester) async {
-  final server = await tester.runAsync(
-    () => HttpServer.bind(InternetAddress.loopbackIPv4, 0),
-  );
-  return server!;
-}
+/// Starts a local HTTP server in the widget test's zone.
+Future<HttpServer> createTestHttpServer() =>
+    HttpServer.bind(InternetAddress.loopbackIPv4, 0);
 
-/// Registers a local HTTP handler in the real-async zone.
+/// Registers a local HTTP handler in the widget test's zone.
 ///
-/// The caller owns the returned subscription and must pass it to
-/// [closeTestHttpServer] during test teardown.
-Future<StreamSubscription<HttpRequest>> listenTestHttpServer(
-  WidgetTester tester,
+/// The test's fake clock and [pumpNetworkAndSettle] drive the asynchronous
+/// response work. The caller owns the returned subscription for teardown.
+StreamSubscription<HttpRequest> listenTestHttpServer(
   HttpServer server,
-  FutureOr<void> Function(HttpRequest) onRequest,
-) async {
-  // Keep the socket callback and its asynchronous response work in the real
-  // async zone; a callback that only starts in the test zone can leave the
-  // HttpClient request pending while the fake clock advances.
-  // Ownership is intentionally transferred to the caller for test teardown.
-  // ignore: cancel_subscriptions
-  final subscription = await tester.runAsync(
-    () async => server.listen((request) {
-      unawaited(tester.runAsync(() async => onRequest(request)));
-    }),
-  );
-  return subscription!;
-}
+  void Function(HttpRequest) onRequest,
+) => server.listen(onRequest);
 
-/// Closes a local HTTP server and listener in the real-async zone.
+/// Closes a local HTTP server and listener.
 Future<void> closeTestHttpServer(
-  WidgetTester tester,
   HttpServer server,
   StreamSubscription<HttpRequest> subscription,
 ) async {
-  await tester.runAsync(() async {
-    await subscription.cancel();
-    await server.close(force: true);
-  });
-}
-
-/// Creates the real IO client in the real-async zone.
-Future<HttpClient> createTestHttpClientAsync(WidgetTester tester) async {
-  final client = await tester.runAsync(() async => createTestHttpClient());
-  return client!;
+  await subscription.cancel();
+  await server.close(force: true);
 }
 
 /// Pumps real local HTTP work before settling widget frames.
@@ -76,8 +50,6 @@ Future<HttpClient> createTestHttpClientAsync(WidgetTester tester) async {
 /// HttpClient responses need a short real-async turn to complete. The bounded
 /// settle timeout prevents an unhandled loading animation from stalling CI.
 Future<void> pumpNetworkAndSettle(WidgetTester tester) async {
-  // Start widget lifecycle microtasks and HTTP requests in the test zone before
-  // yielding to real async time for local HttpServer callbacks to respond.
   await tester.pump();
   await tester.runAsync(() async {
     await Future<void>.delayed(const Duration(milliseconds: 250));
