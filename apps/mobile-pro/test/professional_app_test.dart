@@ -414,7 +414,8 @@ class _QualificationWorkspaceHarness {
   final Widget app;
 
   Future<void> close() async {
-    await closeTestHttpServer(tester, server, subscription);
+    await subscription.cancel();
+    await server.close(force: true);
     api.close(force: true);
   }
 }
@@ -424,14 +425,10 @@ Future<_QualificationWorkspaceHarness> _qualificationWorkspaceHarness(
   required List<Map<String, dynamic>> memberships,
   Map<String?, List<Map<String, dynamic>>> geographyByParent = const {},
 }) async {
-  final server = (await tester.runAsync(
-    () => HttpServer.bind(InternetAddress.loopbackIPv4, 0),
-  ))!;
+  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
   final requests = <String>[];
-  final subscription = await listenTestHttpServer(
-    tester,
-    server,
-    (request) async {
+  // ignore: cancel_subscriptions
+  final subscription = server.listen((request) async {
       final path = request.uri.path;
       requests.add('${request.method} $path');
       request.response.headers.contentType = ContentType.json;
@@ -507,10 +504,9 @@ Future<_QualificationWorkspaceHarness> _qualificationWorkspaceHarness(
 
       request.response.write(jsonEncode(response));
       await request.response.close();
-    },
-  );
+  });
 
-  final client = (await tester.runAsync(() async => createTestHttpClient()))!;
+  final client = createTestHttpClient();
   final api = MarketplaceApi(
     baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
     client: client,
