@@ -12,7 +12,7 @@ import 'package:marketplace_pro/src/professional/professional_market_repository.
 import 'test_support.dart';
 
 void main() {
-  testWidgets('keeps geography disabled until market enrollment is confirmed', (
+  testWidgetsWithRealHttp('keeps geography disabled until market enrollment is confirmed', (
     tester,
   ) async {
     final server = await createTestHttpServer(tester);
@@ -48,7 +48,7 @@ void main() {
     expect(requests, 0);
   });
 
-  testWidgets('loads dependent geography only from the selected market', (
+  testWidgetsWithRealHttp('loads dependent geography only from the selected market', (
     tester,
   ) async {
     final server = await createTestHttpServer(tester);
@@ -178,7 +178,7 @@ void main() {
     expect(selectedCity, 'DE-BY-MUC');
     expect(selectedArea, 'DE-BY-MUC-1');
   });
-  testWidgets(
+  testWidgetsWithRealHttp(
     'distinguishes an empty geography catalog from an unavailable one',
     (tester) async {
       final server = (await tester.runAsync(
@@ -272,7 +272,7 @@ void main() {
     },
   );
 
-  testWidgets(
+  testWidgetsWithRealHttp(
     'shows legacy service areas as read-only and blocks disabled markets',
     (tester) async {
       final server = await createTestHttpServer(tester);
@@ -383,7 +383,7 @@ void main() {
     },
   );
 
-  testWidgets('refreshes authoritative state after a service-area conflict', (
+  testWidgetsWithRealHttp('refreshes authoritative state after a service-area conflict', (
     tester,
   ) async {
     final server = await createTestHttpServer(tester);
@@ -524,7 +524,7 @@ void main() {
     );
   });
 
-  testWidgets('keeps a paused availability schedule read-only until resumed', (
+  testWidgetsWithRealHttp('keeps a paused availability schedule read-only until resumed', (
     tester,
   ) async {
     final server = await createTestHttpServer(tester);
@@ -678,7 +678,7 @@ void main() {
     expect(calls.where((call) => call.startsWith('PUT ')), isEmpty);
   });
 
-  testWidgets('announces market geography loading accessibly', (tester) async {
+  testWidgetsWithRealHttp('announces market geography loading accessibly', (tester) async {
     final server = await createTestHttpServer(tester);
     final responseGate = Completer<void>();
     final subscription = await listenTestHttpServer(tester, server, (request) {
@@ -731,7 +731,7 @@ void main() {
     );
   });
 
-  testWidgets(
+  testWidgetsWithRealHttp(
     'clears prior market regions and ignores a late previous catalog response',
     (tester) async {
       final server = await createTestHttpServer(tester);
@@ -817,7 +817,7 @@ void main() {
     },
   );
 
-  testWidgets('shows explicit empty management states', (tester) async {
+  testWidgetsWithRealHttp('shows explicit empty management states', (tester) async {
     final server = await createTestHttpServer(tester);
     final subscription = await listenTestHttpServer(tester, server, (request) {
       unawaited(() async {
@@ -881,7 +881,7 @@ void main() {
     );
   });
 
-  testWidgets(
+  testWidgetsWithRealHttp(
     'does not offer enrollment or editing for an inactive disabled market',
     (tester) async {
       final server = await createTestHttpServer(tester);
@@ -968,7 +968,7 @@ void main() {
     },
   );
 
-  testWidgets(
+  testWidgetsWithRealHttp(
     'rejects invalid weekly availability windows and announces the error',
     (tester) async {
       final server = await createTestHttpServer(tester);
@@ -1071,7 +1071,7 @@ void main() {
     },
   );
 
-  testWidgets('requires an explicit action to reactivate an enabled market', (
+  testWidgetsWithRealHttp('requires an explicit action to reactivate an enabled market', (
     tester,
   ) async {
     final server = await createTestHttpServer(tester);
@@ -1162,7 +1162,7 @@ void main() {
     expect(find.text('Active · market enabled · version 2'), findsOneWidget);
   });
 
-  testWidgets(
+  testWidgetsWithRealHttp(
     'preserves the persisted timezone when editing an existing schedule',
     (tester) async {
       final server = await createTestHttpServer(tester);

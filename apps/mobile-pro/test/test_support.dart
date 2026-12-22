@@ -3,6 +3,23 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+/// Runs a widget test with a zone-scoped real IO override.
+///
+/// TestWidgetsFlutterBinding installs a fake HttpClient. Keep the override
+/// active for the whole test body so requests created by app code use real IO
+/// without mutating process-wide HttpOverrides state.
+void testWidgetsWithRealHttp(
+  String description,
+  Future<void> Function(WidgetTester tester) body,
+) {
+  testWidgets(description, (tester) async {
+    await HttpOverrides.runWithHttpOverrides(
+      () => body(tester),
+      _RealHttpOverrides(),
+    );
+  });
+}
+
 /// Creates a real IO client for tests that exercise local HttpServer endpoints.
 ///
 /// TestWidgetsFlutterBinding installs a fake HttpClient that returns HTTP 400.
@@ -60,10 +77,10 @@ Future<void> closeTestHttpServer(
 /// animations to settle because indeterminate loading indicators are expected.
 Future<void> pumpNetworkAndSettle(WidgetTester tester) async {
   // Advance transitions while avoiding an unbounded wait for loading spinners.
-  for (var attempt = 0; attempt < 3; attempt++) {
+  for (var attempt = 0; attempt < 8; attempt++) {
     await tester.pump(const Duration(milliseconds: 100));
     await tester.runAsync(() async {
-      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
     });
     await tester.pump(const Duration(milliseconds: 100));
   }

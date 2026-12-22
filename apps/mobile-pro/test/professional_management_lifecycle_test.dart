@@ -12,7 +12,7 @@ import 'package:marketplace_pro/src/professional/professional_management_view.da
 import 'package:marketplace_pro/src/professional/professional_market_repository.dart';
 
 void main() {
-  testWidgets('updates and deactivates service areas and market membership', (
+  testWidgetsWithRealHttp('updates and deactivates service areas and market membership', (
     tester,
   ) async {
     final server = await createTestHttpServer(tester);
@@ -223,7 +223,7 @@ void main() {
     expect(find.text('Inactive · market enabled · version 4'), findsOneWidget);
   });
 
-  testWidgets('manages weekly availability and date exceptions with ETags', (
+  testWidgetsWithRealHttp('manages weekly availability and date exceptions with ETags', (
     tester,
   ) async {
     final server = await createTestHttpServer(tester);

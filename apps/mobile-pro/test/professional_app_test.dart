@@ -18,7 +18,7 @@ import 'package:marketplace_pro/src/offline/professional_offline_queue.dart';
 import 'package:marketplace_pro/src/security/secure_queue_storage.dart';
 
 void main() {
-  testWidgets(
+  testWidgetsWithRealHttp(
     'announces session restoration and supports keyboard navigation',
     (tester) async {
       final semantics = tester.ensureSemantics();
@@ -63,7 +63,7 @@ void main() {
     },
   );
 
-  testWidgets('shows OTP sign-in before exposing professional workspace', (
+  testWidgetsWithRealHttp('shows OTP sign-in before exposing professional workspace', (
     tester,
   ) async {
     final api = MarketplaceApi(baseUri: Uri.parse('http://127.0.0.1:8080/'));
@@ -86,7 +86,7 @@ void main() {
     api.close(force: true);
   });
 
-  testWidgets(
+  testWidgetsWithRealHttp(
     'requires explicit configured-market enrollment before initial qualification',
     (tester) async {
       final harness = await _qualificationWorkspaceHarness(
@@ -130,7 +130,7 @@ void main() {
     },
   );
 
-  testWidgets('recognizes an existing active configured-market membership', (
+  testWidgetsWithRealHttp('recognizes an existing active configured-market membership', (
     tester,
   ) async {
     final harness = await _qualificationWorkspaceHarness(
@@ -162,7 +162,7 @@ void main() {
     expect(submit.onPressed, isNull);
   });
 
-  testWidgets(
+  testWidgetsWithRealHttp(
     'updates qualification readiness as the selected geography hierarchy changes',
     (tester) async {
       final harness = await _qualificationWorkspaceHarness(
@@ -279,7 +279,7 @@ void main() {
     },
   );
 
-  testWidgets(
+  testWidgetsWithRealHttp(
     'requires an explicit action to reactivate an inactive configured-market membership',
     (tester) async {
       final harness = await _qualificationWorkspaceHarness(
@@ -314,7 +314,7 @@ void main() {
     },
   );
 
-  testWidgets(
+  testWidgetsWithRealHttp(
     'disables initial qualification enrollment when the configured market is disabled',
     (tester) async {
       final harness = await _qualificationWorkspaceHarness(
