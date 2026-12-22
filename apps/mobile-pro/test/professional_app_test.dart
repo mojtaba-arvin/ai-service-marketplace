@@ -63,28 +63,31 @@ void main() {
     },
   );
 
-  testWidgetsWithRealHttp('shows OTP sign-in before exposing professional workspace', (
-    tester,
-  ) async {
-    final api = MarketplaceApi(baseUri: Uri.parse('http://127.0.0.1:8080/'));
-    final sessions = MemorySessionStore();
-    await tester.pumpWidget(
-      ProfessionalApp(
-        api: api,
-        auth: AuthRepository(api: api, sessions: sessions),
-        offlineQueue: ProfessionalOfflineQueue(storage: _MemoryQueueStorage()),
-        catalog: CatalogRepository(api: api),
-        professionals: ProfessionalRepository(api: api),
-      ),
-    );
-    await pumpNetworkAndSettle(tester);
+  testWidgetsWithRealHttp(
+    'shows OTP sign-in before exposing professional workspace',
+    (tester) async {
+      final api = MarketplaceApi(baseUri: Uri.parse('http://127.0.0.1:8080/'));
+      final sessions = MemorySessionStore();
+      await tester.pumpWidget(
+        ProfessionalApp(
+          api: api,
+          auth: AuthRepository(api: api, sessions: sessions),
+          offlineQueue: ProfessionalOfflineQueue(
+            storage: _MemoryQueueStorage(),
+          ),
+          catalog: CatalogRepository(api: api),
+          professionals: ProfessionalRepository(api: api),
+        ),
+      );
+      await pumpNetworkAndSettle(tester);
 
-    expect(find.text('Professional sign in'), findsOneWidget);
-    expect(find.text('Phone number'), findsOneWidget);
-    expect(find.text('Request verification code'), findsOneWidget);
-    expect(find.text('Accept'), findsNothing);
-    api.close(force: true);
-  });
+      expect(find.text('Professional sign in'), findsOneWidget);
+      expect(find.text('Phone number'), findsOneWidget);
+      expect(find.text('Request verification code'), findsOneWidget);
+      expect(find.text('Accept'), findsNothing);
+      api.close(force: true);
+    },
+  );
 
   testWidgetsWithRealHttp(
     'requires explicit configured-market enrollment before initial qualification',
@@ -130,37 +133,38 @@ void main() {
     },
   );
 
-  testWidgetsWithRealHttp('recognizes an existing active configured-market membership', (
-    tester,
-  ) async {
-    final harness = await _qualificationWorkspaceHarness(
-      tester,
-      memberships: [
-        {
-          'id': 'membership-1',
-          'market_code': 'DE',
-          'active': true,
-          'market_enabled': true,
-          'version': 1,
-        },
-      ],
-    );
-    addTearDown(harness.close);
+  testWidgetsWithRealHttp(
+    'recognizes an existing active configured-market membership',
+    (tester) async {
+      final harness = await _qualificationWorkspaceHarness(
+        tester,
+        memberships: [
+          {
+            'id': 'membership-1',
+            'market_code': 'DE',
+            'active': true,
+            'market_enabled': true,
+            'version': 1,
+          },
+        ],
+      );
+      addTearDown(harness.close);
 
-    await tester.pumpWidget(harness.app);
-    await pumpNetworkAndSettle(tester);
+      await tester.pumpWidget(harness.app);
+      await pumpNetworkAndSettle(tester);
 
-    expect(find.text('Market enrollment confirmed'), findsOneWidget);
-    expect(harness.requests, contains('GET /v1/markets/DE/geography'));
-    expect(
-      harness.requests,
-      isNot(contains('PUT /v1/professional/markets/DE')),
-    );
-    final submit = tester.widget<FilledButton>(
-      find.widgetWithText(FilledButton, 'Submit qualification'),
-    );
-    expect(submit.onPressed, isNull);
-  });
+      expect(find.text('Market enrollment confirmed'), findsOneWidget);
+      expect(harness.requests, contains('GET /v1/markets/DE/geography'));
+      expect(
+        harness.requests,
+        isNot(contains('PUT /v1/professional/markets/DE')),
+      );
+      final submit = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'Submit qualification'),
+      );
+      expect(submit.onPressed, isNull);
+    },
+  );
 
   testWidgetsWithRealHttp(
     'updates qualification readiness as the selected geography hierarchy changes',
