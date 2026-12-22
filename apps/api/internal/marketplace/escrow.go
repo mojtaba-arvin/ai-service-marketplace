@@ -327,13 +327,18 @@ func (s *EscrowService) CreateHold(
 	if providerErr != nil {
 		persistCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		_, persistErr := s.Store.RecordPaymentOutcome(persistCtx, op.ID, "unknown", "", "provider_outcome_unknown")
-		hold, loadErr := s.Store.loadEscrowHold(persistCtx, holdID)
+		hold, paymentStatus, externalReference, stateErr := s.persistedAuthorizationOutcome(persistCtx, op.ID, holdID)
 		cancel()
+		if stateErr == nil {
+			if resolved, resolvedErr := escrowPersistedOutcomeResolved(hold, paymentStatus, externalReference); resolved {
+				return hold, true, resolvedErr
+			}
+		}
 		if persistErr != nil {
 			return hold, true, fmt.Errorf("%w: persist unknown provider outcome: %v", ErrProviderOutcomeUnknown, persistErr)
 		}
-		if loadErr != nil {
-			return EscrowHold{}, true, loadErr
+		if stateErr != nil {
+			return EscrowHold{}, true, stateErr
 		}
 		return hold, true, ErrProviderOutcomeUnknown
 	}
@@ -347,11 +352,30 @@ func (s *EscrowService) CreateHold(
 	}
 	persistCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	_, outcomeErr := s.Store.RecordPaymentOutcome(persistCtx, op.ID, status, result.ExternalReference, result.FailureCode)
+	if outcomeErr != nil {
+		_, fallbackErr := s.Store.RecordPaymentOutcome(
+			persistCtx, op.ID, "unknown", result.ExternalReference, "provider_outcome_persistence_failed",
+		)
+		hold, paymentStatus, externalReference, stateErr := s.persistedAuthorizationOutcome(persistCtx, op.ID, holdID)
+		cancel()
+		if stateErr == nil {
+			if resolved, resolvedErr := escrowPersistedOutcomeResolved(hold, paymentStatus, externalReference); resolved {
+				return hold, true, resolvedErr
+			}
+		}
+		if fallbackErr == nil {
+			if stateErr != nil {
+				return EscrowHold{}, true, stateErr
+			}
+			return hold, true, ErrProviderOutcomeUnknown
+		}
+		return hold, true, fmt.Errorf(
+			"%w: persist provider outcome: %v; persist unknown fallback: %v",
+			ErrProviderOutcomeUnknown, outcomeErr, fallbackErr,
+		)
+	}
 	hold, loadErr := s.Store.loadEscrowHold(persistCtx, holdID)
 	cancel()
-	if outcomeErr != nil {
-		return EscrowHold{}, true, outcomeErr
-	}
 	if loadErr != nil {
 		return EscrowHold{}, true, loadErr
 	}
@@ -362,6 +386,38 @@ func (s *EscrowService) CreateHold(
 		return hold, true, ErrEscrowAuthorizationFailed
 	}
 	return hold, true, nil
+}
+
+func (s *EscrowService) persistedAuthorizationOutcome(
+	ctx context.Context,
+	operationID, holdID string,
+) (EscrowHold, string, string, error) {
+	hold, err := s.Store.loadEscrowHold(ctx, holdID)
+	if err != nil {
+		return EscrowHold{}, "", "", err
+	}
+	var status, externalReference string
+	err = s.Store.DB.QueryRow(ctx, `
+		SELECT status, COALESCE(external_reference, '')
+		FROM payment_operations WHERE id=$1
+	`, operationID).Scan(&status, &externalReference)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return EscrowHold{}, "", "", ErrPaymentOperationNotFound
+	}
+	if err != nil {
+		return EscrowHold{}, "", "", err
+	}
+	return hold, status, externalReference, nil
+}
+
+func escrowPersistedOutcomeResolved(hold EscrowHold, paymentStatus, externalReference string) (bool, error) {
+	if paymentStatus == "succeeded" && hold.Status == "held" && hold.ProviderReference == externalReference {
+		return true, nil
+	}
+	if paymentStatus == "failed" && hold.Status == "failed" {
+		return true, ErrEscrowAuthorizationFailed
+	}
+	return false, nil
 }
 
 // RequestRelease is allowed only after the order is completed and its existing

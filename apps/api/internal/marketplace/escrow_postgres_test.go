@@ -11,6 +11,20 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+type escrowTestProviderHook struct {
+	PaymentProvider
+	beforeAuthorize func(context.Context, PaymentRequest) error
+}
+
+func (p escrowTestProviderHook) Authorize(ctx context.Context, request PaymentRequest) (ProviderResult, error) {
+	if p.beforeAuthorize != nil {
+		if err := p.beforeAuthorize(ctx, request); err != nil {
+			return ProviderResult{}, err
+		}
+	}
+	return p.PaymentProvider.Authorize(ctx, request)
+}
+
 type escrowTestFixture struct {
 	pool      *pgxpool.Pool
 	cleanup   func()
@@ -202,6 +216,45 @@ func TestEscrowHoldAuthorizationReleaseLifecycleAndSerializationPostgres(t *test
 	}
 	if _, err = f.pool.Exec(ctx, `DELETE FROM escrow_holds WHERE id=$1`, hold.ID); err == nil {
 		t.Fatal("escrow hold identity must not be deletable")
+	}
+}
+
+func TestEscrowProviderSuccessWithLedgerPostingFailureIsPersistedUnknownPostgres(t *testing.T) {
+	f := newEscrowTestFixture(t, FakeProviderSuccess, true, nil)
+	defer f.close()
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+
+	f.service.Provider = escrowTestProviderHook{
+		PaymentProvider: f.provider,
+		beforeAuthorize: func(ctx context.Context, _ PaymentRequest) error {
+			_, err := f.pool.Exec(ctx, `UPDATE ledger_accounts SET enabled=false WHERE account_code=$1`, f.debitCode)
+			return err
+		},
+	}
+	hold, created, err := f.service.CreateHold(ctx, f.actor, f.orderID, "escrow-posting-failure-"+newTestID(t))
+	if !errors.Is(err, ErrProviderOutcomeUnknown) || !created || hold.Status != "unknown" || hold.HoldJournalID != "" {
+		t.Fatalf("provider success with failed ledger posting must remain reconcilable: hold=%#v created=%v err=%v", hold, created, err)
+	}
+	var operationStatus string
+	if err = f.pool.QueryRow(ctx, `SELECT status FROM payment_operations WHERE id=$1`, hold.PaymentOperationID).Scan(&operationStatus); err != nil {
+		t.Fatal(err)
+	}
+	if operationStatus != "unknown" {
+		t.Fatalf("unpersistable provider success must not remain pending; status=%s", operationStatus)
+	}
+	if _, err = f.pool.Exec(ctx, `UPDATE ledger_accounts SET enabled=true WHERE account_code=$1`, f.debitCode); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.store.ResolveUnknownPayment(ctx, hold.PaymentOperationID, "succeeded", "provider-ref-reconciled", ""); err != nil {
+		t.Fatalf("reconcile after ledger account restoration: %v", err)
+	}
+	hold, err = f.store.loadEscrowHold(ctx, hold.ID)
+	if err != nil || hold.Status != "held" || hold.HoldJournalID == "" {
+		t.Fatalf("reconciled hold = %#v err=%v", hold, err)
+	}
+	if f.provider.Calls() != 1 {
+		t.Fatalf("reconciliation must not call provider again; calls=%d", f.provider.Calls())
 	}
 }
 
