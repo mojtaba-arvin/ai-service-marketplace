@@ -58,6 +58,8 @@ BEGIN
     RETURN NEW;
 END;
 $function$;
+
+CREATE TRIGGER escrow_holds_immutable_identity
     BEFORE UPDATE ON escrow_holds
     FOR EACH ROW EXECUTE FUNCTION prevent_escrow_hold_identity_mutation();
 
