@@ -309,7 +309,7 @@ class _ProfessionalManagementViewState
         ],
       ),
     );
-    if (confirmed != true) return;
+    if (!mounted || confirmed != true) return;
     await _mutate(() async {
       await widget.markets.deactivate(item);
       _notice = 'Market membership deactivated.';
@@ -393,7 +393,11 @@ class _ProfessionalManagementViewState
         ],
       ),
     );
-    if (confirmed != true || region == null || city == null || area == null) {
+    if (!mounted ||
+        confirmed != true ||
+        region == null ||
+        city == null ||
+        area == null) {
       return;
     }
     await _mutate(() async {
@@ -567,6 +571,7 @@ class _ProfessionalManagementViewState
     });
     try {
       await action();
+      if (!mounted) return;
       await _refresh();
     } on ApiException catch (error) {
       if (error.statusCode == 409 || error.statusCode == 428) {
