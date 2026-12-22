@@ -244,7 +244,7 @@ func TestEscrowUnknownOutcomeAtomicReconciliationAndWebhookOrderingPostgres(t *t
 
 	event := PaymentWebhook{
 		AmountMinor: hold.AmountMinor, Currency: hold.Currency,
-		EventID: "escrow-webhook-" + newTestID(t), OperationKey: key,
+		EventID: "escrow-webhook-" + newTestID(t), AmountMinor: 5000, Currency: "OMR", OperationKey: key,
 		Status: "succeeded", ExternalReference: "provider-ref-reconciled",
 	}
 	payload, err := json.Marshal(event)
@@ -267,7 +267,7 @@ func TestEscrowUnknownOutcomeAtomicReconciliationAndWebhookOrderingPostgres(t *t
 
 	lateFailure := PaymentWebhook{
 		AmountMinor: hold.AmountMinor, Currency: hold.Currency,
-		EventID: "escrow-late-failure-" + newTestID(t), OperationKey: key,
+		EventID: "escrow-late-failure-" + newTestID(t), AmountMinor: 5000, Currency: "OMR", OperationKey: key,
 		Status: "failed", FailureCode: "late_failure",
 	}
 	latePayload, err := json.Marshal(lateFailure)
