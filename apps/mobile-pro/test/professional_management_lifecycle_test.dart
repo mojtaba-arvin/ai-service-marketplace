@@ -12,10 +12,12 @@ import 'package:marketplace_pro/src/professional/professional_management_view.da
 import 'package:marketplace_pro/src/professional/professional_market_repository.dart';
 
 void main() {
-  Finder verticalScrollable() => find.byWidgetPredicate(
-    (widget) =>
-        widget is Scrollable && widget.axisDirection == AxisDirection.down,
-  ).first;
+  Finder verticalScrollable() => find
+      .byWidgetPredicate(
+        (widget) =>
+            widget is Scrollable && widget.axisDirection == AxisDirection.down,
+      )
+      .first;
 
   testWidgetsWithRealHttp(
     'updates and deactivates service areas and market membership',
@@ -390,7 +392,9 @@ void main() {
       );
       await tester.scrollUntilVisible(
         find.widgetWithText(FilledButton, 'Add weekly availability window'),
-        240, scrollable: verticalScrollable(),);
+        240,
+        scrollable: verticalScrollable(),
+      );
       await tester.tap(
         find.widgetWithText(FilledButton, 'Add weekly availability window'),
       );
@@ -399,7 +403,9 @@ void main() {
       expect(schedule['weekly_windows'], hasLength(1));
       await tester.scrollUntilVisible(
         field('IANA timezone (for example Europe/Berlin)').last,
-        240, scrollable: verticalScrollable(),);
+        240,
+        scrollable: verticalScrollable(),
+      );
       await tester.enterText(
         field('IANA timezone (for example Europe/Berlin)').last,
         'Europe/Berlin',
@@ -407,7 +413,9 @@ void main() {
 
       await tester.scrollUntilVisible(
         find.byTooltip('Remove availability window'),
-        240, scrollable: verticalScrollable(),);
+        240,
+        scrollable: verticalScrollable(),
+      );
       await tester.tap(find.byTooltip('Remove availability window'));
       await pumpNetworkAndSettle(tester);
       expect(schedule['weekly_windows'], isEmpty);
@@ -418,11 +426,17 @@ void main() {
       await pumpNetworkAndSettle(tester);
       expect(schedule['weekly_windows'], hasLength(1));
 
-      await tester.scrollUntilVisible(field('Date (YYYY-MM-DD)').last, 240, scrollable: verticalScrollable());
+      await tester.scrollUntilVisible(
+        field('Date (YYYY-MM-DD)').last,
+        240,
+        scrollable: verticalScrollable(),
+      );
       await tester.enterText(field('Date (YYYY-MM-DD)').last, '2026-12-22');
       await tester.scrollUntilVisible(
         find.widgetWithText(OutlinedButton, 'Add date exception'),
-        240, scrollable: verticalScrollable(),);
+        240,
+        scrollable: verticalScrollable(),
+      );
       await tester.tap(
         find.widgetWithText(OutlinedButton, 'Add date exception'),
       );
@@ -431,14 +445,18 @@ void main() {
 
       await tester.scrollUntilVisible(
         find.byTooltip('Remove date exception').first,
-        240, scrollable: verticalScrollable(),);
+        240,
+        scrollable: verticalScrollable(),
+      );
       await tester.tap(find.byTooltip('Remove date exception').first);
       await pumpNetworkAndSettle(tester);
       expect(schedule['exceptions'], hasLength(1));
 
       await tester.scrollUntilVisible(
         find.widgetWithText(OutlinedButton, 'Pause availability'),
-        240, scrollable: verticalScrollable(),);
+        240,
+        scrollable: verticalScrollable(),
+      );
       await tester.tap(
         find.widgetWithText(OutlinedButton, 'Pause availability'),
       );
@@ -448,7 +466,9 @@ void main() {
 
       await tester.scrollUntilVisible(
         find.widgetWithText(OutlinedButton, 'Resume availability'),
-        240, scrollable: verticalScrollable(),);
+        240,
+        scrollable: verticalScrollable(),
+      );
       await tester.tap(
         find.widgetWithText(OutlinedButton, 'Resume availability'),
       );
