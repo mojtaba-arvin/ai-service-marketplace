@@ -98,8 +98,8 @@ void main() {
       await tester.pumpWidget(harness.app);
       await tester.pump();
       await tester.runAsync(() async {
-        final deadline = DateTime.now().add(const Duration(seconds: 5));
-        while (DateTime.now().isBefore(deadline) &&
+        final stopwatch = Stopwatch()..start();
+        while (stopwatch.elapsed < const Duration(seconds: 5) &&
             !harness.requests.contains('GET /v1/professional/markets')) {
           await Future<void>.delayed(const Duration(milliseconds: 10));
         }
