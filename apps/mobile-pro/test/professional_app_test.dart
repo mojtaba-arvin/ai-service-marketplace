@@ -224,11 +224,13 @@ void main() {
       await tester.pumpWidget(harness.app);
       await pumpNetworkAndSettle(tester);
 
-      Finder geographyField(String label) => find.byWidgetPredicate(
-        (widget) =>
-            widget is DropdownButtonFormField<String> &&
-            widget.decoration.labelText == label,
-      );
+      Finder geographyField(String label) => find
+          .byWidgetPredicate(
+            (widget) =>
+                widget is DropdownButtonFormField<String> &&
+                widget.decoration.labelText == label,
+          )
+          .last;
 
       // The qualification form is a lazy ListView; reveal each dependent field before tapping it.
       await tester.scrollUntilVisible(geographyField('Region'), 240);
