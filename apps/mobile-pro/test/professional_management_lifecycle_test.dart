@@ -180,11 +180,13 @@ void main() {
       await tester.tap(find.byTooltip('Edit service area'));
       await pumpNetworkAndSettle(tester);
 
-      Finder geographyField(String label) => find.byWidgetPredicate(
-        (widget) =>
-            widget is DropdownButtonFormField<String> &&
-            widget.decoration.labelText == label,
-      );
+      Finder geographyField(String label) => find
+          .byWidgetPredicate(
+            (widget) =>
+                widget is DropdownButtonFormField<String> &&
+                widget.decoration.labelText == label,
+          )
+          .last;
 
       await tester.tap(geographyField('Region'));
       await pumpNetworkAndSettle(tester);
@@ -372,9 +374,17 @@ void main() {
         (widget) =>
             widget is TextField && widget.decoration?.labelText == label,
       );
+      await tester.scrollUntilVisible(
+        field('IANA timezone (for example Europe/Berlin)'),
+        240,
+      );
       await tester.enterText(
         field('IANA timezone (for example Europe/Berlin)'),
         'Invalid/Timezone',
+      );
+      await tester.scrollUntilVisible(
+        find.widgetWithText(FilledButton, 'Add weekly availability window'),
+        240,
       );
       await tester.tap(
         find.widgetWithText(FilledButton, 'Add weekly availability window'),
@@ -397,7 +407,12 @@ void main() {
       await pumpNetworkAndSettle(tester);
       expect(schedule['weekly_windows'], hasLength(1));
 
+      await tester.scrollUntilVisible(field('Date (YYYY-MM-DD)'), 240);
       await tester.enterText(field('Date (YYYY-MM-DD)'), '2026-12-22');
+      await tester.scrollUntilVisible(
+        find.widgetWithText(OutlinedButton, 'Add date exception'),
+        240,
+      );
       await tester.tap(
         find.widgetWithText(OutlinedButton, 'Add date exception'),
       );
@@ -408,6 +423,10 @@ void main() {
       await pumpNetworkAndSettle(tester);
       expect(schedule['exceptions'], hasLength(1));
 
+      await tester.scrollUntilVisible(
+        find.widgetWithText(OutlinedButton, 'Pause availability'),
+        240,
+      );
       await tester.tap(
         find.widgetWithText(OutlinedButton, 'Pause availability'),
       );
@@ -415,6 +434,10 @@ void main() {
       expect(schedule['enabled'], isFalse);
       expect(find.textContaining('Paused · Europe/Berlin'), findsOneWidget);
 
+      await tester.scrollUntilVisible(
+        find.widgetWithText(OutlinedButton, 'Resume availability'),
+        240,
+      );
       await tester.tap(
         find.widgetWithText(OutlinedButton, 'Resume availability'),
       );
