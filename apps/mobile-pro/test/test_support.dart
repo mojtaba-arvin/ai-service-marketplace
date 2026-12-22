@@ -31,11 +31,16 @@ Future<HttpServer> createTestHttpServer(WidgetTester tester) async {
 }
 
 /// Registers a local HTTP handler in the real-async zone.
+///
+/// The caller owns the returned subscription and must pass it to
+/// [closeTestHttpServer] during test teardown.
 Future<StreamSubscription<HttpRequest>> listenTestHttpServer(
   WidgetTester tester,
   HttpServer server,
   void Function(HttpRequest) onRequest,
 ) async {
+  // ignore: cancel_subscriptions
+  // Ownership is intentionally transferred to the caller for test teardown.
   final subscription = await tester.runAsync(
     () async => server.listen(onRequest),
   );
