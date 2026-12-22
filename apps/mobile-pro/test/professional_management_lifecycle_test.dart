@@ -381,6 +381,7 @@ void main() {
         (widget) =>
             widget is TextField && widget.decoration?.labelText == label,
       );
+      // Text fields add horizontal scrollables, so reveal schedule inputs in the vertical list.
       await tester.scrollUntilVisible(
         field('IANA timezone (for example Europe/Berlin)'),
         240,
