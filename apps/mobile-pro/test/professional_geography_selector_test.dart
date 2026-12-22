@@ -53,32 +53,54 @@ void main() {
   ) async {
     final server = await createTestHttpServer(tester);
     final requestedParents = <String?>[];
+    final requestedOffsets = <int>[];
+    final requestedLocales = <String?>[];
     final subscription = await listenTestHttpServer(tester, server, (request) {
       unawaited(() async {
         final parent = request.uri.queryParameters['parent_code'];
+        final offset = int.parse(request.uri.queryParameters['offset'] ?? '0');
         requestedParents.add(parent);
-        final nodes = switch (parent) {
-          null => [
+        requestedOffsets.add(offset);
+        requestedLocales.add(request.uri.queryParameters['locale']);
+
+        late final List<Map<String, dynamic>> nodes;
+        late final int total;
+        int? nextOffset;
+        if (parent == null && offset == 0) {
+          nodes = [
             {'code': 'DE-BY', 'level': 'region', 'label': 'Bavaria'},
-          ],
-          'DE-BY' => [
+          ];
+          total = 2;
+          nextOffset = 1;
+        } else if (parent == null && offset == 1) {
+          nodes = [
+            {'code': 'DE-HE', 'level': 'region', 'label': 'Hesse'},
+          ];
+          total = 2;
+        } else if (parent == 'DE-BY' && offset == 0) {
+          nodes = [
             {
               'code': 'DE-BY-MUC',
               'level': 'city',
               'label': 'Munich',
               'parent_code': 'DE-BY',
             },
-          ],
-          'DE-BY-MUC' => [
+          ];
+          total = 1;
+        } else if (parent == 'DE-BY-MUC' && offset == 0) {
+          nodes = [
             {
               'code': 'DE-BY-MUC-1',
               'level': 'area',
               'label': 'Central Munich',
               'parent_code': 'DE-BY-MUC',
             },
-          ],
-          _ => <Map<String, dynamic>>[],
-        };
+          ];
+          total = 1;
+        } else {
+          nodes = [];
+          total = 0;
+        }
         request.response
           ..statusCode = HttpStatus.ok
           ..headers.contentType = ContentType.json
@@ -87,10 +109,10 @@ void main() {
               'market_code': 'DE',
               'resolved_locale': 'en',
               'catalog_version': 'v1',
-              'total': nodes.length,
+              'total': total,
               'limit': 100,
-              'offset': 0,
-              'next_offset': null,
+              'offset': offset,
+              'next_offset': nextOffset,
               'nodes': nodes,
             }),
           );
@@ -135,6 +157,7 @@ void main() {
     semantics.dispose();
     await tester.tap(dropdowns.at(0));
     await pumpNetworkAndSettle(tester);
+    expect(find.text('Hesse'), findsOneWidget);
     await tester.tap(find.text('Bavaria').last);
     await pumpNetworkAndSettle(tester);
 
@@ -148,7 +171,9 @@ void main() {
     await tester.tap(find.text('Central Munich').last);
     await pumpNetworkAndSettle(tester);
 
-    expect(requestedParents, [null, 'DE-BY', 'DE-BY-MUC']);
+    expect(requestedParents, [null, null, 'DE-BY', 'DE-BY-MUC']);
+    expect(requestedOffsets, [0, 1, 0, 0]);
+    expect(requestedLocales, [null, 'en', null, null]);
     expect(selectedRegion, 'DE-BY');
     expect(selectedCity, 'DE-BY-MUC');
     expect(selectedArea, 'DE-BY-MUC-1');

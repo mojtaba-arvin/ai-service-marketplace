@@ -1056,13 +1056,16 @@ class _ProfessionalGeographySelectorState
   }) async {
     final result = <GeographyNode>[];
     var offset = 0;
+    String? resolvedLocale;
     while (true) {
       final page = await widget.markets.geography(
         marketCode: marketCode,
+        locale: resolvedLocale,
         parentCode: parent,
         limit: 100,
         offset: offset,
       );
+      resolvedLocale ??= page.resolvedLocale;
       result.addAll(page.nodes);
       if (page.nextOffset == null) return result;
       if (page.nextOffset! <= offset || page.nextOffset! > 10000) {
