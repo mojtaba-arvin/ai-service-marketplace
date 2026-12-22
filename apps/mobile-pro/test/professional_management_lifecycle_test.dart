@@ -433,7 +433,7 @@ void main() {
       expect(schedule['weekly_windows'], hasLength(1));
 
       await tester.scrollUntilVisible(
-        field('Date (YYYY-MM-DD)').last,
+        field('Date (YYYY-MM-DD)'),
         240,
         scrollable: verticalScrollable(),
       );
