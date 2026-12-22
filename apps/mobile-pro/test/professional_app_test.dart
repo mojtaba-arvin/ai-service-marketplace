@@ -427,8 +427,9 @@ Future<_QualificationWorkspaceHarness> _qualificationWorkspaceHarness(
   final server = await createTestHttpServer(tester);
   final requests = <String>[];
   // ignore: cancel_subscriptions
-  // ignore: cancel_subscriptions
-  final subscription = await listenTestHttpServer(tester, server, (request) async {
+  final subscription = await listenTestHttpServer(tester, server, (
+    request,
+  ) async {
     final path = request.uri.path;
     requests.add('${request.method} $path');
     request.response.headers.contentType = ContentType.json;
