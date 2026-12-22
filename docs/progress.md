@@ -1,3 +1,73 @@
+## Live progress update — 2026-12-22 (ai-service-marketplace autonomous execution)
+
+**Protected default:** `main` at `11cfd01d38bef4a8065117bdf2aa904f0c4320b7`. The roadmap remains the complete W0–W11 home-services marketplace plan; this is not an MVP boundary. This snapshot was taken after live GitHub reads and preserves all historical progress entries below.
+
+### Complete live inventory
+
+- **Branches:** 11 refs total / 10 non-default. One page of 100 was returned and exhausted.
+- **Open PRs:** exactly #1000 and #1001. One page of 100 was returned and exhausted.
+- **Open Issues:** 94 (excluding PRs).
+- **Feature inventory:** 95 records; 0 accepted (`passes=true`). No acceptance fields were changed.
+- **Main:** `11cfd01d38bef4a8065117bdf2aa904f0c4320b7`.
+
+| Ref | Exact head | Lifecycle |
+|---|---|---|
+| `main` | `11cfd01d38bef4a8065117bdf2aa904f0c4320b7` | Protected default |
+| `feature/issue-943-professional-availability-ui-linear6` | `905fed086f861cf44baeda6ddb2f13084bd45607` | Active PR #1000 |
+| `work/issue-306-execution` | `a16f1cdc904cc80f4b4f6750121a9449054308cf` | Active PR #1001 |
+| `feature/issue-306-order-escrow-holds` | `97be343539c76cc5e3dc1267215e015d9edc1b44` | Legacy duplicate alias; preserve until PR #1001 merges and exact-path preservation is verified |
+| `chore/issue-962-template-update-8d648c91cca2` | `410850536d65d65512e14c9bb813beffd6e21a35` | Historical PR #963 branch; preserve until the new #962 Template Update transaction is complete |
+| `feature/issue-943-professional-availability-ui` | `ba51f4525649c9b9a59110aa7a3a58a8d16cba24` | Superseded #943 attempt (PR #949 closed); retain pending GH-005 unique-content review |
+| `feature/issue-943-professional-availability-ui-linear` | `9412eb81a4b2c99ecbff9e84bb46c0431fc79583` | Superseded #943 attempt (PR #979 closed); retain pending GH-005 unique-content review |
+| `feature/issue-943-professional-availability-ui-linear2` | `bb307bc263ac59d1c2b25febe4a89572ac9bf6cc` | Superseded #943 attempt (PR #976 closed); retain pending GH-005 unique-content review |
+| `feature/issue-943-professional-availability-ui-linear3` | `6ed7f1f45e1f9826eb40490dba6c64e035bae1e3` | Superseded #943 attempt (PR #981 closed); retain pending GH-005 unique-content review |
+| `feature/issue-943-professional-availability-ui-linear5` | `f106f7eea0be762e36c0600d4a1debe4b7fcd3c1` | Source of transferred implementation (PR #987 closed); retain pending GH-005 unique-content review |
+| `docs/issue-1002-refresh-live-progress` | `11cfd01d38bef4a8065117bdf2aa904f0c4320b7` | This documentation task, Issue #1002 |
+
+No non-default branch was deleted in this snapshot. The old #943 refs and #306 alias require exact content/PR/workflow reconciliation through the configured Gateway GH-005 path after their replacement PRs merge. The #962 branch is historical but may still contain useful prior template-update work; do not discard it before the new GH-021 Apply/PR is complete.
+
+### Active PRs and exact-head evidence
+
+- **PR #1000 — professional market enrollment, availability and service-area management.** Exact head `905fed086f861cf44baeda6ddb2f13084bd45607`, base `11cfd01d38bef4a8065117bdf2aa904f0c4320b7`, 3 commits ahead / 0 behind, mergeable, squash auto-merge enabled.
+  - CI [#50974786595](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50974786595): Repository Verification and changed-path classification passed; Flutter formatting and analyzer passed; Flutter tests were in progress; iOS Simulator was queued.
+  - Professional Android debug APK job [#157371839143](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50974786595/job/157371839143) failed only because Maven Central returned HTTP 429 while Gradle downloaded Kotlin artifacts. Gradle retried once and received the same 429. This is a dependency-registry rate-limit response, not an observed source/build failure. GitHub rejected an early single-job retry with 403 because the aggregate workflow was still running; retry only this failed job after the workflow becomes terminal.
+  - Security [#50974786563](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50974786563), Work Item Guard [#50974786643](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50974786643), and Commit Identity [#50974968608](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50974968608) passed.
+  - Do not merge until the current exact-head Flutter tests, iOS Simulator build and controlled Android retry succeed. Auto-merge remains enabled and must be read back after terminal checks.
+
+- **PR #1001 — order-scoped escrow hold lifecycle.** Exact head `a16f1cdc904cc80f4b4f6750121a9449054308cf`, base `11cfd01d38bef4a8065117bdf2aa904f0c4320b7`, 15 commits ahead / 0 behind, mergeable, no auto-merge.
+  - Initial exact-head CI exposed an undefined `ProviderWebhookEvent` test type; the fixture now uses the canonical `PaymentWebhook` contract and exact amount/currency fields.
+  - Self-review added a database trigger that prevents mutation of escrow identity and the immutable policy snapshot, plus PostgreSQL regression checks.
+  - A follow-up failure-path test covers provider success followed by ledger-posting failure: the operation is persisted as `unknown`, can be reconciled after the ledger account is restored, and does not call the provider a second time.
+  - The trigger's dollar-quote delimiter and webhook fixture fields were corrected after CI evidence.
+  - Exact-head CI [#50975833348](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50975833348), Security [#50975833291](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50975833291), Work Item Guard [#50975829808](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50975829808), and Commit Identity [#50975974724](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50975974724) were queued/pending at this snapshot; no current-head pass is claimed.
+  - Migration 078 must not merge before 076 (#297) and 077 (#966) are resolved and the migration registry is reconciled. A maintainer financial-ledger migration review remains mandatory. No auto-merge is enabled.
+
+### Dependency graph and human decisions
+
+- **#232 coordinator:** a dependency-cycle reconciliation comment is recorded. Current order #306 → #245 → re-evaluate #297/#966 conflicts with PR #1001's explicit requirement that migrations 076/#297 and 077/#966 merge before migration 078/#306. #245 owns migration 079 and waits for #306/078. Do not silently reorder or renumber migrations.
+- **#297 / migration 076:** existing migrations 030 and 068 already provide the provider-supply fact store and event-time policy. Do not reserve or add schema without evidence. Remaining provider lifecycle/source coverage depends on #947.
+- **#947:** maintainer decisions are still missing for authoritative `traffic_class` values, global-versus-market lifecycle scope, and re-verification/reactivation event ordering. No producer contract or source-completeness claim may be invented.
+- **#966 / migration 077:** blocked on #970's explicit saved-address response snapshot policy. Do not persist exact replay snapshots until retention, erasure and encryption behavior are decided.
+- **#306 / migration 078:** software implementation continues, but merge is blocked by 076/077 ordering and human financial-ledger migration review.
+- **#245 / migration 079:** its shared migration-runner/worker integration remains sequenced after #306; the module-owned slice in PR #953 is already merged.
+- These dependencies are recorded in #232. No migration allocation, policy, retention period or provider lifecycle semantics were changed.
+
+### Bootstrap Template Update and Gateway
+
+- Bootstrap repository `github-repository-bootstrap` currently reports version `0.2.11`.
+- Issue #962 is the next target-repository template update after PR #1000 merges. Its current adapter/tests still pin the historical `0.2.4` source `76f2b3281fd198b71b26c7bc55b3d3bd3490c86a`; the authorized v0.2.11 source is `d6a3224b288fbc5ee1afef74d691b22894589c59`.
+- Gateway mainline contract `9d7e61ba8d0e9b38d3019727e778654874b19b9d` explicitly allowlists the v0.2.11 source. Do not reuse the historical PR #963 branch or its prior preview digests; create the reserved fresh branch from then-current main after #1000 merges, update the narrow authorization adapter/tests, then run GH-021 Preview.
+- GH-022 qualification for target `ai-service-marketplace` is tracked by Gateway request Issue [#11924](https://github.com/mojtaba-arvin/github-agent-gateway/issues/11924); workflow [#50975759925](https://github.com/mojtaba-arvin/github-agent-gateway/actions/runs/50975759925) was queued at this snapshot. No GH-005 branch deletion or GH-021 Apply has been executed.
+- The target's pinned Gateway child remains version `0.2.0` at `3a4c433942f0f35d253efb3114a7ec351d3f075b`; this snapshot does not change protected Gateway configuration.
+
+### CI and pending-work diagnostics
+
+- Issue #958 now records the current queue sample and Maven Central 429 evidence. No runner-quota or shared root cause has been inferred; no rerun storm, concurrency change, dependency pin change or check bypass was made.
+- Machine-owned pending-work Issue #873 was last observed generated at `2026-12-22T04:38:21Z`; it predates the current PR heads and Issue #1002 branch. It is an eventually consistent read model and must not be edited manually. Wait for its scheduled refresh and continue using live GitHub evidence meanwhile.
+- Issue #1002 owns this documentation refresh. This update changes only `docs/progress.md`; `feature_list.json`, production code, migrations, Gateway pins, and CI policy remain untouched.
+
+---
+
 ## Live progress update — 2026-12-20 (after PR #965 merge and PR #967 implementation start)
 
 **Protected default:** `main` at `470af21d09858d24c041afa5eb2763a2a277cff7`. PR #965 merged as `470af21d09858d24c041afa5eb2763a2a277cff7`; its exact-head CI [50658836158](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50658836158), Security [50658836112](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50658836112), Work Item Guard [50658834662](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50658834662), and Commit Identity [50658836157](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50658836157) passed. Issue #964 closed and its docs branch was deleted automatically.
