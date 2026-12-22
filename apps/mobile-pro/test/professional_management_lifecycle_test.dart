@@ -450,7 +450,7 @@ void main() {
       expect(schedule['exceptions'], hasLength(2));
 
       await tester.scrollUntilVisible(
-        find.byTooltip('Remove date exception').first,
+        find.byTooltip('Remove date exception'),
         240,
         scrollable: verticalScrollable(),
       );
