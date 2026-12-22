@@ -428,12 +428,10 @@ Future<_QualificationWorkspaceHarness> _qualificationWorkspaceHarness(
     () => HttpServer.bind(InternetAddress.loopbackIPv4, 0),
   ))!;
   final requests = <String>[];
-  // Register the listener in real async time; Flutter widget tests use fake async.
-  // Ownership transfers to the harness, whose close() cancels on teardown.
-  // ignore: cancel_subscriptions
-  late final StreamSubscription<HttpRequest> subscription;
-  await tester.runAsync(() async {
-    subscription = server.listen((request) async {
+  final subscription = await listenTestHttpServer(
+    tester,
+    server,
+    (request) async {
       final path = request.uri.path;
       requests.add('${request.method} $path');
       request.response.headers.contentType = ContentType.json;
@@ -509,8 +507,8 @@ Future<_QualificationWorkspaceHarness> _qualificationWorkspaceHarness(
 
       request.response.write(jsonEncode(response));
       await request.response.close();
-    });
-  });
+    },
+  );
 
   final client = (await tester.runAsync(() async => createTestHttpClient()))!;
   final api = MarketplaceApi(
