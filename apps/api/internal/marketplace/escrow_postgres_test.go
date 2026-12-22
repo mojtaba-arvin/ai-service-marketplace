@@ -7,6 +7,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type escrowTestFixture struct {
@@ -169,6 +171,17 @@ func TestEscrowHoldAuthorizationReleaseLifecycleAndSerializationPostgres(t *test
 	if err = f.pool.QueryRow(ctx, `SELECT reversal_of_id FROM ledger_journals WHERE id=$1`, released.ReversalJournalID).Scan(&reversalOf); err != nil || reversalOf != hold.HoldJournalID {
 		t.Fatalf("reversal does not reference hold journal: reversal_of=%q err=%v", reversalOf, err)
 	}
+	var reversalDebit, reversalCredit int64
+	if err = f.pool.QueryRow(ctx, `
+		SELECT COALESCE(SUM(amount_minor) FILTER (WHERE side='debit'),0),
+		       COALESCE(SUM(amount_minor) FILTER (WHERE side='credit'),0)
+		FROM ledger_entries WHERE journal_id=$1
+	`, released.ReversalJournalID).Scan(&reversalDebit, &reversalCredit); err != nil {
+		t.Fatal(err)
+	}
+	if reversalDebit != 5000 || reversalCredit != 5000 {
+		t.Fatalf("reversal journal not balanced: debit=%d credit=%d", reversalDebit, reversalCredit)
+	}
 	if _, err = f.service.RequestRelease(ctx, f.actor, hold.ID); err != nil {
 		t.Fatalf("release replay must be idempotent: %v", err)
 	}
@@ -267,6 +280,13 @@ func TestEscrowUnknownOutcomeAtomicReconciliationAndWebhookOrderingPostgres(t *t
 	if err != nil || hold.Status != "held" {
 		t.Fatalf("late failure changed terminal hold: %#v err=%v", hold, err)
 	}
+	var holdJournalCount int
+	if err = f.pool.QueryRow(ctx, `SELECT count(*) FROM ledger_journals WHERE idempotency_key=$1`, "escrow-hold:"+hold.ID+":held").Scan(&holdJournalCount); err != nil {
+		t.Fatal(err)
+	}
+	if holdJournalCount != 1 {
+		t.Fatalf("duplicate/out-of-order webhooks created %d hold journals", holdJournalCount)
+	}
 	if f.provider.Calls() != 1 {
 		t.Fatalf("webhook reconciliation must not retry provider authorization; calls=%d", f.provider.Calls())
 	}
@@ -329,5 +349,23 @@ func TestEscrowHoldFailsClosedWithoutExplicitPolicyOrMappingPostgres(t *testing.
 	}
 	if operationCount != 0 || holdCount != 0 || f.provider.Calls() != 0 {
 		t.Fatalf("missing mapping created side effects: operations=%d holds=%d provider_calls=%d", operationCount, holdCount, f.provider.Calls())
+	}
+
+	f.service.PolicyResolver = nil
+	if _, _, err = f.service.CreateHold(ctx, f.actor, f.orderID, "escrow-no-policy-"+newTestID(t)); !errors.Is(err, ErrEscrowPolicyUnavailable) {
+		t.Fatalf("missing versioned policy must fail closed: %v", err)
+	}
+	f.service.PolicyResolver = EscrowPolicyResolverFunc(func(_ context.Context, _ string, market, currency string) (EscrowPolicy, error) {
+		return EscrowPolicy{Version: "escrow-policy-v1", MarketCode: market, Currency: currency}, nil
+	})
+	f.service.Provider = nil
+	if _, _, err = f.service.CreateHold(ctx, f.actor, f.orderID, "escrow-no-provider-"+newTestID(t)); !errors.Is(err, ErrEscrowProviderUnavailable) {
+		t.Fatalf("missing explicit provider must fail closed: %v", err)
+	}
+	if err = f.pool.QueryRow(ctx, `SELECT count(*) FROM payment_operations WHERE order_id=$1`, f.orderID).Scan(&operationCount); err != nil {
+		t.Fatal(err)
+	}
+	if operationCount != 0 || f.provider.Calls() != 0 {
+		t.Fatalf("missing policy/provider created side effects: operations=%d provider_calls=%d", operationCount, f.provider.Calls())
 	}
 }
