@@ -403,7 +403,7 @@ void main() {
       expect(schedule['version'], 2);
       expect(schedule['weekly_windows'], hasLength(1));
       await tester.scrollUntilVisible(
-        field('IANA timezone (for example Europe/Berlin)').last,
+        field('IANA timezone (for example Europe/Berlin)'),
         240,
         scrollable: verticalScrollable(),
       );
@@ -421,6 +421,11 @@ void main() {
       await pumpNetworkAndSettle(tester);
       expect(schedule['weekly_windows'], isEmpty);
 
+      await tester.scrollUntilVisible(
+        find.widgetWithText(FilledButton, 'Add weekly availability window'),
+        240,
+        scrollable: verticalScrollable(),
+      );
       await tester.tap(
         find.widgetWithText(FilledButton, 'Add weekly availability window'),
       );
