@@ -1090,8 +1090,15 @@ void main() {
         accessTokenProvider: () async => 'test-access-token',
       );
       final semantics = tester.ensureSemantics();
+      var semanticsDisposed = false;
+      void disposeSemantics() {
+        if (!semanticsDisposed) {
+          semantics.dispose();
+          semanticsDisposed = true;
+        }
+      }
       addTearDown(() async {
-        semantics.dispose();
+        disposeSemantics();
         api.close(force: true);
         await closeTestHttpServer(tester, server, subscription);
       });
@@ -1164,6 +1171,7 @@ void main() {
         tester.getSemantics(find.text(error)).flagsCollection.isLiveRegion,
         isTrue,
       );
+      disposeSemantics();
       expect(calls.where((call) => call.startsWith('PUT ')), isEmpty);
     },
   );
