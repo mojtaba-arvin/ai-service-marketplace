@@ -18,8 +18,67 @@ jobs:
         uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea
         with:
           script: |
-            const pullNumber = context.issue.number;
+            const pullNumber = context.payload.pull_request?.number ?? context.issue.number;
+            const pullHead = context.payload.pull_request?.head;
+            let headRef = pullHead?.ref;
+            let headSha = pullHead?.sha;
+
+            if (!headRef || !headSha) {
+              const { data: pullRequest } = await github.rest.pulls.get({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                pull_number: pullNumber,
+              });
+              headRef = pullRequest.head.ref;
+              headSha = pullRequest.head.sha;
+            }
+
             const active = new Set(["queued", "in_progress", "waiting", "pending"]);
+            const currentRunId = context.runId;
+
+            const isObsoleteRun = (run, target) => {
+              if (run.id === target.currentRunId || !active.has(run.status)) {
+                return false;
+              }
+
+              const linkedToPullRequest = (run.pull_requests || []).some(
+                (pull) => pull.number === target.pullNumber,
+              );
+              const exactClosedHead = run.head_branch === target.headRef &&
+                run.head_sha === target.headSha;
+
+              return linkedToPullRequest || exactClosedHead;
+            };
+
+            // Regression fixtures: GitHub may omit pull_requests for active PR runs.
+            const fixtureTarget = {
+              pullNumber: 42,
+              headRef: "feature/issue-1005-execution",
+              headSha: "a".repeat(40),
+              currentRunId: 99,
+            };
+            const fixture = (overrides = {}) => ({
+              id: 1,
+              status: "in_progress",
+              pull_requests: [],
+              head_branch: fixtureTarget.headRef,
+              head_sha: fixtureTarget.headSha,
+              ...overrides,
+            });
+            const assert = require("node:assert/strict");
+            assert.equal(isObsoleteRun(fixture(), fixtureTarget), true);
+            assert.equal(isObsoleteRun(fixture({ head_sha: "b".repeat(40) }), fixtureTarget), false);
+            assert.equal(isObsoleteRun(fixture({ head_branch: "feature/unrelated" }), fixtureTarget), false);
+            assert.equal(
+              isObsoleteRun(fixture({ pull_requests: [{ number: 42 }], head_branch: "other", head_sha: "b".repeat(40) }), fixtureTarget),
+              true,
+            );
+            assert.equal(isObsoleteRun(fixture({ id: 99 }), fixtureTarget), false);
+            assert.equal(isObsoleteRun(fixture({ status: "completed" }), fixtureTarget), false);
+
+            const target = { pullNumber, headRef, headSha, currentRunId };
+            core.info(`Closed PR #${pullNumber} head: ${headRef}@${headSha}`);
+
             const runs = await github.paginate(
               github.rest.actions.listWorkflowRunsForRepo,
               {
@@ -29,17 +88,18 @@ jobs:
                 per_page: 100,
               },
             );
-            const obsolete = runs.filter((run) =>
-              run.id !== context.runId &&
-              active.has(run.status) &&
-              (run.pull_requests || []).some((pull) => pull.number === pullNumber)
-            );
+            const obsolete = runs.filter((run) => isObsoleteRun(run, target));
+
             for (const run of obsolete) {
+              core.info(
+                `Cancelling run ${run.id} (${run.name}) status=${run.status} head=${run.head_branch}@${run.head_sha}`,
+              );
               await github.rest.actions.cancelWorkflowRun({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
                 run_id: run.id,
               });
-              core.info(`Cancelled run ${run.id} (${run.name}) for closed PR #${pullNumber}`);
+              core.info(`Cancelled run ${run.id} for closed PR #${pullNumber}`);
             }
+
             core.notice(`Cancelled ${obsolete.length} active validation run(s) for closed PR #${pullNumber}`);
