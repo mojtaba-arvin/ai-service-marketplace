@@ -713,9 +713,7 @@ void main() {
       );
       expect(
         tester
-            .widget<IconButton>(
-              iconButtonWithTooltip('Remove date exception'),
-            )
+            .widget<IconButton>(iconButtonWithTooltip('Remove date exception'))
             .onPressed,
         isNull,
       );
@@ -1130,11 +1128,17 @@ void main() {
       );
       await tester.enterText(field('End time (HH:MM)').last, '09:00');
       expect(
-        tester.widget<TextField>(field('Start time (HH:MM)').last).controller?.text,
+        tester
+            .widget<TextField>(field('Start time (HH:MM)').last)
+            .controller
+            ?.text,
         '18:00',
       );
       expect(
-        tester.widget<TextField>(field('End time (HH:MM)').last).controller?.text,
+        tester
+            .widget<TextField>(field('End time (HH:MM)').last)
+            .controller
+            ?.text,
         '09:00',
       );
       await tester.scrollUntilVisible(
