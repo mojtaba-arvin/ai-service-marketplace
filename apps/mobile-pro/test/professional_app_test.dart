@@ -474,8 +474,7 @@ Future<_QualificationWorkspaceHarness> _qualificationWorkspaceHarness(
       response = {'markets': memberships};
     } else if (path == '/v1/markets/DE/geography') {
       final parent = request.uri.queryParameters['parent_code'];
-      final nodes =
-          geographyByParent[parent] ?? const <Map<String, dynamic>>[];
+      final nodes = geographyByParent[parent] ?? const <Map<String, dynamic>>[];
       response = {
         'market_code': 'DE',
         'resolved_locale': 'de-DE',

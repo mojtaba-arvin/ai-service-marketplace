@@ -278,9 +278,7 @@ void main() {
     'shows legacy service areas as read-only and blocks disabled markets',
     (tester) async {
       final server = await createTestHttpServer();
-      final subscription = await listenTestHttpServer(server, (
-        request,
-      ) {
+      final subscription = await listenTestHttpServer(server, (request) {
         unawaited(() async {
           request.response
             ..statusCode = HttpStatus.ok
@@ -739,9 +737,7 @@ void main() {
       final server = await createTestHttpServer();
       final austriaGate = Completer<void>();
       final franceGate = Completer<void>();
-      final subscription = await listenTestHttpServer(server, (
-        request,
-      ) {
+      final subscription = await listenTestHttpServer(server, (request) {
         unawaited(() async {
           final marketCode = request.uri.path.split('/')[3];
           if (marketCode == 'AT') await austriaGate.future;
@@ -887,9 +883,7 @@ void main() {
     'does not offer enrollment or editing for an inactive disabled market',
     (tester) async {
       final server = await createTestHttpServer();
-      final subscription = await listenTestHttpServer(server, (
-        request,
-      ) {
+      final subscription = await listenTestHttpServer(server, (request) {
         unawaited(() async {
           if (request.uri.path == '/v1/professional/markets') {
             await _writeJson(request, {
@@ -975,9 +969,7 @@ void main() {
     (tester) async {
       final server = await createTestHttpServer();
       final calls = <String>[];
-      final subscription = await listenTestHttpServer(server, (
-        request,
-      ) {
+      final subscription = await listenTestHttpServer(server, (request) {
         unawaited(() async {
           calls.add('${request.method} ${request.uri.path}');
           if (request.uri.path == '/v1/professional/markets') {
@@ -1171,9 +1163,7 @@ void main() {
       var scheduleTimezone = 'America/New_York';
       var scheduleVersion = 2;
       var putTimezone = '';
-      final subscription = await listenTestHttpServer(server, (
-        request,
-      ) {
+      final subscription = await listenTestHttpServer(server, (request) {
         unawaited(() async {
           if (request.uri.path == '/v1/professional/markets') {
             await _writeJson(request, {
