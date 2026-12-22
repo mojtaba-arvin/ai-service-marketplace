@@ -99,7 +99,7 @@ void main() {
       addTearDown(harness.close);
 
       await tester.pumpWidget(harness.app);
-      await tester.pump();
+      await pumpNetworkAndSettle(tester);
       await tester.runAsync(() async {
         final stopwatch = Stopwatch()..start();
         while (stopwatch.elapsed < const Duration(seconds: 5) &&
@@ -230,16 +230,19 @@ void main() {
             widget.decoration.labelText == label,
       );
 
+      await tester.scrollUntilVisible(geographyField('Region'), 240);
       await tester.tap(geographyField('Region'));
       await pumpNetworkAndSettle(tester);
       await tester.tap(find.text('Bavaria').last);
       await pumpNetworkAndSettle(tester);
 
+      await tester.scrollUntilVisible(geographyField('City'), 240);
       await tester.tap(geographyField('City'));
       await pumpNetworkAndSettle(tester);
       await tester.tap(find.text('Munich').last);
       await pumpNetworkAndSettle(tester);
 
+      await tester.scrollUntilVisible(geographyField('Area'), 240);
       await tester.tap(geographyField('Area'));
       await pumpNetworkAndSettle(tester);
       await tester.tap(find.text('Central Munich').last);
