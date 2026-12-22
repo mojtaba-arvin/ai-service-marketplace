@@ -478,6 +478,8 @@ void main() {
       );
       await pumpNetworkAndSettle(tester);
       expect(schedule['enabled'], isFalse);
+      await tester.drag(verticalScrollable(), const Offset(0, 1000));
+      await tester.pump();
       expect(find.textContaining('Paused · Europe/Berlin'), findsOneWidget);
 
       await tester.scrollUntilVisible(
