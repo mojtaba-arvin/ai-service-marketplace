@@ -376,9 +376,7 @@ void main() {
       expect(addWindow.onPressed, isNull);
       expect(find.text('Enroll in DE'), findsNothing);
       expect(
-        find.byTooltip(
-          'Edit requires active membership in an enabled market',
-        ),
+        find.byTooltip('Edit requires active membership in an enabled market'),
         findsNothing,
       );
       expect(find.byTooltip('Deactivate service area'), findsNothing);
