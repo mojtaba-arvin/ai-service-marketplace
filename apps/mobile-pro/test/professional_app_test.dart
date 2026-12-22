@@ -163,7 +163,7 @@ void main() {
   });
 
   testWidgets(
-    'enables qualification after selecting a complete catalog-backed service area',
+    'updates qualification readiness as the selected geography hierarchy changes',
     (tester) async {
       final harness = await _qualificationWorkspaceHarness(
         tester,
@@ -179,6 +179,7 @@ void main() {
         geographyByParent: {
           null: [
             {'code': 'DE-BY', 'level': 'region', 'label': 'Bavaria'},
+            {'code': 'DE-HE', 'level': 'region', 'label': 'Hesse'},
           ],
           'DE-BY': [
             {
@@ -194,6 +195,22 @@ void main() {
               'level': 'area',
               'label': 'Central Munich',
               'parent_code': 'DE-BY-MUC',
+            },
+          ],
+          'DE-HE': [
+            {
+              'code': 'DE-HE-FRA',
+              'level': 'city',
+              'label': 'Frankfurt',
+              'parent_code': 'DE-HE',
+            },
+          ],
+          'DE-HE-FRA': [
+            {
+              'code': 'DE-HE-FRA-1',
+              'level': 'area',
+              'label': 'Downtown Frankfurt',
+              'parent_code': 'DE-HE-FRA',
             },
           ],
         },
@@ -224,7 +241,34 @@ void main() {
       await tester.tap(find.text('Central Munich').last);
       await pumpNetworkAndSettle(tester);
 
-      final submit = tester.widget<FilledButton>(
+      var submit = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'Submit qualification'),
+      );
+      expect(submit.onPressed, isNotNull);
+
+      await tester.tap(geographyField('Region'));
+      await pumpNetworkAndSettle(tester);
+      await tester.tap(find.text('Hesse').last);
+      await pumpNetworkAndSettle(tester);
+      submit = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'Submit qualification'),
+      );
+      expect(submit.onPressed, isNull);
+
+      await tester.tap(geographyField('City'));
+      await pumpNetworkAndSettle(tester);
+      await tester.tap(find.text('Frankfurt').last);
+      await pumpNetworkAndSettle(tester);
+      submit = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'Submit qualification'),
+      );
+      expect(submit.onPressed, isNull);
+
+      await tester.tap(geographyField('Area'));
+      await pumpNetworkAndSettle(tester);
+      await tester.tap(find.text('Downtown Frankfurt').last);
+      await pumpNetworkAndSettle(tester);
+      submit = tester.widget<FilledButton>(
         find.widgetWithText(FilledButton, 'Submit qualification'),
       );
       expect(submit.onPressed, isNotNull);
