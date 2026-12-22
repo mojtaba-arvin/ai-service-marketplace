@@ -607,6 +607,19 @@ func (s *Store) syncEscrowHoldOutcomeTx(
 	tx pgx.Tx,
 	operationID, status, externalReference, failureCode string,
 ) error {
+	// Only authorize operations can own escrow holds. Legacy capture/refund
+	// operations remain valid in test schemas and installations that do not
+	// install the escrow migration.
+	var operationType string
+	if err := tx.QueryRow(ctx, `
+		SELECT operation_type FROM payment_operations WHERE id=$1
+	`, operationID).Scan(&operationType); err != nil {
+		return err
+	}
+	if operationType != "authorize" {
+		return nil
+	}
+
 	hold, err := scanEscrowHold(tx.QueryRow(ctx, escrowHoldSelect+`
 		WHERE payment_operation_id=$1 FOR UPDATE
 	`, operationID))
