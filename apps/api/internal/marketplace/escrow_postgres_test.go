@@ -255,9 +255,12 @@ func TestEscrowUnknownOutcomeAtomicReconciliationAndWebhookOrderingPostgres(t *t
 	}
 
 	event := PaymentWebhook{
-		AmountMinor: hold.AmountMinor, Currency: hold.Currency,
-		EventID: "escrow-webhook-" + newTestID(t), AmountMinor: 5000, Currency: "OMR", OperationKey: key,
-		Status: "succeeded", ExternalReference: "provider-ref-reconciled",
+		EventID: "escrow-webhook-" + newTestID(t),
+		AmountMinor: hold.AmountMinor,
+		Currency: hold.Currency,
+		OperationKey: key,
+		Status: "succeeded",
+		ExternalReference: "provider-ref-reconciled",
 	}
 	payload, err := json.Marshal(event)
 	if err != nil {
