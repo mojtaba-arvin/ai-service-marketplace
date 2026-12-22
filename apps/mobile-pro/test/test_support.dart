@@ -56,9 +56,7 @@ Future<void> closeTestHttpServer(
 
 /// Creates the real IO client in the real-async zone.
 Future<HttpClient> createTestHttpClientAsync(WidgetTester tester) async {
-  final client = await tester.runAsync(
-    () async => createTestHttpClient(),
-  );
+  final client = await tester.runAsync(() async => createTestHttpClient());
   return client!;
 }
 
