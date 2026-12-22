@@ -39,8 +39,8 @@ Future<StreamSubscription<HttpRequest>> listenTestHttpServer(
   HttpServer server,
   void Function(HttpRequest) onRequest,
 ) async {
-  // ignore: cancel_subscriptions
   // Ownership is intentionally transferred to the caller for test teardown.
+  // ignore: cancel_subscriptions
   final subscription = await tester.runAsync(
     () async => server.listen(onRequest),
   );
