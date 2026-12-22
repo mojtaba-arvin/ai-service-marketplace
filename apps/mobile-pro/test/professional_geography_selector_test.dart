@@ -1172,6 +1172,7 @@ void main() {
         tester.getSemantics(find.text(error)).flagsCollection.isLiveRegion,
         isTrue,
       );
+      // Release the live-region semantics handle before Flutter's teardown checks.
       disposeSemantics();
       expect(calls.where((call) => call.startsWith('PUT ')), isEmpty);
     },
