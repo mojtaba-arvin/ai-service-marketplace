@@ -1006,7 +1006,7 @@ class ProfessionalGeographySelector extends StatefulWidget {
   final ProfessionalMarketRepository markets;
   final String marketCode;
   final bool enabled;
-  final void Function(String regionCode, String cityCode, String areaCode)
+  final void Function(String? regionCode, String? cityCode, String? areaCode)
   onChanged;
 
   @override
@@ -1141,12 +1141,7 @@ class _ProfessionalGeographySelectorState
   }
 
   void _notify() {
-    final region = _region;
-    final city = _city;
-    final area = _area;
-    if (region != null && city != null && area != null) {
-      widget.onChanged(region, city, area);
-    }
+    widget.onChanged(_region, _city, _area);
   }
 
   @override
@@ -1200,6 +1195,7 @@ class _ProfessionalGeographySelectorState
                     _cities = const [];
                     _areas = const [];
                   });
+                  _notify();
                   _loadChildren(value, 'city');
                 },
         ),
@@ -1221,6 +1217,7 @@ class _ProfessionalGeographySelectorState
                     _area = null;
                     _areas = const [];
                   });
+                  _notify();
                   _loadChildren(value, 'area');
                 },
         ),
