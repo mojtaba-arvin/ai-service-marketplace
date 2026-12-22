@@ -449,12 +449,22 @@ void main() {
       await pumpNetworkAndSettle(tester);
       expect(schedule['exceptions'], hasLength(2));
 
+      const newExceptionTitle = '2026-12-22: unavailable';
       await tester.scrollUntilVisible(
-        find.byTooltip('Remove date exception'),
+        find.text(newExceptionTitle),
         240,
         scrollable: verticalScrollable(),
       );
-      await tester.tap(find.byTooltip('Remove date exception').first);
+      final newExceptionTile = find.ancestor(
+        of: find.text(newExceptionTitle),
+        matching: find.byType(ListTile),
+      );
+      await tester.tap(
+        find.descendant(
+          of: newExceptionTile,
+          matching: find.byTooltip('Remove date exception'),
+        ),
+      );
       await pumpNetworkAndSettle(tester);
       expect(schedule['exceptions'], hasLength(1));
 
