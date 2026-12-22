@@ -1157,11 +1157,8 @@ void main() {
 
       const error =
           'Select an active service area, a valid IANA timezone and an increasing time window.';
-      await tester.scrollUntilVisible(
-        find.text(error),
-        240,
-        scrollable: verticalScrollable(),
-      );
+      await tester.drag(verticalScrollable(), const Offset(0, 1000));
+      await tester.pump();
       expect(find.text(error), findsOneWidget);
       expect(
         tester.getSemantics(find.text(error)).flagsCollection.isLiveRegion,
