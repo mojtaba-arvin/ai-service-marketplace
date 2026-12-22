@@ -242,7 +242,8 @@ func TestEscrowUnknownOutcomeAtomicReconciliationAndWebhookOrderingPostgres(t *t
 		t.Fatal(err)
 	}
 
-	event := ProviderWebhookEvent{
+	event := PaymentWebhook{
+		AmountMinor: hold.AmountMinor, Currency: hold.Currency,
 		EventID: "escrow-webhook-" + newTestID(t), OperationKey: key,
 		Status: "succeeded", ExternalReference: "provider-ref-reconciled",
 	}
@@ -264,7 +265,8 @@ func TestEscrowUnknownOutcomeAtomicReconciliationAndWebhookOrderingPostgres(t *t
 		t.Fatalf("duplicate webhook must be idempotent: replay=%v err=%v", alreadyApplied, err)
 	}
 
-	lateFailure := ProviderWebhookEvent{
+	lateFailure := PaymentWebhook{
+		AmountMinor: hold.AmountMinor, Currency: hold.Currency,
 		EventID: "escrow-late-failure-" + newTestID(t), OperationKey: key,
 		Status: "failed", FailureCode: "late_failure",
 	}
