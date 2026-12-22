@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -19,6 +20,34 @@ HttpClient createTestHttpClient() {
     () => HttpClient(),
     _RealHttpOverrides(),
   );
+}
+
+/// Starts a local HTTP server outside the widget test's fake-async zone.
+Future<HttpServer> createTestHttpServer(WidgetTester tester) async {
+  final server = await tester.runAsync(
+    () => HttpServer.bind(InternetAddress.loopbackIPv4, 0),
+  );
+  return server!;
+}
+
+/// Registers a local HTTP handler in the real-async zone.
+Future<StreamSubscription<HttpRequest>> listenTestHttpServer(
+  WidgetTester tester,
+  HttpServer server,
+  void Function(HttpRequest) onRequest,
+) async {
+  final subscription = await tester.runAsync(
+    () async => server.listen(onRequest),
+  );
+  return subscription!;
+}
+
+/// Creates the real IO client in the real-async zone.
+Future<HttpClient> createTestHttpClientAsync(WidgetTester tester) async {
+  final client = await tester.runAsync(
+    () async => createTestHttpClient(),
+  );
+  return client!;
 }
 
 /// Pumps real local HTTP work before settling widget frames.
