@@ -1,0 +1,642 @@
+name: CI
+run-name: CI ${{ inputs.gateway_request_id || github.run_id }}
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  merge_group:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      gateway_request_id:
+        description: "Gateway request correlation ID; populated by Gateway"
+        required: false
+        type: string
+      verify_full:
+        description: "Run the full local Compose health verification"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Classify changed paths
+    runs-on: ubuntu-latest
+    outputs:
+      integration: ${{ steps.paths.outputs.integration }}
+      api_image: ${{ steps.paths.outputs.api_image }}
+      web_image: ${{ steps.paths.outputs.web_image }}
+      images: ${{ steps.paths.outputs.images }}
+      full_verify: ${{ steps.paths.outputs.full_verify }}
+      mobile_customer: ${{ steps.paths.outputs.mobile_customer }}
+      mobile_pro: ${{ steps.paths.outputs.mobile_pro }}
+      mobile_customer_native: ${{ steps.paths.outputs.mobile_customer_native }}
+      mobile_pro_native: ${{ steps.paths.outputs.mobile_pro_native }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: paths
+        name: Determine affected validation lanes
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          MERGE_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          MERGE_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.event.after }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          integration=true
+          api_image=true
+          web_image=true
+          full_verify=false
+          changed=""
+          if [[ "$EVENT_NAME" != "workflow_dispatch" ]]; then
+            case "$EVENT_NAME" in
+              pull_request)
+                base="$PR_BASE_SHA"
+                head="$PR_HEAD_SHA"
+                if ! git cat-file -e "$head^{commit}" 2>/dev/null; then
+                  git fetch --no-tags origin "refs/pull/$PR_NUMBER/head"
+                  head=FETCH_HEAD
+                fi
+                ;;
+              merge_group)
+                base="$MERGE_BASE_SHA"
+                head="$MERGE_HEAD_SHA"
+                ;;
+              push)
+                base="$PUSH_BEFORE"
+                head="$PUSH_AFTER"
+                if [[ "$base" =~ ^0+$ ]]; then
+                  base=""
+                fi
+                ;;
+              *)
+                base=""
+                head=""
+                ;;
+            esac
+
+            if [[ -n "$base" && -n "$head" ]] && git cat-file -e "$base^{commit}" 2>/dev/null && git cat-file -e "$head^{commit}" 2>/dev/null; then
+              changed="$(git diff --name-only "$base" "$head")"
+              integration=false
+              api_image=false
+              web_image=false
+              while IFS= read -r path; do
+                [[ -z "$path" ]] && continue
+                case "$path" in
+                  apps/api/*|apps/web/*|infra/*|packages/contracts/*|packages/domain-*/*|scripts/e2e-*.sh|.github/workflows/ci.yml)
+                    integration=true
+                    ;;
+                esac
+                case "$path" in
+                  apps/api/migrations/*|apps/api/cmd/migrate/*|infra/compose*.yml|compose.yml|scripts/verify.sh|Makefile|.github/workflows/ci.yml)
+                    full_verify=true
+                    ;;
+                esac
+                case "$path" in
+                  apps/api/*|.dockerignore|.github/workflows/ci.yml)
+                    api_image=true
+                    ;;
+                esac
+                case "$path" in
+                  apps/web/*|.dockerignore|.github/workflows/ci.yml)
+                    web_image=true
+                    ;;
+                esac
+              done <<< "$changed"
+            fi
+          fi
+
+          mobile_outputs="$(python3 scripts/classify_mobile_changes.py <<< "$changed")"
+          printf '%s\n' "$mobile_outputs" >> "$GITHUB_OUTPUT"
+
+          mobile_customer_native=false
+          mobile_pro_native=false
+          while IFS= read -r path; do
+            [[ -z "$path" ]] && continue
+            case "$path" in
+              .github/workflows/ci.yml)
+                mobile_customer_native=true
+                mobile_pro_native=true
+                ;;
+              apps/mobile-customer/*)
+                case "$path" in
+                  apps/mobile-customer/README.md|apps/mobile-customer/test/*) ;;
+                  *) mobile_customer_native=true ;;
+                esac
+                ;;
+              apps/mobile-pro/*)
+                case "$path" in
+                  apps/mobile-pro/README.md|apps/mobile-pro/test/*) ;;
+                  *) mobile_pro_native=true ;;
+                esac
+                ;;
+            esac
+          done <<< "$changed"
+          printf 'mobile_customer_native=%s\nmobile_pro_native=%s\n' \
+            "$mobile_customer_native" "$mobile_pro_native" >> "$GITHUB_OUTPUT"
+
+          images=false
+          if [[ "$api_image" == "true" || "$web_image" == "true" ]]; then
+            images=true
+          fi
+          printf 'integration=%s\napi_image=%s\nweb_image=%s\nimages=%s\nfull_verify=%s\n' \
+            "$integration" "$api_image" "$web_image" "$images" "$full_verify" >> "$GITHUB_OUTPUT"
+          printf 'Integration: %s\nAPI image: %s\nWeb image: %s\nFull Compose verification: %s\n' \
+            "$integration" "$api_image" "$web_image" "$full_verify"
+
+  repository:
+    name: Repository verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: marketplace
+          POSTGRES_USER: marketplace
+          POSTGRES_PASSWORD: marketplace
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U marketplace -d marketplace"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://marketplace:marketplace@localhost:5432/marketplace?sslmode=disable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+          cache-dependency-path: apps/api/go.mod
+      - name: Verify repository contracts and scripts
+        env:
+          VERIFY_SKIP_GO_TESTS: "1"
+        run: make verify
+      - name: Run Go tests with race detection
+        working-directory: apps/api
+        run: go test -race ./...
+      - name: Validate Compose configuration
+        run: docker compose config --quiet
+      - name: Validate production Compose configuration
+        shell: bash
+        run: |
+          cat > /tmp/mvp.env <<'EOF'
+          SITE_ADDRESS=market.example.test
+          POSTGRES_DB=marketplace
+          POSTGRES_USER=marketplace
+          POSTGRES_PASSWORD=ci-only-password
+          DATABASE_URL=postgres://marketplace:ci-only-password@postgres:5432/marketplace?sslmode=disable
+          OTP_DELIVERY_URL=https://otp.example.test/send
+          OTP_DELIVERY_TOKEN=ci-only-token
+          OTP_PEPPER=0123456789abcdef0123456789abcdef
+          SESSION_PEPPER=abcdef0123456789abcdef0123456789
+          DEFAULT_TENANT_ID=market-om
+          DEFAULT_MARKET_CODE=OM
+          CONSENT_POLICIES_JSON=[]
+          BOOTSTRAP_OPERATOR_PHONE=+96890000000
+          EOF
+          docker compose --env-file /tmp/mvp.env -f infra/compose.production.yml config --quiet
+
+  flutter_customer:
+    name: Flutter customer verification
+    needs: changes
+    if: needs.changes.outputs.mobile_customer == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/mobile-customer
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.0'
+          cache: true
+          cache-key: flutter-3.50.0-customer-${{ runner.os }}
+      - name: Require a complete Flutter project and lockfile
+        run: test -f pubspec.yaml && test -f pubspec.lock
+      - name: Resolve locked dependencies
+        run: flutter pub get --enforce-lockfile
+      - name: Check Dart formatting
+        run: dart format --output=none --set-exit-if-changed .
+      - name: Analyze Flutter app
+        run: flutter analyze --fatal-infos
+      - name: Run Flutter tests
+        run: flutter test --reporter expanded
+
+  flutter_professional:
+    name: Flutter professional verification
+    needs: changes
+    if: needs.changes.outputs.mobile_pro == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/mobile-pro
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.0'
+          cache: true
+          cache-key: flutter-3.50.0-professional-${{ runner.os }}
+      - name: Require a complete Flutter project and lockfile
+        run: test -f pubspec.yaml && test -f pubspec.lock
+      - name: Resolve locked dependencies
+        run: flutter pub get --enforce-lockfile
+      - name: Check Dart formatting
+        run: dart format --output=none --set-exit-if-changed .
+      - name: Analyze Flutter app
+        run: flutter analyze --fatal-infos
+      - name: Run Flutter tests
+        run: flutter test --reporter expanded
+
+  mobile_customer_android:
+    name: Customer Android debug APK
+    needs: changes
+    if: needs.changes.outputs.mobile_customer_native == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/mobile-customer
+    env:
+      SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      CI_API_BASE_URL: https://ci.invalid
+    steps:
+      - name: Checkout exact PR head (or exact push SHA)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.0'
+          cache: true
+          cache-key: flutter-3.50.0-customer-android-${{ runner.os }}
+      - name: Require complete Android runner and lockfile
+        run: test -f pubspec.yaml && test -f pubspec.lock && test -f android/gradlew && test -f android/gradle/wrapper/gradle-wrapper.jar
+      - name: Resolve locked dependencies
+        run: flutter pub get --enforce-lockfile
+      - name: Build unsigned Android debug APK
+        run: flutter build apk --debug --dart-define=API_BASE_URL="$CI_API_BASE_URL"
+      - name: Record exact build source
+        run: |
+          printf 'Source commit: `%s`\n' "$SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload customer Android debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: marketplace-customer-android-debug-${{ github.event.pull_request.head.sha || github.sha }}
+          path: apps/mobile-customer/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  mobile_customer_ios:
+    name: Customer iOS Simulator build
+    needs: changes
+    if: needs.changes.outputs.mobile_customer_native == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: apps/mobile-customer
+    env:
+      SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      CI_API_BASE_URL: https://ci.invalid
+    steps:
+      - name: Checkout exact PR head (or exact push SHA)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Verify Xcode and CocoaPods toolchain
+        run: xcodebuild -version && pod --version
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.0'
+          cache: true
+          cache-key: flutter-3.50.0-customer-ios-${{ runner.os }}
+      - name: Require complete iOS runner and lockfile
+        run: test -f pubspec.yaml && test -f pubspec.lock && test -f ios/Podfile && test -f ios/Runner.xcodeproj/project.pbxproj
+      - name: Resolve locked dependencies
+        run: flutter pub get --enforce-lockfile
+      - name: Build unsigned iOS Simulator app
+        run: flutter build ios --simulator --no-codesign --dart-define=API_BASE_URL="$CI_API_BASE_URL"
+      - name: Record exact build source
+        run: |
+          printf 'Source commit: `%s`\n' "$SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - name: Package iOS Simulator app
+        run: ditto -c -k --sequesterRsrc --keepParent build/ios/iphonesimulator/Runner.app "$RUNNER_TEMP/marketplace-customer-ios-simulator.zip"
+      - name: Upload customer iOS Simulator artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: marketplace-customer-ios-simulator-${{ github.event.pull_request.head.sha || github.sha }}
+          path: ${{ runner.temp }}/marketplace-customer-ios-simulator.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  mobile_professional_android:
+    name: Professional Android debug APK
+    needs: changes
+    if: needs.changes.outputs.mobile_pro_native == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/mobile-pro
+    env:
+      SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      CI_API_BASE_URL: https://ci.invalid
+    steps:
+      - name: Checkout exact PR head (or exact push SHA)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.0'
+          cache: true
+          cache-key: flutter-3.50.0-professional-android-${{ runner.os }}
+      - name: Require complete Android runner and lockfile
+        run: test -f pubspec.yaml && test -f pubspec.lock && test -f android/gradlew && test -f android/gradle/wrapper/gradle-wrapper.jar
+      - name: Resolve locked dependencies
+        run: flutter pub get --enforce-lockfile
+      - name: Build unsigned Android debug APK
+        run: flutter build apk --debug --dart-define=API_BASE_URL="$CI_API_BASE_URL"
+      - name: Record exact build source
+        run: |
+          printf 'Source commit: `%s`\n' "$SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload professional Android debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: marketplace-professional-android-debug-${{ github.event.pull_request.head.sha || github.sha }}
+          path: apps/mobile-pro/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  mobile_professional_ios:
+    name: Professional iOS Simulator build
+    needs: changes
+    if: needs.changes.outputs.mobile_pro_native == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: apps/mobile-pro
+    env:
+      SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      CI_API_BASE_URL: https://ci.invalid
+    steps:
+      - name: Checkout exact PR head (or exact push SHA)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Verify Xcode and CocoaPods toolchain
+        run: xcodebuild -version && pod --version
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.0'
+          cache: true
+          cache-key: flutter-3.50.0-professional-ios-${{ runner.os }}
+      - name: Require complete iOS runner and lockfile
+        run: test -f pubspec.yaml && test -f pubspec.lock && test -f ios/Podfile && test -f ios/Runner.xcodeproj/project.pbxproj
+      - name: Resolve locked dependencies
+        run: flutter pub get --enforce-lockfile
+      - name: Build unsigned iOS Simulator app
+        run: flutter build ios --simulator --no-codesign --dart-define=API_BASE_URL="$CI_API_BASE_URL"
+      - name: Record exact build source
+        run: |
+          printf 'Source commit: `%s`\n' "$SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - name: Package iOS Simulator app
+        run: ditto -c -k --sequesterRsrc --keepParent build/ios/iphonesimulator/Runner.app "$RUNNER_TEMP/marketplace-professional-ios-simulator.zip"
+      - name: Upload professional iOS Simulator artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: marketplace-professional-ios-simulator-${{ github.event.pull_request.head.sha || github.sha }}
+          path: ${{ runner.temp }}/marketplace-professional-ios-simulator.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  integration:
+    name: PostgreSQL and browser integration
+    needs: changes
+    if: needs.changes.outputs.integration == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: marketplace
+          POSTGRES_USER: marketplace
+          POSTGRES_PASSWORD: marketplace
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U marketplace -d marketplace"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://marketplace:marketplace@localhost:5432/marketplace?sslmode=disable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+          cache-dependency-path: apps/api/go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Cache Playwright browser binaries
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-chromium-1.64.1
+      - name: Cache Next.js build artifacts
+        uses: actions/cache@v4
+        with:
+          path: apps/web/.next/cache
+          key: ${{ runner.os }}-next-${{ hashFiles('apps/web/package-lock.json') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-next-${{ hashFiles('apps/web/package-lock.json') }}-
+      - name: Run walking-skeleton, browser, and backup/restore E2E
+        run: bash scripts/e2e-walking-skeleton.sh
+
+  images:
+    name: Production container image builds
+    needs: changes
+    if: needs.changes.outputs.images == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build production API image
+        if: needs.changes.outputs.api_image == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          tags: ai-service-marketplace-api:ci
+          load: true
+          cache-from: type=gha,scope=api-image
+          cache-to: ${{ github.event_name == 'push' && 'type=gha,scope=api-image,mode=max' || '' }}
+      - name: Build production Web image
+        if: needs.changes.outputs.web_image == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/web/Dockerfile
+          tags: ai-service-marketplace-web:ci
+          load: true
+          cache-from: type=gha,scope=web-image
+          cache-to: ${{ github.event_name == 'push' && 'type=gha,scope=web-image,mode=max' || '' }}
+
+  full:
+    name: Full Compose verification
+    needs: changes
+    if: needs.changes.outputs.full_verify == 'true' || (github.event_name == 'workflow_dispatch' && inputs.verify_full)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+          cache-dependency-path: apps/api/go.mod
+      - name: Run full repository and Compose health verification
+        run: make verify-full
+
+  verify:
+    name: verify
+    if: always()
+    needs: [changes, repository, flutter_customer, flutter_professional, mobile_customer_android, mobile_customer_ios, mobile_professional_android, mobile_professional_ios, integration, images, full]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require all applicable verification lanes
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          REPOSITORY_RESULT: ${{ needs.repository.result }}
+          INTEGRATION_RESULT: ${{ needs.integration.result }}
+          INTEGRATION_REQUIRED: ${{ needs.changes.outputs.integration }}
+          IMAGES_RESULT: ${{ needs.images.result }}
+          IMAGES_REQUIRED: ${{ needs.changes.outputs.images }}
+          FULL_RESULT: ${{ needs.full.result }}
+          FULL_REQUIRED: ${{ needs.changes.outputs.full_verify }}
+          FULL_DISPATCHED: ${{ github.event_name == 'workflow_dispatch' && inputs.verify_full }}
+          MOBILE_CUSTOMER_RESULT: ${{ needs.flutter_customer.result }}
+          MOBILE_CUSTOMER_REQUIRED: ${{ needs.changes.outputs.mobile_customer }}
+          MOBILE_PRO_RESULT: ${{ needs.flutter_professional.result }}
+          MOBILE_PRO_REQUIRED: ${{ needs.changes.outputs.mobile_pro }}
+          MOBILE_CUSTOMER_ANDROID_RESULT: ${{ needs.mobile_customer_android.result }}
+          MOBILE_CUSTOMER_IOS_RESULT: ${{ needs.mobile_customer_ios.result }}
+          MOBILE_PRO_ANDROID_RESULT: ${{ needs.mobile_professional_android.result }}
+          MOBILE_PRO_IOS_RESULT: ${{ needs.mobile_professional_ios.result }}
+          MOBILE_CUSTOMER_NATIVE_REQUIRED: ${{ needs.changes.outputs.mobile_customer_native }}
+          MOBILE_PRO_NATIVE_REQUIRED: ${{ needs.changes.outputs.mobile_pro_native }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'Path classification: %s\n' "$CHANGES_RESULT"
+          printf 'Flutter customer verification: %s (required=%s)\n' "$MOBILE_CUSTOMER_RESULT" "$MOBILE_CUSTOMER_REQUIRED"
+          printf 'Flutter professional verification: %s (required=%s)\n' "$MOBILE_PRO_RESULT" "$MOBILE_PRO_REQUIRED"
+          printf 'Customer native Android/iOS: %s / %s (required=%s)\n' "$MOBILE_CUSTOMER_ANDROID_RESULT" "$MOBILE_CUSTOMER_IOS_RESULT" "$MOBILE_CUSTOMER_NATIVE_REQUIRED"
+          printf 'Professional native Android/iOS: %s / %s (required=%s)\n' "$MOBILE_PRO_ANDROID_RESULT" "$MOBILE_PRO_IOS_RESULT" "$MOBILE_PRO_NATIVE_REQUIRED"
+          printf 'Repository verification: %s\n' "$REPOSITORY_RESULT"
+          printf 'PostgreSQL/browser integration: %s (required=%s)\n' "$INTEGRATION_RESULT" "$INTEGRATION_REQUIRED"
+          printf 'Production image builds: %s (required=%s)\n' "$IMAGES_RESULT" "$IMAGES_REQUIRED"
+          printf 'Full Compose verification: %s (required=%s, manual=%s)\n' "$FULL_RESULT" "$FULL_REQUIRED" "$FULL_DISPATCHED"
+          [[ "$CHANGES_RESULT" == "success" ]]
+          [[ "$REPOSITORY_RESULT" == "success" ]]
+          if [[ "$INTEGRATION_REQUIRED" == "true" ]]; then
+            [[ "$INTEGRATION_RESULT" == "success" ]]
+          else
+            [[ "$INTEGRATION_RESULT" == "skipped" ]]
+            echo "Integration E2E explicitly skipped: no API, Web, infrastructure, contract, or E2E-script paths changed."
+          fi
+          if [[ "$IMAGES_REQUIRED" == "true" ]]; then
+            [[ "$IMAGES_RESULT" == "success" ]]
+          else
+            [[ "$IMAGES_RESULT" == "skipped" ]]
+            echo "Container builds explicitly skipped: no image inputs changed."
+          fi
+          if [[ "$FULL_REQUIRED" == "true" || "$FULL_DISPATCHED" == "true" ]]; then
+            [[ "$FULL_RESULT" == "success" ]]
+          else
+            [[ "$FULL_RESULT" == "skipped" ]]
+            echo "Full Compose verification explicitly skipped: no migration or Compose verification inputs changed."
+          fi
+          if [[ "$MOBILE_CUSTOMER_REQUIRED" == "true" ]]; then
+            [[ "$MOBILE_CUSTOMER_RESULT" == "success" ]]
+          else
+            [[ "$MOBILE_CUSTOMER_RESULT" == "skipped" ]]
+            echo "Customer Flutter verification explicitly skipped: no customer mobile paths changed."
+          fi
+          if [[ "$MOBILE_PRO_REQUIRED" == "true" ]]; then
+            [[ "$MOBILE_PRO_RESULT" == "success" ]]
+          else
+            [[ "$MOBILE_PRO_RESULT" == "skipped" ]]
+            echo "Professional Flutter verification explicitly skipped: no professional mobile paths changed."
+          fi
+          if [[ "$MOBILE_CUSTOMER_NATIVE_REQUIRED" == "true" ]]; then
+            [[ "$MOBILE_CUSTOMER_ANDROID_RESULT" == "success" ]]
+            [[ "$MOBILE_CUSTOMER_IOS_RESULT" == "success" ]]
+          else
+            [[ "$MOBILE_CUSTOMER_ANDROID_RESULT" == "skipped" ]]
+            [[ "$MOBILE_CUSTOMER_IOS_RESULT" == "skipped" ]]
+            echo "Customer native builds explicitly skipped: no customer runner/plugin/app runtime paths changed."
+          fi
+          if [[ "$MOBILE_PRO_NATIVE_REQUIRED" == "true" ]]; then
+            [[ "$MOBILE_PRO_ANDROID_RESULT" == "success" ]]
+            [[ "$MOBILE_PRO_IOS_RESULT" == "success" ]]
+          else
+            [[ "$MOBILE_PRO_ANDROID_RESULT" == "skipped" ]]
+            [[ "$MOBILE_PRO_IOS_RESULT" == "skipped" ]]
+            echo "Professional native builds explicitly skipped: no professional runner/plugin/app runtime paths changed."
+          fi

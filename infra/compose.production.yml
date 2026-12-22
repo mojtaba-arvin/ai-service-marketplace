@@ -1,0 +1,265 @@
+services:
+  postgres:
+    image: postgis/postgis:17-3.5
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    networks: [private]
+
+  migrate:
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+    image: ai-service-marketplace-api:release
+    entrypoint: ["/app/migrate"]
+    restart: "no"
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [private]
+
+  api:
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+    image: ai-service-marketplace-api:release
+    restart: unless-stopped
+    environment:
+      APP_ENV: production
+      HTTP_ADDR: ":8080"
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL}
+      OTP_DELIVERY_URL: ${OTP_DELIVERY_URL:?set OTP_DELIVERY_URL}
+      OTP_DELIVERY_TOKEN: ${OTP_DELIVERY_TOKEN:?set OTP_DELIVERY_TOKEN}
+      OTP_PEPPER: ${OTP_PEPPER:?set OTP_PEPPER}
+      SESSION_PEPPER: ${SESSION_PEPPER:?set SESSION_PEPPER}
+      OFFLINE_SYNC_ENCRYPTION_KEY: ${OFFLINE_SYNC_ENCRYPTION_KEY:-}
+      OFFLINE_SYNC_ACTIVE_KEY_ID: ${OFFLINE_SYNC_ACTIVE_KEY_ID:-legacy}
+      OFFLINE_SYNC_ENCRYPTION_KEYS: ${OFFLINE_SYNC_ENCRYPTION_KEYS:-}
+      DEFAULT_TENANT_ID: ${DEFAULT_TENANT_ID:?set DEFAULT_TENANT_ID}
+      DEFAULT_MARKET_CODE: ${DEFAULT_MARKET_CODE:?set DEFAULT_MARKET_CODE to a two-letter ISO country code}
+      CONSENT_POLICIES_JSON: "${CONSENT_POLICIES_JSON:?set CONSENT_POLICIES_JSON to the deployment-approved JSON policy registry}"
+      BOOTSTRAP_OPERATOR_PHONE: ${BOOTSTRAP_OPERATOR_PHONE:?set BOOTSTRAP_OPERATOR_PHONE in E.164 format}
+      EVIDENCE_STORAGE_ROOT: /var/lib/ai-service-marketplace/evidence
+      EVIDENCE_ACTIVE_KEY_ID: ${EVIDENCE_ACTIVE_KEY_ID:-}
+      EVIDENCE_ENCRYPTION_KEYS: ${EVIDENCE_ENCRYPTION_KEYS:-}
+      EVIDENCE_MAX_BYTES: ${EVIDENCE_MAX_BYTES:-10485760}
+      EVIDENCE_MAX_PER_REPORT: ${EVIDENCE_MAX_PER_REPORT:-5}
+      EVIDENCE_ALLOWED_MEDIA_TYPES: ${EVIDENCE_ALLOWED_MEDIA_TYPES:-}
+      EVIDENCE_CLAMD_ADDRESS: ${EVIDENCE_CLAMD_ADDRESS:-}
+      EVIDENCE_RETENTION_DAYS: ${EVIDENCE_RETENTION_DAYS:-}
+    volumes:
+      - evidence_data:/var/lib/ai-service-marketplace/evidence
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      evidence-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/readyz || exit 1"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+      start_period: 30s
+    networks: [private]
+
+  evidence-retention-worker:
+    profiles: ["evidence-retention"]
+    image: ai-service-marketplace-api:release
+    entrypoint: ["/app/evidence-retention-worker"]
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL}
+      EVIDENCE_STORAGE_ROOT: /var/lib/ai-service-marketplace/evidence
+      EVIDENCE_ACTIVE_KEY_ID: ${EVIDENCE_ACTIVE_KEY_ID:-}
+      EVIDENCE_ENCRYPTION_KEYS: ${EVIDENCE_ENCRYPTION_KEYS:-}
+      EVIDENCE_MAX_BYTES: ${EVIDENCE_MAX_BYTES:-10485760}
+      EVIDENCE_MAX_PER_REPORT: ${EVIDENCE_MAX_PER_REPORT:-5}
+      EVIDENCE_ALLOWED_MEDIA_TYPES: ${EVIDENCE_ALLOWED_MEDIA_TYPES:-}
+      EVIDENCE_CLAMD_ADDRESS: ${EVIDENCE_CLAMD_ADDRESS:-}
+      EVIDENCE_RETENTION_DAYS: ${EVIDENCE_RETENTION_DAYS:-}
+      EVIDENCE_RETENTION_POLL_SECONDS: ${EVIDENCE_RETENTION_POLL_SECONDS:-30}
+      EVIDENCE_RETENTION_BATCH_SIZE: ${EVIDENCE_RETENTION_BATCH_SIZE:-25}
+      EVIDENCE_RETENTION_LEASE_SECONDS: ${EVIDENCE_RETENTION_LEASE_SECONDS:-60}
+      EVIDENCE_ORPHAN_INVENTORY_INTERVAL_SECONDS: ${EVIDENCE_ORPHAN_INVENTORY_INTERVAL_SECONDS:-3600}
+    volumes:
+      - evidence_data:/var/lib/ai-service-marketplace/evidence
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      evidence-init:
+        condition: service_completed_successfully
+    networks: [private]
+
+  web:
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+    image: ai-service-marketplace-web:release
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOSTNAME: "0.0.0.0"
+      MARKETPLACE_PUBLIC_ORIGIN: ${MARKETPLACE_PUBLIC_ORIGIN:-https://${SITE_ADDRESS}}
+      MARKETPLACE_API_INTERNAL_URL: http://api:8080
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3000').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks: [private]
+
+  dispatch-worker:
+    image: ai-service-marketplace-api:release
+    entrypoint: ["/app/dispatch-worker"]
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    networks: [private]
+
+  outbox-worker:
+    profiles: ["outbox"]
+    image: ai-service-marketplace-api:release
+    entrypoint: ["/app/outbox-worker"]
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL}
+      OUTBOX_WORKER_ID: ${OUTBOX_WORKER_ID:-marketplace-outbox-1}
+      OUTBOX_PUBLISH_URL: ${OUTBOX_PUBLISH_URL:-}
+      OUTBOX_PUBLISH_TOKEN: ${OUTBOX_PUBLISH_TOKEN:-}
+      B2B_WEBHOOK_DELIVERY_ENABLED: ${B2B_WEBHOOK_DELIVERY_ENABLED:-false}
+      B2B_WEBHOOK_COMPATIBILITY_EVIDENCE_REF: ${B2B_WEBHOOK_COMPATIBILITY_EVIDENCE_REF:-}
+      B2B_WEBHOOK_SECRET_LIFECYCLE_EVIDENCE_REF: ${B2B_WEBHOOK_SECRET_LIFECYCLE_EVIDENCE_REF:-}
+      B2B_WEBHOOK_ALLOWED_EVENT_TYPES: ${B2B_WEBHOOK_ALLOWED_EVENT_TYPES:-}
+      B2B_WEBHOOK_SECRET_DIR: /run/secrets/b2b-webhooks
+      B2B_WEBHOOK_METRICS_ADDR: 127.0.0.1:9091
+    volumes:
+      - ${B2B_WEBHOOK_SECRET_HOST_DIR:-./b2b-webhook-secrets}:/run/secrets/b2b-webhooks:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:9091/readyz || exit 1"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+      start_period: 15s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    networks: [private]
+
+  analytics-worker:
+    profiles: ["analytics"]
+    image: ai-service-marketplace-api:release
+    entrypoint: ["/app/analytics-worker"]
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL}
+      ANALYTICS_TENANT_ID: ${ANALYTICS_TENANT_ID:-}
+      ANALYTICS_GENERATION_ID: ${ANALYTICS_GENERATION_ID:-}
+      ANALYTICS_WORKER_ID: ${ANALYTICS_WORKER_ID:-marketplace-analytics-1}
+      ANALYTICS_REBUILD_CONFIRM: ${ANALYTICS_REBUILD_CONFIRM:-}
+      ANALYTICS_REBUILD_MODE: ${ANALYTICS_REBUILD_MODE:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    networks: [private]
+
+
+  growth-recurrence-worker:
+    profiles: ["growth-recurrence"]
+    image: ai-service-marketplace-api:release
+    entrypoint: ["/app/growth-worker"]
+    restart: "no"
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL}
+      GROWTH_RECURRENCE_WORKER_ENABLED: ${GROWTH_RECURRENCE_WORKER_ENABLED:-false}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    networks: [private]
+
+
+  offline-sync-key-rotation:
+    profiles: ["offline-sync-key-rotation"]
+    image: ai-service-marketplace-api:release
+    entrypoint: ["/app/offline-key-rotation"]
+    restart: "no"
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL}
+      OFFLINE_SYNC_ENCRYPTION_KEY: ${OFFLINE_SYNC_ENCRYPTION_KEY:-}
+      OFFLINE_SYNC_ACTIVE_KEY_ID: ${OFFLINE_SYNC_ACTIVE_KEY_ID:-legacy}
+      OFFLINE_SYNC_ENCRYPTION_KEYS: ${OFFLINE_SYNC_ENCRYPTION_KEYS:-}
+      OFFLINE_SYNC_ROTATION_CONFIRM: ${OFFLINE_SYNC_ROTATION_CONFIRM:-}
+      OFFLINE_SYNC_ROTATION_ID: ${OFFLINE_SYNC_ROTATION_ID:-}
+      OFFLINE_SYNC_ROTATION_BATCH_SIZE: ${OFFLINE_SYNC_ROTATION_BATCH_SIZE:-100}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    networks: [private]
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS to a DNS name pointing at this host}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+    networks: [private]
+
+  evidence-init:
+    image: alpine:3.21
+    user: "0:0"
+    command: ["sh", "-c", "mkdir -p /evidence && chown 10001:10001 /evidence && chmod 0700 /evidence"]
+    restart: "no"
+    volumes:
+      - evidence_data:/evidence
+
+volumes:
+  evidence_data:
+  postgres_data:
+  caddy_data:
+  caddy_config:
+
+networks:
+  private:
+    driver: bridge

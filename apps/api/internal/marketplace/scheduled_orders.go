@@ -1,0 +1,348 @@
+package marketplace
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/outbox"
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/serviceforms"
+)
+
+var (
+ ErrInvalidOrderRequest = errors.New("invalid scheduled order request")
+ ErrServiceFormAnswersRequired = errors.New("published service form answers are required")
+ ErrServiceFormAnswersInvalid = errors.New("service form answers are invalid")
+)
+
+func validOrderArea(country,region,city,area string) bool {
+	if len(country)!=2 || country[0]<'A' || country[0]>'Z' || country[1]<'A' || country[1]>'Z' { return false }
+	return region!="" && city!="" && area!="" && len(region)<=100 && len(city)<=100 && len(area)<=100
+}
+
+func sameScheduledOrder(existing Order,menuID string,scheduledAt time.Time,country,region,city,area string,existingMenuID string) bool {
+	return existingMenuID==menuID && existing.ScheduledAt!=nil && existing.ScheduledAt.Equal(scheduledAt) &&
+		existing.CountryCode!=nil && *existing.CountryCode==country &&
+		existing.RegionCode!=nil && *existing.RegionCode==region &&
+		existing.CityCode!=nil && *existing.CityCode==city &&
+		existing.AreaCode!=nil && *existing.AreaCode==area
+}
+
+// CreateScheduledOrder creates a customer-owned order with an immutable price
+// version and service-area/schedule snapshot. Replays return the original only
+// when every request dimension matches the original idempotency payload.
+func (s *Store) CreateScheduledOrder(ctx context.Context,actor Actor,idempotencyKey,menuID string,
+ scheduledAt time.Time,country,region,city,area string) (Order,bool,error) {
+ return s.CreateScheduledOrderWithAnswers(ctx,actor,idempotencyKey,menuID,scheduledAt,country,region,city,area,nil)
+}
+
+// CreateScheduledOrderWithAnswers validates the active market questionnaire and
+// atomically stores its exact version and canonical answer snapshot with the order.
+func (s *Store) CreateScheduledOrderWithAnswers(ctx context.Context,actor Actor,idempotencyKey,menuID string,
+ scheduledAt time.Time,country,region,city,area string,answersJSON []byte) (Order,bool,error) {
+ return s.CreateScheduledOrderWithAddressAndAnswers(ctx,actor,idempotencyKey,menuID,scheduledAt,country,region,city,area,"",answersJSON)
+}
+
+func (s *Store) CreateScheduledOrderWithAddressAndAnswers(ctx context.Context, actor Actor, idempotencyKey, menuID string,
+ scheduledAt time.Time, country, region, city, area, savedAddressID string, answersJSON []byte) (Order, bool, error) {
+	return s.createScheduledOrderWithPriceVersionAndAddressAndAnswers(ctx, actor, idempotencyKey, menuID, "", scheduledAt, country, region, city, area, savedAddressID, answersJSON)
+}
+
+// CreateScheduledOrderFromSubscription creates an occurrence using the exact
+// immutable price version approved in the customer's subscription snapshot.
+// It revalidates current market/catalog eligibility but never substitutes the
+// menu's latest active price version. Growth recurrence workers must use
+// CreateScheduledOrderForSubscriptionOccurrence to serialize subscription state with order creation.
+func (s *Store) CreateScheduledOrderFromSubscription(ctx context.Context, actor Actor, idempotencyKey, menuID, priceVersionID string,
+ scheduledAt time.Time, country, region, city, area, savedAddressID string, answersJSON []byte) (Order, bool, error) {
+	priceVersionID = strings.TrimSpace(priceVersionID)
+	if priceVersionID == "" {
+		return Order{}, false, ErrInvalidOrderRequest
+	}
+	return s.createScheduledOrderWithPriceVersionAndAddressAndAnswers(ctx, actor, idempotencyKey, menuID, priceVersionID, scheduledAt, country, region, city, area, savedAddressID, answersJSON)
+}
+
+func (s *Store) createScheduledOrderWithPriceVersionAndAddressAndAnswers(ctx context.Context, actor Actor, idempotencyKey, menuID, pinnedPriceVersionID string,
+ scheduledAt time.Time, country, region, city, area, savedAddressID string, answersJSON []byte) (Order, bool, error) {
+	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return Order{}, false, err
+	}
+	defer tx.Rollback(ctx)
+	order, created, err := s.createScheduledOrderWithTx(ctx, tx, actor, idempotencyKey, menuID, pinnedPriceVersionID,
+		scheduledAt, country, region, city, area, savedAddressID, answersJSON, true)
+	if err != nil {
+		return Order{}, false, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return Order{}, false, err
+	}
+	return order, created, nil
+}
+
+func (s *Store) createScheduledOrderWithTx(ctx context.Context, tx pgx.Tx, actor Actor, idempotencyKey, menuID, pinnedPriceVersionID string,
+ scheduledAt time.Time, country, region, city, area, savedAddressID string, answersJSON []byte, allowCreate bool) (Order, bool, error) {
+	var err error
+
+	if actor.Role!=RoleCustomer || actor.SubjectID=="" || actor.TenantID=="" {
+		return Order{},false,ErrForbidden
+	}
+	if err:=Authorize(actor,Resource{TenantID:actor.TenantID},ActionOrderCreate); err!=nil {
+		return Order{},false,err
+	}
+	idempotencyKey=strings.TrimSpace(idempotencyKey)
+	country=strings.ToUpper(strings.TrimSpace(country))
+	region=strings.TrimSpace(region); city=strings.TrimSpace(city); area=strings.TrimSpace(area)
+	now:=time.Now().UTC()
+	scheduledAt=scheduledAt.UTC().Truncate(time.Microsecond)
+	if idempotencyKey=="" || len(idempotencyKey)>200 || menuID=="" ||
+		scheduledAt.Before(now.Add(30*time.Minute)) || scheduledAt.After(now.Add(90*24*time.Hour)) ||
+		!validOrderArea(country,region,city,area) || len(answersJSON)>16*1024 {
+		return Order{},false,ErrInvalidOrderRequest
+	}
+ canonicalAnswers,canonicalErr:=canonicalFormAnswers(answersJSON)
+ if canonicalErr!=nil{return Order{},false,ErrServiceFormAnswersInvalid}
+
+
+	var prior Order
+	var priorMenuID string
+ var priorAnswers *string
+ var priorSavedAddressID *string
+	err=tx.QueryRow(ctx,`
+		SELECT o.id,o.customer_id,o.amount_minor,o.currency,o.status,o.price_version_id,v.menu_id,
+			o.scheduled_at,o.country_code,o.region_code,o.city_code,o.area_code,a.answers::text,o.saved_address_id
+		FROM orders o JOIN service_price_versions v ON v.id=o.price_version_id
+ LEFT JOIN order_service_form_answers a ON a.order_id=o.id
+		WHERE o.customer_id=$1 AND o.idempotency_key=$2 AND o.tenant_id=$3
+	`,actor.SubjectID,idempotencyKey,actor.TenantID).Scan(&prior.ID,&prior.CustomerID,&prior.AmountMinor,&prior.Currency,
+		&prior.Status,&prior.PriceVersionID,&priorMenuID,&prior.ScheduledAt,&prior.CountryCode,
+		&prior.RegionCode,&prior.CityCode,&prior.AreaCode,&priorAnswers,&priorSavedAddressID)
+	if err==nil {
+		if !sameScheduledOrder(prior,menuID,scheduledAt,country,region,city,area,priorMenuID) || !samePinnedPriceVersion(prior,pinnedPriceVersionID) || !sameFormAnswers(priorAnswers,canonicalAnswers) || !sameSavedAddressID(priorSavedAddressID,savedAddressID) {
+			return Order{},false,ErrOrderIdempotencyConflict
+		}
+		return prior,false,nil
+	}
+	if !errors.Is(err,pgx.ErrNoRows) { return Order{},false,err }
+
+	if !allowCreate {
+		return Order{}, false, ErrServiceSubscriptionStateConflict
+	}
+
+	var version PriceVersion
+	if pinnedPriceVersionID == "" {
+		err = tx.QueryRow(ctx, `
+			SELECT v.id,v.menu_id,v.version_no,v.amount_minor,v.currency,v.created_at
+			FROM service_price_menus m JOIN service_price_versions v ON v.id=m.active_version_id
+			WHERE m.id=$1 FOR SHARE OF m
+		`, menuID).Scan(&version.ID, &version.MenuID, &version.VersionNo, &version.AmountMinor, &version.Currency, &version.CreatedAt)
+	} else {
+		err = tx.QueryRow(ctx, `
+			SELECT v.id,v.menu_id,v.version_no,v.amount_minor,v.currency,v.created_at
+			FROM service_price_menus m JOIN service_price_versions v ON v.menu_id=m.id
+			WHERE m.id=$1 AND v.id=$2 FOR SHARE OF m,v
+		`, menuID, pinnedPriceVersionID).Scan(&version.ID, &version.MenuID, &version.VersionNo, &version.AmountMinor, &version.Currency, &version.CreatedAt)
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		if pinnedPriceVersionID != "" {
+			return Order{}, false, ErrPriceUnavailable
+		}
+		return Order{}, false, ErrPriceMenuNotFound
+	}
+	if err != nil {
+		return Order{}, false, err
+	}
+	var categoryID string
+	if err=tx.QueryRow(ctx,`SELECT category_id FROM service_price_menus WHERE id=$1`,menuID).Scan(&categoryID); err!=nil {
+		return Order{},false,err
+	}
+	enabled,err:=categoryAvailableForOrder(ctx,tx,categoryID)
+	if err!=nil { return Order{},false,err }
+	if !enabled { return Order{},false,ErrPriceUnavailable }
+
+	var marketCurrency,marketLocale string
+	err=tx.QueryRow(ctx,`SELECT currency,default_locale FROM markets WHERE code=$1 AND enabled=true`,country).Scan(&marketCurrency,&marketLocale)
+	if errors.Is(err,pgx.ErrNoRows) { return Order{},false,ErrMarketUnavailable }
+	if err!=nil { return Order{},false,err }
+	if marketCurrency!=version.Currency { return Order{},false,ErrPriceUnavailable }
+	var marketVisible bool
+	err=tx.QueryRow(ctx,`
+		SELECT EXISTS(
+			SELECT 1 FROM market_category_visibility
+			WHERE market_code=$1 AND category_id=$2 AND visible=true
+		)
+	`,country,categoryID).Scan(&marketVisible)
+	if err!=nil { return Order{},false,err }
+	if !marketVisible { return Order{},false,ErrPriceUnavailable }
+
+ // Resolve the active questionnaire only for a new order; replays above retain
+ // their original version even if a newer form has since been published.
+ var formID string
+ var formSchema []byte
+ var formVersion int
+ var serviceCode,locale string
+ err=tx.QueryRow(ctx,`
+  SELECT f.id,f.schema,f.version_no,m.service_code,f.locale
+  FROM markets mk JOIN service_form_versions f ON f.market_code=mk.code AND f.locale=mk.default_locale
+   AND f.menu_id=$1 AND f.status='published'
+  JOIN service_price_menus m ON m.id=f.menu_id
+  WHERE mk.code=$2 AND mk.enabled=true
+ `,menuID,country).Scan(&formID,&formSchema,&formVersion,&serviceCode,&locale)
+ if errors.Is(err,pgx.ErrNoRows) {
+  if len(canonicalAnswers)>0{return Order{},false,ErrServiceFormAnswersInvalid}
+  err=nil
+ } else if err!=nil { return Order{},false,err
+ } else {
+  if len(canonicalAnswers)==0{return Order{},false,ErrServiceFormAnswersRequired}
+  definition,decodeErr:=decodeServiceFormSchema(formSchema,serviceCode,locale,formVersion)
+  if decodeErr!=nil{return Order{},false,fmt.Errorf("%w: published schema is invalid",ErrServiceFormAnswersInvalid)}
+  if validateErr:=serviceforms.ValidateAnswers(definition,canonicalAnswers);validateErr!=nil{return Order{},false,fmt.Errorf("%w: %v",ErrServiceFormAnswersInvalid,validateErr)}
+ }
+ var addressSnapshot []byte
+ if savedAddressID!="" {
+  err=tx.QueryRow(ctx,`
+   SELECT jsonb_build_object(
+    'id',id,'label',label,'address_line1',address_line1,'address_line2',address_line2,
+    'locality',locality,'region',region,'postal_code',postal_code,'country_code',country_code,
+    'formatted_address',formatted_address,'latitude',latitude,'longitude',longitude
+   )
+   FROM customer_addresses
+   WHERE id=$1 AND identity_id=$2 AND tenant_id=$3 AND market_code=$4 AND locale=$5
+   FOR SHARE
+  `,savedAddressID,actor.SubjectID,actor.TenantID,country,marketLocale).Scan(&addressSnapshot)
+  if errors.Is(err,pgx.ErrNoRows) { return Order{},false,ErrAddressNotFound }
+  if err!=nil { return Order{},false,err }
+ }
+	id,err:=newID()
+	if err!=nil { return Order{},false,err }
+	var createdID string
+	err=tx.QueryRow(ctx,`
+		INSERT INTO orders(id,customer_id,idempotency_key,amount_minor,currency,status,price_version_id,
+			scheduled_at,country_code,region_code,city_code,area_code,tenant_id,saved_address_id,order_address_snapshot,order_address_snapshot_at)
+		VALUES($1,$2,$3,$4,$5,'requested',$6,$7,$8,$9,$10,$11,$12,NULLIF($13,''),$14::jsonb,CASE WHEN $13='' THEN NULL ELSE now() END)
+		ON CONFLICT(customer_id,idempotency_key) DO NOTHING
+		RETURNING id
+	`,id,actor.SubjectID,idempotencyKey,version.AmountMinor,version.Currency,version.ID,
+		scheduledAt,country,region,city,area,actor.TenantID,savedAddressID,addressSnapshot).Scan(&createdID)
+	if errors.Is(err,pgx.ErrNoRows) {
+		var existing Order
+		var existingMenuID string
+  var existingSavedAddressID *string
+		err=tx.QueryRow(ctx,`
+			SELECT o.id,o.customer_id,o.amount_minor,o.currency,o.status,o.price_version_id,v.menu_id,
+				o.scheduled_at,o.country_code,o.region_code,o.city_code,o.area_code,o.saved_address_id
+			FROM orders o JOIN service_price_versions v ON v.id=o.price_version_id
+			WHERE o.customer_id=$1 AND o.idempotency_key=$2 AND o.tenant_id=$3
+		`,actor.SubjectID,idempotencyKey,actor.TenantID).Scan(&existing.ID,&existing.CustomerID,&existing.AmountMinor,&existing.Currency,
+			&existing.Status,&existing.PriceVersionID,&existingMenuID,&existing.ScheduledAt,&existing.CountryCode,
+			&existing.RegionCode,&existing.CityCode,&existing.AreaCode,&existingSavedAddressID)
+		if errors.Is(err,pgx.ErrNoRows) { return Order{},false,ErrOrderIdempotencyConflict }
+		if err!=nil { return Order{},false,err }
+		if !sameScheduledOrder(existing,menuID,scheduledAt,country,region,city,area,existingMenuID) || !samePinnedPriceVersion(existing,pinnedPriceVersionID) || !sameSavedAddressID(existingSavedAddressID,savedAddressID) {
+			return Order{},false,ErrOrderIdempotencyConflict
+		}
+		return existing,false,nil
+	}
+	if err!=nil { return Order{},false,err }
+ if formID!="" {
+  if _,err=tx.Exec(ctx,`INSERT INTO order_service_form_answers(order_id,form_version_id,answers,submitted_by) VALUES($1,$2,$3::jsonb,$4)`,id,formID,canonicalAnswers,actor.SubjectID);err!=nil{return Order{},false,err}
+ }
+
+	// Booking creation does not represent a payment authorization or funds hold.
+	// Financial postings are created only by an explicit payment workflow.
+	eventData:=map[string]any{
+		"order_id":id,
+		"status":"requested",
+		"price_version_id":version.ID,
+		"scheduled_at":scheduledAt,
+	}
+	if formID!="" { eventData["service_form_version_id"]=formID }
+	payload,err:=json.Marshal(eventData)
+	if err!=nil { return Order{},false,err }
+	eventID,err:=newID()
+	if err!=nil { return Order{},false,err }
+	if _,err=outbox.AppendDomainEvent(ctx,tx,outbox.DomainEvent{
+		ID:eventID,
+		Type:"order.created",
+		Version:1,
+		OccurredAt:now,
+		TenantID:actor.TenantID,
+		Aggregate:outbox.EventAggregate{Type:"order",ID:id},
+		Metadata:map[string]string{"market_code":country},
+		Data:payload,
+	});err!=nil {
+		return Order{},false,err
+	}
+	return Order{ID:id,CustomerID:actor.SubjectID,AmountMinor:version.AmountMinor,Currency:version.Currency,
+		Status:"requested",PriceVersionID:&version.ID,ScheduledAt:&scheduledAt,
+		CountryCode:&country,RegionCode:&region,CityCode:&city,AreaCode:&area},true,nil
+
+}
+
+// CreateScheduledOrderForSubscriptionOccurrence serializes the active-subscription
+// check with order creation by holding the Pricing subscription row lock until
+// the order and outbox event commit. Existing idempotent orders remain replayable
+// after pause/cancel; a new occurrence cannot be created after the transition.
+func (s *Store) CreateScheduledOrderForSubscriptionOccurrence(ctx context.Context, actor Actor, subscriptionID, idempotencyKey string,
+ scheduledAt time.Time, region, city, area, savedAddressID string, answersJSON []byte) (Order, bool, error) {
+	subscriptionID = strings.TrimSpace(subscriptionID)
+	if subscriptionID == "" {
+		return Order{}, false, ErrInvalidOrderRequest
+	}
+	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return Order{}, false, err
+	}
+	defer tx.Rollback(ctx)
+	if err = authorizeMembershipTx(ctx, tx, actor, RoleCustomer); err != nil {
+		return Order{}, false, err
+	}
+	subscription, err := loadServiceSubscriptionTx(ctx, tx, subscriptionID, actor.TenantID, true)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Order{}, false, ErrServiceSubscriptionNotFound
+	}
+	if err != nil {
+		return Order{}, false, err
+	}
+	if subscription.CustomerIdentityID != actor.SubjectID {
+		return Order{}, false, ErrForbidden
+	}
+	pkg, err := loadServicePackageTx(ctx, tx, subscription.PackageID)
+	if err != nil {
+		return Order{}, false, err
+	}
+	order, created, err := s.createScheduledOrderWithTx(ctx, tx, actor, idempotencyKey,
+		pkg.PriceMenuID, subscription.PriceVersionID, scheduledAt, pkg.MarketCode,
+		region, city, area, savedAddressID, answersJSON, subscription.State == "active")
+	if err != nil {
+		return Order{}, false, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return Order{}, false, err
+	}
+	return order, created, nil
+}
+
+func samePinnedPriceVersion(existing Order, pinnedPriceVersionID string) bool {
+	if pinnedPriceVersionID == "" {
+		return true
+	}
+	return existing.PriceVersionID != nil && *existing.PriceVersionID == pinnedPriceVersionID
+}
+
+// canonicalFormAnswers normalizes JSON key ordering for semantic idempotency.
+func canonicalFormAnswers(raw []byte)([]byte,error){
+ if len(raw)==0{return nil,nil};var value any;dec:=json.NewDecoder(strings.NewReader(string(raw)));dec.UseNumber();if err:=dec.Decode(&value);err!=nil{return nil,err};if err:=dec.Decode(new(any));!errors.Is(err,io.EOF){return nil,errors.New("trailing JSON")};return json.Marshal(value)
+}
+func sameFormAnswers(stored *string,submitted []byte)bool{if stored==nil{return len(submitted)==0};storedCanonical,storedErr:=canonicalFormAnswers([]byte(*stored));submittedCanonical,submittedErr:=canonicalFormAnswers(submitted);return storedErr==nil&&submittedErr==nil&&bytes.Equal(submittedCanonical,storedCanonical)}
+
+func sameSavedAddressID(stored *string, submitted string) bool {
+ if submitted=="" { return stored==nil || *stored=="" }
+ return stored!=nil && *stored==submitted
+}

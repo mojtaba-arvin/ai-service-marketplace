@@ -1,0 +1,29 @@
+plugins {
+    id 'org.jetbrains.kotlin.jvm' version '2.4.20'
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+}
+
+sourceSets {
+    main {
+        kotlin {
+            srcDir '../src/main/kotlin'
+            include '**/OfflineQueueEnvelope.kt'
+        }
+    }
+    test {
+        kotlin {
+            srcDir '../src/test/kotlin'
+        }
+    }
+}
+
+test {
+    useJUnit()
+}
