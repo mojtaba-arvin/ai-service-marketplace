@@ -15,13 +15,13 @@ void main() {
   testWidgets('updates and deactivates service areas and market membership', (
     tester,
   ) async {
-    final server = await createTestHttpServer(tester);
+    final server = await createTestHttpServer();
     var membershipActive = true;
     var areaActive = true;
     var areaVersion = 4;
     var areaCode = 'CENTRAL';
     final ifMatches = <String>[];
-    final subscription = await listenTestHttpServer(tester, server, (request) {
+    final subscription = await listenTestHttpServer(server, (request) {
       unawaited(() async {
         if (request.uri.path == '/v1/professional/markets' &&
             request.method == 'GET') {
@@ -139,12 +139,12 @@ void main() {
     });
     final api = MarketplaceApi(
       baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
-      client: await createTestHttpClientAsync(tester),
+      client: await createTestHttpClient(),
       accessTokenProvider: () async => 'test-access-token',
     );
     addTearDown(() async {
       api.close(force: true);
-      await closeTestHttpServer(tester, server, subscription);
+      await closeTestHttpServer(server, subscription);
     });
 
     await tester.pumpWidget(
@@ -208,7 +208,7 @@ void main() {
   testWidgets('manages weekly availability and date exceptions with ETags', (
     tester,
   ) async {
-    final server = await createTestHttpServer(tester);
+    final server = await createTestHttpServer();
     var version = 2;
     var schedule = <String, dynamic>{
       'timezone': 'Europe/Berlin',
@@ -233,7 +233,7 @@ void main() {
       ],
     };
     final ifMatches = <String>[];
-    final subscription = await listenTestHttpServer(tester, server, (request) {
+    final subscription = await listenTestHttpServer(server, (request) {
       unawaited(() async {
         if (request.uri.path == '/v1/professional/markets') {
           await _writeJson(request, {
@@ -320,12 +320,12 @@ void main() {
     });
     final api = MarketplaceApi(
       baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
-      client: await createTestHttpClientAsync(tester),
+      client: await createTestHttpClient(),
       accessTokenProvider: () async => 'test-access-token',
     );
     addTearDown(() async {
       api.close(force: true);
-      await closeTestHttpServer(tester, server, subscription);
+      await closeTestHttpServer(server, subscription);
     });
 
     await tester.pumpWidget(
