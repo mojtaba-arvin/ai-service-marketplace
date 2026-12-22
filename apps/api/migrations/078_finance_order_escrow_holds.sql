@@ -34,7 +34,34 @@ CREATE TABLE escrow_holds (
     CHECK (policy_snapshot->>'version' = policy_version),
     CHECK (policy_snapshot->>'market_code' = market_code),
     CHECK (policy_snapshot->>'currency' = currency::text)
+
 );
+
+CREATE FUNCTION prevent_escrow_hold_identity_mutation() RETURNS trigger
+LANGUAGE plpgsql AS $
+BEGIN
+    IF NEW.id IS DISTINCT FROM OLD.id
+       OR NEW.tenant_id IS DISTINCT FROM OLD.tenant_id
+       OR NEW.order_id IS DISTINCT FROM OLD.order_id
+       OR NEW.payment_operation_id IS DISTINCT FROM OLD.payment_operation_id
+       OR NEW.market_code IS DISTINCT FROM OLD.market_code
+       OR NEW.amount_minor IS DISTINCT FROM OLD.amount_minor
+       OR NEW.currency IS DISTINCT FROM OLD.currency
+       OR NEW.idempotency_key IS DISTINCT FROM OLD.idempotency_key
+       OR NEW.request_hash IS DISTINCT FROM OLD.request_hash
+       OR NEW.policy_version IS DISTINCT FROM OLD.policy_version
+       OR NEW.policy_snapshot IS DISTINCT FROM OLD.policy_snapshot
+       OR NEW.expires_at IS DISTINCT FROM OLD.expires_at
+       OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+        RAISE EXCEPTION 'escrow hold identity and policy snapshot are immutable';
+    END IF;
+    RETURN NEW;
+END;
+$;
+
+CREATE TRIGGER escrow_holds_immutable_identity
+    BEFORE UPDATE ON escrow_holds
+    FOR EACH ROW EXECUTE FUNCTION prevent_escrow_hold_identity_mutation();
 
 CREATE UNIQUE INDEX escrow_holds_one_active_per_order_idx
     ON escrow_holds (tenant_id, order_id)
