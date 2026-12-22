@@ -49,6 +49,7 @@ func newFinanceLedgerMappingPool(t *testing.T) (*pgxpool.Pool, func()) {
 		"033_incident_report_intake.sql", "040_finance_rule_lifecycle.sql",
 		"041_operator_audit_read_grant.sql", "042_order_payment_attribution.sql", "052_identity_membership_lifecycle.sql",
 		"043_finance_ledger_account_mappings.sql",
+		"078_finance_order_escrow_holds.sql",
 	} {
 		raw, readErr := os.ReadFile(filepath.Join("..", "..", "migrations", name))
 		if readErr != nil {
@@ -322,5 +323,29 @@ func TestFinanceLedgerAccountMappingConcurrentCreateAndRollbackPostgres(t *testi
 	}
 	if count != 0 {
 		t.Fatalf("mapping row must roll back with failed audit append; got %d", count)
+	}
+}
+
+
+func TestFinanceLedgerEscrowMappingKindRequiresExplicitOperatorConfiguration(t *testing.T) {
+	pool, cleanup := newFinanceLedgerMappingPool(t)
+	defer cleanup()
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	store := &Store{DB: pool}
+	tenantID := "finance-escrow-" + newTestID(t)
+	seedFinanceLedgerMappingMarket(t, ctx, pool)
+	_, operator, _ := seedFinanceLedgerMappingAuthority(t, ctx, pool, store, tenantID)
+	debit, credit := seedFinanceLedgerMappingAccounts(t, ctx, store, newTestID(t))
+
+	mapping, err := store.CreateFinanceLedgerAccountMapping(ctx, operator, FinanceLedgerAccountMappingInput{
+		MarketID: "OM", Currency: "OMR", Kind: "escrow", ValueClass: "cash",
+		DebitAccountCode: debit.Code, CreditAccountCode: credit.Code,
+	}, "Explicit adopter-approved escrow hold mapping")
+	if err != nil {
+		t.Fatalf("create explicit escrow mapping: %v", err)
+	}
+	if mapping.Kind != "escrow" || mapping.Status != "active" || mapping.TenantID != tenantID {
+		t.Fatalf("unexpected escrow mapping: %#v", mapping)
 	}
 }

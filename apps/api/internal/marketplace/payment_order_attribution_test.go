@@ -347,3 +347,33 @@ func TestOrderPaymentAttributionConcurrencyAndCompetingCapturePostgres(t *testin
 		t.Fatalf("a second live capture must not replace the authoritative source: created=%v err=%v", created, err)
 	}
 }
+
+
+func TestBeginOrderPaymentAuthorizationIsIdempotentAndOrderScoped(t *testing.T) {
+	pool, cleanup := newOrderPaymentAttributionPool(t)
+	defer cleanup()
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	store := &Store{DB: pool}
+	tenantID := "tenant-" + newTestID(t)
+	seedOrderPaymentAttributionMarket(t, ctx, pool, "OM", "OMR", false)
+	actor := seedOrderPaymentAttributionCustomer(t, ctx, pool, tenantID)
+	orderID := seedOrderPaymentAttributionOrder(t, ctx, pool, tenantID, actor.SubjectID, "requested", "OM", "OMR", 5000)
+
+	op, created, err := store.BeginOrderPaymentAuthorization(ctx, actor, orderID, "fake", "order-authorize-"+newTestID(t))
+	if err != nil || !created || op.OperationType != "authorize" || op.AmountMinor != 5000 || op.Currency != "OMR" || op.Status != "pending" {
+		t.Fatalf("begin order authorization: %#v created=%v err=%v", op, created, err)
+	}
+	replay, created, err := store.BeginOrderPaymentAuthorization(ctx, actor, orderID, "fake", op.IdempotencyKey)
+	if err != nil || created || replay.ID != op.ID {
+		t.Fatalf("identical authorization must replay: %#v created=%v err=%v", replay, created, err)
+	}
+	otherOrder := seedOrderPaymentAttributionOrder(t, ctx, pool, tenantID, actor.SubjectID, "requested", "OM", "OMR", 5000)
+	if _, _, err = store.BeginOrderPaymentAuthorization(ctx, actor, otherOrder, "fake", op.IdempotencyKey); !errors.Is(err, ErrPaymentIdempotencyConflict) {
+		t.Fatalf("authorization key must not be reused for another order: %v", err)
+	}
+	var operationType string
+	if err = pool.QueryRow(ctx, `SELECT operation_type FROM payment_operations WHERE id=$1`, op.ID).Scan(&operationType); err != nil || operationType != "authorize" {
+		t.Fatalf("persisted operation type = %q err=%v", operationType, err)
+	}
+}

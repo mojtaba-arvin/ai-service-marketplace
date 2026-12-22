@@ -333,3 +333,165 @@ func (s *Store) AttributeSuccessfulOrderCapture(
 	}
 	return attribution, nil
 }
+
+
+type orderPaymentSource struct {
+	TenantID    string
+	OrderID     string
+	CustomerID  string
+	MarketCode  string
+	AmountMinor int64
+	Currency    string
+	Status      string
+}
+
+func orderEscrowStatusEligible(status string) bool {
+	switch status {
+	case "requested", "accepted", "in_progress":
+		return true
+	default:
+		return false
+	}
+}
+
+// beginOrderPaymentAuthorizationTx records a tenant- and order-attributed
+// authorization operation inside the caller's transaction. It deliberately
+// does not call a provider.
+func (s *Store) beginOrderPaymentAuthorizationTx(
+	ctx context.Context,
+	tx pgx.Tx,
+	actor Actor,
+	orderID, providerCode, idempotencyKey string,
+) (PaymentOperation, bool, orderPaymentSource, error) {
+	providerCode = strings.ToLower(strings.TrimSpace(providerCode))
+	idempotencyKey = strings.TrimSpace(idempotencyKey)
+	orderID = strings.TrimSpace(orderID)
+	if actor.Role != RoleCustomer || strings.TrimSpace(actor.SubjectID) == "" ||
+		strings.TrimSpace(actor.TenantID) == "" || orderID == "" ||
+		!validPaymentProviderCode(providerCode) || idempotencyKey == "" || len(idempotencyKey) > 200 {
+		return PaymentOperation{}, false, orderPaymentSource{}, ErrForbidden
+	}
+
+	var membershipID string
+	err := tx.QueryRow(ctx, `
+		SELECT id FROM identity_memberships
+		WHERE identity_id=$1 AND tenant_id=$2 AND role='customer' AND status='active'
+		FOR SHARE
+	`, actor.SubjectID, actor.TenantID).Scan(&membershipID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return PaymentOperation{}, false, orderPaymentSource{}, ErrForbidden
+	}
+	if err != nil {
+		return PaymentOperation{}, false, orderPaymentSource{}, err
+	}
+
+	var source orderPaymentSource
+	err = tx.QueryRow(ctx, `
+		SELECT customer_id,tenant_id,country_code,amount_minor,currency,status
+		FROM orders WHERE id=$1 AND tenant_id=$2
+		FOR UPDATE
+	`, orderID, actor.TenantID).Scan(
+		&source.CustomerID, &source.TenantID, &source.MarketCode,
+		&source.AmountMinor, &source.Currency, &source.Status,
+	)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && source.CustomerID != actor.SubjectID) {
+		return PaymentOperation{}, false, orderPaymentSource{}, ErrOrderNotFound
+	}
+	if err != nil {
+		return PaymentOperation{}, false, orderPaymentSource{}, err
+	}
+	if !orderPaymentStatusEligible(source.Status) || strings.TrimSpace(source.MarketCode) == "" ||
+		ValidateAmount(source.AmountMinor, strings.ToUpper(strings.TrimSpace(source.Currency))) != nil {
+		return PaymentOperation{}, false, orderPaymentSource{}, ErrOrderPaymentSourceIneligible
+	}
+	source.OrderID = orderID
+	source.Currency = strings.ToUpper(strings.TrimSpace(source.Currency))
+	source.MarketCode = strings.ToUpper(strings.TrimSpace(source.MarketCode))
+
+	var marketCurrency string
+	err = tx.QueryRow(ctx, `SELECT currency FROM markets WHERE code=$1 FOR SHARE`,
+		source.MarketCode).Scan(&marketCurrency)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && marketCurrency != source.Currency) {
+		return PaymentOperation{}, false, orderPaymentSource{}, ErrOrderPaymentSourceIneligible
+	}
+	if err != nil {
+		return PaymentOperation{}, false, orderPaymentSource{}, err
+	}
+
+	id, err := newID()
+	if err != nil {
+		return PaymentOperation{}, false, orderPaymentSource{}, err
+	}
+	op, err := scanPaymentOperation(tx.QueryRow(ctx, `
+		INSERT INTO payment_operations
+			(id,provider_code,operation_type,idempotency_key,amount_minor,currency,tenant_id,order_id)
+		VALUES($1,$2,'authorize',$3,$4,$5,$6,$7)
+		ON CONFLICT(provider_code,idempotency_key) DO NOTHING
+		RETURNING id,provider_code,operation_type,idempotency_key,amount_minor,currency,
+			status,external_reference,failure_code,created_at,updated_at
+	`, id, providerCode, idempotencyKey, source.AmountMinor, source.Currency, source.TenantID, source.OrderID))
+	created := err == nil
+	if errors.Is(err, pgx.ErrNoRows) {
+		op, err = scanPaymentOperation(tx.QueryRow(ctx, `
+			SELECT id,provider_code,operation_type,idempotency_key,amount_minor,currency,
+				status,external_reference,failure_code,created_at,updated_at
+			FROM payment_operations WHERE provider_code=$1 AND idempotency_key=$2
+			FOR UPDATE
+		`, providerCode, idempotencyKey))
+		if err != nil {
+			return PaymentOperation{}, false, orderPaymentSource{}, err
+		}
+		var existingTenantID, existingOrderID *string
+		if err = tx.QueryRow(ctx, `
+			SELECT tenant_id,order_id FROM payment_operations WHERE id=$1
+		`, op.ID).Scan(&existingTenantID, &existingOrderID); err != nil {
+			return PaymentOperation{}, false, orderPaymentSource{}, err
+		}
+		if op.OperationType != "authorize" || op.AmountMinor != source.AmountMinor ||
+			op.Currency != source.Currency || existingTenantID == nil || existingOrderID == nil ||
+			*existingTenantID != source.TenantID || *existingOrderID != source.OrderID {
+			return PaymentOperation{}, false, orderPaymentSource{}, ErrPaymentIdempotencyConflict
+		}
+		return op, false, source, nil
+	}
+	if err != nil {
+		return PaymentOperation{}, false, orderPaymentSource{}, err
+	}
+
+	eventID, err := newID()
+	if err != nil {
+		return PaymentOperation{}, false, orderPaymentSource{}, err
+	}
+	if _, err = tx.Exec(ctx, `
+		INSERT INTO payment_operation_events
+			(id,operation_id,event_type,from_status,to_status,details)
+		VALUES($1,$2,'created',NULL,'pending','tenant-scoped order authorization')
+	`, eventID, op.ID); err != nil {
+		return PaymentOperation{}, false, orderPaymentSource{}, err
+	}
+	return op, created, source, nil
+}
+
+// BeginOrderPaymentAuthorization derives tenant, customer, market, amount and
+// currency from the authenticated customer and persisted order. It records an
+// authorization operation only; provider calls are performed by an explicitly
+// injected application service, never by this method.
+func (s *Store) BeginOrderPaymentAuthorization(
+	ctx context.Context,
+	actor Actor,
+	orderID, providerCode, idempotencyKey string,
+) (PaymentOperation, bool, error) {
+	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return PaymentOperation{}, false, err
+	}
+	defer tx.Rollback(ctx)
+	op, created, _, err := s.beginOrderPaymentAuthorizationTx(ctx, tx, actor, orderID, providerCode, idempotencyKey)
+	if err != nil {
+		return PaymentOperation{}, false, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return PaymentOperation{}, false, err
+	}
+	return op, created, nil
+}
