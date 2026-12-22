@@ -22,26 +22,31 @@ HttpClient createTestHttpClient() {
   );
 }
 
-/// Starts a local HTTP server in the widget test's zone.
-Future<HttpServer> createTestHttpServer() =>
-    HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+/// Starts a local HTTP server outside the widget test's fake-async zone.
+Future<HttpServer> createTestHttpServer(WidgetTester tester) async =>
+    (await tester.runAsync(
+      () => HttpServer.bind(InternetAddress.loopbackIPv4, 0),
+    ))!;
 
-/// Registers a local HTTP handler in the widget test's zone.
+/// Registers a local HTTP handler outside the widget test's fake-async zone.
 ///
-/// The test's fake clock and [pumpNetworkAndSettle] drive the asynchronous
-/// response work. The caller owns the returned subscription for teardown.
+/// The caller owns the returned subscription for teardown.
 Future<StreamSubscription<HttpRequest>> listenTestHttpServer(
+  WidgetTester tester,
   HttpServer server,
   void Function(HttpRequest) onRequest,
-) async => server.listen(onRequest);
+) async => (await tester.runAsync(() => server.listen(onRequest)))!;
 
-/// Closes a local HTTP server and listener.
+/// Closes a local HTTP server and listener in the real-async zone.
 Future<void> closeTestHttpServer(
+  WidgetTester tester,
   HttpServer server,
   StreamSubscription<HttpRequest> subscription,
 ) async {
-  await subscription.cancel();
-  await server.close(force: true);
+  await tester.runAsync(() async {
+    await subscription.cancel();
+    await server.close(force: true);
+  });
 }
 
 /// Pumps real local HTTP work and a bounded number of widget frames.
@@ -50,14 +55,12 @@ Future<void> closeTestHttpServer(
 /// HttpClient responses need short real-async turns. Do not wait for all
 /// animations to settle because indeterminate loading indicators are expected.
 Future<void> pumpNetworkAndSettle(WidgetTester tester) async {
-  await tester.pump();
-  await tester.runAsync(() async {
-    await Future<void>.delayed(const Duration(milliseconds: 250));
-  });
-  await tester.pump();
-  await tester.pumpAndSettle(
-    const Duration(milliseconds: 100),
-    EnginePhase.sendSemanticsUpdate,
-    const Duration(seconds: 3),
-  );
+  // Advance transitions while avoiding an unbounded wait for loading spinners.
+  for (var attempt = 0; attempt < 3; attempt++) {
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    });
+    await tester.pump(const Duration(milliseconds: 100));
+  }
 }
