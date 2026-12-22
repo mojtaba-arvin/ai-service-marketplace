@@ -30,10 +30,10 @@ Future<HttpServer> createTestHttpServer() =>
 ///
 /// The test's fake clock and [pumpNetworkAndSettle] drive the asynchronous
 /// response work. The caller owns the returned subscription for teardown.
-StreamSubscription<HttpRequest> listenTestHttpServer(
+Future<StreamSubscription<HttpRequest>> listenTestHttpServer(
   HttpServer server,
   void Function(HttpRequest) onRequest,
-) => server.listen(onRequest);
+) async => server.listen(onRequest);
 
 /// Closes a local HTTP server and listener.
 Future<void> closeTestHttpServer(
