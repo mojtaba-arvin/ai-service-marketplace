@@ -39,7 +39,7 @@ Future<StreamSubscription<HttpRequest>> listenTestHttpServer(
   WidgetTester tester,
   HttpServer server,
   void Function(HttpRequest) onRequest,
-) async => (await tester.runAsync(() => server.listen(onRequest)))!;
+) async => (await tester.runAsync(() async => server.listen(onRequest)))!;
 
 /// Closes a local HTTP server and listener in the real-async zone.
 Future<void> closeTestHttpServer(
