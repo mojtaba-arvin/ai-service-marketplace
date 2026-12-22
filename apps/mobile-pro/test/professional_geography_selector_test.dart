@@ -1330,10 +1330,12 @@ void main() {
       );
       await pumpNetworkAndSettle(tester);
 
-      Finder field(String label) => find.byWidgetPredicate(
-        (widget) =>
-            widget is TextField && widget.decoration?.labelText == label,
-      );
+      Finder field(String label) => find
+          .byWidgetPredicate(
+            (widget) =>
+                widget is TextField && widget.decoration?.labelText == label,
+          )
+          .last;
       await tester.scrollUntilVisible(
         field('IANA timezone (for example Europe/Berlin)'),
         240,
