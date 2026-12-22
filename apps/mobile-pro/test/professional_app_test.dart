@@ -281,6 +281,7 @@ class _MemoryQueueStorage implements SecureQueueStorage {
 
 class _QualificationWorkspaceHarness {
   _QualificationWorkspaceHarness({
+    required this.tester,
     required this.server,
     required this.subscription,
     required this.requests,
@@ -288,6 +289,7 @@ class _QualificationWorkspaceHarness {
     required this.app,
   });
 
+  final WidgetTester tester;
   final HttpServer server;
   final StreamSubscription<HttpRequest> subscription;
   final List<String> requests;
@@ -295,8 +297,7 @@ class _QualificationWorkspaceHarness {
   final Widget app;
 
   Future<void> close() async {
-    await subscription.cancel();
-    await server.close(force: true);
+    await closeTestHttpServer(tester, server, subscription);
     api.close(force: true);
   }
 }
@@ -412,6 +413,7 @@ Future<_QualificationWorkspaceHarness> _qualificationWorkspaceHarness(
   );
 
   return _QualificationWorkspaceHarness(
+    tester: tester,
     server: server,
     subscription: subscription,
     requests: requests,
