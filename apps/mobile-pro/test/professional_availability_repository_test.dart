@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'test_support.dart';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:marketplace_pro/src/api/marketplace_api.dart';
 import 'package:marketplace_pro/src/professional/professional_availability_repository.dart';
@@ -21,6 +23,7 @@ void main() {
     });
     final api = MarketplaceApi(
       baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+      client: createTestHttpClient(),
       accessTokenProvider: () async => 'session-token',
     );
     try {
@@ -73,6 +76,7 @@ void main() {
     });
     final api = MarketplaceApi(
       baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+      client: createTestHttpClient(),
       accessTokenProvider: () async => 'session-token',
     );
     try {
@@ -135,6 +139,7 @@ void main() {
     });
     final api = MarketplaceApi(
       baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+      client: createTestHttpClient(),
       accessTokenProvider: () async => 'session-token',
     );
     try {
@@ -223,6 +228,7 @@ void main() {
     });
     final api = MarketplaceApi(
       baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+      client: createTestHttpClient(),
       accessTokenProvider: () async => 'session-token',
     );
     try {
@@ -258,6 +264,7 @@ void main() {
     });
     final api = MarketplaceApi(
       baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+      client: createTestHttpClient(),
       accessTokenProvider: () async => 'session-token',
     );
     try {
@@ -331,6 +338,7 @@ void main() {
     });
     final api = MarketplaceApi(
       baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+      client: createTestHttpClient(),
       accessTokenProvider: () async => 'session-token',
     );
     try {
@@ -367,6 +375,7 @@ void main() {
     });
     final api = MarketplaceApi(
       baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+      client: createTestHttpClient(),
       accessTokenProvider: () async => 'session-token',
     );
     try {
@@ -413,6 +422,7 @@ void main() {
     });
     final api = MarketplaceApi(
       baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+      client: createTestHttpClient(),
       accessTokenProvider: () async => 'session-token',
     );
     try {
@@ -491,6 +501,7 @@ void main() {
     });
     final api = MarketplaceApi(
       baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+      client: createTestHttpClient(),
       accessTokenProvider: () async => 'session-token',
     );
     try {
