@@ -85,9 +85,9 @@
     "components": {
       "github-repository-bootstrap": {
         "repository": "mojtaba-arvin/github-repository-bootstrap",
-        "version": "0.2.7",
+        "version": "0.2.11",
         "channel": "stable",
-        "commit": "73e176bd89e9c6360dbf396d7230e7016e0aac31",
+        "commit": "9aa3abcc471951965655fdf8c7ce7956b0830350",
         "contracts": {
           "manifest_schemas": [
             2
@@ -571,8 +571,8 @@
   "applied_state": {
     "status": "APPLIED",
     "source_repository": "mojtaba-arvin/github-repository-bootstrap",
-    "source_commit": "7004bd60698fdb575a26720dfd09a1871d97d3a5",
-    "destination_base_sha": "fc2e354cd9e94a5bde7d328a130915b33026c253",
+    "source_commit": "d6a3224b288fbc5ee1afef74d691b22894589c59",
+    "destination_base_sha": "201aace2dc22bffe121b86408c33c939414ddae8",
     "operations": []
   },
   "migration_state": {
