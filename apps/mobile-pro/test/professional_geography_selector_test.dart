@@ -369,6 +369,10 @@ void main() {
       final addArea = tester.widget<FilledButton>(
         find.widgetWithText(FilledButton, 'Add service area'),
       );
+      await tester.scrollUntilVisible(
+        find.widgetWithText(FilledButton, 'Add weekly availability window'),
+        240,
+      );
       final addWindow = tester.widget<FilledButton>(
         find.widgetWithText(FilledButton, 'Add weekly availability window'),
       );
@@ -650,6 +654,10 @@ void main() {
         ),
         findsOneWidget,
       );
+      await tester.scrollUntilVisible(
+        find.widgetWithText(FilledButton, 'Add weekly availability window'),
+        240,
+      );
       expect(
         tester
             .widget<FilledButton>(
@@ -660,6 +668,10 @@ void main() {
             )
             .onPressed,
         isNull,
+      );
+      await tester.scrollUntilVisible(
+        find.widgetWithText(OutlinedButton, 'Add date exception'),
+        240,
       );
       expect(
         tester
@@ -719,8 +731,15 @@ void main() {
       accessTokenProvider: () async => 'test-access-token',
     );
     final semantics = tester.ensureSemantics();
+    var semanticsDisposed = false;
+    void disposeSemantics() {
+      if (!semanticsDisposed) {
+        semantics.dispose();
+        semanticsDisposed = true;
+      }
+    }
     addTearDown(() async {
-      semantics.dispose();
+      disposeSemantics();
       api.close(force: true);
       await closeTestHttpServer(tester, server, subscription);
     });
@@ -740,6 +759,7 @@ void main() {
     await tester.pump();
 
     expect(find.bySemanticsLabel('Loading market geography'), findsOneWidget);
+    disposeSemantics();
     responseGate.complete();
     await pumpNetworkAndSettle(tester);
     expect(
@@ -1073,10 +1093,12 @@ void main() {
       );
       await pumpNetworkAndSettle(tester);
 
-      Finder field(String label) => find.byWidgetPredicate(
-        (widget) =>
-            widget is TextField && widget.decoration?.labelText == label,
-      );
+      Finder field(String label) => find
+          .byWidgetPredicate(
+            (widget) =>
+                widget is TextField && widget.decoration?.labelText == label,
+          )
+          .last;
       await tester.scrollUntilVisible(field('Start time (HH:MM)'), 240);
       await tester.enterText(field('Start time (HH:MM)'), '18:00');
       await tester.enterText(field('End time (HH:MM)'), '09:00');
