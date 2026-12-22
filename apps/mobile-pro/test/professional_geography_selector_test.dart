@@ -12,6 +12,11 @@ import 'package:marketplace_pro/src/professional/professional_market_repository.
 import 'test_support.dart';
 
 void main() {
+  Finder verticalScrollable() => find.byWidgetPredicate(
+    (widget) =>
+        widget is Scrollable && widget.axisDirection == AxisDirection.down,
+  ).first;
+
   testWidgetsWithRealHttp(
     'keeps geography disabled until market enrollment is confirmed',
     (tester) async {
@@ -371,8 +376,7 @@ void main() {
       );
       await tester.scrollUntilVisible(
         find.widgetWithText(FilledButton, 'Add weekly availability window'),
-        240,
-      );
+        240, scrollable: verticalScrollable(),);
       final addWindow = tester.widget<FilledButton>(
         find.widgetWithText(FilledButton, 'Add weekly availability window'),
       );
@@ -645,8 +649,7 @@ void main() {
         find.text(
           'Availability is paused. Resume it before editing; saving schedule changes activates it.',
         ),
-        240,
-      );
+        240, scrollable: verticalScrollable(),);
 
       expect(
         find.text(
@@ -656,8 +659,7 @@ void main() {
       );
       await tester.scrollUntilVisible(
         find.widgetWithText(FilledButton, 'Add weekly availability window'),
-        240,
-      );
+        240, scrollable: verticalScrollable(),);
       expect(
         tester
             .widget<FilledButton>(
@@ -671,8 +673,7 @@ void main() {
       );
       await tester.scrollUntilVisible(
         find.widgetWithText(OutlinedButton, 'Add date exception'),
-        240,
-      );
+        240, scrollable: verticalScrollable(),);
       expect(
         tester
             .widget<OutlinedButton>(
@@ -1094,20 +1095,17 @@ void main() {
       );
       await pumpNetworkAndSettle(tester);
 
-      Finder field(String label) => find
-          .byWidgetPredicate(
-            (widget) =>
-                widget is TextField && widget.decoration?.labelText == label,
-          )
-          .last;
+      Finder field(String label) => find.byWidgetPredicate(
+        (widget) =>
+            widget is TextField && widget.decoration?.labelText == label,
+      );
       // Availability controls are below the fold in the lazy management list.
-      await tester.scrollUntilVisible(field('Start time (HH:MM)'), 240);
-      await tester.enterText(field('Start time (HH:MM)'), '18:00');
-      await tester.enterText(field('End time (HH:MM)'), '09:00');
+      await tester.scrollUntilVisible(field('Start time (HH:MM)').last, 240, scrollable: verticalScrollable());
+      await tester.enterText(field('Start time (HH:MM)').last, '18:00');
+      await tester.enterText(field('End time (HH:MM)').last, '09:00');
       await tester.scrollUntilVisible(
         find.widgetWithText(FilledButton, 'Add weekly availability window'),
-        240,
-      );
+        240, scrollable: verticalScrollable(),);
       await tester.tap(
         find.widgetWithText(FilledButton, 'Add weekly availability window'),
       );
@@ -1340,25 +1338,23 @@ void main() {
           .last;
       await tester.scrollUntilVisible(
         field('IANA timezone (for example Europe/Berlin)'),
-        240,
-      );
+        240, scrollable: verticalScrollable(),);
       expect(
         tester
             .widget<TextField>(
-              field('IANA timezone (for example Europe/Berlin)'),
+              field('IANA timezone (for example Europe/Berlin)').last,
             )
             .controller
             ?.text,
         'America/New_York',
       );
 
-      await tester.scrollUntilVisible(field('Start time (HH:MM)'), 240);
-      await tester.enterText(field('Start time (HH:MM)'), '13:00');
-      await tester.enterText(field('End time (HH:MM)'), '17:00');
+      await tester.scrollUntilVisible(field('Start time (HH:MM)').last, 240, scrollable: verticalScrollable());
+      await tester.enterText(field('Start time (HH:MM)').last, '13:00');
+      await tester.enterText(field('End time (HH:MM)').last, '17:00');
       await tester.scrollUntilVisible(
         find.widgetWithText(FilledButton, 'Add weekly availability window'),
-        240,
-      );
+        240, scrollable: verticalScrollable(),);
       await tester.tap(
         find.widgetWithText(FilledButton, 'Add weekly availability window'),
       );
@@ -1368,7 +1364,7 @@ void main() {
       expect(
         tester
             .widget<TextField>(
-              field('IANA timezone (for example Europe/Berlin)'),
+              field('IANA timezone (for example Europe/Berlin)').last,
             )
             .controller
             ?.text,
