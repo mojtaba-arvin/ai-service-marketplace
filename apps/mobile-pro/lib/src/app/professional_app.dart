@@ -256,6 +256,7 @@ class _ProfessionalAppState extends State<ProfessionalApp>
       }
     }
     if (!mounted) return;
+    final qualificationMarketChanged = _catalog?.market != catalog?.market;
     setState(() {
       _authenticated = true;
       _catalog = catalog;
@@ -263,6 +264,11 @@ class _ProfessionalAppState extends State<ProfessionalApp>
       _qualificationComplete = profile?.qualificationComplete ?? false;
       _qualificationMembershipActive = qualificationMembershipActive;
       _qualificationMarketEnabled = qualificationMarketEnabled;
+      if (qualificationMarketChanged || !qualificationMembershipActive) {
+        _qualificationRegionCode = null;
+        _qualificationCityCode = null;
+        _qualificationAreaCode = null;
+      }
       _profileLoaded = true;
       _offers = offers;
       _orders = orders;
