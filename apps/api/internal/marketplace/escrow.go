@@ -355,10 +355,6 @@ func (s *EscrowService) CreateHold(
 	if loadErr != nil {
 		return EscrowHold{}, true, loadErr
 	}
-	var err error
-	if err != nil {
-		return EscrowHold{}, true, err
-	}
 	if status == "unknown" {
 		return hold, true, ErrProviderOutcomeUnknown
 	}
