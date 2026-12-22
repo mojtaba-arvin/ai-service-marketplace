@@ -376,21 +376,12 @@ void main() {
       expect(addWindow.onPressed, isNull);
       expect(find.text('Enroll in DE'), findsNothing);
       expect(
-        tester
-            .widget<IconButton>(
-              find.byTooltip(
-                'Edit requires active membership in an enabled market',
-              ),
-            )
-            .onPressed,
-        isNull,
+        find.byTooltip(
+          'Edit requires active membership in an enabled market',
+        ),
+        findsNothing,
       );
-      expect(
-        tester
-            .widget<IconButton>(find.byTooltip('Deactivate service area'))
-            .onPressed,
-        isNotNull,
-      );
+      expect(find.byTooltip('Deactivate service area'), findsNothing);
     },
   );
 
@@ -648,6 +639,12 @@ void main() {
         ),
       );
       await pumpNetworkAndSettle(tester);
+      await tester.scrollUntilVisible(
+        find.text(
+          'Availability is paused. Resume it before editing; saving schedule changes activates it.',
+        ),
+        240,
+      );
 
       expect(
         find.text(
@@ -973,10 +970,13 @@ void main() {
 
       expect(find.textContaining('Inactive · market disabled'), findsOneWidget);
       expect(find.text('Enroll in DE'), findsNothing);
+      Finder iconButtonWithTooltip(String tooltip) => find.byWidgetPredicate(
+        (widget) => widget is IconButton && widget.tooltip == tooltip,
+      );
       expect(
         tester
             .widget<IconButton>(
-              find.byTooltip(
+              iconButtonWithTooltip(
                 'Edit requires active membership in an enabled market',
               ),
             )
@@ -985,7 +985,9 @@ void main() {
       );
       expect(
         tester
-            .widget<IconButton>(find.byTooltip('Deactivate service area'))
+            .widget<IconButton>(
+              iconButtonWithTooltip('Deactivate service area'),
+            )
             .onPressed,
         isNotNull,
       );
@@ -1077,8 +1079,13 @@ void main() {
         (widget) =>
             widget is TextField && widget.decoration?.labelText == label,
       );
+      await tester.scrollUntilVisible(field('Start time (HH:MM)'), 240);
       await tester.enterText(field('Start time (HH:MM)'), '18:00');
       await tester.enterText(field('End time (HH:MM)'), '09:00');
+      await tester.scrollUntilVisible(
+        find.widgetWithText(FilledButton, 'Add weekly availability window'),
+        240,
+      );
       await tester.tap(
         find.widgetWithText(FilledButton, 'Add weekly availability window'),
       );
@@ -1307,6 +1314,10 @@ void main() {
         (widget) =>
             widget is TextField && widget.decoration?.labelText == label,
       );
+      await tester.scrollUntilVisible(
+        field('IANA timezone (for example Europe/Berlin)'),
+        240,
+      );
       expect(
         tester
             .widget<TextField>(
@@ -1317,8 +1328,13 @@ void main() {
         'America/New_York',
       );
 
+      await tester.scrollUntilVisible(field('Start time (HH:MM)'), 240);
       await tester.enterText(field('Start time (HH:MM)'), '13:00');
       await tester.enterText(field('End time (HH:MM)'), '17:00');
+      await tester.scrollUntilVisible(
+        find.widgetWithText(FilledButton, 'Add weekly availability window'),
+        240,
+      );
       await tester.tap(
         find.widgetWithText(FilledButton, 'Add weekly availability window'),
       );
