@@ -163,40 +163,42 @@ void main() {
       late StreamSubscription<HttpRequest> subscription;
       await tester.runAsync(() async {
         subscription = server.listen((request) {
-        unawaited(() async {
-          requests++;
-          if (request.uri.path.endsWith('/FR/geography')) {
-            request.response
-              ..statusCode = HttpStatus.serviceUnavailable
-              ..headers.contentType = ContentType.json
-              ..write(
-                jsonEncode({
-                  'code': 'geography_unavailable',
-                  'message': 'The market geography catalog is temporarily unavailable.',
-                }),
-              );
-          } else {
-            request.response
-              ..statusCode = HttpStatus.ok
-              ..headers.contentType = ContentType.json
-              ..write(
-                jsonEncode({
-                  'market_code': 'DE',
-                  'resolved_locale': 'de',
-                  'catalog_version': 'v1',
-                  'total': 0,
-                  'limit': 100,
-                  'offset': 0,
-                  'next_offset': null,
-                  'nodes': [],
-                }),
-              );
-          }
-          await request.response.close();
-        }());
+          unawaited(() async {
+            requests++;
+            if (request.uri.path.endsWith('/FR/geography')) {
+              request.response
+                ..statusCode = HttpStatus.serviceUnavailable
+                ..headers.contentType = ContentType.json
+                ..write(
+                  jsonEncode({
+                    'code': 'geography_unavailable',
+                    'message': 'The market geography catalog is temporarily unavailable.',
+                  }),
+                );
+            } else {
+              request.response
+                ..statusCode = HttpStatus.ok
+                ..headers.contentType = ContentType.json
+                ..write(
+                  jsonEncode({
+                    'market_code': 'DE',
+                    'resolved_locale': 'de',
+                    'catalog_version': 'v1',
+                    'total': 0,
+                    'limit': 100,
+                    'offset': 0,
+                    'next_offset': null,
+                    'nodes': [],
+                  }),
+                );
+            }
+            await request.response.close();
+          }());
         });
       });
-      final client = (await tester.runAsync(() async => createTestHttpClient()))!;
+      final client = (await tester.runAsync(
+        () async => createTestHttpClient(),
+      ))!;
       final api = MarketplaceApi(
         baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
         client: client,

@@ -89,7 +89,10 @@ void main() {
   testWidgets(
     'requires explicit configured-market enrollment before initial qualification',
     (tester) async {
-      final harness = await _qualificationWorkspaceHarness(tester, memberships: []);
+      final harness = await _qualificationWorkspaceHarness(
+        tester,
+        memberships: [],
+      );
       addTearDown(harness.close);
 
       await tester.pumpWidget(harness.app);
@@ -310,78 +313,78 @@ Future<_QualificationWorkspaceHarness> _qualificationWorkspaceHarness(
   late StreamSubscription<HttpRequest> subscription;
   await tester.runAsync(() async {
     subscription = server.listen((request) async {
-    final path = request.uri.path;
-    requests.add('${request.method} $path');
-    request.response.headers.contentType = ContentType.json;
-    Object? response;
+      final path = request.uri.path;
+      requests.add('${request.method} $path');
+      request.response.headers.contentType = ContentType.json;
+      Object? response;
 
-    if (path == '/v1/auth/me') {
-      response = {
-        'identity_id': 'identity-1',
-        'roles': ['professional'],
-      };
-    } else if (path == '/v1/catalog') {
-      response = {
-        'market': 'DE',
-        'currency': 'EUR',
-        'timezone': 'Europe/Berlin',
-        'locale': 'de-DE',
-        'items': [
-          {
-            'category_id': 'category-1',
-            'category_name': 'Cleaning',
-            'category_slug': 'cleaning',
-            'menu_id': 'menu-1',
-            'service_code': 'cleaning',
-            'amount_minor': 5000,
-            'currency': 'EUR',
+      if (path == '/v1/auth/me') {
+        response = {
+          'identity_id': 'identity-1',
+          'roles': ['professional'],
+        };
+      } else if (path == '/v1/catalog') {
+        response = {
+          'market': 'DE',
+          'currency': 'EUR',
+          'timezone': 'Europe/Berlin',
+          'locale': 'de-DE',
+          'items': [
+            {
+              'category_id': 'category-1',
+              'category_name': 'Cleaning',
+              'category_slug': 'cleaning',
+              'menu_id': 'menu-1',
+              'service_code': 'cleaning',
+              'amount_minor': 5000,
+              'currency': 'EUR',
+            },
+          ],
+        };
+      } else if (path == '/v1/professional/profile') {
+        response = {
+          'profile': {
+            'id': 'professional-1',
+            'display_name': 'Test professional',
+            'active': true,
           },
-        ],
-      };
-    } else if (path == '/v1/professional/profile') {
-      response = {
-        'profile': {
-          'id': 'professional-1',
-          'display_name': 'Test professional',
-          'active': true,
-        },
-        'qualification_complete': false,
-      };
-    } else if (path == '/v1/professional/offers') {
-      response = {'offers': []};
-    } else if (path == '/v1/professional/orders') {
-      response = {'orders': []};
-    } else if (path == '/v1/professional/markets') {
-      response = {'markets': memberships};
-    } else if (path == '/v1/markets/DE/geography') {
-      response = {
-        'market_code': 'DE',
-        'resolved_locale': 'de-DE',
-        'catalog_version': 'test-v1',
-        'total': 0,
-        'nodes': [],
-        'limit': 100,
-        'offset': 0,
-        'next_offset': null,
-      };
-    } else if (request.method == 'PUT' &&
-        path == '/v1/professional/markets/DE') {
-      response = {
-        'market': {
-          'id': 'membership-1',
+          'qualification_complete': false,
+        };
+      } else if (path == '/v1/professional/offers') {
+        response = {'offers': []};
+      } else if (path == '/v1/professional/orders') {
+        response = {'orders': []};
+      } else if (path == '/v1/professional/markets') {
+        response = {'markets': memberships};
+      } else if (path == '/v1/markets/DE/geography') {
+        response = {
           'market_code': 'DE',
-          'active': true,
-          'market_enabled': true,
-          'version': 2,
-        },
-      };
-    } else {
-      request.response.statusCode = HttpStatus.notFound;
-      response = {'message': 'Not found', 'code': 'not_found'};
-    }
+          'resolved_locale': 'de-DE',
+          'catalog_version': 'test-v1',
+          'total': 0,
+          'nodes': [],
+          'limit': 100,
+          'offset': 0,
+          'next_offset': null,
+        };
+      } else if (request.method == 'PUT' &&
+          path == '/v1/professional/markets/DE') {
+        response = {
+          'market': {
+            'id': 'membership-1',
+            'market_code': 'DE',
+            'active': true,
+            'market_enabled': true,
+            'version': 2,
+          },
+        };
+      } else {
+        request.response.statusCode = HttpStatus.notFound;
+        response = {'message': 'Not found', 'code': 'not_found'};
+      }
 
-    request.response.write(jsonEncode(response));
-    await request.response.close();
+      request.response.write(jsonEncode(response));
+      await request.response.close();
     });
   });
 
