@@ -140,6 +140,7 @@ void main() {
     final api = MarketplaceApi(
       baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
       client: createTestHttpClient(),
+      accessTokenProvider: () async => 'test-access-token',
     );
     addTearDown(() async {
       api.close(force: true);
@@ -321,6 +322,7 @@ void main() {
     final api = MarketplaceApi(
       baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
       client: createTestHttpClient(),
+      accessTokenProvider: () async => 'test-access-token',
     );
     addTearDown(() async {
       api.close(force: true);
