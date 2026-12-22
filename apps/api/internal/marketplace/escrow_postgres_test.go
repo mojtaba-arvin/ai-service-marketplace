@@ -1,0 +1,333 @@
+package marketplace
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"sync"
+	"testing"
+	"time"
+)
+
+type escrowTestFixture struct {
+	pool      *pgxpool.Pool
+	cleanup   func()
+	store     *Store
+	actor     Actor
+	orderID   string
+	provider  *FakePaymentProvider
+	service   *EscrowService
+	debitCode string
+	now       time.Time
+	expiresAt *time.Time
+}
+
+func newEscrowTestFixture(t *testing.T, mode FakeProviderMode, withMapping bool, expiry *time.Time) *escrowTestFixture {
+	t.Helper()
+	pool, cleanup := newFinanceLedgerMappingPool(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	store := &Store{DB: pool}
+	seedFinanceLedgerMappingMarket(t, ctx, pool)
+	tenantID := "escrow-tenant-" + newTestID(t)
+	actor := seedOrderPaymentAttributionCustomer(t, ctx, pool, tenantID)
+	orderID := seedOrderPaymentAttributionOrder(t, ctx, pool, tenantID, actor.SubjectID, "accepted", "OM", "OMR", 5000)
+
+	var debitCode string
+	if withMapping {
+		_, operator, _ := seedFinanceLedgerMappingAuthority(t, ctx, pool, store, tenantID)
+		debit, credit := seedFinanceLedgerMappingAccounts(t, ctx, store, newTestID(t))
+		debitCode = debit.Code
+		if _, err := store.CreateFinanceLedgerAccountMapping(ctx, operator, FinanceLedgerAccountMappingInput{
+			MarketID: "OM", Currency: "OMR", Kind: "escrow", ValueClass: "cash",
+			DebitAccountCode: debit.Code, CreditAccountCode: credit.Code,
+		}, "Explicit escrow test mapping"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
+	var expiryCopy *time.Time
+	if expiry != nil {
+		value := expiry.UTC()
+		expiryCopy = &value
+	}
+	provider := NewFakePaymentProvider(mode, []byte("escrow-test-webhook-secret"))
+	resolver := EscrowPolicyResolverFunc(func(_ context.Context, _ string, market, currency string) (EscrowPolicy, error) {
+		return EscrowPolicy{Version: "escrow-policy-v1", MarketCode: market, Currency: currency, ExpiresAt: expiryCopy}, nil
+	})
+	service := &EscrowService{
+		Store: store, PolicyResolver: resolver, Provider: provider, ProviderCode: "fake",
+		Now: func() time.Time { return now },
+	}
+	return &escrowTestFixture{
+		pool: pool, cleanup: cleanup, store: store, actor: actor, orderID: orderID,
+		provider: provider, service: service, debitCode: debitCode, now: now, expiresAt: expiryCopy,
+	}
+}
+
+func (f *escrowTestFixture) close() {
+	f.cleanup()
+}
+
+func TestEscrowHoldAuthorizationReleaseLifecycleAndSerializationPostgres(t *testing.T) {
+	expiresAt := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	f := newEscrowTestFixture(t, FakeProviderSuccess, true, &expiresAt)
+	defer f.close()
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+
+	key := "escrow-lifecycle-" + newTestID(t)
+	hold, created, err := f.service.CreateHold(ctx, f.actor, f.orderID, key)
+	if err != nil || !created || hold.Status != "held" || hold.HoldJournalID == "" || hold.ReversalJournalID != "" {
+		t.Fatalf("create held escrow: hold=%#v created=%v err=%v", hold, created, err)
+	}
+	if f.provider.Calls() != 1 {
+		t.Fatalf("authorization calls = %d, want 1", f.provider.Calls())
+	}
+	var operationType, operationStatus string
+	if err = f.pool.QueryRow(ctx, `SELECT operation_type,status FROM payment_operations WHERE id=$1`, hold.PaymentOperationID).Scan(&operationType, &operationStatus); err != nil {
+		t.Fatal(err)
+	}
+	if operationType != "authorize" || operationStatus != "succeeded" {
+		t.Fatalf("payment operation = %s/%s, want authorize/succeeded", operationType, operationStatus)
+	}
+	var debit, credit int64
+	if err = f.pool.QueryRow(ctx, `
+		SELECT COALESCE(SUM(amount_minor) FILTER (WHERE side='debit'),0),
+		       COALESCE(SUM(amount_minor) FILTER (WHERE side='credit'),0)
+		FROM ledger_entries WHERE journal_id=$1
+	`, hold.HoldJournalID).Scan(&debit, &credit); err != nil {
+		t.Fatal(err)
+	}
+	if debit != 5000 || credit != 5000 {
+		t.Fatalf("hold journal not balanced: debit=%d credit=%d", debit, credit)
+	}
+	var captureCount int
+	if err = f.pool.QueryRow(ctx, `
+		SELECT count(*) FROM payment_operations WHERE order_id=$1 AND operation_type='capture'
+	`, f.orderID).Scan(&captureCount); err != nil {
+		t.Fatal(err)
+	}
+	if captureCount != 0 {
+		t.Fatalf("escrow authorization must never capture; capture operations=%d", captureCount)
+	}
+
+	if _, err = f.pool.Exec(ctx, `UPDATE orders SET status='completed' WHERE id=$1`, f.orderID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.service.RequestRelease(ctx, f.actor, hold.ID); !errors.Is(err, ErrEscrowApprovalRequired) {
+		t.Fatalf("release without persisted customer approval must fail: %v", err)
+	}
+	if _, _, err = f.store.ApproveOrderCompletion(ctx, f.actor, f.orderID); err != nil {
+		t.Fatalf("record existing completion approval: %v", err)
+	}
+
+	// Race release requests against expiry. The order-then-hold lock order and
+	// approval guard permit one terminal reversal only; expiry cannot override
+	// an already-approved completion.
+	f.service.Now = func() time.Time { return expiresAt.Add(time.Second) }
+	var wg sync.WaitGroup
+	releaseErrors := make(chan error, 4)
+	for i := 0; i < 3; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, releaseErr := f.service.RequestRelease(ctx, f.actor, hold.ID)
+			releaseErrors <- releaseErr
+		}()
+	}
+	expiryError := make(chan error, 1)
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		_, expiryErr := f.service.Expire(ctx, hold.ID)
+		expiryError <- expiryErr
+	}()
+	wg.Wait()
+	close(releaseErrors)
+	for releaseErr := range releaseErrors {
+		if releaseErr != nil {
+			t.Fatalf("concurrent idempotent release failed: %v", releaseErr)
+		}
+	}
+	if err = <-expiryError; !errors.Is(err, ErrEscrowStateConflict) {
+		t.Fatalf("expiry must not override approved release: %v", err)
+	}
+
+	released, err := f.store.loadEscrowHold(ctx, hold.ID)
+	if err != nil || released.Status != "released" || released.ReversalJournalID == "" {
+		t.Fatalf("released hold = %#v err=%v", released, err)
+	}
+	var reversalCount int
+	if err = f.pool.QueryRow(ctx, `SELECT count(*) FROM ledger_journals WHERE reversal_of_id=$1`, hold.HoldJournalID).Scan(&reversalCount); err != nil {
+		t.Fatal(err)
+	}
+	if reversalCount != 1 {
+		t.Fatalf("hold must have exactly one reversal, got %d", reversalCount)
+	}
+	var reversalOf string
+	if err = f.pool.QueryRow(ctx, `SELECT reversal_of_id FROM ledger_journals WHERE id=$1`, released.ReversalJournalID).Scan(&reversalOf); err != nil || reversalOf != hold.HoldJournalID {
+		t.Fatalf("reversal does not reference hold journal: reversal_of=%q err=%v", reversalOf, err)
+	}
+	if _, err = f.service.RequestRelease(ctx, f.actor, hold.ID); err != nil {
+		t.Fatalf("release replay must be idempotent: %v", err)
+	}
+	if _, err = f.pool.Exec(ctx, `UPDATE escrow_hold_events SET details='{}'::jsonb WHERE hold_id=$1`, hold.ID); err == nil {
+		t.Fatal("escrow hold event history must be append-only")
+	}
+	if _, err = f.pool.Exec(ctx, `DELETE FROM escrow_holds WHERE id=$1`, hold.ID); err == nil {
+		t.Fatal("escrow hold identity must not be deletable")
+	}
+}
+
+func TestEscrowUnknownOutcomeAtomicReconciliationAndWebhookOrderingPostgres(t *testing.T) {
+	f := newEscrowTestFixture(t, FakeProviderTimeoutAfter, true, nil)
+	defer f.close()
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+
+	key := "escrow-unknown-" + newTestID(t)
+	hold, created, err := f.service.CreateHold(ctx, f.actor, f.orderID, key)
+	if !errors.Is(err, ErrProviderOutcomeUnknown) || !created || hold.Status != "unknown" || hold.HoldJournalID != "" {
+		t.Fatalf("unknown provider outcome = %#v created=%v err=%v", hold, created, err)
+	}
+	if f.provider.Calls() != 1 {
+		t.Fatalf("provider calls after timeout = %d, want 1", f.provider.Calls())
+	}
+	replay, created, err := f.service.CreateHold(ctx, f.actor, f.orderID, key)
+	if err != nil || created || replay.ID != hold.ID || f.provider.Calls() != 1 {
+		t.Fatalf("unknown idempotent replay must not re-call provider: hold=%#v created=%v calls=%d err=%v", replay, created, f.provider.Calls(), err)
+	}
+
+	// A ledger account becoming unavailable makes the outcome, hold transition
+	// and journal roll back together. The same unknown operation remains
+	// reconcilable after the operator restores the account.
+	if _, err = f.pool.Exec(ctx, `UPDATE ledger_accounts SET enabled=false WHERE account_code=$1`, f.debitCode); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.store.ResolveUnknownPayment(ctx, hold.PaymentOperationID, "succeeded", "provider-ref-atomic", ""); !errors.Is(err, ErrLedgerAccountDisabled) {
+		t.Fatalf("disabled ledger account must block reconciliation atomically: %v", err)
+	}
+	var operationStatus, holdStatus string
+	if err = f.pool.QueryRow(ctx, `SELECT status FROM payment_operations WHERE id=$1`, hold.PaymentOperationID).Scan(&operationStatus); err != nil {
+		t.Fatal(err)
+	}
+	if err = f.pool.QueryRow(ctx, `SELECT status FROM escrow_holds WHERE id=$1`, hold.ID).Scan(&holdStatus); err != nil {
+		t.Fatal(err)
+	}
+	if operationStatus != "unknown" || holdStatus != "unknown" {
+		t.Fatalf("failed journal transaction partially committed: operation=%s hold=%s", operationStatus, holdStatus)
+	}
+	var journalCount int
+	if err = f.pool.QueryRow(ctx, `SELECT count(*) FROM ledger_journals WHERE idempotency_key=$1`, "escrow-hold:"+hold.ID+":held").Scan(&journalCount); err != nil {
+		t.Fatal(err)
+	}
+	if journalCount != 0 {
+		t.Fatalf("failed transaction left %d hold journals", journalCount)
+	}
+	if _, err = f.pool.Exec(ctx, `UPDATE ledger_accounts SET enabled=true WHERE account_code=$1`, f.debitCode); err != nil {
+		t.Fatal(err)
+	}
+
+	event := ProviderWebhookEvent{
+		EventID: "escrow-webhook-" + newTestID(t), OperationKey: key,
+		Status: "succeeded", ExternalReference: "provider-ref-reconciled",
+	}
+	payload, err := json.Marshal(event)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signature := f.provider.SignWebhook(payload)
+	op, alreadyApplied, err := f.store.ApplyPaymentWebhook(ctx, "fake", f.provider, payload, signature)
+	if err != nil || alreadyApplied || op.Status != "succeeded" {
+		t.Fatalf("verified success webhook: op=%#v replay=%v err=%v", op, alreadyApplied, err)
+	}
+	hold, err = f.store.loadEscrowHold(ctx, hold.ID)
+	if err != nil || hold.Status != "held" || hold.HoldJournalID == "" {
+		t.Fatalf("webhook did not reconcile hold: %#v err=%v", hold, err)
+	}
+	_, alreadyApplied, err = f.store.ApplyPaymentWebhook(ctx, "fake", f.provider, payload, signature)
+	if err != nil || !alreadyApplied {
+		t.Fatalf("duplicate webhook must be idempotent: replay=%v err=%v", alreadyApplied, err)
+	}
+
+	lateFailure := ProviderWebhookEvent{
+		EventID: "escrow-late-failure-" + newTestID(t), OperationKey: key,
+		Status: "failed", FailureCode: "late_failure",
+	}
+	latePayload, err := json.Marshal(lateFailure)
+	if err != nil {
+		t.Fatal(err)
+	}
+	op, _, err = f.store.ApplyPaymentWebhook(ctx, "fake", f.provider, latePayload, f.provider.SignWebhook(latePayload))
+	if err != nil || op.Status != "succeeded" {
+		t.Fatalf("out-of-order failure must not overwrite success: op=%#v err=%v", op, err)
+	}
+	hold, err = f.store.loadEscrowHold(ctx, hold.ID)
+	if err != nil || hold.Status != "held" {
+		t.Fatalf("late failure changed terminal hold: %#v err=%v", hold, err)
+	}
+	if f.provider.Calls() != 1 {
+		t.Fatalf("webhook reconciliation must not retry provider authorization; calls=%d", f.provider.Calls())
+	}
+}
+
+func TestEscrowExpiryRequiresExplicitPolicyTimestampPostgres(t *testing.T) {
+	expiresAt := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	f := newEscrowTestFixture(t, FakeProviderSuccess, true, &expiresAt)
+	defer f.close()
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+
+	hold, _, err := f.service.CreateHold(ctx, f.actor, f.orderID, "escrow-expiry-"+newTestID(t))
+	if err != nil || hold.Status != "held" {
+		t.Fatalf("create expiring hold: %#v err=%v", hold, err)
+	}
+	if _, err = f.service.Expire(ctx, hold.ID); !errors.Is(err, ErrEscrowStateConflict) {
+		t.Fatalf("hold must not expire before the policy timestamp: %v", err)
+	}
+	f.service.Now = func() time.Time { return expiresAt }
+	expired, err := f.service.Expire(ctx, hold.ID)
+	if err != nil || expired.Status != "expired" || expired.ReversalJournalID == "" {
+		t.Fatalf("expire at explicit policy timestamp: %#v err=%v", expired, err)
+	}
+	if _, err = f.service.Expire(ctx, hold.ID); err != nil {
+		t.Fatalf("expiry replay must be idempotent: %v", err)
+	}
+
+	// A policy with no expiry remains non-expiring; application code must not
+	// invent a duration or default timestamp.
+	noExpiryResolver := EscrowPolicyResolverFunc(func(_ context.Context, _ string, market, currency string) (EscrowPolicy, error) {
+		return EscrowPolicy{Version: "escrow-policy-no-expiry-v1", MarketCode: market, Currency: currency}, nil
+	})
+	f.service.PolicyResolver = noExpiryResolver
+	noExpiry, _, err := f.service.CreateHold(ctx, f.actor, f.orderID, "escrow-no-expiry-"+newTestID(t))
+	if err != nil || noExpiry.Status != "held" {
+		t.Fatalf("create non-expiring hold: %#v err=%v", noExpiry, err)
+	}
+	if _, err = f.service.Expire(ctx, noExpiry.ID); !errors.Is(err, ErrEscrowExpiryNotConfigured) {
+		t.Fatalf("nil policy expiry must not be defaulted: %v", err)
+	}
+}
+
+func TestEscrowHoldFailsClosedWithoutExplicitPolicyOrMappingPostgres(t *testing.T) {
+	f := newEscrowTestFixture(t, FakeProviderSuccess, false, nil)
+	defer f.close()
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+
+	_, _, err := f.service.CreateHold(ctx, f.actor, f.orderID, "escrow-no-mapping-"+newTestID(t))
+	if !errors.Is(err, ErrEscrowPolicyUnavailable) {
+		t.Fatalf("missing explicit escrow mapping must fail closed: %v", err)
+	}
+	var operationCount, holdCount int
+	if err = f.pool.QueryRow(ctx, `SELECT count(*) FROM payment_operations WHERE order_id=$1`, f.orderID).Scan(&operationCount); err != nil {
+		t.Fatal(err)
+	}
+	if err = f.pool.QueryRow(ctx, `SELECT count(*) FROM escrow_holds WHERE order_id=$1`, f.orderID).Scan(&holdCount); err != nil {
+		t.Fatal(err)
+	}
+	if operationCount != 0 || holdCount != 0 || f.provider.Calls() != 0 {
+		t.Fatalf("missing mapping created side effects: operations=%d holds=%d provider_calls=%d", operationCount, holdCount, f.provider.Calls())
+	}
+}
