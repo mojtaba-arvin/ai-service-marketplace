@@ -21,6 +21,7 @@ void main() {
     var areaVersion = 4;
     var areaCode = 'CENTRAL';
     final ifMatches = <String>[];
+    final requestedRegionLocales = <String?>[];
     final subscription = await listenTestHttpServer(tester, server, (request) {
       unawaited(() async {
         if (request.uri.path == '/v1/professional/markets' &&
@@ -108,14 +109,23 @@ void main() {
           }, etag: '"0"');
         } else if (request.uri.path == '/v1/markets/DE/geography') {
           final parent = request.uri.queryParameters['parent_code'];
-          final nodes = switch (parent) {
-            null => [
+          final offset = int.parse(
+            request.uri.queryParameters['offset'] ?? '0',
+          );
+          if (parent == null) {
+            requestedRegionLocales.add(request.uri.queryParameters['locale']);
+          }
+          final nodes = switch ((parent, offset)) {
+            (null, 0) => [
               {'code': 'BY', 'level': 'region', 'label': 'Bavaria'},
             ],
-            'BY' => [
+            (null, 100) => [
+              {'code': 'SN', 'level': 'region', 'label': 'Saxony'},
+            ],
+            ('BY', _) => [
               {'code': 'MUC', 'level': 'city', 'label': 'Munich'},
             ],
-            'MUC' => [
+            ('MUC', _) => [
               {'code': 'NORTH', 'level': 'area', 'label': 'North Munich'},
             ],
             _ => <Map<String, dynamic>>[],
@@ -124,10 +134,10 @@ void main() {
             'market_code': 'DE',
             'resolved_locale': 'de',
             'catalog_version': 'v1',
-            'total': nodes.length,
+            'total': parent == null ? 2 : nodes.length,
             'limit': 100,
-            'offset': 0,
-            'next_offset': null,
+            'offset': offset,
+            'next_offset': parent == null && offset == 0 ? 100 : null,
             'nodes': nodes,
           });
         } else {
@@ -160,6 +170,10 @@ void main() {
       ),
     );
     await pumpNetworkAndSettle(tester);
+    expect(
+      requestedRegionLocales.where((locale) => locale == 'de').length,
+      greaterThanOrEqualTo(1),
+    );
 
     await tester.tap(find.byTooltip('Edit service area'));
     await pumpNetworkAndSettle(tester);
@@ -187,6 +201,10 @@ void main() {
 
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));
     await pumpNetworkAndSettle(tester);
+    expect(
+      requestedRegionLocales.where((locale) => locale == 'de').length,
+      greaterThanOrEqualTo(2),
+    );
     expect(areaCode, 'NORTH');
     expect(ifMatches, ['"4"']);
 

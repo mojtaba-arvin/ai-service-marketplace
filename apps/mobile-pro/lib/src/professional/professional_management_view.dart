@@ -153,13 +153,16 @@ class _ProfessionalManagementViewState
   }) async {
     final nodes = <GeographyNode>[];
     var offset = 0;
+    String? resolvedLocale;
     while (true) {
       final page = await widget.markets.geography(
         marketCode: market,
+        locale: resolvedLocale,
         parentCode: parent,
         limit: 100,
         offset: offset,
       );
+      resolvedLocale ??= page.resolvedLocale;
       nodes.addAll(page.nodes);
       final next = page.nextOffset;
       if (next == null) return nodes;
