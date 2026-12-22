@@ -163,6 +163,79 @@ void main() {
   });
 
   testWidgets(
+    'enables qualification after selecting a complete catalog-backed service area',
+    (tester) async {
+      final harness = await _qualificationWorkspaceHarness(
+        tester,
+        memberships: [
+          {
+            'id': 'membership-1',
+            'market_code': 'DE',
+            'active': true,
+            'market_enabled': true,
+            'version': 1,
+          },
+        ],
+        geographyByParent: {
+          null: [
+            {'code': 'DE-BY', 'level': 'region', 'label': 'Bavaria'},
+          ],
+          'DE-BY': [
+            {
+              'code': 'DE-BY-MUC',
+              'level': 'city',
+              'label': 'Munich',
+              'parent_code': 'DE-BY',
+            },
+          ],
+          'DE-BY-MUC': [
+            {
+              'code': 'DE-BY-MUC-1',
+              'level': 'area',
+              'label': 'Central Munich',
+              'parent_code': 'DE-BY-MUC',
+            },
+          ],
+        },
+      );
+      addTearDown(harness.close);
+
+      await tester.pumpWidget(harness.app);
+      await pumpNetworkAndSettle(tester);
+
+      Finder geographyField(String label) => find.byWidgetPredicate(
+        (widget) =>
+            widget is DropdownButtonFormField<String> &&
+            widget.decoration.labelText == label,
+      );
+
+      await tester.tap(geographyField('Region'));
+      await pumpNetworkAndSettle(tester);
+      await tester.tap(find.text('Bavaria').last);
+      await pumpNetworkAndSettle(tester);
+
+      await tester.tap(geographyField('City'));
+      await pumpNetworkAndSettle(tester);
+      await tester.tap(find.text('Munich').last);
+      await pumpNetworkAndSettle(tester);
+
+      await tester.tap(geographyField('Area'));
+      await pumpNetworkAndSettle(tester);
+      await tester.tap(find.text('Central Munich').last);
+      await pumpNetworkAndSettle(tester);
+
+      final submit = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'Submit qualification'),
+      );
+      expect(submit.onPressed, isNotNull);
+      expect(
+        harness.requests,
+        isNot(contains('POST /v1/professional/profile/qualification')),
+      );
+    },
+  );
+
+  testWidgets(
     'requires an explicit action to reactivate an inactive configured-market membership',
     (tester) async {
       final harness = await _qualificationWorkspaceHarness(
@@ -305,6 +378,7 @@ class _QualificationWorkspaceHarness {
 Future<_QualificationWorkspaceHarness> _qualificationWorkspaceHarness(
   WidgetTester tester, {
   required List<Map<String, dynamic>> memberships,
+  Map<String?, List<Map<String, dynamic>>> geographyByParent = const {},
 }) async {
   final server = (await tester.runAsync(
     () => HttpServer.bind(InternetAddress.loopbackIPv4, 0),
@@ -360,12 +434,15 @@ Future<_QualificationWorkspaceHarness> _qualificationWorkspaceHarness(
       } else if (path == '/v1/professional/markets') {
         response = {'markets': memberships};
       } else if (path == '/v1/markets/DE/geography') {
+        final parent = request.uri.queryParameters['parent_code'];
+        final nodes = geographyByParent[parent] ??
+            const <Map<String, dynamic>>[];
         response = {
           'market_code': 'DE',
           'resolved_locale': 'de-DE',
           'catalog_version': 'test-v1',
-          'total': 0,
-          'nodes': [],
+          'total': nodes.length,
+          'nodes': nodes,
           'limit': 100,
           'offset': 0,
           'next_offset': null,
