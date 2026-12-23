@@ -72,7 +72,7 @@ func TestGenerateSendsOnlyRedactedInputAndExtractsJSON(t *testing.T) {
 			t.Errorf("decode request: %v", err)
 			return
 		}
-		if payload.Model != "test-model" || payload.Temperature != 0 || payload.ResponseFormat.Type != "json_object" {
+		if payload.Model != "test-model" || payload.Temperature != 0 || payload.ResponseFormat.Type != "json_object" || payload.MaxTokens != defaultMaxOutputTokens || payload.N != 1 {
 			t.Errorf("unexpected request configuration: %+v", payload)
 		}
 		if len(payload.Messages) != 2 || payload.Messages[0].Role != "system" || payload.Messages[1].Role != "user" {
@@ -271,6 +271,16 @@ func TestNewRejectsUnsafeEndpoints(t *testing.T) {
 				t.Fatalf("expected ErrInvalidConfiguration, got %v", err)
 			}
 		})
+	}
+}
+
+func TestNewRejectsInvalidOutputTokenLimit(t *testing.T) {
+	config := Config{
+		Endpoint: "https://example.com/v1/chat/completions",
+		Model: "test-model", Timeout: time.Second, MaxOutputTokens: maxOutputTokens + 1,
+	}
+	if _, err := New(config); !errors.Is(err, ErrInvalidConfiguration) {
+		t.Fatalf("expected ErrInvalidConfiguration, got %v", err)
 	}
 }
 
