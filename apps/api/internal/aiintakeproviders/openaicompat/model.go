@@ -61,7 +61,6 @@ type Config struct {
 	MaxRequestBytes       int64
 	MaxResponseBytes      int64
 	MaxOutputTokens       int
-	HTTPClient            *http.Client
 	AllowInsecureLoopback bool
 	CircuitBreaker        *adapters.CircuitBreaker
 }
@@ -166,16 +165,7 @@ func New(config Config) (*Model, error) {
 		return nil, ErrInvalidConfiguration
 	}
 
-	client := config.HTTPClient
-	if client == nil {
-		client = &http.Client{Timeout: config.Timeout}
-	} else {
-		copyClient := *client
-		if copyClient.Timeout == 0 || copyClient.Timeout > config.Timeout {
-			copyClient.Timeout = config.Timeout
-		}
-		client = &copyClient
-	}
+	client := &http.Client{Timeout: config.Timeout}
 	// Never forward a bearer token to a redirect target.
 	client.CheckRedirect = func(_ *http.Request, _ []*http.Request) error {
 		return http.ErrUseLastResponse
