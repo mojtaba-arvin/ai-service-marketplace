@@ -91,7 +91,7 @@ func (s *Store) SetDispatchCapacityScope(ctx context.Context, actor Actor, input
 	`, input.MarketCode, input.CategoryID).Scan(&targetExists); err != nil { return DispatchCapacityScope{}, err }
 	if !targetExists { return DispatchCapacityScope{}, ErrMarketUnavailable }
 
-	lockKey := strings.Join([]string{actor.TenantID,input.MarketCode,input.CategoryID,input.RegionCode,input.CityCode,input.AreaCode,input.EffectiveFrom.Format(time.RFC3339Nano)}, ":")
+	lockKey := strings.Join([]string{actor.TenantID,input.MarketCode,input.CategoryID,input.RegionCode,input.CityCode,input.AreaCode}, ":")
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, "dispatch-capacity:"+lockKey); err != nil {
 		return DispatchCapacityScope{}, err
 	}
@@ -114,6 +114,7 @@ func (s *Store) SetDispatchCapacityScope(ctx context.Context, actor Actor, input
 	status := "closed"
 	action := "closed"
 	if input.Open { status = "open"; action = "opened" }
+	if exists && current.Status == status { action = "window_updated" }
 	var previous any
 	var scope DispatchCapacityScope
 	if exists {
@@ -168,6 +169,11 @@ func dispatchCapacityAllowsTx(ctx context.Context, tx pgx.Tx, tenantID, marketCo
 	if tenantID == "" || marketCode == "" || categoryID == "" || region == "" || city == "" || area == "" ||
 		!endAt.After(startAt) {
 		return false, ErrDispatchCapacityInput
+	}
+	lockKey := strings.Join([]string{tenantID, strings.ToUpper(strings.TrimSpace(marketCode)), strings.TrimSpace(categoryID),
+		strings.TrimSpace(region), strings.TrimSpace(city), strings.TrimSpace(area)}, ":")
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, "dispatch-capacity:"+lockKey); err != nil {
+		return false, err
 	}
 	var allowed bool
 	err := tx.QueryRow(ctx, `
