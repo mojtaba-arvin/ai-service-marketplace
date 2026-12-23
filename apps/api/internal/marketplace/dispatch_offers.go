@@ -42,6 +42,13 @@ type DispatchAssignment struct {
 }
 
 func dispatchProviderEligibleTx(ctx context.Context,tx pgx.Tx,tenantID,providerID,categoryID,country,region,city,area string,startAt,endAt time.Time) (bool,error) {
+	capacityOpen, capacityErr := dispatchCapacityAllowsTx(ctx, tx, tenantID, country, categoryID, region, city, area, startAt, endAt)
+	if capacityErr != nil {
+		return false, capacityErr
+	}
+	if !capacityOpen {
+		return false, nil
+	}
 	var eligible bool
 	err:=tx.QueryRow(ctx,`
 		WITH RECURSIVE ancestors AS (
