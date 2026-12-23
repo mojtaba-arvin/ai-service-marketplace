@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'test_support.dart';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:marketplace_pro/src/api/marketplace_api.dart';
 
@@ -27,6 +29,7 @@ void main() {
     });
     final api = MarketplaceApi(
       baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+      client: createTestHttpClient(),
       accessTokenProvider: () async => 'session-token',
     );
 
@@ -67,6 +70,7 @@ void main() {
     });
     final api = MarketplaceApi(
       baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+      client: createTestHttpClient(),
       accessTokenProvider: () async => 'session-token',
     );
 
@@ -123,6 +127,7 @@ void main() {
       });
       final api = MarketplaceApi(
         baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+        client: createTestHttpClient(),
         accessTokenProvider: () async => token,
       );
       api.refreshSession = () async {
@@ -188,6 +193,7 @@ void main() {
     });
     final api = MarketplaceApi(
       baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+      client: createTestHttpClient(),
       accessTokenProvider: () async => token,
     );
     api.refreshSession = () async {
@@ -223,6 +229,7 @@ void main() {
       });
       final api = MarketplaceApi(
         baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+        client: createTestHttpClient(),
         accessTokenProvider: () async => null,
       );
 
@@ -259,6 +266,7 @@ void main() {
     });
     final api = MarketplaceApi(
       baseUri: Uri.parse('http://127.0.0.1:${server.port}/'),
+      client: createTestHttpClient(),
       maxResponseBytes: 16,
     );
 
