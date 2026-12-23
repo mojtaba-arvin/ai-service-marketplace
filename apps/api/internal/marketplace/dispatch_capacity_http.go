@@ -21,7 +21,11 @@ func (h *Handler) serveDispatchCapacity(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusMethodNotAllowed, "only POST is supported")
 		return true
 	}
-	if h.TestMode || h.Store == nil || h.Store.DB == nil {
+	if h.TestMode {
+		writeError(w, http.StatusNotFound, "not found")
+		return true
+	}
+	if h.Store == nil || h.Store.DB == nil {
 		writeError(w, http.StatusServiceUnavailable, "dispatch capacity controls are unavailable")
 		return true
 	}
