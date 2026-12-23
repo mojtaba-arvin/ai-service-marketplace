@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -91,10 +92,27 @@ func TestGenerateSendsStrictSchemaRequest(t *testing.T) {
 		if got := r.Header.Get("Content-Type"); got != "application/json" {
 			t.Errorf("Content-Type = %q", got)
 		}
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Errorf("read request: %v", err)
+			return
+		}
 		var payload chatRequest
-		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+		if err := json.Unmarshal(body, &payload); err != nil {
 			t.Errorf("decode request: %v", err)
 			return
+		}
+		var rawPayload map[string]json.RawMessage
+		if err := json.Unmarshal(body, &rawPayload); err != nil {
+			t.Errorf("decode raw request: %v", err)
+			return
+		}
+		if _, ok := rawPayload["stream"]; !ok {
+			t.Error("stream=false must be explicit in the provider request")
+		}
+		var stream bool
+		if err := json.Unmarshal(rawPayload["stream"], &stream); err != nil || stream {
+			t.Errorf("stream must be explicitly false: %v", err)
 		}
 		if payload.Model != "test-model" || payload.Temperature != 0 || payload.TopP != 1 ||
 			payload.MaxTokens != defaultMaxOutputTokens || payload.N != 1 || payload.Stream {
