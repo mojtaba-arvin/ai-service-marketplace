@@ -23,7 +23,7 @@ var (
 	ErrInvalidContactFilterPolicy = errors.New("invalid contact filter policy")
 	ErrContactFilterInputTooLarge = errors.New("contact filter input too large")
 	emailContactPattern = regexp.MustCompile(`(?i)[a-z0-9._%+-]+(?:[[:space:]]*(?:@|\[[[:space:]]*at[[:space:]]*\]|\([[:space:]]*at[[:space:]]*\))[[:space:]]*)[a-z0-9-]+(?:[[:space:]]*(?:\.|\[[[:space:]]*dot[[:space:]]*\]|\([[:space:]]*dot[[:space:]]*\))[[:space:]]*[a-z0-9-]+)+`)
-	urlContactPattern = regexp.MustCompile(`(?i)\b(?:https?://|hxxps?://|www\.)[^[:space:]<>]+`)
+	urlContactPattern = regexp.MustCompile(`(?i)\b(?:https?://|hxxps?://|www\.)[^[:space:]<>]+|\b(?:[a-z0-9-]+\.)+[a-z]{2,}(?:/[^[:space:]<>]*)?`)
 	phoneContactPattern = regexp.MustCompile(`(?:\+|00)?[0-9](?:[0-9() .-]*[0-9])?`)
 	dateLikePattern = regexp.MustCompile(`^(?:[0-9]{4}[-/.][0-9]{2}[-/.][0-9]{2}|[0-9]{2}[-/.][0-9]{2}[-/.][0-9]{4})$`)
 )
@@ -149,7 +149,9 @@ func (f *ContactFilter) Filter(input string) (ContactFilterResult, error) {
 		add(urlContactPattern, "url", nil)
 	}
 	if f.policy.Phone {
-		add(phoneContactPattern, "phone", func(text string, start, end int) bool {\n\t\t\treturn validPhoneSpan(text, start, end, f.policy.MinPhoneDigits)\n\t\t})
+		add(phoneContactPattern, "phone", func(text string, start, end int) bool {
+			return validPhoneSpan(text, start, end, f.policy.MinPhoneDigits)
+		})
 	}
 	for _, pattern := range f.additional {
 		add(pattern.re, pattern.name, nil)
