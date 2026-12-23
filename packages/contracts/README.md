@@ -5,7 +5,7 @@ This directory is the versioned public contract surface for clients, integration
 ## Current artifacts
 
 - `../../schemas/domain-event.schema.json` defines the target v1 canonical event envelope.
-- `../schemas/examples/order-created.v1.json` is a PII-minimized example conforming to that envelope.
+- `../../schemas/examples/order-created.v1.json` is a PII-minimized example conforming to that envelope.
 - `openapi.v1.json` is the source-aligned OpenAPI snapshot for the currently implemented public HTTP routes. Some generic response schemas remain provisional; handler and E2E tests are authoritative until every public DTO is fully specified. This artifact is an implemented subset, not the complete M1–M14 API contract.
 
 The canonical event schema is a contract target; current outbox producers still emit legacy payload shapes. Do not claim full adoption until producers, publisher metadata and consumers are migrated with compatibility tests.
