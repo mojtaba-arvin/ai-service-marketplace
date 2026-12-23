@@ -6,6 +6,8 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -59,6 +61,26 @@ func writeChatResponse(w http.ResponseWriter, content, finishReason string) {
 			"message":       map[string]any{"role": "assistant", "content": content},
 		}},
 	})
+}
+
+func TestRequestSchemaMatchesOwnedSuggestionSchema(t *testing.T) {
+	source, err := os.ReadFile("../../aiintake/suggestion.schema.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var owned map[string]any
+	if err := json.Unmarshal(source, &owned); err != nil {
+		t.Fatal(err)
+	}
+	var adapter map[string]any
+	if err := json.Unmarshal([]byte(suggestionSchema), &adapter); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"type", "additionalProperties", "required", "properties"} {
+		if !reflect.DeepEqual(owned[key], adapter[key]) {
+			t.Errorf("adapter schema field %q drifted from the #89-owned schema", key)
+		}
+	}
 }
 
 func TestGenerateSendsStrictSchemaRequest(t *testing.T) {
