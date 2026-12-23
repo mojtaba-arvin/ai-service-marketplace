@@ -478,8 +478,11 @@ void main() {
       );
       await pumpNetworkAndSettle(tester);
       expect(schedule['enabled'], isFalse);
-      await tester.ensureVisible(find.text('Availability schedule'));
-      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Availability schedule'),
+        240,
+        scrollable: verticalScrollable(),
+      );
       expect(find.textContaining('Paused · Europe/Berlin'), findsOneWidget);
 
       await tester.scrollUntilVisible(
