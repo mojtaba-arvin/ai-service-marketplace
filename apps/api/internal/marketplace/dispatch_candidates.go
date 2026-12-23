@@ -31,6 +31,14 @@ func findDispatchCandidatesTx(ctx context.Context, tx pgx.Tx, tenantID, category
 	startAt = startAt.UTC()
 	endAt = endAt.UTC()
 
+	capacityOpen, err := dispatchCapacityAllowsTx(ctx, tx, tenantID, country, categoryID, region, city, area, startAt, endAt)
+	if err != nil {
+		return nil, err
+	}
+	if !capacityOpen {
+		return []DispatchCandidate{}, nil
+	}
+
 	rows, err := tx.Query(ctx, `
 		WITH RECURSIVE ancestors AS (
 			SELECT id,parent_id,enabled FROM service_categories WHERE id=$1
