@@ -130,7 +130,7 @@ func TestCanonicalDomainEventExampleValidates(t *testing.T) {
 	}
 }
 
-func TestValidateDomainEventRejectsUnsupportedSchemaVersions(t *testing.T) {
+func TestValidateDomainEventRequiresPositiveSchemaVersion(t *testing.T) {
 	event := DomainEvent{
 		ID: "evt-version-check",
 		Type: "order.created",
@@ -140,10 +140,14 @@ func TestValidateDomainEventRejectsUnsupportedSchemaVersions(t *testing.T) {
 		Aggregate: EventAggregate{Type: "order", ID: "order-01"},
 		Data: json.RawMessage(`{"status":"requested"}`),
 	}
-	for _, version := range []int{0, 2, 99} {
+	event.Version = 0
+	if err := ValidateDomainEvent(event); !errors.Is(err, ErrInvalidPolicy) {
+		t.Fatalf("non-positive versions must be rejected, got %v", err)
+	}
+	for _, version := range []int{1, 2} {
 		event.Version = version
-		if err := ValidateDomainEvent(event); !errors.Is(err, ErrInvalidPolicy) {
-			t.Errorf("version %d must be rejected by the v1 validator, got %v", version, err)
+		if err := ValidateDomainEvent(event); err != nil {
+			t.Errorf("generic envelope validation must accept positive version %d for consumer-specific handling: %v", version, err)
 		}
 	}
 }
