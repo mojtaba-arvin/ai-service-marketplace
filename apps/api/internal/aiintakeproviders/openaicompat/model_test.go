@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -15,7 +16,7 @@ import (
 
 func testInput() aiintake.ModelInput {
 	return aiintake.ModelInput{
-		Market: "OM", Locale: "en-OM", Text: "redacted customer text", TextRedacted: true,
+		Market: "OM", Locale: "en-OM", Text: "redacted customer text",
 		AllowedCategories: []aiintake.Category{{ID: "cleaning", Label: "Cleaning"}, {ID: "ac-repair", Label: "AC repair"}},
 	}
 }
@@ -25,8 +26,9 @@ func testModel(t *testing.T, handler http.Handler, mutate func(*Config)) (*Model
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
 	config := Config{
-		Endpoint: server.URL + "/v1/chat/completions", APIKey: "test-secret",
-		Model: "test-model", Timeout: time.Second, AllowInsecureLoopback: true,
+		Endpoint: server.URL + "/v1/chat/completions", AuthMode: AuthModeBearer,
+		APIKey: "test-secret", Model: "test-model", Timeout: time.Second,
+		AllowInsecureLoopback: true,
 	}
 	if mutate != nil {
 		mutate(&config)
@@ -54,12 +56,12 @@ func writeChatResponse(w http.ResponseWriter, content, finishReason string) {
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"choices": []any{map[string]any{
 			"finish_reason": finishReason,
-			"message":       map[string]any{"content": content},
+			"message":       map[string]any{"role": "assistant", "content": content},
 		}},
 	})
 }
 
-func TestGenerateSendsOnlyRedactedInputAndExtractsJSON(t *testing.T) {
+func TestGenerateSendsStrictSchemaRequest(t *testing.T) {
 	model, _ := testModel(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if got := r.Header.Get("Authorization"); got != "Bearer test-secret" {
 			t.Errorf("Authorization = %q", got)
@@ -72,8 +74,15 @@ func TestGenerateSendsOnlyRedactedInputAndExtractsJSON(t *testing.T) {
 			t.Errorf("decode request: %v", err)
 			return
 		}
-		if payload.Model != "test-model" || payload.Temperature != 0 || payload.ResponseFormat.Type != "json_object" || payload.MaxTokens != defaultMaxOutputTokens || payload.N != 1 {
-			t.Errorf("unexpected request configuration: %+v", payload)
+		if payload.Model != "test-model" || payload.Temperature != 0 || payload.TopP != 1 ||
+			payload.MaxTokens != defaultMaxOutputTokens || payload.N != 1 || payload.Stream {
+			t.Errorf("unexpected inference bounds: %+v", payload)
+		}
+		if payload.ResponseFormat.Type != "json_schema" ||
+			payload.ResponseFormat.JSONSchema.Name != "ai_intake_suggestion_v1" ||
+			!payload.ResponseFormat.JSONSchema.Strict ||
+			string(payload.ResponseFormat.JSONSchema.Schema) != suggestionSchema {
+			t.Errorf("strict suggestion schema was not sent: %+v", payload.ResponseFormat)
 		}
 		if len(payload.Messages) != 2 || payload.Messages[0].Role != "system" || payload.Messages[1].Role != "user" {
 			t.Fatalf("unexpected messages: %+v", payload.Messages)
@@ -120,19 +129,42 @@ func TestGenerateSendsOnlyRedactedInputAndExtractsJSON(t *testing.T) {
 	}
 }
 
-func TestGenerateRejectsInputWithoutRedactionMarker(t *testing.T) {
-	calls := 0
-	model, _ := testModel(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		calls++
+func TestGenerateUsesExplicitNoAuthMode(t *testing.T) {
+	model, _ := testModel(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got := r.Header.Get("Authorization"); got != "" {
+			t.Errorf("no-auth mode unexpectedly sent Authorization: %q", got)
+		}
 		writeChatResponse(w, suggestionJSON(), "stop")
-	}), nil)
-	input := testInput()
-	input.TextRedacted = false
-	if _, err := model.Generate(context.Background(), input); !errors.Is(err, ErrInvalidInput) {
-		t.Fatalf("expected ErrInvalidInput, got %v", err)
+	}), func(config *Config) {
+		config.AuthMode = AuthModeNone
+		config.APIKey = ""
+	})
+	if _, err := model.Generate(context.Background(), testInput()); err != nil {
+		t.Fatal(err)
 	}
-	if calls != 0 {
-		t.Fatalf("provider was called for unredacted input: %d", calls)
+}
+
+func TestNewRequiresExplicitAuthMode(t *testing.T) {
+	cases := []struct {
+		name    string
+		mode    AuthMode
+		apiKey  string
+	}{
+		{name: "missing mode", mode: "", apiKey: ""},
+		{name: "bearer without key", mode: AuthModeBearer, apiKey: ""},
+		{name: "none with key", mode: AuthModeNone, apiKey: "test-secret"},
+		{name: "unknown mode", mode: AuthMode("api-key"), apiKey: "test-secret"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := New(Config{
+				Endpoint: "https://provider.example/v1/chat/completions",
+				AuthMode: tc.mode, APIKey: tc.apiKey, Model: "test-model", Timeout: time.Second,
+			})
+			if !errors.Is(err, ErrInvalidConfiguration) {
+				t.Fatalf("expected ErrInvalidConfiguration, got %v", err)
+			}
+		})
 	}
 }
 
@@ -152,17 +184,17 @@ func TestGenerateSanitizesProviderErrors(t *testing.T) {
 }
 
 func TestGenerateDoesNotRetryBillableCalls(t *testing.T) {
-	calls := 0
+	var calls int32
 	model, _ := testModel(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		calls++
+		atomic.AddInt32(&calls, 1)
 		http.Error(w, "temporary provider failure", http.StatusBadGateway)
 	}), nil)
 	_, err := model.Generate(context.Background(), testInput())
 	if !errors.Is(err, ErrProviderUnavailable) {
 		t.Fatalf("expected ErrProviderUnavailable, got %v", err)
 	}
-	if calls != 1 {
-		t.Fatalf("billable model call retried %d times", calls)
+	if got := atomic.LoadInt32(&calls); got != 1 {
+		t.Fatalf("billable model call retried %d times", got)
 	}
 }
 
@@ -173,14 +205,23 @@ func TestGenerateRejectsMalformedProviderReplies(t *testing.T) {
 	}{
 		{name: "no choices", body: map[string]any{"choices": []any{}}},
 		{name: "multiple choices", body: map[string]any{"choices": []any{
-			map[string]any{"finish_reason": "stop", "message": map[string]any{"content": suggestionJSON()}},
+			map[string]any{"finish_reason": "stop", "message": map[string]any{"role": "assistant", "content": suggestionJSON()}},
+			map[string]any{"finish_reason": "stop", "message": map[string]any{"role": "assistant", "content": suggestionJSON()}},
+		}}},
+		{name: "missing role", body: map[string]any{"choices": []any{
 			map[string]any{"finish_reason": "stop", "message": map[string]any{"content": suggestionJSON()}},
 		}}},
-		{name: "truncated output", body: map[string]any{"choices": []any{
-			map[string]any{"finish_reason": "length", "message": map[string]any{"content": suggestionJSON()}},
+		{name: "wrong role", body: map[string]any{"choices": []any{
+			map[string]any{"finish_reason": "stop", "message": map[string]any{"role": "user", "content": suggestionJSON()}},
+		}}},
+		{name: "missing finish reason", body: map[string]any{"choices": []any{
+			map[string]any{"message": map[string]any{"role": "assistant", "content": suggestionJSON()}},
+		}}},
+		{name: "non-stop finish reason", body: map[string]any{"choices": []any{
+			map[string]any{"finish_reason": "length", "message": map[string]any{"role": "assistant", "content": suggestionJSON()}},
 		}}},
 		{name: "non-json content", body: map[string]any{"choices": []any{
-			map[string]any{"finish_reason": "stop", "message": map[string]any{"content": "not-json"}},
+			map[string]any{"finish_reason": "stop", "message": map[string]any{"role": "assistant", "content": "not-json"}},
 		}}},
 	}
 	for _, tc := range cases {
@@ -206,38 +247,69 @@ func TestGenerateEnforcesResponseSize(t *testing.T) {
 	}
 }
 
-func TestGenerateEnforcesRequestSize(t *testing.T) {
-	calls := 0
+func TestGenerateEnforcesModelContentLimit(t *testing.T) {
+	content := "{\"category_id\":\"ac-repair\",\"summary\":\"" +
+		strings.Repeat("x", int(maxModelContentBytes)+1) +
+		"\",\"required_details\":[],\"confidence\":0.8}"
 	model, _ := testModel(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		calls++
+		writeChatResponse(w, content, "stop")
+	}), nil)
+	if _, err := model.Generate(context.Background(), testInput()); !errors.Is(err, ErrInvalidProviderReply) {
+		t.Fatalf("expected ErrInvalidProviderReply for oversized content, got %v", err)
+	}
+}
+
+func TestGenerateEnforcesRequestSize(t *testing.T) {
+	var calls int32
+	model, _ := testModel(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		atomic.AddInt32(&calls, 1)
 		writeChatResponse(w, suggestionJSON(), "stop")
 	}), func(config *Config) { config.MaxRequestBytes = 128 })
 	if _, err := model.Generate(context.Background(), testInput()); !errors.Is(err, ErrRequestTooLarge) {
 		t.Fatalf("expected ErrRequestTooLarge, got %v", err)
 	}
-	if calls != 0 {
-		t.Fatalf("provider called for oversized request: %d", calls)
+	if got := atomic.LoadInt32(&calls); got != 0 {
+		t.Fatalf("provider called for oversized request: %d", got)
 	}
 }
 
-func TestGenerateHonorsCallerCancellation(t *testing.T) {
-	calls := 0
-	model, _ := testModel(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		calls++
-		writeChatResponse(w, suggestionJSON(), "stop")
+func TestGenerateHonorsCallerCancellationInFlight(t *testing.T) {
+	entered := make(chan struct{})
+	var calls int32
+	model, _ := testModel(t, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(&calls, 1)
+		close(entered)
+		<-r.Context().Done()
 	}), nil)
+
 	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	if _, err := model.Generate(ctx, testInput()); !errors.Is(err, context.Canceled) {
-		t.Fatalf("expected context cancellation, got %v", err)
+	done := make(chan error, 1)
+	go func() {
+		_, err := model.Generate(ctx, testInput())
+		done <- err
+	}()
+	select {
+	case <-entered:
+	case <-time.After(time.Second):
+		cancel()
+		t.Fatal("provider did not receive request")
 	}
-	if calls != 0 {
-		t.Fatalf("provider called after caller cancellation: %d", calls)
+	cancel()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("expected context cancellation, got %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("in-flight provider request did not stop after cancellation")
+	}
+	if got := atomic.LoadInt32(&calls); got != 1 {
+		t.Fatalf("request was retried after cancellation: %d calls", got)
 	}
 }
 
 func TestGenerateHonorsTimeout(t *testing.T) {
-	model, _ := testModel(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	model, _ := testModel(t, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		<-r.Context().Done()
 	}), func(config *Config) { config.Timeout = 10 * time.Millisecond })
 	_, err := model.Generate(context.Background(), testInput())
@@ -247,9 +319,9 @@ func TestGenerateHonorsTimeout(t *testing.T) {
 }
 
 func TestGenerateDoesNotFollowRedirects(t *testing.T) {
-	secondCalls := 0
+	var secondCalls int32
 	second := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		secondCalls++
+		atomic.AddInt32(&secondCalls, 1)
 		writeChatResponse(w, suggestionJSON(), "stop")
 	}))
 	defer second.Close()
@@ -260,29 +332,27 @@ func TestGenerateDoesNotFollowRedirects(t *testing.T) {
 	if _, err := model.Generate(context.Background(), testInput()); !errors.Is(err, ErrProviderRejected) {
 		t.Fatalf("expected redirect rejection, got %v", err)
 	}
-	if secondCalls != 0 {
-		t.Fatalf("redirect target received the request: %d", secondCalls)
+	if got := atomic.LoadInt32(&secondCalls); got != 0 {
+		t.Fatalf("redirect target received the request: %d", got)
 	}
 }
 
 func TestNewRejectsUnsafeEndpoints(t *testing.T) {
-	base := Config{Model: "test-model", Timeout: time.Second}
+	base := Config{AuthMode: AuthModeNone, Model: "test-model", Timeout: time.Second}
 	cases := []struct {
 		name     string
 		endpoint string
-		apiKey   string
 	}{
 		{name: "remote http", endpoint: "http://example.com/v1/chat/completions"},
 		{name: "userinfo", endpoint: "https://user:pass@example.com/v1/chat/completions"},
 		{name: "query string", endpoint: "https://example.com/v1/chat/completions?key=secret"},
 		{name: "fragment", endpoint: "https://example.com/v1/chat/completions#fragment"},
-		{name: "key whitespace", endpoint: "https://example.com/v1/chat/completions", apiKey: " key "},
+		{name: "wrong path", endpoint: "https://example.com/v1/completions"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			config := base
 			config.Endpoint = tc.endpoint
-			config.APIKey = tc.apiKey
 			if _, err := New(config); !errors.Is(err, ErrInvalidConfiguration) {
 				t.Fatalf("expected ErrInvalidConfiguration, got %v", err)
 			}
@@ -293,7 +363,8 @@ func TestNewRejectsUnsafeEndpoints(t *testing.T) {
 func TestNewRejectsInvalidOutputTokenLimit(t *testing.T) {
 	config := Config{
 		Endpoint: "https://example.com/v1/chat/completions",
-		Model: "test-model", Timeout: time.Second, MaxOutputTokens: maxOutputTokens + 1,
+		AuthMode: AuthModeNone, Model: "test-model", Timeout: time.Second,
+		MaxOutputTokens: maxOutputTokens + 1,
 	}
 	if _, err := New(config); !errors.Is(err, ErrInvalidConfiguration) {
 		t.Fatalf("expected ErrInvalidConfiguration, got %v", err)
@@ -305,7 +376,10 @@ func TestNewAllowsLoopbackHTTPOnlyWhenExplicit(t *testing.T) {
 		writeChatResponse(w, suggestionJSON(), "stop")
 	}))
 	defer server.Close()
-	config := Config{Endpoint: server.URL + "/v1/chat/completions", Model: "test-model", Timeout: time.Second}
+	config := Config{
+		Endpoint: server.URL + "/v1/chat/completions", AuthMode: AuthModeNone,
+		Model: "test-model", Timeout: time.Second,
+	}
 	if _, err := New(config); !errors.Is(err, ErrInvalidConfiguration) {
 		t.Fatalf("loopback HTTP must be explicit, got %v", err)
 	}
