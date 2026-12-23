@@ -55,9 +55,11 @@ func TestDispatchCapacityScopeAuditAndTenantIsolationPostgres(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	defer pool.Close()
 
-	catalog, err := os.ReadFile(filepath.Join("..", "..", "migrations", "004_catalog.sql"))
-	if err != nil { t.Fatal(err) }
-	if _, err = execMigrationScript(ctx, pool, catalog); err != nil { t.Fatalf("apply catalog: %v", err) }
+	for _, name := range []string{"001_walking_skeleton.sql","002_identity.sql","004_catalog.sql"} {
+		raw, readErr := os.ReadFile(filepath.Join("..", "..", "migrations", name))
+		if readErr != nil { t.Fatal(readErr) }
+		if _, err = execMigrationScript(ctx, pool, raw); err != nil { t.Fatalf("apply %s: %v", name, err) }
+	}
 
 	tenantA := "capacity-tenant-a"
 	tenantB := "capacity-tenant-b"
