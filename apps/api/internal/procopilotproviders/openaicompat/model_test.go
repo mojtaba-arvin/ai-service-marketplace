@@ -251,6 +251,9 @@ func TestGenerateEnforcesRequestAndResponseLimits(t *testing.T) {
 func TestGenerateHonorsTimeoutAndCallerCancellation(t *testing.T) {
 	t.Run("timeout", func(t *testing.T) {
 		model, _ := testModel(t, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			// Drain the request before waiting so the HTTP/1.1 server observes
+			// cancellation while this handler is active.
+			_, _ = io.Copy(io.Discard, r.Body)
 			<-r.Context().Done()
 		}), func(config *Config) { config.Timeout = 10 * time.Millisecond })
 		_, err := model.Generate(context.Background(), testInput())
@@ -261,6 +264,7 @@ func TestGenerateHonorsTimeoutAndCallerCancellation(t *testing.T) {
 	t.Run("caller cancellation", func(t *testing.T) {
 		started := make(chan struct{})
 		model, _ := testModel(t, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			_, _ = io.Copy(io.Discard, r.Body)
 			close(started)
 			<-r.Context().Done()
 		}), nil)
