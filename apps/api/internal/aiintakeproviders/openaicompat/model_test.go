@@ -220,6 +220,22 @@ func TestGenerateEnforcesRequestSize(t *testing.T) {
 	}
 }
 
+func TestGenerateHonorsCallerCancellation(t *testing.T) {
+	calls := 0
+	model, _ := testModel(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		writeChatResponse(w, suggestionJSON(), "stop")
+	}), nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := model.Generate(ctx, testInput()); !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected context cancellation, got %v", err)
+	}
+	if calls != 0 {
+		t.Fatalf("provider called after caller cancellation: %d", calls)
+	}
+}
+
 func TestGenerateHonorsTimeout(t *testing.T) {
 	model, _ := testModel(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		<-r.Context().Done()
