@@ -15,6 +15,8 @@ The transactional outbox is written in the same PostgreSQL transaction as the ag
 
 Notification preferences and provider delivery adapters remain distinct backlog work. Do not equate a persisted outbox event with successful user notification.
 
+The MSG-004 chat contact-filter foundation is module-private under `internal/messaging/chat`. Its policy must explicitly enable email, URL, phone and any additional configured patterns; there are no implicit channel or phone-number defaults. Detection normalizes common Unicode compatibility forms and zero-width obfuscation, redacts matched spans with a fixed placeholder, and returns reason codes without matched values. The filter is defense-in-depth only: it is not participant authorization, does not prove that every contact channel is detected, and does not replace controlled support escalation. Message persistence, participant/support authorization, realtime transport, delivery state and audit remain separate MSG-004 integration work; no production realtime provider is activated.
+
 ## Admin (M9)
 
 The API is the authorization boundary. Operator/support roles are tenant-scoped and sensitive actions require audit evidence. The admin UI must never rely on hidden controls as authorization. Market configuration changes require explicit permission, validation, audit and fail-closed rollback.
