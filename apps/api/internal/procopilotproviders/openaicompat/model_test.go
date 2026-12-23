@@ -402,13 +402,16 @@ func TestServiceRedactsBeforeProviderCall(t *testing.T) {
 }
 
 func TestModelFormattingRedactsCredentials(t *testing.T) {
-	model, _ := testModel(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		writeChatResponse(w, suggestionJSON(), "stop")
+	model, _ := testModel(t, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		t.Fatal("formatting must not call the provider")
 	}), nil)
-	for _, format := range []string{"%+v", "%#v"} {
+	for _, format := range []string{"%v", "%+v", "%#v"} {
 		formatted := fmt.Sprintf(format, model)
 		if strings.Contains(formatted, "test-secret") {
 			t.Fatalf("model formatting leaked credentials: %s", formatted)
+		}
+		if !strings.Contains(formatted, "credentials redacted") {
+			t.Fatalf("model formatting did not use the redacted description: %s", formatted)
 		}
 	}
 }
