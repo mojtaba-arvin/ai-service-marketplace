@@ -188,3 +188,44 @@ func dispatchCapacityAllowsTx(ctx context.Context, tx pgx.Tx, tenantID, marketCo
 		strings.TrimSpace(region),strings.TrimSpace(city),strings.TrimSpace(area),startAt.UTC(),endAt.UTC()).Scan(&allowed)
 	return allowed, err
 }
+
+ 
+// ListDispatchCapacityScopes returns only the authenticated operator's tenant
+// and requires the same dedicated grant used for mutations.
+func (s *Store) ListDispatchCapacityScopes(ctx context.Context, actor Actor, marketCode string) ([]DispatchCapacityScope, error) {
+	if actor.Role != RoleOperator || actor.SubjectID == "" || actor.TenantID == "" {
+		return nil, ErrForbidden
+	}
+	marketCode = strings.ToUpper(strings.TrimSpace(marketCode))
+	if marketCode != "" && !marketCodePattern.MatchString(marketCode) {
+		return nil, ErrDispatchCapacityInput
+	}
+	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
+	if err != nil { return nil, err }
+	defer tx.Rollback(ctx)
+	if err = authorizeOperatorTx(ctx, tx, actor, Resource{TenantID: actor.TenantID}, ActionDispatchCapacityManage); err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, `
+		SELECT id,tenant_id,market_code,category_id,region_code,city_code,area_code,status,
+			effective_from,effective_until,reason,version,created_at,updated_at
+		FROM dispatch_capacity_scopes
+		WHERE tenant_id=$1 AND ($2='' OR market_code=$2)
+		ORDER BY effective_from DESC,id DESC
+		LIMIT 100
+	`, actor.TenantID, marketCode)
+	if err != nil { return nil, err }
+	defer rows.Close()
+	scopes := make([]DispatchCapacityScope, 0)
+	for rows.Next() {
+		var scope DispatchCapacityScope
+		if err = rows.Scan(&scope.ID,&scope.TenantID,&scope.MarketCode,&scope.CategoryID,&scope.RegionCode,&scope.CityCode,
+			&scope.AreaCode,&scope.Status,&scope.EffectiveFrom,&scope.EffectiveUntil,&scope.Reason,&scope.Version,&scope.CreatedAt,&scope.UpdatedAt); err != nil {
+			return nil, err
+		}
+		scopes = append(scopes, scope)
+	}
+	if err = rows.Err(); err != nil { return nil, err }
+	if err = tx.Commit(ctx); err != nil { return nil, err }
+	return scopes, nil
+}
