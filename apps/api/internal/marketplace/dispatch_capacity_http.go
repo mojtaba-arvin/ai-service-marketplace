@@ -48,6 +48,8 @@ func (h *Handler) serveDispatchCapacity(w http.ResponseWriter, r *http.Request) 
 			writeError(w, http.StatusForbidden, "explicit dispatch:capacity:manage grant is required")
 		case errors.Is(listErr, ErrDispatchCapacityInput):
 			writeError(w, http.StatusBadRequest, "invalid market_code filter")
+		case errors.Is(listErr, ErrDispatchCapacityUnavailable):
+			writeError(w, http.StatusServiceUnavailable, "dispatch capacity schema has not been installed")
 		case listErr != nil:
 			writeError(w, http.StatusInternalServerError, "could not list dispatch capacity scopes")
 		default:
@@ -94,6 +96,8 @@ func (h *Handler) serveDispatchCapacity(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusConflict, "capacity scope version changed; reload before retrying")
 	case errors.Is(setErr, ErrMarketUnavailable):
 		writeError(w, http.StatusNotFound, "market or service category is unavailable")
+	case errors.Is(setErr, ErrDispatchCapacityUnavailable):
+		writeError(w, http.StatusServiceUnavailable, "dispatch capacity schema has not been installed")
 	case setErr != nil:
 		writeError(w, http.StatusInternalServerError, "could not update dispatch capacity")
 	default:
