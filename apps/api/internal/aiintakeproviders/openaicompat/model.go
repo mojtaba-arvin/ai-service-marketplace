@@ -37,7 +37,7 @@ const (
 	defaultMaxResponseBytes int64 = 64 * 1024
 	maxRequestBytes          int64 = 256 * 1024
 	maxResponseBytes         int64 = 1 << 20
-	defaultMaxOutputTokens         = 512
+	defaultMaxOutputTokens         = 1024
 	maxOutputTokens                = 2048
 	maxModelContentBytes     int64 = 16 * 1024
 	maxProviderTimeout             = 2 * time.Minute
