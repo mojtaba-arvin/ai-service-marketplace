@@ -68,6 +68,7 @@ func TestSuggestRedactsBeforeModelAndFingerprintsRedactedText(t *testing.T) {
 	got,err:=s.Suggest(context.Background(),Request{Market:"OM",Locale:"en",Text:"phone +968 9000 0000"})
 	if err!=nil {t.Fatal(err)}
 	if model.input.Text!="cleaned text" {t.Fatalf("model received unredacted text: %q",model.input.Text)}
+	if !model.input.TextRedacted { t.Fatal("model input must explicitly attest that text was redacted") }
 	expected := sha256.Sum256([]byte("cleaned text"))
 	if got.Provenance.InputSHA256 != hex.EncodeToString(expected[:]) {
 		t.Fatalf("provenance fingerprint must cover redacted input only: got %s", got.Provenance.InputSHA256)
