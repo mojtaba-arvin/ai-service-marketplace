@@ -103,6 +103,14 @@ func TestDispatchCapacityScopeAuditAndTenantIsolationPostgres(t *testing.T) {
 	scope, err := store.SetDispatchCapacityScope(ctx,operatorA,input)
 	if err != nil { t.Fatalf("close scope: %v",err) }
 	if scope.Status != "closed" || scope.Version != 1 { t.Fatalf("unexpected first scope: %#v",scope) }
+	listedA, err := store.ListDispatchCapacityScopes(ctx, operatorA, "OM")
+	if err != nil || len(listedA) != 1 || listedA[0].ID != scope.ID {
+		t.Fatalf("operator must list only its tenant's capacity scopes: %#v %v", listedA, err)
+	}
+	listedB, err := store.ListDispatchCapacityScopes(ctx, operatorB, "OM")
+	if err != nil || len(listedB) != 0 {
+		t.Fatalf("foreign tenant scope must not be visible: %#v %v", listedB, err)
+	}
 
 	tx, err := pool.Begin(ctx)
 	if err != nil { t.Fatal(err) }
