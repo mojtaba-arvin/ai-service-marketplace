@@ -39,7 +39,6 @@ type ModelInput struct {
 	Market string
 	Locale string
 	Text string
-	TextRedacted bool
 	AllowedCategories []Category
 }
 
@@ -129,7 +128,7 @@ func (s Service) Suggest(ctx context.Context, request Request) (Suggestion, erro
 	defer cancel()
 	output, err := s.Model.Generate(modelCtx, ModelInput{
 		Market: request.Market, Locale: request.Locale,
-		Text: redactedText, TextRedacted: true, AllowedCategories: categories,
+		Text: redactedText, AllowedCategories: categories,
 	})
 	if err != nil { return Suggestion{}, fmt.Errorf("generate intake suggestion: %w", err) }
 	if err := modelCtx.Err(); err != nil { return Suggestion{}, err }
