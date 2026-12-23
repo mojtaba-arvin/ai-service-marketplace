@@ -26,4 +26,4 @@ No forecast is published by this slice. Forecasts remain unavailable until the c
 
 ## Migration sequencing
 
-Schema is authored in `080_dispatch_capacity_controls.sql`. It is deliberately not registered in the production migration runner in this branch: the repository coordinator currently sequences migrations 076–079 ahead of 080, and the 079 ownership contract must be reconciled with Issue #245 before the shared runner is changed. The PostgreSQL feature test applies migration 080 directly in an isolated schema.
+The schema draft is held at `apps/api/internal/marketplace/testdata/dispatch_capacity_controls.sql` so isolated PostgreSQL tests can exercise the exact DDL without placing an unregistered file in `apps/api/migrations`. The production migration file `080_dispatch_capacity_controls.sql` and migration-runner registration are intentionally deferred until migrations 076–079 are merged in sequence (#297 → #966 → #306 → #245). The draft SQL will be moved into the migration directory and registered as 080 only after #245/079 merges; no test invariant is weakened.
