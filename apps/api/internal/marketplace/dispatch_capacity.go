@@ -79,15 +79,15 @@ func (s *Store) SetDispatchCapacityScope(ctx context.Context, actor Actor, input
 	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil { return DispatchCapacityScope{}, err }
 	defer tx.Rollback(ctx)
-	if err = authorizeOperatorTx(ctx, tx, actor, Resource{TenantID: actor.TenantID}, ActionDispatchCapacityManage); err != nil {
-		return DispatchCapacityScope{}, err
-	}
 	var schemaAvailable bool
 	if err = tx.QueryRow(ctx, `SELECT to_regclass('dispatch_capacity_scopes') IS NOT NULL`).Scan(&schemaAvailable); err != nil {
 		return DispatchCapacityScope{}, err
 	}
 	if !schemaAvailable {
 		return DispatchCapacityScope{}, ErrDispatchCapacityUnavailable
+	}
+	if err = authorizeOperatorTx(ctx, tx, actor, Resource{TenantID: actor.TenantID}, ActionDispatchCapacityManage); err != nil {
+		return DispatchCapacityScope{}, err
 	}
 	var targetExists bool
 	if err = tx.QueryRow(ctx, `
@@ -220,15 +220,15 @@ func (s *Store) ListDispatchCapacityScopes(ctx context.Context, actor Actor, mar
 	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil { return nil, err }
 	defer tx.Rollback(ctx)
-	if err = authorizeOperatorTx(ctx, tx, actor, Resource{TenantID: actor.TenantID}, ActionDispatchCapacityManage); err != nil {
-		return nil, err
-	}
 	var schemaAvailable bool
 	if err = tx.QueryRow(ctx, `SELECT to_regclass('dispatch_capacity_scopes') IS NOT NULL`).Scan(&schemaAvailable); err != nil {
 		return nil, err
 	}
 	if !schemaAvailable {
 		return nil, ErrDispatchCapacityUnavailable
+	}
+	if err = authorizeOperatorTx(ctx, tx, actor, Resource{TenantID: actor.TenantID}, ActionDispatchCapacityManage); err != nil {
+		return nil, err
 	}
 	rows, err := tx.Query(ctx, `
 		SELECT id,tenant_id,market_code,category_id,region_code,city_code,area_code,status,
