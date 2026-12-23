@@ -40,11 +40,11 @@ func (h *Handler) serveDispatchCapacity(w http.ResponseWriter, r *http.Request) 
 		RegionCode string `json:"region_code"`
 		CityCode string `json:"city_code"`
 		AreaCode string `json:"area_code"`
-		Open bool `json:"open"`
+		Open *bool `json:"open"`
 		EffectiveFrom string `json:"effective_from"`
 		EffectiveUntil string `json:"effective_until"`
 		Reason string `json:"reason"`
-		ExpectedVersion int `json:"expected_version"`
+		ExpectedVersion *int `json:"expected_version"`
 	}
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8*1024))
 	decoder.DisallowUnknownFields()
@@ -54,15 +54,15 @@ func (h *Handler) serveDispatchCapacity(w http.ResponseWriter, r *http.Request) 
 	}
 	start, startErr := time.Parse(time.RFC3339Nano, strings.TrimSpace(body.EffectiveFrom))
 	end, endErr := time.Parse(time.RFC3339Nano, strings.TrimSpace(body.EffectiveUntil))
-	if startErr != nil || endErr != nil {
+	if startErr != nil || endErr != nil || body.Open == nil || body.ExpectedVersion == nil {
 		writeError(w, http.StatusBadRequest, "effective_from and effective_until must be RFC3339 timestamps")
 		return true
 	}
 	scope, setErr := h.Store.SetDispatchCapacityScope(r.Context(), actor, DispatchCapacityScopeInput{
 		MarketCode: body.MarketCode, CategoryID: body.CategoryID,
 		RegionCode: body.RegionCode, CityCode: body.CityCode, AreaCode: body.AreaCode,
-		Open: body.Open, EffectiveFrom: start, EffectiveUntil: end,
-		Reason: body.Reason, ExpectedVersion: body.ExpectedVersion,
+		Open: *body.Open, EffectiveFrom: start, EffectiveUntil: end,
+		Reason: body.Reason, ExpectedVersion: *body.ExpectedVersion,
 	})
 	switch {
 	case errors.Is(setErr, ErrForbidden):
