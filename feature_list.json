@@ -354,9 +354,9 @@
     "nature": [
       "FIN"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Implementation merged (PR #30). passes remains false."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Accepted 2026-12-23 by maintainer review. Integer-minor-unit balanced double-entry validation, currency isolation, overflow guards, and PostgreSQL persistence constraints verified; current-main race-detected repository verification passed. Evidence: PR #30; PR #411 regression suite; main CI #51298797079. Maintainer acceptance review 2026-12-23: implementation PRs #30–#33; concurrency/replay regression coverage merged in PR #411 (head e4bc3a7f14feef70093a06ff0df00af12fd99a86; merge 85a236c2d7b17b62f7c33e08cd7ebfc59b42c2ee). Exact-head CI/Security/Guard and PostgreSQL/browser integration passed on PR #411. Current main 9ad6a39f7c34c9976dd7b106b660d18783b8f08a passed repository verification including go test -race ./... in CI #51298797079 and Security/CodeQL in #51298796939. No live provider or real-funds execution is enabled; atomic webhook-to-operation application remains separate #373."
   },
   {
     "id": "FIN-002",
@@ -374,9 +374,9 @@
     "nature": [
       "FIN"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Implementation merged (PR #31). passes remains false."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Accepted 2026-12-23 by maintainer review. Canonical idempotency/replay, changed-payload conflict, append-only journal/entry protections, compensating reversal, and concurrent reversal/posting race coverage verified. Evidence: PR #31; PR #411; main CI #51298797079. Maintainer acceptance review 2026-12-23: implementation PRs #30–#33; concurrency/replay regression coverage merged in PR #411 (head e4bc3a7f14feef70093a06ff0df00af12fd99a86; merge 85a236c2d7b17b62f7c33e08cd7ebfc59b42c2ee). Exact-head CI/Security/Guard and PostgreSQL/browser integration passed on PR #411. Current main 9ad6a39f7c34c9976dd7b106b660d18783b8f08a passed repository verification including go test -race ./... in CI #51298797079 and Security/CodeQL in #51298796939. No live provider or real-funds execution is enabled; atomic webhook-to-operation application remains separate #373."
   },
   {
     "id": "FIN-003",
@@ -394,9 +394,9 @@
     "nature": [
       "INT"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Implementation merged (PR #32). passes remains false."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Accepted 2026-12-23 by maintainer review for the provider-neutral contract and deterministic fake only: authorize/capture/refund, webhook signature/receipt primitives, timeout/unknown-outcome and duplicate/out-of-order race coverage verified. No production provider is enabled; atomic webhook-to-operation application is separately tracked by #373. Evidence: PR #32; PR #411; main CI #51298797079 and Security #51298796939."
   },
   {
     "id": "FIN-004",
@@ -415,9 +415,9 @@
     "nature": [
       "FIN"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Implementation merged (PR #33). passes remains false."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Accepted 2026-12-23 by maintainer review. Provider statement reconciliation, deterministic replay, amount/currency/ledger mismatch reporting, and no-auto-adjustment behavior verified. Evidence: PR #33; reconciliation tests; PR #411; main CI #51298797079 and Security #51298796939."
   },
   {
     "id": "TRUST-001",
