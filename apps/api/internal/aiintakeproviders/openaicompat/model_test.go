@@ -321,6 +321,9 @@ func TestGenerateHonorsCallerCancellationInFlight(t *testing.T) {
 	entered := make(chan struct{}, 1)
 	var calls int32
 	model, _ := testModel(t, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		// Consume the request body before waiting. On HTTP/1.1 this lets the
+		// server observe the client-side cancellation while the handler is active.
+		_, _ = io.Copy(io.Discard, r.Body)
 		atomic.AddInt32(&calls, 1)
 		select {
 		case entered <- struct{}{}:
