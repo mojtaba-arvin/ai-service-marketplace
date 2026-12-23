@@ -1,4 +1,54 @@
-## Live progress update — 2026-12-23 (autonomous repository execution)
+## Current live snapshot — 2026-12-23 (main 3799464a70a848a440d0fe3a358590d08194949b)
+
+This is the authoritative live snapshot as of the main SHA above. Older snapshots below are retained for history and are not current state.
+
+### Repository inventory
+
+- Protected default: main at 3799464a70a848a440d0fe3a358590d08194949b.
+- Branches: 20 refs total / 19 non-default.
+- Open pull requests: 4 — #1001, #1006, #1024 and #1027.
+- Open issues: 97 (PRs excluded).
+- Feature inventory: 95 records / 4 accepted. The four accepted records are FIN-001–004 from PR #1022. PRICE-004 is not accepted in main; its proposed ledger change is still in unmerged PR #1024.
+- PR #1023 merged the Professional Availability implementation into main; Issue #943 is closed. PR #1018 and #1021 are closed unmerged historical attempts; PR #1022 is the accepted FIN-001–004 documentation/ledger update.
+
+### Open PRs and exact status
+
+| PR | Branch / head | Current state |
+|---|---|---|
+| #1001 | work/issue-306-execution / 1a092abe9166404d2b4ff8f18a507a6de8e6d457 | 17 commits ahead / 6 behind current main; not mergeable. Issue #306 remains blocked by Finance migration sequence 076/077 and the upstream decisions tracked by #297/#966/#947/#970. |
+| #1006 | work/issue-1005-execution / fa2130042d8a301b5b4119b8027afc6fa8e78a63 | 1 ahead / 6 behind; protected workflow-path authorization remains unresolved. Do not bypass Work Item Guard. |
+| #1024 | docs/issue-1019-accept-price-004 / 709721c770ef6fd493ff922397d64be082c58b3e | CI #51307889609, Security #51307889840 and Commit Identity #51307889559 passed. Work Item Guard #51307889898 failed because existing feature acceptance changes are allowed only on the one-time #279 branch. Issue #1026 records the reusable-guard governance blocker. Auto-merge cannot complete while this required guard is red. |
+| #1027 | chore/issue-962-template-update-0-2-20 / a525301381c027d70ea82544a2c13386e9b2a504 | Authorization-adapter/test preparation for Bootstrap v0.2.20. Commit Identity passed; CI is queued and Security is running. GH-022 requalification request #13227 is queued. GH-021 Preview and Apply have not occurred. |
+| #1028 | docs/issue-1025-refresh-project-progress | This documentation snapshot; Auto Merge enabled. Exact-head CI, Security, Work Item Guard and Commit Identity are pending. |
+
+### Acceptance and support dependencies
+
+- Issue #1019 / PRICE-004: implementation and test evidence reviewed; ledger acceptance is blocked by the feature-list Work Item Guard exception described above. No acceptance flag has changed on main.
+- Issue #1020 / SUP-001 and SUP-002: evidence review is prepared, but the same trusted guard prevents acceptance updates. No execution branch was created. Both #1019 and #1020 are labeled needs-human and blocked by #1026.
+- Issue #1026 is the required reusable, issue-scoped maintainer acceptance guard path. It is labeled needs-human; no protected workflow bypass or direct-main write is permitted.
+- SUP-004: module-private escalation policy/candidate/approval service merged in PR #582; shared PostgreSQL persistence, audit/outbox, grants and routes integration merged in PR #645 / Issue #591. Provider delivery/retry/unknown-outcome semantics remain #245-owned; team membership/grant administration remains #642-owned. SUP-004 is not accepted.
+- #245's remaining delivery/worker path depends on shared allocation in #232. Support knowledge base #305 (proposed SUP-003) still requires its separate specification change before implementation.
+- #1001 remains downstream of the reserved migrations 076/077 and the owner decisions; #1006 remains blocked by protected-path authorization.
+
+### Branch lifecycle and Gateway status
+
+- The 12 historical Issue-943 refs still exist. The final feature branch was merged via PR #1023; the superseded linear11 ref and the old #279 acceptance branch are absent.
+- Eight fresh per-ref GH-005 requests #13230–#13237 are awaiting Gateway preview/queue processing for the older superseded Issue-943 branches. Four earlier requests (#13204, #13206, #13207 and #13218) entered Gateway manual review after immutable request-envelope/digest mismatches. The earlier stale-default-SHA request #13199 made no mutation. No deletion is claimed until Gateway reports success and read-after-delete confirms the exact ref is absent. Do not use direct Git ref deletion.
+- The two Issue-943 formatter aliases and the two exact-parity linear9/linear10 refs are among the four manual-review refs. The remaining eight older feature iterations have fresh DISCARD requests with their six superseded app/test blobs explicitly identified.
+- Preserve chore/issue-962-template-update-8d648c91cca2 at 410850536d65d65512e14c9bb813beffd6e21a35: it contains 29 unique historical template-managed path changes and must not be deleted until the new v0.2.20 transaction completes.
+- Active non-default branches also include docs/issue-1019-accept-price-004, docs/issue-1025-refresh-project-progress, chore/issue-962-template-update-0-2-20, feature/issue-306-order-escrow-holds, work/issue-10-execution, work/issue-306-execution, and work/issue-1005-execution. No #1020 execution branch exists.
+
+### Required human gates
+
+1. Authorize a trusted, issue-scoped feature-acceptance guard path for #1019/#1020 via #1026. Do not reuse the merged #279 branch or spoof a workflow-dispatch head.
+2. After GH-022 and a READY, digest-bound GH-021 Preview for PR #1027, a maintainer must apply the #933-required needs-human label. The agent must not self-apply it or run Apply without it.
+3. Resolve the protected-path authorization for PR #1006 and the owner decisions upstream of #1001.
+
+---
+
+## Historical snapshot — 2026-12-23 (pre-PR #1023; superseded)
+
+## Historical snapshot — 2026-12-23 (pre-PR #1023; superseded)
 
 **Protected default:** `main` at `260422e612470333e20de216885915144c6cbfc9`. The roadmap remains the complete W0–W11 home-services marketplace plan; this is not an MVP boundary. This snapshot was taken from live GitHub reads and preserves every historical entry below.
 
