@@ -1,3 +1,85 @@
+## Live progress update — 2026-12-23 (autonomous repository execution)
+
+**Protected default:** `main` at `260422e612470333e20de216885915144c6cbfc9`. The roadmap remains the complete W0–W11 home-services marketplace plan; this is not an MVP boundary. This snapshot was taken from live GitHub reads and preserves every historical entry below.
+
+### Complete live inventory
+
+- **Branches:** 17 refs total / 16 non-default; one page of 100 was returned and exhausted.
+- **Open PRs:** exactly #1012, #1006 and #1001; one page of 100 was returned and exhausted.
+- **Open Issues:** 95 (excluding PRs).
+- **Feature inventory:** 95 records; 0 accepted (`passes=true`). No acceptance fields were changed.
+- **Main:** `260422e612470333e20de216885915144c6cbfc9`.
+
+| Ref | Exact head | Lifecycle |
+|---|---|---|
+| `main` | `260422e612470333e20de216885915144c6cbfc9` | Protected default |
+| `docs/issue-1016-reconcile-2026-12-23-progress` | `260422e612470333e20de216885915144c6cbfc9` | This documentation task, Issue #1016 |
+| `work/issue-1005-execution` | `fa2130042d8a301b5b4119b8027afc6fa8e78a63` | Active PR #1006; exact-head Work Item Guard fails on protected workflow path |
+| `work/issue-306-execution` | `1a092abe9166404d2b4ff8f18a507a6de8e6d457` | Active PR #1001; 17 ahead / 3 behind current main; merge gates unresolved |
+| `feature/issue-306-order-escrow-holds` | `97be343539c76cc5e3dc1267215e015d9edc1b44` | Legacy #306 alias; preserve until exact-path transfer and issue/PR lifecycle are reconciled |
+| `chore/issue-962-template-update-8d648c91cca2` | `410850536d65d65512e14c9bb813beffd6e21a35` | Historical Template Update branch; preserve until the replacement #962 transaction is complete |
+| `chore/dart-format-apply-workflow` | `37c24f24069328963fa70cc8c838f9b1d6e30fc1` | Formatter helper ref; same head as the issue-scoped alias below; retain until PR #1012 is terminal |
+| `chore/issue-943-dart-format-apply-workflow` | `37c24f24069328963fa70cc8c838f9b1d6e30fc1` | Duplicate formatter alias; retain until PR #1012 is terminal, then use Gateway GH-005 |
+| `feature/issue-943-professional-availability-ui` | `ba51f4525649c9b9a59110aa7a3a58a8d16cba24` | Superseded #943 attempt (PR #949 closed); retain pending exact-path GH-005 review |
+| `feature/issue-943-professional-availability-ui-linear` | `9412eb81a4b2c99ecbff9e84bb46c0431fc79583` | Superseded #943 attempt (PR #979 closed); retain pending exact-path GH-005 review |
+| `feature/issue-943-professional-availability-ui-linear2` | `bb307bc263ac59d1c2b25febe4a89572ac9bf6cc` | Superseded #943 attempt (PR #976 closed); retain pending exact-path GH-005 review |
+| `feature/issue-943-professional-availability-ui-linear3` | `6ed7f1f45e1f9826eb40490dba6c64e035bae1e3` | Superseded #943 attempt (PR #981 closed); retain pending exact-path GH-005 review |
+| `feature/issue-943-professional-availability-ui-linear5` | `f106f7eea0be762e36c0600d4a1debe4b7fcd3c1` | Source of transferred implementation (PR #987 closed); retain pending exact-path GH-005 review |
+| `feature/issue-943-professional-availability-ui-linear6` | `585205bf1681ecfd564c3693a0f8d8d630c2274a` | Superseded #943 attempt (PR #1000 closed); retain pending exact-path GH-005 review |
+| `feature/issue-943-professional-availability-ui-linear7` | `4191c419509e38cee1ca6830bb22bd0957795c7d` | Superseded #943 attempt (PR #1004 closed); retain pending exact-path GH-005 review |
+| `feature/issue-943-professional-availability-ui-linear8` | `fc7953c15c42218e84a24316e2a6c772561f6f95` | Superseded #943 attempt (PR #1009 closed); retain pending exact-path GH-005 review |
+| `feature/issue-943-professional-availability-ui-linear9` | `42206a3d62308e31cd31eb58f2e74eaf149c0a5a` | Active PR #1012; exact-head iOS Simulator build remains queued |
+
+No non-default branch has been deleted in this snapshot. Branches with active work remain preserved. Superseded #943 refs and the duplicate formatter refs require exact content, linked-Issue, active-workflow and SHA reconciliation through Gateway GH-005 after PR #1012 merges. The #306 alias and #962 historical branch remain preserved until their owning work is terminal; age or closed historical PRs alone are not deletion evidence.
+
+### Active PRs and exact-head evidence
+
+- **PR #1012 — professional availability and service-area management.** Exact head `42206a3d62308e31cd31eb58f2e74eaf149c0a5a`, base `main` at `260422e612470333e20de216885915144c6cbfc9`, 69 commits ahead / 0 behind, mergeable. Squash Auto-merge was explicitly enabled and read back successfully.
+  - The previous exact-head run failed one widget test because `ensureVisible(find.text('Availability schedule'))` queried a heading outside the lazy list. The test now uses `scrollUntilVisible` in commit `42206a3d62308e31cd31eb58f2e74eaf149c0a5a`.
+  - Exact-head CI [#51296065610](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/51296065610) is still queued; the Professional iOS Simulator job [#158459191088](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/51296065610/job/158459191088) remains queued. Do not claim aggregate CI success.
+  - On this exact head, Flutter professional verification, Professional Android debug APK, Repository Verification, Work Item Guard, CodeQL, Dependency Review, Security and Commit Identity have passed. The iOS lane is the remaining non-terminal required validation.
+  - No review threads are open. Do not merge until the iOS Simulator job and aggregate exact-head checks complete successfully.
+- **PR #1006 — cancel closed-PR runs by exact head SHA.** Exact head `fa2130042d8a301b5b4119b8027afc6fa8e78a63`, base `4e9a4bc91c322f243256d230177cb784d6c5aa5b`; current main is 3 commits ahead of that base, while the PR branch is 1 commit ahead / 3 behind. CI [#50982605860](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50982605860), Security [#50982605888](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50982605888) and Commit Identity [#50982605830](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50982605830) passed. Work Item Guard [#50982605849](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50982605849) failed because the PR modifies protected `.github/workflows/bootstrap-cancel-closed-pr-runs.yml` without a trusted, exact-path maintainer authorization. Do not self-authorize, change the guard, or merge.
+- **PR #1001 — order-scoped escrow hold lifecycle.** Exact head `1a092abe9166404d2b4ff8f18a507a6de8e6d457`, base `4e9a4bc91c322f243256d230177cb784d6c5aa5b`; current main is 3 commits ahead and the PR branch is 17 commits ahead. Exact-head CI [#50977745400](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50977745400), Security [#50977745419](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50977745419), Work Item Guard [#50977739120](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50977739120), Commit Identity [#50980224352](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/50980224352), CodeQL and Dependency Review passed on the recorded head. It is mergeable but must not merge yet: migration 078 is sequenced after 076/#297 and 077/#966, and a maintainer financial-ledger migration review remains mandatory. No Auto-merge is enabled.
+
+### Dependency graph and human decisions
+
+- **#232 coordinator:** migration 078/#306 must wait for migration 076/#297 and migration 077/#966; migration 079/#245 follows #306. Do not renumber migrations or silently change shared-path allocations.
+- **#297 / migration 076:** the reducer is already merged. Remaining producer/source coverage depends on authoritative decisions in #947; do not invent provider-to-market attribution or lifecycle event semantics.
+- **#947:** maintainer decisions remain outstanding for authoritative `traffic_class` values, global-versus-market lifecycle scope, and re-verification/reactivation event ordering.
+- **#966 / migration 077:** blocked on #970's explicit saved-address response-snapshot retention, encryption and erasure policy. Do not persist exact replay snapshots until the owner decision is recorded.
+- **#970:** privacy/retention policy is an owner decision; do not invent retention periods or legal behavior.
+- **#306 / migration 078:** code and PostgreSQL tests exist in PR #1001, but merge is blocked by 076/077 ordering and human financial-ledger migration review.
+- **#1005:** PR #1006 is a protected-path authorization blocker, not a source/test failure. Preserve the branch and require a narrowly scoped maintainer-approved policy path.
+- **#958:** a fresh exact-head queue sample is recorded. The iOS job was queued with no steps/logs exposed by the available wrapper; there is not enough evidence to attribute the delay to runner quota or a shared GitHub outage. No concurrency change, rerun storm, or required-check bypass was made.
+
+### Bootstrap Template Update and Gateway
+
+- Target `bootstrap-manifest.json` still declares Bootstrap v0.2.13 / component commit `2c2aa8d4f6956e5fabed782a003c8681a3da9bda`; the local `scripts/template_update_authorization.py` adapter still pins Bootstrap v0.2.4 source `76f2b3281fd198b71b26c7bc55b3d3bd3490c86a`.
+- Bootstrap v0.2.20 immutable release commit is `c8778886fda3d490cb95e9d02bfe25fad79b6031`; its functional source is `a2476c86d9f131596d13bc1e800aebffdf07fa7b`. Gateway v0.3.3 release (published 2026-12-23 09:06 UTC) declares v0.2.20 as the primary existing-consumer Template Update source.
+- Bootstrap v0.2.21 was published at 09:08 UTC, but its own release descriptor marks Gateway compatibility pending; Gateway v0.3.3 does not yet declare v0.2.21 as the primary source. Do not use v0.2.21 for GH-021 until Gateway publishes a compatible contract.
+- Target Gateway child remains pinned to ref `3a4c433942f0f35d253efb3114a7ec351d3f075b`, Skill `0.2.0`. Gateway v0.3.3 main is `8b0b156156411db9cc4ba964e71cbe420a0dc75a`. GH-022 qualification Issue [#12259](https://github.com/mojtaba-arvin/github-agent-gateway/issues/12259) is closed and qualified the target installation for Contents:write, Administration:read, Pull requests:read, Issues:read and Actions:read, but its attestation is bound to the target's older Gateway ref/Skill pin. Requalify immediately before new Gateway mutations.
+- The pinned Skill 0.2.0 describes the direct single-ref GH-005 delete contract; its batch procedure differs from the current Gateway v0.3.3 single-run batch route. Until the target pin is deliberately upgraded, use only the compatible direct single-ref GH-005 path for exact refs, or complete a reviewed Gateway-pin update first. Never substitute raw GitHub ref deletion.
+- Issue #962 remains gated on PR #1012 merging and a fresh destination-main read. Its mandatory #933 human authorization gate remains: after a READY, digest-bound GH-021 Preview and exact PR markers exist, a maintainer must apply `needs-human` to the destination PR. Do not self-apply that label or run Apply without it. Preserve the historical #962 branch until the new transaction is complete.
+
+### Roadmap and acceptance baseline
+
+The complete W0–W11 roadmap remains active. The 95-record `feature_list.json` still has zero accepted features; no acceptance fields were changed. This snapshot records implementation and CI evidence only, not product acceptance or production readiness.
+
+### Execution order from this snapshot
+
+1. Finish PR #1012 exact-head iOS/aggregate CI, allow squash Auto-merge, verify the merge on `main`, then close Issue #943.
+2. Reconcile and retire only superseded #943/formatter branches through the configured Gateway GH-005 direct path after exact-path preservation and no-linked-work checks.
+3. Resume #962 from the exact post-merge main SHA, reconcile the v0.2.20 source and current authorization adapter, run a fresh GH-021 Preview, and stop at the required maintainer `needs-human` label before Apply.
+4. Keep #1006 blocked until the protected-path authorization is explicitly resolved; continue #297/#966 only after #947/#970 decisions; keep #1001/#306 behind the migration-order and financial-ledger review gates.
+5. Continue independent, agent-executable roadmap work; do not treat these human gates as a reason to stop the repository.
+
+### Documentation task
+
+Issue #1016 owns this progress refresh. This update changes only `docs/progress.md`; `feature_list.json`, production code, migrations, Gateway pins, CI policy and protected paths remain untouched.
+
+---
+
 ## Live progress update — 2026-12-22 (ai-service-marketplace autonomous execution)
 
 **Protected default:** `main` at `11cfd01d38bef4a8065117bdf2aa904f0c4320b7`. The roadmap remains the complete W0–W11 home-services marketplace plan; this is not an MVP boundary. This snapshot was taken after live GitHub reads and preserves all historical progress entries below.
