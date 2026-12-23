@@ -10823,6 +10823,59 @@
             "$ref": "#/components/parameters/CSRFToken"
           }
         ]
+      },
+      "get": {
+        "summary": "List capacity scopes for the authenticated operator tenant",
+        "operationId": "list_dispatch_capacity_scopes",
+        "tags": [
+          "Marketplace"
+        ],
+        "description": "Returns at most 100 scopes for the authenticated operator tenant. Tenant identity is derived from the session; an optional market_code narrows the result. Requires the explicit dispatch:capacity:manage grant.",
+        "parameters": [
+          {
+            "name": "market_code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 8,
+              "pattern": "^[A-Z]{2,8}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tenant-scoped capacity scopes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DispatchCapacityScopeListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
       }
     }
   },
@@ -15836,6 +15889,20 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "DispatchCapacityScopeListResponse": {
+        "type": "object",
+        "required": [
+          "scopes"
+        ],
+        "properties": {
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DispatchCapacityScope"
+            }
           }
         }
       }
