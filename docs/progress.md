@@ -1,57 +1,90 @@
-## Current live snapshot — 2026-12-23 (main 39f8015308bc76aca91e1c07a40494ece66d03bc)
+## Current live snapshot — 2026-12-23 (main 01153712537e383be59ff234dca9576faf08874b)
 
-This is the current inventory after the Bootstrap/Gateway transactions #1029 and #1031 were opened. Historical snapshots below are retained for audit and are not current state.
+This authoritative snapshot supersedes the earlier current-state section. Historical snapshots below are retained unchanged.
 
 ### Repository inventory
 
-- Protected default: `main` at `39f8015308bc76aca91e1c07a40494ece66d03bc`.
-- Branches: 20 refs total / 19 non-default, including `docs/issue-1032-refresh-live-progress`.
-- Open pull requests: 5 — #1001, #1006, #1024, #1029 and #1031.
-- Open issues: 97 (excluding PRs).
-- Feature inventory: 95 records / 4 accepted (FIN-001, FIN-002, FIN-003, FIN-004). No acceptance fields were changed by this refresh.
-- PR #1023 delivered Professional Availability; Issue #943 is closed. PR #1028 merged the previous progress refresh. PR #1027 is closed unmerged and superseded by #1029; PR #1028 is merged.
+- Protected default: `main` at `01153712537e383be59ff234dca9576faf08874b`.
+- Branch inventory: 20 refs total / 19 non-default; first page returned 20 and page 2 returned 0.
+- Open pull requests: 5 — #1001, #1006, #1024, #1029 and #1031; page 2 returned 0.
+- Open Issues (excluding PRs): 98; issue API page 1 returned 100 issue/PR records and page 2 returned 3 issue records (the first page contains the five open PRs).
+- Feature inventory: 95 records / 4 accepted (FIN-001, FIN-002, FIN-003, FIN-004). No acceptance fields were changed.
+- PR #1023 merged at `3799464a70a848a440d0fe3a358590d08194949b` on 2026-12-23 10:15:51 UTC; its post-merge iOS Simulator rerun completed successfully (run #51307137816, attempt 2). Issue #943 is closed.
+- PR #1035 merged at the current main SHA `01153712537e383be59ff234dca9576faf08874b` on 2026-12-23 16:20:11 UTC. Its exact-head verify, repository verification, PostgreSQL/browser integration, production image builds and Security/CodeQL checks passed. The source branch `feature/issue-1034-chat-contact-filter` is not present in the complete current branch inventory.
 
 ### Open PRs and exact-head status
 
-| PR | Branch / head | Current state |
+| PR | Exact head | Current evidence and disposition |
 |---|---|---|
-| #1001 | `work/issue-306-execution` / `1a092abe9166404d2b4ff8f18a507a6de8e6d457` | 17 ahead / 7 behind current main; GitHub reports not mergeable. CI #50977745400, Security #50977745419 and Work Item Guard #50977739120 passed on the recorded head. Migration 078 remains sequenced after 076/#297 and 077/#966; a maintainer financial-ledger migration review is also required. No Auto-merge. |
-| #1006 | `work/issue-1005-execution` / `fa2130042d8a301b5b4119b8027afc6fa8e78a63` | 1 ahead / 7 behind; mergeable, but Work Item Guard #50982605849 fails because `.github/workflows/bootstrap-cancel-closed-pr-runs.yml` is not authorized for this legacy branch. CI #50982605860 and Security #50982605888 passed; Commit Identity #51300667180 passed. Do not bypass the protected-path guard. |
-| #1024 | `docs/issue-1019-accept-price-004` / `709721c770ef6fd493ff922397d64be082c58b3e` | 3 ahead / 1 behind. CI #51307889609, Security #51307889840 and Commit Identity #51307889559 passed; Work Item Guard #51307889898 failed because feature acceptance changes are restricted to the one-time #279 authorization path. Issue #1026 tracks the reusable maintainer-acceptance guard. |
-| #1029 | `chore/issue-962-template-update-0-2-23` / `e220a556ee4c4ae703d283087e6bf6679348c61a` | 2 ahead / 0 behind. CI #51322642853, Security #51322642918 and Commit Identity #51322642854 passed. Work Item Guard #51322642915 failed because `scripts/template_update_authorization.py` is a protected policy path; its focused regression tests passed, but the trusted guard correctly rejected the path. |
-| #1031 | `chore/issue-1030-template-update-5ee42534d48b` / `fc9f7b65bc8d15a8a0abd8e1e3478bf7d7cba360` | 1 ahead / 0 behind. CI #51335335902, Security #51335335800 and Commit Identity #51335335939 passed. Work Item Guard #51335335729 failed because `.github/agent-gateway-skill.json` and `.github/agent-gateway.json` are protected paths. Maintainer review is requested. No merge or guard bypass. |
+| #1001 | `1a092abe9166404d2b4ff8f18a507a6de8e6d457` (`work/issue-306-execution`) | CI verify, PostgreSQL/browser integration, Full Compose, production image builds, Security/CodeQL, Work Item Guard and Commit Identity passed on the recorded head. GitHub currently reports `mergeable=false`, `mergeable_state=dirty`; base is stale. Keep open: migration 078 follows #297/migration 076 and #966/migration 077; financial-ledger migration review remains required. No Auto-merge. |
+| #1006 | `fa2130042d8a301b5b4119b8027afc6fa8e78a63` (`work/issue-1005-execution`) | Verify, Security/CodeQL and Commit Identity passed; Work Item Guard failed (#50982605849) because the PR modifies protected `.github/workflows/bootstrap-cancel-closed-pr-runs.yml` without trusted-base authorization. Branch is behind current main. Preserve; no bypass. |
+| #1024 | `709721c770ef6fd493ff922397d64be082c58b3e` (`docs/issue-1019-accept-price-004`) | Verify, Security/CodeQL and Commit Identity passed; Work Item Guard failed (#51307889898) because feature acceptance writes are restricted to the one-time #279 authorization path. Auto-merge is enabled but cannot override the failed guard or stale base. #1026 tracks the reusable maintainer-authorized path. |
+| #1029 | `e220a556ee4c4ae703d283087e6bf6679348c61a` (`chore/issue-962-template-update-0-2-23`) | Verify, Security/CodeQL and Commit Identity passed; Work Item Guard failed (#51322642915) on protected `scripts/template_update_authorization.py`. Auto-merge is enabled but cannot override the guard. #933 remains the authorization anchor; do not self-apply `needs-human` or run Apply without exact authorization. |
+| #1031 | `fc9f7b65bc8d15a8a0abd8e1e3478bf7d7cba360` (`chore/issue-1030-template-update-5ee42534d48b`) | Verify, Security/CodeQL and Commit Identity passed; Work Item Guard failed (#51335335729) on protected `.github/agent-gateway-skill.json` and `.github/agent-gateway.json`. No Auto-merge. Requires the reviewed Bootstrap/Gateway authorization path. |
 
-A green CI/Security run does not override a failing Work Item Guard. Skipped platform lanes are not counted as passed.
+A successful verify/security run does not override a failing Work Item Guard. Platform lanes marked skipped are not passes. Auto-merge being enabled on #1024/#1029 is not evidence that either PR is eligible to merge.
 
-### Acceptance and dependency gates
+### Acceptance, policy and dependency gates
 
-- Issue #1019 / PRICE-004: the proposed acceptance change in #1024 is not on main. The exact-head Work Item Guard failure prevents merging; do not write acceptance fields directly to main.
-- Issue #1020 / SUP-001 and SUP-002: evidence review is prepared, but acceptance updates depend on the reusable protected guard path in #1026.
-- Issue #1026 is labeled `needs-human`. It explicitly says a maintainer must authorize a fresh, narrowly scoped bootstrap path before changing the trusted guard. Do not reuse #279/#581 branches, spoof workflow-dispatch metadata, or weaken the guard.
-- Issue #933 remains the protected Bootstrap/Gateway authorization anchor. A maintainer-applied `needs-human` label is required on the exact destination PR only after a READY, digest-bound GH-021 Preview and exact PR markers exist. Do not self-apply the label or run Apply without it.
-- #1005/#1006 remains blocked by exact protected-path authorization for the closed-PR cleanup workflow.
-- #306/#1001 remains downstream of migration 076/#297, migration 077/#966 and explicit financial migration review. #297 is blocked on #947's provider-to-market and lifecycle semantics; #966 is blocked on #970's saved-address result-retention decision.
-- #305 / SUP-003 requires the separate specification change and SUP-001/SUP-002 maintainer review; #1020/#1026 currently blocks that prerequisite.
-- #245's remaining worker/delivery path and #714 shared persistence require explicit allocation through coordinator #232.
+- #1026: reusable maintainer-led feature-acceptance authorization for the protected Work Item Guard; explicitly maintainer-gated. Do not weaken the trusted guard.
+- #933: exact protected Bootstrap/Gateway adoption authorization. The required maintainer label is applied only after a READY digest-bound GH-021 Preview and exact PR markers exist.
+- #1005/#1006: protected-path authorization is missing for the closed-PR cleanup workflow; a label alone cannot authorize the path.
+- #1019/#1024 PRICE-004: acceptance proposal is not on main. Do not change `feature_list.json` directly or treat merged implementation as accepted.
+- #1020 SUP-001/SUP-002 acceptance and #305 SUP-003 depend on the reusable maintainer path in #1026.
+- #947 provider lifecycle event semantics remain owner-decision-gated; #297/migration 076 depends on #947.
+- #970 saved-address command-result retention policy remains owner-decision-gated; #966/migration 077 depends on #970.
+- #306/#1001 migration 078 remains downstream of #297/076 and #966/077 plus financial-ledger migration review. #245/migration 079 remains sequenced after #306/078.
+- #245 worker/delivery and #714 shared persistence require explicit allocation through coordinator #232.
+- #626 remains an adopter-owned external-consumer compatibility gate; do not send production events or infer consumer readiness.
 
-### Bootstrap pending-work index and branch lifecycle
+### Branch inventory and lifecycle disposition
 
-- Bootstrap pending-work Issue #873 was regenerated at `2026-12-23T12:57:45Z`. It lists eight active task groups: #10 (claimed), #306 (ambiguous two-branch mapping), #943 (orphaned superseded refs), #962 (ambiguous three-branch mapping), #1005 (claimed), #1019 (claimed), #1030 (claimed) and #1032 (claimed).
-- Its open-PR map lists #1001, #1006, #1024, #1029 and #1031 with matching Issue links; `unlinked_branches` is empty. Issue #1032 and `docs/issue-1032-refresh-live-progress` are now correctly represented as a claimed, matched task with no PR yet.
-- Preserve the two #306 refs until exact-path content transfer and ownership are reconciled. Preserve all #943 historical/formatter refs until exact per-ref GH-005 results and read-after-delete evidence exist. Preserve all #962 historical/template refs until its replacement transaction is terminal.
-- No direct Git ref deletion is authorized. Use only the target's configured, compatible Gateway GH-005 route and verify the exact ref is absent after a terminal SUCCESS result.
+Complete live refs (exact heads):
+
+| Ref | SHA | Disposition |
+|---|---|---|
+| `main` | `01153712537e383be59ff234dca9576faf08874b` | Protected default |
+| `chore/dart-format-apply-workflow` | `37c24f24069328963fa70cc8c838f9b1d6e30fc1` | Superseded formatter helper; Gateway GH-005 attempts #13612 failed with STALE_DEFAULT_BRANCH_SHA. Preserve until a fresh exact-SHA request is accepted and verified. |
+| `chore/issue-943-dart-format-apply-workflow` | `37c24f24069328963fa70cc8c838f9b1d6e30fc1` | Duplicate formatter alias; prior GH-005 #13619 failed STALE_DEFAULT_BRANCH_SHA; later #13641 rejected because lifecycle evidence omitted exact branch/SHA text. |
+| `chore/issue-962-template-update-0-2-20` | `a525301381c027d70ea82544a2c13386e9b2a504` | Historical template transaction; preserve until #962 replacement is terminal and all unique content is reconciled. |
+| `chore/issue-962-template-update-0-2-23` | `e220a556ee4c4ae703d283087e6bf6679348c61a` | Active PR #1029; preserve. |
+| `chore/issue-962-template-update-8d648c91cca2` | `410850536d65d65512e14c9bb813beffd6e21a35` | Historical template transaction; preserve until #962 replacement is terminal and all unique content is reconciled. |
+| `chore/issue-1030-template-update-5ee42534d48b` | `fc9f7b65bc8d15a8a0abd8e1e3478bf7d7cba360` | Active PR #1031; preserve. |
+| `docs/issue-1019-accept-price-004` | `709721c770ef6fd493ff922397d64be082c58b3e` | Active PR #1024; preserve. |
+| `docs/issue-1036-refresh-live-progress` | `01153712537e383be59ff234dca9576faf08874b` | Active documentation task #1036; this snapshot update. |
+| `feature/issue-306-order-escrow-holds` | `97be343539c76cc5e3dc1267215e015d9edc1b44` | Legacy alias for #306; preserve until exact unique-path transfer and owner of the duplicate branch relationship are reconciled. |
+| `feature/issue-943-professional-availability-ui` | `ba51f4525649c9b9a59110aa7a3a58a8d16cba24` | Superseded #943 attempt; preserve until exact content parity/disposition is revalidated against merged PR #1023 and current main. |
+| `feature/issue-943-professional-availability-ui-linear5` | `f106f7eea0be762e36c0600d4a1debe4b7fcd3c1` | Superseded #943 attempt; GH-005 #13633 rejected because exact branch/SHA were absent from lifecycle evidence. |
+| `feature/issue-943-professional-availability-ui-linear6` | `585205bf1681ecfd564c3693a0f8d8d630c2274a` | Superseded #943 attempt; GH-005 #13634 rejected because exact branch/SHA were absent from lifecycle evidence. |
+| `feature/issue-943-professional-availability-ui-linear7` | `4191c419509e38cee1ca6830bb22bd0957795c7d` | Superseded #943 attempt; preserve pending exact content/active-workflow reconciliation. |
+| `feature/issue-943-professional-availability-ui-linear8` | `fc7953c15c42218e84a24316e2a6c772561f6f95` | Superseded #943 attempt; GH-005 #13636 rejected because exact branch/SHA were absent from lifecycle evidence. |
+| `feature/issue-943-professional-availability-ui-linear9` | `42206a3d62308e31cd31eb58f2e74eaf149c0a5a` | Superseded #943 attempt; GH-005 #13637 rejected because exact branch/SHA were absent from lifecycle evidence. |
+| `feature/issue-943-professional-availability-ui-linear10` | `2913661c476941b5f172c41f2dd3f832ea180350` | Superseded #943 attempt; GH-005 #13639 rejected because exact branch/SHA were absent from lifecycle evidence. |
+| `work/issue-10-execution` | `6d5df230b691ca175df24579cce3e77e832e7ace` | Active claimed work in pending index #873; preserve and inspect Issue #10 before disposition. |
+| `work/issue-306-execution` | `1a092abe9166404d2b4ff8f18a507a6de8e6d457` | Active PR #1001; preserve. |
+| `work/issue-1005-execution` | `fa2130042d8a301b5b4119b8027afc6fa8e78a63` | Active PR #1006; preserve. |
+
+Issue #873 was read at 2026-12-23T16:36:30.478497Z with all three coverage flags true. It lists #10 (claimed/matched), #306 (ambiguous two-branch mapping), #943 (orphaned after Issue closure; eight linked refs in the index), #962 (ambiguous three-branch mapping), #1005, #1019, #1030 and #1036. The index is machine-maintained and must not be edited by agents.
+
+### Gateway GH-022 / GH-005 evidence
+
+- Consumer config and Skill lock agree: public Gateway `mojtaba-arvin/github-agent-gateway`, immutable ref `3a4c433942f0f35d253efb3114a7ec351d3f075b`, Skill `0.2.0`, repository ID `1485549376`, App ID `6081322`.
+- Latest GH-022 qualification request #13813 completed with `Status: ok` at 2026-12-23 16:17:10 UTC. Attested target repository ID `1463819374`, verified App installation `189590100`, and required permissions `contents:write`, `administration:read`, `pull_requests:read`, `issues:read`, `actions:read`. Attestation digest: `63a11fb06bc3ae8dec529e628e897690007a584b9b423a05eb157d8f15a55326`.
+- GH-005 cleanup is not yet complete. Earlier requests #13612/#13619 failed with `STALE_DEFAULT_BRANCH_SHA`; #13633–#13641 were rejected at request validation because the lifecycle evidence did not include the exact ref and SHA; #13655–#13657 entered `MANUAL_REVIEW_REQUIRED` after malformed batch authorization. No successful deletion is claimed. Refresh the default SHA, correct exact evidence, and submit new GH-005 requests; never delete refs directly through the ordinary connector.
+- Do not infer branch deletion from closed Gateway Issues. Verify every exact ref absent from GitHub after a terminal successful GH-005 result.
 
 ### Execution priority
 
-1. Resolve the maintainer-authorized bootstrap route for #1026 and #933 without relaxing trusted-base Work Item Guard protections.
-2. Resolve #947 and #970 decisions, then proceed with #297/migration 076 and #966/migration 077; only then reconsider #1001/migration 078.
-3. Reconcile #1005 protected-workflow authorization and refresh its branch from current main before any merge attempt.
-4. Continue independent implementation issues only after their recorded feature, contract, policy and shared-path dependencies are verified against current main.
-5. Keep the pending-work index and this progress snapshot synchronized with live GitHub after each terminal PR/Issue/branch lifecycle change.
+1. Complete the independent #1036 documentation refresh and exact-head PR validation.
+2. Resolve #1026/#933 authorization paths without weakening Work Item Guard protections; this is required for the existing acceptance and Bootstrap PRs.
+3. Reconcile #1005's protected workflow authorization and refresh it from current main before any merge attempt.
+4. Resolve #947 and #970 decisions, then #297/076 and #966/077; only afterward reconsider #1001/078 and #245/079.
+5. Reconcile #943 and #962 duplicate/historical branch refs using exact content comparisons, live Actions checks and Gateway GH-005; preserve #306 duplicate refs until their useful content/ownership is resolved.
+6. Continue independent product implementation only after feature, contract, policy and shared-path dependencies are verified against current main.
 
 ### Documentation task
 
-Issue #1032 owns this refresh. It changes only `docs/progress.md`; no production code, migrations, feature acceptance fields, Gateway pins, CI policy or protected paths are modified.
+Issue #1036 owns this refresh. It changes only `docs/progress.md`; no production code, migrations, `feature_list.json`, Gateway pins, CI policy or protected paths are modified. Historical snapshots below are preserved byte-for-byte.
 
 ---
 
