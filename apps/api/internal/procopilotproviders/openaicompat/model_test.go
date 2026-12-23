@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -64,16 +65,16 @@ func TestGenerateSendsStrictSchemaAndOnlyRedactedInput(t *testing.T) {
 		if got := r.Header.Get("Content-Type"); got != "application/json" {
 			t.Errorf("Content-Type = %q", got)
 		}
-		body := new(strings.Builder)
-		if _, err := body.ReadFrom(r.Body); err != nil {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
 			t.Errorf("read request: %v", err)
 			return
 		}
-		if strings.Contains(body.String(), "test-secret") || strings.Contains(body.String(), "raw private phone") {
+		if strings.Contains(string(body), "test-secret") || strings.Contains(string(body), "raw private phone") {
 			t.Error("request body leaked a credential or raw customer text")
 		}
 		var payload chatRequest
-		if err := json.Unmarshal([]byte(body.String()), &payload); err != nil {
+		if err := json.Unmarshal(body, &payload); err != nil {
 			t.Errorf("decode request: %v", err)
 			return
 		}
