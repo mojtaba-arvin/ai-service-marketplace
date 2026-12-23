@@ -15,6 +15,16 @@ import (
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/outbox"
 )
 
+func projectionEnvelopeErrorCode(domain outbox.DomainEvent) string {
+	if domain.Version != 1 {
+		return "unsupported_schema_version"
+	}
+	if outbox.ValidateDomainEvent(domain) != nil {
+		return "invalid_domain_event"
+	}
+	return ""
+}
+
 type Projector struct {
 	DB *pgxpool.Pool
 	ConsumerName string
@@ -80,11 +90,8 @@ func (p Projector) Handle(ctx context.Context,tx pgx.Tx,event outbox.Event) erro
 	if strings.TrimSpace(p.TenantID)!="" && strings.TrimSpace(domain.TenantID)!="" && strings.TrimSpace(domain.TenantID)!=strings.TrimSpace(p.TenantID) {
 		return errors.New("analytics event tenant does not match projection tenant")
 	}
-	if outbox.ValidateDomainEvent(domain)!=nil {
-		return p.quarantine(ctx,tx,event,"invalid_domain_event")
-	}
-	if domain.Version!=1 {
-		return p.quarantine(ctx,tx,event,"unsupported_schema_version")
+	if reason:=projectionEnvelopeErrorCode(domain); reason!="" {
+		return p.quarantine(ctx,tx,event,reason)
 	}
 	if domain.Type!=event.EventType || domain.Aggregate.Type!=event.AggregateType || domain.Aggregate.ID!=event.AggregateID {
 		return p.quarantine(ctx,tx,event,"outbox_envelope_mismatch")

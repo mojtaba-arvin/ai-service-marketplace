@@ -68,6 +68,9 @@ func prohibitedEventFieldName(key string) bool {
  return false
 }
 
+// ValidateDomainEvent checks the generic versioned envelope structure. Positive
+// future versions remain structurally valid; each consumer enforces support.
+// The checked-in JSON Schema describes the v1 contract specifically.
 func ValidateDomainEvent(event DomainEvent) error {
  if strings.TrimSpace(event.ID)=="" || len(event.ID)>200 ||
   !domainEventTypePattern.MatchString(event.Type) || len(event.Type)>160 ||

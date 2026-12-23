@@ -1,0 +1,22 @@
+{
+  "id": "evt-order-created-0001",
+  "type": "order.created",
+  "version": 1,
+  "occurred_at": "2026-12-24T10:00:00Z",
+  "tenant_id": "tenant-demo",
+  "aggregate": {
+    "type": "order",
+    "id": "order-demo-0001"
+  },
+  "correlation_id": "corr-demo-0001",
+  "data": {
+    "order_id": "order-demo-0001",
+    "status": "requested",
+    "price_version_id": "price-v1",
+    "scheduled_at": "2026-12-25T10:00:00Z"
+  },
+  "metadata": {
+    "market_code": "OM",
+    "traffic_class": "test"
+  }
+}
