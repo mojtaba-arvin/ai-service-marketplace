@@ -57,7 +57,6 @@ type Model struct {
 	endpoint         string
 	apiKey           string
 	model            string
-	timeout          time.Duration
 	maxRequestBytes  int64
 	maxResponseBytes int64
 	client           *http.Client
@@ -152,7 +151,6 @@ func New(config Config) (*Model, error) {
 		endpoint:         endpoint,
 		apiKey:           config.APIKey,
 		model:            config.Model,
-		timeout:          config.Timeout,
 		maxRequestBytes:  requestLimit,
 		maxResponseBytes: responseLimit,
 		client:           client,
@@ -198,7 +196,7 @@ func validSingleLine(value string, maxLength int) bool {
 }
 
 func validateInput(input aiintake.ModelInput) error {
-	if !input.Redacted || !validSingleLine(input.Market, 64) || !validSingleLine(input.Locale, 64) ||
+	if !input.TextRedacted || !validSingleLine(input.Market, 64) || !validSingleLine(input.Locale, 64) ||
 		strings.TrimSpace(input.Text) == "" || len(input.Text) > 8000 || !utf8.ValidString(input.Text) ||
 		len(input.AllowedCategories) == 0 || len(input.AllowedCategories) > 200 {
 		return ErrInvalidInput
