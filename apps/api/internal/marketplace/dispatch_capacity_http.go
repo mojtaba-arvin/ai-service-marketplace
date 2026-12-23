@@ -76,7 +76,7 @@ func (h *Handler) serveDispatchCapacity(w http.ResponseWriter, r *http.Request) 
 	start, startErr := time.Parse(time.RFC3339Nano, strings.TrimSpace(body.EffectiveFrom))
 	end, endErr := time.Parse(time.RFC3339Nano, strings.TrimSpace(body.EffectiveUntil))
 	if startErr != nil || endErr != nil || body.Open == nil || body.ExpectedVersion == nil {
-		writeError(w, http.StatusBadRequest, "effective_from and effective_until must be RFC3339 timestamps")
+		writeError(w, http.StatusBadRequest, "effective timestamps, open and expected_version are required")
 		return true
 	}
 	scope, setErr := h.Store.SetDispatchCapacityScope(r.Context(), actor, DispatchCapacityScopeInput{
