@@ -25,6 +25,25 @@ func testInput() aiintake.ModelInput {
 	}
 }
 
+func TestModelFormattingRedactsCredentials(t *testing.T) {
+	model, _ := testModel(t, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		t.Fatal("formatting must not call the provider")
+	}), nil)
+
+	for _, formatted := range []string{
+		fmt.Sprintf("%v", model),
+		fmt.Sprintf("%+v", model),
+		fmt.Sprintf("%#v", model),
+	} {
+		if strings.Contains(formatted, "test-secret") {
+			t.Fatalf("model formatting exposed the API key: %s", formatted)
+		}
+		if !strings.Contains(formatted, "credentials redacted") {
+			t.Fatalf("model formatting did not use the redacted description: %s", formatted)
+		}
+	}
+}
+
 func testModel(t *testing.T, handler http.Handler, mutate func(*Config)) (*Model, *httptest.Server) {
 	t.Helper()
 	server := httptest.NewServer(handler)
