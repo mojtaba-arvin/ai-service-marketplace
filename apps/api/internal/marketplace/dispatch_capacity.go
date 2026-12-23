@@ -200,7 +200,7 @@ func (s *Store) ListDispatchCapacityScopes(ctx context.Context, actor Actor, mar
 	if marketCode != "" && !marketCodePattern.MatchString(marketCode) {
 		return nil, ErrDispatchCapacityInput
 	}
-	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
+	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil { return nil, err }
 	defer tx.Rollback(ctx)
 	if err = authorizeOperatorTx(ctx, tx, actor, Resource{TenantID: actor.TenantID}, ActionDispatchCapacityManage); err != nil {
