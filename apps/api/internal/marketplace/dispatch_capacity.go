@@ -63,8 +63,8 @@ func normalizeDispatchCapacityInput(input DispatchCapacityScopeInput) (DispatchC
 		!input.EffectiveUntil.After(input.EffectiveFrom) {
 		return DispatchCapacityScopeInput{}, ErrDispatchCapacityInput
 	}
-	input.EffectiveFrom = input.EffectiveFrom.UTC()
-	input.EffectiveUntil = input.EffectiveUntil.UTC()
+	input.EffectiveFrom = input.EffectiveFrom.UTC().Truncate(time.Microsecond)
+	input.EffectiveUntil = input.EffectiveUntil.UTC().Truncate(time.Microsecond)
 	return input, nil
 }
 
