@@ -239,8 +239,9 @@ func TestGenerateEnforcesRequestAndResponseLimits(t *testing.T) {
 		}
 	})
 	t.Run("model content", func(t *testing.T) {
+		content := `{"diagnosis_summary":"` + strings.Repeat("x", int(maxModelContentBytes)+1) + `"}`
 		model, _ := testModel(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			writeChatResponse(w, strings.Repeat("x", int(maxModelContentBytes)+1), "stop")
+			writeChatResponse(w, content, "stop")
 		}), nil)
 		if _, err := model.Generate(context.Background(), testInput()); !errors.Is(err, ErrResponseTooLarge) {
 			t.Fatalf("expected ErrResponseTooLarge, got %v", err)
