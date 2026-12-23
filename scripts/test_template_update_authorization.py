@@ -9,11 +9,11 @@ from template_update_authorization import (
 )
 
 REPOSITORY = "mojtaba-arvin/ai-service-marketplace"
-TEMPLATE_PR = 974
-TEMPLATE_BRANCH = "chore/issue-962-template-update-76f2b3281fd-linear"
+TEMPLATE_PR = 1027
+TEMPLATE_BRANCH = "chore/issue-962-template-update-0-2-23"
 GATEWAY_REPOSITORY = "mojtaba-arvin/github-agent-gateway"
-PREVIEW_ISSUE = 10799
-PREVIEW_REQUEST_ID = "ai-marketplace-gh021-pr974-template-preview-20261221-04"
+PREVIEW_ISSUE = 13250
+PREVIEW_REQUEST_ID = "ai-marketplace-gh021-pr1027-template-preview-20261223-02"
 BASE_SHA = "a" * 40
 HEAD_SHA = "b" * 40
 PLAN = "c" * 64
@@ -68,7 +68,7 @@ class TemplateUpdateAuthorizationTests(unittest.TestCase):
         paths = ", ".join(f"{chr(96)}{path}{chr(96)}" for path in PATHS)
         self.tracking = {
             "number": TRACKING_ISSUE, "state": "open",
-            "title": "[Template update] Apply baseline 76f2b3281fd",
+            "title": "[Template update] Apply baseline 41b015994c61",
             "body": "\n".join([
                 f"Immutable source commit: {chr(96)}{SOURCE_SHA}{chr(96)}",
                 f"Machine correlation marker: template-update-source:{SOURCE_SHA}",
