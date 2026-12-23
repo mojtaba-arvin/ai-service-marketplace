@@ -360,6 +360,9 @@ func TestGenerateHonorsCallerCancellationInFlight(t *testing.T) {
 
 func TestGenerateHonorsTimeout(t *testing.T) {
 	model, _ := testModel(t, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		// Drain the request body so the HTTP/1.1 server observes the client's
+		// timeout while the handler is still waiting.
+		_, _ = io.Copy(io.Discard, r.Body)
 		<-r.Context().Done()
 	}), func(config *Config) { config.Timeout = 10 * time.Millisecond })
 	_, err := model.Generate(context.Background(), testInput())
