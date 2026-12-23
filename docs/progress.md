@@ -1,48 +1,57 @@
-## Current live snapshot — 2026-12-23 (main 3799464a70a848a440d0fe3a358590d08194949b)
+## Current live snapshot — 2026-12-23 (main 39f8015308bc76aca91e1c07a40494ece66d03bc)
 
-This is the authoritative live snapshot as of the main SHA above. Older snapshots below are retained for history and are not current state.
+This is the current inventory after the Bootstrap/Gateway transactions #1029 and #1031 were opened. Historical snapshots below are retained for audit and are not current state.
 
 ### Repository inventory
 
-- Protected default: main at 3799464a70a848a440d0fe3a358590d08194949b.
-- Branches: 20 refs total / 19 non-default.
-- Open pull requests: 4 — #1001, #1006, #1024 and #1027.
-- Open issues: 97 (PRs excluded).
-- Feature inventory: 95 records / 4 accepted. The four accepted records are FIN-001–004 from PR #1022. PRICE-004 is not accepted in main; its proposed ledger change is still in unmerged PR #1024.
-- PR #1023 merged the Professional Availability implementation into main; Issue #943 is closed. PR #1018 and #1021 are closed unmerged historical attempts; PR #1022 is the accepted FIN-001–004 documentation/ledger update.
+- Protected default: `main` at `39f8015308bc76aca91e1c07a40494ece66d03bc`.
+- Branches: 21 refs total / 20 non-default, including `docs/issue-1032-refresh-live-progress`.
+- Open pull requests: 5 — #1001, #1006, #1024, #1029 and #1031.
+- Open issues: 97 (excluding PRs).
+- Feature inventory: 95 records / 4 accepted (FIN-001, FIN-002, FIN-003, FIN-004). No acceptance fields were changed by this refresh.
+- PR #1023 delivered Professional Availability; Issue #943 is closed. PR #1028 merged the previous progress refresh. PR #1027 is closed unmerged and superseded by #1029; PR #1028 is merged.
 
-### Open PRs and exact status
+### Open PRs and exact-head status
 
 | PR | Branch / head | Current state |
 |---|---|---|
-| #1001 | work/issue-306-execution / 1a092abe9166404d2b4ff8f18a507a6de8e6d457 | 17 commits ahead / 6 behind current main; not mergeable. Issue #306 remains blocked by Finance migration sequence 076/077 and the upstream decisions tracked by #297/#966/#947/#970. |
-| #1006 | work/issue-1005-execution / fa2130042d8a301b5b4119b8027afc6fa8e78a63 | 1 ahead / 6 behind; protected workflow-path authorization remains unresolved. Do not bypass Work Item Guard. |
-| #1024 | docs/issue-1019-accept-price-004 / 709721c770ef6fd493ff922397d64be082c58b3e | CI #51307889609, Security #51307889840 and Commit Identity #51307889559 passed. Work Item Guard #51307889898 failed because existing feature acceptance changes are allowed only on the one-time #279 branch. Issue #1026 records the reusable-guard governance blocker. Auto-merge cannot complete while this required guard is red. |
-| #1027 | chore/issue-962-template-update-0-2-20 / a525301381c027d70ea82544a2c13386e9b2a504 | Authorization-adapter/test preparation for Bootstrap v0.2.20. Commit Identity passed; CI is queued and Security is running. GH-022 requalification request #13227 is queued. GH-021 Preview and Apply have not occurred. |
-| #1028 | docs/issue-1025-refresh-project-progress | This documentation snapshot; Auto Merge enabled. Exact-head CI, Security, Work Item Guard and Commit Identity are pending. |
+| #1001 | `work/issue-306-execution` / `1a092abe9166404d2b4ff8f18a507a6de8e6d457` | 17 ahead / 7 behind current main; GitHub reports not mergeable. CI #50977745400, Security #50977745419 and Work Item Guard #50977739120 passed on the recorded head. Migration 078 remains sequenced after 076/#297 and 077/#966; a maintainer financial-ledger migration review is also required. No Auto-merge. |
+| #1006 | `work/issue-1005-execution` / `fa2130042d8a301b5b4119b8027afc6fa8e78a63` | 1 ahead / 7 behind; mergeable, but Work Item Guard #50982605849 fails because `.github/workflows/bootstrap-cancel-closed-pr-runs.yml` is not authorized for this legacy branch. CI #50982605860 and Security #50982605888 passed; Commit Identity #51300667180 passed. Do not bypass the protected-path guard. |
+| #1024 | `docs/issue-1019-accept-price-004` / `709721c770ef6fd493ff922397d64be082c58b3e` | 3 ahead / 1 behind. CI #51307889609, Security #51307889840 and Commit Identity #51307889559 passed; Work Item Guard #51307889898 failed because feature acceptance changes are restricted to the one-time #279 authorization path. Issue #1026 tracks the reusable maintainer-acceptance guard. |
+| #1029 | `chore/issue-962-template-update-0-2-23` / `e220a556ee4c4ae703d283087e6bf6679348c61a` | 2 ahead / 0 behind. CI #51322642853, Security #51322642918 and Commit Identity #51322642854 passed. Work Item Guard #51322642915 failed because `scripts/template_update_authorization.py` is a protected policy path; its focused regression tests passed, but the trusted guard correctly rejected the path. |
+| #1031 | `chore/issue-1030-template-update-5ee42534d48b` / `fc9f7b65bc8d15a8a0abd8e1e3478bf7d7cba360` | 1 ahead / 0 behind. CI #51335335902, Security #51335335800 and Commit Identity #51335335939 passed. Work Item Guard #51335335729 failed because `.github/agent-gateway-skill.json` and `.github/agent-gateway.json` are protected paths. Maintainer review is requested. No merge or guard bypass. |
 
-### Acceptance and support dependencies
+A green CI/Security run does not override a failing Work Item Guard. Skipped platform lanes are not counted as passed.
 
-- Issue #1019 / PRICE-004: implementation and test evidence reviewed; ledger acceptance is blocked by the feature-list Work Item Guard exception described above. No acceptance flag has changed on main.
-- Issue #1020 / SUP-001 and SUP-002: evidence review is prepared, but the same trusted guard prevents acceptance updates. No execution branch was created. Both #1019 and #1020 are labeled needs-human and blocked by #1026.
-- Issue #1026 is the required reusable, issue-scoped maintainer acceptance guard path. It is labeled needs-human; no protected workflow bypass or direct-main write is permitted.
-- SUP-004: module-private escalation policy/candidate/approval service merged in PR #582; shared PostgreSQL persistence, audit/outbox, grants and routes integration merged in PR #645 / Issue #591. Provider delivery/retry/unknown-outcome semantics remain #245-owned; team membership/grant administration remains #642-owned. SUP-004 is not accepted.
-- #245's remaining delivery/worker path depends on shared allocation in #232. Support knowledge base #305 (proposed SUP-003) still requires its separate specification change before implementation.
-- #1001 remains downstream of the reserved migrations 076/077 and the owner decisions; #1006 remains blocked by protected-path authorization.
+### Acceptance and dependency gates
 
-### Branch lifecycle and Gateway status
+- Issue #1019 / PRICE-004: the proposed acceptance change in #1024 is not on main. The exact-head Work Item Guard failure prevents merging; do not write acceptance fields directly to main.
+- Issue #1020 / SUP-001 and SUP-002: evidence review is prepared, but acceptance updates depend on the reusable protected guard path in #1026.
+- Issue #1026 is labeled `needs-human`. It explicitly says a maintainer must authorize a fresh, narrowly scoped bootstrap path before changing the trusted guard. Do not reuse #279/#581 branches, spoof workflow-dispatch metadata, or weaken the guard.
+- Issue #933 remains the protected Bootstrap/Gateway authorization anchor. A maintainer-applied `needs-human` label is required on the exact destination PR only after a READY, digest-bound GH-021 Preview and exact PR markers exist. Do not self-apply the label or run Apply without it.
+- #1005/#1006 remains blocked by exact protected-path authorization for the closed-PR cleanup workflow.
+- #306/#1001 remains downstream of migration 076/#297, migration 077/#966 and explicit financial migration review. #297 is blocked on #947's provider-to-market and lifecycle semantics; #966 is blocked on #970's saved-address result-retention decision.
+- #305 / SUP-003 requires the separate specification change and SUP-001/SUP-002 maintainer review; #1020/#1026 currently blocks that prerequisite.
+- #245's remaining worker/delivery path and #714 shared persistence require explicit allocation through coordinator #232.
 
-- The 12 historical Issue-943 refs still exist. The final feature branch was merged via PR #1023; the superseded linear11 ref and the old #279 acceptance branch are absent.
-- Eight fresh per-ref GH-005 requests #13230–#13237 are awaiting Gateway preview/queue processing for the older superseded Issue-943 branches. Four earlier requests (#13204, #13206, #13207 and #13218) entered Gateway manual review after immutable request-envelope/digest mismatches. The earlier stale-default-SHA request #13199 made no mutation. No deletion is claimed until Gateway reports success and read-after-delete confirms the exact ref is absent. Do not use direct Git ref deletion.
-- The two Issue-943 formatter aliases and the two exact-parity linear9/linear10 refs are among the four manual-review refs. The remaining eight older feature iterations have fresh DISCARD requests with their six superseded app/test blobs explicitly identified.
-- Preserve chore/issue-962-template-update-8d648c91cca2 at 410850536d65d65512e14c9bb813beffd6e21a35: it contains 29 unique historical template-managed path changes and must not be deleted until the new v0.2.20 transaction completes.
-- Active non-default branches also include docs/issue-1019-accept-price-004, docs/issue-1025-refresh-project-progress, chore/issue-962-template-update-0-2-20, feature/issue-306-order-escrow-holds, work/issue-10-execution, work/issue-306-execution, and work/issue-1005-execution. No #1020 execution branch exists.
+### Bootstrap pending-work index and branch lifecycle
 
-### Required human gates
+- Bootstrap pending-work Issue #873 was generated at `2026-12-23T12:47:00Z`. It lists seven active task groups: #10 (claimed), #306 (ambiguous two-branch mapping), #943 (orphaned superseded refs), #962 (ambiguous three-branch mapping), #1005 (claimed), #1019 (claimed) and #1030 (claimed).
+- Its open-PR map lists #1001, #1006, #1024, #1029 and #1031 with matching Issue links; `unlinked_branches` is empty. The snapshot predates creation of Issue #1032 and its progress-refresh branch; verify the next generated state before treating it as current.
+- Preserve the two #306 refs until exact-path content transfer and ownership are reconciled. Preserve all #943 historical/formatter refs until exact per-ref GH-005 results and read-after-delete evidence exist. Preserve all #962 historical/template refs until its replacement transaction is terminal.
+- No direct Git ref deletion is authorized. Use only the target's configured, compatible Gateway GH-005 route and verify the exact ref is absent after a terminal SUCCESS result.
 
-1. Authorize a trusted, issue-scoped feature-acceptance guard path for #1019/#1020 via #1026. Do not reuse the merged #279 branch or spoof a workflow-dispatch head.
-2. After GH-022 and a READY, digest-bound GH-021 Preview for PR #1027, a maintainer must apply the #933-required needs-human label. The agent must not self-apply it or run Apply without it.
-3. Resolve the protected-path authorization for PR #1006 and the owner decisions upstream of #1001.
+### Execution priority
+
+1. Resolve the maintainer-authorized bootstrap route for #1026 and #933 without relaxing trusted-base Work Item Guard protections.
+2. Resolve #947 and #970 decisions, then proceed with #297/migration 076 and #966/migration 077; only then reconsider #1001/migration 078.
+3. Reconcile #1005 protected-workflow authorization and refresh its branch from current main before any merge attempt.
+4. Continue independent implementation issues only after their recorded feature, contract, policy and shared-path dependencies are verified against current main.
+5. Keep the pending-work index and this progress snapshot synchronized with live GitHub after each terminal PR/Issue/branch lifecycle change.
+
+### Documentation task
+
+Issue #1032 owns this refresh. It changes only `docs/progress.md`; no production code, migrations, feature acceptance fields, Gateway pins, CI policy or protected paths are modified.
 
 ---
 
