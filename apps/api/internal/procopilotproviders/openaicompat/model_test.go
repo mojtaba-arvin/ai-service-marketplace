@@ -402,8 +402,10 @@ func TestServiceRedactsBeforeProviderCall(t *testing.T) {
 }
 
 func TestModelFormattingRedactsCredentials(t *testing.T) {
-	model, _ := testModel(t, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
-		t.Fatal("formatting must not call the provider")
+	var calls atomic.Int32
+	model, _ := testModel(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		writeChatResponse(w, suggestionJSON(), "stop")
 	}), nil)
 	for _, format := range []string{"%v", "%+v", "%#v"} {
 		formatted := fmt.Sprintf(format, model)
@@ -413,5 +415,8 @@ func TestModelFormattingRedactsCredentials(t *testing.T) {
 		if !strings.Contains(formatted, "credentials redacted") {
 			t.Fatalf("model formatting did not use the redacted description: %s", formatted)
 		}
+	}
+	if calls.Load() != 0 {
+		t.Fatal("formatting unexpectedly called the provider")
 	}
 }
