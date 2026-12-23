@@ -92,6 +92,22 @@ func TestGenerateSendsOnlyRedactedInputAndExtractsJSON(t *testing.T) {
 		if len(prompt.AllowedCategories) != 2 || prompt.AllowedCategories[0].ID != "cleaning" {
 			t.Errorf("missing category allowlist: %+v", prompt.AllowedCategories)
 		}
+		var promptFields map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(payload.Messages[1].Content), &promptFields); err != nil {
+			t.Errorf("decode raw prompt fields: %v", err)
+			return
+		}
+		var rawCategories []map[string]json.RawMessage
+		if err := json.Unmarshal(promptFields["allowed_categories"], &rawCategories); err != nil || len(rawCategories) != 2 {
+			t.Errorf("invalid raw category allowlist: %v", err)
+			return
+		}
+		if _, ok := rawCategories[0]["id"]; !ok {
+			t.Error("category identifiers must use the stable lower-case JSON field")
+		}
+		if _, ok := rawCategories[0]["ID"]; ok {
+			t.Error("category allowlist must not expose Go field names")
+		}
 		writeChatResponse(w, suggestionJSON(), "stop")
 	}), nil)
 
