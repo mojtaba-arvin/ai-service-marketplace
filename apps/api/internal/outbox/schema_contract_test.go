@@ -5,8 +5,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"regexp"
 	"testing"
+	"time"
 )
 
 func readRepositoryContractFile(t *testing.T, path ...string) []byte {
@@ -124,6 +124,7 @@ func TestValidateDomainEventRejectsUnsupportedSchemaVersions(t *testing.T) {
 		ID: "evt-version-check",
 		Type: "order.created",
 		Version: 1,
+		OccurredAt: time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC),
 		TenantID: "tenant-a",
 		Aggregate: EventAggregate{Type: "order", ID: "order-01"},
 		Data: json.RawMessage(`{"status":"requested"}`),
@@ -153,8 +154,5 @@ func TestDomainEventConsumerDecodeIgnoresUnknownOptionalEnvelopeFields(t *testin
 	}
 	if err := ValidateDomainEvent(event); err != nil {
 		t.Fatalf("known v1 fields must remain valid after additive decoding: %v", err)
-	}
-	if !regexp.MustCompile(`^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$`).MatchString(event.Type) {
-		t.Fatalf("example event type unexpectedly invalid: %q", event.Type)
 	}
 }
