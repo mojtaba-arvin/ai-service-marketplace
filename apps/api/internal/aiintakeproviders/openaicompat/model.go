@@ -198,7 +198,7 @@ func New(config Config) (*Model, error) {
 }
 
 func validateEndpoint(raw string, allowInsecureLoopback bool) (string, error) {
-	if raw == "" || strings.TrimSpace(raw) != raw {
+	if raw == "" || strings.TrimSpace(raw) != raw || !utf8.ValidString(raw) || hasControl(raw) {
 		return "", ErrInvalidConfiguration
 	}
 	parsed, err := url.Parse(raw)
@@ -233,6 +233,15 @@ func validSingleLine(value string, maxLength int) bool {
 		}
 	}
 	return true
+}
+
+func hasControl(value string) bool {
+	for _, r := range value {
+		if r < 0x20 || r == 0x7f {
+			return true
+		}
+	}
+	return false
 }
 
 func validateInput(input aiintake.ModelInput) error {
@@ -331,6 +340,9 @@ func (m *Model) Generate(ctx context.Context, input aiintake.ModelInput) (aiinta
 
 		body, err := io.ReadAll(io.LimitReader(response.Body, m.maxResponseBytes+1))
 		if err != nil {
+			if attemptCtx.Err() != nil {
+				return aiintake.ModelOutput{}, attemptCtx.Err()
+			}
 			return aiintake.ModelOutput{}, ErrProviderUnavailable
 		}
 		if int64(len(body)) > m.maxResponseBytes {
@@ -346,12 +358,25 @@ func (m *Model) Generate(ctx context.Context, input aiintake.ModelInput) (aiinta
 			return aiintake.ModelOutput{}, ErrInvalidProviderReply
 		}
 		content := strings.TrimSpace(choice.Message.Content)
-		if content == "" || int64(len(content)) > maxModelContentBytes || !json.Valid([]byte(content)) {
+		if content == "" || !json.Valid([]byte(content)) {
 			return aiintake.ModelOutput{}, ErrInvalidProviderReply
+		}
+		if int64(len(content)) > maxModelContentBytes {
+			return aiintake.ModelOutput{}, ErrResponseTooLarge
 		}
 
 		return aiintake.ModelOutput{
 			JSON: []byte(content), Name: "openai-compatible", Version: m.model,
 		}, nil
 	})
+}
+
+// String deliberately omits endpoint, model configuration and credentials.
+func (m *Model) String() string {
+	return "openaicompat.Model{credentials redacted}"
+}
+
+// GoString prevents %#v formatting from exposing the private bearer token.
+func (m *Model) GoString() string {
+	return m.String()
 }

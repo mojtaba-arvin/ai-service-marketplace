@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -96,6 +97,9 @@ func TestGenerateSendsStrictSchemaRequest(t *testing.T) {
 		if err != nil {
 			t.Errorf("read request: %v", err)
 			return
+		}
+		if strings.Contains(string(body), "test-secret") {
+			t.Error("API key must appear only in the Authorization header, never in the JSON body")
 		}
 		var payload chatRequest
 		if err := json.Unmarshal(body, &payload); err != nil {
@@ -294,8 +298,8 @@ func TestGenerateEnforcesModelContentLimit(t *testing.T) {
 	model, _ := testModel(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		writeChatResponse(w, content, "stop")
 	}), nil)
-	if _, err := model.Generate(context.Background(), testInput()); !errors.Is(err, ErrInvalidProviderReply) {
-		t.Fatalf("expected ErrInvalidProviderReply for oversized content, got %v", err)
+	if _, err := model.Generate(context.Background(), testInput()); !errors.Is(err, ErrResponseTooLarge) {
+		t.Fatalf("expected ErrResponseTooLarge for oversized content, got %v", err)
 	}
 }
 
@@ -472,5 +476,17 @@ func TestServiceRedactsBeforeProviderCall(t *testing.T) {
 		Market: "OM", Locale: "en-OM", Text: "raw private phone +968 9000 0000",
 	}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestModelFormattingRedactsCredentials(t *testing.T) {
+	model, _ := testModel(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		writeChatResponse(w, suggestionJSON(), "stop")
+	}), nil)
+	for _, format := range []string{"%+v", "%#v"} {
+		formatted := fmt.Sprintf(format, model)
+		if strings.Contains(formatted, "test-secret") {
+			t.Fatalf("model formatting leaked credentials: %s", formatted)
+		}
 	}
 }

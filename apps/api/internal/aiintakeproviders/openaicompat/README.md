@@ -16,6 +16,6 @@ This package implements the optional OpenAI-compatible Chat Completions transpor
 
 ## Local verification
 
-Run go test ./internal/aiintakeproviders/openaicompat from apps/api. Tests use httptest and deterministic local responses; they require no live credentials, paid inference, or external network access.
+From apps/api, run go test ./internal/aiintakeproviders/openaicompat ./internal/aiintake ./internal/adapters and go test -race ./.... Tests use httptest and deterministic local responses; they require no live credentials, paid inference, or external network access.
 
 This package does not provide API route/OpenAPI registration, web UI, image ingestion/redaction, catalog/policy citations, bounded follow-up interaction, or a deterministic estimate draft. Those remain separate AI-001 implementation gaps and shared route registration must be coordinated through issue #232.
