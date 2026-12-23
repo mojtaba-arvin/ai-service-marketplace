@@ -19,6 +19,7 @@ This is the authoritative live snapshot as of the main SHA above. Older snapshot
 | #1006 | work/issue-1005-execution / fa2130042d8a301b5b4119b8027afc6fa8e78a63 | 1 ahead / 6 behind; protected workflow-path authorization remains unresolved. Do not bypass Work Item Guard. |
 | #1024 | docs/issue-1019-accept-price-004 / 709721c770ef6fd493ff922397d64be082c58b3e | CI #51307889609, Security #51307889840 and Commit Identity #51307889559 passed. Work Item Guard #51307889898 failed because existing feature acceptance changes are allowed only on the one-time #279 branch. Issue #1026 records the reusable-guard governance blocker. Auto-merge cannot complete while this required guard is red. |
 | #1027 | chore/issue-962-template-update-0-2-20 / a525301381c027d70ea82544a2c13386e9b2a504 | Authorization-adapter/test preparation for Bootstrap v0.2.20. Commit Identity passed; CI is queued and Security is running. GH-022 requalification request #13227 is queued. GH-021 Preview and Apply have not occurred. |
+| #1028 | docs/issue-1025-refresh-project-progress | This documentation snapshot; Auto Merge enabled. Exact-head CI, Security, Work Item Guard and Commit Identity are pending. |
 
 ### Acceptance and support dependencies
 
@@ -35,7 +36,7 @@ This is the authoritative live snapshot as of the main SHA above. Older snapshot
 - Eight fresh per-ref GH-005 requests #13230–#13237 are awaiting Gateway preview/queue processing for the older superseded Issue-943 branches. Four earlier requests (#13204, #13206, #13207 and #13218) entered Gateway manual review after immutable request-envelope/digest mismatches. The earlier stale-default-SHA request #13199 made no mutation. No deletion is claimed until Gateway reports success and read-after-delete confirms the exact ref is absent. Do not use direct Git ref deletion.
 - The two Issue-943 formatter aliases and the two exact-parity linear9/linear10 refs are among the four manual-review refs. The remaining eight older feature iterations have fresh DISCARD requests with their six superseded app/test blobs explicitly identified.
 - Preserve chore/issue-962-template-update-8d648c91cca2 at 410850536d65d65512e14c9bb813beffd6e21a35: it contains 29 unique historical template-managed path changes and must not be deleted until the new v0.2.20 transaction completes.
-- Active non-default branches also include docs/issue-1019-accept-price-004, chore/issue-962-template-update-0-2-20, feature/issue-306-order-escrow-holds, work/issue-10-execution, work/issue-306-execution, and work/issue-1005-execution. No #1020 execution branch exists.
+- Active non-default branches also include docs/issue-1019-accept-price-004, docs/issue-1025-refresh-project-progress, chore/issue-962-template-update-0-2-20, feature/issue-306-order-escrow-holds, work/issue-10-execution, work/issue-306-execution, and work/issue-1005-execution. No #1020 execution branch exists.
 
 ### Required human gates
 
