@@ -286,6 +286,12 @@ func (m *Model) Generate(ctx context.Context, input aiintake.ModelInput) (aiinta
 			if attemptCtx.Err() != nil {
 				return aiintake.ModelOutput{}, attemptCtx.Err()
 			}
+			if errors.Is(err, context.DeadlineExceeded) {
+				return aiintake.ModelOutput{}, context.DeadlineExceeded
+			}
+			if errors.Is(err, context.Canceled) {
+				return aiintake.ModelOutput{}, context.Canceled
+			}
 			return aiintake.ModelOutput{}, ErrProviderUnavailable
 		}
 		defer response.Body.Close()
