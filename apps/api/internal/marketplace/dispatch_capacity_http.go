@@ -1,0 +1,80 @@
+package marketplace
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+)
+
+const dispatchCapacityPath = "/v1/operator/dispatch/capacity"
+
+func (h *Handler) serveDispatchCapacity(w http.ResponseWriter, r *http.Request) bool {
+	if r.URL.Path != dispatchCapacityPath {
+		return false
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", http.MethodPost)
+		writeError(w, http.StatusMethodNotAllowed, "only POST is supported")
+		return true
+	}
+	if h.TestMode || h.Store == nil || h.Store.DB == nil {
+		writeError(w, http.StatusServiceUnavailable, "dispatch capacity controls are unavailable")
+		return true
+	}
+	actor, err := h.actorForRole(r, RoleOperator)
+	if err != nil {
+		writeError(w, http.StatusForbidden, "active operator membership is required")
+		return true
+	}
+	var body struct {
+		MarketCode string `json:"market_code"`
+		CategoryID string `json:"category_id"`
+		RegionCode string `json:"region_code"`
+		CityCode string `json:"city_code"`
+		AreaCode string `json:"area_code"`
+		Open bool `json:"open"`
+		EffectiveFrom string `json:"effective_from"`
+		EffectiveUntil string `json:"effective_until"`
+		Reason string `json:"reason"`
+		ExpectedVersion int `json:"expected_version"`
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8*1024))
+	decoder.DisallowUnknownFields()
+	if err = decoder.Decode(&body); err != nil || decoder.Decode(new(any)) != io.EOF {
+		writeError(w, http.StatusBadRequest, "invalid dispatch capacity request")
+		return true
+	}
+	start, startErr := time.Parse(time.RFC3339Nano, strings.TrimSpace(body.EffectiveFrom))
+	end, endErr := time.Parse(time.RFC3339Nano, strings.TrimSpace(body.EffectiveUntil))
+	if startErr != nil || endErr != nil {
+		writeError(w, http.StatusBadRequest, "effective_from and effective_until must be RFC3339 timestamps")
+		return true
+	}
+	scope, setErr := h.Store.SetDispatchCapacityScope(r.Context(), actor, DispatchCapacityScopeInput{
+		MarketCode: body.MarketCode, CategoryID: body.CategoryID,
+		RegionCode: body.RegionCode, CityCode: body.CityCode, AreaCode: body.AreaCode,
+		Open: body.Open, EffectiveFrom: start, EffectiveUntil: end,
+		Reason: body.Reason, ExpectedVersion: body.ExpectedVersion,
+	})
+	switch {
+	case errors.Is(setErr, ErrForbidden):
+		writeError(w, http.StatusForbidden, "explicit dispatch:capacity:manage grant is required")
+	case errors.Is(setErr, ErrDispatchCapacityInput):
+		writeError(w, http.StatusBadRequest, "invalid capacity scope, effective window, expected version or reason")
+	case errors.Is(setErr, ErrDispatchCapacityVersionConflict):
+		writeError(w, http.StatusConflict, "capacity scope version changed; reload before retrying")
+	case errors.Is(setErr, ErrMarketUnavailable):
+		writeError(w, http.StatusNotFound, "market or service category is unavailable")
+	case setErr != nil:
+		writeError(w, http.StatusInternalServerError, "could not update dispatch capacity")
+	default:
+		status := http.StatusOK
+		if scope.Version == 1 { status = http.StatusCreated }
+		writeJSON(w, status, map[string]any{"scope": scope})
+	}
+	return true
+}
