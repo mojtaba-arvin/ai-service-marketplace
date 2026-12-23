@@ -156,3 +156,22 @@ func TestContactFilterRejectsOversizedAndInvalidUTF8Input(t *testing.T) {
 		t.Fatalf("got %v, want invalid input error", err)
 	}
 }
+
+func TestContactFilterUsesConfiguredPhoneThresholdAndRejectsZeroValue(t *testing.T) {
+	var zero ContactFilter
+	if _, err := zero.Filter("Call +31 6 1234 5678"); !errors.Is(err, ErrInvalidContactFilterPolicy) {
+		t.Fatalf("zero-value filter got %v, want invalid policy", err)
+	}
+
+	filter, err := NewContactFilter(ContactFilterPolicy{Phone: true, MinPhoneDigits: 11})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := filter.Filter("Local reference 06-12345678.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Flagged {
+		t.Fatalf("number below configured threshold was redacted: %#v", result)
+	}
+}
