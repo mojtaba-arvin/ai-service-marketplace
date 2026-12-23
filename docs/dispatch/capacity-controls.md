@@ -2,7 +2,7 @@
 
 ## Operator contract
 
-The operator endpoint is `POST /v1/operator/dispatch/capacity`. It accepts an exact service scope and an explicit time interval:
+The operator endpoints are `GET /v1/operator/dispatch/capacity` (list up to 100 scopes in the authenticated tenant, optionally filtered by `market_code`) and `POST /v1/operator/dispatch/capacity` (create or version-update one exact service scope). The mutation accepts an explicit time interval:
 
 - `market_code`, `category_id`, `region_code`, `city_code`, and `area_code`
 - `open` (required boolean; omitted values are rejected)
