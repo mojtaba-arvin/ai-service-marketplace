@@ -10808,6 +10808,9 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Capacity schema is not installed yet"
           }
         },
         "security": [
@@ -10866,6 +10869,9 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Capacity schema is not installed yet"
           }
         },
         "security": [
