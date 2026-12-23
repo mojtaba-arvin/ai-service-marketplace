@@ -18,7 +18,7 @@ A scope is keyed by tenant, market, category, region, city, area and effective s
 
 A matching closed scope blocks a candidate query whenever its effective interval overlaps the requested service interval. Candidate discovery and offer creation both re-check the gate. The mutation path and dispatch reads acquire the same transaction-scoped advisory lock for the exact tenant/service-region key: a close operation therefore serializes against an in-flight candidate/offer transaction rather than racing after a stale pre-check.
 
-An open or absent matching scope does not create a capacity guarantee; provider skill, market membership, service area, availability, booking, order state and the existing dispatch authorization checks still apply. The control is an additional hard gate, not a substitute for existing eligibility.
+An open or absent matching scope does not create a capacity guarantee; provider skill, market membership, service area, availability, booking, order state and the existing dispatch authorization checks still apply. The control is an additional hard gate, not a substitute for existing eligibility. Before migration 080 is installed, dispatch checks detect the absent schema and preserve legacy dispatch behavior; the operator capacity API returns 503 until the schema is installed. Once the migration exists, any matching closed scope blocks dispatch.
 
 ## Forecast availability
 
