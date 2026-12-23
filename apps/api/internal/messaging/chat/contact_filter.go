@@ -62,6 +62,7 @@ type compiledContactPattern struct {
 type ContactFilter struct {
 	policy     ContactFilterPolicy
 	additional []compiledContactPattern
+	configured bool
 }
 
 type contactSpan struct {
