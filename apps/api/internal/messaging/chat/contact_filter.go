@@ -111,13 +111,13 @@ func NewContactFilter(policy ContactFilterPolicy) (*ContactFilter, error) {
 		compiled = append(compiled, compiledContactPattern{name: "custom:" + name, re: re})
 	}
 
-	return &ContactFilter{policy: policy, additional: compiled}, nil
+	return &ContactFilter{policy: policy, additional: compiled, configured: true}, nil
 }
 
 // Filter redacts configured contact channels while preserving all unmatched
 // source text. An oversized input fails closed so callers can reject or escalate it.
 func (f *ContactFilter) Filter(input string) (ContactFilterResult, error) {
-	if f == nil || len(input) > maxContactFilterInputBytes {
+	if f == nil || !f.configured || len(input) > maxContactFilterInputBytes {
 		if len(input) > maxContactFilterInputBytes {
 			return ContactFilterResult{}, ErrContactFilterInputTooLarge
 		}
@@ -149,7 +149,7 @@ func (f *ContactFilter) Filter(input string) (ContactFilterResult, error) {
 		add(urlContactPattern, "url", nil)
 	}
 	if f.policy.Phone {
-		add(phoneContactPattern, "phone", validPhoneSpan)
+		add(phoneContactPattern, "phone", func(text string, start, end int) bool {\n\t\t\treturn validPhoneSpan(text, start, end, f.policy.MinPhoneDigits)\n\t\t})
 	}
 	for _, pattern := range f.additional {
 		add(pattern.re, pattern.name, nil)
@@ -211,7 +211,7 @@ func (f *ContactFilter) Filter(input string) (ContactFilterResult, error) {
 	}, nil
 }
 
-func validPhoneSpan(text string, start, end int) bool {
+func validPhoneSpan(text string, start, end, minDigits int) bool {
 	candidate := text[start:end]
 	digits := 0
 	hasSeparator := strings.HasPrefix(candidate, "+") || strings.HasPrefix(candidate, "00")
@@ -223,7 +223,7 @@ func validPhoneSpan(text string, start, end int) bool {
 			hasSeparator = true
 		}
 	}
-	if digits < 8 || digits > 15 || !hasSeparator || dateLikePattern.MatchString(candidate) {
+	if digits < minDigits || digits > 15 || !hasSeparator || dateLikePattern.MatchString(candidate) {
 		return false
 	}
 	if start > 0 {
