@@ -66,7 +66,7 @@ func TestDispatchCapacityScopeAuditAndTenantIsolationPostgres(t *testing.T) {
 	for _, actor := range []Actor{operatorA,operatorB} {
 		if err = ensureTestOperatorGrants(ctx,pool,actor,ActionOrderAssign); err != nil { t.Fatal(err) }
 	}
-	capacityMigration, err := os.ReadFile(filepath.Join("..", "..", "migrations", "080_dispatch_capacity_controls.sql"))
+	capacityMigration, err := os.ReadFile(filepath.Join("testdata", "dispatch_capacity_controls.sql"))
 	if err != nil { t.Fatal(err) }
 	if _, err = execMigrationScript(ctx, pool, capacityMigration); err != nil { t.Fatalf("apply capacity migration: %v", err) }
 
