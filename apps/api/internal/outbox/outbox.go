@@ -71,7 +71,7 @@ func prohibitedEventFieldName(key string) bool {
 func ValidateDomainEvent(event DomainEvent) error {
  if strings.TrimSpace(event.ID)=="" || len(event.ID)>200 ||
   !domainEventTypePattern.MatchString(event.Type) || len(event.Type)>160 ||
-  event.Version!=1 || event.OccurredAt.IsZero() ||
+  event.Version<1 || event.OccurredAt.IsZero() ||
   strings.TrimSpace(event.TenantID)=="" || len(event.TenantID)>120 ||
   strings.TrimSpace(event.Aggregate.Type)=="" || len(event.Aggregate.Type)>80 ||
   strings.TrimSpace(event.Aggregate.ID)=="" || len(event.Aggregate.ID)>200 ||
