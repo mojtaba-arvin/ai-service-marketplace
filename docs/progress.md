@@ -5,7 +5,7 @@ This is the current inventory after the Bootstrap/Gateway transactions #1029 and
 ### Repository inventory
 
 - Protected default: `main` at `39f8015308bc76aca91e1c07a40494ece66d03bc`.
-- Branches: 21 refs total / 20 non-default, including `docs/issue-1032-refresh-live-progress`.
+- Branches: 20 refs total / 19 non-default, including `docs/issue-1032-refresh-live-progress`.
 - Open pull requests: 5 — #1001, #1006, #1024, #1029 and #1031.
 - Open issues: 97 (excluding PRs).
 - Feature inventory: 95 records / 4 accepted (FIN-001, FIN-002, FIN-003, FIN-004). No acceptance fields were changed by this refresh.
@@ -36,8 +36,8 @@ A green CI/Security run does not override a failing Work Item Guard. Skipped pla
 
 ### Bootstrap pending-work index and branch lifecycle
 
-- Bootstrap pending-work Issue #873 was generated at `2026-12-23T12:47:00Z`. It lists seven active task groups: #10 (claimed), #306 (ambiguous two-branch mapping), #943 (orphaned superseded refs), #962 (ambiguous three-branch mapping), #1005 (claimed), #1019 (claimed) and #1030 (claimed).
-- Its open-PR map lists #1001, #1006, #1024, #1029 and #1031 with matching Issue links; `unlinked_branches` is empty. The snapshot predates creation of Issue #1032 and its progress-refresh branch; verify the next generated state before treating it as current.
+- Bootstrap pending-work Issue #873 was regenerated at `2026-12-23T12:57:45Z`. It lists eight active task groups: #10 (claimed), #306 (ambiguous two-branch mapping), #943 (orphaned superseded refs), #962 (ambiguous three-branch mapping), #1005 (claimed), #1019 (claimed), #1030 (claimed) and #1032 (claimed).
+- Its open-PR map lists #1001, #1006, #1024, #1029 and #1031 with matching Issue links; `unlinked_branches` is empty. Issue #1032 and `docs/issue-1032-refresh-live-progress` are now correctly represented as a claimed, matched task with no PR yet.
 - Preserve the two #306 refs until exact-path content transfer and ownership are reconciled. Preserve all #943 historical/formatter refs until exact per-ref GH-005 results and read-after-delete evidence exist. Preserve all #962 historical/template refs until its replacement transaction is terminal.
 - No direct Git ref deletion is authorized. Use only the target's configured, compatible Gateway GH-005 route and verify the exact ref is absent after a terminal SUCCESS result.
 
