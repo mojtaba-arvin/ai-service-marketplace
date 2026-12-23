@@ -10751,6 +10751,79 @@
         },
         "operationId": "pauseProfessionalAvailability"
       }
+    },
+    "/v1/operator/dispatch/capacity": {
+      "post": {
+        "summary": "Open or close a tenant-scoped service-region capacity window",
+        "operationId": "set_dispatch_capacity_scope",
+        "tags": [
+          "Marketplace"
+        ],
+        "description": "Requires an active same-tenant operator and the explicit dispatch:capacity:manage grant. Tenant identity is derived from the authenticated session. Every versioned change records an append-only audit event. The expected_version is zero for creation and the current version for updates.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DispatchCapacityScopeInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Capacity scope updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DispatchCapacityScopeResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Capacity scope created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DispatchCapacityScopeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -15617,6 +15690,152 @@
             "type": "integer",
             "minimum": 0,
             "description": "0 when no schedule exists."
+          }
+        }
+      },
+      "DispatchCapacityScopeInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "market_code",
+          "category_id",
+          "region_code",
+          "city_code",
+          "area_code",
+          "open",
+          "effective_from",
+          "effective_until",
+          "reason",
+          "expected_version"
+        ],
+        "properties": {
+          "market_code": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 8,
+            "pattern": "^[A-Z]{2,8}$"
+          },
+          "category_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "region_code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "city_code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "area_code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "open": {
+            "type": "boolean"
+          },
+          "effective_from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "effective_until": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "DispatchCapacityScopeResponse": {
+        "type": "object",
+        "required": [
+          "scope"
+        ],
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/DispatchCapacityScope"
+          }
+        }
+      },
+      "DispatchCapacityScope": {
+        "type": "object",
+        "required": [
+          "id",
+          "tenant_id",
+          "market_code",
+          "category_id",
+          "region_code",
+          "city_code",
+          "area_code",
+          "status",
+          "effective_from",
+          "effective_until",
+          "reason",
+          "version",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "tenant_id": {
+            "type": "string"
+          },
+          "market_code": {
+            "type": "string"
+          },
+          "category_id": {
+            "type": "string"
+          },
+          "region_code": {
+            "type": "string"
+          },
+          "city_code": {
+            "type": "string"
+          },
+          "area_code": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "closed"
+            ]
+          },
+          "effective_from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "effective_until": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       }
