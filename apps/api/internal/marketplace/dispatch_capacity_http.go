@@ -16,9 +16,9 @@ func (h *Handler) serveDispatchCapacity(w http.ResponseWriter, r *http.Request) 
 		return false
 	}
 	w.Header().Set("Cache-Control", "private, no-store")
-	if r.Method != http.MethodPost {
-		w.Header().Set("Allow", http.MethodPost)
-		writeError(w, http.StatusMethodNotAllowed, "only POST is supported")
+	if r.Method != http.MethodPost && r.Method != http.MethodGet {
+		w.Header().Set("Allow", "GET, POST")
+		writeError(w, http.StatusMethodNotAllowed, "only GET and POST are supported")
 		return true
 	}
 	if h.TestMode {
@@ -32,6 +32,27 @@ func (h *Handler) serveDispatchCapacity(w http.ResponseWriter, r *http.Request) 
 	actor, err := h.actorForRole(r, RoleOperator)
 	if err != nil {
 		writeError(w, http.StatusForbidden, "active operator membership is required")
+		return true
+	}
+	if r.Method == http.MethodGet {
+		query := r.URL.Query()
+		for key, values := range query {
+			if key != "market_code" || len(values) != 1 {
+				writeError(w, http.StatusBadRequest, "only one market_code filter is supported")
+				return true
+			}
+		}
+		scopes, listErr := h.Store.ListDispatchCapacityScopes(r.Context(), actor, query.Get("market_code"))
+		switch {
+		case errors.Is(listErr, ErrForbidden):
+			writeError(w, http.StatusForbidden, "explicit dispatch:capacity:manage grant is required")
+		case errors.Is(listErr, ErrDispatchCapacityInput):
+			writeError(w, http.StatusBadRequest, "invalid market_code filter")
+		case listErr != nil:
+			writeError(w, http.StatusInternalServerError, "could not list dispatch capacity scopes")
+		default:
+			writeJSON(w, http.StatusOK, map[string]any{"scopes": scopes})
+		}
 		return true
 	}
 	var body struct {
