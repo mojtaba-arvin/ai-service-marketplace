@@ -197,7 +197,7 @@ Required commands after implementation:
 - targeted PostgreSQL tests with the repository's `TEST_DATABASE_URL` harness
 - fake-adapter contract tests with network access and live credentials absent
 
-Record exact commit SHA and exact-head CI, Security and Work Item Guard results. A merged PR is not feature acceptance. Do not change `feature_list.json` acceptance fields.
+Record exact commit SHA and exact-head CI, Security and Work Item Guard results. A merged PR is not feature acceptance. Do not change any other `feature_list.json` acceptance fields; PRICE-004 acceptance is recorded separately through Issue #1019.
 
 ## 9. Implementation sequence and gates
 
@@ -220,4 +220,4 @@ Steps 1 and 2 were satisfied before implementation began. PR #801 merged at `1c6
 - Shared HTTP/OpenAPI registration and downstream event changes without #232 coordination.
 - Recurrence occurrence generation and scheduled-order creation, which belong to Growth #287 and Orders.
 - Invented tax, legal, retention, refund, cancellation-fee or billing retry policy.
-- Changes to `feature_list.json` acceptance status.
+- Further `feature_list.json` acceptance changes outside PRICE-004 require a separate maintainer evidence review.
