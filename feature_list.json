@@ -966,9 +966,9 @@
       "WF",
       "FIN"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Added by the full-product scope decomposition on 2026-11-23. not implemented or maintainer-accepted; passes remains false."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Maintainer-accepted 2026-12-23 in Issue #1019 after reviewing merged implementation PR #801/#817 and exact-head evidence. PR #801 exact head 1062bbe8f46610217ee36fac5aa7059ad9fb5c92 passed CI #48998925307 and Security #48998925314. PR #817 exact head 8608d2916dcccdf04c1bcfca7553ca18f59cef76 passed CI #49137434420 and Security #49137434570; Gateway full verification #49137702777 and post-merge main CI/Security #49138109325/#49138109310 passed. Current main 3799464a70a848a440d0fe3a358590d08194949b retains exact blob parity for service_packages.go, service_packages_postgres_test.go and migrations 066/067 with the reviewed PR #817 merge tree. PostgreSQL coverage exercises package/version and subscription lifecycle, approval, tenant isolation, idempotency, concurrency, audit and rollback. Billing intent/outcome is disabled by default; no live payment adapter, PSP, charge, ledger posting or automatic renewal is enabled. Public HTTP/OpenAPI/event integration remains separately coordinated; PRICE-001 and ORDER-002 implementation dependencies are present and their acceptance flags remain unchanged."
   },
   {
     "id": "ORDER-005",
