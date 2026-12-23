@@ -68,6 +68,17 @@ func TestDispatchCapacityScopeAuditAndTenantIsolationPostgres(t *testing.T) {
 	for _, actor := range []Actor{operatorA,operatorB} {
 		if err = ensureTestOperatorGrants(ctx,pool,actor,ActionOrderAssign); err != nil { t.Fatal(err) }
 	}
+	store := &Store{DB:pool}
+	if _, err = store.ListDispatchCapacityScopes(ctx, operatorA, "OM"); !errors.Is(err, ErrDispatchCapacityUnavailable) {
+		t.Fatalf("capacity listing must report unavailable before migration, got %v", err)
+	}
+	unavailableInput := DispatchCapacityScopeInput{
+		MarketCode:"OM",CategoryID:"category-1",RegionCode:"region-a",CityCode:"city-a",AreaCode:"area-a",
+		Open:false,EffectiveFrom:time.Now().UTC(),EffectiveUntil:time.Now().UTC().Add(time.Hour),Reason:"pre-migration test",
+	}
+	if _, err = store.SetDispatchCapacityScope(ctx, operatorA, unavailableInput); !errors.Is(err, ErrDispatchCapacityUnavailable) {
+		t.Fatalf("capacity mutation must report unavailable before migration, got %v", err)
+	}
 	txBeforeMigration, err := pool.Begin(ctx)
 	if err != nil { t.Fatal(err) }
 	allowedBeforeMigration, gateErr := dispatchCapacityAllowsTx(ctx, txBeforeMigration, tenantA, "OM", "category-1", "region-a", "city-a", "area-a", time.Now().UTC(), time.Now().UTC().Add(time.Hour))
@@ -102,7 +113,6 @@ func TestDispatchCapacityScopeAuditAndTenantIsolationPostgres(t *testing.T) {
 		VALUES($1,'capacity-category','Capacity category',true)
 	`,categoryID); err != nil { t.Fatal(err) }
 
-	store := &Store{DB:pool}
 	start := time.Now().UTC().Add(time.Hour).Truncate(time.Minute)
 	end := start.Add(2*time.Hour)
 	input := DispatchCapacityScopeInput{
