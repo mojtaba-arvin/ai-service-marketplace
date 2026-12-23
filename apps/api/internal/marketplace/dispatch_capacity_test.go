@@ -61,8 +61,8 @@ func TestDispatchCapacityScopeAuditAndTenantIsolationPostgres(t *testing.T) {
 
 	tenantA := "capacity-tenant-a"
 	tenantB := "capacity-tenant-b"
-	operatorA := Actor{SubjectID:newTestIdentity(t,ctx,pool),TenantID:tenantA,Role:RoleOperator}
-	operatorB := Actor{SubjectID:newTestIdentity(t,ctx,pool),TenantID:tenantB,Role:RoleOperator}
+	operatorA := Actor{SubjectID:"capacity-operator-a-"+newTestID(t),TenantID:tenantA,Role:RoleOperator}
+	operatorB := Actor{SubjectID:"capacity-operator-b-"+newTestID(t),TenantID:tenantB,Role:RoleOperator}
 	for _, actor := range []Actor{operatorA,operatorB} {
 		if err = ensureTestOperatorGrants(ctx,pool,actor,ActionOrderAssign); err != nil { t.Fatal(err) }
 	}
