@@ -1,0 +1,140 @@
+package marketplace
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+func TestNormalizeDispatchCapacityInput(t *testing.T) {
+	now := time.Date(2026, 12, 24, 10, 0, 0, 0, time.FixedZone("test", 2*60*60))
+	valid := DispatchCapacityScopeInput{
+		MarketCode: " om ", CategoryID: "category-1", RegionCode: " region ",
+		CityCode: " city ", AreaCode: " area ", EffectiveFrom: now,
+		EffectiveUntil: now.Add(time.Hour), Reason: " planned maintenance ",
+	}
+	got, err := normalizeDispatchCapacityInput(valid)
+	if err != nil { t.Fatalf("valid input rejected: %v", err) }
+	if got.MarketCode != "OM" || got.RegionCode != "region" || got.Reason != "planned maintenance" {
+		t.Fatalf("input was not normalized: %#v", got)
+	}
+	if got.EffectiveFrom.Location() != time.UTC { t.Fatalf("effective_from must normalize to UTC: %v", got.EffectiveFrom.Location()) }
+	invalid := []DispatchCapacityScopeInput{
+		{MarketCode:"OM",CategoryID:"category-1",RegionCode:"r",CityCode:"c",AreaCode:"a",EffectiveFrom:now,EffectiveUntil:now,Reason:"reason"},
+		{MarketCode:"OM",CategoryID:"category-1",RegionCode:"r",CityCode:"c",AreaCode:"a",EffectiveFrom:now,EffectiveUntil:now.Add(time.Hour),Reason:" "},
+		{MarketCode:"bad market",CategoryID:"category-1",RegionCode:"r",CityCode:"c",AreaCode:"a",EffectiveFrom:now,EffectiveUntil:now.Add(time.Hour),Reason:"reason"},
+	}
+	for i, input := range invalid {
+		if _, err := normalizeDispatchCapacityInput(input); !errors.Is(err, ErrDispatchCapacityInput) {
+			t.Errorf("invalid input %d should fail closed, got %v", i, err)
+		}
+	}
+}
+
+func TestDispatchCapacityScopeAuditAndTenantIsolationPostgres(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" { t.Skip("TEST_DATABASE_URL is not configured") }
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer cancel()
+	admin, err := pgxpool.New(ctx, dsn)
+	if err != nil { t.Fatal(err) }
+	defer admin.Close()
+	schema := "dispatch_capacity_test_" + fmt.Sprint(time.Now().UnixNano())
+	if _, err = admin.Exec(ctx, "CREATE SCHEMA "+schema); err != nil { t.Fatal(err) }
+	defer func() { _, _ = admin.Exec(context.Background(), "DROP SCHEMA "+schema+" CASCADE") }()
+	config, err := pgxpool.ParseConfig(dsn)
+	if err != nil { t.Fatal(err) }
+	config.ConnConfig.RuntimeParams["search_path"] = schema
+	pool, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil { t.Fatal(err) }
+	defer pool.Close()
+
+	catalog, err := os.ReadFile(filepath.Join("..", "..", "migrations", "004_catalog.sql"))
+	if err != nil { t.Fatal(err) }
+	if _, err = execMigrationScript(ctx, pool, catalog); err != nil { t.Fatalf("apply catalog: %v", err) }
+
+	tenantA := "capacity-tenant-a"
+	tenantB := "capacity-tenant-b"
+	operatorA := Actor{SubjectID:newTestIdentity(t,ctx,pool),TenantID:tenantA,Role:RoleOperator}
+	operatorB := Actor{SubjectID:newTestIdentity(t,ctx,pool),TenantID:tenantB,Role:RoleOperator}
+	for _, actor := range []Actor{operatorA,operatorB} {
+		if err = ensureTestOperatorGrants(ctx,pool,actor,ActionOrderAssign); err != nil { t.Fatal(err) }
+	}
+	capacityMigration, err := os.ReadFile(filepath.Join("..", "..", "migrations", "080_dispatch_capacity_controls.sql"))
+	if err != nil { t.Fatal(err) }
+	if _, err = execMigrationScript(ctx, pool, capacityMigration); err != nil { t.Fatalf("apply capacity migration: %v", err) }
+
+	for _, actor := range []Actor{operatorA,operatorB} {
+		grantID := "capacity-grant-" + actor.TenantID
+		if _, err = pool.Exec(ctx, `
+			INSERT INTO operator_action_grants
+				(id,identity_id,tenant_id,action,granted_by_kind,grant_reason)
+			VALUES($1,$2,$3,$4,'system_bootstrap','Capacity integration test')
+		`,grantID,actor.SubjectID,actor.TenantID,string(ActionDispatchCapacityManage)); err != nil { t.Fatal(err) }
+		if _, err = pool.Exec(ctx, `
+			INSERT INTO operator_permission_events
+				(grant_id,tenant_id,identity_id,action,event_type,actor_kind,reason,after_state)
+			VALUES($1,$2,$3,$4,'granted','system_bootstrap','Capacity integration test','{"active":true}'::jsonb)
+		`,grantID,actor.TenantID,actor.SubjectID,string(ActionDispatchCapacityManage)); err != nil { t.Fatal(err) }
+	}
+	if _, err = pool.Exec(ctx, `
+		INSERT INTO markets(code,default_locale,currency,timezone,policy_version,enabled)
+		VALUES('OM','en','OMR','Asia/Muscat','capacity-test-v1',true)
+	`); err != nil { t.Fatal(err) }
+	categoryID := "capacity-category"
+	if _, err = pool.Exec(ctx, `
+		INSERT INTO service_categories(id,slug,display_name,enabled)
+		VALUES($1,'capacity-category','Capacity category',true)
+	`,categoryID); err != nil { t.Fatal(err) }
+
+	store := &Store{DB:pool}
+	start := time.Now().UTC().Add(time.Hour).Truncate(time.Minute)
+	end := start.Add(2*time.Hour)
+	input := DispatchCapacityScopeInput{
+		MarketCode:"OM",CategoryID:categoryID,RegionCode:"region-a",CityCode:"city-a",AreaCode:"area-a",
+		Open:false,EffectiveFrom:start,EffectiveUntil:end,Reason:"temporary capacity closure",ExpectedVersion:0,
+	}
+	scope, err := store.SetDispatchCapacityScope(ctx,operatorA,input)
+	if err != nil { t.Fatalf("close scope: %v",err) }
+	if scope.Status != "closed" || scope.Version != 1 { t.Fatalf("unexpected first scope: %#v",scope) }
+
+	tx, err := pool.Begin(ctx)
+	if err != nil { t.Fatal(err) }
+	allowed, err := dispatchCapacityAllowsTx(ctx,tx,tenantA,"OM",categoryID,"region-a","city-a","area-a",start.Add(30*time.Minute),start.Add(time.Hour))
+	_ = tx.Rollback(ctx)
+	if err != nil || allowed { t.Fatalf("overlapping closed capacity must block dispatch: allowed=%v err=%v",allowed,err) }
+
+	tx, err = pool.Begin(ctx)
+	if err != nil { t.Fatal(err) }
+	allowed, err = dispatchCapacityAllowsTx(ctx,tx,tenantA,"OM",categoryID,"region-a","city-a","area-a",end,end.Add(time.Hour))
+	_ = tx.Rollback(ctx)
+	if err != nil || !allowed { t.Fatalf("non-overlapping interval must remain available: allowed=%v err=%v",allowed,err) }
+
+	tx, err = pool.Begin(ctx)
+	if err != nil { t.Fatal(err) }
+	allowed, err = dispatchCapacityAllowsTx(ctx,tx,tenantB,"OM",categoryID,"region-a","city-a","area-a",start.Add(30*time.Minute),start.Add(time.Hour))
+	_ = tx.Rollback(ctx)
+	if err != nil || !allowed { t.Fatalf("tenant A closure must not affect tenant B: allowed=%v err=%v",allowed,err) }
+
+	input.Open = true
+	input.Reason = "capacity restored"
+	input.ExpectedVersion = 1
+	updated, err := store.SetDispatchCapacityScope(ctx,operatorA,input)
+	if err != nil { t.Fatalf("reopen scope: %v",err) }
+	if updated.Status != "open" || updated.Version != 2 { t.Fatalf("unexpected reopened scope: %#v",updated) }
+	if _, err = store.SetDispatchCapacityScope(ctx,operatorA,input); !errors.Is(err,ErrDispatchCapacityVersionConflict) {
+		t.Fatalf("stale expected version must conflict, got %v",err)
+	}
+	var auditCount int
+	if err = pool.QueryRow(ctx,`SELECT count(*) FROM dispatch_capacity_scope_audit WHERE scope_id=$1`,scope.ID).Scan(&auditCount); err != nil { t.Fatal(err) }
+	if auditCount != 2 { t.Fatalf("expected one immutable audit per transition, got %d",auditCount) }
+	if _, err = pool.Exec(ctx,`UPDATE dispatch_capacity_scope_audit SET reason='tampered' WHERE scope_id=$1`,scope.ID); err == nil {
+		t.Fatal("capacity audit mutation must be rejected")
+	}
+}
