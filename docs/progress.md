@@ -5,8 +5,8 @@ This authoritative current-state section supersedes earlier snapshots. Historica
 ### Repository inventory
 
 - Protected default: `main` at `28f0a5557d68fe6b394165a1862a5c81a5acff7a`.
-- Complete live branch inventory at initial reconciliation: 9 refs total / 8 non-default; one REST page (`per_page=100`) returned all refs.
-- Open pull requests: 5 — #1001, #1006, #1024, #1029 and #1031.
+- Complete live branch inventory after opening this documentation task: 10 refs total / 9 non-default; one REST page (`per_page=100`) returned all refs. The tenth ref is this snapshot's Issue #1043 documentation branch.
+- Open pull requests: 6 — #1001, #1006, #1024, #1029, #1031 and #1044. The table below details the five pre-existing product/template PRs; #1044 is this documentation-only carrier, has Auto-merge enabled, and its exact live head/check state is tracked on GitHub to avoid a self-referential SHA entry.
 - Open Issues excluding PRs: 98 (GitHub issue search returned 98 results; includes the new documentation Issue #1043).
 - Feature inventory: 95 records / 4 accepted (FIN-001, FIN-002, FIN-003, FIN-004). No acceptance fields were changed.
 - PR #1040 merged to the current main SHA on 2026-12-23. Main CI run #51410390871 and Security run #51410390126 both completed successfully on exact SHA `28f0a5557d68fe6b394165a1862a5c81a5acff7a`.
@@ -47,19 +47,19 @@ A successful verify/security run does not override a failing Work Item Guard. Pl
 | `chore/issue-962-template-update-8d648c91cca2` | `410850536d65d65512e14c9bb813beffd6e21a35` | Historical template transaction with unique managed-path changes; preserve pending exact-path reconciliation. |
 | `chore/issue-1030-template-update-5ee42534d48b` | `fc9f7b65bc8d15a8a0abd8e1e3478bf7d7cba360` | Active PR #1031; preserve. |
 | `docs/issue-1019-accept-price-004` | `709721c770ef6fd493ff922397d64be082c58b3e` | Active PR #1024; preserve. |
-| `feature/issue-306-order-escrow-holds` | `97be343539c76cc5e3dc1267215e015d9edc1b44` | Legacy alias; GH-005 request #14207 is queued with open replacement PR #1001 transfer proof. No deletion is claimed until Gateway postflight confirms absence. |
+| `feature/issue-306-order-escrow-holds` | `97be343539c76cc5e3dc1267215e015d9edc1b44` | Legacy alias; preserve until PR #1001 merges. GH-005 #14207 failed `BRANCH_CONTENT_NOT_PRESERVED` because exact changed-path blobs differ from the open replacement PR; no mutation occurred. Retry after merge with exact merged-PR proof. |
 | `work/issue-306-execution` | `1a092abe9166404d2b4ff8f18a507a6de8e6d457` | Active PR #1001; preserve. |
 | `work/issue-1005-execution` | `fa2130042d8a301b5b4119b8027afc6fa8e78a63` | Active PR #1006; preserve. |
 
-Documentation execution is on Issue #1043 branch `docs/issue-1043-refresh-live-progress-2026-12-24`, created from the current main SHA. This branch is the carrier of this snapshot and is tracked separately to avoid a self-referential head-SHA entry.
+Documentation execution is on Issue #1043 branch `docs/issue-1043-refresh-live-progress-2026-12-24`, created from the current main SHA and now carried by PR #1044. This is the tenth ref in the live inventory; its exact current head and checks are tracked in the PR itself to avoid a self-referential head-SHA entry.
 
-The machine-maintained pending-work Issue #873 was read at 2026-12-23T18:57:18Z with branch/Issue/PR coverage complete. It tracks #306 as ambiguous (two branches), #962 as ambiguous (three branches), and #1005, #1019 and #1030 as matched active work. The new Issue #1043 was created after that snapshot; do not edit #873 directly.
+The machine-maintained pending-work Issue #873 was read at 2026-12-23T18:57:18Z with branch/Issue/PR coverage complete. It tracks #306 as ambiguous (two branches), #962 as ambiguous (three branches), and #1005, #1019 and #1030 as matched active work. Issue #1043 is included in the 20:29:21Z index snapshot; PR #1044 was created afterward and is not yet reflected there. Do not edit #873 directly.
 
 ### Gateway GH-022 / GH-005 evidence
 
 - Target Gateway config and Skill lock agree: public `mojtaba-arvin/github-agent-gateway`, immutable ref `3a4c433942f0f35d253efb3114a7ec351d3f075b`, Skill `0.2.0`, Gateway repository ID `1485549376`, App ID `6081322`.
 - Fresh GH-022 qualification request [#14197](https://github.com/mojtaba-arvin/github-agent-gateway/issues/14197) completed with `Status: ok`. It verified target repository ID `1463819374`, App installation `189590100`, and the required `contents:write`, `administration:read`, `pull_requests:read`, `issues:read` and `actions:read` permissions. Attestation digest: `63a11fb06bc3ae8dec529e628e897690007a584b9b423a05eb157d8f15a55326`.
-- GH-005 request [#14207](https://github.com/mojtaba-arvin/github-agent-gateway/issues/14207) targets only the superseded #306 alias at exact SHA `97be343539c76cc5e3dc1267215e015d9edc1b44`, with open replacement PR #1001/branch/head bound to exact values. Preview run #51430792894 passed; the Apply request is queued/dispatching. No deletion is claimed until a terminal `ok` result and exact ref-absence read-back exist.
+- GH-005 request [#14207](https://github.com/mojtaba-arvin/github-agent-gateway/issues/14207) targeted only the superseded #306 alias at exact SHA `97be343539c76cc5e3dc1267215e015d9edc1b44`, with open replacement PR #1001 bound to exact branch/head values. Preview run #51430792894 passed; Apply failed `BRANCH_CONTENT_NOT_PRESERVED` at run #51431156687 with no mutation evidence. The alias tip is the merge base/ancestor of PR #1001's branch (0 commits ahead, 12 behind), so its commit history remains reachable through the open PR, but the Gateway's exact changed-path blob proof did not pass. Preserve the alias until #1001 merges; then retry GH-005 using the exact merged-PR proof and verify ref absence.
 - Never infer branch deletion from a closed Gateway Issue. Verify every exact ref absent from GitHub after terminal successful GH-005.
 
 ### Execution priority
