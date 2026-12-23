@@ -68,6 +68,13 @@ func TestDispatchCapacityScopeAuditAndTenantIsolationPostgres(t *testing.T) {
 	for _, actor := range []Actor{operatorA,operatorB} {
 		if err = ensureTestOperatorGrants(ctx,pool,actor,ActionOrderAssign); err != nil { t.Fatal(err) }
 	}
+	txBeforeMigration, err := pool.Begin(ctx)
+	if err != nil { t.Fatal(err) }
+	allowedBeforeMigration, gateErr := dispatchCapacityAllowsTx(ctx, txBeforeMigration, tenantA, "OM", "category-1", "region-a", "city-a", "area-a", time.Now().UTC(), time.Now().UTC().Add(time.Hour))
+	_ = txBeforeMigration.Rollback(ctx)
+	if gateErr != nil || !allowedBeforeMigration {
+		t.Fatalf("pre-migration dispatch must preserve legacy behavior: allowed=%v err=%v", allowedBeforeMigration, gateErr)
+	}
 	capacityMigration, err := os.ReadFile(filepath.Join("testdata", "dispatch_capacity_controls.sql"))
 	if err != nil { t.Fatal(err) }
 	if _, err = execMigrationScript(ctx, pool, capacityMigration); err != nil { t.Fatalf("apply capacity migration: %v", err) }
