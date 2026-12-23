@@ -88,8 +88,14 @@ func TestCanonicalDomainEventSchemaMatchesGoV1Contract(t *testing.T) {
 		objectValue(t, properties, "tenant_id")["maxLength"] != float64(120) {
 		t.Fatal("event identity or tenant length constraints drifted")
 	}
-	if objectValue(t, properties, "occurred_at")["format"] != "date-time" {
-		t.Fatal("occurred_at must remain a date-time")
+	occurredAt := objectValue(t, properties, "occurred_at")
+	if occurredAt["type"] != "string" || occurredAt["format"] != "date-time" {
+		t.Fatal("occurred_at must remain a date-time string")
+	}
+	for _, optionalID := range []string{"correlation_id", "causation_id"} {
+		if objectValue(t, properties, optionalID)["maxLength"] != float64(200) {
+			t.Errorf("%s maxLength drifted", optionalID)
+		}
 	}
 	if objectValue(t, properties, "data")["type"] != "object" {
 		t.Fatal("event data must remain an object")
@@ -101,6 +107,11 @@ func TestCanonicalDomainEventSchemaMatchesGoV1Contract(t *testing.T) {
 	aggregateRequired := stringSet(t, aggregate["required"])
 	if len(aggregateRequired) != 2 || !aggregateRequired["type"] || !aggregateRequired["id"] {
 		t.Fatalf("aggregate required fields drifted: %v", aggregateRequired)
+	}
+	aggregateProperties := objectValue(t, aggregate, "properties")
+	if objectValue(t, aggregateProperties, "type")["maxLength"] != float64(80) ||
+		objectValue(t, aggregateProperties, "id")["maxLength"] != float64(200) {
+		t.Fatal("aggregate identity length constraints drifted")
 	}
 	metadata := objectValue(t, properties, "metadata")
 	if metadata["type"] != "object" || metadata["additionalProperties"] != true {
