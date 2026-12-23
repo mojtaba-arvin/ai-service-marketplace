@@ -13,6 +13,7 @@ import (
 var (
 	ErrDispatchCapacityInput = errors.New("invalid dispatch capacity scope input")
 	ErrDispatchCapacityVersionConflict = errors.New("dispatch capacity scope version conflict")
+	ErrDispatchCapacityUnavailable = errors.New("dispatch capacity schema is not installed")
 )
 
 type DispatchCapacityScopeInput struct {
@@ -80,6 +81,13 @@ func (s *Store) SetDispatchCapacityScope(ctx context.Context, actor Actor, input
 	defer tx.Rollback(ctx)
 	if err = authorizeOperatorTx(ctx, tx, actor, Resource{TenantID: actor.TenantID}, ActionDispatchCapacityManage); err != nil {
 		return DispatchCapacityScope{}, err
+	}
+	var schemaAvailable bool
+	if err = tx.QueryRow(ctx, `SELECT to_regclass('dispatch_capacity_scopes') IS NOT NULL`).Scan(&schemaAvailable); err != nil {
+		return DispatchCapacityScope{}, err
+	}
+	if !schemaAvailable {
+		return DispatchCapacityScope{}, ErrDispatchCapacityUnavailable
 	}
 	var targetExists bool
 	if err = tx.QueryRow(ctx, `
@@ -170,6 +178,15 @@ func dispatchCapacityAllowsTx(ctx context.Context, tx pgx.Tx, tenantID, marketCo
 		!endAt.After(startAt) {
 		return false, ErrDispatchCapacityInput
 	}
+	var schemaAvailable bool
+	if err := tx.QueryRow(ctx, `SELECT to_regclass('dispatch_capacity_scopes') IS NOT NULL`).Scan(&schemaAvailable); err != nil {
+		return false, err
+	}
+	if !schemaAvailable {
+		// Before migration 080 is installed, no capacity policy can exist.
+		// Preserve the pre-feature dispatch behavior; operator APIs remain unavailable.
+		return true, nil
+	}
 	lockKey := strings.Join([]string{tenantID, strings.ToUpper(strings.TrimSpace(marketCode)), strings.TrimSpace(categoryID),
 		strings.TrimSpace(region), strings.TrimSpace(city), strings.TrimSpace(area)}, ":")
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, "dispatch-capacity:"+lockKey); err != nil {
@@ -205,6 +222,13 @@ func (s *Store) ListDispatchCapacityScopes(ctx context.Context, actor Actor, mar
 	defer tx.Rollback(ctx)
 	if err = authorizeOperatorTx(ctx, tx, actor, Resource{TenantID: actor.TenantID}, ActionDispatchCapacityManage); err != nil {
 		return nil, err
+	}
+	var schemaAvailable bool
+	if err = tx.QueryRow(ctx, `SELECT to_regclass('dispatch_capacity_scopes') IS NOT NULL`).Scan(&schemaAvailable); err != nil {
+		return nil, err
+	}
+	if !schemaAvailable {
+		return nil, ErrDispatchCapacityUnavailable
 	}
 	rows, err := tx.Query(ctx, `
 		SELECT id,tenant_id,market_code,category_id,region_code,city_code,area_code,status,
