@@ -274,11 +274,14 @@ func TestGenerateEnforcesRequestSize(t *testing.T) {
 }
 
 func TestGenerateHonorsCallerCancellationInFlight(t *testing.T) {
-	entered := make(chan struct{})
+	entered := make(chan struct{}, 1)
 	var calls int32
 	model, _ := testModel(t, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		atomic.AddInt32(&calls, 1)
-		close(entered)
+		select {
+		case entered <- struct{}{}:
+		default:
+		}
 		<-r.Context().Done()
 	}), nil)
 
