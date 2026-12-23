@@ -8,7 +8,7 @@ This package implements the optional OpenAI-compatible Chat Completions transpor
 - HTTPS is required for remote endpoints. Plain HTTP is accepted only for loopback development/test endpoints when explicitly enabled.
 - The API key is optional for local compatible servers and, when present, is sent only as a bearer Authorization header. Never put credentials in the endpoint URL.
 - Redirects are not followed, so a bearer token cannot be forwarded to another host.
-- Request and response sizes and execution time are bounded. The adapter makes one attempt by default; it does not retry potentially billable inference calls.
+- Request and response sizes, output tokens and execution time are bounded. The adapter requests one choice and makes one attempt by default; it does not retry potentially billable inference calls.
 - The adapter rejects ModelInput values unless TextRedacted is true. The AI intake service sets that marker only after successful redaction. Only market, locale, enabled categories and redacted text are sent.
 - Provider errors and response bodies are not copied into returned errors. Credentials, prompts and raw responses must not be logged.
 - Provider JSON is returned to aiintake.Service for strict schema validation. Model output remains advisory and cannot set prices, approve safety/identity decisions, submit orders or mutate marketplace state.
