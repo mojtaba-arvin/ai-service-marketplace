@@ -79,11 +79,16 @@ type chatMessage struct {
 	Content string `json:"content"`
 }
 
+type allowedCategory struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+}
+
 type userPrompt struct {
-	Market            string              `json:"market"`
-	Locale            string              `json:"locale"`
-	RequestText       string              `json:"request_text"`
-	AllowedCategories []aiintake.Category `json:"allowed_categories"`
+	Market            string             `json:"market"`
+	Locale            string             `json:"locale"`
+	RequestText       string             `json:"request_text"`
+	AllowedCategories []allowedCategory `json:"allowed_categories"`
 }
 
 type chatResponse struct {
@@ -222,9 +227,13 @@ func (m *Model) Generate(ctx context.Context, input aiintake.ModelInput) (aiinta
 		return aiintake.ModelOutput{}, err
 	}
 
+	categories := make([]allowedCategory, len(input.AllowedCategories))
+	for index, category := range input.AllowedCategories {
+		categories[index] = allowedCategory{ID: category.ID, Label: category.Label}
+	}
 	prompt, err := json.Marshal(userPrompt{
 		Market: input.Market, Locale: input.Locale,
-		RequestText: input.Text, AllowedCategories: input.AllowedCategories,
+		RequestText: input.Text, AllowedCategories: categories,
 	})
 	if err != nil {
 		return aiintake.ModelOutput{}, ErrInvalidInput
