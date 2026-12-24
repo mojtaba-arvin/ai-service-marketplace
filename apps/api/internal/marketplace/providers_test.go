@@ -27,6 +27,7 @@ func TestProviderEligibilityPostgres(t *testing.T) {
 	}
 	store:=&Store{DB:pool}
 	writeProviderServiceAreaCatalog(t,"OM")
+	if _,err=pool.Exec(ctx,`UPDATE markets SET traffic_class='production' WHERE code='OM'`);err!=nil { t.Fatal(err) }
 	category,err:=store.CreateCategory(ctx,nil,fmt.Sprintf("electrical-%d",time.Now().UnixNano()),"Electrical")
 	if err!=nil { t.Fatal(err) }
 	identityIDs:=make([]string,3)
@@ -55,6 +56,15 @@ func TestProviderEligibilityPostgres(t *testing.T) {
 	if err=store.VerifyProviderProfile(ctx,operator,provider1.ID); err!=nil { t.Fatal(err) }
 	if err=store.VerifyProviderSkill(ctx,operator,provider1.ID,category.ID); err!=nil { t.Fatal(err) }
 	if err=store.SetProviderActive(ctx,operator,provider1.ID,true); err!=nil { t.Fatal(err) }
+	if err=store.VerifyProviderProfile(ctx,operator,provider1.ID);err!=nil { t.Fatal(err) }
+	if err=store.SetProviderActive(ctx,operator,provider1.ID,true);err!=nil { t.Fatal(err) }
+	var verifiedEvents,activatedEvents int
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE event_type='provider.verified' AND payload->'data'->>'provider_id'=$1`,provider1.ID).Scan(&verifiedEvents);err!=nil { t.Fatal(err) }
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE event_type='provider.activated' AND payload->'data'->>'provider_id'=$1`,provider1.ID).Scan(&activatedEvents);err!=nil { t.Fatal(err) }
+	if verifiedEvents!=1 || activatedEvents!=1 { t.Fatalf("idempotent provider transitions emitted verified=%d activated=%d events; want one each",verifiedEvents,activatedEvents) }
+	var eventTenant,eventMarket,eventTraffic string
+	if err=pool.QueryRow(ctx,`SELECT payload->>'tenant_id',payload->'metadata'->>'market_code',payload->'metadata'->>'traffic_class' FROM outbox_events WHERE event_type='provider.verified' AND payload->'data'->>'provider_id'=$1`,provider1.ID).Scan(&eventTenant,&eventMarket,&eventTraffic);err!=nil { t.Fatal(err) }
+	if eventTenant!=professional1.TenantID || eventMarket!="OM" || eventTraffic!="production" { t.Fatalf("provider event dimensions = %q/%q/%q",eventTenant,eventMarket,eventTraffic) }
 	if err=store.SetProviderActive(ctx,operator,provider2.ID,true); !errors.Is(err,ErrProviderNotEligible) {
 		t.Fatalf("unverified provider must not activate: %v",err)
 	}
