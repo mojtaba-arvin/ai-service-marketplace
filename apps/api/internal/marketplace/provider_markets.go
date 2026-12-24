@@ -193,6 +193,9 @@ func (s *Store) SetProviderMarketMembership(ctx context.Context, actor Actor, ra
         if err = insertProviderMarketMembershipAudit(ctx,tx,actor,membership,"enrolled",nil,nil); err != nil {
             return ProviderMarketMembership{},false,err
         }
+        if err = appendProviderCurrentLifecycleForMembership(ctx,tx,providerID,strings.TrimSpace(actor.TenantID),marketCode); err != nil {
+            return ProviderMarketMembership{},false,err
+        }
     } else {
         previousActive := false
         previousVersion := membership.Version
@@ -212,6 +215,9 @@ func (s *Store) SetProviderMarketMembership(ctx context.Context, actor Actor, ra
         membership.ProviderID = providerID
         membership.TenantID = strings.TrimSpace(actor.TenantID)
         if err = insertProviderMarketMembershipAudit(ctx,tx,actor,membership,"reactivated",&previousActive,&previousVersion); err != nil {
+            return ProviderMarketMembership{},false,err
+        }
+        if err = appendProviderCurrentLifecycleForMembership(ctx,tx,providerID,strings.TrimSpace(actor.TenantID),marketCode); err != nil {
             return ProviderMarketMembership{},false,err
         }
     }
@@ -290,6 +296,9 @@ func (s *Store) DeactivateProviderMarketMembership(ctx context.Context, actor Ac
     membership.ProviderID = providerID
     membership.TenantID = strings.TrimSpace(actor.TenantID)
     if err = insertProviderMarketMembershipAudit(ctx,tx,actor,membership,"deactivated",&previousActive,&previousVersion); err != nil {
+        return ProviderMarketMembership{},err
+    }
+    if err = appendProviderDeactivationForMembership(ctx,tx,providerID,strings.TrimSpace(actor.TenantID),marketCode); err != nil {
         return ProviderMarketMembership{},err
     }
     if err = tx.Commit(ctx); err != nil {
