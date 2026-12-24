@@ -74,6 +74,14 @@ func TestProviderEligibilityPostgres(t *testing.T) {
 	var deactivatedEvents int
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE event_type='provider.deactivated' AND payload->'data'->>'provider_id'=$1`,provider1.ID).Scan(&deactivatedEvents);err!=nil { t.Fatal(err) }
 	if verifiedEvents!=1 || activatedEvents!=2 || deactivatedEvents!=1 { t.Fatalf("market membership lifecycle counts verified=%d activated=%d deactivated=%d",verifiedEvents,activatedEvents,deactivatedEvents) }
+	if _,err=pool.Exec(ctx,`CREATE OR REPLACE FUNCTION test_fail_provider_revocation_outbox() RETURNS trigger LANGUAGE plpgsql AS $ BEGIN IF NEW.event_type='provider.revoked' THEN RAISE EXCEPTION 'injected provider outbox failure'; END IF; RETURN NEW; END $`);err!=nil { t.Fatal(err) }
+	if _,err=pool.Exec(ctx,`DROP TRIGGER IF EXISTS test_fail_provider_revocation_outbox ON outbox_events`);err!=nil { t.Fatal(err) }
+	if _,err=pool.Exec(ctx,`CREATE TRIGGER test_fail_provider_revocation_outbox BEFORE INSERT ON outbox_events FOR EACH ROW EXECUTE FUNCTION test_fail_provider_revocation_outbox()`);err!=nil { t.Fatal(err) }
+	if err=store.RevokeProviderVerification(ctx,operator,provider1.ID);err==nil { t.Fatal("outbox failure must abort provider verification revocation") }
+	if _,err=pool.Exec(ctx,`DROP TRIGGER test_fail_provider_revocation_outbox ON outbox_events`);err!=nil { t.Fatal(err) }
+	if _,err=pool.Exec(ctx,`DROP FUNCTION test_fail_provider_revocation_outbox()`);err!=nil { t.Fatal(err) }
+	var remainsVerified bool
+	if err=pool.QueryRow(ctx,`SELECT verified_at IS NOT NULL FROM provider_profiles WHERE id=$1`,provider1.ID).Scan(&remainsVerified);err!=nil || !remainsVerified { t.Fatalf("provider state changed despite outbox rollback: verified=%v err=%v",remainsVerified,err) }
 	if err=store.RevokeProviderVerification(ctx,operator,provider1.ID);err!=nil { t.Fatal(err) }
 	var revokedEvents int
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE event_type='provider.revoked' AND payload->'data'->>'provider_id'=$1`,provider1.ID).Scan(&revokedEvents);err!=nil { t.Fatal(err) }
