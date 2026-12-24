@@ -76,6 +76,7 @@ func openProviderMarketTestDB(t *testing.T) (*pgxpool.Pool,context.Context) {
         "025_auth_devices.sql",
         "052_identity_membership_lifecycle.sql",
         "072_provider_market_memberships.sql",
+        "076_provider_lifecycle_traffic_class.sql",
     }
     for _,name := range migrations {
         raw,readErr := os.ReadFile(filepath.Join("..","..","migrations",name))
