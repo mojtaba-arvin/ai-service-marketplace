@@ -65,6 +65,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request) {
  if h.serveIdentityMemberships(w,r) { return }
  if h.serveIdentityAddressRoutes(w,r) { return }
  if h.serveSupportTeams(w,r) { return }
+ if h.servePlatformMarketTrafficClass(w,r) { return }
  if h.serveMVP(w,r) { return }
  switch {
  case r.Method==http.MethodGet&&r.URL.Path=="/healthz":
