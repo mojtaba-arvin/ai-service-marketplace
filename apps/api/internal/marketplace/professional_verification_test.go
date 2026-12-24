@@ -16,7 +16,7 @@ func TestProfessionalVerificationCasePostgres(t *testing.T){
  dsn:=os.Getenv("TEST_DATABASE_URL");if dsn==""{t.Skip("TEST_DATABASE_URL is not configured")}
  ctx,cancel:=context.WithTimeout(context.Background(),30*time.Second);defer cancel()
  pool,err:=pgxpool.New(ctx,dsn);if err!=nil{t.Fatal(err)};defer pool.Close()
- for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","006_provider_eligibility.sql","007_market_config.sql","019_outbox_delivery.sql","020_professional_verification.sql"}{
+ for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","006_provider_eligibility.sql","007_market_config.sql","019_outbox_delivery.sql","020_professional_verification.sql","022_identity_memberships.sql","025_auth_devices.sql","052_identity_membership_lifecycle.sql","072_provider_market_memberships.sql","076_provider_lifecycle_traffic_class.sql"}{
   raw,e:=os.ReadFile(filepath.Join("..","..","migrations",name));if e!=nil{t.Fatal(e)}
   if _,e=execMigrationScript(ctx, pool, raw);e!=nil{t.Fatalf("apply %s: %v",name,e)}
  }
