@@ -105,6 +105,7 @@ func QueryProviderSupplySnapshot(
 			 WHERE (e.payload->>'tenant_id'=$1 OR NULLIF(e.payload->>'tenant_id','') IS NULL)
 			   AND e.event_type=ANY($2::text[])
 			   AND (NULLIF(e.payload->'metadata'->>'market_code','')=$3 OR NULLIF(e.payload->'metadata'->>'market_code','') IS NULL)
+			   AND (NULLIF(e.payload->'metadata'->>'traffic_class','')='production' OR NULLIF(e.payload->'metadata'->>'traffic_class','') IS NULL)
 			   AND CASE
 			       WHEN e.payload->>'occurred_at' ~ $7
 			       THEN (e.payload->>'occurred_at')::timestamptz <= $4
@@ -115,9 +116,11 @@ func QueryProviderSupplySnapshot(
 			       WHERE p.consumer_name=$5 AND p.event_id=e.id
 			   )),
 			(SELECT count(*) FROM analytics_event_quarantine q
+			 JOIN outbox_events qe ON qe.id=q.outbox_event_id
 			 WHERE q.tenant_id=$1 AND q.generation_id=$6
 			   AND q.event_time_family='provider_supply' AND q.event_type=ANY($2::text[])
 			   AND (q.market_code=$3 OR q.market_code IS NULL)
+			   AND (NULLIF(qe.payload->'metadata'->>'traffic_class','')='production' OR NULLIF(qe.payload->'metadata'->>'traffic_class','') IS NULL)
 			   AND (q.occurred_at IS NULL OR q.occurred_at <= $4)),
 			(SELECT count(*) FROM analytics_event_facts f
 			 WHERE f.tenant_id=$1 AND f.generation_id=$6
@@ -138,13 +141,14 @@ func QueryProviderSupplySnapshot(
 			 WHERE f.tenant_id=$1 AND f.generation_id=$6
 			   AND f.event_time_family='provider_supply' AND f.event_type=ANY($2::text[])
 			   AND f.occurred_at <= $4 AND (f.market_code=$3 OR f.market_code IS NULL)
+			   AND (f.traffic_class='production' OR f.traffic_class IS NULL)
 			   AND (f.market_code IS NULL OR f.traffic_class IS NULL)),
 			(SELECT count(*) FROM analytics_event_duplicates d
 			 JOIN analytics_event_facts f
 			   ON f.tenant_id=d.tenant_id AND f.generation_id=d.generation_id AND f.event_id=d.event_id
 			 WHERE d.tenant_id=$1 AND d.generation_id=$6
 			   AND d.event_time_family='provider_supply' AND f.event_type=ANY($2::text[])
-			   AND d.market_code=$3 AND d.occurred_at <= $4
+			   AND f.traffic_class='production' AND d.market_code=$3 AND d.occurred_at <= $4
 			   AND d.outbox_event_id < d.canonical_outbox_event_id),
 			clock_timestamp() - make_interval(secs => $8)
 	`, tenantID, providerSupplyEventTypes, marketCode, snapshotAt, consumerName, generationID,
@@ -191,6 +195,7 @@ func QueryProviderSupplySnapshot(
 	if err != nil {
 		return ProviderSupplySnapshot{}, err
 	}
+	result.GenerationID = generationID
 	result.EventTimeWatermark = watermark.UTC()
 	result.PendingEventCount = pending
 	result.UntrustedEventCount = untrusted
