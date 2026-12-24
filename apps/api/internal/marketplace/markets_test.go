@@ -50,7 +50,7 @@ func TestMarketConfigurationAndLocaleResolutionPostgres(t *testing.T) {
 	if err!=nil || locale!="en" { t.Fatalf("unsupported locale should fall back to default: %s %v",locale,err) }
 	config.Enabled=false
 	updated,err:=store.SaveMarket(ctx,operator,config)
-	if err!=nil || updated.Version!=config.Version+1 { t.Fatalf("market update should increment version: %#v %v",updated,err) }
+	if err!=nil || updated.Version!=config.Version+2 { t.Fatalf("market update should account for traffic-class and market-config versions: %#v %v",updated,err) }
 	if _,err=store.GetMarket(ctx,"OM"); !errors.Is(err,ErrMarketUnavailable) { t.Fatalf("disabled market must fail closed: %v",err) }
 	if _,err=store.GetMarket(ctx,"ZZ"); !errors.Is(err,ErrMarketUnavailable) { t.Fatalf("unknown market must fail closed: %v",err) }
 	if _,err=store.SaveMarket(ctx,Actor{SubjectID:"support",TenantID:"platform",Role:RoleSupport},config); !errors.Is(err,ErrForbidden) {
@@ -78,7 +78,7 @@ func TestMarketConfigurationAndLocaleResolutionPostgres(t *testing.T) {
 	if err=rows.Err(); err!=nil { rows.Close(); t.Fatal(err) }
 	rows.Close()
 	if len(audit)!=2 || audit[0].newVersion!=config.Version || audit[1].action!="updated" ||
-		audit[1].previousVersion!=config.Version || audit[1].newVersion!=updated.Version ||
+		audit[1].previousVersion!=config.Version+1 || audit[1].newVersion!=updated.Version ||
 		len(audit[1].before)==0 || len(audit[1].after)==0 || audit[1].actorRole!="operator" {
 		t.Fatalf("unexpected append-only market config audit: %#v",audit)
 	}
