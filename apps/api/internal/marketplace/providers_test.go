@@ -86,7 +86,7 @@ func TestProviderEligibilityPostgres(t *testing.T) {
 		if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE event_type='provider.activated' AND payload->'data'->>'provider_id'=$1 AND payload->'metadata'->>'market_code'=$2 AND payload->'metadata'->>'traffic_class'=$3`,provider1.ID,market.code,market.traffic).Scan(&activated);err!=nil { t.Fatal(err) }
 		if deactivated!=market.deactivated || activated!=market.activated { t.Fatalf("market %s lifecycle counts deactivated=%d activated=%d; want %d/%d",market.code,deactivated,activated,market.deactivated,market.activated) }
 	}
-	if _,err=pool.Exec(ctx,`CREATE OR REPLACE FUNCTION test_fail_provider_revocation_outbox() RETURNS trigger LANGUAGE plpgsql AS $ BEGIN IF NEW.event_type='provider.revoked' THEN RAISE EXCEPTION 'injected provider outbox failure'; END IF; RETURN NEW; END $`);err!=nil { t.Fatal(err) }
+	if _,err=pool.Exec(ctx,`CREATE OR REPLACE FUNCTION test_fail_provider_revocation_outbox() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.event_type='provider.revoked' THEN RAISE EXCEPTION 'injected provider outbox failure'; END IF; RETURN NEW; END $$`);err!=nil { t.Fatal(err) }
 	if _,err=pool.Exec(ctx,`DROP TRIGGER IF EXISTS test_fail_provider_revocation_outbox ON outbox_events`);err!=nil { t.Fatal(err) }
 	if _,err=pool.Exec(ctx,`CREATE TRIGGER test_fail_provider_revocation_outbox BEFORE INSERT ON outbox_events FOR EACH ROW EXECUTE FUNCTION test_fail_provider_revocation_outbox()`);err!=nil { t.Fatal(err) }
 	if err=store.RevokeProviderVerification(ctx,operator,provider1.ID);err==nil { t.Fatal("outbox failure must abort provider verification revocation") }
