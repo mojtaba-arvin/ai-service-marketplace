@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -63,7 +64,7 @@ func (s *Store) SetMarketTrafficClass(ctx context.Context, actor Actor, rawMarke
 		return tx.Commit(ctx)
 	}
 	if previous != "" {
-		return ErrTrafficClassImmutable
+		return fmt.Errorf("%w: existing=%q requested=%q", ErrTrafficClassImmutable, previous, trafficClass)
 	}
 	if _, err = tx.Exec(ctx, `UPDATE markets SET traffic_class=$2,version=version+1,updated_at=now() WHERE code=$1`, marketCode, trafficClass); err != nil {
 		return err
