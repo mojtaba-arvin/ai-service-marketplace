@@ -28,6 +28,8 @@ func TestMarketConfigurationAndLocaleResolutionPostgres(t *testing.T) {
 	store:=&Store{DB:pool}
 	operator:=Actor{SubjectID:"operator-market-test-"+time.Now().Format("20060102150405.000000000"),TenantID:"platform",Role:RoleOperator}
 	if err=ensureTestOperatorGrants(ctx,pool,operator,ActionMarketConfigure); err!=nil { t.Fatal(err) }
+	missingClassCode:=unusedProviderMarketCode(t,ctx,pool)
+	if _,err=store.SaveMarket(ctx,operator,MarketConfig{Code:missingClassCode,DefaultLocale:"en",Currency:"USD",Timezone:"UTC",PolicyVersion:"missing-class",Enabled:true,Locales:[]string{"en"}}); !errors.Is(err,ErrInvalidTrafficClass) { t.Fatalf("new market configuration must require an explicit traffic class: %v",err) }
 	config,err:=store.SaveMarket(ctx,operator,MarketConfig{
 		Code:"om",DefaultLocale:"en",Currency:"omr",Timezone:"Asia/Muscat",
 		PolicyVersion:"2026-01",Enabled:true,Locales:[]string{"en","ar","en"},TrafficClass:TrafficClassProduction,
@@ -50,7 +52,7 @@ func TestMarketConfigurationAndLocaleResolutionPostgres(t *testing.T) {
 	if err!=nil || locale!="en" { t.Fatalf("unsupported locale should fall back to default: %s %v",locale,err) }
 	config.Enabled=false
 	updated,err:=store.SaveMarket(ctx,operator,config)
-	if err!=nil || updated.Version!=config.Version+2 { t.Fatalf("market update should account for traffic-class and market-config versions: %#v %v",updated,err) }
+	if err!=nil || updated.Version!=config.Version+1 { t.Fatalf("market update should account for traffic-class and market-config versions: %#v %v",updated,err) }
 	if _,err=store.GetMarket(ctx,"OM"); !errors.Is(err,ErrMarketUnavailable) { t.Fatalf("disabled market must fail closed: %v",err) }
 	if _,err=store.GetMarket(ctx,"ZZ"); !errors.Is(err,ErrMarketUnavailable) { t.Fatalf("unknown market must fail closed: %v",err) }
 	if _,err=store.SaveMarket(ctx,Actor{SubjectID:"support",TenantID:"platform",Role:RoleSupport},config); !errors.Is(err,ErrForbidden) {
@@ -78,14 +80,14 @@ func TestMarketConfigurationAndLocaleResolutionPostgres(t *testing.T) {
 	if err=rows.Err(); err!=nil { rows.Close(); t.Fatal(err) }
 	rows.Close()
 	if len(audit)!=2 || audit[0].newVersion!=config.Version || audit[1].action!="updated" ||
-		audit[1].previousVersion!=config.Version+1 || audit[1].newVersion!=updated.Version ||
+		audit[1].previousVersion!=config.Version || audit[1].newVersion!=updated.Version ||
 		len(audit[1].before)==0 || len(audit[1].after)==0 || audit[1].actorRole!="operator" {
 		t.Fatalf("unexpected append-only market config audit: %#v",audit)
 	}
 	var beforeConfig,afterConfig map[string]any
 	if err=json.Unmarshal(audit[1].before,&beforeConfig); err!=nil { t.Fatal(err) }
 	if err=json.Unmarshal(audit[1].after,&afterConfig); err!=nil { t.Fatal(err) }
-	if beforeConfig["enabled"]!=true || afterConfig["enabled"]!=false {
+	if beforeConfig["enabled"]!=true || afterConfig["enabled"]!=false || beforeConfig["traffic_class"]!=TrafficClassProduction || afterConfig["traffic_class"]!=TrafficClassProduction {
 		t.Fatalf("audit snapshots do not preserve before/after config: before=%#v after=%#v",beforeConfig,afterConfig)
 	}
 	if _,err=pool.Exec(ctx,`UPDATE market_config_audit SET action='tampered' WHERE actor_subject_id=$1`,operator.SubjectID); err==nil {
