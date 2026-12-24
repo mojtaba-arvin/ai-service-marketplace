@@ -182,6 +182,7 @@ func TestMarketGeographyHTTPRouteAndUnavailableCatalog(t *testing.T) {
 			INSERT INTO market_locales(market_code,locale,is_default) VALUES($1,'es',false)
 		`,code);err!=nil { t.Fatal(err) }
 	}
+	if _,err=(&Store{DB:pool}).GetMarket(ctx,marketCode);err!=nil { t.Fatalf("GetMarket before geography HTTP request: %v",err) }
 	dir:=t.TempDir()
 	writeGeographyCatalog(t,dir,marketCode,true)
 	t.Setenv("GEOGRAPHY_CATALOG_DIR",dir)
