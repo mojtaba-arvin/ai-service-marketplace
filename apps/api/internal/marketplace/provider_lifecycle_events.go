@@ -54,7 +54,9 @@ func (s *Store) SetMarketTrafficClass(ctx context.Context, actor Actor, rawMarke
 		return err
 	}
 	var previous string
-	if err = tx.QueryRow(ctx, `SELECT COALESCE(traffic_class,'') FROM markets WHERE code=$1 FOR UPDATE`, marketCode).Scan(&previous); err != nil {
+	if err = tx.QueryRow(ctx, `SELECT COALESCE(traffic_class,'') FROM markets WHERE code=$1 FOR UPDATE`, marketCode).Scan(&previous); errors.Is(err, pgx.ErrNoRows) {
+		return ErrMarketUnavailable
+	} else if err != nil {
 		return err
 	}
 	if previous == trafficClass {
@@ -80,6 +82,26 @@ func (s *Store) SetMarketTrafficClass(ctx context.Context, actor Actor, rawMarke
 		return err
 	}
 	return tx.Commit(ctx)
+}
+
+// GetMarketTrafficClass reads the platform-owned classification, including NULL for legacy markets.
+// Only a platform operator with market:configure authority may inspect this global configuration.
+func (s *Store) GetMarketTrafficClass(ctx context.Context, actor Actor, rawMarketCode string) (*string, error) {
+	marketCode, err := normalizeProviderMarketCode(rawMarketCode)
+	if err != nil { return nil, err }
+	if actor.Role != RoleOperator || actor.TenantID != platformTenantID || strings.TrimSpace(actor.SubjectID) == "" { return nil, ErrForbidden }
+	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil { return nil, err }
+	defer tx.Rollback(ctx)
+	if err = authorizeOperatorTx(ctx, tx, actor, Resource{TenantID: platformTenantID}, ActionMarketConfigure); err != nil { return nil, err }
+	var value string
+	var configured bool
+	err = tx.QueryRow(ctx, `SELECT COALESCE(traffic_class,''),traffic_class IS NOT NULL FROM markets WHERE code=$1`, marketCode).Scan(&value, &configured)
+	if errors.Is(err, pgx.ErrNoRows) { return nil, ErrMarketUnavailable }
+	if err != nil { return nil, err }
+	if err = tx.Commit(ctx); err != nil { return nil, err }
+	if !configured { return nil, nil }
+	return &value, nil
 }
 
 func appendProviderLifecycleEvent(ctx context.Context, tx pgx.Tx, providerID, tenantID, marketCode, trafficClass, eventType string) error {
