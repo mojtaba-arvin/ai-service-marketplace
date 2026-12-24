@@ -32,7 +32,7 @@ type MarketConfig struct {
 	Enabled       bool     `json:"enabled"`
 	Version       int      `json:"version"`
 	Locales       []string `json:"locales"`
-	TrafficClass  string   `json:"traffic_class,omitempty"`
+	TrafficClass  string   `json:"traffic_class"`
 }
 
 const platformTenantID = "platform"
