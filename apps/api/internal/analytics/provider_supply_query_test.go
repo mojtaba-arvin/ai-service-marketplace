@@ -50,7 +50,7 @@ func openProviderSupplyQueryTestDB(t *testing.T) (*pgx.Conn, context.Context) {
 		`CREATE TEMP TABLE analytics_projection_generations (tenant_id text,generation_id text,consumer_name text,status text)`,
 		`CREATE TEMP TABLE analytics_active_generations (tenant_id text,generation_id text)`,
 		`CREATE TEMP TABLE analytics_event_facts (tenant_id text,generation_id text,event_id text,outbox_event_id bigint,event_type text,occurred_at timestamptz,market_code char(2),traffic_class text,data jsonb,event_time_family text,included_in_metrics boolean,late_arrival boolean,ingested_at timestamptz,ingestion_time_trusted boolean)`,
-		`CREATE TEMP TABLE analytics_event_quarantine (tenant_id text,generation_id text,event_type text,event_time_family text,occurred_at timestamptz,market_code char(2))`,
+		`CREATE TEMP TABLE analytics_event_quarantine (tenant_id text,generation_id text,outbox_event_id bigint,event_type text,event_time_family text,occurred_at timestamptz,market_code char(2))`,
 		`CREATE TEMP TABLE analytics_event_duplicates (tenant_id text,generation_id text,event_id text,event_time_family text,occurred_at timestamptz,market_code char(2),outbox_event_id bigint,canonical_outbox_event_id bigint)`,
 		`CREATE TEMP TABLE outbox_events (id bigint,event_type text,payload jsonb)`,
 		`CREATE TEMP TABLE processed_events (consumer_name text,event_id bigint)`,
@@ -123,7 +123,7 @@ func TestQueryProviderSupplySnapshotCompletenessAndPrivacy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if snapshot.Status != "finalized" || snapshot.VerifiedActiveCount != 1 || snapshot.SourceEventCount != 2 {
+	if snapshot.Status != "finalized" || snapshot.GenerationID != "generation-1" || snapshot.VerifiedActiveCount != 1 || snapshot.SourceEventCount != 2 {
 		t.Fatalf("unexpected complete snapshot: %#v", snapshot)
 	}
 	encoded, err := json.Marshal(snapshot)
@@ -158,7 +158,11 @@ func TestQueryProviderSupplySnapshotCompletenessAndPrivacy(t *testing.T) {
 	}
 	_, _ = conn.Exec(ctx, `DELETE FROM outbox_events WHERE id=3`)
 
-	_, err = conn.Exec(ctx, `INSERT INTO analytics_event_quarantine VALUES('tenant-a','generation-1','provider.activated','provider_supply',$1,'OM')`, occurredAt)
+	insertProviderOutboxEvent(t, ctx, conn, 9, "provider.activated", "tenant-a", "OM", occurredAt)
+	if _, err = conn.Exec(ctx, `INSERT INTO processed_events VALUES('analytics-a',9)`); err != nil {
+		t.Fatal(err)
+	}
+	_, err = conn.Exec(ctx, `INSERT INTO analytics_event_quarantine VALUES('tenant-a','generation-1',9,'provider.activated','provider_supply',$1,'OM')`, occurredAt)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,6 +171,8 @@ func TestQueryProviderSupplySnapshotCompletenessAndPrivacy(t *testing.T) {
 		t.Fatalf("quarantined source must be incomplete: snapshot=%#v err=%v", snapshot, err)
 	}
 	_, _ = conn.Exec(ctx, `DELETE FROM analytics_event_quarantine`)
+	_, _ = conn.Exec(ctx, `DELETE FROM outbox_events WHERE id=9`)
+	_, _ = conn.Exec(ctx, `DELETE FROM processed_events WHERE event_id=9`)
 
 	// A legacy fact with untrusted ingestion provenance cannot be finalized.
 	insertProviderSupplyFact(t, ctx, conn, "untrusted", 7, "provider.activated", "private-provider-id", occurredAt.Add(2500*time.Millisecond), "OM", "production", false, true, false)
