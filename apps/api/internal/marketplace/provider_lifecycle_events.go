@@ -238,3 +238,18 @@ func appendProviderCurrentLifecycleForMarket(ctx context.Context, tx pgx.Tx, mar
 	}
 	return nil
 }
+
+func appendProviderActivationForMembership(ctx context.Context, tx pgx.Tx, providerID, tenantID, marketCode string) error {
+	var verified, active bool
+	if err := tx.QueryRow(ctx, `SELECT verified_at IS NOT NULL,active FROM provider_profiles WHERE id=$1 AND tenant_id=$2 FOR SHARE`, providerID, tenantID).Scan(&verified, &active); err != nil {
+		return err
+	}
+	if !verified || !active {
+		return nil
+	}
+	var trafficClass string
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(traffic_class,'') FROM markets WHERE code=$1 FOR SHARE`, marketCode).Scan(&trafficClass); err != nil {
+		return err
+	}
+	return appendProviderLifecycleEvent(ctx, tx, providerID, tenantID, marketCode, trafficClass, "provider.activated")
+}
