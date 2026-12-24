@@ -82,6 +82,7 @@ func (s *Store) SaveMarket(ctx context.Context, actor Actor, config MarketConfig
 	config.Currency=strings.ToUpper(strings.TrimSpace(config.Currency))
 	config.Timezone=strings.TrimSpace(config.Timezone)
 	config.PolicyVersion=strings.TrimSpace(config.PolicyVersion)
+	if config.TrafficClass != "" && !validTrafficClass(config.TrafficClass) { return MarketConfig{},ErrInvalidTrafficClass }
 	// Market definitions are global, not tenant-owned. Authorization is checked
 	// against the platform tenant in the same transaction as the configuration write.
 	if !marketCodePattern.MatchString(config.Code) || !marketLocalePattern.MatchString(config.DefaultLocale) ||
@@ -151,6 +152,14 @@ func (s *Store) SaveMarket(ctx context.Context, actor Actor, config MarketConfig
 	}
 	afterJSON,err:=json.Marshal(config)
 	if err!=nil { return MarketConfig{},fmt.Errorf("encode new market config: %w",err) }
+	if before == nil {
+		auditID, auditErr := newID()
+		if auditErr != nil { return MarketConfig{},auditErr }
+		if _,auditErr = tx.Exec(ctx, `
+			INSERT INTO market_traffic_class_audit(id,market_code,actor_identity_id,previous_traffic_class,new_traffic_class)
+			VALUES($1,$2,$3,NULL,$4)
+		`, auditID, config.Code, actor.SubjectID, config.TrafficClass); auditErr != nil { return MarketConfig{},fmt.Errorf("append initial market traffic class audit: %w",auditErr) }
+	}
 	if _,err=tx.Exec(ctx,`
 		INSERT INTO market_config_audit(
 			market_code,actor_tenant_id,actor_subject_id,actor_role,action,
