@@ -78,6 +78,11 @@ func ensureTestOperatorGrants(ctx context.Context, pool *pgxpool.Pool, actor Act
 	if _, err = execMigrationScript(ctx, pool, membershipLifecycleMigration); err != nil {
 		return fmt.Errorf("apply 052_identity_membership_lifecycle.sql: %w", err)
 	}
+trafficClassMigration, err := os.ReadFile(filepath.Join("..", "..", "migrations", "076_provider_lifecycle_traffic_class.sql"))
+	if err != nil { return fmt.Errorf("read 076_provider_lifecycle_traffic_class.sql: %w", err) }
+	if _, err = execMigrationScript(ctx, pool, trafficClassMigration); err != nil {
+		return fmt.Errorf("apply 076_provider_lifecycle_traffic_class.sql: %w", err)
+	}
 	var identityExists bool
 	if err := pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM phone_identities WHERE id=$1)", actor.SubjectID).Scan(&identityExists); err != nil {
 		return fmt.Errorf("check operator identity: %w", err)
