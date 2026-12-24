@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -29,35 +30,37 @@ func TestMarketConfigurationAndLocaleResolutionPostgres(t *testing.T) {
 	operator:=Actor{SubjectID:"operator-market-test-"+time.Now().Format("20060102150405.000000000"),TenantID:"platform",Role:RoleOperator}
 	if err=ensureTestOperatorGrants(ctx,pool,operator,ActionMarketConfigure); err!=nil { t.Fatal(err) }
 	missingClassCode:=unusedProviderMarketCode(t,ctx,pool)
+	marketCode:=unusedProviderMarketCode(t,ctx,pool)
+	for marketCode==missingClassCode { marketCode=unusedProviderMarketCode(t,ctx,pool) }
 	if _,err=store.SaveMarket(ctx,operator,MarketConfig{Code:missingClassCode,DefaultLocale:"en",Currency:"USD",Timezone:"UTC",PolicyVersion:"missing-class",Enabled:true,Locales:[]string{"en"}}); !errors.Is(err,ErrInvalidTrafficClass) { t.Fatalf("new market configuration must require an explicit traffic class: %v",err) }
 	config,err:=store.SaveMarket(ctx,operator,MarketConfig{
-		Code:"om",DefaultLocale:"en",Currency:"omr",Timezone:"Asia/Muscat",
+		Code:strings.ToLower(marketCode),DefaultLocale:"en",Currency:"omr",Timezone:"Asia/Muscat",
 		PolicyVersion:"2026-01",Enabled:true,Locales:[]string{"en","ar","en"},TrafficClass:TrafficClassProduction,
 	})
 	if err!=nil { t.Fatal(err) }
 	var trafficAuditCount int
-	if err=pool.QueryRow(ctx,`SELECT count(*) FROM market_traffic_class_audit WHERE market_code='OM' AND new_traffic_class='production'`).Scan(&trafficAuditCount);err!=nil { t.Fatal(err) }
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM market_traffic_class_audit undefined`).Scan(&trafficAuditCount);err!=nil { t.Fatal(err) }
 	if trafficAuditCount!=1 { t.Fatalf("initial market traffic classification audit rows=%d; want 1",trafficAuditCount) }
-	if err=store.SetMarketTrafficClass(ctx,operator,"OM",TrafficClassProduction);err!=nil { t.Fatalf("configure explicit market traffic class: %v",err) }
+	if err=store.SetMarketTrafficClass(ctx,operator,marketCode,TrafficClassProduction);err!=nil { t.Fatalf("configure explicit market traffic class: %v",err) }
 	var configuredClass string
 	if err=pool.QueryRow(ctx,`SELECT traffic_class FROM markets WHERE code='OM'`).Scan(&configuredClass);err!=nil || configuredClass!=TrafficClassProduction { t.Fatalf("traffic class = %q, %v",configuredClass,err) }
-	if err=store.SetMarketTrafficClass(ctx,operator,"OM",TrafficClassProduction);err!=nil { t.Fatalf("idempotent traffic class configuration: %v",err) }
-	if err=store.SetMarketTrafficClass(ctx,operator,"OM",TrafficClassTest);!errors.Is(err,ErrTrafficClassImmutable) { t.Fatalf("configured traffic class must not be silently reclassified: %v",err) }
+	if err=store.SetMarketTrafficClass(ctx,operator,marketCode,TrafficClassProduction);err!=nil { t.Fatalf("idempotent traffic class configuration: %v",err) }
+	if err=store.SetMarketTrafficClass(ctx,operator,marketCode,TrafficClassTest);!errors.Is(err,ErrTrafficClassImmutable) { t.Fatalf("configured traffic class must not be silently reclassified: %v",err) }
 	if _,err=pool.Exec(ctx,`UPDATE market_traffic_class_audit SET new_traffic_class='test' WHERE market_code='OM'`);err==nil { t.Fatal("traffic class audit must reject mutation") }
-	if err=store.SetMarketTrafficClass(ctx,Actor{SubjectID:"tenant-operator",TenantID:"tenant-a",Role:RoleOperator},"OM",TrafficClassTest);!errors.Is(err,ErrForbidden) { t.Fatalf("tenant operator must not configure global traffic class: %v",err) }
-	if err=store.SetMarketTrafficClass(ctx,operator,"OM","staging");!errors.Is(err,ErrInvalidTrafficClass) { t.Fatalf("unsupported traffic class must fail: %v",err) }
-	if config.Code!="OM" || config.Currency!="OMR" || config.Version<1 || len(config.Locales)!=2 {
+	if err=store.SetMarketTrafficClass(ctx,Actor{SubjectID:"tenant-operator",TenantID:"tenant-a",Role:RoleOperator},marketCode,TrafficClassTest);!errors.Is(err,ErrForbidden) { t.Fatalf("tenant operator must not configure global traffic class: %v",err) }
+	if err=store.SetMarketTrafficClass(ctx,operator,marketCode,"staging");!errors.Is(err,ErrInvalidTrafficClass) { t.Fatalf("unsupported traffic class must fail: %v",err) }
+	if config.Code!=marketCode || config.Currency!="OMR" || config.Version<1 || len(config.Locales)!=2 {
 		t.Fatalf("unexpected saved market: %#v",config)
 	}
-	resolved,locale,err:=store.ResolveMarketLocale(ctx,"OM","ar")
+	resolved,locale,err:=store.ResolveMarketLocale(ctx,marketCode,"ar")
 	if err!=nil || locale!="ar" || resolved.Timezone!="Asia/Muscat" { t.Fatalf("resolve Arabic locale: %#v %s %v",resolved,locale,err) }
-	_,locale,err=store.ResolveMarketLocale(ctx,"OM","fr")
+	_,locale,err=store.ResolveMarketLocale(ctx,marketCode,"fr")
 	if err!=nil || locale!="en" { t.Fatalf("unsupported locale should fall back to default: %s %v",locale,err) }
 	config.Enabled=false
 	updated,err:=store.SaveMarket(ctx,operator,config)
 	if err!=nil || updated.Version!=config.Version+1 { t.Fatalf("market update should account for traffic-class and market-config versions: %#v %v",updated,err) }
-	if _,err=store.GetMarket(ctx,"OM"); !errors.Is(err,ErrMarketUnavailable) { t.Fatalf("disabled market must fail closed: %v",err) }
-	if _,err=store.GetMarket(ctx,"ZZ"); !errors.Is(err,ErrMarketUnavailable) { t.Fatalf("unknown market must fail closed: %v",err) }
+	if _,err=store.GetMarket(ctx,marketCode); !errors.Is(err,ErrMarketUnavailable) { t.Fatalf("disabled market must fail closed: %v",err) }
+	if _,err=store.GetMarket(ctx,missingClassCode); !errors.Is(err,ErrMarketUnavailable) { t.Fatalf("unknown market must fail closed: %v",err) }
 	if _,err=store.SaveMarket(ctx,Actor{SubjectID:"support",TenantID:"platform",Role:RoleSupport},config); !errors.Is(err,ErrForbidden) {
 		t.Fatalf("support must not configure markets: %v",err)
 	}
