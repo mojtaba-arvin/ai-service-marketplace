@@ -217,7 +217,7 @@ func (s *Store) SetProviderMarketMembership(ctx context.Context, actor Actor, ra
         if err = insertProviderMarketMembershipAudit(ctx,tx,actor,membership,"reactivated",&previousActive,&previousVersion); err != nil {
             return ProviderMarketMembership{},false,err
         }
-        if err = appendProviderCurrentLifecycleForMembership(ctx,tx,providerID,strings.TrimSpace(actor.TenantID),marketCode); err != nil {
+        if err = appendProviderActivationForMembership(ctx,tx,providerID,strings.TrimSpace(actor.TenantID),marketCode); err != nil {
             return ProviderMarketMembership{},false,err
         }
     }
