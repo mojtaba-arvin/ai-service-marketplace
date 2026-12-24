@@ -65,6 +65,22 @@ func TestProviderEligibilityPostgres(t *testing.T) {
 	var eventTenant,eventMarket,eventTraffic string
 	if err=pool.QueryRow(ctx,`SELECT payload->>'tenant_id',payload->'metadata'->>'market_code',payload->'metadata'->>'traffic_class' FROM outbox_events WHERE event_type='provider.verified' AND payload->'data'->>'provider_id'=$1`,provider1.ID).Scan(&eventTenant,&eventMarket,&eventTraffic);err!=nil { t.Fatal(err) }
 	if eventTenant!=professional1.TenantID || eventMarket!="OM" || eventTraffic!="production" { t.Fatalf("provider event dimensions = %q/%q/%q",eventTenant,eventMarket,eventTraffic) }
+	var membershipVersion int
+	if err=pool.QueryRow(ctx,`SELECT version FROM provider_market_memberships WHERE provider_id=$1 AND tenant_id=$2 AND market_code='OM'`,provider1.ID,professional1.TenantID).Scan(&membershipVersion);err!=nil { t.Fatal(err) }
+	if _,err=store.DeactivateProviderMarketMembership(ctx,professional1,"OM",membershipVersion);err!=nil { t.Fatal(err) }
+	if _,_,err=store.SetProviderMarketMembership(ctx,professional1,"OM");err!=nil { t.Fatal(err) }
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE event_type='provider.verified' AND payload->'data'->>'provider_id'=$1`,provider1.ID).Scan(&verifiedEvents);err!=nil { t.Fatal(err) }
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE event_type='provider.activated' AND payload->'data'->>'provider_id'=$1`,provider1.ID).Scan(&activatedEvents);err!=nil { t.Fatal(err) }
+	var deactivatedEvents int
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE event_type='provider.deactivated' AND payload->'data'->>'provider_id'=$1`,provider1.ID).Scan(&deactivatedEvents);err!=nil { t.Fatal(err) }
+	if verifiedEvents!=1 || activatedEvents!=2 || deactivatedEvents!=1 { t.Fatalf("market membership lifecycle counts verified=%d activated=%d deactivated=%d",verifiedEvents,activatedEvents,deactivatedEvents) }
+	if err=store.RevokeProviderVerification(ctx,operator,provider1.ID);err!=nil { t.Fatal(err) }
+	var revokedEvents int
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE event_type='provider.revoked' AND payload->'data'->>'provider_id'=$1`,provider1.ID).Scan(&revokedEvents);err!=nil { t.Fatal(err) }
+	if revokedEvents!=1 { t.Fatalf("revocation events=%d; want 1",revokedEvents) }
+	if err=store.VerifyProviderProfile(ctx,operator,provider1.ID);err!=nil { t.Fatal(err) }
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE event_type='provider.verified' AND payload->'data'->>'provider_id'=$1`,provider1.ID).Scan(&verifiedEvents);err!=nil { t.Fatal(err) }
+	if verifiedEvents!=2 { t.Fatalf("re-verification events=%d; want 2",verifiedEvents) }
 	if err=store.SetProviderActive(ctx,operator,provider2.ID,true); !errors.Is(err,ErrProviderNotEligible) {
 		t.Fatalf("unverified provider must not activate: %v",err)
 	}
