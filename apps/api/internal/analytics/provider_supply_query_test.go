@@ -319,7 +319,7 @@ func TestQueryProviderSupplySnapshotUsesRepeatableReadDuringConcurrentDelivery(t
 		})
 		if marshalErr != nil { t.Fatal(marshalErr) }
 		if _, err = writerTx.Exec(ctx, `INSERT INTO outbox_events(id,event_type,payload) VALUES($1,$2,$3::jsonb)`, outboxID, eventType, payload); err != nil { t.Fatal(err) }
-		if _, err = writerTx.Exec(ctx, `INSERT INTO analytics_event_facts (tenant_id,generation_id,event_id,outbox_event_id,event_type,occurred_at,market_code,traffic_class,data,event_time_family,included_in_metrics,late_arrival,ingested_at,ingestion_time_trusted) VALUES ('tenant-a','generation-1',$1,$2,$3,$4,'OM','production',jsonb_build_object('provider_id','private-provider'), 'provider_supply',true,false,$4 + interval '1 minute',true)`, eventID, outboxID, eventType, occurredAt.Add(time.Duration(i)*time.Second)); err != nil { t.Fatal(err) }
+		if _, err = writerTx.Exec(ctx, `INSERT INTO analytics_event_facts (tenant_id,generation_id,event_id,outbox_event_id,event_type,occurred_at,market_code,traffic_class,data,event_time_family,included_in_metrics,late_arrival,ingested_at,ingestion_time_trusted) VALUES ('tenant-a','generation-1',$1,$2,$3,$4::timestamptz,'OM','production',jsonb_build_object('provider_id','private-provider'), 'provider_supply',true,false,$4::timestamptz + interval '1 minute',true)`, eventID, outboxID, eventType, occurredAt.Add(time.Duration(i)*time.Second)); err != nil { t.Fatal(err) }
 		if _, err = writerTx.Exec(ctx, `INSERT INTO processed_events(consumer_name,event_id) VALUES('analytics-a',$1)`, outboxID); err != nil { t.Fatal(err) }
 	}
 	blockingDB := &blockingProviderSupplyDB{conn: reader, started: make(chan struct{}), release: make(chan struct{})}
