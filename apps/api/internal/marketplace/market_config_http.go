@@ -86,7 +86,8 @@ func (h *Handler) servePlatformMarketTrafficClass(w http.ResponseWriter, r *http
 		writeError(w, http.StatusBadRequest, "invalid market traffic-class request")
 		return true
 	}
-	if err = h.Store.SetMarketTrafficClass(r.Context(), actor, parts[0], input.TrafficClass); err != nil {
+	trafficClass := strings.TrimSpace(input.TrafficClass)
+	if err = h.Store.SetMarketTrafficClass(r.Context(), actor, parts[0], trafficClass); err != nil {
 		writeMarketTrafficClassError(w, err)
 		return true
 	}
@@ -95,7 +96,6 @@ func (h *Handler) servePlatformMarketTrafficClass(w http.ResponseWriter, r *http
 		writeMarketTrafficClassError(w, normalizeErr)
 		return true
 	}
-	trafficClass := input.TrafficClass
 	writeJSON(w, http.StatusOK, marketTrafficClassResponse{MarketCode: marketCode, TrafficClass: &trafficClass})
 	return true
 }
