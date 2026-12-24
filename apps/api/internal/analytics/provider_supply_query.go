@@ -52,7 +52,7 @@ func QueryProviderSupplySnapshot(
 ) (ProviderSupplySnapshot, error) {
 	tenantID = strings.TrimSpace(tenantID)
 	marketCode = strings.TrimSpace(marketCode)
-	start, periodEnd, err := MarketLocalDayBounds(day, marketTimezone)
+	_, periodEnd, err := MarketLocalDayBounds(day, marketTimezone)
 	if err != nil {
 		return ProviderSupplySnapshot{}, err
 	}
@@ -98,6 +98,7 @@ func QueryProviderSupplySnapshot(
 	}
 
 	var pending, quarantined, untrusted, late, lateIncluded, excluded, duplicateConflicts int64
+	var watermark time.Time
 	err = tx.QueryRow(ctx, `
 		SELECT
 			(SELECT count(*) FROM outbox_events e
@@ -136,7 +137,8 @@ func QueryProviderSupplySnapshot(
 			(SELECT count(*) FROM analytics_event_facts f
 			 WHERE f.tenant_id=$1 AND f.generation_id=$6
 			   AND f.event_time_family='provider_supply' AND f.event_type=ANY($2::text[])
-			   AND f.occurred_at <= $4 AND (f.market_code IS NULL OR f.traffic_class IS NULL)),
+			   AND f.occurred_at <= $4 AND (f.market_code=$3 OR f.market_code IS NULL)
+			   AND (f.market_code IS NULL OR f.traffic_class IS NULL)),
 			(SELECT count(*) FROM analytics_event_duplicates d
 			 JOIN analytics_event_facts f
 			   ON f.tenant_id=d.tenant_id AND f.generation_id=d.generation_id AND f.event_id=d.event_id
@@ -148,7 +150,7 @@ func QueryProviderSupplySnapshot(
 	`, tenantID, providerSupplyEventTypes, marketCode, snapshotAt, consumerName, generationID,
 		providerSupplyOccurredAtPattern.String(), result.AllowedLatenessSeconds).Scan(
 		&pending, &quarantined, &untrusted, &late, &lateIncluded, &excluded, &duplicateConflicts,
-		&result.EventTimeWatermark,
+		&watermark,
 	)
 	if err != nil {
 		return ProviderSupplySnapshot{}, err
@@ -189,6 +191,7 @@ func QueryProviderSupplySnapshot(
 	if err != nil {
 		return ProviderSupplySnapshot{}, err
 	}
+	result.EventTimeWatermark = watermark.UTC()
 	result.PendingEventCount = pending
 	result.UntrustedEventCount = untrusted
 	result.LateEventCount = late
@@ -198,7 +201,7 @@ func QueryProviderSupplySnapshot(
 	result.EventTimeWatermark = result.EventTimeWatermark.UTC()
 	result.AllowedLatenessSeconds = int64(policy.AllowedLateness.Seconds())
 	result.Status = EventTimeCompleteness(periodEnd, result.EventTimeWatermark,
-		pending, quarantined, untrusted, duplicateConflicts, late, lateIncluded, excluded,
+		pending, int64(result.QuarantinedEventCount), untrusted, duplicateConflicts, late, lateIncluded, excluded,
 		int64(result.SourceEventCount))
 
 	if err = tx.Commit(ctx); err != nil {
