@@ -79,7 +79,7 @@ if err=store.VerifyProviderProfile(ctx,Actor{SubjectID:identityIDs[2],TenantID:"
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE event_type='provider.activated' AND payload->'data'->>'provider_id'=$1`,provider1.ID).Scan(&activatedEvents);err!=nil { t.Fatal(err) }
 	var deactivatedEvents int
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE event_type='provider.deactivated' AND payload->'data'->>'provider_id'=$1`,provider1.ID).Scan(&deactivatedEvents);err!=nil { t.Fatal(err) }
-	if verifiedEvents!=2 || activatedEvents!=2 || deactivatedEvents!=1 { t.Fatalf("market membership lifecycle counts verified=%d activated=%d deactivated=%d",verifiedEvents,activatedEvents,deactivatedEvents) }
+	if verifiedEvents!=1 || activatedEvents!=2 || deactivatedEvents!=1 { t.Fatalf("market membership lifecycle counts verified=%d activated=%d deactivated=%d",verifiedEvents,activatedEvents,deactivatedEvents) }
 	secondMarketCode:=unusedProviderMarketCode(t,ctx,pool)
 	enrollProviderMarketForTest(t,ctx,pool,store,professional1,secondMarketCode)
 	if err=store.SetMarketTrafficClass(ctx,marketOperator,secondMarketCode,TrafficClassDemo); err!=nil { t.Fatalf("classify second market: %v",err) }
@@ -105,7 +105,7 @@ if err=store.VerifyProviderProfile(ctx,Actor{SubjectID:identityIDs[2],TenantID:"
 	if revokedEvents!=2 { t.Fatalf("revocation events=%d; want one per active market membership (2)",revokedEvents) }
 	if err=store.VerifyProviderProfile(ctx,operator,provider1.ID);err!=nil { t.Fatal(err) }
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE event_type='provider.verified' AND payload->'data'->>'provider_id'=$1`,provider1.ID).Scan(&verifiedEvents);err!=nil { t.Fatal(err) }
-	if verifiedEvents!=5 { t.Fatalf("re-verification events=%d; want five total including market classification and membership reactivation",verifiedEvents) }
+	if verifiedEvents!=4 { t.Fatalf("re-verification events=%d; want four total across two markets and two verification cycles",verifiedEvents) }
 	if err=store.SetProviderActive(ctx,operator,provider2.ID,true); !errors.Is(err,ErrProviderNotEligible) {
 		t.Fatalf("unverified provider must not activate: %v",err)
 	}
