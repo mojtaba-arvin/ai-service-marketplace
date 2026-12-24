@@ -35,7 +35,7 @@ func ensureTestOperatorGrants(ctx context.Context, pool *pgxpool.Pool, actor Act
 	// migration 040 exists, all migrations 031-040 are already installed; do
 	// not replay 037 after 040 because 037 has the earlier action allowlist.
 	var financeRulesInstalled bool
-	if err := pool.QueryRow(ctx, "SELECT to_regclass('finance_rule_versions') IS NOT NULL").Scan(&financeRulesInstalled); err != nil {
+	if err := pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM information_schema.tables WHERE table_schema=current_schema() AND table_name='finance_rule_versions')").Scan(&financeRulesInstalled); err != nil {
 		return fmt.Errorf("check finance rule migration: %w", err)
 	}
 	for _, name := range []string{
