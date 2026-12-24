@@ -21,7 +21,7 @@ func TestInspectionQuoteRequiresCustomerApprovalPostgres(t *testing.T) {
 	pool,err:=pgxpool.New(ctx,dsn)
 	if err!=nil { t.Fatal(err) }
 	defer pool.Close()
-	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","022_identity_memberships.sql","023_order_tenant_scope.sql","004_catalog.sql","005_pricing.sql","006_provider_eligibility.sql","007_market_config.sql","013_inspection_quotes.sql","014_quote_variations.sql","015_order_schedule.sql","017_provider_availability.sql","018_dispatch_offers.sql","025_auth_devices.sql","052_identity_membership_lifecycle.sql","063_order_variation_commands.sql","065_inspection_quote_commands.sql","072_provider_market_memberships.sql","073_provider_service_area_lifecycle.sql"} {
+	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","022_identity_memberships.sql","023_order_tenant_scope.sql","004_catalog.sql","005_pricing.sql","006_provider_eligibility.sql","007_market_config.sql","013_inspection_quotes.sql","014_quote_variations.sql","015_order_schedule.sql","017_provider_availability.sql","018_dispatch_offers.sql","025_auth_devices.sql","052_identity_membership_lifecycle.sql","063_order_variation_commands.sql","065_inspection_quote_commands.sql","072_provider_market_memberships.sql","073_provider_service_area_lifecycle.sql","076_provider_lifecycle_traffic_class.sql"} {
 		migration,readErr:=os.ReadFile(filepath.Join("..","..","migrations",name))
 		if readErr!=nil { t.Fatal(readErr) }
 		if _,err=execMigrationScript(ctx, pool, migration); err!=nil { t.Fatalf("apply %s: %v",name,err) }
