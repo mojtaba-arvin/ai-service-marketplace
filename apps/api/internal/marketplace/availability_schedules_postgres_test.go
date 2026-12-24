@@ -14,7 +14,7 @@ import (
 
 func installAvailabilityScheduleMigration(t *testing.T,ctx context.Context,pool *pgxpool.Pool) {
     t.Helper()
-    raw,err:=os.ReadFile(filepath.Join("..","..","migrations","075_professional_availability_schedules.sql"))
+    raw,err:=os.ReadFile(filepath.Join("..","..","migrations","075_professional_availability_schedules.sql","076_provider_lifecycle_traffic_class.sql"))
     if err!=nil { t.Fatal(err) }
     if _,err=execMigrationScript(ctx,pool,raw);err!=nil { t.Fatalf("apply availability schedule migration: %v",err) }
 }
