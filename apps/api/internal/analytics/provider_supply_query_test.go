@@ -79,8 +79,8 @@ func insertProviderSupplyFact(t *testing.T, ctx context.Context, conn *pgx.Conn,
 		INSERT INTO analytics_event_facts
 			(tenant_id,generation_id,event_id,outbox_event_id,event_type,occurred_at,market_code,traffic_class,
 			 data,event_time_family,included_in_metrics,late_arrival,ingested_at,ingestion_time_trusted)
-		VALUES('tenant-a','generation-1',$1,$2,$3,$4,NULLIF($5,'')::char(2),NULLIF($6,''),
-		       $7::jsonb,'provider_supply',$8,$9,$4 + interval '1 minute',$10)
+		VALUES('tenant-a','generation-1',$1,$2,$3,$4::timestamptz,NULLIF($5,'')::char(2),NULLIF($6,''),
+		       $7::jsonb,'provider_supply',$8,$9,$4::timestamptz + interval '1 minute',$10)
 	`, id, outboxID, eventType, occurredAt, marketCode, trafficClass, data, included, late, trusted)
 	if err != nil {
 		t.Fatal(err)
