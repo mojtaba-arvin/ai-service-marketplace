@@ -41,6 +41,9 @@ func TestMarketConfigurationAndLocaleResolutionPostgres(t *testing.T) {
 	var trafficAuditCount int
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM market_traffic_class_audit WHERE market_code=$1 AND new_traffic_class='production'`,marketCode).Scan(&trafficAuditCount);err!=nil { t.Fatal(err) }
 	if trafficAuditCount!=1 { t.Fatalf("initial market traffic classification audit rows=%d; want 1",trafficAuditCount) }
+	var initialClass string
+	if err=pool.QueryRow(ctx,`SELECT COALESCE(traffic_class,'') FROM markets WHERE code=$1`,marketCode).Scan(&initialClass);err!=nil { t.Fatal(err) }
+	if initialClass!=TrafficClassProduction { t.Fatalf("SaveMarket initial traffic class=%q; want production",initialClass) }
 	if err=store.SetMarketTrafficClass(ctx,operator,marketCode,TrafficClassProduction);err!=nil { t.Fatalf("configure explicit market traffic class: %v",err) }
 	var configuredClass string
 	if err=pool.QueryRow(ctx,`SELECT traffic_class FROM markets WHERE code=$1`,marketCode).Scan(&configuredClass);err!=nil || configuredClass!=TrafficClassProduction { t.Fatalf("traffic class = %q, %v",configuredClass,err) }
