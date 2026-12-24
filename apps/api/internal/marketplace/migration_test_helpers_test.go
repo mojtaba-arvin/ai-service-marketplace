@@ -83,15 +83,12 @@ trafficClassMigration, err := os.ReadFile(filepath.Join("..", "..", "migrations"
 	if _, err = execMigrationScript(ctx, pool, trafficClassMigration); err != nil {
 		return fmt.Errorf("apply 076_provider_lifecycle_traffic_class.sql: %w", err)
 	}
-	var identityExists bool
-	if err := pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM phone_identities WHERE id=$1)", actor.SubjectID).Scan(&identityExists); err != nil {
-		return fmt.Errorf("check operator identity: %w", err)
-	}
-	if !identityExists {
-		phone := fmt.Sprintf("+1%014d", time.Now().UnixNano()%100000000000000)
-		if _, err := pool.Exec(ctx, "INSERT INTO phone_identities(id,phone_e164) VALUES($1,$2)", actor.SubjectID, phone); err != nil {
-			return fmt.Errorf("seed operator identity: %w", err)
-		}
+	// Insert in the active test schema even when a public.phone_identities
+	// row with the same ID exists. A SELECT through search_path can otherwise
+	// find the public row while the grant FK points at the isolated schema.
+	phone := fmt.Sprintf("+1%014d", time.Now().UnixNano()%100000000000000)
+	if _, err := pool.Exec(ctx, "INSERT INTO phone_identities(id,phone_e164) VALUES($1,$2) ON CONFLICT(id) DO NOTHING", actor.SubjectID, phone); err != nil {
+		return fmt.Errorf("seed operator identity: %w", err)
 	}
 	membershipID := "test-operator-membership-" + actor.SubjectID + "-" + actor.TenantID
 	if _, err := pool.Exec(ctx, `
