@@ -39,14 +39,14 @@ func TestMarketConfigurationAndLocaleResolutionPostgres(t *testing.T) {
 	})
 	if err!=nil { t.Fatal(err) }
 	var trafficAuditCount int
-	if err=pool.QueryRow(ctx,`SELECT count(*) FROM market_traffic_class_audit undefined`).Scan(&trafficAuditCount);err!=nil { t.Fatal(err) }
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM market_traffic_class_audit WHERE market_code=$1 AND new_traffic_class='production'`,marketCode).Scan(&trafficAuditCount);err!=nil { t.Fatal(err) }
 	if trafficAuditCount!=1 { t.Fatalf("initial market traffic classification audit rows=%d; want 1",trafficAuditCount) }
 	if err=store.SetMarketTrafficClass(ctx,operator,marketCode,TrafficClassProduction);err!=nil { t.Fatalf("configure explicit market traffic class: %v",err) }
 	var configuredClass string
-	if err=pool.QueryRow(ctx,`SELECT traffic_class FROM markets WHERE code='OM'`).Scan(&configuredClass);err!=nil || configuredClass!=TrafficClassProduction { t.Fatalf("traffic class = %q, %v",configuredClass,err) }
+	if err=pool.QueryRow(ctx,`SELECT traffic_class FROM markets WHERE code=$1`,marketCode).Scan(&configuredClass);err!=nil || configuredClass!=TrafficClassProduction { t.Fatalf("traffic class = %q, %v",configuredClass,err) }
 	if err=store.SetMarketTrafficClass(ctx,operator,marketCode,TrafficClassProduction);err!=nil { t.Fatalf("idempotent traffic class configuration: %v",err) }
 	if err=store.SetMarketTrafficClass(ctx,operator,marketCode,TrafficClassTest);!errors.Is(err,ErrTrafficClassImmutable) { t.Fatalf("configured traffic class must not be silently reclassified: %v",err) }
-	if _,err=pool.Exec(ctx,`UPDATE market_traffic_class_audit SET new_traffic_class='test' WHERE market_code='OM'`);err==nil { t.Fatal("traffic class audit must reject mutation") }
+	if _,err=pool.Exec(ctx,`UPDATE market_traffic_class_audit SET new_traffic_class='test' WHERE market_code=$1`,marketCode);err==nil { t.Fatal("traffic class audit must reject mutation") }
 	if err=store.SetMarketTrafficClass(ctx,Actor{SubjectID:"tenant-operator",TenantID:"tenant-a",Role:RoleOperator},marketCode,TrafficClassTest);!errors.Is(err,ErrForbidden) { t.Fatalf("tenant operator must not configure global traffic class: %v",err) }
 	if err=store.SetMarketTrafficClass(ctx,operator,marketCode,"staging");!errors.Is(err,ErrInvalidTrafficClass) { t.Fatalf("unsupported traffic class must fail: %v",err) }
 	if config.Code!=marketCode || config.Currency!="OMR" || config.Version<1 || len(config.Locales)!=2 {
