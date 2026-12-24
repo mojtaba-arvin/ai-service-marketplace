@@ -20,7 +20,7 @@ func TestProviderEligibilityPostgres(t *testing.T) {
 	pool,err:=pgxpool.New(ctx,dsn)
 	if err!=nil { t.Fatal(err) }
 	defer pool.Close()
-	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","003_sessions.sql","004_catalog.sql","005_pricing.sql","006_provider_eligibility.sql","007_market_config.sql","022_identity_memberships.sql","025_auth_devices.sql","052_identity_membership_lifecycle.sql","072_provider_market_memberships.sql","073_provider_service_area_lifecycle.sql"} {
+	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","003_sessions.sql","004_catalog.sql","005_pricing.sql","006_provider_eligibility.sql","007_market_config.sql","019_outbox_delivery.sql","022_identity_memberships.sql","025_auth_devices.sql","052_identity_membership_lifecycle.sql","072_provider_market_memberships.sql","073_provider_service_area_lifecycle.sql"} {
 		migration,readErr:=os.ReadFile(filepath.Join("..","..","migrations",name))
 		if readErr!=nil { t.Fatal(readErr) }
 		if _,err=execMigrationScript(ctx, pool, migration); err!=nil { t.Fatalf("apply %s: %v",name,err) }
