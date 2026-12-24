@@ -15,7 +15,8 @@ func TestPlatformMarketTrafficClassHTTPPostgres(t *testing.T) {
 	if err := ensureTestOperatorGrants(ctx, pool, operator, ActionMarketConfigure); err != nil {
 		t.Fatal(err)
 	}
-	marketCode := createProviderMarketTestMarket(t, ctx, pool, true)
+	marketCode := unusedProviderMarketCode(t, ctx, pool)
+	if _, err := pool.Exec(ctx, `INSERT INTO markets(code,default_locale,currency,timezone,policy_version,enabled) VALUES($1,'en','USD','UTC','legacy-unclassified',true)`, marketCode); err != nil { t.Fatal(err) }
 	handler := &Handler{Store: store, TestMode: true}
 
 	request := func(method, path, token, body string) *httptest.ResponseRecorder {
