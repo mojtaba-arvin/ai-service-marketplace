@@ -27,7 +27,6 @@ func TestProviderEligibilityPostgres(t *testing.T) {
 	}
 	store:=&Store{DB:pool}
 	writeProviderServiceAreaCatalog(t,"OM")
-	if _,err=pool.Exec(ctx,`UPDATE markets SET traffic_class='production' WHERE code='OM'`);err!=nil { t.Fatal(err) }
 	category,err:=store.CreateCategory(ctx,nil,fmt.Sprintf("electrical-%d",time.Now().UnixNano()),"Electrical")
 	if err!=nil { t.Fatal(err) }
 	identityIDs:=make([]string,3)
@@ -41,6 +40,8 @@ func TestProviderEligibilityPostgres(t *testing.T) {
 	professional2:=Actor{SubjectID:identityIDs[1],TenantID:"market-a",Role:RoleProfessional}
 	operator:=Actor{SubjectID:identityIDs[2],TenantID:"market-a",Role:RoleOperator}
 	if err=ensureTestOperatorGrants(ctx,pool,operator,ActionProviderVerify); err!=nil { t.Fatal(err) }
+	marketOperator:=Actor{SubjectID:identityIDs[2],TenantID:platformTenantID,Role:RoleOperator}
+	if err=ensureTestOperatorGrants(ctx,pool,marketOperator,ActionMarketConfigure); err!=nil { t.Fatal(err) }
 	provider1,err:=store.CreateProviderProfile(ctx,professional1,"Verified electrician")
 	if err!=nil { t.Fatal(err) }
 	provider2,err:=store.CreateProviderProfile(ctx,professional2,"Unverified electrician")
@@ -56,6 +57,7 @@ func TestProviderEligibilityPostgres(t *testing.T) {
 	if err=store.VerifyProviderProfile(ctx,operator,provider1.ID); err!=nil { t.Fatal(err) }
 	if err=store.VerifyProviderSkill(ctx,operator,provider1.ID,category.ID); err!=nil { t.Fatal(err) }
 	if err=store.SetProviderActive(ctx,operator,provider1.ID,true); err!=nil { t.Fatal(err) }
+	if err=store.SetMarketTrafficClass(ctx,marketOperator,"OM",TrafficClassProduction); err!=nil { t.Fatalf("classify legacy market and seed current provider state: %v",err) }
 	if err=store.VerifyProviderProfile(ctx,operator,provider1.ID);err!=nil { t.Fatal(err) }
 	if err=store.SetProviderActive(ctx,operator,provider1.ID,true);err!=nil { t.Fatal(err) }
 	var verifiedEvents,activatedEvents int
@@ -74,6 +76,16 @@ func TestProviderEligibilityPostgres(t *testing.T) {
 	var deactivatedEvents int
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE event_type='provider.deactivated' AND payload->'data'->>'provider_id'=$1`,provider1.ID).Scan(&deactivatedEvents);err!=nil { t.Fatal(err) }
 	if verifiedEvents!=1 || activatedEvents!=2 || deactivatedEvents!=1 { t.Fatalf("market membership lifecycle counts verified=%d activated=%d deactivated=%d",verifiedEvents,activatedEvents,deactivatedEvents) }
+	enrollProviderMarketForTest(t,ctx,pool,store,professional1,"DE")
+	if err=store.SetMarketTrafficClass(ctx,marketOperator,"DE",TrafficClassDemo); err!=nil { t.Fatalf("classify second market: %v",err) }
+	if err=store.SetProviderActive(ctx,operator,provider1.ID,false); err!=nil { t.Fatalf("global provider deactivation: %v",err) }
+	if err=store.SetProviderActive(ctx,operator,provider1.ID,true); err!=nil { t.Fatalf("global provider reactivation: %v",err) }
+	for _,market:=range []struct{code,traffic string;deactivated,activated int}{{"OM",TrafficClassProduction,2,3},{"DE",TrafficClassDemo,1,2}} {
+		var deactivated,activated int
+		if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE event_type='provider.deactivated' AND payload->'data'->>'provider_id'=$1 AND payload->'metadata'->>'market_code'=$2 AND payload->'metadata'->>'traffic_class'=$3`,provider1.ID,market.code,market.traffic).Scan(&deactivated);err!=nil { t.Fatal(err) }
+		if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE event_type='provider.activated' AND payload->'data'->>'provider_id'=$1 AND payload->'metadata'->>'market_code'=$2 AND payload->'metadata'->>'traffic_class'=$3`,provider1.ID,market.code,market.traffic).Scan(&activated);err!=nil { t.Fatal(err) }
+		if deactivated!=market.deactivated || activated!=market.activated { t.Fatalf("market %s lifecycle counts deactivated=%d activated=%d; want %d/%d",market.code,deactivated,activated,market.deactivated,market.activated) }
+	}
 	if _,err=pool.Exec(ctx,`CREATE OR REPLACE FUNCTION test_fail_provider_revocation_outbox() RETURNS trigger LANGUAGE plpgsql AS $ BEGIN IF NEW.event_type='provider.revoked' THEN RAISE EXCEPTION 'injected provider outbox failure'; END IF; RETURN NEW; END $`);err!=nil { t.Fatal(err) }
 	if _,err=pool.Exec(ctx,`DROP TRIGGER IF EXISTS test_fail_provider_revocation_outbox ON outbox_events`);err!=nil { t.Fatal(err) }
 	if _,err=pool.Exec(ctx,`CREATE TRIGGER test_fail_provider_revocation_outbox BEFORE INSERT ON outbox_events FOR EACH ROW EXECUTE FUNCTION test_fail_provider_revocation_outbox()`);err!=nil { t.Fatal(err) }
@@ -85,10 +97,10 @@ func TestProviderEligibilityPostgres(t *testing.T) {
 	if err=store.RevokeProviderVerification(ctx,operator,provider1.ID);err!=nil { t.Fatal(err) }
 	var revokedEvents int
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE event_type='provider.revoked' AND payload->'data'->>'provider_id'=$1`,provider1.ID).Scan(&revokedEvents);err!=nil { t.Fatal(err) }
-	if revokedEvents!=1 { t.Fatalf("revocation events=%d; want 1",revokedEvents) }
+	if revokedEvents!=2 { t.Fatalf("revocation events=%d; want one per active market membership (2)",revokedEvents) }
 	if err=store.VerifyProviderProfile(ctx,operator,provider1.ID);err!=nil { t.Fatal(err) }
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE event_type='provider.verified' AND payload->'data'->>'provider_id'=$1`,provider1.ID).Scan(&verifiedEvents);err!=nil { t.Fatal(err) }
-	if verifiedEvents!=2 { t.Fatalf("re-verification events=%d; want 2",verifiedEvents) }
+	if verifiedEvents!=4 { t.Fatalf("re-verification events=%d; want one per active market membership on each verification (4 total)",verifiedEvents) }
 	if err=store.SetProviderActive(ctx,operator,provider2.ID,true); !errors.Is(err,ErrProviderNotEligible) {
 		t.Fatalf("unverified provider must not activate: %v",err)
 	}
