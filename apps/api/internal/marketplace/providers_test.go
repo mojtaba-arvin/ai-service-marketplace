@@ -26,7 +26,8 @@ func TestProviderEligibilityPostgres(t *testing.T) {
 		if _,err=execMigrationScript(ctx, pool, migration); err!=nil { t.Fatalf("apply %s: %v",name,err) }
 	}
 	store:=&Store{DB:pool}
-	writeProviderServiceAreaCatalog(t,"OM")
+	marketCode:=unusedProviderMarketCode(t,ctx,pool)
+	writeProviderServiceAreaCatalog(t,marketCode)
 	category,err:=store.CreateCategory(ctx,nil,fmt.Sprintf("electrical-%d",time.Now().UnixNano()),"Electrical")
 	if err!=nil { t.Fatal(err) }
 	identityIDs:=make([]string,3)
@@ -48,8 +49,8 @@ func TestProviderEligibilityPostgres(t *testing.T) {
 	if err!=nil { t.Fatal(err) }
 	for _,provider:=range []struct{actor Actor;id string}{{professional1,provider1.ID},{professional2,provider2.ID}} {
 		if err=store.AddProviderSkill(ctx,provider.actor,provider.id,category.ID); err!=nil { t.Fatal(err) }
-		enrollProviderMarketForTest(t,ctx,pool,store,provider.actor,"OM")
-		if err=store.AddProviderServiceArea(ctx,provider.actor,provider.id,"OM","muscat-region","muscat-city","al-khuwair"); err!=nil { t.Fatal(err) }
+		enrollProviderMarketForTest(t,ctx,pool,store,provider.actor,marketCode)
+		if err=store.AddProviderServiceArea(ctx,provider.actor,provider.id,marketCode,"muscat-region","muscat-city","al-khuwair"); err!=nil { t.Fatal(err) }
 	}
 	if err=store.VerifyProviderProfile(ctx,Actor{SubjectID:identityIDs[2],TenantID:"market-b",Role:RoleOperator},provider1.ID); !errors.Is(err,ErrForbidden) {
 		t.Fatalf("cross-tenant operator must not verify profile: %v",err)
@@ -57,7 +58,7 @@ func TestProviderEligibilityPostgres(t *testing.T) {
 	if err=store.VerifyProviderProfile(ctx,operator,provider1.ID); err!=nil { t.Fatal(err) }
 	if err=store.VerifyProviderSkill(ctx,operator,provider1.ID,category.ID); err!=nil { t.Fatal(err) }
 	if err=store.SetProviderActive(ctx,operator,provider1.ID,true); err!=nil { t.Fatal(err) }
-	if err=store.SetMarketTrafficClass(ctx,marketOperator,"OM",TrafficClassProduction); err!=nil { t.Fatalf("classify legacy market and seed current provider state: %v",err) }
+	if err=store.SetMarketTrafficClass(ctx,marketOperator,marketCode,TrafficClassProduction); err!=nil { t.Fatalf("classify legacy market and seed current provider state: %v",err) }
 	if err=store.VerifyProviderProfile(ctx,operator,provider1.ID);err!=nil { t.Fatal(err) }
 	if err=store.SetProviderActive(ctx,operator,provider1.ID,true);err!=nil { t.Fatal(err) }
 	var verifiedEvents,activatedEvents int
@@ -68,19 +69,20 @@ func TestProviderEligibilityPostgres(t *testing.T) {
 	if err=pool.QueryRow(ctx,`SELECT payload->>'tenant_id',payload->'metadata'->>'market_code',payload->'metadata'->>'traffic_class' FROM outbox_events WHERE event_type='provider.verified' AND payload->'data'->>'provider_id'=$1`,provider1.ID).Scan(&eventTenant,&eventMarket,&eventTraffic);err!=nil { t.Fatal(err) }
 	if eventTenant!=professional1.TenantID || eventMarket!=marketCode || eventTraffic!="production" { t.Fatalf("provider event dimensions = %q/%q/%q",eventTenant,eventMarket,eventTraffic) }
 	var membershipVersion int
-	if err=pool.QueryRow(ctx,`SELECT version FROM provider_market_memberships WHERE provider_id=$1 AND tenant_id=$2 AND market_code=$3`,provider1.ID,professional1.TenantID).Scan(&membershipVersion);err!=nil { t.Fatal(err) }
-	if _,err=store.DeactivateProviderMarketMembership(ctx,professional1,"OM",membershipVersion);err!=nil { t.Fatal(err) }
-	if _,_,err=store.SetProviderMarketMembership(ctx,professional1,"OM");err!=nil { t.Fatal(err) }
+	if err=pool.QueryRow(ctx,`SELECT version FROM provider_market_memberships WHERE provider_id=$1 AND tenant_id=$2 AND market_code=$3`,provider1.ID,professional1.TenantID,marketCode).Scan(&membershipVersion);err!=nil { t.Fatal(err) }
+	if _,err=store.DeactivateProviderMarketMembership(ctx,professional1,marketCode,membershipVersion);err!=nil { t.Fatal(err) }
+	if _,_,err=store.SetProviderMarketMembership(ctx,professional1,marketCode);err!=nil { t.Fatal(err) }
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE event_type='provider.verified' AND payload->'data'->>'provider_id'=$1`,provider1.ID).Scan(&verifiedEvents);err!=nil { t.Fatal(err) }
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE event_type='provider.activated' AND payload->'data'->>'provider_id'=$1`,provider1.ID).Scan(&activatedEvents);err!=nil { t.Fatal(err) }
 	var deactivatedEvents int
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE event_type='provider.deactivated' AND payload->'data'->>'provider_id'=$1`,provider1.ID).Scan(&deactivatedEvents);err!=nil { t.Fatal(err) }
-	if verifiedEvents!=1 || activatedEvents!=2 || deactivatedEvents!=1 { t.Fatalf("market membership lifecycle counts verified=%d activated=%d deactivated=%d",verifiedEvents,activatedEvents,deactivatedEvents) }
-	enrollProviderMarketForTest(t,ctx,pool,store,professional1,"DE")
-	if err=store.SetMarketTrafficClass(ctx,marketOperator,"DE",TrafficClassDemo); err!=nil { t.Fatalf("classify second market: %v",err) }
+	if verifiedEvents!=2 || activatedEvents!=2 || deactivatedEvents!=1 { t.Fatalf("market membership lifecycle counts verified=%d activated=%d deactivated=%d",verifiedEvents,activatedEvents,deactivatedEvents) }
+	secondMarketCode:=unusedProviderMarketCode(t,ctx,pool)
+	enrollProviderMarketForTest(t,ctx,pool,store,professional1,secondMarketCode)
+	if err=store.SetMarketTrafficClass(ctx,marketOperator,secondMarketCode,TrafficClassDemo); err!=nil { t.Fatalf("classify second market: %v",err) }
 	if err=store.SetProviderActive(ctx,operator,provider1.ID,false); err!=nil { t.Fatalf("global provider deactivation: %v",err) }
 	if err=store.SetProviderActive(ctx,operator,provider1.ID,true); err!=nil { t.Fatalf("global provider reactivation: %v",err) }
-	for _,market:=range []struct{code,traffic string;deactivated,activated int}{{"OM",TrafficClassProduction,2,3},{"DE",TrafficClassDemo,1,2}} {
+	for _,market:=range []struct{code,traffic string;deactivated,activated int}{{marketCode,TrafficClassProduction,2,3},{secondMarketCode,TrafficClassDemo,1,2}} {
 		var deactivated,activated int
 		if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE event_type='provider.deactivated' AND payload->'data'->>'provider_id'=$1 AND payload->'metadata'->>'market_code'=$2 AND payload->'metadata'->>'traffic_class'=$3`,provider1.ID,market.code,market.traffic).Scan(&deactivated);err!=nil { t.Fatal(err) }
 		if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE event_type='provider.activated' AND payload->'data'->>'provider_id'=$1 AND payload->'metadata'->>'market_code'=$2 AND payload->'metadata'->>'traffic_class'=$3`,provider1.ID,market.code,market.traffic).Scan(&activated);err!=nil { t.Fatal(err) }
@@ -100,18 +102,18 @@ func TestProviderEligibilityPostgres(t *testing.T) {
 	if revokedEvents!=2 { t.Fatalf("revocation events=%d; want one per active market membership (2)",revokedEvents) }
 	if err=store.VerifyProviderProfile(ctx,operator,provider1.ID);err!=nil { t.Fatal(err) }
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE event_type='provider.verified' AND payload->'data'->>'provider_id'=$1`,provider1.ID).Scan(&verifiedEvents);err!=nil { t.Fatal(err) }
-	if verifiedEvents!=4 { t.Fatalf("re-verification events=%d; want one per active market membership on each verification (4 total)",verifiedEvents) }
+	if verifiedEvents!=5 { t.Fatalf("re-verification events=%d; want five total including market classification and membership reactivation",verifiedEvents) }
 	if err=store.SetProviderActive(ctx,operator,provider2.ID,true); !errors.Is(err,ErrProviderNotEligible) {
 		t.Fatalf("unverified provider must not activate: %v",err)
 	}
-	candidates,err:=store.FindEligibleProviders(ctx,category.ID,"OM","muscat-region","muscat-city","al-khuwair")
+	candidates,err:=store.FindEligibleProviders(ctx,category.ID,marketCode,"muscat-region","muscat-city","al-khuwair")
 	if err!=nil { t.Fatal(err) }
 	if len(candidates)!=1 || candidates[0].ProviderID!=provider1.ID {
 		t.Fatalf("expected only verified eligible provider, got %#v",candidates)
 	}
-	wrongArea,err:=store.FindEligibleProviders(ctx,category.ID,"OM","other-region","other-city","other-area")
+	wrongArea,err:=store.FindEligibleProviders(ctx,category.ID,marketCode,"other-region","other-city","other-area")
 	if err!=nil || len(wrongArea)!=0 { t.Fatalf("wrong area must return no providers: %#v %v",wrongArea,err) }
 	if err=store.SetCategoryEnabled(ctx,category.ID,false); err!=nil { t.Fatal(err) }
-	candidates,err=store.FindEligibleProviders(ctx,category.ID,"OM","muscat-region","muscat-city","al-khuwair")
+	candidates,err=store.FindEligibleProviders(ctx,category.ID,marketCode,"muscat-region","muscat-city","al-khuwair")
 	if err!=nil || len(candidates)!=0 { t.Fatalf("disabled category must return no candidates: %#v %v",candidates,err) }
 }
