@@ -10805,6 +10805,16 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Market configuration storage is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "description": "Requires an active platform operator membership and the market:configure grant. The classification is global market configuration; tenant, professional, and client identities cannot read it through this platform route."
