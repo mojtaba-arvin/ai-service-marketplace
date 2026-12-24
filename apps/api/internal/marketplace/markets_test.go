@@ -20,7 +20,7 @@ func TestMarketConfigurationAndLocaleResolutionPostgres(t *testing.T) {
 	pool,err:=pgxpool.New(ctx,dsn)
 	if err!=nil { t.Fatal(err) }
 	defer pool.Close()
-	for _,name:=range []string{"007_market_config.sql","026_market_config_audit.sql"} {
+	for _,name:=range []string{"007_market_config.sql","026_market_config_audit.sql","076_provider_lifecycle_traffic_class.sql"} {
 		migration,err:=os.ReadFile(filepath.Join("..","..","migrations",name))
 		if err!=nil { t.Fatal(err) }
 		if _,err=execMigrationScript(ctx,pool,migration); err!=nil { t.Fatalf("market migration %s: %v",name,err) }
@@ -33,6 +33,13 @@ func TestMarketConfigurationAndLocaleResolutionPostgres(t *testing.T) {
 		PolicyVersion:"2026-01",Enabled:true,Locales:[]string{"en","ar","en"},
 	})
 	if err!=nil { t.Fatal(err) }
+	if err=store.SetMarketTrafficClass(ctx,operator,"OM",TrafficClassProduction);err!=nil { t.Fatalf("configure explicit market traffic class: %v",err) }
+	var configuredClass string
+	if err=pool.QueryRow(ctx,`SELECT traffic_class FROM markets WHERE code='OM'`).Scan(&configuredClass);err!=nil || configuredClass!=TrafficClassProduction { t.Fatalf("traffic class = %q, %v",configuredClass,err) }
+	if err=store.SetMarketTrafficClass(ctx,operator,"OM",TrafficClassProduction);err!=nil { t.Fatalf("idempotent traffic class configuration: %v",err) }
+	if _,err=pool.Exec(ctx,`UPDATE market_traffic_class_audit SET new_traffic_class='test' WHERE market_code='OM'`);err==nil { t.Fatal("traffic class audit must reject mutation") }
+	if err=store.SetMarketTrafficClass(ctx,Actor{SubjectID:"tenant-operator",TenantID:"tenant-a",Role:RoleOperator},"OM",TrafficClassTest);!errors.Is(err,ErrForbidden) { t.Fatalf("tenant operator must not configure global traffic class: %v",err) }
+	if err=store.SetMarketTrafficClass(ctx,operator,"OM","staging");!errors.Is(err,ErrInvalidTrafficClass) { t.Fatalf("unsupported traffic class must fail: %v",err) }
 	if config.Code!="OM" || config.Currency!="OMR" || config.Version<1 || len(config.Locales)!=2 {
 		t.Fatalf("unexpected saved market: %#v",config)
 	}
