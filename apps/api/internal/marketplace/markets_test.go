@@ -30,7 +30,7 @@ func TestMarketConfigurationAndLocaleResolutionPostgres(t *testing.T) {
 	if err=ensureTestOperatorGrants(ctx,pool,operator,ActionMarketConfigure); err!=nil { t.Fatal(err) }
 	config,err:=store.SaveMarket(ctx,operator,MarketConfig{
 		Code:"om",DefaultLocale:"en",Currency:"omr",Timezone:"Asia/Muscat",
-		PolicyVersion:"2026-01",Enabled:true,Locales:[]string{"en","ar","en"},
+		PolicyVersion:"2026-01",Enabled:true,Locales:[]string{"en","ar","en"},TrafficClass:TrafficClassProduction,
 	})
 	if err!=nil { t.Fatal(err) }
 	if err=store.SetMarketTrafficClass(ctx,operator,"OM",TrafficClassProduction);err!=nil { t.Fatalf("configure explicit market traffic class: %v",err) }
