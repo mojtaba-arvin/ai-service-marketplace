@@ -25,6 +25,7 @@ type ProviderLifecycleEvent struct {
 
 type ProviderSupplySnapshot struct {
 	TenantID                     string    `json:"tenant_id"`
+	GenerationID                 string    `json:"generation_id"`
 	MarketCode                   string    `json:"market_code"`
 	SnapshotAt                   time.Time `json:"snapshot_at"`
 	TrafficClass                 string    `json:"traffic_class"`
