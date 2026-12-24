@@ -46,32 +46,24 @@ func openProviderSupplyQueryTestDB(t *testing.T) (*pgx.Conn, context.Context) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = conn.Close(context.Background()) })
-	_, err = conn.Exec(ctx, `
-		CREATE TEMP TABLE analytics_projection_generations (
-			tenant_id text, generation_id text, consumer_name text, status text
-		);
-		CREATE TEMP TABLE analytics_active_generations (tenant_id text, generation_id text);
-		CREATE TEMP TABLE analytics_event_facts (
-			tenant_id text, generation_id text, event_id text, outbox_event_id bigint,
-			event_type text, occurred_at timestamptz, market_code char(2), traffic_class text,
-			data jsonb, event_time_family text, included_in_metrics boolean, late_arrival boolean,
-			ingested_at timestamptz, ingestion_time_trusted boolean
-		);
-		CREATE TEMP TABLE analytics_event_quarantine (
-			tenant_id text, generation_id text, event_type text, event_time_family text,
-			occurred_at timestamptz, market_code char(2)
-		);
-		CREATE TEMP TABLE analytics_event_duplicates (
-			tenant_id text, generation_id text, event_id text, event_time_family text,
-			occurred_at timestamptz, market_code char(2), outbox_event_id bigint,
-			canonical_outbox_event_id bigint
-		);
-		CREATE TEMP TABLE outbox_events (id bigint, event_type text, payload jsonb);
-		CREATE TEMP TABLE processed_events (consumer_name text, event_id bigint);
-		INSERT INTO analytics_projection_generations VALUES ('tenant-a','generation-1','analytics-a','active');
-		INSERT INTO analytics_active_generations VALUES ('tenant-a','generation-1');
-	`)
-	if err != nil {
+	statements := []string{
+		`CREATE TEMP TABLE analytics_projection_generations (tenant_id text,generation_id text,consumer_name text,status text)`,
+		`CREATE TEMP TABLE analytics_active_generations (tenant_id text,generation_id text)`,
+		`CREATE TEMP TABLE analytics_event_facts (tenant_id text,generation_id text,event_id text,outbox_event_id bigint,event_type text,occurred_at timestamptz,market_code char(2),traffic_class text,data jsonb,event_time_family text,included_in_metrics boolean,late_arrival boolean,ingested_at timestamptz,ingestion_time_trusted boolean)`,
+		`CREATE TEMP TABLE analytics_event_quarantine (tenant_id text,generation_id text,event_type text,event_time_family text,occurred_at timestamptz,market_code char(2))`,
+		`CREATE TEMP TABLE analytics_event_duplicates (tenant_id text,generation_id text,event_id text,event_time_family text,occurred_at timestamptz,market_code char(2),outbox_event_id bigint,canonical_outbox_event_id bigint)`,
+		`CREATE TEMP TABLE outbox_events (id bigint,event_type text,payload jsonb)`,
+		`CREATE TEMP TABLE processed_events (consumer_name text,event_id bigint)`,
+	}
+	for _, statement := range statements {
+		if _, err = conn.Exec(ctx, statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err = conn.Exec(ctx, `INSERT INTO analytics_projection_generations VALUES ('tenant-a','generation-1','analytics-a','active')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = conn.Exec(ctx, `INSERT INTO analytics_active_generations VALUES ('tenant-a','generation-1')`); err != nil {
 		t.Fatal(err)
 	}
 	return conn, ctx
@@ -187,10 +179,23 @@ func TestQueryProviderSupplySnapshotCompletenessAndPrivacy(t *testing.T) {
 		t.Fatalf("empty source must be unavailable, not zero supply: snapshot=%#v err=%v", snapshot, err)
 	}
 
-	// A current market-local day cannot be finalized before the 72-hour watermark.
-	today := time.Now()
+	// A current market-local day with source events cannot be finalized before the 72-hour watermark.
+	location, err := time.LoadLocation("Europe/Berlin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	today := time.Now().In(location)
+	localStart := time.Date(today.Year(), today.Month(), today.Day(), 0, 0, 0, 0, location)
+	currentEventAt := localStart.Add(time.Hour).UTC()
+	insertProviderSupplyFact(t, ctx, conn, "today-verified", 20, "provider.verified", "private-provider-id", currentEventAt, "OM", "production", false, true, true)
+	insertProviderSupplyFact(t, ctx, conn, "today-active", 21, "provider.activated", "private-provider-id", currentEventAt.Add(time.Second), "OM", "production", false, true, true)
+	insertProviderOutboxEvent(t, ctx, conn, 20, "provider.verified", "tenant-a", "OM", currentEventAt)
+	insertProviderOutboxEvent(t, ctx, conn, 21, "provider.activated", "tenant-a", "OM", currentEventAt.Add(time.Second))
+	if _, err = conn.Exec(ctx, `INSERT INTO processed_events VALUES('analytics-a',20),('analytics-a',21)`); err != nil {
+		t.Fatal(err)
+	}
 	snapshot, err = QueryProviderSupplySnapshot(ctx, conn, "tenant-a", "OM", today, "Europe/Berlin")
-	if err != nil || snapshot.Status != "unavailable" && snapshot.Status != "immature" {
+	if err != nil || snapshot.Status != "immature" {
 		t.Fatalf("current day must not be presented as finalized: snapshot=%#v err=%v", snapshot, err)
 	}
 }
