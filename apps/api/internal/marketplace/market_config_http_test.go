@@ -2,7 +2,6 @@ package marketplace
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -15,12 +14,12 @@ func TestPlatformMarketTrafficClassHTTPPostgres(t *testing.T) {
 	store := &Store{DB: pool}
 	identityID, err := newID()
 	if err != nil { t.Fatal(err) }
-	phone := fmt.Sprintf("+1998%011d", time.Now().UnixNano()%100_000_000_000)
-	if _, err = pool.Exec(ctx, `INSERT INTO phone_identities(id,phone_e164) VALUES($1,$2)`, identityID, phone); err != nil { t.Fatal(err) }
 	operator := Actor{SubjectID: identityID, TenantID: platformTenantID, Role: RoleOperator}
 	if err = ensureTestOperatorGrants(ctx, pool, operator, ActionMarketConfigure); err != nil {
 		t.Fatal(err)
 	}
+	var phone string
+	if err = pool.QueryRow(ctx, `SELECT phone_e164 FROM phone_identities WHERE id=$1`, identityID).Scan(&phone); err != nil { t.Fatal(err) }
 	session, err := store.IssueSession(ctx, VerifiedIdentity{phone: phone}, providerMarketTestSessionPepper, 15*time.Minute, 24*time.Hour)
 	if err != nil { t.Fatal(err) }
 	token := session.AccessToken
