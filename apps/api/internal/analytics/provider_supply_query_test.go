@@ -3,7 +3,9 @@ package analytics
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
+	"sync"
 	"strings"
 	"testing"
 	"time"
@@ -238,4 +240,100 @@ func TestQueryProviderSupplySnapshotCompletenessAndPrivacy(t *testing.T) {
 	if err != nil || snapshot.Status != "immature" {
 		t.Fatalf("current day must not be presented as finalized: snapshot=%#v err=%v", snapshot, err)
 	}
+}
+
+type blockingProviderSupplyDB struct {
+	conn *pgx.Conn
+	started chan struct{}
+	release chan struct{}
+	once sync.Once
+}
+
+func (db *blockingProviderSupplyDB) BeginTx(ctx context.Context, options pgx.TxOptions) (pgx.Tx, error) {
+	tx, err := db.conn.BeginTx(ctx, options)
+	if err != nil { return nil, err }
+	return &blockingProviderSupplyTx{Tx: tx, started: db.started, release: db.release, once: &db.once}, nil
+}
+
+type blockingProviderSupplyTx struct {
+	pgx.Tx
+	started chan struct{}
+	release chan struct{}
+	once *sync.Once
+}
+
+func (tx *blockingProviderSupplyTx) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
+	row := tx.Tx.QueryRow(ctx, sql, args...)
+	tx.once.Do(func() { close(tx.started); <-tx.release })
+	return row
+}
+
+func openProviderSupplyConcurrencyDB(t *testing.T) (*pgx.Conn, *pgx.Conn, context.Context) {
+	t.Helper()
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" { t.Skip("TEST_DATABASE_URL is not configured") }
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	t.Cleanup(cancel)
+	reader, err := pgx.Connect(ctx, dsn)
+	if err != nil { t.Fatal(err) }
+	writer, err := pgx.Connect(ctx, dsn)
+	if err != nil { _ = reader.Close(context.Background()); t.Fatal(err) }
+	schema := fmt.Sprintf("provider_supply_concurrency_%d", time.Now().UTC().UnixNano())
+	quotedSchema := pgx.Identifier{schema}.Sanitize()
+	if _, err = writer.Exec(ctx, "CREATE SCHEMA "+quotedSchema); err != nil { t.Fatal(err) }
+	if _, err = reader.Exec(ctx, "SET search_path TO "+quotedSchema); err != nil { t.Fatal(err) }
+	if _, err = writer.Exec(ctx, "SET search_path TO "+quotedSchema); err != nil { t.Fatal(err) }
+	statements := []string{
+		`CREATE TABLE analytics_projection_generations (tenant_id text,generation_id text,consumer_name text,status text)`,
+		`CREATE TABLE analytics_active_generations (tenant_id text,generation_id text)`,
+		`CREATE TABLE analytics_event_facts (tenant_id text,generation_id text,event_id text,outbox_event_id bigint,event_type text,occurred_at timestamptz,market_code char(2),traffic_class text,data jsonb,event_time_family text,included_in_metrics boolean,late_arrival boolean,ingested_at timestamptz,ingestion_time_trusted boolean)`,
+		`CREATE TABLE analytics_event_quarantine (tenant_id text,generation_id text,outbox_event_id bigint,event_type text,event_time_family text,occurred_at timestamptz,market_code char(2))`,
+		`CREATE TABLE analytics_event_duplicates (tenant_id text,generation_id text,event_id text,event_time_family text,occurred_at timestamptz,market_code char(2),outbox_event_id bigint,canonical_outbox_event_id bigint)`,
+		`CREATE TABLE outbox_events (id bigint,event_type text,payload jsonb)`,
+		`CREATE TABLE processed_events (consumer_name text,event_id bigint)`,
+	}
+	for _, statement := range statements { if _, err = writer.Exec(ctx, statement); err != nil { t.Fatal(err) } }
+	if _, err = writer.Exec(ctx, `INSERT INTO analytics_projection_generations VALUES ('tenant-a','generation-1','analytics-a','active')`); err != nil { t.Fatal(err) }
+	if _, err = writer.Exec(ctx, `INSERT INTO analytics_active_generations VALUES ('tenant-a','generation-1')`); err != nil { t.Fatal(err) }
+	t.Cleanup(func() {
+		_ = reader.Close(context.Background())
+		_, _ = writer.Exec(context.Background(), "DROP SCHEMA "+quotedSchema+" CASCADE")
+		_ = writer.Close(context.Background())
+	})
+	return reader, writer, ctx
+}
+
+func TestQueryProviderSupplySnapshotUsesRepeatableReadDuringConcurrentDelivery(t *testing.T) {
+	reader, writer, ctx := openProviderSupplyConcurrencyDB(t)
+	occurredAt := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	writerTx, err := writer.Begin(ctx)
+	if err != nil { t.Fatal(err) }
+	defer writerTx.Rollback(ctx)
+	for i, eventType := range []string{"provider.verified", "provider.activated"} {
+		outboxID := int64(100 + i)
+		eventID := fmt.Sprintf("concurrent-event-%d", i)
+		payload, marshalErr := json.Marshal(map[string]any{
+			"id": eventID, "version": 1, "type": eventType, "tenant_id": "tenant-a",
+			"occurred_at": occurredAt.Add(time.Duration(i) * time.Second),
+			"metadata": map[string]string{"market_code": "OM", "traffic_class": "production"},
+		})
+		if marshalErr != nil { t.Fatal(marshalErr) }
+		if _, err = writerTx.Exec(ctx, `INSERT INTO outbox_events(id,event_type,payload) VALUES($1,$2,$3::jsonb)`, outboxID, eventType, payload); err != nil { t.Fatal(err) }
+		if _, err = writerTx.Exec(ctx, `INSERT INTO analytics_event_facts (tenant_id,generation_id,event_id,outbox_event_id,event_type,occurred_at,market_code,traffic_class,data,event_time_family,included_in_metrics,late_arrival,ingested_at,ingestion_time_trusted) VALUES ('tenant-a','generation-1',$1,$2,$3,$4,'OM','production',jsonb_build_object('provider_id','private-provider'), 'provider_supply',true,false,$4 + interval '1 minute',true)`, eventID, outboxID, eventType, occurredAt.Add(time.Duration(i)*time.Second)); err != nil { t.Fatal(err) }
+		if _, err = writerTx.Exec(ctx, `INSERT INTO processed_events(consumer_name,event_id) VALUES('analytics-a',$1)`, outboxID); err != nil { t.Fatal(err) }
+	}
+	blockingDB := &blockingProviderSupplyDB{conn: reader, started: make(chan struct{}), release: make(chan struct{})}
+	type queryResult struct { snapshot ProviderSupplySnapshot; err error }
+	resultCh := make(chan queryResult, 1)
+	day := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+	go func() { snapshot, queryErr := QueryProviderSupplySnapshot(ctx, blockingDB, "tenant-a", "OM", day, "Europe/Berlin"); resultCh <- queryResult{snapshot: snapshot, err: queryErr} }()
+	select { case <-blockingDB.started: case <-time.After(5*time.Second): close(blockingDB.release); t.Fatal("snapshot query did not establish its read transaction") }
+	if err = writerTx.Commit(ctx); err != nil { close(blockingDB.release); t.Fatal(err) }
+	close(blockingDB.release)
+	first := <-resultCh
+	if first.err != nil { t.Fatal(first.err) }
+	if first.snapshot.SourceEventCount != 0 || first.snapshot.VerifiedActiveCount != 0 { t.Fatalf("repeatable-read snapshot observed a partially committed consumer delivery: %+v", first.snapshot) }
+	second, err := QueryProviderSupplySnapshot(ctx, reader, "tenant-a", "OM", day, "Europe/Berlin")
+	if err != nil { t.Fatal(err) }
+	if second.SourceEventCount != 2 || second.VerifiedActiveCount != 1 || second.Status != "finalized" { t.Fatalf("committed delivery was not visible atomically to the next snapshot: %+v", second) }
 }
