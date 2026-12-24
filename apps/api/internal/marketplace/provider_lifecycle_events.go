@@ -17,7 +17,10 @@ const (
 	TrafficClassTest       = "test"
 )
 
-var ErrInvalidTrafficClass = errors.New("invalid market traffic class")
+var (
+	ErrInvalidTrafficClass = errors.New("invalid market traffic class")
+	ErrTrafficClassImmutable = errors.New("market traffic class is immutable once configured")
+)
 
 func validTrafficClass(value string) bool {
 	switch strings.TrimSpace(value) {
@@ -57,6 +60,9 @@ func (s *Store) SetMarketTrafficClass(ctx context.Context, actor Actor, rawMarke
 	if previous == trafficClass {
 		return tx.Commit(ctx)
 	}
+	if previous != "" {
+		return ErrTrafficClassImmutable
+	}
 	if _, err = tx.Exec(ctx, `UPDATE markets SET traffic_class=$2,version=version+1,updated_at=now() WHERE code=$1`, marketCode, trafficClass); err != nil {
 		return err
 	}
@@ -70,11 +76,14 @@ func (s *Store) SetMarketTrafficClass(ctx context.Context, actor Actor, rawMarke
 	`, auditID, marketCode, actor.SubjectID, previous, trafficClass); err != nil {
 		return err
 	}
+	if err = appendProviderCurrentLifecycleForMarket(ctx, tx, marketCode, trafficClass); err != nil {
+		return err
+	}
 	return tx.Commit(ctx)
 }
 
 func appendProviderLifecycleEvent(ctx context.Context, tx pgx.Tx, providerID, tenantID, marketCode, trafficClass, eventType string) error {
-	if trafficClass == "" {
+	if trafficClass == "" || len(marketCode) != 2 {
 		return nil
 	}
 	if !validTrafficClass(trafficClass) {
@@ -189,4 +198,43 @@ func appendProviderDeactivationForMembership(ctx context.Context, tx pgx.Tx, pro
 		return err
 	}
 	return appendProviderLifecycleEvent(ctx, tx, providerID, tenantID, marketCode, trafficClass, "provider.deactivated")
+}
+
+func appendProviderCurrentLifecycleForMarket(ctx context.Context, tx pgx.Tx, marketCode, trafficClass string) error {
+	rows, err := tx.Query(ctx, `
+		SELECT p.id,p.tenant_id,p.active
+		FROM provider_market_memberships pm
+		JOIN provider_profiles p ON p.id=pm.provider_id AND p.tenant_id=pm.tenant_id
+		WHERE pm.market_code=$1 AND pm.active=true AND p.verified_at IS NOT NULL
+		ORDER BY p.tenant_id,p.id
+	`, marketCode)
+	if err != nil {
+		return err
+	}
+	type current struct { provider, tenant string; active bool }
+	var providers []current
+	for rows.Next() {
+		var item current
+		if err = rows.Scan(&item.provider,&item.tenant,&item.active); err != nil {
+			rows.Close()
+			return err
+		}
+		providers = append(providers,item)
+	}
+	if err = rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+	for _, item := range providers {
+		if err = appendProviderLifecycleEvent(ctx,tx,item.provider,item.tenant,marketCode,trafficClass,"provider.verified"); err != nil {
+			return err
+		}
+		if item.active {
+			if err = appendProviderLifecycleEvent(ctx,tx,item.provider,item.tenant,marketCode,trafficClass,"provider.activated"); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
