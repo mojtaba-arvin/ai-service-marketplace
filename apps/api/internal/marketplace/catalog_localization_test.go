@@ -53,8 +53,8 @@ func TestMarketLocalizedCatalogVisibilityPostgres(t *testing.T) {
 	}
 	if err=store.SetCategoryEnabledForActor(ctx,operator,protectedRoot.ID,true); err!=nil { t.Fatal(err) }
 	for _,config:=range []MarketConfig{
-		{Code:"OM",DefaultLocale:"en",Currency:"OMR",Timezone:"Asia/Muscat",PolicyVersion:"v1",Enabled:true,Locales:[]string{"en","ar"}},
-		{Code:"DE",DefaultLocale:"de",Currency:"EUR",Timezone:"Europe/Berlin",PolicyVersion:"v1",Enabled:true,Locales:[]string{"de"}},
+		{Code:"OM",DefaultLocale:"en",Currency:"OMR",Timezone:"Asia/Muscat",PolicyVersion:"v1",Enabled:true,Locales:[]string{"en","ar"},TrafficClass:TrafficClassTest},
+		{Code:"DE",DefaultLocale:"de",Currency:"EUR",Timezone:"Europe/Berlin",PolicyVersion:"v1",Enabled:true,Locales:[]string{"de"},TrafficClass:TrafficClassTest},
 	} {
 		if _,err=store.SaveMarket(ctx,operator,config); err!=nil { t.Fatal(err) }
 	}

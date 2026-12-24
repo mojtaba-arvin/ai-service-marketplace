@@ -154,12 +154,20 @@ func (s *Store) ReviewProfessionalVerificationCase(ctx context.Context,actor Act
  `,caseID,decision,actor.SubjectID,reason).Scan(&result.Status,&result.ReviewerIdentityID,&result.DecisionReason,&decided,&result.UpdatedAt)
  if err!=nil{return ProfessionalVerificationCase{},err}
  result.DecidedAt=&decided
+ var wasVerified bool
+ if err=tx.QueryRow(ctx,`SELECT verified_at IS NOT NULL FROM provider_profiles WHERE id=$1 FOR UPDATE`,result.ProviderID).Scan(&wasVerified);err!=nil{return ProfessionalVerificationCase{},err}
  if decision=="approved"{
-  _,err=tx.Exec(ctx,`UPDATE provider_profiles SET verified_at=now(),verified_by_identity_id=$2,updated_at=now() WHERE id=$1 AND verified_at IS NULL`,result.ProviderID,actor.SubjectID)
-  if err!=nil{return ProfessionalVerificationCase{},err}
+  tag,updateErr:=tx.Exec(ctx,`UPDATE provider_profiles SET verified_at=now(),verified_by_identity_id=$2,updated_at=now() WHERE id=$1 AND verified_at IS NULL`,result.ProviderID,actor.SubjectID)
+  if updateErr!=nil{return ProfessionalVerificationCase{},updateErr}
+  if tag.RowsAffected()==1 {
+   if err=appendProviderLifecycleEventsForProfile(ctx,tx,result.ProviderID,"provider.verified");err!=nil{return ProfessionalVerificationCase{},err}
+  }
  } else {
   _,err=tx.Exec(ctx,`UPDATE provider_profiles SET verified_at=NULL,verified_by_identity_id=NULL,updated_at=now() WHERE id=$1`,result.ProviderID)
   if err!=nil{return ProfessionalVerificationCase{},err}
+  if wasVerified {
+   if err=appendProviderLifecycleEventsForProfile(ctx,tx,result.ProviderID,"provider.revoked");err!=nil{return ProfessionalVerificationCase{},err}
+  }
  }
  if _,err=tx.Exec(ctx,`INSERT INTO professional_verification_events(case_id,actor_identity_id,action,from_status,to_status,reason,evidence_ref) VALUES($1,$2,'reviewed',$3,$4,$5,$6)`,caseID,actor.SubjectID,fromStatus,decision,reason,result.EvidenceRef);err!=nil{return ProfessionalVerificationCase{},err}
  if err=tx.Commit(ctx);err!=nil{return ProfessionalVerificationCase{},err}

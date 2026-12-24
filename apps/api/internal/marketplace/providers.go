@@ -113,15 +113,44 @@ func (s *Store) VerifyProviderProfile(ctx context.Context, actor Actor, provider
 		return err
 	}
 	tag, err := tx.Exec(ctx, `
-		UPDATE provider_profiles SET verified_at=COALESCE(verified_at,now()),
-			verified_by_identity_id=COALESCE(verified_by_identity_id,$2),updated_at=now()
-		WHERE id=$1
+		UPDATE provider_profiles SET verified_at=now(),
+			verified_by_identity_id=$2,updated_at=now()
+		WHERE id=$1 AND verified_at IS NULL
 	`, providerID, actor.SubjectID)
 	if err != nil {
 		return err
 	}
-	if tag.RowsAffected() != 1 {
-		return ErrProviderNotFound
+	if tag.RowsAffected() == 1 {
+		if err = appendProviderLifecycleEventsForProfile(ctx, tx, providerID, "provider.verified"); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
+}
+
+// RevokeProviderVerification records a global verification revocation and emits
+// one per-market event for every currently active explicit membership.
+func (s *Store) RevokeProviderVerification(ctx context.Context, actor Actor, providerID string) error {
+	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if _, err = authorizeProviderOperatorTx(ctx, tx, actor, providerID, ActionProviderVerify); err != nil {
+		return err
+	}
+	tag, err := tx.Exec(ctx, `
+		UPDATE provider_profiles
+		SET verified_at=NULL,verified_by_identity_id=NULL,updated_at=now()
+		WHERE id=$1 AND verified_at IS NOT NULL
+	`, providerID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 1 {
+		if err = appendProviderLifecycleEventsForProfile(ctx, tx, providerID, "provider.revoked"); err != nil {
+			return err
+		}
 	}
 	return tx.Commit(ctx)
 }
@@ -181,12 +210,18 @@ func (s *Store) SetProviderActive(ctx context.Context, actor Actor, providerID s
 			return ErrProviderNotEligible
 		}
 	}
-	tag, err := tx.Exec(ctx, `UPDATE provider_profiles SET active=$2,updated_at=now() WHERE id=$1`, providerID, active)
+	tag, err := tx.Exec(ctx, `UPDATE provider_profiles SET active=$2,updated_at=now() WHERE id=$1 AND active IS DISTINCT FROM $2`, providerID, active)
 	if err != nil {
 		return err
 	}
-	if tag.RowsAffected() != 1 {
-		return ErrProviderNotFound
+	if tag.RowsAffected() == 1 {
+		eventType := "provider.deactivated"
+		if active {
+			eventType = "provider.activated"
+		}
+		if err = appendProviderLifecycleEventsForProfile(ctx, tx, providerID, eventType); err != nil {
+			return err
+		}
 	}
 	return tx.Commit(ctx)
 }
