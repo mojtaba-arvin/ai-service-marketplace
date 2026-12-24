@@ -134,6 +134,22 @@ func TestQueryProviderSupplySnapshotCompletenessAndPrivacy(t *testing.T) {
 		t.Fatal("provider identity leaked from aggregate snapshot")
 	}
 
+	// Facts belonging to another tenant never enter this tenant's snapshot.
+	if _, err = conn.Exec(ctx, `
+		INSERT INTO analytics_event_facts
+			(tenant_id,generation_id,event_id,outbox_event_id,event_type,occurred_at,market_code,traffic_class,
+			 data,event_time_family,included_in_metrics,late_arrival,ingested_at,ingestion_time_trusted)
+		VALUES('tenant-b','generation-b','other-tenant-event',30,'provider.activated',$1,'OM','production',
+		       '{"provider_id":"other-tenant-private"}'::jsonb,'provider_supply',true,false,$1,true)
+	`, occurredAt); err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err = QueryProviderSupplySnapshot(ctx, conn, "tenant-a", "OM", day, "Europe/Berlin")
+	if err != nil || snapshot.SourceEventCount != 2 || snapshot.VerifiedActiveCount != 1 {
+		t.Fatalf("cross-tenant fact affected snapshot: snapshot=%#v err=%v", snapshot, err)
+	}
+	_, _ = conn.Exec(ctx, `DELETE FROM analytics_event_facts WHERE tenant_id='tenant-b'`)
+
 	// A relevant unprocessed source event prevents a false zero/final count.
 	insertProviderOutboxEvent(t, ctx, conn, 3, "provider.activated", "tenant-a", "OM", occurredAt.Add(2*time.Second))
 	snapshot, err = QueryProviderSupplySnapshot(ctx, conn, "tenant-a", "OM", day, "Europe/Berlin")
@@ -151,6 +167,24 @@ func TestQueryProviderSupplySnapshotCompletenessAndPrivacy(t *testing.T) {
 		t.Fatalf("quarantined source must be incomplete: snapshot=%#v err=%v", snapshot, err)
 	}
 	_, _ = conn.Exec(ctx, `DELETE FROM analytics_event_quarantine`)
+
+	// A legacy fact with untrusted ingestion provenance cannot be finalized.
+	insertProviderSupplyFact(t, ctx, conn, "untrusted", 7, "provider.activated", "private-provider-id", occurredAt.Add(2500*time.Millisecond), "OM", "production", false, true, false)
+	snapshot, err = QueryProviderSupplySnapshot(ctx, conn, "tenant-a", "OM", day, "Europe/Berlin")
+	if err != nil || snapshot.Status != "incomplete" || snapshot.UntrustedEventCount != 1 {
+		t.Fatalf("untrusted ingestion time must be incomplete: snapshot=%#v err=%v", snapshot, err)
+	}
+	_, _ = conn.Exec(ctx, `DELETE FROM analytics_event_facts WHERE event_id='untrusted'`)
+
+	// A duplicate delivered before its canonical row requires deterministic correction.
+	if _, err = conn.Exec(ctx, `INSERT INTO analytics_event_duplicates VALUES('tenant-a','generation-1','verified-1','provider_supply',$1,'OM',0,1)`, occurredAt); err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err = QueryProviderSupplySnapshot(ctx, conn, "tenant-a", "OM", day, "Europe/Berlin")
+	if err != nil || snapshot.Status != "correction_required" || snapshot.DuplicateReorderConflictCount != 1 {
+		t.Fatalf("duplicate reorder conflict must require correction: snapshot=%#v err=%v", snapshot, err)
+	}
+	_, _ = conn.Exec(ctx, `DELETE FROM analytics_event_duplicates`)
 
 	insertProviderSupplyFact(t, ctx, conn, "late-excluded", 4, "provider.deactivated", "private-provider-id", occurredAt.Add(3*time.Second), "OM", "production", true, false, true)
 	snapshot, err = QueryProviderSupplySnapshot(ctx, conn, "tenant-a", "OM", day, "Europe/Berlin")
