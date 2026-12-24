@@ -1,0 +1,196 @@
+package analytics
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+func TestMarketLocalDayBoundsUsesDST(t *testing.T) {
+	day := time.Date(2026, 3, 29, 12, 0, 0, 0, time.UTC)
+	start, end, err := MarketLocalDayBounds(day, "Europe/Berlin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := end.Sub(start); got != 23*time.Hour {
+		t.Fatalf("spring-forward market day duration=%s, want 23h", got)
+	}
+	day = time.Date(2026, 10, 25, 12, 0, 0, 0, time.UTC)
+	start, end, err = MarketLocalDayBounds(day, "Europe/Berlin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := end.Sub(start); got != 25*time.Hour {
+		t.Fatalf("fall-back market day duration=%s, want 25h", got)
+	}
+	if _, _, err = MarketLocalDayBounds(day, "Not/A-Timezone"); err == nil {
+		t.Fatal("invalid timezone must fail closed")
+	}
+}
+
+func openProviderSupplyQueryTestDB(t *testing.T) (*pgx.Conn, context.Context) {
+	t.Helper()
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_URL is not configured")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	t.Cleanup(cancel)
+	conn, err := pgx.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close(context.Background()) })
+	_, err = conn.Exec(ctx, `
+		CREATE TEMP TABLE analytics_projection_generations (
+			tenant_id text, generation_id text, consumer_name text, status text
+		);
+		CREATE TEMP TABLE analytics_active_generations (tenant_id text, generation_id text);
+		CREATE TEMP TABLE analytics_event_facts (
+			tenant_id text, generation_id text, event_id text, outbox_event_id bigint,
+			event_type text, occurred_at timestamptz, market_code char(2), traffic_class text,
+			data jsonb, event_time_family text, included_in_metrics boolean, late_arrival boolean,
+			ingested_at timestamptz, ingestion_time_trusted boolean
+		);
+		CREATE TEMP TABLE analytics_event_quarantine (
+			tenant_id text, generation_id text, event_type text, event_time_family text,
+			occurred_at timestamptz, market_code char(2)
+		);
+		CREATE TEMP TABLE analytics_event_duplicates (
+			tenant_id text, generation_id text, event_id text, event_time_family text,
+			occurred_at timestamptz, market_code char(2), outbox_event_id bigint,
+			canonical_outbox_event_id bigint
+		);
+		CREATE TEMP TABLE outbox_events (id bigint, event_type text, payload jsonb);
+		CREATE TEMP TABLE processed_events (consumer_name text, event_id bigint);
+		INSERT INTO analytics_projection_generations VALUES ('tenant-a','generation-1','analytics-a','active');
+		INSERT INTO analytics_active_generations VALUES ('tenant-a','generation-1');
+	`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return conn, ctx
+}
+
+func insertProviderSupplyFact(t *testing.T, ctx context.Context, conn *pgx.Conn, id string, outboxID int64, eventType, providerID string, occurredAt time.Time, marketCode, trafficClass string, late, included, trusted bool) {
+	t.Helper()
+	data, err := json.Marshal(map[string]string{"provider_id": providerID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = conn.Exec(ctx, `
+		INSERT INTO analytics_event_facts
+			(tenant_id,generation_id,event_id,outbox_event_id,event_type,occurred_at,market_code,traffic_class,
+			 data,event_time_family,included_in_metrics,late_arrival,ingested_at,ingestion_time_trusted)
+		VALUES('tenant-a','generation-1',$1,$2,$3,$4,NULLIF($5,'')::char(2),NULLIF($6,''),
+		       $7::jsonb,'provider_supply',$8,$9,$4 + interval '1 minute',$10)
+	`, id, outboxID, eventType, occurredAt, marketCode, trafficClass, data, included, late, trusted)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func insertProviderOutboxEvent(t *testing.T, ctx context.Context, conn *pgx.Conn, id int64, eventType, tenantID, marketCode string, occurredAt time.Time) {
+	t.Helper()
+	payload, err := json.Marshal(map[string]any{
+		"id": "pending-" + time.Now().UTC().Format("150405.000000000"),
+		"version": 1,
+		"type": eventType,
+		"tenant_id": tenantID,
+		"occurred_at": occurredAt.UTC(),
+		"metadata": map[string]string{"market_code": marketCode, "traffic_class": "production"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = conn.Exec(ctx, `INSERT INTO outbox_events(id,event_type,payload) VALUES($1,$2,$3::jsonb)`, id, eventType, payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestQueryProviderSupplySnapshotCompletenessAndPrivacy(t *testing.T) {
+	conn, ctx := openProviderSupplyQueryTestDB(t)
+	occurredAt := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	insertProviderSupplyFact(t, ctx, conn, "verified-1", 1, "provider.verified", "private-provider-id", occurredAt, "OM", "production", false, true, true)
+	insertProviderSupplyFact(t, ctx, conn, "active-1", 2, "provider.activated", "private-provider-id", occurredAt.Add(time.Second), "OM", "production", false, true, true)
+	insertProviderOutboxEvent(t, ctx, conn, 1, "provider.verified", "tenant-a", "OM", occurredAt)
+	insertProviderOutboxEvent(t, ctx, conn, 2, "provider.activated", "tenant-a", "OM", occurredAt.Add(time.Second))
+	_, err := conn.Exec(ctx, `INSERT INTO processed_events VALUES('analytics-a',1),('analytics-a',2)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	day := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
+	snapshot, err := QueryProviderSupplySnapshot(ctx, conn, "tenant-a", "OM", day, "Europe/Berlin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snapshot.Status != "finalized" || snapshot.VerifiedActiveCount != 1 || snapshot.SourceEventCount != 2 {
+		t.Fatalf("unexpected complete snapshot: %#v", snapshot)
+	}
+	encoded, err := json.Marshal(snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(encoded), "private-provider-id") {
+		t.Fatal("provider identity leaked from aggregate snapshot")
+	}
+
+	// A relevant unprocessed source event prevents a false zero/final count.
+	insertProviderOutboxEvent(t, ctx, conn, 3, "provider.activated", "tenant-a", "OM", occurredAt.Add(2*time.Second))
+	snapshot, err = QueryProviderSupplySnapshot(ctx, conn, "tenant-a", "OM", day, "Europe/Berlin")
+	if err != nil || snapshot.Status != "incomplete" || snapshot.PendingEventCount != 1 {
+		t.Fatalf("pending source must be incomplete: snapshot=%#v err=%v", snapshot, err)
+	}
+	_, _ = conn.Exec(ctx, `DELETE FROM outbox_events WHERE id=3`)
+
+	_, err = conn.Exec(ctx, `INSERT INTO analytics_event_quarantine VALUES('tenant-a','generation-1','provider.activated','provider_supply',$1,'OM')`, occurredAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err = QueryProviderSupplySnapshot(ctx, conn, "tenant-a", "OM", day, "Europe/Berlin")
+	if err != nil || snapshot.Status != "incomplete" || snapshot.QuarantinedEventCount != 1 {
+		t.Fatalf("quarantined source must be incomplete: snapshot=%#v err=%v", snapshot, err)
+	}
+	_, _ = conn.Exec(ctx, `DELETE FROM analytics_event_quarantine`)
+
+	insertProviderSupplyFact(t, ctx, conn, "late-excluded", 4, "provider.deactivated", "private-provider-id", occurredAt.Add(3*time.Second), "OM", "production", true, false, true)
+	snapshot, err = QueryProviderSupplySnapshot(ctx, conn, "tenant-a", "OM", day, "Europe/Berlin")
+	if err != nil || snapshot.Status != "correction_required" || snapshot.LateEventCount != 1 || snapshot.LateIncludedEventCount != 0 {
+		t.Fatalf("excluded late event must require correction: snapshot=%#v err=%v", snapshot, err)
+	}
+	_, _ = conn.Exec(ctx, `DELETE FROM analytics_event_facts WHERE event_id='late-excluded'`)
+
+	insertProviderSupplyFact(t, ctx, conn, "late-included", 5, "provider.deactivated", "private-provider-id", occurredAt.Add(4*time.Second), "OM", "production", true, true, true)
+	snapshot, err = QueryProviderSupplySnapshot(ctx, conn, "tenant-a", "OM", day, "Europe/Berlin")
+	if err != nil || snapshot.Status != "corrected" || snapshot.LateEventCount != 1 || snapshot.LateIncludedEventCount != 1 {
+		t.Fatalf("included late event must mark a corrected snapshot: snapshot=%#v err=%v", snapshot, err)
+	}
+	_, _ = conn.Exec(ctx, `DELETE FROM analytics_event_facts WHERE event_id='late-included'`)
+
+	insertProviderSupplyFact(t, ctx, conn, "missing-metadata", 6, "provider.activated", "private-provider-id", occurredAt.Add(5*time.Second), "", "", false, true, true)
+	snapshot, err = QueryProviderSupplySnapshot(ctx, conn, "tenant-a", "OM", day, "Europe/Berlin")
+	if err != nil || snapshot.Status != "incomplete" || snapshot.ExcludedEventCount != 1 {
+		t.Fatalf("missing market metadata must be incomplete: snapshot=%#v err=%v", snapshot, err)
+	}
+	_, _ = conn.Exec(ctx, `DELETE FROM analytics_event_facts WHERE event_id='missing-metadata'`)
+
+	_, _ = conn.Exec(ctx, `DELETE FROM analytics_event_facts`)
+	snapshot, err = QueryProviderSupplySnapshot(ctx, conn, "tenant-a", "OM", day, "Europe/Berlin")
+	if err != nil || snapshot.Status != "unavailable" || snapshot.VerifiedActiveCount != 0 {
+		t.Fatalf("empty source must be unavailable, not zero supply: snapshot=%#v err=%v", snapshot, err)
+	}
+
+	// A current market-local day cannot be finalized before the 72-hour watermark.
+	today := time.Now()
+	snapshot, err = QueryProviderSupplySnapshot(ctx, conn, "tenant-a", "OM", today, "Europe/Berlin")
+	if err != nil || snapshot.Status != "unavailable" && snapshot.Status != "immature" {
+		t.Fatalf("current day must not be presented as finalized: snapshot=%#v err=%v", snapshot, err)
+	}
+}
