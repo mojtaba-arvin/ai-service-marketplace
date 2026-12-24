@@ -71,6 +71,7 @@ func openProviderMarketTestDB(t *testing.T) (*pgxpool.Pool,context.Context) {
         "005_pricing.sql",
         "006_provider_eligibility.sql",
         "007_market_config.sql",
+        "019_outbox_delivery.sql",
         "022_identity_memberships.sql",
         "025_auth_devices.sql",
         "052_identity_membership_lifecycle.sql",
