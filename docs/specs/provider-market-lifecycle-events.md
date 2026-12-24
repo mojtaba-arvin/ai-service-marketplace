@@ -12,7 +12,7 @@ Migration: `076_provider_lifecycle_traffic_class.sql`
 - `demo`
 - `test`
 
-Migration 076 adds the nullable column without backfilling existing markets. NULL is deliberately unavailable, never production. A platform operator with `market:configure` authority sets the class through `Store.SetMarketTrafficClass`. A tenant operator, professional, or client cannot set it. Once a market receives a non-NULL class, reclassification is rejected; create a separately governed market code when a different traffic class is required. This prevents historical production facts from silently changing classification.
+Migration 076 adds the nullable column without backfilling existing markets. NULL is deliberately unavailable, never production. New market configurations must supply an explicit class; `SaveMarket` rejects a new market without one and never defaults to production. Existing NULL rows remain unclassified until a platform operator with `market:configure` authority uses `PUT /v1/platform/markets/{market_code}/traffic-class`; the matching GET returns `traffic_class: null` until then. A tenant operator, professional, or client cannot set or read this global classification. Once a market receives a non-NULL class, reclassification is rejected; create a separately governed market code when a different traffic class is required. This prevents historical production facts from silently changing classification.
 
 The append-only `market_traffic_class_audit` records actor, previous class, new class and time. Initial classification also emits the current verified/active state for existing active provider-market memberships in the same transaction, so already-verified providers are not omitted from the event stream.
 
