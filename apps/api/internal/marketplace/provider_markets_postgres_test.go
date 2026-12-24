@@ -148,8 +148,8 @@ func createProviderMarketTestMarket(t *testing.T, ctx context.Context, pool *pgx
     t.Helper()
     code := unusedProviderMarketCode(t,ctx,pool)
     _,err := pool.Exec(ctx,`
-        INSERT INTO markets(code,default_locale,currency,timezone,policy_version,enabled)
-        VALUES($1,'en','USD','UTC','provider-market-test-1',$2)
+        INSERT INTO markets(code,default_locale,currency,timezone,policy_version,enabled,traffic_class)
+        VALUES($1,'en','USD','UTC','provider-market-test-1',$2,'test')
     `,code,enabled)
     if err != nil {
         t.Fatalf("insert test market %s: %v",code,err)
