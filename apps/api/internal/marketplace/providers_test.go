@@ -52,7 +52,10 @@ func TestProviderEligibilityPostgres(t *testing.T) {
 		enrollProviderMarketForTest(t,ctx,pool,store,provider.actor,marketCode)
 		if err=store.AddProviderServiceArea(ctx,provider.actor,provider.id,marketCode,"muscat-region","muscat-city","al-khuwair"); err!=nil { t.Fatal(err) }
 	}
-	if err=store.VerifyProviderProfile(ctx,Actor{SubjectID:identityIDs[2],TenantID:"market-b",Role:RoleOperator},provider1.ID); !errors.Is(err,ErrForbidden) {
+	var legacyMarketClass string
+if err=pool.QueryRow(ctx,`SELECT COALESCE(traffic_class,'') FROM markets WHERE code=$1`,marketCode).Scan(&legacyMarketClass);err!=nil { t.Fatal(err) }
+if legacyMarketClass!="" { t.Fatalf("legacy provider market unexpectedly has traffic class %q before platform configuration",legacyMarketClass) }
+if err=store.VerifyProviderProfile(ctx,Actor{SubjectID:identityIDs[2],TenantID:"market-b",Role:RoleOperator},provider1.ID); !errors.Is(err,ErrForbidden) {
 		t.Fatalf("cross-tenant operator must not verify profile: %v",err)
 	}
 	if err=store.VerifyProviderProfile(ctx,operator,provider1.ID); err!=nil { t.Fatal(err) }
