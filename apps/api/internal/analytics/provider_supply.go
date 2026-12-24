@@ -24,15 +24,24 @@ type ProviderLifecycleEvent struct {
 }
 
 type ProviderSupplySnapshot struct {
-	TenantID              string    `json:"tenant_id"`
-	MarketCode            string    `json:"market_code"`
-	SnapshotAt            time.Time `json:"snapshot_at"`
-	TrafficClass          string    `json:"traffic_class"`
-	PolicyVersion         string    `json:"policy_version"`
-	VerifiedActiveCount   int       `json:"verified_active_count"`
-	SourceEventCount      int       `json:"source_event_count"`
-	QuarantinedEventCount int       `json:"quarantined_event_count"`
-	Status                string    `json:"status"`
+	TenantID                     string    `json:"tenant_id"`
+	GenerationID                 string    `json:"generation_id"`
+	MarketCode                   string    `json:"market_code"`
+	SnapshotAt                   time.Time `json:"snapshot_at"`
+	TrafficClass                 string    `json:"traffic_class"`
+	PolicyVersion                string    `json:"policy_version"`
+	VerifiedActiveCount          int       `json:"verified_active_count"`
+	SourceEventCount             int       `json:"source_event_count"`
+	QuarantinedEventCount        int       `json:"quarantined_event_count"`
+	PendingEventCount            int64     `json:"pending_event_count"`
+	UntrustedEventCount          int64     `json:"untrusted_event_count"`
+	LateEventCount               int64     `json:"late_event_count"`
+	LateIncludedEventCount       int64     `json:"late_included_event_count"`
+	ExcludedEventCount           int64     `json:"excluded_event_count"`
+	DuplicateReorderConflictCount int64    `json:"duplicate_reorder_conflict_count"`
+	EventTimeWatermark           time.Time `json:"event_time_watermark"`
+	AllowedLatenessSeconds       int64     `json:"allowed_lateness_seconds"`
+	Status                       string    `json:"status"`
 }
 
 type providerLifecycleState struct {
