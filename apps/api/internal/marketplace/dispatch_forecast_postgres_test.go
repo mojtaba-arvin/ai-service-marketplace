@@ -40,7 +40,7 @@ func TestDispatchSupplyForecastAuthorizationAndGeographyFailClosedPostgres(t *te
 	}
 	defer pool.Close()
 
-	for _, name := range []string{"001_walking_skeleton.sql", "002_identity.sql", "004_catalog.sql", "007_market_config.sql", "079_notification_preferences.sql"} {
+	for _, name := range []string{"001_walking_skeleton.sql", "002_identity.sql", "004_catalog.sql", "007_market_config.sql", "022_identity_memberships.sql", "031_operator_action_grants.sql", "032_operator_permission_event_integrity.sql", "052_identity_membership_lifecycle.sql", "076_provider_lifecycle_traffic_class.sql", "079_notification_preferences.sql", "080_dispatch_capacity_controls.sql"} {
 		raw, readErr := os.ReadFile(filepath.Join("..", "..", "migrations", name))
 		if readErr != nil {
 			t.Fatal(readErr)
@@ -51,15 +51,16 @@ func TestDispatchSupplyForecastAuthorizationAndGeographyFailClosedPostgres(t *te
 	}
 
 	operator := Actor{SubjectID: "forecast-operator-" + newTestID(t), TenantID: "forecast-tenant", Role: RoleOperator}
-	if err = ensureTestOperatorGrants(ctx, pool, operator, ActionOrderAssign); err != nil {
-		t.Fatal(err)
+	phone := "+1" + fmt.Sprintf("%014d", time.Now().UnixNano()%100000000000000)
+	if _, err = pool.Exec(ctx, `INSERT INTO phone_identities(id,phone_e164) VALUES($1,$2)`, operator.SubjectID, phone); err != nil {
+		t.Fatalf("seed operator identity: %v", err)
 	}
-	capacityMigration, readErr := os.ReadFile(filepath.Join("..", "..", "migrations", "080_dispatch_capacity_controls.sql"))
-	if readErr != nil {
-		t.Fatal(readErr)
-	}
-	if _, err = execMigrationScript(ctx, pool, capacityMigration); err != nil {
-		t.Fatalf("apply 080_dispatch_capacity_controls.sql: %v", err)
+	membershipID := "forecast-membership-" + newTestID(t)
+	if _, err = pool.Exec(ctx, `
+		INSERT INTO identity_memberships(id,identity_id,tenant_id,role)
+		VALUES($1,$2,$3,'operator')
+	`, membershipID, operator.SubjectID, operator.TenantID); err != nil {
+		t.Fatalf("seed operator membership: %v", err)
 	}
 	grantID := "forecast-capacity-grant-" + newTestID(t)
 	if _, err = pool.Exec(ctx, `
@@ -67,14 +68,14 @@ func TestDispatchSupplyForecastAuthorizationAndGeographyFailClosedPostgres(t *te
 			(id,identity_id,tenant_id,action,granted_by_kind,grant_reason)
 		VALUES($1,$2,$3,$4,'system_bootstrap','Dispatch forecast integration test')
 	`, grantID, operator.SubjectID, operator.TenantID, string(ActionDispatchCapacityManage)); err != nil {
-		t.Fatal(err)
+		t.Fatalf("seed dispatch capacity grant: %v", err)
 	}
 	if _, err = pool.Exec(ctx, `
 		INSERT INTO operator_permission_events
 			(grant_id,tenant_id,identity_id,action,event_type,actor_kind,reason,after_state)
 		VALUES($1,$2,$3,$4,'granted','system_bootstrap','Dispatch forecast integration test','{"active":true}'::jsonb)
 	`, grantID, operator.TenantID, operator.SubjectID, string(ActionDispatchCapacityManage)); err != nil {
-		t.Fatal(err)
+		t.Fatalf("seed dispatch capacity grant audit: %v", err)
 	}
 	if _, err = pool.Exec(ctx, `
 		INSERT INTO markets(code,default_locale,currency,timezone,policy_version,enabled)
