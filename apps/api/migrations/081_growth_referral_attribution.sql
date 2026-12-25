@@ -9,12 +9,12 @@ ALTER TABLE orders
 CREATE TABLE growth_referral_tokens (
     id text PRIMARY KEY,
     tenant_id text NOT NULL CHECK (length(btrim(tenant_id)) BETWEEN 1 AND 120),
-    inviter_identity_id text NOT NULL REFERENCES phone_identities(id) ON DELETE RESTRICT,
+    inviter_identity_id text NOT NULL,
     token_hash bytea NOT NULL CHECK (octet_length(token_hash) = 32),
     rule_version text NOT NULL CHECK (rule_version = 'referral-first-order-v1'),
     expires_at timestamptz NOT NULL,
     disabled_at timestamptz,
-    disabled_by_identity_id text REFERENCES phone_identities(id) ON DELETE RESTRICT,
+    disabled_by_identity_id text,
     created_at timestamptz NOT NULL DEFAULT now(),
     CHECK ((disabled_at IS NULL) = (disabled_by_identity_id IS NULL)),
     UNIQUE (tenant_id, id),
@@ -28,7 +28,7 @@ CREATE TABLE growth_referral_token_audit (
     id text PRIMARY KEY,
     tenant_id text NOT NULL,
     token_id text NOT NULL,
-    actor_identity_id text NOT NULL REFERENCES phone_identities(id) ON DELETE RESTRICT,
+    actor_identity_id text NOT NULL,
     action text NOT NULL CHECK (action IN ('created', 'disabled')),
     created_at timestamptz NOT NULL DEFAULT now(),
     FOREIGN KEY (tenant_id, token_id)
@@ -42,9 +42,9 @@ CREATE TABLE growth_referral_attributions (
     id text PRIMARY KEY,
     tenant_id text NOT NULL CHECK (length(btrim(tenant_id)) BETWEEN 1 AND 120),
     referral_token_id text NOT NULL,
-    order_id text NOT NULL UNIQUE REFERENCES orders(id) ON DELETE RESTRICT,
-    inviter_identity_id text NOT NULL REFERENCES phone_identities(id) ON DELETE RESTRICT,
-    invitee_identity_id text NOT NULL REFERENCES phone_identities(id) ON DELETE RESTRICT,
+    order_id text NOT NULL UNIQUE,
+    inviter_identity_id text NOT NULL,
+    invitee_identity_id text NOT NULL,
     rule_version text NOT NULL CHECK (rule_version = 'referral-first-order-v1'),
     created_at timestamptz NOT NULL DEFAULT now(),
     FOREIGN KEY (tenant_id, referral_token_id)
@@ -123,3 +123,6 @@ REVOKE UPDATE, DELETE, TRUNCATE ON growth_referral_token_audit FROM PUBLIC;
 REVOKE UPDATE, DELETE, TRUNCATE ON growth_referral_attributions FROM PUBLIC;
 REVOKE UPDATE, DELETE, TRUNCATE ON growth_referral_reward_claims FROM PUBLIC;
 REVOKE DELETE, TRUNCATE ON growth_referral_tokens FROM PUBLIC;
+CREATE TRIGGER growth_referral_tokens_no_delete
+    BEFORE DELETE OR TRUNCATE ON growth_referral_tokens
+    FOR EACH STATEMENT EXECUTE FUNCTION reject_growth_referral_immutable_mutation();
