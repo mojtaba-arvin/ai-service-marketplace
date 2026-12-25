@@ -55,7 +55,7 @@ var requiredEventDataFields = map[string][]string{
 }
 
 var eventDataFields = map[string]map[string]struct{}{
-	"order.created": set("order_id","status","price_version_id","scheduled_at","service_form_version_id"),
+	"order.created": set("order_id","status","price_version_id","scheduled_at","service_form_version_id","regional_dimensions_status","region_code","city_code","area_code"),
 	"order.state_changed": set("order_id","from","to"),
 	"order.provider_assigned": set("order_id","provider_id","assignment_id","offer_id"),
 	"order.cancelled": set("order_id","from","to","cancellation_id"),
@@ -98,6 +98,45 @@ func providerServiceAreaEventErrorCode(domain outbox.DomainEvent) string {
 		return "provider_service_area_identity_mismatch"
 	}
 	return ""
+}
+
+func orderCreatedRegionalDataErrorCode(raw json.RawMessage) (bool,string) {
+	var data map[string]json.RawMessage
+	if err:=json.Unmarshal(raw,&data);err!=nil { return false,"invalid_order_created_data" }
+	var scheduledAt string
+	if err:=json.Unmarshal(data["scheduled_at"],&scheduledAt);err!=nil {
+		return false,"invalid_order_scheduled_at"
+	}
+	if _,err:=time.Parse(time.RFC3339Nano,scheduledAt);err!=nil {
+		return false,"invalid_order_scheduled_at"
+	}
+	regionRaw,hasRegion:=data["region_code"]
+	cityRaw,hasCity:=data["city_code"]
+	areaRaw,hasArea:=data["area_code"]
+	hasAny:=hasRegion||hasCity||hasArea
+	statusRaw,hasStatus:=data["regional_dimensions_status"]
+	if !hasStatus {
+		if hasAny { return false,"missing_regional_dimensions_status" }
+		return false,""
+	}
+	var status string
+	if err:=json.Unmarshal(statusRaw,&status);err!=nil { return false,"invalid_regional_dimensions_status" }
+	switch status {
+	case "catalog_unavailable","node_unavailable":
+		if hasAny { return false,"unvalidated_regional_dimensions_present" }
+		return false,""
+	case "validated":
+		if !hasRegion||!hasCity||!hasArea { return false,"incomplete_regional_dimensions" }
+		for key,rawValue:=range map[string]json.RawMessage{"region_code":regionRaw,"city_code":cityRaw,"area_code":areaRaw} {
+			var value string
+			if err:=json.Unmarshal(rawValue,&value);err!=nil || value!=strings.TrimSpace(value) || !geographyNodeCodePattern.MatchString(value) {
+				return false,"invalid_"+key
+			}
+		}
+		return true,""
+	default:
+		return false,"invalid_regional_dimensions_status"
+	}
 }
 
 func (p Projector) Handle(ctx context.Context,tx pgx.Tx,event outbox.Event) error {
@@ -175,6 +214,12 @@ func (p Projector) Handle(ctx context.Context,tx pgx.Tx,event outbox.Event) erro
 		}
 		if reason := providerServiceAreaEventErrorCode(domain); reason != "" {
 			return p.quarantine(ctx, tx, event, reason)
+		}
+	}
+
+	if domain.Type=="order.created" {
+		if _,reason:=orderCreatedRegionalDataErrorCode(domain.Data);reason!="" {
+			return p.quarantine(ctx,tx,event,reason)
 		}
 	}
 
