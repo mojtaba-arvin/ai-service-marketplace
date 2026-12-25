@@ -23,7 +23,7 @@ func TestCustomerScheduledOrderAggregatePostgres(t *testing.T) {
 	pool,err:=pgxpool.New(ctx,dsn)
 	if err!=nil { t.Fatal(err) }
 	defer pool.Close()
-	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","004_catalog.sql","005_pricing.sql","007_market_config.sql","008_catalog_localization.sql","015_order_schedule.sql","022_identity_memberships.sql","023_order_tenant_scope.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","052_identity_membership_lifecycle.sql","064_identity_address_book.sql"} {
+	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","004_catalog.sql","005_pricing.sql","007_market_config.sql","008_catalog_localization.sql","015_order_schedule.sql","022_identity_memberships.sql","023_order_tenant_scope.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","052_identity_membership_lifecycle.sql","064_identity_address_book.sql","076_provider_lifecycle_traffic_class.sql"} {
 		migration,readErr:=os.ReadFile(filepath.Join("..","..","migrations",name))
 		if readErr!=nil { t.Fatal(readErr) }
 		if _,err=execMigrationScript(ctx, pool, migration); err!=nil { t.Fatalf("apply %s: %v",name,err) }
@@ -102,16 +102,57 @@ func TestCustomerScheduledOrderAggregatePostgres(t *testing.T) {
 		Data map[string]json.RawMessage `json:"data"`
 	}
 	if err=json.Unmarshal(eventPayload,&envelope);err!=nil { t.Fatalf("scheduled-order outbox row must be a canonical event envelope: %v payload=%s",err,eventPayload) }
+	var expectedTrafficClass string
+	if err=pool.QueryRow(ctx,`SELECT COALESCE(traffic_class,'') FROM markets WHERE code='OM'`).Scan(&expectedTrafficClass);err!=nil { t.Fatal(err) }
 	if envelope.ID=="" || envelope.Type!="order.created" || envelope.Version!=1 || envelope.TenantID!=customer.TenantID ||
-		envelope.Aggregate.Type!="order" || envelope.Aggregate.ID!=subscriptionOrder.ID || envelope.Metadata["market_code"]!="OM" {
-		t.Fatalf("scheduled-order canonical envelope identity/metadata mismatch: %#v",envelope)
+		envelope.Aggregate.Type!="order" || envelope.Aggregate.ID!=subscriptionOrder.ID ||
+		envelope.Metadata["market_code"]!="OM" || envelope.Metadata["traffic_class"]!=expectedTrafficClass {
+		t.Fatalf("scheduled-order canonical envelope identity/metadata mismatch: %#v expected traffic=%q",envelope,expectedTrafficClass)
 	}
-	for _,key:=range []string{"order_id","status","price_version_id","scheduled_at"} {
+	for _,key:=range []string{"order_id","status","price_version_id","scheduled_at","region_code","city_code","area_code"} {
 		if _,ok:=envelope.Data[key];!ok { t.Fatalf("canonical scheduled-order data is missing %q: %#v",key,envelope.Data) }
 	}
-	for _,key:=range []string{"country_code","region_code","city_code","area_code"} {
-		if _,ok:=envelope.Data[key];ok { t.Fatalf("operational service-area field %q must not leak into canonical event data",key) }
+	for key,want:=range map[string]string{"region_code":"Muscat","city_code":"Muscat","area_code":"Al-Khuwair"} {
+		var got string
+		if err=json.Unmarshal(envelope.Data[key],&got);err!=nil || got!=want {
+			t.Fatalf("canonical %s=%q, want %q (err=%v)",key,got,want,err)
+		}
 	}
+	for _,key:=range []string{"country_code","saved_address_id","address_line1","formatted_address","latitude","longitude","customer_id","customer_phone","form_answers"} {
+		if _,ok:=envelope.Data[key];ok { t.Fatalf("private/operational field %q must not leak into canonical event data",key) }
+	}
+	// A classified market must be copied from persisted market configuration,
+	// never guessed from the caller or deployment environment.
+	trafficMarket := ""
+	for _,candidate := range []string{"ZZ","QZ","ZX","QQ","XQ","XZ","ZQ","QX"} {
+		var exists bool
+		if err=pool.QueryRow(ctx,`SELECT EXISTS(SELECT 1 FROM markets WHERE code=$1)`,candidate).Scan(&exists);err!=nil { t.Fatal(err) }
+		if !exists { trafficMarket=candidate; break }
+	}
+	if trafficMarket=="" { t.Fatal("could not find an unused market code for traffic-class event verification") }
+	if _,err=pool.Exec(ctx,`INSERT INTO markets(code,default_locale,currency,timezone,policy_version,enabled,traffic_class)
+		VALUES($1,'en','OMR','Asia/Muscat','scheduled-traffic-test-v1',true,'test')`,trafficMarket);err!=nil { t.Fatal(err) }
+	if _,err=pool.Exec(ctx,`INSERT INTO market_locales(market_code,locale,is_default) VALUES($1,'en',true)`,trafficMarket);err!=nil { t.Fatal(err) }
+	if _,err=pool.Exec(ctx,`INSERT INTO market_category_visibility(market_code,category_id,visible) VALUES($1,$2,true)`,trafficMarket,category.ID);err!=nil { t.Fatal(err) }
+	trafficOrder,trafficCreated,trafficErr:=store.CreateScheduledOrder(ctx,customer,
+		"regional-demand-traffic-class-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,scheduled.Add(6*time.Hour),
+		trafficMarket,"Muscat","Muscat","Al-Khuwair")
+	if trafficErr!=nil || !trafficCreated { t.Fatalf("create classified-market order: %#v created=%v err=%v",trafficOrder,trafficCreated,trafficErr) }
+	var trafficPayload []byte
+	if err=pool.QueryRow(ctx,`SELECT payload FROM outbox_events WHERE aggregate_type='order' AND aggregate_id=$1 AND event_type='order.created'`,trafficOrder.ID).Scan(&trafficPayload);err!=nil { t.Fatal(err) }
+	var trafficEnvelope struct {
+		Metadata map[string]string `json:"metadata"`
+		Data map[string]json.RawMessage `json:"data"`
+	}
+	if err=json.Unmarshal(trafficPayload,&trafficEnvelope);err!=nil { t.Fatal(err) }
+	if trafficEnvelope.Metadata["market_code"]!=trafficMarket || trafficEnvelope.Metadata["traffic_class"]!="test" {
+		t.Fatalf("event traffic classification must match persisted market config: %#v",trafficEnvelope.Metadata)
+	}
+	for key,want:=range map[string]string{"region_code":"Muscat","city_code":"Muscat","area_code":"Al-Khuwair"} {
+		var got string
+		if err=json.Unmarshal(trafficEnvelope.Data[key],&got);err!=nil || got!=want { t.Fatalf("classified order %s=%q want %q err=%v",key,got,want,err) }
+	}
+
 	subscriptionReplay,subscriptionWasCreated,err:=store.CreateScheduledOrderFromSubscription(ctx,customer,subscriptionKey,menu.ID,firstPriceVersion.ID,
 		subscriptionSchedule,"OM","Muscat","Muscat","Al-Khuwair",addressID,nil)
 	if err!=nil || subscriptionWasCreated || subscriptionReplay.ID!=subscriptionOrder.ID { t.Fatalf("subscription occurrence replay failed: %#v created=%v err=%v",subscriptionReplay,subscriptionWasCreated,err) }
