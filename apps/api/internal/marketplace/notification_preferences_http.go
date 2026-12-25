@@ -34,6 +34,9 @@ func (h *Handler) notificationPreferenceActor(r *http.Request) (Actor, error) {
 	if errors.Is(err, ErrSessionInvalid) {
 		return Actor{}, err
 	}
+	if !errors.Is(err, ErrMembershipNotFound) && !errors.Is(err, ErrForbidden) {
+		return Actor{}, err
+	}
 	return h.actorForRole(r, RoleProfessional)
 }
 
