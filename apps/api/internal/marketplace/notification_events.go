@@ -76,7 +76,7 @@ func appendTransactionalNotification(
 func appendDomainNotificationEvent(
 	ctx context.Context, tx pgx.Tx, eventID, notificationID, tenantID string, data json.RawMessage,
 ) error {
-	_, err = outbox.AppendDomainEvent(ctx, tx, outbox.DomainEvent{
+	_, err := outbox.AppendDomainEvent(ctx, tx, outbox.DomainEvent{
 		ID: eventID,
 		Type: "notification.requested",
 		Version: 1,
