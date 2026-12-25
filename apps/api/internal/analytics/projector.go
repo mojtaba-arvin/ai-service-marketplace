@@ -49,6 +49,8 @@ var requiredEventDataFields = map[string][]string{
 	"provider.deactivated":{"provider_id"},
 	"provider.revoked":{"provider_id"},
 	"provider.service_area_changed":{"provider_id","service_area_id","action","region_code","city_code","area_code"},
+	"provider.service_area_baseline":{"provider_id","service_area_id","baseline_id","source_revision","catalog_version","catalog_revision","baseline_at","source_updated_at","region_code","city_code","area_code"},
+	"provider.service_area_coverage_attested":{"baseline_id","source_revision","catalog_version","catalog_revision","baseline_at"},
 	"dispatch.offer_created":{"offer_id","order_id","provider_id","expires_at"},
 	"dispatch.offer_declined":{"offer_id","order_id","provider_id"},
 	"dispatch.offer_expired":{"offer_id","order_id"},
@@ -66,6 +68,8 @@ var eventDataFields = map[string]map[string]struct{}{
 	"provider.deactivated": set("provider_id"),
 	"provider.revoked": set("provider_id"),
 	"provider.service_area_changed": set("provider_id","service_area_id","action","region_code","city_code","area_code","active","version","previous_region_code","previous_city_code","previous_area_code","previous_active","previous_version"),
+	"provider.service_area_baseline": set("provider_id","service_area_id","baseline_id","source_revision","catalog_version","catalog_revision","baseline_at","source_updated_at","region_code","city_code","area_code","active","version"),
+	"provider.service_area_coverage_attested": set("baseline_id","source_revision","catalog_version","catalog_revision","baseline_at","source_high_watermark","expected_area_count"),
 	"dispatch.offer_created": set("offer_id","order_id","provider_id","expires_at"),
 	"dispatch.offer_declined": set("offer_id","order_id","provider_id"),
 	"dispatch.offer_expired": set("offer_id","order_id"),
@@ -98,6 +102,96 @@ func providerServiceAreaEventErrorCode(domain outbox.DomainEvent) string {
 		return "provider_service_area_identity_mismatch"
 	}
 	return ""
+}
+
+
+var (
+    providerServiceAreaBaselineIDPattern = regexp.MustCompile("^psa-[a-f0-9]{32}$")
+    providerServiceAreaSHA256Pattern = regexp.MustCompile("^[a-f0-9]{64}$")
+)
+
+type providerServiceAreaBaselineProjectionData struct {
+    ProviderID string `json:"provider_id"`
+    ServiceAreaID string `json:"service_area_id"`
+    BaselineID string `json:"baseline_id"`
+    SourceRevision string `json:"source_revision"`
+    CatalogVersion string `json:"catalog_version"`
+    CatalogRevision string `json:"catalog_revision"`
+    BaselineAt time.Time `json:"baseline_at"`
+    SourceUpdatedAt time.Time `json:"source_updated_at"`
+    RegionCode string `json:"region_code"`
+    CityCode string `json:"city_code"`
+    AreaCode string `json:"area_code"`
+    Active *bool `json:"active"`
+    Version *int `json:"version"`
+}
+
+type providerServiceAreaCoverageProjectionData struct {
+    BaselineID string `json:"baseline_id"`
+    SourceRevision string `json:"source_revision"`
+    CatalogVersion string `json:"catalog_version"`
+    CatalogRevision string `json:"catalog_revision"`
+    BaselineAt time.Time `json:"baseline_at"`
+    SourceHighWatermark *time.Time `json:"source_high_watermark"`
+    ExpectedAreaCount *int `json:"expected_area_count"`
+}
+
+func providerServiceAreaBaselineProjectionErrorCode(domain outbox.DomainEvent) string {
+    if domain.Aggregate.Type != "provider_service_area_baseline" || strings.TrimSpace(domain.Aggregate.ID) == "" {
+        return "invalid_provider_service_area_baseline_aggregate"
+    }
+    var data providerServiceAreaBaselineProjectionData
+    if err := json.Unmarshal(domain.Data,&data); err != nil {
+        return "invalid_provider_service_area_baseline_data"
+    }
+    if strings.TrimSpace(data.ProviderID)=="" || len(data.ProviderID)>120 ||
+        strings.TrimSpace(data.ServiceAreaID)=="" || len(data.ServiceAreaID)>120 ||
+        data.ServiceAreaID!=domain.Aggregate.ID {
+        return "invalid_provider_service_area_baseline_identity"
+    }
+    if !providerServiceAreaBaselineIDPattern.MatchString(data.BaselineID) ||
+        !providerServiceAreaSHA256Pattern.MatchString(data.SourceRevision) ||
+        !providerServiceAreaSHA256Pattern.MatchString(data.CatalogRevision) ||
+        strings.TrimSpace(data.CatalogVersion)=="" || len(data.CatalogVersion)>120 {
+        return "invalid_provider_service_area_baseline_revision"
+    }
+    if data.BaselineAt.IsZero() || !data.BaselineAt.Equal(domain.OccurredAt) ||
+        data.SourceUpdatedAt.IsZero() || data.SourceUpdatedAt.After(data.BaselineAt) {
+        return "invalid_provider_service_area_baseline_time"
+    }
+    if data.Active==nil || data.Version==nil || *data.Version<1 {
+        return "invalid_provider_service_area_baseline_state"
+    }
+    for _,code := range []string{data.RegionCode,data.CityCode,data.AreaCode} {
+        if strings.TrimSpace(code)!=code || !geographyNodeCodePattern.MatchString(code) {
+            return "invalid_provider_service_area_baseline_geography"
+        }
+    }
+    return ""
+}
+
+func providerServiceAreaCoverageProjectionErrorCode(domain outbox.DomainEvent) string {
+    if domain.Aggregate.Type != "provider_service_area_coverage" || strings.TrimSpace(domain.Aggregate.ID) == "" {
+        return "invalid_provider_service_area_coverage_aggregate"
+    }
+    var data providerServiceAreaCoverageProjectionData
+    if err := json.Unmarshal(domain.Data,&data); err != nil {
+        return "invalid_provider_service_area_coverage_data"
+    }
+    if !providerServiceAreaBaselineIDPattern.MatchString(data.BaselineID) || data.BaselineID!=domain.Aggregate.ID ||
+        !providerServiceAreaSHA256Pattern.MatchString(data.SourceRevision) ||
+        !providerServiceAreaSHA256Pattern.MatchString(data.CatalogRevision) ||
+        strings.TrimSpace(data.CatalogVersion)=="" || len(data.CatalogVersion)>120 {
+        return "invalid_provider_service_area_coverage_revision"
+    }
+    if data.BaselineAt.IsZero() || !data.BaselineAt.Equal(domain.OccurredAt) ||
+        data.ExpectedAreaCount==nil || *data.ExpectedAreaCount<0 || *data.ExpectedAreaCount>10000 {
+        return "invalid_provider_service_area_coverage_count_or_time"
+    }
+    if data.SourceHighWatermark!=nil && (data.SourceHighWatermark.IsZero() || data.SourceHighWatermark.After(data.BaselineAt)) {
+        return "invalid_provider_service_area_coverage_high_watermark"
+    }
+    return ""
 }
 
 func orderCreatedRegionalDataErrorCode(raw json.RawMessage) (bool,string) {
@@ -213,6 +307,24 @@ func (p Projector) Handle(ctx context.Context,tx pgx.Tx,event outbox.Event) erro
 			return p.quarantine(ctx, tx, event, "missing_provider_supply_metadata")
 		}
 		if reason := providerServiceAreaEventErrorCode(domain); reason != "" {
+			return p.quarantine(ctx, tx, event, reason)
+		}
+	}
+
+	if domain.Type == "provider.service_area_baseline" {
+		if marketCode == "" || trafficClass == "" {
+			return p.quarantine(ctx, tx, event, "missing_provider_supply_metadata")
+		}
+		if reason := providerServiceAreaBaselineProjectionErrorCode(domain); reason != "" {
+			return p.quarantine(ctx, tx, event, reason)
+		}
+	}
+
+	if domain.Type == "provider.service_area_coverage_attested" {
+		if marketCode == "" || trafficClass == "" {
+			return p.quarantine(ctx, tx, event, "missing_provider_supply_metadata")
+		}
+		if reason := providerServiceAreaCoverageProjectionErrorCode(domain); reason != "" {
 			return p.quarantine(ctx, tx, event, reason)
 		}
 	}

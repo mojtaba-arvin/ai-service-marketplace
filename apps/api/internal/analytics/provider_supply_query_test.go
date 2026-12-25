@@ -337,3 +337,123 @@ func TestQueryProviderSupplySnapshotUsesRepeatableReadDuringConcurrentDelivery(t
 	if err != nil { t.Fatal(err) }
 	if second.SourceEventCount != 2 || second.VerifiedActiveCount != 1 || second.Status != "finalized" { t.Fatalf("committed delivery was not visible atomically to the next snapshot: %+v", second) }
 }
+
+func insertRegionalProviderSupplyFact(t *testing.T,ctx context.Context,conn *pgx.Conn,id string,outboxID int64,eventType string,occurredAt time.Time,data map[string]any) {
+	t.Helper()
+	raw,err:=json.Marshal(data)
+	if err!=nil{t.Fatal(err)}
+	_,err=conn.Exec(ctx,`
+		INSERT INTO analytics_event_facts
+			(tenant_id,generation_id,event_id,outbox_event_id,event_type,occurred_at,market_code,traffic_class,
+			 data,event_time_family,included_in_metrics,late_arrival,ingested_at,ingestion_time_trusted)
+		VALUES('tenant-a','generation-1',$1,$2,$3,$4::timestamptz,'OM','production',
+		       $5::jsonb,'provider_supply',true,false,$4::timestamptz + interval '1 minute',true)
+	`,id,outboxID,eventType,occurredAt,raw)
+	if err!=nil{t.Fatal(err)}
+}
+
+func insertRegionalProviderOutboxEvent(t *testing.T,ctx context.Context,conn *pgx.Conn,id int64,eventID,eventType string,occurredAt time.Time,data map[string]any,aggregate map[string]string,processed bool) {
+	t.Helper()
+	payload,err:=json.Marshal(map[string]any{
+		"id":eventID,"version":1,"type":eventType,"tenant_id":"tenant-a","occurred_at":occurredAt.UTC(),
+		"aggregate":aggregate,"data":data,
+		"metadata":map[string]string{"market_code":"OM","traffic_class":"production"},
+	})
+	if err!=nil{t.Fatal(err)}
+	if _,err=conn.Exec(ctx,`INSERT INTO outbox_events(id,event_type,payload) VALUES($1,$2,$3::jsonb)`,id,eventType,payload);err!=nil{t.Fatal(err)}
+	if processed {
+		if _,err=conn.Exec(ctx,`INSERT INTO processed_events(consumer_name,event_id) VALUES('analytics-a',$1)`,id);err!=nil{t.Fatal(err)}
+	}
+}
+
+func TestQueryRegionalProviderSupplySnapshotVerifiesCoverageAndGenerationCompleteness(t *testing.T) {
+	conn,ctx:=openProviderSupplyQueryTestDB(t)
+	location,err:=time.LoadLocation("Europe/Berlin")
+	if err!=nil{t.Fatal(err)}
+	day:=time.Now().In(location).AddDate(0,0,-5)
+	_,periodEnd,err:=MarketLocalDayBounds(day,"Europe/Berlin")
+	if err!=nil{t.Fatal(err)}
+	snapshotAt:=periodEnd.Add(-time.Nanosecond)
+	// PostgreSQL timestamptz stores microsecond precision; mirror the producer's database timestamp.
+	baselineAt:=snapshotAt.Add(-2*time.Hour).Truncate(time.Microsecond)
+	sourceUpdatedAt:=baselineAt.Add(-time.Hour)
+	catalogRevision:=strings.Repeat("a",64)
+	baselineData:=providerSupplyEventData{
+		ProviderID:"private-provider-id",ServiceAreaID:"private-service-area-id",
+		RegionCode:"region-1",CityCode:"city-1",AreaCode:"area-1",Active:true,Version:1,
+		CatalogVersion:"geo-v1",CatalogRevision:catalogRevision,
+		BaselineAt:&baselineAt,SourceUpdatedAt:&sourceUpdatedAt,
+	}
+	baselineEvent:=RegionalProviderSupplyEvent{
+		ID:"regional-baseline-row",TenantID:"tenant-a",MarketCode:"OM",TrafficClass:"production",
+		Type:"provider.service_area_baseline",OccurredAt:baselineAt,Data:baselineData,
+	}
+	sourceRevision,sourceHighWatermark,err:=providerSupplyBaselineSourceRevision(
+		"tenant-a","OM","production","geo-v1",catalogRevision,[]RegionalProviderSupplyEvent{baselineEvent},
+	)
+	if err!=nil{t.Fatal(err)}
+	baselineID:=providerSupplyBaselineID("tenant-a","OM",sourceRevision)
+	baselineData.BaselineID=baselineID
+	baselineData.SourceRevision=sourceRevision
+	baselineDataMap:=map[string]any{
+		"provider_id":baselineData.ProviderID,"service_area_id":baselineData.ServiceAreaID,
+		"baseline_id":baselineID,"source_revision":sourceRevision,"catalog_version":"geo-v1",
+		"catalog_revision":catalogRevision,"baseline_at":baselineAt.UTC(),"source_updated_at":sourceUpdatedAt.UTC(),
+		"region_code":"region-1","city_code":"city-1","area_code":"area-1","active":true,"version":1,
+	}
+	markerData:=map[string]any{
+		"baseline_id":baselineID,"source_revision":sourceRevision,"catalog_version":"geo-v1",
+		"catalog_revision":catalogRevision,"baseline_at":baselineAt.UTC(),
+		"source_high_watermark":sourceHighWatermark.UTC(),"expected_area_count":1,
+	}
+	verifiedAt:=baselineAt.Add(-2*time.Hour)
+	activatedAt:=baselineAt.Add(-time.Hour)
+	lifecycleData:=map[string]any{"provider_id":"private-provider-id"}
+	insertRegionalProviderSupplyFact(t,ctx,conn,"regional-verified",1,"provider.verified",verifiedAt,lifecycleData)
+	insertRegionalProviderSupplyFact(t,ctx,conn,"regional-activated",2,"provider.activated",activatedAt,lifecycleData)
+	insertRegionalProviderSupplyFact(t,ctx,conn,"regional-baseline-row",3,providerServiceAreaBaselineEventType,baselineAt,baselineDataMap)
+	insertRegionalProviderSupplyFact(t,ctx,conn,"regional-coverage-marker",4,providerServiceAreaCoverageAttestedEventType,baselineAt,markerData)
+	insertRegionalProviderOutboxEvent(t,ctx,conn,1,"regional-verified","provider.verified",verifiedAt,lifecycleData,map[string]string{"type":"provider","id":"private-provider-id"},true)
+	insertRegionalProviderOutboxEvent(t,ctx,conn,2,"regional-activated","provider.activated",activatedAt,lifecycleData,map[string]string{"type":"provider","id":"private-provider-id"},true)
+	insertRegionalProviderOutboxEvent(t,ctx,conn,3,"regional-baseline-row",providerServiceAreaBaselineEventType,baselineAt,baselineDataMap,map[string]string{"type":"provider_service_area_baseline","id":"private-service-area-id"},true)
+	insertRegionalProviderOutboxEvent(t,ctx,conn,4,"regional-coverage-marker",providerServiceAreaCoverageAttestedEventType,baselineAt,markerData,map[string]string{"type":"provider_service_area_coverage","id":baselineID},true)
+
+	snapshot,err:=QueryRegionalProviderSupplySnapshot(ctx,conn,"tenant-a","OM","production","region-1","","",day,"Europe/Berlin")
+	if err!=nil{t.Fatal(err)}
+	if snapshot.Status!="finalized"||snapshot.SourceCoverageStatus!="attested"||
+		snapshot.VerifiedActiveCount!=1||snapshot.ExpectedAreaCount!=1||snapshot.ObservedBaselineAreaCount!=1||
+		snapshot.BaselineID!=baselineID||snapshot.SourceRevision!=sourceRevision {
+		t.Fatalf("complete baseline generation was not attested: %#v",snapshot)
+	}
+	encoded,err:=json.Marshal(snapshot)
+	if err!=nil{t.Fatal(err)}
+	if strings.Contains(string(encoded),"private-provider-id")||strings.Contains(string(encoded),"private-service-area-id") {
+		t.Fatal("regional supply snapshot leaked provider or service-area identity")
+	}
+
+	// Removing the marker must not turn a mature event-time watermark into coverage.
+	if _,err=conn.Exec(ctx,`DELETE FROM analytics_event_facts WHERE event_id='regional-coverage-marker'`);err!=nil{t.Fatal(err)}
+	if _,err=conn.Exec(ctx,`DELETE FROM outbox_events WHERE id=4`);err!=nil{t.Fatal(err)}
+	if _,err=conn.Exec(ctx,`DELETE FROM processed_events WHERE event_id=4`);err!=nil{t.Fatal(err)}
+	snapshot,err=QueryRegionalProviderSupplySnapshot(ctx,conn,"tenant-a","OM","production","region-1","","",day,"Europe/Berlin")
+	if err!=nil||snapshot.Status!="incomplete"||snapshot.SourceCoverageStatus!="unattested"||snapshot.SourceCoverageGapCount==0 {
+		t.Fatalf("missing coverage marker must remain unattested: %#v err=%v",snapshot,err)
+	}
+
+	// Restore a marker with a wrong expected count; the baseline row-set check must reject it.
+	markerData["expected_area_count"]=2
+	insertRegionalProviderSupplyFact(t,ctx,conn,"regional-coverage-marker-bad",4,providerServiceAreaCoverageAttestedEventType,baselineAt,markerData)
+	insertRegionalProviderOutboxEvent(t,ctx,conn,4,"regional-coverage-marker-bad",providerServiceAreaCoverageAttestedEventType,baselineAt,markerData,map[string]string{"type":"provider_service_area_coverage","id":baselineID},true)
+	snapshot,err=QueryRegionalProviderSupplySnapshot(ctx,conn,"tenant-a","OM","production","region-1","","",day,"Europe/Berlin")
+	if err!=nil||snapshot.Status!="incomplete"||snapshot.SourceCoverageStatus!="unattested"||snapshot.SourceCoverageGapCount==0 {
+		t.Fatalf("mismatched baseline row count must remain unattested: %#v err=%v",snapshot,err)
+	}
+
+	// A stale event-time watermark prevents the same otherwise-valid marker from
+	// being presented as an attested, final source.
+	today:=time.Now().In(location)
+	snapshot,err=QueryRegionalProviderSupplySnapshot(ctx,conn,"tenant-a","OM","production","region-1","","",today,"Europe/Berlin")
+	if err!=nil||snapshot.Status!="immature"||snapshot.SourceCoverageStatus!="unattested" {
+		t.Fatalf("stale watermark must withhold coverage attestation: %#v err=%v",snapshot,err)
+	}
+}

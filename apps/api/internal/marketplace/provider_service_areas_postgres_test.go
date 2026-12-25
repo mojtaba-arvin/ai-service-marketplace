@@ -444,3 +444,401 @@ func TestProviderServiceAreaChangedV1Schema(t *testing.T) {
         }
     }
 }
+
+
+func TestProviderServiceAreaCoverageBaselinePostgres(t *testing.T) {
+    pool,ctx := openProviderMarketTestDB(t)
+    installProviderServiceAreaMigration(t,ctx,pool)
+    store := &Store{DB:pool}
+    suffix := fmt.Sprint(time.Now().UnixNano())
+    tenantID := "provider-service-area-baseline-" + suffix
+    actor,_,_ := createProviderMarketTestActor(t,ctx,pool,store,tenantID,"+1966","Baseline professional")
+    marketCode := createProviderMarketTestMarket(t,ctx,pool,true)
+    writeProviderServiceAreaCatalog(t,marketCode)
+    if _,_,err := store.SetProviderMarketMembership(ctx,actor,marketCode); err != nil {
+        t.Fatalf("enroll baseline provider market: %v",err)
+    }
+
+    first,created,err := store.CreateProviderServiceArea(ctx,actor,marketCode,"region-1","city-1","area-1")
+    if err != nil || !created { t.Fatalf("create first baseline area: %#v created=%v err=%v",first,created,err) }
+    second,created,err := store.CreateProviderServiceArea(ctx,actor,marketCode,"region-2","city-2","area-3")
+    if err != nil || !created { t.Fatalf("create second baseline area: %#v created=%v err=%v",second,created,err) }
+    second,err = store.DeactivateProviderServiceArea(ctx,actor,second.ID,1)
+    if err != nil || second.Active || second.Version != 2 {
+        t.Fatalf("deactivate second baseline area: %#v err=%v",second,err)
+    }
+
+    baseline,err := store.EmitProviderServiceAreaBaseline(ctx,tenantID,marketCode)
+    if err != nil { t.Fatalf("emit baseline: %v",err) }
+    if baseline.AlreadyEmitted || baseline.ExpectedAreaCount != 2 || !strings.HasPrefix(baseline.BaselineID,"psa-") ||
+        len(baseline.SourceRevision) != 64 || len(baseline.CatalogRevision) != 64 ||
+        baseline.CatalogVersion != "service-area-test-1" || baseline.TrafficClass != "test" ||
+        baseline.BaselineAt.IsZero() || baseline.SourceHighWatermark == nil {
+        t.Fatalf("invalid baseline result: %#v",baseline)
+    }
+    if baseline.SourceHighWatermark.After(baseline.BaselineAt) {
+        t.Fatalf("source high-watermark %s is after baseline time %s",baseline.SourceHighWatermark,baseline.BaselineAt)
+    }
+
+    readBaselineEvents := func() ([]providerServiceAreaEventEnvelope,[]providerServiceAreaEventEnvelope) {
+        t.Helper()
+        rows,queryErr := pool.Query(ctx,`
+            SELECT payload FROM outbox_events
+            WHERE event_type IN ($1,$2) AND payload->>'tenant_id'=$3
+              AND payload->'metadata'->>'market_code'=$4
+            ORDER BY id
+        `,providerServiceAreaBaselineEventType,providerServiceAreaCoverageAttestedEventType,tenantID,marketCode)
+        if queryErr != nil { t.Fatal(queryErr) }
+        defer rows.Close()
+        baselineEvents := make([]providerServiceAreaEventEnvelope,0)
+        markers := make([]providerServiceAreaEventEnvelope,0)
+        for rows.Next() {
+            var raw []byte
+            if scanErr := rows.Scan(&raw); scanErr != nil { t.Fatal(scanErr) }
+            var event providerServiceAreaEventEnvelope
+            if decodeErr := json.Unmarshal(raw,&event); decodeErr != nil { t.Fatal(decodeErr) }
+            if event.Type == providerServiceAreaBaselineEventType { baselineEvents = append(baselineEvents,event) }
+            if event.Type == providerServiceAreaCoverageAttestedEventType { markers = append(markers,event) }
+        }
+        if rows.Err() != nil { t.Fatal(rows.Err()) }
+        return baselineEvents,markers
+    }
+
+    baselineEvents,markers := readBaselineEvents()
+    if len(baselineEvents) != 2 || len(markers) != 1 {
+        t.Fatalf("baseline facts=%d markers=%d; want 2 and 1",len(baselineEvents),len(markers))
+    }
+    activeByArea := map[string]bool{}
+    for _,event := range baselineEvents {
+        if event.ID == "" || event.TenantID != tenantID || event.Type != providerServiceAreaBaselineEventType ||
+            event.Version != 1 || event.OccurredAt.IsZero() ||
+            event.Aggregate.Type != "provider_service_area_baseline" ||
+            event.Data["baseline_id"] != baseline.BaselineID ||
+            event.Data["source_revision"] != baseline.SourceRevision ||
+            event.Data["catalog_version"] != baseline.CatalogVersion ||
+            event.Data["catalog_revision"] != baseline.CatalogRevision ||
+            event.Metadata["market_code"] != marketCode || event.Metadata["traffic_class"] != "test" {
+            t.Fatalf("invalid baseline row envelope: %#v",event)
+        }
+        if event.Data["action"] != nil {
+            t.Fatalf("baseline row was mislabeled as a historical transition: %#v",event.Data)
+        }
+        areaID,ok := event.Data["service_area_id"].(string)
+        if !ok || areaID == "" || event.Aggregate.ID != areaID {
+            t.Fatalf("baseline aggregate does not identify service area: %#v",event)
+        }
+        active,ok := event.Data["active"].(bool)
+        if !ok { t.Fatalf("baseline active state is not boolean: %#v",event.Data) }
+        activeByArea[areaID] = active
+        encoded,_ := json.Marshal(event.Data)
+        for _,forbidden := range []string{"phone","email","address","latitude","longitude","credential","evidence"} {
+            if strings.Contains(strings.ToLower(string(encoded)),forbidden) {
+                t.Fatalf("baseline contains forbidden field token %q: %s",forbidden,encoded)
+            }
+        }
+    }
+    if activeByArea[first.ID] != true || activeByArea[second.ID] != false {
+        t.Fatalf("baseline did not preserve active and inactive row states: %#v",activeByArea)
+    }
+    marker := markers[0]
+    if marker.Aggregate.Type != "provider_service_area_coverage" || marker.Aggregate.ID != baseline.BaselineID ||
+        marker.Data["baseline_id"] != baseline.BaselineID || marker.Data["source_revision"] != baseline.SourceRevision ||
+        marker.Data["catalog_revision"] != baseline.CatalogRevision ||
+        marker.Data["expected_area_count"] != float64(2) ||
+        marker.Metadata["market_code"] != marketCode || marker.Metadata["traffic_class"] != "test" {
+        t.Fatalf("invalid coverage marker: %#v",marker)
+    }
+    markerBaselineAt,ok := marker.Data["baseline_at"].(string)
+    if !ok || markerBaselineAt == "" { t.Fatalf("coverage marker missing baseline_at: %#v",marker.Data) }
+    parsedBaselineAt,err := time.Parse(time.RFC3339Nano,markerBaselineAt)
+    if err != nil || !parsedBaselineAt.Equal(baseline.BaselineAt) {
+        t.Fatalf("marker baseline_at=%q result=%s err=%v",markerBaselineAt,baseline.BaselineAt,err)
+    }
+
+    replay,err := store.EmitProviderServiceAreaBaseline(ctx,tenantID,marketCode)
+    if err != nil || !replay.AlreadyEmitted || replay.BaselineID != baseline.BaselineID ||
+        !replay.BaselineAt.Equal(baseline.BaselineAt) {
+        t.Fatalf("baseline replay = %#v err=%v",replay,err)
+    }
+    replayEvents,replayMarkers := readBaselineEvents()
+    if len(replayEvents) != 2 || len(replayMarkers) != 1 {
+        t.Fatalf("idempotent replay added baseline rows or markers: rows=%d markers=%d",len(replayEvents),len(replayMarkers))
+    }
+
+    third,created,err := store.CreateProviderServiceArea(ctx,actor,marketCode,"region-2","city-2","area-4")
+    if err != nil || !created { t.Fatalf("create changed-source area: %#v created=%v err=%v",third,created,err) }
+    next,err := store.EmitProviderServiceAreaBaseline(ctx,tenantID,marketCode)
+    if err != nil || next.AlreadyEmitted || next.BaselineID == baseline.BaselineID ||
+        next.SourceRevision == baseline.SourceRevision || next.ExpectedAreaCount != 3 {
+        t.Fatalf("changed source did not produce a new deterministic baseline: %#v err=%v",next,err)
+    }
+    nextEvents,nextMarkers := readBaselineEvents()
+    if len(nextEvents) != 5 || len(nextMarkers) != 2 {
+        t.Fatalf("new baseline rows=%d markers=%d; want 5 and 2",len(nextEvents),len(nextMarkers))
+    }
+
+    zeroTenant := "provider-service-area-zero-" + suffix
+    zeroActor,_,_ := createProviderMarketTestActor(t,ctx,pool,store,zeroTenant,"+1965","Zero baseline professional")
+    zeroMarket := createProviderMarketTestMarket(t,ctx,pool,true)
+    writeProviderServiceAreaCatalog(t,zeroMarket)
+    if _,_,err = store.SetProviderMarketMembership(ctx,zeroActor,zeroMarket); err != nil {
+        t.Fatalf("enroll zero-row market: %v",err)
+    }
+    zero,err := store.EmitProviderServiceAreaBaseline(ctx,zeroTenant,zeroMarket)
+    if err != nil || zero.ExpectedAreaCount != 0 || zero.SourceHighWatermark != nil || zero.AlreadyEmitted {
+        t.Fatalf("zero-row baseline = %#v err=%v",zero,err)
+    }
+    var zeroRows,zeroMarkers int
+    if err = pool.QueryRow(ctx,`
+        SELECT count(*) FILTER (WHERE event_type=$1),count(*) FILTER (WHERE event_type=$2)
+        FROM outbox_events
+        WHERE payload->>'tenant_id'=$3 AND payload->'metadata'->>'market_code'=$4
+    `,providerServiceAreaBaselineEventType,providerServiceAreaCoverageAttestedEventType,zeroTenant,zeroMarket).Scan(&zeroRows,&zeroMarkers); err != nil {
+        t.Fatal(err)
+    }
+    if zeroRows != 0 || zeroMarkers != 1 {
+        t.Fatalf("zero-row baseline emitted rows=%d markers=%d; want 0 and 1",zeroRows,zeroMarkers)
+    }
+
+    missingTenant := "provider-service-area-no-catalog-" + suffix
+    missingActor,_,_ := createProviderMarketTestActor(t,ctx,pool,store,missingTenant,"+1964","Missing catalog professional")
+    missingMarket := createProviderMarketTestMarket(t,ctx,pool,true)
+    if _,_,err = store.SetProviderMarketMembership(ctx,missingActor,missingMarket); err != nil {
+        t.Fatalf("enroll missing-catalog market: %v",err)
+    }
+    emptyCatalogDir := t.TempDir()
+    t.Setenv("GEOGRAPHY_CATALOG_DIR",emptyCatalogDir)
+    if _,err = store.EmitProviderServiceAreaBaseline(ctx,missingTenant,missingMarket); !errors.Is(err,ErrGeographyCatalogUnavailable) {
+        t.Fatalf("baseline without catalog = %v; want ErrGeographyCatalogUnavailable",err)
+    }
+    var missingMarkers int
+    if err = pool.QueryRow(ctx,`
+        SELECT count(*) FROM outbox_events
+        WHERE event_type=$1 AND payload->>'tenant_id'=$2
+          AND payload->'metadata'->>'market_code'=$3
+    `,providerServiceAreaCoverageAttestedEventType,missingTenant,missingMarket).Scan(&missingMarkers); err != nil {
+        t.Fatal(err)
+    }
+    if missingMarkers != 0 { t.Fatalf("missing catalog emitted %d coverage markers",missingMarkers) }
+}
+
+
+func TestProviderServiceAreaCoverageBaselineMarkerFailureRollsBackRows(t *testing.T) {
+    pool,ctx := openProviderMarketTestDB(t)
+    installProviderServiceAreaMigration(t,ctx,pool)
+    store := &Store{DB:pool}
+    suffix := fmt.Sprint(time.Now().UnixNano())
+    tenantID := "provider-service-area-atomic-" + suffix
+    actor,_,_ := createProviderMarketTestActor(t,ctx,pool,store,tenantID,"+1963","Atomic baseline professional")
+    marketCode := createProviderMarketTestMarket(t,ctx,pool,true)
+    writeProviderServiceAreaCatalog(t,marketCode)
+    if _,_,err := store.SetProviderMarketMembership(ctx,actor,marketCode); err != nil {
+        t.Fatalf("enroll atomic baseline market: %v",err)
+    }
+    if _,created,err := store.CreateProviderServiceArea(ctx,actor,marketCode,"region-1","city-1","area-1"); err != nil || !created {
+        t.Fatalf("create atomic baseline area: created=%v err=%v",created,err)
+    }
+
+    if _,err := pool.Exec(ctx,`
+        CREATE FUNCTION reject_provider_service_area_coverage_marker() RETURNS trigger AS $$
+        BEGIN
+            IF NEW.event_type='provider.service_area_coverage_attested' THEN
+                RAISE EXCEPTION 'injected coverage marker failure';
+            END IF;
+            RETURN NEW;
+        END;
+        $$ LANGUAGE plpgsql
+    `); err != nil {
+        t.Fatalf("create marker failure function: %v",err)
+    }
+    if _,err := pool.Exec(ctx,`
+        CREATE TRIGGER reject_provider_service_area_coverage_marker
+        BEFORE INSERT ON outbox_events
+        FOR EACH ROW EXECUTE FUNCTION reject_provider_service_area_coverage_marker()
+    `); err != nil {
+        t.Fatalf("create marker failure trigger: %v",err)
+    }
+
+    if _,err := store.EmitProviderServiceAreaBaseline(ctx,tenantID,marketCode); err == nil {
+        t.Fatal("baseline emission must fail when the coverage marker cannot be appended")
+    }
+    var baselineRows,markers int
+    if err := pool.QueryRow(ctx,`
+        SELECT count(*) FILTER (WHERE event_type=$1),count(*) FILTER (WHERE event_type=$2)
+        FROM outbox_events
+        WHERE payload->>'tenant_id'=$3 AND payload->'metadata'->>'market_code'=$4
+    `,providerServiceAreaBaselineEventType,providerServiceAreaCoverageAttestedEventType,tenantID,marketCode).Scan(&baselineRows,&markers); err != nil {
+        t.Fatal(err)
+    }
+    if baselineRows != 0 || markers != 0 {
+        t.Fatalf("marker failure left partial baseline rows=%d markers=%d",baselineRows,markers)
+    }
+
+    if _,err := pool.Exec(ctx,`DROP TRIGGER reject_provider_service_area_coverage_marker ON outbox_events`); err != nil {
+        t.Fatalf("drop marker failure trigger: %v",err)
+    }
+    if _,err := pool.Exec(ctx,`DROP FUNCTION reject_provider_service_area_coverage_marker()`); err != nil {
+        t.Fatalf("drop marker failure function: %v",err)
+    }
+    result,err := store.EmitProviderServiceAreaBaseline(ctx,tenantID,marketCode)
+    if err != nil || result.ExpectedAreaCount != 1 || result.AlreadyEmitted {
+        t.Fatalf("baseline should succeed after removing injected failure: %#v err=%v",result,err)
+    }
+}
+
+func waitForProviderServiceAreaScopeLockWait(t *testing.T, ctx context.Context, pool *pgxpool.Pool, tenantID, marketCode string) {
+    t.Helper()
+    deadline := time.Now().Add(3 * time.Second)
+    for time.Now().Before(deadline) {
+        var waiting bool
+        err := pool.QueryRow(ctx, `
+            SELECT EXISTS (
+                SELECT 1 FROM pg_locks
+                WHERE locktype='advisory' AND NOT granted
+                  AND classid=hashtext($1)::oid AND objid=hashtext($2)::oid
+                  AND objsubid=2
+            )
+        `, tenantID, marketCode).Scan(&waiting)
+        if err != nil {
+            t.Fatalf("inspect baseline advisory-lock wait: %v", err)
+        }
+        if waiting {
+            return
+        }
+        time.Sleep(10 * time.Millisecond)
+    }
+    t.Fatal("mutation did not wait for the tenant/market baseline advisory lock")
+}
+
+func runProviderServiceAreaMutationBehindBaseline(t *testing.T, ctx context.Context, pool *pgxpool.Pool, tenantID, marketCode string, mutate func(context.Context) error) {
+    t.Helper()
+    baselineTx, err := pool.Begin(ctx)
+    if err != nil {
+        t.Fatal(err)
+    }
+    defer baselineTx.Rollback(ctx)
+    if _, err = baselineTx.Exec(ctx, `SET LOCAL lock_timeout='1s'`); err != nil {
+        t.Fatal(err)
+    }
+    if _, err = baselineTx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))`, tenantID, marketCode); err != nil {
+        t.Fatal(err)
+    }
+    var enabled bool
+    if err = baselineTx.QueryRow(ctx, `SELECT enabled FROM markets WHERE code=$1 FOR UPDATE`, marketCode).Scan(&enabled); err != nil || !enabled {
+        t.Fatalf("lock baseline market: enabled=%v err=%v", enabled, err)
+    }
+
+    mutationCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+    defer cancel()
+    done := make(chan error, 1)
+    go func() { done <- mutate(mutationCtx) }()
+    waitForProviderServiceAreaScopeLockWait(t, ctx, pool, tenantID, marketCode)
+
+    membershipRows, err := baselineTx.Query(ctx, `
+        SELECT provider_id
+        FROM provider_market_memberships
+        WHERE tenant_id=$1 AND market_code=$2 AND active=true
+        ORDER BY provider_id
+        FOR UPDATE
+    `, tenantID, marketCode)
+    if err != nil {
+        t.Fatalf("lock baseline memberships while mutation waits: %v", err)
+    }
+    for membershipRows.Next() {
+        var ignored string
+        if err = membershipRows.Scan(&ignored); err != nil {
+            membershipRows.Close()
+            t.Fatal(err)
+        }
+    }
+    if err = membershipRows.Err(); err != nil {
+        membershipRows.Close()
+        t.Fatal(err)
+    }
+    membershipRows.Close()
+
+    areaRows, err := baselineTx.Query(ctx, `
+        SELECT psa.id
+        FROM provider_service_areas psa
+        JOIN provider_profiles pp ON pp.id=psa.provider_id
+        JOIN provider_market_memberships pm
+          ON pm.provider_id=psa.provider_id AND pm.tenant_id=pp.tenant_id
+         AND pm.market_code=psa.market_code AND pm.active=true
+        WHERE pp.tenant_id=$1 AND psa.market_code=$2
+        ORDER BY psa.provider_id,psa.id
+        FOR SHARE OF psa,pp
+    `, tenantID, marketCode)
+    if err != nil {
+        t.Fatalf("lock baseline service areas while mutation waits: %v", err)
+    }
+    for areaRows.Next() {
+        var ignored string
+        if err = areaRows.Scan(&ignored); err != nil {
+            areaRows.Close()
+            t.Fatal(err)
+        }
+    }
+    if err = areaRows.Err(); err != nil {
+        areaRows.Close()
+        t.Fatal(err)
+    }
+    areaRows.Close()
+
+    if err = baselineTx.Commit(ctx); err != nil {
+        t.Fatalf("commit baseline locks: %v", err)
+    }
+    select {
+    case err = <-done:
+        if err != nil {
+            t.Fatalf("mutation after baseline commit: %v", err)
+        }
+    case <-mutationCtx.Done():
+        t.Fatalf("mutation did not resume after baseline commit: %v", mutationCtx.Err())
+    }
+}
+
+func TestProviderServiceAreaBaselineScopeLockSerializesMutations(t *testing.T) {
+    pool, ctx := openProviderMarketTestDB(t)
+    installProviderServiceAreaMigration(t, ctx, pool)
+    store := &Store{DB: pool}
+    suffix := fmt.Sprint(time.Now().UnixNano())
+    tenantID := "provider-service-area-lock-test-" + suffix
+    actor, _, _ := createProviderMarketTestActor(t, ctx, pool, store, tenantID, "+1993", "Baseline lock owner")
+    marketCode := createProviderMarketTestMarket(t, ctx, pool, true)
+    writeProviderServiceAreaCatalog(t, marketCode)
+    enrollProviderMarketForTest(t, ctx, pool, store, actor, marketCode)
+    area, created, err := store.CreateProviderServiceArea(ctx, actor, marketCode, "region-1", "city-1", "area-1")
+    if err != nil || !created {
+        t.Fatalf("create service area for lock test: %#v created=%v err=%v", area, created, err)
+    }
+
+    runProviderServiceAreaMutationBehindBaseline(t, ctx, pool, tenantID, marketCode, func(mutationCtx context.Context) error {
+        _, updateErr := store.UpdateProviderServiceArea(mutationCtx, actor, area.ID, marketCode, "region-2", "city-2", "area-3", 1)
+        return updateErr
+    })
+    runProviderServiceAreaMutationBehindBaseline(t, ctx, pool, tenantID, marketCode, func(mutationCtx context.Context) error {
+        _, deactivateErr := store.DeactivateProviderServiceArea(mutationCtx, actor, area.ID, 2)
+        return deactivateErr
+    })
+    runProviderServiceAreaMutationBehindBaseline(t, ctx, pool, tenantID, marketCode, func(mutationCtx context.Context) error {
+        _, deactivateErr := store.DeactivateProviderMarketMembership(mutationCtx, actor, marketCode, 1)
+        return deactivateErr
+    })
+
+    var areaVersion int
+    var areaActive bool
+    if err = pool.QueryRow(ctx, `SELECT version,active FROM provider_service_areas WHERE id=$1`, area.ID).Scan(&areaVersion, &areaActive); err != nil {
+        t.Fatal(err)
+    }
+    if areaVersion != 3 || areaActive {
+        t.Fatalf("service area after serialized mutations: version=%d active=%v; want version=3 inactive", areaVersion, areaActive)
+    }
+    var membershipVersion int
+    var membershipActive bool
+    if err = pool.QueryRow(ctx, `SELECT version,active FROM provider_market_memberships WHERE tenant_id=$1 AND market_code=$2`, tenantID, marketCode).Scan(&membershipVersion, &membershipActive); err != nil {
+        t.Fatal(err)
+    }
+    if membershipVersion != 2 || membershipActive {
+        t.Fatalf("membership after serialized mutations: version=%d active=%v; want version=2 inactive", membershipVersion, membershipActive)
+    }
+}

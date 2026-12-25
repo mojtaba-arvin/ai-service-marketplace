@@ -128,6 +128,10 @@ func (s *Store) SetProviderMarketMembership(ctx context.Context, actor Actor, ra
         return ProviderMarketMembership{},false,err
     }
     defer tx.Rollback(ctx)
+    tenantID := strings.TrimSpace(actor.TenantID)
+    if err = lockProviderServiceAreaScopeTx(ctx,tx,tenantID,marketCode); err != nil {
+        return ProviderMarketMembership{},false,err
+    }
 
     providerID,err := providerProfileIDForMarketTx(ctx,tx,actor,true)
     if err != nil {
@@ -241,6 +245,10 @@ func (s *Store) DeactivateProviderMarketMembership(ctx context.Context, actor Ac
         return ProviderMarketMembership{},err
     }
     defer tx.Rollback(ctx)
+    tenantID := strings.TrimSpace(actor.TenantID)
+    if err = lockProviderServiceAreaScopeTx(ctx,tx,tenantID,marketCode); err != nil {
+        return ProviderMarketMembership{},err
+    }
 
     providerID,err := providerProfileIDForMarketTx(ctx,tx,actor,true)
     if err != nil {
