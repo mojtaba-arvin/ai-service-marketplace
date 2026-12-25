@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"strings"
 	"testing"
 	"time"
 
@@ -133,6 +134,18 @@ func TestSavedAddressCommandsPostgresReplayScopeAndConcurrency(t *testing.T) {
 	if !replay.Replayed || replay.Address != nil || replay.Receipt.AddressID != first.Address.ID {
 		t.Fatalf("replay did not return only the original opaque receipt: %#v", replay)
 	}
+	createKeyHash := sha256.Sum256([]byte("create-key"))
+	var receiptJSON string
+	if err = pool.QueryRow(ctx, `
+		SELECT row_to_json(saved_address_commands)::text FROM saved_address_commands
+		WHERE tenant_id=$1 AND actor_identity_id=$2 AND market_code=$3 AND locale=$4
+		  AND operation='create' AND idempotency_key_hash=$5
+	`, actor.TenantID, actor.SubjectID, "OM", "en-OM", createKeyHash[:]).Scan(&receiptJSON); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(receiptJSON, "create-key") || strings.Contains(receiptJSON, "1 Example Street") || strings.Contains(receiptJSON, "Muscat") {
+		t.Fatalf("command receipt persisted raw key or address data: %s", receiptJSON)
+	}
 	changed := input
 	changed.Label = "Office"
 	if _, err = store.MutateSavedAddress(ctx, actor, registry, "OM", "en-OM", "create", "", "create-key", "", changed, nil); !errors.Is(err, ErrSavedAddressIdempotencyConflict) {
@@ -159,7 +172,7 @@ func TestSavedAddressCommandsPostgresReplayScopeAndConcurrency(t *testing.T) {
 
 	updated := input
 	updated.Label = "Updated Home"
-	update, err := store.MutateSavedAddress(ctx, actor, registry, "OM", "en-OM", "update", first.Address.ID, "update-key", "", updated, nil)
+	update, err := store.MutateSavedAddress(ctx, actor, registry, "OM", "en-OM", "update", first.Address.ID, "create-key", "", updated, nil)
 	if err != nil || update.Address == nil || update.Address.Label != "Updated Home" {
 		t.Fatalf("update failed: result=%#v err=%v", update, err)
 	}
