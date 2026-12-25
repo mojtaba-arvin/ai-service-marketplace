@@ -114,7 +114,7 @@ func testWorker() (*Worker, *fakeRepository, *fakeConsent) {
 				AddressSnapshotAt:time.Date(2026,12,15,12,0,0,0,time.UTC),
 			},nil
 		}},
-		Orders:fakeOrders{create:func(context.Context,marketplace.Actor,string,string,time.Time,marketplace.RecurringFulfillmentContext)(marketplace.Order,bool,error){
+		Orders:fakeOrders{create:func(context.Context,marketplace.Actor,string,string,string,string,time.Time,marketplace.RecurringFulfillmentContext)(marketplace.Order,bool,error){
 			return marketplace.Order{ID:"order-1"},true,nil
 		}},
 		Config:Config{Enabled:true,WorkerID:"worker-1",BatchSize:10,Lease:time.Minute,
@@ -136,7 +136,7 @@ func TestConcurrentWorkersClaimOccurrenceOnlyOnce(t *testing.T) {
 	entered := make(chan struct{})
 	release := make(chan struct{})
 	var orderCalls atomic.Int32
-	worker.Orders = fakeOrders{create:func(context.Context,marketplace.Actor,string,string,time.Time,marketplace.RecurringFulfillmentContext)(marketplace.Order,bool,error){
+	worker.Orders = fakeOrders{create:func(context.Context,marketplace.Actor,string,string,string,string,time.Time,marketplace.RecurringFulfillmentContext)(marketplace.Order,bool,error){
 		orderCalls.Add(1)
 		close(entered)
 		<-release
@@ -165,7 +165,7 @@ func TestConsentRevokedDuringFulfillmentResolutionBlocksOrder(t *testing.T) {
 			},nil
 	}}
 	var orderCalls atomic.Int32
-	worker.Orders = fakeOrders{create:func(context.Context,marketplace.Actor,string,string,time.Time,marketplace.RecurringFulfillmentContext)(marketplace.Order,bool,error){
+	worker.Orders = fakeOrders{create:func(context.Context,marketplace.Actor,string,string,string,string,time.Time,marketplace.RecurringFulfillmentContext)(marketplace.Order,bool,error){
 		orderCalls.Add(1); return marketplace.Order{ID:"unexpected"},true,nil
 	}}
 	created,err:=worker.RunOnce(context.Background())
@@ -179,7 +179,7 @@ func TestMissingFulfillmentContextFailsClosed(t *testing.T) {
 	worker, repo, _ := testWorker()
 	worker.Fulfillment=nil
 	var orderCalls atomic.Int32
-	worker.Orders=fakeOrders{create:func(context.Context,marketplace.Actor,string,string,time.Time,marketplace.RecurringFulfillmentContext)(marketplace.Order,bool,error){
+	worker.Orders=fakeOrders{create:func(context.Context,marketplace.Actor,string,string,string,string,time.Time,marketplace.RecurringFulfillmentContext)(marketplace.Order,bool,error){
 		orderCalls.Add(1); return marketplace.Order{ID:"unexpected"},true,nil
 	}}
 	created,err:=worker.RunOnce(context.Background())
@@ -192,7 +192,7 @@ func TestPauseOrCancelWinningOrderTransactionRaceDoesNotCreateOrder(t *testing.T
 	worker, repo, _ := testWorker()
 	repo.paused = true
 	var completedOrders atomic.Int32
-	worker.Orders=fakeOrders{create:func(context.Context,marketplace.Actor,string,string,time.Time,marketplace.RecurringFulfillmentContext)(marketplace.Order,bool,error){
+	worker.Orders=fakeOrders{create:func(context.Context,marketplace.Actor,string,string,string,string,time.Time,marketplace.RecurringFulfillmentContext)(marketplace.Order,bool,error){
 		return marketplace.Order{},false,marketplace.ErrServiceSubscriptionStateConflict
 	}}
 	created,err:=worker.RunOnce(context.Background())
@@ -255,7 +255,7 @@ func TestRetryPolicyRejectsUnversionedOrChangedSchedule(t *testing.T) {
 func TestCancelledSubscriptionConflictDoesNotReleaseAsPaused(t *testing.T) {
 	worker, repo, _ := testWorker()
 	repo.paused = false
-	worker.Orders = fakeOrders{create:func(context.Context,marketplace.Actor,string,string,time.Time,marketplace.RecurringFulfillmentContext)(marketplace.Order,bool,error){
+	worker.Orders = fakeOrders{create:func(context.Context,marketplace.Actor,string,string,string,string,time.Time,marketplace.RecurringFulfillmentContext)(marketplace.Order,bool,error){
 		return marketplace.Order{},false,marketplace.ErrServiceSubscriptionStateConflict
 	}}
 	created, err := worker.RunOnce(context.Background())
