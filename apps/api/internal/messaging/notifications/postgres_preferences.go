@@ -100,7 +100,7 @@ func (s *PostgresTransactionalPreferenceStore) SetTransactionalEnabled(
 
 	var defaultLocale string
 	err = tx.QueryRow(ctx, `
-		SELECT default_locale FROM markets WHERE code=$1 FOR SHARE
+		SELECT default_locale FROM markets WHERE code=$1 AND enabled=true FOR SHARE
 	`, marketID).Scan(&defaultLocale)
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && defaultLocale != locale {
 		return ErrPreferenceScopeInvalid
