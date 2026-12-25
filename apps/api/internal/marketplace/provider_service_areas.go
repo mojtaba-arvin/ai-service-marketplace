@@ -75,10 +75,16 @@ func validateProviderServiceAreaCatalogSnapshot(catalog GeographyCatalog, region
     return nil
 }
 
+// lockProviderServiceAreaScopeTx is shared by baseline generation and all
+// membership/service-area mutations. Call it before acquiring row locks so the
+// baseline and mutation paths cannot invert their PostgreSQL lock order.
 func lockProviderServiceAreaScopeTx(ctx context.Context, tx pgx.Tx, tenantID, marketCode string) error {
     tenantID = strings.TrimSpace(tenantID)
     marketCode = strings.TrimSpace(marketCode)
-    if tenantID == "" || marketCode == "" {
+    if tenantID == "" {
+        return ErrForbidden
+    }
+    if marketCode == "" {
         return ErrInvalidGeographyRequest
     }
     _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))`, tenantID, marketCode)
