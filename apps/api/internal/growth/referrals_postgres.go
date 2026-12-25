@@ -10,8 +10,18 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/marketplace"
 )
+
+type ReferralActor struct {
+	SubjectID string
+	TenantID string
+	Role string
+}
+
+type ReferralOrder struct {
+	ID string
+	CustomerID string
+}
 
 type ReferralPostgresRepository struct {
 	DB *pgxpool.Pool
@@ -19,17 +29,17 @@ type ReferralPostgresRepository struct {
 
 func NewReferralPostgresRepository(db *pgxpool.Pool) (*ReferralPostgresRepository, error) {
 	if db == nil {
-		return nil, marketplace.ErrReferralServiceUnavailable
+		return nil, ErrReferralServiceUnavailable
 	}
 	return &ReferralPostgresRepository{DB: db}, nil
 }
 
-func (r *ReferralPostgresRepository) CreateReferralToken(ctx context.Context, actor marketplace.Actor, expiresAt time.Time) (string, string, time.Time, error) {
+func (r *ReferralPostgresRepository) CreateReferralToken(ctx context.Context, actor ReferralActor, expiresAt time.Time) (string, string, time.Time, error) {
 	if r == nil || r.DB == nil {
-		return "", "", time.Time{}, marketplace.ErrReferralServiceUnavailable
+		return "", "", time.Time{}, ErrReferralServiceUnavailable
 	}
-	if actor.Role != marketplace.RoleCustomer || strings.TrimSpace(actor.SubjectID) == "" || strings.TrimSpace(actor.TenantID) == "" {
-		return "", "", time.Time{}, marketplace.ErrForbidden
+	if actor.Role != "customer" || strings.TrimSpace(actor.SubjectID) == "" || strings.TrimSpace(actor.TenantID) == "" {
+		return "", "", time.Time{}, ErrReferralForbidden
 	}
 	value, err := NewReferralToken(expiresAt, time.Now().UTC())
 	if err != nil {
@@ -70,12 +80,12 @@ func (r *ReferralPostgresRepository) CreateReferralToken(ctx context.Context, ac
 	return id, value.Token, value.ExpiresAt, nil
 }
 
-func (r *ReferralPostgresRepository) ValidateReferralToken(ctx context.Context, actor marketplace.Actor, token string) error {
+func (r *ReferralPostgresRepository) ValidateReferralToken(ctx context.Context, actor ReferralActor, token string) error {
 	if r == nil || r.DB == nil {
-		return marketplace.ErrReferralServiceUnavailable
+		return ErrReferralServiceUnavailable
 	}
-	if actor.Role != marketplace.RoleCustomer || strings.TrimSpace(actor.SubjectID) == "" || strings.TrimSpace(actor.TenantID) == "" {
-		return marketplace.ErrForbidden
+	if actor.Role != "customer" || strings.TrimSpace(actor.SubjectID) == "" || strings.TrimSpace(actor.TenantID) == "" {
+		return ErrReferralForbidden
 	}
 	hash, err := HashReferralToken(token)
 	if err != nil {
@@ -101,12 +111,12 @@ func (r *ReferralPostgresRepository) ValidateReferralToken(ctx context.Context, 
 	return ValidateReferralActors(inviterID, actor.SubjectID)
 }
 
-func (r *ReferralPostgresRepository) DisableReferralToken(ctx context.Context, actor marketplace.Actor, tokenID string) error {
+func (r *ReferralPostgresRepository) DisableReferralToken(ctx context.Context, actor ReferralActor, tokenID string) error {
 	if r == nil || r.DB == nil {
-		return marketplace.ErrReferralServiceUnavailable
+		return ErrReferralServiceUnavailable
 	}
-	if actor.Role != marketplace.RoleCustomer || strings.TrimSpace(actor.SubjectID) == "" || strings.TrimSpace(actor.TenantID) == "" || strings.TrimSpace(tokenID) == "" {
-		return marketplace.ErrForbidden
+	if actor.Role != "customer" || strings.TrimSpace(actor.SubjectID) == "" || strings.TrimSpace(actor.TenantID) == "" || strings.TrimSpace(tokenID) == "" {
+		return ErrReferralForbidden
 	}
 	tx, err := r.DB.Begin(ctx)
 	if err != nil {
@@ -142,13 +152,13 @@ func (r *ReferralPostgresRepository) DisableReferralToken(ctx context.Context, a
 // AttributeFirstOrder is called by the Orders application boundary with its
 // transaction. It writes only Growth-owned attribution/claim records; Orders
 // owns first-order detection and never delegates order-table reads to Growth.
-func (r *ReferralPostgresRepository) AttributeFirstOrder(ctx context.Context, tx pgx.Tx, actor marketplace.Actor, order marketplace.Order, token string) error {
+func (r *ReferralPostgresRepository) AttributeFirstOrder(ctx context.Context, tx pgx.Tx, actor ReferralActor, order ReferralOrder, token string) error {
 	if r == nil || tx == nil {
-		return marketplace.ErrReferralServiceUnavailable
+		return ErrReferralServiceUnavailable
 	}
-	if actor.Role != marketplace.RoleCustomer || strings.TrimSpace(actor.SubjectID) == "" ||
+	if actor.Role != "customer" || strings.TrimSpace(actor.SubjectID) == "" ||
 		strings.TrimSpace(actor.TenantID) == "" || order.ID == "" || order.CustomerID != actor.SubjectID {
-		return marketplace.ErrForbidden
+		return ErrReferralForbidden
 	}
 	hash, err := HashReferralToken(token)
 	if err != nil {
