@@ -442,3 +442,96 @@ func TestEscrowHoldFailsClosedWithoutExplicitPolicyOrMappingPostgres(t *testing.
 		t.Fatalf("missing policy/provider created side effects: operations=%d provider_calls=%d", operationCount, f.provider.Calls())
 	}
 }
+
+
+// A process can stop after the hold/payment-operation transaction commits but
+// before the provider call starts. A retry must resume with the same provider
+// idempotency key rather than strand the hold in "requested".
+func TestEscrowRequestedHoldRetryResumesAuthorizationAfterInterruptionPostgres(t *testing.T) {
+	f := newEscrowTestFixture(t, FakeProviderSuccess, true, nil)
+	defer f.close()
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+
+	key := "escrow-interrupted-" + newTestID(t)
+	f.service.Provider = escrowTestProviderHook{
+		PaymentProvider: f.provider,
+		beforeAuthorize: func(context.Context, PaymentRequest) error {
+			panic("simulated process interruption before provider invocation")
+		},
+	}
+	func() {
+		defer func() {
+			if recovered := recover(); recovered == nil {
+				t.Fatal("expected the simulated interruption")
+			}
+		}()
+		_, _, _ = f.service.CreateHold(ctx, f.actor, f.orderID, key)
+	}()
+	if f.provider.Calls() != 0 {
+		t.Fatalf("provider was invoked before the simulated interruption: calls=%d", f.provider.Calls())
+	}
+
+	var holdID, status string
+	if err := f.pool.QueryRow(ctx, `
+		SELECT id,status FROM escrow_holds WHERE tenant_id=$1 AND idempotency_key=$2
+	`, f.actor.TenantID, key).Scan(&holdID, &status); err != nil {
+		t.Fatal(err)
+	}
+	if status != "requested" {
+		t.Fatalf("interrupted hold status=%s, want requested", status)
+	}
+
+	f.service.Provider = f.provider
+	hold, created, err := f.service.CreateHold(ctx, f.actor, f.orderID, key)
+	if err != nil || created || hold.ID != holdID || hold.Status != "held" || f.provider.Calls() != 1 {
+		t.Fatalf("retry did not resume the existing authorization: hold=%#v created=%v calls=%d err=%v",
+			hold, created, f.provider.Calls(), err)
+	}
+}
+
+// A pending authorization must not be sent to a provider if the order becomes
+// ineligible before a retry. The pending payment/hold state is terminally
+// failed without an external side effect.
+func TestEscrowRequestedHoldFailsClosedWhenOrderBecomesIneligiblePostgres(t *testing.T) {
+	f := newEscrowTestFixture(t, FakeProviderSuccess, true, nil)
+	defer f.close()
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+
+	orderID := seedOrderPaymentAttributionOrder(t, ctx, f.pool, f.actor.TenantID, f.actor.SubjectID, "accepted", "OM", "OMR", 5000)
+	key := "escrow-cancelled-before-retry-" + newTestID(t)
+	f.service.Provider = escrowTestProviderHook{
+		PaymentProvider: f.provider,
+		beforeAuthorize: func(context.Context, PaymentRequest) error {
+			panic("simulated process interruption before provider invocation")
+		},
+	}
+	func() {
+		defer func() {
+			if recovered := recover(); recovered == nil {
+				t.Fatal("expected the simulated interruption")
+			}
+		}()
+		_, _, _ = f.service.CreateHold(ctx, f.actor, orderID, key)
+	}()
+	if _, err := f.pool.Exec(ctx, `UPDATE orders SET status='cancelled' WHERE id=$1`, orderID); err != nil {
+		t.Fatal(err)
+	}
+	f.service.Provider = f.provider
+	hold, created, err := f.service.CreateHold(ctx, f.actor, orderID, key)
+	if !errors.Is(err, ErrOrderPaymentSourceIneligible) || created || hold.Status != "failed" {
+		t.Fatalf("ineligible retry: hold=%#v created=%v err=%v", hold, created, err)
+	}
+	if f.provider.Calls() != 0 {
+		t.Fatalf("cancelled order reached provider: calls=%d", f.provider.Calls())
+	}
+	var paymentStatus string
+	if err = f.pool.QueryRow(ctx, `SELECT status FROM payment_operations WHERE order_id=$1 AND idempotency_key=$2`,
+		orderID, key).Scan(&paymentStatus); err != nil {
+		t.Fatal(err)
+	}
+	if paymentStatus != "failed" {
+		t.Fatalf("pending payment operation status=%s, want failed", paymentStatus)
+	}
+}
