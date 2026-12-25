@@ -1592,7 +1592,7 @@ The live branch search returned 8 refs total / 7 non-default refs (including thi
 | `chore/issue-1030-template-update-5ee42534d48b` | `fc9f7b65bc8d15a8a0abd8e1e3478bf7d7cba360` | Draft PR #1031; managed Gateway/template paths blocked by #1072. |
 
 
-The temporary `docs/issue-1075-live-branch-merge-reconciliation` ref is this documentation PR's own worker branch; its live head is tracked by PR #1076 and the generated state Issue #873 rather than duplicated here in a self-referential file. It is excluded from the six pre-existing project branches and will be checked for 404 after merge.
+The temporary `docs/issue-1075-live-branch-merge-reconciliation` ref is this documentation PR's own worker branch; its live head is tracked by PR #1076 rather than duplicated here in a self-referential file. State Issue #873 is the machine-maintained ownership index generated at 11:17 UTC; that snapshot predates PR #1076 and later documentation commits, so its temporary-branch SHA and open-PR list are historical for this ref. The temporary branch is excluded from the six pre-existing project branches and will be checked for 404 after merge.
 
 The four pre-existing open PRs are Draft #1006, #1024, #1029 and #1031. All four report `mergeable=false` against older base SHAs and have no Auto-merge enabled. This documentation task is tracked separately by Issue #1075 and its temporary PR. Reconcile their exact base/head state and rerun checks only after the trusted protected-path authorization blocker is resolved. Do not force-push or merge around the guard.
 
