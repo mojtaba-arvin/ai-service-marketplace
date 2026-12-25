@@ -16051,8 +16051,11 @@
             "type": "boolean"
           },
           "preference": {
-            "type": "boolean",
-            "description": "Present only when the recipient has explicitly configured a transactional preference."
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Null until an explicit preference is stored; no default opt-in or opt-out is inferred."
           }
         }
       }
