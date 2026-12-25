@@ -1651,3 +1651,14 @@ The final branch inventory is therefore stable and fully linked. Remaining work 
 - PR: #1080 (ready for review; squash auto-merge enabled). Exact-head Work Item Guard, CI and Security validation are pending.
 - Initial implementation adds opaque, hashed tenant-scoped tokens; explicit expiry; owner disable; append-only audit; immutable attribution and unique reward-eligibility claim rows; an Orders-owned transaction boundary; order-idempotency token fingerprints; authenticated token endpoints; and OpenAPI/spec documentation.
 - No reward amount, Finance ledger posting, payout, analytics dependency, or feature acceptance mutation is included.
+
+
+## Engineering remediation — 2026-12-26
+
+The first exact-head CI run exposed two implementation defects: the Growth package imported the Orders/marketplace package (creating a Go test import cycle), and the advisory-lock key contained a NUL byte rejected by PostgreSQL text parameters. Both were corrected on the reserved branch:
+
+- Growth now owns its referral actor/order value types and errors; Orders adapts its authenticated principal through an explicit public application adapter. Growth no longer imports marketplace internals.
+- The customer advisory-lock key is unambiguous length-prefixed UTF-8 text. First-order eligibility is checked inside the same Orders transaction after idempotent replay resolution and while holding the customer lock.
+- The referral repository is configured for production, development and test handlers.
+- Auto-merge is enabled for PR #1080; it remains gated on exact-head required checks.
+- New CI, Security and Commit Identity runs are queued for head `59615ab33c8f6d8a0919604b1ca4b7649fbed528`. GROW-001 remains unaccepted until those checks complete; no `feature_list.json` acceptance field was changed.
