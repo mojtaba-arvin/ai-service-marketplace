@@ -1662,3 +1662,61 @@ The first exact-head CI run exposed two implementation defects: the Growth packa
 - The referral repository is configured for production, development and test handlers.
 - Auto-merge is enabled for PR #1080; it remains gated on exact-head required checks.
 - New CI, Security and Commit Identity runs are queued for head `59615ab33c8f6d8a0919604b1ca4b7649fbed528`. GROW-001 remains unaccepted until those checks complete; no `feature_list.json` acceptance field was changed.
+
+
+---
+
+## Current live snapshot — 2026-12-26 (after GROW-001 merge)
+
+### Default branch and completed work
+
+- Default branch: `main`
+- Current main SHA: `ee9e77cf273cbfff18e22b2b963fc11f1c0c1bf9`
+- GROW-001 implementation issue #286 merged through PR #1080. Merge commit: `ee9e77cf273cbfff18e22b2b963fc11f1c0c1bf9`; exact PR head: `e6f2dba374b0b60a16a6919bac604e13af0fb57d`.
+- Exact-head Work Item Guard #51854018544, CI #51854019073, Security #51854019052 and Commit Identity #51854018998 all succeeded. PostgreSQL/browser integration, production container builds, full Compose verification, repository verification and changed-path classification passed.
+- Issue #286 is closed. `docs/specs/referral-attribution.md` now records implementation merged. Product/feature acceptance remains separate; `feature_list.json` was not changed.
+- The feature branch for PR #1080 was automatically deleted after merge and verified absent.
+
+### Complete current branch inventory
+
+The branch listing was paged to completion. There are 8 refs total: `main` plus 7 non-default branches.
+
+| Non-default branch | Head SHA | Current disposition |
+|---|---|---|
+| `chore/issue-962-template-update-0-2-23` | `e220a556ee4c4ae703d283087e6bf6679348c61a` | Open PR #1029; preparatory template-authorization update; Work Item Guard blocked. |
+| `chore/issue-962-template-update-8d648c91cca2` | `410850536d65d65512e14c9bb813beffd6e21a35` | Historical template branch; closed PRs #963/#974/#988; 29 changed paths remain unique and unmerged, so preserve. |
+| `chore/issue-1030-template-update-5ee42534d48b` | `fc9f7b65bc8d15a8a0abd8e1e3478bf7d7cba360` | Open PR #1031; Work Item Guard blocked on Gateway-owned child files and unapproved source pin. |
+| `chore/issue-1081` | `bb393a3bb73c8b6edaeea38dcaf9acfb9c983928` | Open PR #1082; preserve pending branch-policy/source reconciliation. |
+| `docs/issue-1019-accept-price-004` | `709721c770ef6fd493ff922397d64be082c58b3e` | Open PR #1024; existing feature acceptance record rejected by registration-only validation. |
+| `work/issue-1005-execution` | `fa2130042d8a301b5b4119b8027afc6fa8e78a63` | Open PR #1006; legacy work prefix and protected workflow change rejected by Work Item Guard. |
+| `docs/issue-1083-refresh-live-snapshot` | this PR head (see live PR metadata) | This documentation reconciliation branch. |
+
+The superseded branch `chore/issue-962-template-update-0-2-20` at `a525301381c027d70ea82544a2c13386e9b2a504` was deleted through Gateway GH-005 request #16629. Gateway verified the expected ref SHA, complete branch/PR/Issue/workflow inventories, and post-delete read-back (404). It intentionally discarded only the two obsolete adapter/test-fixture paths; no merge to main was implied. The Gateway result reports `expected_sha_guard=true` and `atomic_sha_guard=false`.
+
+### Open pull requests and exact-head checks
+
+All five open PRs (#1006, #1024, #1029, #1031, #1082) have successful CI, Security and Commit Identity runs on their current heads. Each has a failed Work Item Guard run, so none is eligible for Auto Merge. Their recorded base SHAs predate the current main SHA and must be reconciled after the guard issue is resolved.
+
+| PR | Exact head SHA | Work Item Guard result |
+|---|---|---|
+| #1006 | `fa2130042d8a301b5b4119b8027afc6fa8e78a63` | Failed: legacy `work/` branch and protected `.github/workflows/bootstrap-cancel-closed-pr-runs.yml`. |
+| #1024 | `709721c770ef6fd493ff922397d64be082c58b3e` | Failed: registration-only validation rejects modification of existing PRICE-004 record. |
+| #1029 | `e220a556ee4c4ae703d283087e6bf6679348c61a` | Failed: protected `scripts/template_update_authorization.py` cannot authorize its own source-pin change. |
+| #1031 | `fc9f7b65bc8d15a8a0abd8e1e3478bf7d7cba360` | Failed: protected Gateway child files `.github/agent-gateway-skill.json` and `.github/agent-gateway.json`; source pin `5ee42534d48b` is not in the qualified Gateway v0.4.0 Bootstrap allowlist. |
+| #1082 | `bb393a3bb73c8b6edaeea38dcaf9acfb9c983928` | Failed: branch `chore/issue-1081` violates the target-local slugged branch contract; new no-slug policy conflicts with the trusted-base guard. Branch-name enforcement create run #51853762573 also failed during initial installation because its helper was not present on main. |
+
+PR #1082 additionally uses Bootstrap source `876d8c1164c1`, which is not an accepted source commit in the qualified Gateway v0.4.0 catalog. Its PR base is stale after GROW-001 merged. The branch and useful changes remain preserved; do not merge or delete until the target-local branch policy and source provenance are reconciled.
+
+### Gateway qualification and branch lifecycle
+
+- The target's existing Gateway v0.2.0 pin `3a4c433942f0f35d253efb3114a7ec351d3f075b` was qualified by Gateway request #16620 for repository ID 1463819374 and installation ID 189590100.
+- Proposed Gateway v0.4.0 pin `1adf15e1a814099b07c9430b4a83ce0162de8e26` was independently qualified by request #16631. Attestation digest: `08aebc3dcd3539d787c10acd242d0b45089d2026bf0c49826c0f8b852d38bde1`. Verified installation permissions include `contents:write`, `issues:write`, `pull_requests:write`, `workflows:write`, `actions:read` and `administration:read`.
+- The target remains pinned to Gateway v0.2.0 on main. Qualification of v0.4.0 does not itself authorize a protected Gateway-child update; the trusted-base Work Item Guard has no generic Gateway-child authorization route.
+- Gateway GH-005 request #16629 completed successfully and its read-back confirmed the old v0.2.20 branch ref is absent. PR #1080's feature branch was also confirmed absent after merge.
+- The old v0.2.20 branch was retired only after comparing both changed files with active PR #1029 and confirming that the only differences were the obsolete source pin and transaction-specific fixture identifiers. The separate 8d648c91 historical branch remains because its 29-path content has not been merged or proven superseded.
+
+### Root blockers and external dependencies
+
+- Issue #1072 remains open. The trusted-base authorization helper has no non-self-referential path for the protected workflow/guard/template-authorization changes. The manual owner workflow-dispatch path references missing `scripts/verify_protected_path_dispatch.py`; the current GitHub connector exposes no workflow-dispatch action, and a Gateway App dispatch would not have the repository-owner actor identity. No guard, required-check, ruleset or direct-to-main bypass was used.
+- Issue #1070 remains dependent on authoritative Oman administrative-geography data. Do not substitute OpenStreetMap/Nominatim or non-authoritative boundaries; the required external data request needs a real data custodian/contact.
+- Independent repository work is not declared complete while these open PRs and dependencies remain. Keep blocked branches intact, continue only with work that has a valid trusted-base route, and re-read GitHub state before each subsequent operation.
