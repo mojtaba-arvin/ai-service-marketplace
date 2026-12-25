@@ -12,6 +12,10 @@ import (
 
 var (
 	ErrReferralServiceUnavailable = errors.New("referral service is unavailable")
+	ErrReferralTokenInvalid = errors.New("invalid referral token")
+	ErrReferralTokenExpiry = errors.New("referral token expiry must be explicitly set in the future")
+	ErrReferralSelfReferral = errors.New("self-referral is not eligible")
+	ErrReferralTokenNotFound = errors.New("referral token not found")
 	ErrReferralNotEligible = errors.New("referral token is not eligible for this customer's first order")
 )
 
