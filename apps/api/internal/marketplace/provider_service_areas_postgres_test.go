@@ -14,7 +14,7 @@ import (
     "github.com/jackc/pgx/v5/pgxpool"
 )
 
-func boolPointer(value bool) *bool { return &value }
+func providerServiceAreaBoolPointer(value bool) *bool { return &value }
 
 func installProviderServiceAreaMigration(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
     t.Helper()
@@ -182,7 +182,7 @@ func TestProviderServiceAreaLifecyclePostgres(t *testing.T) {
     if count := providerServiceAreaEventCount(t,ctx,pool,first.ID); count != 2 {
         t.Fatalf("updated service area produced %d canonical events; want 2",count)
     }
-    assertProviderServiceAreaEvent(t,ctx,pool,first.ID,profile.ID,tenantID,marketCode,"updated","region-1","city-1","area-2",2,true,"area-1",boolPointer(true))
+    assertProviderServiceAreaEvent(t,ctx,pool,first.ID,profile.ID,tenantID,marketCode,"updated","region-1","city-1","area-2",2,true,"area-1",providerServiceAreaBoolPointer(true))
     duplicateTarget,created,err := store.CreateProviderServiceArea(ctx,actor,marketCode,"region-1","city-1","area-1")
     if err != nil || !created { t.Fatalf("create duplicate target: %#v %v",duplicateTarget,err) }
     if _,err = store.UpdateProviderServiceArea(ctx,actor,first.ID,marketCode,"region-1","city-1","area-1",2); !errors.Is(err,ErrProviderServiceAreaAlreadyExists) {
@@ -236,7 +236,7 @@ func TestProviderServiceAreaLifecyclePostgres(t *testing.T) {
     if count := providerServiceAreaEventCount(t,ctx,pool,first.ID); count != 3 {
         t.Fatalf("deactivated service area produced %d canonical events; want 3",count)
     }
-    assertProviderServiceAreaEvent(t,ctx,pool,first.ID,profile.ID,tenantID,marketCode,"deactivated","region-1","city-1","area-2",3,false,"area-2",boolPointer(true))
+    assertProviderServiceAreaEvent(t,ctx,pool,first.ID,profile.ID,tenantID,marketCode,"deactivated","region-1","city-1","area-2",3,false,"area-2",providerServiceAreaBoolPointer(true))
     repeated,err := store.DeactivateProviderServiceArea(ctx,actor,first.ID,0)
     if err != nil || repeated.Active || repeated.Version != 3 {
         t.Fatalf("idempotent deactivate = %#v err=%v",repeated,err)
@@ -251,7 +251,7 @@ func TestProviderServiceAreaLifecyclePostgres(t *testing.T) {
     if count := providerServiceAreaEventCount(t,ctx,pool,first.ID); count != 4 {
         t.Fatalf("reactivated service area produced %d canonical events; want 4",count)
     }
-    assertProviderServiceAreaEvent(t,ctx,pool,first.ID,profile.ID,tenantID,marketCode,"reactivated","region-1","city-1","area-2",4,true,"area-2",boolPointer(false))
+    assertProviderServiceAreaEvent(t,ctx,pool,first.ID,profile.ID,tenantID,marketCode,"reactivated","region-1","city-1","area-2",4,true,"area-2",providerServiceAreaBoolPointer(false))
 
     var auditCount int
     if err = pool.QueryRow(ctx,`SELECT count(*) FROM provider_service_area_audit WHERE service_area_id=$1`,first.ID).Scan(&auditCount); err != nil {
@@ -378,19 +378,23 @@ func TestProviderServiceAreaOutboxFailureRollsBackPostgres(t *testing.T) {
     }
     _,err := pool.Exec(ctx,`
         CREATE FUNCTION reject_provider_service_area_outbox_insert() RETURNS trigger
-        LANGUAGE plpgsql AS $$
+        LANGUAGE plpgsql AS $
         BEGIN
             IF NEW.event_type='provider.service_area_changed' THEN
                 RAISE EXCEPTION 'injected provider service-area outbox failure';
             END IF;
             RETURN NEW;
         END;
-        $$;
-        CREATE TRIGGER reject_provider_service_area_outbox_insert
-        BEFORE INSERT ON outbox_events
-        FOR EACH ROW EXECUTE FUNCTION reject_provider_service_area_outbox_insert();
+        $
     `)
     if err != nil {
+        t.Fatal(err)
+    }
+    if _,err = pool.Exec(ctx,`
+        CREATE TRIGGER reject_provider_service_area_outbox_insert
+        BEFORE INSERT ON outbox_events
+        FOR EACH ROW EXECUTE FUNCTION reject_provider_service_area_outbox_insert()
+    `); err != nil {
         t.Fatal(err)
     }
     if _,_,err = store.CreateProviderServiceArea(ctx,actor,marketCode,"region-1","city-1","area-1"); err == nil {
