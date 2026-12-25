@@ -75,8 +75,8 @@ type DispatchForecastResult struct {
 	SupplySnapshotAt time.Time "json:\"supply_snapshot_at,omitempty\""
 	GeographyCatalogVersion string "json:\"geography_catalog_version,omitempty\""
 	RuleVersion string "json:\"rule_version\""
-	EligibleScheduledOrderCount int64 "json:\"eligible_scheduled_order_count,omitempty\""
-	VerifiedActiveProviderCount int "json:\"verified_active_provider_count,omitempty\""
+	EligibleScheduledOrderCount *int64 "json:\"eligible_scheduled_order_count,omitempty\""
+	VerifiedActiveProviderCount *int "json:\"verified_active_provider_count,omitempty\""
 	DemandPerVerifiedActiveProvider *float64 "json:\"demand_per_verified_active_provider,omitempty\""
 	RiskLevel string "json:\"risk_level\""
 	Uncertainty DispatchForecastUncertainty "json:\"uncertainty\""
@@ -235,8 +235,6 @@ func BuildDispatchSupplyForecast(input DispatchForecastInput, catalogVersion str
 		ObservedFrom: demand.ObservedFrom, ObservedTo: demand.ObservedTo,
 		SupplySnapshotAt: supply.SnapshotAt, GeographyCatalogVersion: catalogVersion,
 		RuleVersion: dispatchForecastRuleVersion, RiskLevel: "unknown",
-		EligibleScheduledOrderCount: demand.EligibleOrderCount,
-		VerifiedActiveProviderCount: supply.VerifiedActiveCount,
 		SupplySource: dispatchForecastSourceFromSupply(supply),
 		DemandSource: dispatchForecastSourceFromDemand(demand),
 		Uncertainty: dispatchForecastUncertainty(demand),
@@ -293,6 +291,10 @@ func BuildDispatchSupplyForecast(input DispatchForecastInput, catalogVersion str
 		result.ReasonCodes = reasons
 		return result
 	}
+	eligibleOrders := demand.EligibleOrderCount
+	verifiedProviders := supply.VerifiedActiveCount
+	result.EligibleScheduledOrderCount = &eligibleOrders
+	result.VerifiedActiveProviderCount = &verifiedProviders
 	if supply.VerifiedActiveCount == 0 {
 		result.Status = "ready"
 		result.RiskLevel = "high"
