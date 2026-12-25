@@ -224,10 +224,6 @@ func (s *EscrowService) CreateHold(
 	if err != nil {
 		return EscrowHold{}, false, err
 	}
-	if !orderEscrowStatusEligible(source.Status) {
-		return EscrowHold{}, false, ErrOrderPaymentSourceIneligible
-	}
-
 	existing, err := scanEscrowHold(tx.QueryRow(ctx, escrowHoldSelect+`
 		WHERE tenant_id=$1 AND idempotency_key=$2 FOR UPDATE
 	`, source.TenantID, idempotencyKey))
@@ -235,13 +231,43 @@ func (s *EscrowService) CreateHold(
 		if existing.OrderID != source.OrderID || existing.PaymentOperationID != op.ID {
 			return EscrowHold{}, false, ErrEscrowIdempotencyConflict
 		}
+		if existing.Status != "requested" {
+			if err = tx.Commit(ctx); err != nil {
+				return EscrowHold{}, false, err
+			}
+			return existing, false, nil
+		}
+		if !orderEscrowStatusEligible(source.Status) {
+			if err = tx.Commit(ctx); err != nil {
+				return EscrowHold{}, false, err
+			}
+			persistCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			_, persistErr := s.Store.RecordPaymentOutcome(
+				persistCtx, op.ID, "failed", "", "order_no_longer_eligible_before_authorization",
+			)
+			hold, _, _, stateErr := s.persistedAuthorizationOutcome(persistCtx, op.ID, existing.ID)
+			cancel()
+			if stateErr != nil {
+				return EscrowHold{}, false, stateErr
+			}
+			if persistErr != nil {
+				return hold, false, fmt.Errorf("%w: persist cancelled authorization: %v", ErrOrderPaymentSourceIneligible, persistErr)
+			}
+			return hold, false, ErrOrderPaymentSourceIneligible
+		}
+		if s.Provider == nil || !validPaymentProviderCode(strings.ToLower(strings.TrimSpace(s.ProviderCode))) {
+			return EscrowHold{}, false, ErrEscrowProviderUnavailable
+		}
 		if err = tx.Commit(ctx); err != nil {
 			return EscrowHold{}, false, err
 		}
-		return existing, false, nil
+		return s.authorizeEscrowHold(ctx, op.ID, op.IdempotencyKey, source, existing.ID, false)
 	}
 	if !errors.Is(err, ErrEscrowHoldNotFound) {
 		return EscrowHold{}, false, err
+	}
+	if !orderEscrowStatusEligible(source.Status) {
+		return EscrowHold{}, false, ErrOrderPaymentSourceIneligible
 	}
 	if !created {
 		return EscrowHold{}, false, ErrEscrowIdempotencyConflict
@@ -319,28 +345,37 @@ func (s *EscrowService) CreateHold(
 	if err = tx.Commit(ctx); err != nil {
 		return EscrowHold{}, false, err
 	}
+	return s.authorizeEscrowHold(ctx, op.ID, op.IdempotencyKey, source, holdID, true)
+}
 
+func (s *EscrowService) authorizeEscrowHold(
+	ctx context.Context,
+	operationID, idempotencyKey string,
+	source orderPaymentSource,
+	holdID string,
+	created bool,
+) (EscrowHold, bool, error) {
 	result, providerErr := s.Provider.Authorize(ctx, PaymentRequest{
-		IdempotencyKey: op.IdempotencyKey, AmountMinor: source.AmountMinor,
+		IdempotencyKey: idempotencyKey, AmountMinor: source.AmountMinor,
 		Currency: source.Currency, Reference: source.OrderID,
 	})
 	if providerErr != nil {
 		persistCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		_, persistErr := s.Store.RecordPaymentOutcome(persistCtx, op.ID, "unknown", "", "provider_outcome_unknown")
-		hold, paymentStatus, externalReference, stateErr := s.persistedAuthorizationOutcome(persistCtx, op.ID, holdID)
+		_, persistErr := s.Store.RecordPaymentOutcome(persistCtx, operationID, "unknown", "", "provider_outcome_unknown")
+		hold, paymentStatus, externalReference, stateErr := s.persistedAuthorizationOutcome(persistCtx, operationID, holdID)
 		cancel()
 		if stateErr == nil {
 			if resolved, resolvedErr := escrowPersistedOutcomeResolved(hold, paymentStatus, externalReference); resolved {
-				return hold, true, resolvedErr
+				return hold, created, resolvedErr
 			}
 		}
 		if persistErr != nil {
-			return hold, true, fmt.Errorf("%w: persist unknown provider outcome: %v", ErrProviderOutcomeUnknown, persistErr)
+			return hold, created, fmt.Errorf("%w: persist unknown provider outcome: %v", ErrProviderOutcomeUnknown, persistErr)
 		}
 		if stateErr != nil {
-			return EscrowHold{}, true, stateErr
+			return EscrowHold{}, created, stateErr
 		}
-		return hold, true, ErrProviderOutcomeUnknown
+		return hold, created, ErrProviderOutcomeUnknown
 	}
 
 	status := result.Status
@@ -351,25 +386,25 @@ func (s *EscrowService) CreateHold(
 		status = "unknown"
 	}
 	persistCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	_, outcomeErr := s.Store.RecordPaymentOutcome(persistCtx, op.ID, status, result.ExternalReference, result.FailureCode)
+	_, outcomeErr := s.Store.RecordPaymentOutcome(persistCtx, operationID, status, result.ExternalReference, result.FailureCode)
 	if outcomeErr != nil {
 		_, fallbackErr := s.Store.RecordPaymentOutcome(
-			persistCtx, op.ID, "unknown", result.ExternalReference, "provider_outcome_persistence_failed",
+			persistCtx, operationID, "unknown", result.ExternalReference, "provider_outcome_persistence_failed",
 		)
-		hold, paymentStatus, externalReference, stateErr := s.persistedAuthorizationOutcome(persistCtx, op.ID, holdID)
+		hold, paymentStatus, externalReference, stateErr := s.persistedAuthorizationOutcome(persistCtx, operationID, holdID)
 		cancel()
 		if stateErr == nil {
 			if resolved, resolvedErr := escrowPersistedOutcomeResolved(hold, paymentStatus, externalReference); resolved {
-				return hold, true, resolvedErr
+				return hold, created, resolvedErr
 			}
 		}
 		if fallbackErr == nil {
 			if stateErr != nil {
-				return EscrowHold{}, true, stateErr
+				return EscrowHold{}, created, stateErr
 			}
-			return hold, true, ErrProviderOutcomeUnknown
+			return hold, created, ErrProviderOutcomeUnknown
 		}
-		return hold, true, fmt.Errorf(
+		return hold, created, fmt.Errorf(
 			"%w: persist provider outcome: %v; persist unknown fallback: %v",
 			ErrProviderOutcomeUnknown, outcomeErr, fallbackErr,
 		)
@@ -377,15 +412,15 @@ func (s *EscrowService) CreateHold(
 	hold, loadErr := s.Store.loadEscrowHold(persistCtx, holdID)
 	cancel()
 	if loadErr != nil {
-		return EscrowHold{}, true, loadErr
+		return EscrowHold{}, created, loadErr
 	}
 	if status == "unknown" {
-		return hold, true, ErrProviderOutcomeUnknown
+		return hold, created, ErrProviderOutcomeUnknown
 	}
 	if status == "failed" {
-		return hold, true, ErrEscrowAuthorizationFailed
+		return hold, created, ErrEscrowAuthorizationFailed
 	}
-	return hold, true, nil
+	return hold, created, nil
 }
 
 func (s *EscrowService) persistedAuthorizationOutcome(
