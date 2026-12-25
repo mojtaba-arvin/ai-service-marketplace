@@ -230,6 +230,9 @@ func (w *Worker) process(ctx context.Context, item growth.DueSchedule, now time.
 			return false, errors.New("existing order lookup returned an empty identity")
 		}
 		if err = w.Repository.CompleteOccurrence(ctx, item.TenantID, occurrence.ID, w.Config.WorkerID, existingOrder.ID, w.now()); err != nil {
+			if errors.Is(err, growth.ErrOccurrenceLeaseLost) {
+				return false, nil
+			}
 			return false, fmt.Errorf("complete replayed occurrence: %w", err)
 		}
 		return true, nil
@@ -299,6 +302,9 @@ func (w *Worker) process(ctx context.Context, item growth.DueSchedule, now time.
 		return false, w.recordRetry(ctx, item, occurrence, errors.New("order creator returned an empty order identity"))
 	}
 	if err = w.Repository.CompleteOccurrence(ctx, item.TenantID, occurrence.ID, w.Config.WorkerID, order.ID, w.now()); err != nil {
+		if errors.Is(err, growth.ErrOccurrenceLeaseLost) {
+			return false, nil
+		}
 		// The order's occurrence idempotency key makes a later replay safe; do
 		// not mark it failed or advance the cursor outside CompleteOccurrence.
 		return false, fmt.Errorf("complete created occurrence: %w", err)
