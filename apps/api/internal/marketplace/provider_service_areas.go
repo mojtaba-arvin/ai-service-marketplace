@@ -75,6 +75,16 @@ func validateProviderServiceAreaCatalogSnapshot(catalog GeographyCatalog, region
     return nil
 }
 
+func lockProviderServiceAreaScopeTx(ctx context.Context, tx pgx.Tx, tenantID, marketCode string) error {
+    tenantID = strings.TrimSpace(tenantID)
+    marketCode = strings.TrimSpace(marketCode)
+    if tenantID == "" || marketCode == "" {
+        return ErrInvalidGeographyRequest
+    }
+    _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))`, tenantID, marketCode)
+    return err
+}
+
 func lockActiveProviderMarketTx(ctx context.Context, tx pgx.Tx, providerID, tenantID, marketCode string) error {
     var active,enabled bool
     err := tx.QueryRow(ctx,`
@@ -128,9 +138,10 @@ func (s *Store) CreateProviderServiceArea(ctx context.Context, actor Actor, rawM
     tx,err := s.DB.BeginTx(ctx,pgx.TxOptions{})
     if err != nil { return ProviderServiceArea{},false,err }
     defer tx.Rollback(ctx)
+    tenantID := strings.TrimSpace(actor.TenantID)
+    if err = lockProviderServiceAreaScopeTx(ctx,tx,tenantID,marketCode); err != nil { return ProviderServiceArea{},false,err }
     providerID,err := providerProfileIDForMarketTx(ctx,tx,actor,true)
     if err != nil { return ProviderServiceArea{},false,err }
-    tenantID := strings.TrimSpace(actor.TenantID)
     if err = lockActiveProviderMarketTx(ctx,tx,providerID,tenantID,marketCode); err != nil { return ProviderServiceArea{},false,err }
 
     var item ProviderServiceArea
@@ -203,9 +214,10 @@ func (s *Store) UpdateProviderServiceArea(ctx context.Context, actor Actor, id, 
     tx,err := s.DB.BeginTx(ctx,pgx.TxOptions{})
     if err != nil { return ProviderServiceArea{},err }
     defer tx.Rollback(ctx)
+    tenantID := strings.TrimSpace(actor.TenantID)
+    if err = lockProviderServiceAreaScopeTx(ctx,tx,tenantID,marketCode); err != nil { return ProviderServiceArea{},err }
     providerID,err := providerProfileIDForMarketTx(ctx,tx,actor,true)
     if err != nil { return ProviderServiceArea{},err }
-    tenantID := strings.TrimSpace(actor.TenantID)
     var item ProviderServiceArea
     err = tx.QueryRow(ctx,`
         SELECT id,market_code,region_code,city_code,area_code,active,version,created_at,updated_at,deactivated_at
@@ -256,7 +268,26 @@ func (s *Store) DeactivateProviderServiceArea(ctx context.Context, actor Actor, 
     tx,err := s.DB.BeginTx(ctx,pgx.TxOptions{})
     if err != nil { return ProviderServiceArea{},err }
     defer tx.Rollback(ctx)
-    providerID,err := providerProfileIDForMarketTx(ctx,tx,actor,true)
+    tenantID := strings.TrimSpace(actor.TenantID)
+    if actor.Role != RoleProfessional || actor.SubjectID == "" || tenantID == "" {
+        return ProviderServiceArea{},ErrForbidden
+    }
+    // Read the immutable market scope without taking row locks so the shared
+    // tenant/market baseline lock is always acquired before profile/area locks.
+    var providerID string
+    err = tx.QueryRow(ctx,`SELECT id FROM provider_profiles WHERE identity_id=$1 AND tenant_id=$2`,actor.SubjectID,tenantID).Scan(&providerID)
+    if errors.Is(err,pgx.ErrNoRows) { return ProviderServiceArea{},ErrProviderNotFound }
+    if err != nil { return ProviderServiceArea{},err }
+    var scopeMarketCode string
+    err = tx.QueryRow(ctx,`SELECT COALESCE(market_code,'') FROM provider_service_areas WHERE id=$1 AND provider_id=$2`,id,providerID).Scan(&scopeMarketCode)
+    if errors.Is(err,pgx.ErrNoRows) { return ProviderServiceArea{},ErrProviderServiceAreaNotFound }
+    if err != nil { return ProviderServiceArea{},err }
+    if scopeMarketCode != "" {
+        if err = lockProviderServiceAreaScopeTx(ctx,tx,tenantID,scopeMarketCode); err != nil {
+            return ProviderServiceArea{},err
+        }
+    }
+    providerID,err = providerProfileIDForMarketTx(ctx,tx,actor,true)
     if err != nil { return ProviderServiceArea{},err }
     var item ProviderServiceArea
     err = tx.QueryRow(ctx,`
@@ -266,6 +297,7 @@ func (s *Store) DeactivateProviderServiceArea(ctx context.Context, actor Actor, 
         &item.Version,&item.CreatedAt,&item.UpdatedAt,&item.DeactivatedAt)
     if errors.Is(err,pgx.ErrNoRows) { return ProviderServiceArea{},ErrProviderServiceAreaNotFound }
     if err != nil { return ProviderServiceArea{},err }
+    if item.MarketCode != scopeMarketCode { return ProviderServiceArea{},ErrProviderServiceAreaMarketUnavailable }
     if !item.Active {
         if err = tx.Commit(ctx); err != nil { return ProviderServiceArea{},err }
         return item,nil
@@ -554,7 +586,7 @@ func (s *Store) EmitProviderServiceAreaBaseline(ctx context.Context, tenantID, r
     // Serialize baseline attempts for the exact tenant/market pair. The market
     // and membership locks below also block concurrent membership/service-area
     // mutations until the marker and all baseline facts commit.
-    if _,err = tx.Exec(ctx,`SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))`,tenantID,marketCode); err != nil {
+    if err = lockProviderServiceAreaScopeTx(ctx,tx,tenantID,marketCode); err != nil {
         return ProviderServiceAreaBaselineResult{},err
     }
     var tenantExists bool
