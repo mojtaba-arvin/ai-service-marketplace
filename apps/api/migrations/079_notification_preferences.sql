@@ -1,10 +1,10 @@
 -- Durable, tenant-scoped transactional notification preferences.
 -- Marketing consent remains exclusively in consent_grants/consent_events.
--- Preference and audit rows cascade with identity erasure (migration 077 policy).
+-- Identity membership history is append-only; preference/audit rows never delete it.
 
 CREATE TABLE notification_transactional_preferences (
     tenant_id text NOT NULL,
-    subject_identity_id text NOT NULL REFERENCES phone_identities(id) ON DELETE CASCADE,
+    subject_identity_id text NOT NULL REFERENCES phone_identities(id) ON DELETE RESTRICT,
     market_id text NOT NULL REFERENCES markets(code) ON DELETE RESTRICT,
     locale text NOT NULL CHECK (locale ~ '^[a-z]{2,3}(-[A-Z]{2})?$'),
     enabled boolean NOT NULL,
@@ -38,15 +38,12 @@ CREATE INDEX notification_transactional_preference_events_scope_idx
 CREATE FUNCTION guard_notification_preference_events_immutable()
 RETURNS trigger LANGUAGE plpgsql AS $function$
 BEGIN
-    IF pg_trigger_depth() > 1 THEN
-        RETURN OLD;
-    END IF;
     RAISE EXCEPTION 'notification preference events are append-only';
 END;
 $function$;
 
--- Direct mutation is prohibited. Nested FK cascades remain allowed so identity
--- erasure can remove the subject's preference and its linked audit history.
+-- Direct update/delete/truncate is prohibited. Identity deletion remains
+-- governed by the existing immutable membership-history lifecycle.
 CREATE TRIGGER notification_preference_events_no_update_delete
     BEFORE UPDATE OR DELETE ON notification_transactional_preference_events
     FOR EACH ROW
