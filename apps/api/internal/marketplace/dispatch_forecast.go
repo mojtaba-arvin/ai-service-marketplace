@@ -287,6 +287,9 @@ func BuildDispatchSupplyForecast(input DispatchForecastInput, catalogVersion str
 	if supply.Status != "finalized" && supply.Status != "corrected" {
 		reasons = append(reasons, "supply_snapshot_incomplete")
 	}
+	if supply.EventTimeWatermark.Before(supply.SnapshotAt) {
+		reasons = append(reasons, "supply_event_time_watermark_stale")
+	}
 	if supply.PendingEventCount > 0 || supply.QuarantinedEventCount > 0 || supply.UntrustedEventCount > 0 ||
 		supply.LateEventCount > supply.LateIncludedEventCount || supply.ExcludedEventCount > 0 {
 		reasons = append(reasons, "supply_source_quality_incomplete")
@@ -296,6 +299,15 @@ func BuildDispatchSupplyForecast(input DispatchForecastInput, catalogVersion str
 	}
 	if demand.Status != "finalized" && demand.Status != "corrected" {
 		reasons = append(reasons, "demand_snapshot_incomplete")
+	}
+	if demand.EventTimeCompleteness != "finalized" && demand.EventTimeCompleteness != "corrected" {
+		reasons = append(reasons, "demand_event_time_not_final")
+	}
+	if demand.IngestionBacklogStatus != "clear" {
+		reasons = append(reasons, "demand_ingestion_backlog")
+	}
+	if demand.EventTimeWatermark.Before(demand.ObservedTo) {
+		reasons = append(reasons, "demand_event_time_watermark_stale")
 	}
 	if demand.PendingEventCount > 0 || demand.QuarantinedEventCount > 0 || demand.UntrustedEventCount > 0 ||
 		demand.LateEventCount > demand.LateIncludedEventCount || demand.ExcludedEventCount > 0 ||
