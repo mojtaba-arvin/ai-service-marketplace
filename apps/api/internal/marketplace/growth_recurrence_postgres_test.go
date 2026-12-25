@@ -289,7 +289,7 @@ func TestGrowthRecurrencePersistenceAndOccurrenceLeasePostgres(t *testing.T) {
 		t.Fatalf("resolve pinned fulfillment context: %v", err)
 	}
 	order, created, err := store.CreateScheduledOrderForSubscriptionOccurrenceWithContext(
-		ctx, customer, enrolled.Subscription.ID, occurrence.ID, "worker-one", occurrence.IdempotencyKey, occurrence.ScheduledAt, resolvedContext,
+		ctx, customer, enrolled.Subscription.ID, occurrence.ID, "worker-three", occurrence.IdempotencyKey, occurrence.ScheduledAt, resolvedContext,
 	)
 	if err != nil || !created {
 		t.Fatalf("create pinned-price occurrence order: %#v created=%v err=%v", order, created, err)
