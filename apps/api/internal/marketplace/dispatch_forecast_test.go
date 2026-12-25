@@ -219,6 +219,23 @@ func TestBuildDispatchSupplyForecastZeroSupplyAndFailClosedSources(t *testing.T)
 	}
 }
 
+func TestCorrectedSupplyProjectionDowngradesForecastConfidence(t *testing.T) {
+	supply := readyDispatchForecastSupply()
+	supply.Status = "corrected"
+	supply.LateEventCount = 1
+	supply.LateIncludedEventCount = 1
+	demand := readyDispatchForecastDemand(45, 15, 15, 15)
+	result := BuildDispatchSupplyForecast(baseDispatchForecastInput(), "om-test-v1", supply, demand)
+	if result.Status != "ready" || result.Uncertainty.ConfidenceLevel != "medium" {
+		t.Fatalf("corrected supply must downgrade confidence without hiding a ready result: %#v", result)
+	}
+	found := false
+	for _, reason := range result.Uncertainty.ConfidenceReasons {
+		if reason == "supply_projection_contains_late_events" { found = true }
+	}
+	if !found { t.Fatalf("supply correction reason missing: %#v", result.Uncertainty.ConfidenceReasons) }
+}
+
 func TestDispatchForecastConfidenceReflectsSampleAndVariability(t *testing.T) {
 	low := dispatchForecastUncertainty(readyDispatchForecastDemand(6, 2, 2, 2))
 	medium := dispatchForecastUncertainty(readyDispatchForecastDemand(18, 6, 6, 6))
