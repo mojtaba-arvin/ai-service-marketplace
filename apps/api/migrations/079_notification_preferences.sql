@@ -11,8 +11,8 @@ CREATE TABLE notification_transactional_preferences (
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (tenant_id, subject_identity_id, market_id, locale),
-    FOREIGN KEY (subject_membership_id, subject_identity_id, tenant_id)
-        REFERENCES identity_memberships(id, identity_id, tenant_id) ON DELETE RESTRICT,
+    FOREIGN KEY (subject_membership_id)
+        REFERENCES identity_memberships(id) ON DELETE RESTRICT,
     CHECK (length(btrim(tenant_id)) BETWEEN 1 AND 120),
     CHECK (length(btrim(subject_identity_id)) BETWEEN 1 AND 120),
     CHECK (market_id ~ '^[A-Z]{2,8}$')
