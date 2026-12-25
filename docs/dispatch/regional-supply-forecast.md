@@ -73,7 +73,7 @@ Confidence is a transparent data-volume/variability indicator, not a statistical
 
 The consumer returns `unavailable` or `incomplete` with reason codes and `risk_level=unknown` when any required source is missing or unsafe, including:
 
-- No complete area-level geography catalog or invalid scope hierarchy.
+- No complete area-level geography catalog or invalid scope hierarchy (for Oman, all 11 governorates must be represented with active area descendants).
 - Provider-supply coverage is not attested, has coverage gaps, or is not finalized/corrected.
 - Demand projection is not data-ready or its source coverage is incomplete.
 - Supply and demand use different Analytics generation IDs.
