@@ -81,7 +81,7 @@ func (s *Store) CreateScheduledOrderWithAddressAndAnswers(ctx context.Context, a
 // immutable price version approved in the customer's subscription snapshot.
 // It revalidates current market/catalog eligibility but never substitutes the
 // menu's latest active price version. Growth recurrence workers must use
-// CreateScheduledOrderForSubscriptionOccurrence to serialize subscription state with order creation.
+// CreateScheduledOrderForSubscriptionOccurrenceWithContext to serialize subscription state and the pinned context with order creation.
 func (s *Store) CreateScheduledOrderFromSubscription(ctx context.Context, actor Actor, idempotencyKey, menuID, priceVersionID string,
  scheduledAt time.Time, country, region, city, area, savedAddressID string, answersJSON []byte) (Order, bool, error) {
 	priceVersionID = strings.TrimSpace(priceVersionID)

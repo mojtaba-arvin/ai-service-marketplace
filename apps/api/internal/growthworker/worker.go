@@ -33,9 +33,9 @@ type ConsentService interface {
 
 type FulfillmentContext = marketplace.RecurringFulfillmentContext
 
-// FulfillmentResolver is deliberately an application-owned port. The source
-// of recurring fulfillment data is a product decision (#869); Growth must not
-// silently select a default address, infer an area, or synthesize form answers.
+// FulfillmentResolver is an application-owned port. The marketplace adapter
+// resolves the customer-selected immutable order snapshot pinned by policy;
+// Growth never selects a default address, infers an area, or synthesizes answers.
 type FulfillmentResolver interface {
 	Resolve(context.Context, growth.DueSchedule) (FulfillmentContext, error)
 }
