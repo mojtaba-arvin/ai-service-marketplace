@@ -60,7 +60,9 @@ func (r *PostgresRepository) CreatePolicy(
 		return ScheduleCursor{}, "", ErrPostgresRepositoryUnavailable
 	}
 	if strings.TrimSpace(tenantID) == "" || strings.TrimSpace(subscriptionID) == "" ||
-		strings.TrimSpace(customerIdentityID) == "" || anchorAt.IsZero() || approvedAt.IsZero() {
+		strings.TrimSpace(customerIdentityID) == "" || anchorAt.IsZero() || approvedAt.IsZero() ||
+		strings.TrimSpace(policy.FulfillmentContextOrderID) == "" || len(policy.FulfillmentContextOrderID) > 200 ||
+		strings.TrimSpace(policy.GeographyCatalogVersion) == "" || len(policy.GeographyCatalogVersion) > 120 {
 		return ScheduleCursor{}, "", ErrInvalidRecurrencePolicy
 	}
 	if err := policy.Validate(); err != nil {
@@ -134,14 +136,15 @@ func (r *PostgresRepository) CreatePolicy(
 			id, tenant_id, subscription_id, customer_identity_id,
 			policy_reference, policy_version, interval_unit, interval_count,
 			time_zone, anchor_at, consent_market_id, consent_locale, consent_purpose,
+			fulfillment_context_order_id, geography_catalog_version,
 			policy_sha256, approved_by_identity_id, approved_at
 		) VALUES (
-			$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$4,$15
+			$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$4,$17
 		)
 	`, policyID, tenantID, subscriptionID, customerIdentityID,
 		policy.Reference, policy.Version, string(policy.IntervalUnit), policy.IntervalCount,
 		policy.TimeZone, anchorAt, policy.Consent.MarketID, policy.Consent.Locale,
-		policy.Consent.Purpose, policyHash[:], approvedAt)
+		policy.Consent.Purpose, policy.FulfillmentContextOrderID, policy.GeographyCatalogVersion, policyHash[:], approvedAt)
 	if err != nil {
 		return ScheduleCursor{}, "", err
 	}
@@ -178,6 +181,7 @@ func (r *PostgresRepository) ListDue(ctx context.Context, now time.Time, limit i
 		SELECT c.tenant_id, c.subscription_id, s.customer_identity_id, c.policy_id,
 		       p.policy_reference, p.policy_version, p.interval_unit, p.interval_count,
 		       p.time_zone, p.consent_market_id, p.consent_locale, p.consent_purpose,
+		       COALESCE(p.fulfillment_context_order_id,''), COALESCE(p.geography_catalog_version,''),
 		       c.anchor_at, c.next_ordinal, c.next_scheduled_at
 		FROM growth_schedule_cursors c
 		JOIN growth_recurrence_policies p
@@ -215,6 +219,7 @@ func (r *PostgresRepository) ListDue(ctx context.Context, now time.Time, limit i
 			&item.TenantID, &item.SubscriptionID, &item.CustomerIdentityID, &item.PolicyID,
 			&policy.Reference, &version, &unit, &intervalCount, &policy.TimeZone,
 			&policy.Consent.MarketID, &policy.Consent.Locale, &policy.Consent.Purpose,
+			&policy.FulfillmentContextOrderID, &policy.GeographyCatalogVersion,
 			&item.Cursor.AnchorAt, &ordinal, &item.NextScheduledAt,
 		)
 		if err != nil {

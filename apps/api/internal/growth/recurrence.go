@@ -52,6 +52,8 @@ type RecurrencePolicy struct {
 	IntervalCount int          `json:"interval_count"`
 	TimeZone      string       `json:"time_zone"`
 	Consent       ConsentScope `json:"consent"`
+	FulfillmentContextOrderID string `json:"fulfillment_context_order_id"`
+	GeographyCatalogVersion string `json:"geography_catalog_version"`
 }
 
 func (p RecurrencePolicy) Validate() error {

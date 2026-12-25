@@ -1,3 +1,104 @@
+-- A recurring policy pins a customer-selected immutable order snapshot as its
+-- fulfillment/answer template. Growth stores only opaque references, never the
+-- address snapshot or raw service-form answers.
+ALTER TABLE growth_recurrence_policies
+    ADD COLUMN IF NOT EXISTS fulfillment_context_order_id text,
+    ADD COLUMN IF NOT EXISTS geography_catalog_version text;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'growth_recurrence_policies_fulfillment_context_order_fk'
+    ) THEN
+        ALTER TABLE growth_recurrence_policies
+            ADD CONSTRAINT growth_recurrence_policies_fulfillment_context_order_fk
+            FOREIGN KEY (fulfillment_context_order_id) REFERENCES orders(id) ON DELETE RESTRICT;
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'growth_recurrence_policies_fulfillment_context_pair_check'
+    ) THEN
+        ALTER TABLE growth_recurrence_policies
+            ADD CONSTRAINT growth_recurrence_policies_fulfillment_context_pair_check
+            CHECK (
+                (fulfillment_context_order_id IS NULL AND geography_catalog_version IS NULL)
+                OR
+                (fulfillment_context_order_id IS NOT NULL AND length(btrim(fulfillment_context_order_id)) BETWEEN 1 AND 200
+                 AND geography_catalog_version IS NOT NULL AND length(btrim(geography_catalog_version)) BETWEEN 1 AND 120)
+            );
+    END IF;
+END $$;
+
+CREATE OR REPLACE FUNCTION validate_growth_recurrence_fulfillment_context()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.fulfillment_context_order_id IS NULL OR NEW.geography_catalog_version IS NULL THEN
+        RAISE EXCEPTION 'recurrence policy requires an explicit customer-approved fulfillment context reference';
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1
+        FROM orders o
+        JOIN service_price_versions order_price ON order_price.id = o.price_version_id
+        JOIN service_subscription_snapshots snapshot
+          ON snapshot.subscription_id = NEW.subscription_id AND snapshot.tenant_id = NEW.tenant_id
+        JOIN service_packages package ON package.id = snapshot.package_id
+        JOIN markets market ON market.code = package.market_code AND market.enabled = true
+        JOIN customer_addresses address
+          ON address.id = o.saved_address_id
+         AND address.identity_id = o.customer_id
+         AND address.tenant_id = o.tenant_id
+         AND address.market_code = o.country_code
+         AND address.locale = market.default_locale
+         AND address.updated_at <= o.order_address_snapshot_at
+         AND jsonb_build_object(
+            'id',address.id,'label',address.label,'address_line1',address.address_line1,'address_line2',address.address_line2,
+            'locality',address.locality,'region',address.region,'postal_code',address.postal_code,'country_code',address.country_code,
+            'formatted_address',address.formatted_address,'latitude',address.latitude,'longitude',address.longitude
+         ) = o.order_address_snapshot
+        WHERE o.id = NEW.fulfillment_context_order_id
+          AND o.tenant_id = NEW.tenant_id
+          AND o.customer_id = NEW.customer_identity_id
+          AND o.country_code = package.market_code
+          AND order_price.menu_id = package.price_menu_id
+          AND o.saved_address_id IS NOT NULL
+          AND o.order_address_snapshot IS NOT NULL
+          AND o.order_address_snapshot_at IS NOT NULL
+          AND o.region_code IS NOT NULL AND o.city_code IS NOT NULL AND o.area_code IS NOT NULL
+          AND (
+            EXISTS (
+                SELECT 1
+                FROM order_service_form_answers answers
+                JOIN service_form_versions form ON form.id = answers.form_version_id
+                WHERE answers.order_id = o.id
+                  AND form.menu_id = package.price_menu_id
+                  AND form.market_code = package.market_code
+                  AND form.locale = market.default_locale
+                  AND form.status IN ('published','retired')
+                  AND jsonb_typeof(answers.answers) = 'object'
+            )
+            OR NOT EXISTS (
+                SELECT 1 FROM service_form_versions form
+                WHERE form.menu_id = package.price_menu_id
+                  AND form.market_code = package.market_code
+                  AND form.locale = market.default_locale
+                  AND form.status IN ('published','retired')
+            )
+          )
+    ) THEN
+        RAISE EXCEPTION 'fulfillment context order must belong to the subscription customer and preserve its exact address/form snapshot';
+    END IF;
+
+    RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS growth_recurrence_policy_fulfillment_context_guard ON growth_recurrence_policies;
+CREATE TRIGGER growth_recurrence_policy_fulfillment_context_guard
+BEFORE INSERT ON growth_recurrence_policies
+FOR EACH ROW EXECUTE FUNCTION validate_growth_recurrence_fulfillment_context();
+
+
 -- GROW-002: pause-aware retries and audited skipping of occurrences missed while paused.
 -- Existing occurrence identities are never skipped; only absent occurrences in a
 -- completed Pricing pause interval may advance the Growth cursor.
