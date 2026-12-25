@@ -265,3 +265,66 @@ func TestProviderServiceAreaChangedSchemaMatchesProducerContract(t *testing.T) {
 		t.Fatal("previous_version must remain a positive integer")
 	}
 }
+
+
+func TestProviderServiceAreaBaselineSchemaAndExampleMatchProducerContract(t *testing.T) {
+    raw := readRepositoryContractFile(t,"packages","contracts","events","provider.service_area_baseline.v1.json")
+    var schema map[string]any
+    if err := json.Unmarshal(raw,&schema); err != nil { t.Fatalf("baseline schema must be valid JSON: %v",err) }
+    if schema["type"] != "object" || schema["additionalProperties"] != false {
+        t.Fatal("baseline data schema must be a closed object")
+    }
+    required := stringSet(t,schema["required"])
+    properties := objectValue(t,schema,"properties")
+    for _,key := range []string{"provider_id","service_area_id","baseline_id","source_revision","catalog_version","catalog_revision","baseline_at","source_updated_at","region_code","city_code","area_code","active","version"} {
+        if !required[key] { t.Errorf("baseline schema must require %q",key) }
+    }
+    if objectValue(t,properties,"baseline_id")["pattern"] != "^psa-[a-f0-9]{32}$" ||
+        objectValue(t,properties,"source_revision")["pattern"] != "^[a-f0-9]{64}$" ||
+        objectValue(t,properties,"catalog_revision")["pattern"] != "^[a-f0-9]{64}$" {
+        t.Fatal("baseline identity and revision digests must use canonical SHA-256 formats")
+    }
+    if objectValue(t,properties,"active")["type"] != "boolean" ||
+        objectValue(t,properties,"version")["minimum"] != float64(1) {
+        t.Fatal("baseline state must preserve a boolean active flag and positive version")
+    }
+
+    exampleRaw := readRepositoryContractFile(t,"schemas","examples","provider-service-area-baseline.v1.json")
+    var event DomainEvent
+    if err := json.Unmarshal(exampleRaw,&event); err != nil { t.Fatalf("decode baseline example: %v",err) }
+    if err := ValidateDomainEvent(event); err != nil { t.Fatalf("baseline example must satisfy the canonical envelope: %v",err) }
+    if event.Type != "provider.service_area_baseline" || event.Aggregate.Type != "provider_service_area_baseline" {
+        t.Fatalf("baseline example must be a current-state fact, not a lifecycle transition: %#v",event)
+    }
+}
+
+func TestProviderServiceAreaCoverageAttestationSchemaAndExampleMatchProducerContract(t *testing.T) {
+    raw := readRepositoryContractFile(t,"packages","contracts","events","provider.service_area_coverage_attested.v1.json")
+    var schema map[string]any
+    if err := json.Unmarshal(raw,&schema); err != nil { t.Fatalf("coverage schema must be valid JSON: %v",err) }
+    if schema["type"] != "object" || schema["additionalProperties"] != false {
+        t.Fatal("coverage attestation data schema must be a closed object")
+    }
+    required := stringSet(t,schema["required"])
+    properties := objectValue(t,schema,"properties")
+    for _,key := range []string{"baseline_id","source_revision","catalog_version","catalog_revision","baseline_at","source_high_watermark","expected_area_count"} {
+        if !required[key] { t.Errorf("coverage schema must require %q",key) }
+    }
+    if objectValue(t,properties,"expected_area_count")["type"] != "integer" ||
+        objectValue(t,properties,"expected_area_count")["minimum"] != float64(0) ||
+        objectValue(t,properties,"expected_area_count")["maximum"] != float64(10000) {
+        t.Fatal("coverage marker must carry an explicit bounded row count, including zero")
+    }
+    highWatermark := objectValue(t,properties,"source_high_watermark")
+    if alternatives,ok := highWatermark["oneOf"].([]any); !ok || len(alternatives) != 2 {
+        t.Fatal("source high-watermark must be a date-time or explicit null for an empty baseline")
+    }
+
+    exampleRaw := readRepositoryContractFile(t,"schemas","examples","provider-service-area-coverage-attested.v1.json")
+    var event DomainEvent
+    if err := json.Unmarshal(exampleRaw,&event); err != nil { t.Fatalf("decode coverage example: %v",err) }
+    if err := ValidateDomainEvent(event); err != nil { t.Fatalf("coverage example must satisfy the canonical envelope: %v",err) }
+    if event.Type != "provider.service_area_coverage_attested" || event.Aggregate.Type != "provider_service_area_coverage" {
+        t.Fatalf("coverage example must be a separate attestation marker: %#v",event)
+    }
+}

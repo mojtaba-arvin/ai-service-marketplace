@@ -1,0 +1,24 @@
+{
+  "id": "psac-0123456789abcdef0123456789abcdef01234567",
+  "type": "provider.service_area_coverage_attested",
+  "version": 1,
+  "occurred_at": "2026-12-25T10:00:00Z",
+  "tenant_id": "tenant-example",
+  "aggregate": {
+    "type": "provider_service_area_coverage",
+    "id": "psa-0123456789abcdef0123456789abcdef"
+  },
+  "data": {
+    "baseline_id": "psa-0123456789abcdef0123456789abcdef",
+    "source_revision": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "catalog_version": "geography-2026-12",
+    "catalog_revision": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+    "baseline_at": "2026-12-25T10:00:00Z",
+    "source_high_watermark": "2026-12-24T18:30:00Z",
+    "expected_area_count": 1
+  },
+  "metadata": {
+    "market_code": "US",
+    "traffic_class": "production"
+  }
+}
