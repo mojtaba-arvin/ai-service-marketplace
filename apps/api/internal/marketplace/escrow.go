@@ -484,6 +484,19 @@ func (s *EscrowService) RequestRelease(ctx context.Context, actor Actor, holdID 
 	}
 	defer tx.Rollback(ctx)
 
+	var membershipID string
+	err = tx.QueryRow(ctx, `
+		SELECT id FROM identity_memberships
+		WHERE identity_id=$1 AND tenant_id=$2 AND role='customer' AND status='active'
+		FOR SHARE
+	`, actor.SubjectID, actor.TenantID).Scan(&membershipID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return EscrowHold{}, ErrForbidden
+	}
+	if err != nil {
+		return EscrowHold{}, err
+	}
+
 	var customerID, orderStatus string
 	err = tx.QueryRow(ctx, `
 		SELECT customer_id,status FROM orders
