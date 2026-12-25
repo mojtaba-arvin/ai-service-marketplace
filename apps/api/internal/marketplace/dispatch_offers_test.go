@@ -118,7 +118,7 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 			  AND payload->'data'->>'recipient_id'=$1
 			  AND payload->'data'->>'market_id'='OM'
 			  AND payload->'data'->>'locale'='en'
-			  AND payload->'data'->>'purpose'='dispatch_offers'
+			  AND payload->'data'->>'purpose'='dispatch.offer_created'
 			  AND payload->'data'->'payload'->>'order_id'=$2
 		`,recipient.SubjectID,order.ID).Scan(&notificationCount);err!=nil { t.Fatal(err) }
 		if notificationCount!=1 {
