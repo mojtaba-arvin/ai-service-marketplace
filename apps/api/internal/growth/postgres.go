@@ -23,6 +23,7 @@ var (
 	ErrCursorNotFound                = errors.New("growth schedule cursor not found")
 	ErrOccurrenceNotFound            = errors.New("growth occurrence not found")
 	ErrOccurrenceConflict            = errors.New("growth occurrence lifecycle conflict")
+	ErrOccurrenceLeaseLost           = errors.New("growth occurrence lease is no longer owned by this worker")
 	ErrInvalidOccurrenceFailure      = errors.New("invalid growth occurrence failure disposition")
 	ErrInvalidDueLimit               = errors.New("growth due limit must be explicitly between 1 and 1000")
 )
@@ -569,14 +570,15 @@ func (r *PostgresRepository) CompleteOccurrence(
 	var occurrence Occurrence
 	var status string
 	var existingOrderID, leaseOwner *string
+	var leaseExpiresAt *time.Time
 	err = tx.QueryRow(ctx, `
-		SELECT id, policy_id, ordinal, scheduled_at, idempotency_key, status, order_id, lease_owner
+		SELECT id, policy_id, ordinal, scheduled_at, idempotency_key, status, order_id, lease_owner, lease_expires_at
 		FROM growth_occurrences
 		WHERE id = $1 AND tenant_id = $2
 		FOR UPDATE
 	`, occurrenceID, tenantID).Scan(
 		&occurrence.ID, &occurrence.PolicyID, &occurrence.Ordinal,
-		&occurrence.ScheduledAt, &occurrence.IdempotencyKey, &status, &existingOrderID, &leaseOwner,
+		&occurrence.ScheduledAt, &occurrence.IdempotencyKey, &status, &existingOrderID, &leaseOwner, &leaseExpiresAt,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrOccurrenceNotFound
@@ -590,9 +592,12 @@ func (r *PostgresRepository) CompleteOccurrence(
 		}
 		return tx.Commit(ctx)
 	}
+	if status == string(OccurrenceProcessing) &&
+		(leaseOwner == nil || *leaseOwner != workerID || leaseExpiresAt == nil || !leaseExpiresAt.After(now)) {
+		return ErrOccurrenceLeaseLost
+	}
 	if policyID != occurrence.PolicyID || oldOrdinal < 1 || uint64(oldOrdinal) != occurrence.Ordinal ||
-		!oldNextAt.Equal(occurrence.ScheduledAt) || status != string(OccurrenceProcessing) ||
-		leaseOwner == nil || *leaseOwner != workerID {
+		!oldNextAt.Equal(occurrence.ScheduledAt) || status != string(OccurrenceProcessing) {
 		return ErrOccurrenceConflict
 	}
 
