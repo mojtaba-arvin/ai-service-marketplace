@@ -14,7 +14,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/consent"
-	growth "github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/growth"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/marketplace"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/marketplace/b2bintegration"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/messaging/notifications"
@@ -98,7 +97,7 @@ func main() {
 		log.Printf("CONSENT_POLICIES_JSON is not configured; purpose-specific consent operations fail closed")
 	}
 	store := &marketplace.Store{DB: pool}
-	referralService, err := growth.NewReferralPostgresRepository(pool)
+	referralService, err := marketplace.NewGrowthReferralAttributor(pool)
 	if err != nil { log.Fatalf("configure referral service: %v", err) }
 	appEnv := os.Getenv("APP_ENV")
 	var handler *marketplace.Handler
@@ -158,7 +157,7 @@ func main() {
 			marketCode = "OM"
 		}
 		handler = &marketplace.Handler{
-			Store: store, Consent: consentService, NotificationPreferences: notifications.NewPostgresTransactionalPreferenceStore(pool), OTPCode: code, TestMode: true,
+			Store: store, Referrals: referralService, Consent: consentService, NotificationPreferences: notifications.NewPostgresTransactionalPreferenceStore(pool), OTPCode: code, TestMode: true,
 			DefaultTenantID: tenantID, DefaultMarketCode: marketCode,
 			BootstrapOperatorPhone: os.Getenv("BOOTSTRAP_OPERATOR_PHONE"),
 		}
