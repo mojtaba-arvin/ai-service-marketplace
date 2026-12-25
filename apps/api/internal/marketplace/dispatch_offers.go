@@ -131,6 +131,7 @@ func (s *Store) CreateDispatchOffers(ctx context.Context,actor Actor,orderID str
 	if err!=nil { return nil,err }
 	startAt:=scheduledAt.Add(-30*time.Minute).UTC().Truncate(time.Microsecond)
 	endAt:=scheduledAt.Add(30*time.Minute).UTC().Truncate(time.Microsecond)
+	providerIdentityByID:=make(map[string]string,len(providerIDs))
 	for _,providerID:=range providerIDs {
 		ok,checkErr:=dispatchProviderEligibleTx(ctx,tx,actor.TenantID,providerID,categoryID,country,region,city,area,startAt,endAt)
 		if checkErr!=nil { return nil,checkErr }
@@ -144,6 +145,7 @@ func (s *Store) CreateDispatchOffers(ctx context.Context,actor Actor,orderID str
 		`,providerID,actor.TenantID).Scan(&membershipID,&providerIdentity)
 		if errors.Is(checkErr,pgx.ErrNoRows) { return nil,ErrProviderUnavailable }
 		if checkErr!=nil { return nil,checkErr }
+		providerIdentityByID[providerID]=providerIdentity
 	}
 	var roundNo int
 	if err=tx.QueryRow(ctx,`SELECT COALESCE(MAX(round_no),0)+1 FROM dispatch_rounds WHERE order_id=$1`,orderID).Scan(&roundNo); err!=nil {
@@ -176,7 +178,7 @@ func (s *Store) CreateDispatchOffers(ctx context.Context,actor Actor,orderID str
 		if hasLocale {
 			notificationPayload,notificationErr:=json.Marshal(map[string]any{"offer_id":offer.ID,"order_id":orderID,"expires_at":expiresAt.UTC()})
 			if notificationErr!=nil { return nil,notificationErr }
-			if err=appendTransactionalNotification(ctx,tx,orderTenantID,providerIdentity,country,locale,"dispatch_offers",notificationPayload); err!=nil {
+			if err=appendTransactionalNotification(ctx,tx,orderTenantID,providerIdentity,country,locale,"dispatch.offer_created",notificationPayload); err!=nil {
 				return nil,err
 			}
 		}
