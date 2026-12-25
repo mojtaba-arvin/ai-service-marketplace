@@ -10953,8 +10953,8 @@
     },
     "/v1/notification-preferences": {
       "get": {
-        "summary": "Read the authenticated customer or professional or professional's exact-scope transactional notification preference",
-        "operationId": "get_customer_transactional_notification_preference",
+        "summary": "Read the authenticated customer's or professional's exact-scope transactional notification preference",
+        "operationId": "get_transactional_notification_preference",
         "tags": [
           "Notifications"
         ],
@@ -10980,7 +10980,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Preference state; configured=false means no explicit preference and is never an opt-in.",
+            "description": "configured=false and preference=null means no explicit preference; no default opt-in is applied.",
             "content": {
               "application/json": {
                 "schema": {
@@ -11012,8 +11012,8 @@
         ]
       },
       "put": {
-        "summary": "Set the authenticated customer or professional or professional's exact-scope transactional notification preference",
-        "operationId": "set_customer_transactional_notification_preference",
+        "summary": "Set the authenticated customer's or professional's exact-scope transactional notification preference",
+        "operationId": "set_transactional_notification_preference",
         "tags": [
           "Notifications"
         ],
@@ -11029,7 +11029,7 @@
         },
         "responses": {
           "200": {
-            "description": "Persisted preference.",
+            "description": "Explicit transactional preference persisted for the authenticated recipient.",
             "content": {
               "application/json": {
                 "schema": {
@@ -16035,21 +16035,27 @@
         "required": [
           "market_id",
           "locale",
-          "configured"
+          "configured",
+          "preference"
         ],
         "properties": {
           "market_id": {
-            "type": "string"
+            "type": "string",
+            "pattern": "^[A-Z]{2,8}$"
           },
           "locale": {
-            "type": "string"
+            "type": "string",
+            "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$"
           },
           "configured": {
             "type": "boolean"
           },
-          "enabled": {
-            "type": "boolean",
-            "description": "Present only when the customer has explicitly configured a preference."
+          "preference": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Null until an explicit recipient preference is stored; this is never an implicit opt-in."
           }
         }
       }
