@@ -180,8 +180,12 @@ func optionalForecastTime(value time.Time) *time.Time {
 }
 
 func dispatchForecastSourceFromSupply(snapshot analytics.RegionalProviderSupplySnapshot) DispatchForecastSource {
+	generationStatus := ""
+	if snapshot.GenerationID != "" {
+		generationStatus = "active"
+	}
 	return DispatchForecastSource{
-		GenerationID: snapshot.GenerationID, GenerationStatus: "active", BaselineID: snapshot.BaselineID,
+		GenerationID: snapshot.GenerationID, GenerationStatus: generationStatus, BaselineID: snapshot.BaselineID,
 		SourceRevision: snapshot.SourceRevision, CatalogVersion: snapshot.CatalogVersion, CatalogRevision: snapshot.CatalogRevision,
 		BaselineAt: optionalForecastTimeValue(snapshot.BaselineAt), SourceHighWatermark: optionalForecastTimeValue(snapshot.SourceHighWatermark),
 		ExpectedAreaCount: snapshot.ExpectedAreaCount, ObservedBaselineAreaCount: snapshot.ObservedBaselineAreaCount, Status: snapshot.Status,
@@ -337,7 +341,7 @@ func BuildDispatchSupplyForecast(input DispatchForecastInput, catalogVersion, ca
 	if supply.Status != "finalized" && supply.Status != "corrected" {
 		reasons = append(reasons, "supply_snapshot_incomplete")
 	}
-	if supply.EventTimeWatermark.Before(supply.SnapshotAt) {
+	if supply.SnapshotAt.IsZero() || supply.EventTimeWatermark.IsZero() || supply.EventTimeWatermark.Before(supply.SnapshotAt) {
 		reasons = append(reasons, "supply_event_time_watermark_stale")
 	}
 	if supply.PendingEventCount > 0 || supply.QuarantinedEventCount > 0 || supply.UntrustedEventCount > 0 ||
@@ -356,7 +360,7 @@ func BuildDispatchSupplyForecast(input DispatchForecastInput, catalogVersion, ca
 	if demand.IngestionBacklogStatus != "clear" {
 		reasons = append(reasons, "demand_ingestion_backlog")
 	}
-	if demand.EventTimeWatermark.Before(demand.ObservedTo) {
+	if demand.ObservedTo.IsZero() || demand.EventTimeWatermark.IsZero() || demand.EventTimeWatermark.Before(demand.ObservedTo) {
 		reasons = append(reasons, "demand_event_time_watermark_stale")
 	}
 	if demand.PendingEventCount > 0 || demand.QuarantinedEventCount > 0 || demand.UntrustedEventCount > 0 ||
@@ -433,11 +437,11 @@ func (s *Store) QueryDispatchSupplyForecast(ctx context.Context, actor Actor, ra
 	}
 	observedStart, _, err := analytics.MarketLocalDayBounds(input.AsOfDay.AddDate(0, 0, -dispatchForecastObservedDays+1), timezone)
 	if err != nil {
-		return DispatchForecastResult{}, ErrDispatchForecastInput
+		return DispatchForecastResult{}, ErrDispatchForecastMarketUnavailable
 	}
 	horizonEnd, _, err := analytics.MarketLocalDayBounds(input.AsOfDay.AddDate(0, 0, input.HorizonDays+1), timezone)
 	if err != nil {
-		return DispatchForecastResult{}, ErrDispatchForecastInput
+		return DispatchForecastResult{}, ErrDispatchForecastMarketUnavailable
 	}
 	catalog, catalogErr := validateDispatchForecastGeography(GeographyCatalogDirectory(), input.MarketCode, input.RegionCode, input.CityCode, input.AreaCode)
 	if catalogErr != nil {
