@@ -79,10 +79,10 @@ func loadConsentRegistry(path string, now time.Time) (*consent.Registry, error) 
 	}
 	hasCurrentPolicy := false
 	for _, policy := range document.Policies {
-		hasCurrentPolicy = hasCurrentPolicy || policy.Current
+		hasCurrentPolicy = hasCurrentPolicy || (policy.Current && policy.Purpose == growth.ConsentPurposeRecurringServiceFulfillment)
 	}
 	if !hasCurrentPolicy {
-		return nil, errors.New("consent policy registry contains no current published policy")
+		return nil, errors.New("consent policy registry contains no current recurring_service_fulfillment policy")
 	}
 	registry, err := consent.NewRegistry(document.Policies, now.UTC())
 	if err != nil {

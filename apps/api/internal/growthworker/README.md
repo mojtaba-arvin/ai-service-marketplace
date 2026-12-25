@@ -59,7 +59,8 @@ When enabled, all of the following must be supplied explicitly:
 - `GROWTH_RECURRENCE_WORKER_LEASE_SECONDS` (1–3600)
 - `GROWTH_RECURRENCE_WORKER_POLL_INTERVAL_SECONDS` (1–3600)
 - `GROWTH_CONSENT_POLICY_FILE`: an operator-mounted JSON document containing
-  a non-empty `policies` array of published `consent.Policy` entries.
+  a non-empty `policies` array containing a current published policy for the
+  exact purpose `recurring_service_fulfillment` and the approved market/locale.
 
 The policy registry is deployment input. The repository does not ship legal
 text, invent a consent purpose, or enable a consent policy by default. An
