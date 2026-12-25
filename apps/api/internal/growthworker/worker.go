@@ -31,26 +31,7 @@ type ConsentService interface {
 	Require(context.Context, consent.Scope, string) (consent.Consent, error)
 }
 
-type FulfillmentContext struct {
-	CountryCode string
-	Region       string
-	City         string
-	Area         string
-	SavedAddressID string
-	AnswersJSON  []byte
-}
-
-func (f FulfillmentContext) Validate() error {
-	if len(f.CountryCode) != 2 || f.CountryCode[0] < 'A' || f.CountryCode[0] > 'Z' ||
-		f.CountryCode[1] < 'A' || f.CountryCode[1] > 'Z' ||
-		strings.TrimSpace(f.Region) == "" || len(f.Region) > 100 ||
-		strings.TrimSpace(f.City) == "" || len(f.City) > 100 ||
-		strings.TrimSpace(f.Area) == "" || len(f.Area) > 100 ||
-		strings.TrimSpace(f.SavedAddressID) == "" || len(f.AnswersJSON) > 16*1024 {
-		return ErrFulfillmentContextUnavailable
-	}
-	return nil
-}
+type FulfillmentContext = marketplace.RecurringFulfillmentContext
 
 // FulfillmentResolver is deliberately an application-owned port. The source
 // of recurring fulfillment data is a product decision (#869); Growth must not
@@ -60,8 +41,10 @@ type FulfillmentResolver interface {
 }
 
 type OrderCreator interface {
-	CreateScheduledOrderForSubscriptionOccurrence(context.Context, marketplace.Actor, string, string,
-		time.Time, string, string, string, string, []byte) (marketplace.Order, bool, error)
+	FindExistingScheduledOrderForOccurrence(context.Context, marketplace.Actor, string, string,
+		time.Time, string, string) (marketplace.Order, bool, error)
+	CreateScheduledOrderForSubscriptionOccurrenceWithContext(context.Context, marketplace.Actor, string, string,
+		time.Time, marketplace.RecurringFulfillmentContext) (marketplace.Order, bool, error)
 }
 
 const (
@@ -229,8 +212,28 @@ func (w *Worker) process(ctx context.Context, item growth.DueSchedule, now time.
 		return false, nil
 	}
 
-	// First current-consent check occurs immediately after claiming the
-	// occurrence; a failed check transitions it to consent_blocked.
+	actor := marketplace.Actor{TenantID: item.TenantID, SubjectID: item.CustomerIdentityID, Role: marketplace.RoleCustomer}
+	// A previously-created order is an idempotent replay, not a new use of
+	// consent or fulfillment data. Complete it before consulting mutable sources.
+	existingOrder, found, err := w.Orders.FindExistingScheduledOrderForOccurrence(
+		ctx, actor, item.SubscriptionID, occurrence.IdempotencyKey, occurrence.ScheduledAt,
+		item.Cursor.Policy.FulfillmentContextOrderID, item.Cursor.Policy.GeographyCatalogVersion,
+	)
+	if err != nil {
+		return false, err
+	}
+	if found {
+		if existingOrder.ID == "" {
+			return false, errors.New("existing order lookup returned an empty identity")
+		}
+		if err = w.Repository.CompleteOccurrence(ctx, item.TenantID, occurrence.ID, w.Config.WorkerID, existingOrder.ID, w.now()); err != nil {
+			return false, fmt.Errorf("complete replayed occurrence: %w", err)
+		}
+		return true, nil
+	}
+
+	// First current-consent check occurs immediately before resolving a new
+	// fulfillment context; a failed check transitions it to consent_blocked.
 	if err = w.requireConsent(ctx, item); err != nil {
 		markErr := w.Repository.MarkFailure(ctx, item.TenantID, occurrence.ID, w.Config.WorkerID,
 			growth.OccurrenceConsentBlocked, "consent_required", nil)
@@ -247,7 +250,9 @@ func (w *Worker) process(ctx context.Context, item growth.DueSchedule, now time.
 	if resolveErr == nil {
 		resolveErr = fulfillment.Validate()
 	}
-	if resolveErr == nil && fulfillment.CountryCode != item.Cursor.Policy.Consent.MarketID {
+	if resolveErr == nil && (fulfillment.CountryCode != item.Cursor.Policy.Consent.MarketID ||
+		fulfillment.ContextOrderID != item.Cursor.Policy.FulfillmentContextOrderID ||
+		fulfillment.GeographyCatalogVersion != item.Cursor.Policy.GeographyCatalogVersion) {
 		resolveErr = ErrFulfillmentContextUnavailable
 	}
 	if resolveErr != nil {
@@ -265,15 +270,13 @@ func (w *Worker) process(ctx context.Context, item growth.DueSchedule, now time.
 		return false, nil
 	}
 
-	actor := marketplace.Actor{TenantID: item.TenantID, SubjectID: item.CustomerIdentityID, Role: marketplace.RoleCustomer}
-	order, _, err := w.Orders.CreateScheduledOrderForSubscriptionOccurrence(
-		ctx, actor, item.SubscriptionID, occurrence.IdempotencyKey, occurrence.ScheduledAt,
-		fulfillment.Region, fulfillment.City, fulfillment.Area, fulfillment.SavedAddressID, fulfillment.AnswersJSON,
+	order, _, err := w.Orders.CreateScheduledOrderForSubscriptionOccurrenceWithContext(
+		ctx, actor, item.SubscriptionID, occurrence.IdempotencyKey, occurrence.ScheduledAt, fulfillment,
 	)
 	if err != nil {
-		// Pause/cancel is serialized by the Pricing row lock in Orders. Keep the
-		// lease until expiry so a concurrent lifecycle transition cannot turn
-		// into a fabricated order or a retry-policy decision.
+		// Pause/cancel is serialized by the Pricing row lock in Orders. A pause
+		// that won during this attempt releases the lease without consuming a
+		// retry; cancellation leaves the occurrence non-retryable.
 		if errors.Is(err, marketplace.ErrServiceSubscriptionStateConflict) {
 			if releaseErr := w.Repository.ReleasePausedLease(ctx, item.TenantID, occurrence.ID, w.Config.WorkerID); releaseErr != nil {
 				return false, fmt.Errorf("release occurrence lease after subscription pause: %w", releaseErr)
