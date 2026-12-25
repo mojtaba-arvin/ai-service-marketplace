@@ -38,3 +38,8 @@ worker execution boundary.
 The worker-level tests cover competing workers, Pause/Cancel winning the order
 transaction race, consent revocation during fulfillment resolution, immediate
 pre-order consent revalidation, and missing/invalid fulfillment context.
+
+
+### Retry policy
+
+Recurring order creation uses the explicit, versioned `growth-order-create-v1` policy. It permits at most five total attempts; retry delays are 1, 2, 4 and 8 minutes, with a 16-minute cap. The occurrence idempotency key is reused for every retry. The worker rejects unversioned or differently configured retry policies; no deployment default is inferred.
