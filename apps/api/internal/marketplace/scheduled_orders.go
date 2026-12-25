@@ -128,7 +128,8 @@ func (s *Store) createScheduledOrderWithTx(ctx context.Context, tx pgx.Tx, actor
 	now:=time.Now().UTC()
 	scheduledAt=scheduledAt.UTC().Truncate(time.Microsecond)
 	if idempotencyKey=="" || len(idempotencyKey)>200 || menuID=="" ||
-		scheduledAt.Before(now.Add(30*time.Minute)) || scheduledAt.After(now.Add(90*24*time.Hour)) ||
+		(contextOrderID == "" && scheduledAt.Before(now.Add(30*time.Minute))) ||
+		scheduledAt.After(now.Add(90*24*time.Hour)) ||
 		!validOrderArea(country,region,city,area) || len(answersJSON)>16*1024 {
 		return Order{},false,ErrInvalidOrderRequest
 	}
