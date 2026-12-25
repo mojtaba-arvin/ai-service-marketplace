@@ -93,7 +93,7 @@ func (h *Handler) disableReferralToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.Referrals.DisableReferralToken(r.Context(), actor, id); err != nil {
-		if errors.Is(err, ErrReferralTokenNotFound) { writeError(w, http.StatusNotFound, "referral token not found"); return }
+		if errors.Is(err, ErrReferralTokenNotFound) || errors.Is(err, ErrReferralTokenInvalid) { writeError(w, http.StatusNotFound, "referral token not found"); return }
 		if errors.Is(err, ErrForbidden) { writeError(w, http.StatusForbidden, "customer membership is required"); return }
 		if errors.Is(err, ErrReferralServiceUnavailable) { writeError(w, http.StatusServiceUnavailable, "referral service is unavailable"); return }
 		writeError(w, http.StatusInternalServerError, "could not disable referral token")
