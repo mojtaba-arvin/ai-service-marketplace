@@ -188,7 +188,7 @@ func TestMissingFulfillmentContextFailsClosed(t *testing.T) {
 	if repo.failure!=growth.OccurrenceTerminalFailed { t.Fatalf("failure status = %q, want terminal_failed",repo.failure) }
 }
 
-func TestPauseOrCancelWinningOrderTransactionRaceDoesNotCreateOrder(t *testing.T) {
+func TestPauseWinningOrderTransactionRaceDoesNotCreateOrder(t *testing.T) {
 	worker, repo, _ := testWorker()
 	repo.paused = true
 	var completedOrders atomic.Int32
@@ -252,18 +252,21 @@ func TestRetryPolicyRejectsUnversionedOrChangedSchedule(t *testing.T) {
 }
 
 
-func TestCancelledSubscriptionConflictDoesNotReleaseAsPaused(t *testing.T) {
+func TestCancelledSubscriptionTerminalizesWithoutPauseRelease(t *testing.T) {
 	worker, repo, _ := testWorker()
 	repo.paused = false
 	worker.Orders = fakeOrders{create:func(context.Context,marketplace.Actor,string,string,string,string,time.Time,marketplace.RecurringFulfillmentContext)(marketplace.Order,bool,error){
-		return marketplace.Order{},false,marketplace.ErrServiceSubscriptionStateConflict
+		return marketplace.Order{},false,marketplace.ErrServiceSubscriptionCancelled
 	}}
 	created, err := worker.RunOnce(context.Background())
 	if err != nil || created != 0 {
 		t.Fatalf("RunOnce = %d, %v", created, err)
 	}
 	if repo.released != 0 {
-		t.Fatalf("released leases for non-paused subscription = %d, want 0", repo.released)
+		t.Fatalf("released leases for cancelled subscription = %d, want 0", repo.released)
+	}
+	if repo.failure != growth.OccurrenceTerminalFailed || repo.failureCode != "subscription_cancelled" {
+		t.Fatalf("cancelled occurrence failure = (%q, %q), want terminal_failed/subscription_cancelled", repo.failure, repo.failureCode)
 	}
 }
 
