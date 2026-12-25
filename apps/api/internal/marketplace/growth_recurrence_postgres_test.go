@@ -515,7 +515,7 @@ func TestGrowthRecurrencePersistenceAndOccurrenceLeasePostgres(t *testing.T) {
 		t.Fatalf("edited address must invalidate pinned context, got %v", err)
 	}
 	if _, _, err = store.CreateScheduledOrderForSubscriptionOccurrenceWithContext(
-		ctx, customer, enrolled.Subscription.ID, "growth-new-after-context-edit-"+seedID,
+		ctx, customer, skipEnrolled.Subscription.ID, "growth-new-after-context-edit-"+seedID,
 		occurrence.ScheduledAt.Add(72*time.Hour), resolvedContext,
 	); err != ErrRecurringFulfillmentContextStale {
 		t.Fatalf("new order must fail closed after context edit, got %v", err)
