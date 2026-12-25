@@ -44,18 +44,6 @@ func (r *ReferralPostgresRepository) CreateReferralToken(ctx context.Context, ac
 		return "", "", time.Time{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	var membershipID string
-	err = tx.QueryRow(ctx, `
-		SELECT id FROM identity_memberships
-		WHERE identity_id=$1 AND tenant_id=$2 AND role='customer' AND status='active'
-		FOR SHARE
-	`, actor.SubjectID, actor.TenantID).Scan(&membershipID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", "", time.Time{}, marketplace.ErrForbidden
-	}
-	if err != nil {
-		return "", "", time.Time{}, err
-	}
 	_, err = tx.Exec(ctx, `
 		INSERT INTO growth_referral_tokens
 			(id, tenant_id, inviter_identity_id, token_hash, rule_version, expires_at)
