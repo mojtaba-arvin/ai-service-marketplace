@@ -110,6 +110,21 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	}
 	offers,err:=store.CreateDispatchOffers(ctx,operator,order.ID,[]string{providerA.ID,providerB.ID},2,expires)
 	if err!=nil || len(offers)!=2 { t.Fatalf("create two bounded offers: %#v %v",offers,err) }
+	for _,recipient := range []Actor{proA,proB} {
+		var notificationCount int
+		if err=pool.QueryRow(ctx,`
+			SELECT count(*) FROM outbox_events
+			WHERE event_type='notification.requested' AND aggregate_type='notification'
+			  AND payload->'data'->>'recipient_id'=$1
+			  AND payload->'data'->>'market_id'='OM'
+			  AND payload->'data'->>'locale'='en'
+			  AND payload->'data'->>'purpose'='dispatch_offers'
+			  AND payload->'data'->'payload'->>'order_id'=$2
+		`,recipient.SubjectID,order.ID).Scan(&notificationCount);err!=nil { t.Fatal(err) }
+		if notificationCount!=1 {
+			t.Fatalf("provider %s should receive one exact-scope offer notification, got %d",recipient.SubjectID,notificationCount)
+		}
+	}
 	wrongTenantProfessional:=proA
 	wrongTenantProfessional.TenantID="market-other"
 	if _,err=store.AcceptDispatchOffer(ctx,wrongTenantProfessional,offers[0].ID); !errors.Is(err,ErrForbidden) {
