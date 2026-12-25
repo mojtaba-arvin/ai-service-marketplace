@@ -24,7 +24,7 @@ func defaultNotificationLocaleTx(ctx context.Context, tx pgx.Tx, marketID string
 		SELECT m.default_locale
 		FROM markets m
 		JOIN market_locales l ON l.market_code=m.code AND l.locale=m.default_locale
-		WHERE m.code=$1 AND l.is_default=true
+		WHERE m.code=$1 AND m.enabled=true AND l.is_default=true
 	`, marketID).Scan(&locale)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", false, nil
