@@ -124,6 +124,14 @@ func TestEscrowHoldAuthorizationReleaseLifecycleAndSerializationPostgres(t *test
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 
+	var checkDefinition string
+	if err := f.pool.QueryRow(ctx, `
+		SELECT pg_get_constraintdef(oid) FROM pg_constraint
+		WHERE conrelid='escrow_holds'::regclass AND conname='escrow_holds_check3'
+	`).Scan(&checkDefinition); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("escrow_holds_check3 definition: %s", checkDefinition)
 	key := "escrow-lifecycle-" + newTestID(t)
 	hold, created, err := f.service.CreateHold(ctx, f.actor, f.orderID, key)
 	if err != nil || !created || hold.Status != "held" || hold.HoldJournalID == "" || hold.ReversalJournalID != "" {
