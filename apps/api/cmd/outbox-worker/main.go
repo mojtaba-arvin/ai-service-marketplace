@@ -75,7 +75,7 @@ func (chain publisherChain) Publish(ctx context.Context, event outbox.Event, key
 		}
 		// Notification intents must never fall through to the generic HTTP or
 		// B2B publishers. If the dedicated adapter is disabled, fail closed.
-		return outbox.ErrNotificationAdapterNotConfigured
+		return outbox.ErrPublicationDeferred
 	}
 	for _, publisher := range chain {
 		if err := publisher.Publish(ctx, event, key); err != nil { return err }
@@ -266,6 +266,7 @@ func main() {
 		BaseBackoff: time.Second,
 		MaxBackoff: 2*time.Minute,
 		Retryable: outbox.RetryableHTTP,
+		DeferDelay: 5 * time.Minute,
 	}
 	log.Printf("outbox worker %q started; B2B webhook delivery enabled=%t notification delivery enabled=%t", workerID, b2bEnabled, notificationsEnabled)
 	ticker := time.NewTicker(time.Second)
