@@ -8895,6 +8895,9 @@
           "204": {
             "description": "Address deleted"
           },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
@@ -8972,6 +8975,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -15930,7 +15936,8 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 200
-        }
+        },
+        "description": "Required for every saved-address create, update, delete and default mutation. Reusing a key with a different request returns HTTP 409."
       },
       "SessionTransport": {
         "name": "X-Session-Transport",
