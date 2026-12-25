@@ -243,6 +243,8 @@ func TestBuildDispatchSupplyForecastZeroSupplyAndFailClosedSources(t *testing.T)
 		{name: "stale demand watermark", mutateDemand: func(d *analytics.RegionalOrderDemandSnapshot) { d.EventTimeWatermark = time.Date(2026, 12, 25, 19, 0, 0, 0, time.UTC) }, wantReason: "demand_event_time_watermark_stale"},
 		{name: "demand backlog", mutateDemand: func(d *analytics.RegionalOrderDemandSnapshot) { d.IngestionBacklogStatus = "backlogged" }, wantReason: "demand_ingestion_backlog"},
 		{name: "demand event time incomplete", mutateDemand: func(d *analytics.RegionalOrderDemandSnapshot) { d.EventTimeCompleteness = "immature" }, wantReason: "demand_event_time_not_final"},
+		{name: "bucket count mismatch", mutateDemand: func(d *analytics.RegionalOrderDemandSnapshot) { d.DemandBuckets[0].OrderCount++ }, wantReason: "demand_bucket_count_mismatch"},
+		{name: "bucket outside horizon", mutateDemand: func(d *analytics.RegionalOrderDemandSnapshot) { d.DemandBuckets[0].ScheduledHour = d.ServiceTo.Add(time.Hour) }, wantReason: "demand_bucket_outside_horizon"},
 		{name: "empty demand", mutateDemand: func(d *analytics.RegionalOrderDemandSnapshot) { d.EligibleOrderCount = 0; d.DataReady = false }, wantReason: "demand_projection_not_ready"},
 	}
 	for _, test := range tests {
