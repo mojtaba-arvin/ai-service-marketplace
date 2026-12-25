@@ -313,10 +313,6 @@ func (s *Store) DeactivateProviderServiceArea(ctx context.Context, actor Actor, 
     `,id,actor.SubjectID).Scan(&item.ID,&item.MarketCode,&item.RegionCode,&item.CityCode,&item.AreaCode,&item.Active,
         &item.Version,&item.CreatedAt,&item.UpdatedAt,&item.DeactivatedAt)
     if err != nil { return ProviderServiceArea{},err }
-    var tenantID string
-    if err = tx.QueryRow(ctx,`SELECT tenant_id FROM provider_profiles WHERE id=$1`,providerID).Scan(&tenantID); err != nil {
-        return ProviderServiceArea{},err
-    }
     if err = insertProviderServiceAreaAudit(ctx,tx,actor,providerID,tenantID,item,"deactivated",&previous); err != nil {
         return ProviderServiceArea{},err
     }
