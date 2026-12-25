@@ -40,7 +40,7 @@ func TestDispatchSupplyForecastAuthorizationAndGeographyFailClosedPostgres(t *te
 	}
 	defer pool.Close()
 
-	for _, name := range []string{"001_walking_skeleton.sql", "002_identity.sql", "004_catalog.sql"} {
+	for _, name := range []string{"001_walking_skeleton.sql", "002_identity.sql", "004_catalog.sql", "080_dispatch_capacity_controls.sql"} {
 		raw, readErr := os.ReadFile(filepath.Join("..", "..", "migrations", name))
 		if readErr != nil {
 			t.Fatal(readErr)
