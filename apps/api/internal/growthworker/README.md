@@ -30,6 +30,11 @@ only after the idempotent order has committed.
   address, latest form, inferred area, or default answer.
 - Changing fulfillment context requires a new customer-approved policy and
   subscription. Existing policies never silently move to a newer context.
+- Every recurring order is linked to its exact `growth_occurrence_id`; a unique
+  database index prevents two orders for one occurrence. The Orders transaction
+  verifies the current worker lease, policy context, subscription customer,
+  pinned price/menu, occurrence idempotency key, and scheduled instant before
+  inserting the order.
 - Orders revalidates the same context and saved-address snapshot inside the
   transaction that serializes subscription state and creates the order.
 - If Pause wins after an occurrence is claimed, its lease is released back to
