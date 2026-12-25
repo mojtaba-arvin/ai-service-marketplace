@@ -258,7 +258,6 @@ func TestSavedAddressCommandsPostgresReplayScopeAndConcurrency(t *testing.T) {
 	if commandCount != 1 {
 		t.Fatalf("concurrent command receipt count = %d, want 1", commandCount)
 	}
-}
 	if _, err = pool.Exec(ctx, `DELETE FROM customer_addresses WHERE identity_id='identity-1'`); err != nil {
 		t.Fatal(err)
 	}
