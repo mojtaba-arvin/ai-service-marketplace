@@ -74,6 +74,8 @@ func savedAddressHTTPStatus(err error) int {
 		return http.StatusNotFound
 	case errors.Is(err, ErrAddressReferenced), errors.Is(err, ErrSavedAddressIdempotencyConflict):
 		return http.StatusConflict
+	case errors.Is(err, ErrSavedAddressIdempotencyKeyRequired):
+		return http.StatusBadRequest
 	case errors.Is(err, ErrInvalidAddress), errors.Is(err, marketconfig.ErrUnknownMarket),
 		errors.Is(err, marketconfig.ErrInvalidConfig):
 		return http.StatusUnprocessableEntity
@@ -153,6 +155,16 @@ func (h *Handler) serveCustomerAddresses(w http.ResponseWriter, r *http.Request,
 				writeError(w, http.StatusBadRequest, "Idempotency-Key is required")
 				return
 			}
+			replay, found, lookupErr := h.Store.LookupSavedAddressCommand(r.Context(), actor, registry, market, locale,
+				"create", "", idempotencyKey, input.GeocoderID, input.SavedAddressInput)
+			if lookupErr != nil {
+				writeError(w, savedAddressHTTPStatus(lookupErr), "saved address could not be created")
+				return
+			}
+			if found {
+				writeJSON(w, http.StatusOK, map[string]any{"receipt": replay.Receipt})
+				return
+			}
 			geocoded, ok := h.savedAddressGeocode(w, r, market, locale, input.SavedAddressInput, input.GeocoderID)
 			if !ok {
 				return
@@ -189,6 +201,16 @@ func (h *Handler) serveCustomerAddresses(w http.ResponseWriter, r *http.Request,
 			idempotencyKey := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
 			if idempotencyKey == "" {
 				writeError(w, http.StatusBadRequest, "Idempotency-Key is required")
+				return
+			}
+			replay, found, lookupErr := h.Store.LookupSavedAddressCommand(r.Context(), actor, registry, market, locale,
+				"update", addressID, idempotencyKey, input.GeocoderID, input.SavedAddressInput)
+			if lookupErr != nil {
+				writeError(w, savedAddressHTTPStatus(lookupErr), "saved address could not be updated")
+				return
+			}
+			if found {
+				writeJSON(w, http.StatusOK, map[string]any{"receipt": replay.Receipt})
 				return
 			}
 			geocoded, ok := h.savedAddressGeocode(w, r, market, locale, input.SavedAddressInput, input.GeocoderID)
