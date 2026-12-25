@@ -80,7 +80,7 @@ BEGIN
           AND occurrence.status = 'processing'
           AND occurrence.lease_owner IS NOT NULL
           AND occurrence.lease_expires_at > now()
-          AND NEW.price_version_id = subscription.price_version_id
+          AND NEW.price_version_id = snapshot.price_version_id
           AND policy.fulfillment_context_order_id = NEW.fulfillment_context_order_id
           AND policy.geography_catalog_version = NEW.geography_catalog_version
           AND subscription.customer_identity_id = NEW.customer_id
