@@ -536,6 +536,9 @@ func (s *Store) EmitProviderServiceAreaBaseline(ctx context.Context, tenantID, r
     if tenantID == "" || len(tenantID) > 120 { return ProviderServiceAreaBaselineResult{},ErrInvalidGeographyRequest }
     marketCode,err := normalizeProviderMarketCode(rawMarketCode)
     if err != nil { return ProviderServiceAreaBaselineResult{},err }
+    // The provider-supply projection currently accepts only explicit ISO
+    // alpha-2 market metadata; never emit a baseline it will quarantine.
+    if len(marketCode) != 2 { return ProviderServiceAreaBaselineResult{},ErrProviderServiceAreaMarketUnavailable }
 
     catalog,err := LoadGeographyCatalog(GeographyCatalogDirectory(),marketCode)
     if err != nil { return ProviderServiceAreaBaselineResult{},err }
