@@ -147,11 +147,13 @@ func QueryRegionalProviderSupplySnapshot(ctx context.Context,db providerSupplySn
 	result.AllowedLatenessSeconds=int64(policy.AllowedLateness.Seconds())
 	status:=EventTimeCompleteness(periodEnd,result.EventTimeWatermark,pending,int64(result.QuarantinedEventCount),
 		untrusted,duplicateConflicts,late,lateIncluded,excluded,int64(result.SourceEventCount))
-	switch{case result.SourceCoverageStatus=="attested"&&result.ExpectedAreaCount==0:result.Status="unavailable"
-	case status=="incomplete"||status=="correction_required"||status=="immature":result.Status=status
-	case result.SourceCoverageGapCount>0:result.Status="incomplete"
-	case result.SourceEventCount==0:result.Status="unavailable"
+	switch{case status=="incomplete"||status=="correction_required"||status=="immature":
+		result.SourceCoverageStatus="unattested";result.Status=status
+	case result.SourceCoverageGapCount>0:
+		result.SourceCoverageStatus="unattested";result.Status="incomplete"
 	case result.SourceCoverageStatus!="attested":result.Status="incomplete"
+	case result.ExpectedAreaCount==0:result.Status="unavailable"
+	case result.SourceEventCount==0:result.Status="unavailable"
 	default:result.Status=status}
 	if err=tx.Commit(ctx);err!=nil{return RegionalProviderSupplySnapshot{},err};return result,nil
 }
