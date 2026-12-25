@@ -185,9 +185,11 @@ func QueryRegionalOrderDemandSnapshot(
 	switch {
 	case result.EventTimeCompleteness == "incomplete" || result.EventTimeCompleteness == "correction_required" || result.EventTimeCompleteness == "immature":
 		result.Status = result.EventTimeCompleteness
-	case result.SourceCoverageStatus != "complete":
+	case result.SourceCoverageStatus == "incomplete":
 		result.Status = "incomplete"
 	case result.EligibleOrderCount == 0:
+		result.Status = "unavailable"
+	case result.SourceCoverageStatus != "complete":
 		result.Status = "unavailable"
 	default:
 		result.Status = result.EventTimeCompleteness
