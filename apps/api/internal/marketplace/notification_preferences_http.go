@@ -60,8 +60,10 @@ func (h *Handler) serveNotificationPreferences(w http.ResponseWriter, r *http.Re
 	if err != nil {
 		if errors.Is(err, ErrSessionInvalid) {
 			writeError(w, http.StatusUnauthorized, "authentication is required")
-		} else {
+		} else if errors.Is(err, ErrMembershipNotFound) || errors.Is(err, ErrForbidden) {
 			writeError(w, http.StatusForbidden, "active customer or professional membership is required")
+		} else {
+			writeError(w, http.StatusInternalServerError, "notification preference actor could not be resolved")
 		}
 		return true
 	}
