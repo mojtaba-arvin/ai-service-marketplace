@@ -132,11 +132,12 @@ func readyDispatchForecastSupply() analytics.RegionalProviderSupplySnapshot {
 }
 
 func readyDispatchForecastDemand(count int64, bucketCounts ...int64) analytics.RegionalOrderDemandSnapshot {
+	serviceFrom := time.Date(2026, 12, 25, 20, 0, 0, 0, time.UTC)
 	buckets := make([]analytics.RegionalOrderDemandBucket, 0, len(bucketCounts))
-	for i, count := range bucketCounts {
+	for i, bucketCount := range bucketCounts {
 		buckets = append(buckets, analytics.RegionalOrderDemandBucket{
 			RegionCode: "region-1", CityCode: "city-1", AreaCode: "area-1",
-			ScheduledHour: time.Date(2026, 12, 26, i, 0, 0, 0, time.UTC), OrderCount: count,
+			ScheduledHour: serviceFrom.Add(time.Duration(i) * time.Hour), OrderCount: bucketCount,
 		})
 	}
 	return analytics.RegionalOrderDemandSnapshot{
@@ -144,8 +145,8 @@ func readyDispatchForecastDemand(count int64, bucketCounts ...int64) analytics.R
 		MarketCode: "OM", TrafficClass: "production",
 		ObservedFrom: time.Date(2026, 11, 26, 20, 0, 0, 0, time.UTC),
 		ObservedTo: time.Date(2026, 12, 25, 20, 0, 0, 0, time.UTC),
-		ServiceFrom: time.Date(2026, 12, 25, 20, 0, 0, 0, time.UTC),
-		ServiceTo: time.Date(2026, 12, 28, 20, 0, 0, 0, time.UTC),
+		ServiceFrom: serviceFrom,
+		ServiceTo: serviceFrom.Add(72 * time.Hour),
 		Status: "finalized", SourceCoverageStatus: "complete", EventTimeCompleteness: "finalized",
 		IngestionBacklogStatus: "clear", EventTimeWatermark: time.Date(2026, 12, 25, 20, 0, 0, 0, time.UTC),
 		AllowedLatenessSeconds: 3600, SourceEventCount: count, EligibleOrderCount: count,
@@ -259,6 +260,7 @@ func TestCorrectedSupplyProjectionDowngradesForecastConfidence(t *testing.T) {
 	supply.LateEventCount = 1
 	supply.LateIncludedEventCount = 1
 	demand := readyDispatchForecastDemand(45, 15, 15, 15)
+	demand.ServiceTo = demand.ServiceFrom.Add(3 * time.Hour)
 	result := BuildDispatchSupplyForecast(baseDispatchForecastInput(), "om-test-v1", supply, demand)
 	if result.Status != "ready" || result.Uncertainty.ConfidenceLevel != "medium" {
 		t.Fatalf("corrected supply must downgrade confidence without hiding a ready result: %#v", result)
@@ -271,10 +273,18 @@ func TestCorrectedSupplyProjectionDowngradesForecastConfidence(t *testing.T) {
 }
 
 func TestDispatchForecastConfidenceReflectsSampleAndVariability(t *testing.T) {
-	low := dispatchForecastUncertainty(readyDispatchForecastDemand(6, 2, 2, 2))
-	medium := dispatchForecastUncertainty(readyDispatchForecastDemand(18, 6, 6, 6))
-	high := dispatchForecastUncertainty(readyDispatchForecastDemand(45, 15, 15, 15))
-	variable := dispatchForecastUncertainty(readyDispatchForecastDemand(40, 30, 1, 1, 8))
+	lowDemand := readyDispatchForecastDemand(6, 2, 2, 2)
+	mediumDemand := readyDispatchForecastDemand(18, 6, 6, 6)
+	highDemand := readyDispatchForecastDemand(45, 15, 15, 15)
+	variableDemand := readyDispatchForecastDemand(40, 30, 1, 1, 8)
+	lowDemand.ServiceTo = lowDemand.ServiceFrom.Add(3 * time.Hour)
+	mediumDemand.ServiceTo = mediumDemand.ServiceFrom.Add(3 * time.Hour)
+	highDemand.ServiceTo = highDemand.ServiceFrom.Add(3 * time.Hour)
+	variableDemand.ServiceTo = variableDemand.ServiceFrom.Add(4 * time.Hour)
+	low := dispatchForecastUncertainty(lowDemand)
+	medium := dispatchForecastUncertainty(mediumDemand)
+	high := dispatchForecastUncertainty(highDemand)
+	variable := dispatchForecastUncertainty(variableDemand)
 	if low.ConfidenceLevel != "low" || medium.ConfidenceLevel != "medium" || high.ConfidenceLevel != "high" {
 		t.Fatalf("unexpected sample confidence levels: low=%#v medium=%#v high=%#v", low, medium, high)
 	}
