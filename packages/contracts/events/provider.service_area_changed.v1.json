@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ProviderServiceAreaChangedV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "provider_id",
+    "service_area_id",
+    "action",
+    "region_code",
+    "city_code",
+    "area_code",
+    "active",
+    "version"
+  ],
+  "properties": {
+    "provider_id": {"type": "string", "minLength": 1, "maxLength": 200},
+    "service_area_id": {"type": "string", "minLength": 1, "maxLength": 200},
+    "action": {"type": "string", "enum": ["created", "reactivated", "updated", "deactivated"]},
+    "region_code": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$"},
+    "city_code": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$"},
+    "area_code": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$"},
+    "active": {"type": "boolean"},
+    "version": {"type": "integer", "minimum": 1},
+    "previous_region_code": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$"},
+    "previous_city_code": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$"},
+    "previous_area_code": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$"},
+    "previous_active": {"type": "boolean"},
+    "previous_version": {"type": "integer", "minimum": 1}
+  }
+}
