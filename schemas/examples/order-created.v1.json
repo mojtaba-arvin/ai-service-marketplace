@@ -13,7 +13,10 @@
     "order_id": "order-demo-0001",
     "status": "requested",
     "price_version_id": "price-v1",
-    "scheduled_at": "2026-12-25T10:00:00Z"
+    "scheduled_at": "2026-12-25T10:00:00Z",
+    "region_code": "Muscat",
+    "city_code": "Muscat",
+    "area_code": "Al-Khuwair"
   },
   "metadata": {
     "market_code": "OM",
