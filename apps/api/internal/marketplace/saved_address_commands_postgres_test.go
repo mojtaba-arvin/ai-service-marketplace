@@ -259,3 +259,14 @@ func TestSavedAddressCommandsPostgresReplayScopeAndConcurrency(t *testing.T) {
 		t.Fatalf("concurrent command receipt count = %d, want 1", commandCount)
 	}
 }
+	if _, err = pool.Exec(ctx, `DELETE FROM customer_addresses WHERE identity_id='identity-1'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = pool.Exec(ctx, `DELETE FROM phone_identities WHERE id='identity-1'`); err != nil {
+		t.Fatal(err)
+	}
+	var remainingReceipts int
+	if err = pool.QueryRow(ctx, `SELECT count(*) FROM saved_address_commands WHERE actor_identity_id='identity-1'`).Scan(&remainingReceipts); err != nil || remainingReceipts != 0 {
+		t.Fatalf("identity erasure left %d command receipts; err=%v", remainingReceipts, err)
+	}
+}
