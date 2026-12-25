@@ -14,6 +14,7 @@ import (
 var (
 	ErrRecurringFulfillmentContextUnavailable = errors.New("recurring fulfillment context is unavailable")
 	ErrRecurringFulfillmentContextStale = errors.New("recurring fulfillment context no longer matches its approved version")
+	ErrGrowthOccurrenceLeaseLost = errors.New("growth occurrence lease is no longer owned by this worker")
 )
 
 // RecurringFulfillmentContext is resolved from a customer-selected immutable
@@ -205,9 +206,9 @@ func resolveRecurringFulfillmentContextTx(ctx context.Context, tx pgx.Tx, actor 
 
 // CreateScheduledOrderForSubscriptionOccurrenceWithContext resolves and
 // revalidates the pinned context inside the same transaction that serializes
-// subscription state and creates the order.
+// subscription state, the Growth occurrence lease, and order creation.
 func (s *Store) CreateScheduledOrderForSubscriptionOccurrenceWithContext(ctx context.Context, actor Actor,
-	subscriptionID, idempotencyKey string, scheduledAt time.Time, expected RecurringFulfillmentContext) (Order, bool, error) {
+	subscriptionID, occurrenceID, workerID, idempotencyKey string, scheduledAt time.Time, expected RecurringFulfillmentContext) (Order, bool, error) {
 	if err := expected.Validate(); err != nil {
 		return Order{}, false, err
 	}
@@ -232,9 +233,39 @@ func (s *Store) CreateScheduledOrderForSubscriptionOccurrenceWithContext(ctx con
 	if subscription.State != "active" {
 		return Order{}, false, ErrServiceSubscriptionStateConflict
 	}
+	var storedKey, occurrenceStatus, leaseOwner string
+	var storedScheduledAt time.Time
+	var leaseExpiresAt *time.Time
+	err = tx.QueryRow(ctx, \`
+		SELECT idempotency_key,scheduled_at,status,lease_owner,lease_expires_at
+		FROM growth_occurrences
+		WHERE id=$1 AND tenant_id=$2 AND subscription_id=$3
+		FOR UPDATE
+	\`, occurrenceID, actor.TenantID, subscriptionID).Scan(
+		&storedKey, &storedScheduledAt, &occurrenceStatus, &leaseOwner, &leaseExpiresAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Order{}, false, ErrGrowthOccurrenceLeaseLost
+	}
+	if err != nil {
+		return Order{}, false, err
+	}
+	if occurrenceStatus != "processing" || leaseOwner != workerID || leaseExpiresAt == nil ||
+		!leaseExpiresAt.After(time.Now().UTC()) || storedKey != idempotencyKey ||
+		!storedScheduledAt.Equal(scheduledAt.UTC().Truncate(time.Microsecond)) {
+		return Order{}, false, ErrGrowthOccurrenceLeaseLost
+	}
 	pkg, err := loadServicePackageTx(ctx, tx, subscription.PackageID)
 	if err != nil {
 		return Order{}, false, err
+	}
+	if existing, found, findErr := findOccurrenceOrderTx(ctx, tx, actor, subscription, pkg,
+		occurrenceID, idempotencyKey, scheduledAt, expected.ContextOrderID, expected.GeographyCatalogVersion); findErr != nil {
+		return Order{}, false, findErr
+	} else if found {
+		if err = tx.Commit(ctx); err != nil {
+			return Order{}, false, err
+		}
+		return existing, false, nil
 	}
 	resolved, err := resolveRecurringFulfillmentContextTx(ctx, tx, actor, subscriptionID, pkg,
 		expected.ContextOrderID, expected.GeographyCatalogVersion)
@@ -247,9 +278,9 @@ func (s *Store) CreateScheduledOrderForSubscriptionOccurrenceWithContext(ctx con
 	order, created, err := s.createScheduledOrderWithTx(ctx, tx, actor, idempotencyKey,
 		pkg.PriceMenuID, subscription.PriceVersionID, scheduledAt, resolved.CountryCode,
 		resolved.RegionCode, resolved.CityCode, resolved.AreaCode, resolved.SavedAddressID,
-		resolved.AnswersJSON, subscription.State == "active", nil,
+		resolved.AnswersJSON, true, nil,
 		resolved.FormVersionID, true, resolved.AddressSnapshotJSON,
-		resolved.ContextOrderID, resolved.GeographyCatalogVersion)
+		resolved.ContextOrderID, resolved.GeographyCatalogVersion, occurrenceID)
 	if err != nil {
 		return Order{}, false, err
 	}
@@ -260,10 +291,10 @@ func (s *Store) CreateScheduledOrderForSubscriptionOccurrenceWithContext(ctx con
 }
 
 // FindExistingScheduledOrderForOccurrence is a replay preflight. It is checked
-// before resolving mutable source records so a previously-created order remains
-// replayable after an address edit or a context source becomes stale.
+// before mutable consent or fulfillment sources so an already-created order
+// remains replayable after a later context edit.
 func (s *Store) FindExistingScheduledOrderForOccurrence(ctx context.Context, actor Actor,
-	subscriptionID, idempotencyKey string, scheduledAt time.Time, contextOrderID, geographyCatalogVersion string) (Order, bool, error) {
+	subscriptionID, occurrenceID, idempotencyKey string, scheduledAt time.Time, contextOrderID, geographyCatalogVersion string) (Order, bool, error) {
 	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
 		return Order{}, false, err
@@ -286,35 +317,53 @@ func (s *Store) FindExistingScheduledOrderForOccurrence(ctx context.Context, act
 	if err != nil {
 		return Order{}, false, err
 	}
+	order, found, err := findOccurrenceOrderTx(ctx, tx, actor, subscription, pkg,
+		occurrenceID, idempotencyKey, scheduledAt, contextOrderID, geographyCatalogVersion)
+	if err != nil {
+		return Order{}, false, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return Order{}, false, err
+	}
+	return order, found, nil
+}
+
+func findOccurrenceOrderTx(ctx context.Context, tx pgx.Tx, actor Actor, subscription ServiceSubscription,
+	pkg ServicePackage, occurrenceID, idempotencyKey string, scheduledAt time.Time,
+	contextOrderID, geographyCatalogVersion string) (Order, bool, error) {
 	var order Order
-	var menuID, storedContextOrderID, storedCatalogVersion string
-	err = tx.QueryRow(ctx, \`
+	var menuID, orderKey, occurrenceKey, occurrenceSubscriptionID string
+	var occurrenceScheduledAt time.Time
+	var storedContextOrderID, storedCatalogVersion string
+	err := tx.QueryRow(ctx, \`
 		SELECT o.id,o.customer_id,o.amount_minor,o.currency,o.status,o.price_version_id,v.menu_id,
-		       o.scheduled_at,o.country_code,o.region_code,o.city_code,o.area_code
-		, COALESCE(o.fulfillment_context_order_id,''), COALESCE(o.geography_catalog_version,'')
+		       o.scheduled_at,o.country_code,o.region_code,o.city_code,o.area_code,
+		       o.idempotency_key, occurrence.idempotency_key, occurrence.scheduled_at, occurrence.subscription_id,
+		       COALESCE(o.fulfillment_context_order_id,''),COALESCE(o.geography_catalog_version,'')
 		FROM orders o
 		JOIN service_price_versions v ON v.id=o.price_version_id
-		WHERE o.tenant_id=$1 AND o.customer_id=$2 AND o.idempotency_key=$3
-	\`, actor.TenantID, actor.SubjectID, idempotencyKey).Scan(
+		JOIN growth_occurrences occurrence ON occurrence.id=o.growth_occurrence_id
+		WHERE o.growth_occurrence_id=$1 AND o.tenant_id=$2 AND o.customer_id=$3
+		  AND occurrence.tenant_id=$2 AND occurrence.subscription_id=$4
+	\`, occurrenceID, actor.TenantID, actor.SubjectID, subscription.ID).Scan(
 		&order.ID, &order.CustomerID, &order.AmountMinor, &order.Currency, &order.Status,
 		&order.PriceVersionID, &menuID, &order.ScheduledAt, &order.CountryCode,
-		&order.RegionCode, &order.CityCode, &order.AreaCode, &storedContextOrderID, &storedCatalogVersion)
+		&order.RegionCode, &order.CityCode, &order.AreaCode,
+		&orderKey, &occurrenceKey, &occurrenceScheduledAt, &occurrenceSubscriptionID,
+		&storedContextOrderID, &storedCatalogVersion)
 	if errors.Is(err, pgx.ErrNoRows) {
-		if err = tx.Commit(ctx); err != nil {
-			return Order{}, false, err
-		}
 		return Order{}, false, nil
 	}
 	if err != nil {
 		return Order{}, false, err
 	}
-	if menuID != pkg.PriceMenuID || !samePinnedPriceVersion(order, subscription.PriceVersionID) ||
-		order.ScheduledAt == nil || !order.ScheduledAt.Equal(scheduledAt.UTC()) ||
+	if order.ID == "" || menuID != pkg.PriceMenuID || !samePinnedPriceVersion(order, subscription.PriceVersionID) ||
+		order.ScheduledAt == nil || !order.ScheduledAt.Equal(scheduledAt.UTC().Truncate(time.Microsecond)) ||
+		!occurrenceScheduledAt.Equal(scheduledAt.UTC().Truncate(time.Microsecond)) ||
+		orderKey != idempotencyKey || occurrenceKey != idempotencyKey ||
+		occurrenceSubscriptionID != subscription.ID ||
 		storedContextOrderID != contextOrderID || storedCatalogVersion != geographyCatalogVersion {
 		return Order{}, false, ErrOrderIdempotencyConflict
-	}
-	if err = tx.Commit(ctx); err != nil {
-		return Order{}, false, err
 	}
 	return order, true, nil
 }
