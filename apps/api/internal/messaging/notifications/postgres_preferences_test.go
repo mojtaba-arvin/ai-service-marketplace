@@ -58,6 +58,7 @@ func TestPostgresTransactionalPreferenceRequiresExplicitScopeAndAuditsChanges(t 
 			('customer-1','+4915112345678'), ('customer-2','+4915112345679');
 		INSERT INTO markets(code,default_locale,currency,timezone,policy_version,enabled)
 		VALUES('DE','de','EUR','Europe/Berlin','v1',true);
+		INSERT INTO market_locales(market_code,locale,is_default) VALUES('DE','de',true);
 		INSERT INTO identity_memberships(id,identity_id,tenant_id,role)
 		VALUES('membership-1','customer-1','tenant-1','customer'),
 		      ('membership-2','customer-2','tenant-1','customer');
