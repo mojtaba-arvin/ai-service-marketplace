@@ -77,6 +77,10 @@ BEGIN
           AND occurrence.tenant_id = NEW.tenant_id
           AND occurrence.idempotency_key = NEW.idempotency_key
           AND occurrence.scheduled_at = NEW.scheduled_at
+          AND occurrence.status = 'processing'
+          AND occurrence.lease_owner IS NOT NULL
+          AND occurrence.lease_expires_at > now()
+          AND NEW.price_version_id = subscription.price_version_id
           AND policy.fulfillment_context_order_id = NEW.fulfillment_context_order_id
           AND policy.geography_catalog_version = NEW.geography_catalog_version
           AND subscription.customer_identity_id = NEW.customer_id
