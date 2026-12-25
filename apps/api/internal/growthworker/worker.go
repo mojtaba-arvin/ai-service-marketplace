@@ -63,14 +63,37 @@ type OrderCreator interface {
 		time.Time, string, string, string, string, []byte) (marketplace.Order, bool, error)
 }
 
+const (
+	RetryPolicyGrowthOrderCreateV1        = "growth-order-create-v1"
+	RetryPolicyGrowthOrderCreateV1Version = 1
+)
+
+// GrowthOrderCreateRetryPolicyV1 is the only retry schedule currently
+// authorized for recurring order creation: five attempts with 1, 2, 4, 8
+// and 16 minute delays. The policy is named and versioned so a deployment
+// cannot silently inherit a different retry schedule.
+func GrowthOrderCreateRetryPolicyV1() RetryPolicy {
+	return RetryPolicy{
+		Reference: RetryPolicyGrowthOrderCreateV1,
+		Version: RetryPolicyGrowthOrderCreateV1Version,
+		MaxAttempts: 5,
+		BaseDelay: time.Minute,
+		MaxDelay: 16 * time.Minute,
+	}
+}
+
 type RetryPolicy struct {
+	Reference   string
+	Version     int
 	MaxAttempts int
 	BaseDelay   time.Duration
 	MaxDelay    time.Duration
 }
 
 func (p RetryPolicy) Validate() error {
-	if p.MaxAttempts < 1 || p.BaseDelay <= 0 || p.MaxDelay < p.BaseDelay {
+	if p.Reference != RetryPolicyGrowthOrderCreateV1 ||
+		p.Version != RetryPolicyGrowthOrderCreateV1Version ||
+		p.MaxAttempts != 5 || p.BaseDelay != time.Minute || p.MaxDelay != 16*time.Minute {
 		return ErrInvalidConfig
 	}
 	return nil
