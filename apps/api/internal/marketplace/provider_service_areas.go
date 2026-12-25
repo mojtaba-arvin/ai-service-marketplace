@@ -680,10 +680,32 @@ func (s *Store) EmitProviderServiceAreaBaseline(ctx context.Context, tenantID, r
         if json.Unmarshal(existingRaw,&existing) != nil { return ProviderServiceAreaBaselineResult{},ErrProviderServiceAreaBaselineConflict }
         var marker providerServiceAreaCoverageAttestedEventData
         if json.Unmarshal(existing.Data,&marker) != nil ||
+            existing.ID != providerServiceAreaCoverageEventID(baselineID) ||
+            existing.Type != providerServiceAreaCoverageAttestedEventType || existing.Version != 1 ||
+            existing.TenantID != tenantID || existing.Aggregate.Type != "provider_service_area_coverage" ||
+            existing.Aggregate.ID != baselineID || existing.Metadata["market_code"] != marketCode ||
+            existing.Metadata["traffic_class"] != trafficClass ||
             marker.BaselineID != baselineID || marker.SourceRevision != sourceRevision ||
             marker.CatalogVersion != catalog.CatalogVersion || marker.CatalogRevision != catalogRevision ||
-            marker.ExpectedAreaCount != len(baselineRows) {
+            marker.ExpectedAreaCount != len(baselineRows) || marker.BaselineAt.IsZero() ||
+            !existing.OccurredAt.Equal(marker.BaselineAt) {
             return ProviderServiceAreaBaselineResult{},ErrProviderServiceAreaBaselineConflict
+        }
+        watermarkMatches := marker.SourceHighWatermark == nil && sourceHighWatermark == nil ||
+            marker.SourceHighWatermark != nil && sourceHighWatermark != nil &&
+                marker.SourceHighWatermark.Equal(*sourceHighWatermark)
+        if !watermarkMatches { return ProviderServiceAreaBaselineResult{},ErrProviderServiceAreaBaselineConflict }
+        var existingRowCount int
+        if err = tx.QueryRow(ctx,`
+            SELECT count(*) FROM outbox_events
+            WHERE event_type=$1 AND payload->>'tenant_id'=$2
+              AND payload->'data'->>'baseline_id'=$3
+              AND payload->'metadata'->>'market_code'=$4
+        `,providerServiceAreaBaselineEventType,tenantID,baselineID,marketCode).Scan(&existingRowCount); err != nil {
+            return ProviderServiceAreaBaselineResult{},err
+        }
+        if existingRowCount != len(baselineRows) {
+            return ProviderServiceAreaBaselineResult{},ErrProviderServiceAreaBaselineIncomplete
         }
         result.BaselineAt = marker.BaselineAt.UTC()
         result.SourceHighWatermark = marker.SourceHighWatermark
