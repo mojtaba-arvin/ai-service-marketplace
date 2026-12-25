@@ -33,8 +33,12 @@ CREATE TABLE escrow_holds (
     FOREIGN KEY (payment_operation_id, order_id, tenant_id) REFERENCES payment_operations(id, order_id, tenant_id) ON DELETE RESTRICT,
     CHECK (policy_snapshot->>'version' = policy_version),
     CHECK (policy_snapshot->>'market_code' = market_code),
-    CHECK (policy_snapshot->>'currency' = currency::text)
-
+    CHECK (policy_snapshot->>'currency' = currency::text),
+    CHECK (status NOT IN ('held','released','expired') OR (hold_journal_id IS NOT NULL AND provider_reference IS NOT NULL)),
+    CHECK (status NOT IN ('requested','unknown','failed') OR hold_journal_id IS NULL),
+    CHECK (status NOT IN ('released','expired') OR reversal_journal_id IS NOT NULL),
+    CHECK (status NOT IN ('requested','unknown','failed','held') OR reversal_journal_id IS NULL),
+    CHECK (status <> 'requested' OR provider_reference IS NULL)
 );
 
 CREATE FUNCTION prevent_escrow_hold_identity_mutation() RETURNS trigger
@@ -69,6 +73,45 @@ CREATE UNIQUE INDEX escrow_holds_one_active_per_order_idx
 
 CREATE INDEX escrow_holds_tenant_status_idx
     ON escrow_holds (tenant_id, status, updated_at DESC);
+
+
+CREATE FUNCTION guard_escrow_hold_transition() RETURNS trigger
+LANGUAGE plpgsql AS $function$
+BEGIN
+    IF NEW.status IS DISTINCT FROM OLD.status AND NOT (
+        (OLD.status = 'requested' AND NEW.status IN ('held','unknown','failed')) OR
+        (OLD.status = 'unknown' AND NEW.status IN ('held','failed')) OR
+        (OLD.status = 'held' AND NEW.status IN ('released','expired'))
+    ) THEN
+        RAISE EXCEPTION 'invalid escrow hold state transition';
+    END IF;
+
+    IF OLD.provider_reference IS NOT NULL
+       AND NEW.provider_reference IS DISTINCT FROM OLD.provider_reference THEN
+        RAISE EXCEPTION 'escrow provider reference is immutable once recorded';
+    END IF;
+    IF OLD.hold_journal_id IS NOT NULL
+       AND NEW.hold_journal_id IS DISTINCT FROM OLD.hold_journal_id THEN
+        RAISE EXCEPTION 'escrow hold journal reference is immutable';
+    END IF;
+    IF OLD.reversal_journal_id IS NOT NULL
+       AND NEW.reversal_journal_id IS DISTINCT FROM OLD.reversal_journal_id THEN
+        RAISE EXCEPTION 'escrow reversal journal reference is immutable';
+    END IF;
+    IF NEW.status = 'held' AND (NEW.hold_journal_id IS NULL OR NEW.provider_reference IS NULL) THEN
+        RAISE EXCEPTION 'held escrow requires a provider reference and balanced hold journal';
+    END IF;
+    IF NEW.status IN ('released','expired')
+       AND (NEW.hold_journal_id IS NULL OR NEW.reversal_journal_id IS NULL) THEN
+        RAISE EXCEPTION 'terminal escrow release requires hold and reversal journals';
+    END IF;
+    RETURN NEW;
+END;
+$function$;
+
+CREATE TRIGGER escrow_holds_state_transition_guard
+    BEFORE UPDATE ON escrow_holds
+    FOR EACH ROW EXECUTE FUNCTION guard_escrow_hold_transition();
 
 CREATE TABLE escrow_hold_events (
     id text PRIMARY KEY,
