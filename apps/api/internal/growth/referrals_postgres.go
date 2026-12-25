@@ -37,11 +37,11 @@ func (r *ReferralPostgresRepository) CreateReferralToken(ctx context.Context, ac
 	}
 	id, err := newGrowthID()
 	if err != nil {
-		return "", time.Time{}, err
+		return "", "", time.Time{}, err
 	}
 	tx, err := r.DB.Begin(ctx)
 	if err != nil {
-		return "", time.Time{}, err
+		return "", "", time.Time{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	var membershipID string
@@ -51,10 +51,10 @@ func (r *ReferralPostgresRepository) CreateReferralToken(ctx context.Context, ac
 		FOR SHARE
 	`, actor.SubjectID, actor.TenantID).Scan(&membershipID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", time.Time{}, marketplace.ErrForbidden
+		return "", "", time.Time{}, marketplace.ErrForbidden
 	}
 	if err != nil {
-		return "", time.Time{}, err
+		return "", "", time.Time{}, err
 	}
 	_, err = tx.Exec(ctx, `
 		INSERT INTO growth_referral_tokens
@@ -62,11 +62,11 @@ func (r *ReferralPostgresRepository) CreateReferralToken(ctx context.Context, ac
 		VALUES ($1,$2,$3,$4,$5,$6)
 	`, id, actor.TenantID, actor.SubjectID, value.Hash[:], ReferralRuleVersion, value.ExpiresAt)
 	if err != nil {
-		return "", time.Time{}, err
+		return "", "", time.Time{}, err
 	}
 	auditID, err := newGrowthID()
 	if err != nil {
-		return "", time.Time{}, err
+		return "", "", time.Time{}, err
 	}
 	_, err = tx.Exec(ctx, `
 		INSERT INTO growth_referral_token_audit
@@ -74,10 +74,10 @@ func (r *ReferralPostgresRepository) CreateReferralToken(ctx context.Context, ac
 		VALUES ($1,$2,$3,$4,'created')
 	`, auditID, actor.TenantID, id, actor.SubjectID)
 	if err != nil {
-		return "", time.Time{}, err
+		return "", "", time.Time{}, err
 	}
 	if err = tx.Commit(ctx); err != nil {
-		return "", time.Time{}, err
+		return "", "", time.Time{}, err
 	}
 	return id, value.Token, value.ExpiresAt, nil
 }
