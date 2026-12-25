@@ -283,6 +283,10 @@ func (w *Worker) process(ctx context.Context, item growth.DueSchedule, now time.
 			}
 			return false, nil
 		}
+		if errors.Is(err, marketplace.ErrRecurringFulfillmentContextUnavailable) ||
+			errors.Is(err, marketplace.ErrRecurringFulfillmentContextStale) {
+			return false, w.failClosedFulfillment(ctx, item, occurrence, err)
+		}
 		return false, w.recordRetry(ctx, item, occurrence, err)
 	}
 	if order.ID == "" {
