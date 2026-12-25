@@ -7,11 +7,14 @@ import (
     "fmt"
     "os"
     "path/filepath"
+    "strings"
     "testing"
     "time"
 
     "github.com/jackc/pgx/v5/pgxpool"
 )
+
+func boolPointer(value bool) *bool { return &value }
 
 func installProviderServiceAreaMigration(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
     t.Helper()
@@ -155,9 +158,17 @@ func TestProviderServiceAreaLifecyclePostgres(t *testing.T) {
     if err != nil || !created || !first.Active || first.Version != 1 || first.MarketCode != marketCode {
         t.Fatalf("create service area = %#v created=%v err=%v",first,created,err)
     }
+    if count := providerServiceAreaEventCount(t,ctx,pool,first.ID); count != 1 {
+        t.Fatalf("created service area produced %d canonical events; want 1",count)
+    }
+    assertProviderServiceAreaEvent(t,ctx,pool,first.ID,profile.ID,tenantID,marketCode,"created","region-1","city-1","area-1",1,true,"",nil)
+
     replay,created,err := store.CreateProviderServiceArea(ctx,actor,marketCode,"region-1","city-1","area-1")
     if err != nil || created || replay.ID != first.ID || replay.Version != 1 {
         t.Fatalf("idempotent create = %#v created=%v err=%v",replay,created,err)
+    }
+    if count := providerServiceAreaEventCount(t,ctx,pool,first.ID); count != 1 {
+        t.Fatalf("idempotent create produced %d canonical events; want 1",count)
     }
 
     items,err := store.ListProviderServiceAreas(ctx,actor)
@@ -168,6 +179,10 @@ func TestProviderServiceAreaLifecyclePostgres(t *testing.T) {
     if err != nil || updated.Version != 2 || updated.AreaCode != "area-2" {
         t.Fatalf("update service area = %#v err=%v",updated,err)
     }
+    if count := providerServiceAreaEventCount(t,ctx,pool,first.ID); count != 2 {
+        t.Fatalf("updated service area produced %d canonical events; want 2",count)
+    }
+    assertProviderServiceAreaEvent(t,ctx,pool,first.ID,profile.ID,tenantID,marketCode,"updated","region-1","city-1","area-2",2,true,"area-1",boolPointer(true))
     duplicateTarget,created,err := store.CreateProviderServiceArea(ctx,actor,marketCode,"region-1","city-1","area-1")
     if err != nil || !created { t.Fatalf("create duplicate target: %#v %v",duplicateTarget,err) }
     if _,err = store.UpdateProviderServiceArea(ctx,actor,first.ID,marketCode,"region-1","city-1","area-1",2); !errors.Is(err,ErrProviderServiceAreaAlreadyExists) {
@@ -218,16 +233,31 @@ func TestProviderServiceAreaLifecyclePostgres(t *testing.T) {
     if err != nil || inactive.Active || inactive.Version != 3 || inactive.DeactivatedAt == nil {
         t.Fatalf("deactivate service area = %#v err=%v",inactive,err)
     }
+    if count := providerServiceAreaEventCount(t,ctx,pool,first.ID); count != 3 {
+        t.Fatalf("deactivated service area produced %d canonical events; want 3",count)
+    }
+    assertProviderServiceAreaEvent(t,ctx,pool,first.ID,profile.ID,tenantID,marketCode,"deactivated","region-1","city-1","area-2",3,false,"area-2",boolPointer(true))
     repeated,err := store.DeactivateProviderServiceArea(ctx,actor,first.ID,0)
     if err != nil || repeated.Active || repeated.Version != 3 {
         t.Fatalf("idempotent deactivate = %#v err=%v",repeated,err)
     }
+    if count := providerServiceAreaEventCount(t,ctx,pool,first.ID); count != 3 {
+        t.Fatalf("idempotent deactivate produced %d canonical events; want 3",count)
+    }
+    reactivated,created,err := store.CreateProviderServiceArea(ctx,actor,marketCode,"region-1","city-1","area-2")
+    if err != nil || created || !reactivated.Active || reactivated.Version != 4 {
+        t.Fatalf("reactivate service area = %#v created=%v err=%v",reactivated,created,err)
+    }
+    if count := providerServiceAreaEventCount(t,ctx,pool,first.ID); count != 4 {
+        t.Fatalf("reactivated service area produced %d canonical events; want 4",count)
+    }
+    assertProviderServiceAreaEvent(t,ctx,pool,first.ID,profile.ID,tenantID,marketCode,"reactivated","region-1","city-1","area-2",4,true,"area-2",boolPointer(false))
 
     var auditCount int
     if err = pool.QueryRow(ctx,`SELECT count(*) FROM provider_service_area_audit WHERE service_area_id=$1`,first.ID).Scan(&auditCount); err != nil {
         t.Fatal(err)
     }
-    if auditCount != 3 { t.Fatalf("audit count=%d; want 3",auditCount) }
+    if auditCount != 4 { t.Fatalf("audit count=%d; want 4",auditCount) }
     var auditID string
     if err = pool.QueryRow(ctx,`SELECT id FROM provider_service_area_audit WHERE service_area_id=$1 ORDER BY new_version LIMIT 1`,first.ID).Scan(&auditID); err != nil {
         t.Fatal(err)
@@ -265,6 +295,9 @@ func TestProviderServiceAreaLifecyclePostgres(t *testing.T) {
     if legacyAuditMarket != nil {
         t.Fatalf("legacy audit inferred market %q; want NULL",*legacyAuditMarket)
     }
+    if count := providerServiceAreaEventCount(t,ctx,pool,legacyID); count != 0 {
+        t.Fatalf("legacy service area without an explicit market emitted %d canonical events; want 0",count)
+    }
 
     if _,err = store.DeactivateProviderMarketMembership(ctx,actor,marketCode,1); err != nil {
         t.Fatalf("deactivate market membership: %v",err)
@@ -293,5 +326,8 @@ func TestProviderServiceAreaSupportsExtendedMarketCodePostgres(t *testing.T) {
     }
     if legacyCountryCode!="MENA" {
         t.Fatalf("compatibility country_code=%q; want explicit market code MENA",legacyCountryCode)
+    }
+    if count := providerServiceAreaEventCount(t,ctx,pool,item.ID); count != 0 {
+        t.Fatalf("extended market without an approved two-letter analytics code emitted %d events; want 0",count)
     }
 }
