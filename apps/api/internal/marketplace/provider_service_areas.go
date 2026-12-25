@@ -392,18 +392,19 @@ var (
     ErrProviderServiceAreaBaselineTooLarge = errors.New("provider service-area baseline exceeds the bounded row limit")
     ErrProviderServiceAreaBaselineConflict = errors.New("provider service-area baseline marker conflicts with its deterministic revision")
     ErrProviderServiceAreaBaselineIncomplete = errors.New("provider service-area baseline rows exist without a coverage marker")
+    ErrProviderServiceAreaTenantUnavailable = errors.New("provider service-area baseline tenant is unavailable")
 )
 
 type ProviderServiceAreaBaselineResult struct {
-    BaselineID string
-    SourceRevision string
-    CatalogVersion string
-    CatalogRevision string
-    TrafficClass string
-    BaselineAt time.Time
-    SourceHighWatermark *time.Time
-    ExpectedAreaCount int
-    AlreadyEmitted bool
+    BaselineID string `json:"baseline_id"`
+    SourceRevision string `json:"source_revision"`
+    CatalogVersion string `json:"catalog_version"`
+    CatalogRevision string `json:"catalog_revision"`
+    TrafficClass string `json:"traffic_class"`
+    BaselineAt time.Time `json:"baseline_at"`
+    SourceHighWatermark *time.Time `json:"source_high_watermark"`
+    ExpectedAreaCount int `json:"expected_area_count"`
+    AlreadyEmitted bool `json:"already_emitted"`
 }
 
 type providerServiceAreaBaselineRow struct {
@@ -556,6 +557,11 @@ func (s *Store) EmitProviderServiceAreaBaseline(ctx context.Context, tenantID, r
     if _,err = tx.Exec(ctx,`SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))`,tenantID,marketCode); err != nil {
         return ProviderServiceAreaBaselineResult{},err
     }
+    var tenantExists bool
+    if err = tx.QueryRow(ctx,`SELECT EXISTS(SELECT 1 FROM identity_memberships WHERE tenant_id=$1 AND status='active')`,tenantID).Scan(&tenantExists); err != nil {
+        return ProviderServiceAreaBaselineResult{},err
+    }
+    if !tenantExists { return ProviderServiceAreaBaselineResult{},ErrProviderServiceAreaTenantUnavailable }
 
     var trafficClass string
     var marketEnabled bool
