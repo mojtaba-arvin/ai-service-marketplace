@@ -141,11 +141,11 @@ func TestPostgresTransactionalPreferenceRequiresExplicitScopeAndAuditsChanges(t 
 		t.Fatalf("delete preference projection: %v", err)
 	}
 	if err = db.QueryRow(ctx, `SELECT count(*) FROM notification_transactional_preference_events
-		WHERE tenant_id='tenant-1' AND subject_identity_id='customer-1'`).Scan(&events); err != nil {
+		WHERE tenant_id='tenant-1' AND subject_identity_id='customer-1'`).Scan(&customerEvents); err != nil {
 		t.Fatal(err)
 	}
-	if events != 2 {
-		t.Fatalf("deleting the current preference projection erased audit history: events=%d", events)
+	if customerEvents != 2 {
+		t.Fatalf("deleting the current preference projection erased audit history: events=%d", customerEvents)
 	}
 
 	if _, err = db.Exec(ctx, `DELETE FROM phone_identities WHERE id='customer-1'`); err != nil {
