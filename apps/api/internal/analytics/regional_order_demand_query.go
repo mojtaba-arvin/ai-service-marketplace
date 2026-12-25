@@ -176,7 +176,7 @@ func QueryRegionalOrderDemandSnapshot(
 	result.SourceEventCount += dataQuarantine
 	result.AllowedLatenessSeconds = int64(policy.AllowedLateness.Seconds())
 	result.EventTimeCompleteness = EventTimeCompleteness(filter.ObservedTo, result.EventTimeWatermark,
-		pending, result.QuarantinedEventCount, untrusted, duplicateConflicts, late, lateIncluded, excluded, result.SourceEventCount)
+		pending, result.QuarantinedEventCount, untrusted, duplicateConflicts+result.DuplicateOrderEventCount, late, lateIncluded, excluded, result.SourceEventCount)
 	if pending > 0 {
 		result.IngestionBacklogStatus = "pending"
 	} else {
