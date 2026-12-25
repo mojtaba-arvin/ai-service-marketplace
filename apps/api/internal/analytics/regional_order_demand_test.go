@@ -57,7 +57,7 @@ func TestBuildRegionalOrderDemandSnapshotCountsDistinctOrdersByUTCServiceHour(t 
 
 func TestBuildRegionalOrderDemandSnapshotFailsClosedForUnvalidatedGeography(t *testing.T) {
 	filter:=regionalDemandTestFilter()
-	event:=regionalDemandTestEvent("evt-1","order-1","tenant-a","OM","production","","","","2026-12-05T08:00:00Z"[0:0],time.Date(2026,12,10,9,0,0,0,time.UTC),"catalog_unavailable")
+	event:=regionalDemandTestEvent("evt-1","order-1","tenant-a","OM","production","","","",time.Date(2026,12,5,8,0,0,0,time.UTC),time.Date(2026,12,10,9,0,0,0,time.UTC),"catalog_unavailable")
 	got,err:=BuildRegionalOrderDemandSnapshot("tenant-a",filter,true,0,false,[]RegionalOrderDemandEvent{event})
 	if err!=nil { t.Fatal(err) }
 	if got.EligibleOrderCount!=0 || got.MissingRegionalMetadataEventCount!=1 || got.SourceCoverageStatus!="incomplete" || got.Status!="incomplete" {
@@ -68,6 +68,7 @@ func TestBuildRegionalOrderDemandSnapshotFailsClosedForUnvalidatedGeography(t *t
 
 func TestBuildRegionalOrderDemandSnapshotIsolatesTenantMarketTrafficAndWindows(t *testing.T) {
 	filter:=regionalDemandTestFilter()
+	filter.RegionCode="region-north"
 	occurred:=time.Date(2026,12,5,8,0,0,0,time.UTC)
 	scheduled:=time.Date(2026,12,10,9,0,0,0,time.UTC)
 	events:=[]RegionalOrderDemandEvent{
