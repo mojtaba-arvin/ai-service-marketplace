@@ -108,8 +108,31 @@ func TestDispatchSupplyForecastAuthorizationAndGeographyFailClosedPostgres(t *te
 	}
 
 	unauthorized := Actor{SubjectID: "forecast-ungranted-" + newTestID(t), TenantID: operator.TenantID, Role: RoleOperator}
-	if err = ensureTestOperatorGrants(ctx, pool, unauthorized, ActionOrderAssign); err != nil {
-		t.Fatal(err)
+	unauthorizedPhone := "+1" + fmt.Sprintf("%014d", time.Now().UnixNano()%100000000000000)
+	if _, err = pool.Exec(ctx, `INSERT INTO phone_identities(id,phone_e164) VALUES($1,$2)`, unauthorized.SubjectID, unauthorizedPhone); err != nil {
+		t.Fatalf("seed unauthorized operator identity: %v", err)
+	}
+	unauthorizedMembershipID := "forecast-membership-" + newTestID(t)
+	if _, err = pool.Exec(ctx, `
+		INSERT INTO identity_memberships(id,identity_id,tenant_id,role)
+		VALUES($1,$2,$3,'operator')
+	`, unauthorizedMembershipID, unauthorized.SubjectID, unauthorized.TenantID); err != nil {
+		t.Fatalf("seed unauthorized operator membership: %v", err)
+	}
+	unauthorizedGrantID := "forecast-order-grant-" + newTestID(t)
+	if _, err = pool.Exec(ctx, `
+		INSERT INTO operator_action_grants
+			(id,identity_id,tenant_id,action,granted_by_kind,grant_reason)
+		VALUES($1,$2,$3,$4,'system_bootstrap','Dispatch forecast negative authorization test')
+	`, unauthorizedGrantID, unauthorized.SubjectID, unauthorized.TenantID, string(ActionOrderAssign)); err != nil {
+		t.Fatalf("seed unrelated operator grant: %v", err)
+	}
+	if _, err = pool.Exec(ctx, `
+		INSERT INTO operator_permission_events
+			(grant_id,tenant_id,identity_id,action,event_type,actor_kind,reason,after_state)
+		VALUES($1,$2,$3,$4,'granted','system_bootstrap','Dispatch forecast negative authorization test','{"active":true}'::jsonb)
+	`, unauthorizedGrantID, unauthorized.TenantID, unauthorized.SubjectID, string(ActionOrderAssign)); err != nil {
+		t.Fatalf("seed unrelated operator grant audit: %v", err)
 	}
 	if _, err = store.QueryDispatchSupplyForecast(ctx, unauthorized, input); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("operator without dispatch:capacity:manage must be rejected, got %v", err)
