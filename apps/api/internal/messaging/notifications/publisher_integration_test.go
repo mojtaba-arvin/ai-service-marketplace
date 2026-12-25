@@ -149,6 +149,48 @@ func transactionalPublisher(adapter outbox.NotificationAdapter) Publisher {
 	}
 }
 
+func TestLeasedWorkerDefersUntilPreferenceIsExplicitWithoutConsumingAttempts(t *testing.T) {
+	pool, ctx := newNotificationTestPool(t)
+	eventID, _ := appendNotificationEvent(t, ctx, pool, outbox.NotificationTransactional)
+	deferredPublisher := Publisher{
+		Preferences: preferenceResolverFunc(func(context.Context, Intent) (outbox.NotificationPreferences, error) {
+			return outbox.NotificationPreferences{}, nil
+		}),
+		Dispatcher: outbox.NotificationDispatcher{Adapter: &recordingAdapter{}},
+	}
+	worker := notificationWorker(pool, deferredPublisher, "notification-worker-deferred", func(error) bool { return true })
+	worker.DeferDelay = 10 * time.Minute
+
+	published, err := worker.RunOnce(ctx)
+	if err != nil || published != 0 {
+		t.Fatalf("unconfigured preference should defer: published=%d err=%v", published, err)
+	}
+	var attempts int
+	var nextAttemptAt time.Time
+	var lastError *string
+	var lockedBy *string
+	var deadLetteredAt, publishedAt *time.Time
+	if err = pool.QueryRow(ctx, `SELECT attempts,next_attempt_at,last_error,locked_by,dead_lettered_at,published_at
+		FROM outbox_events WHERE id=$1`, eventID).Scan(&attempts, &nextAttemptAt, &lastError, &lockedBy, &deadLetteredAt, &publishedAt); err != nil {
+		t.Fatal(err)
+	}
+	if attempts != 0 || !nextAttemptAt.After(time.Now().UTC()) || lastError == nil || lockedBy != nil || deadLetteredAt != nil || publishedAt != nil {
+		t.Fatalf("deferred event state attempts=%d next=%s last_error=%v locked_by=%v dead=%v published=%v",
+			attempts, nextAttemptAt, lastError, lockedBy, deadLetteredAt, publishedAt)
+	}
+
+	// An explicit preference can make the same durable event eligible later.
+	if _, err = pool.Exec(ctx, `UPDATE outbox_events SET next_attempt_at=now() WHERE id=$1`, eventID); err != nil {
+		t.Fatal(err)
+	}
+	adapter := &recordingAdapter{}
+	worker.Publisher = transactionalPublisher(adapter)
+	published, err = worker.RunOnce(ctx)
+	if err != nil || published != 1 || len(adapter.calls) != 1 {
+		t.Fatalf("explicitly enabled event should publish once: published=%d calls=%d err=%v", published, len(adapter.calls), err)
+	}
+}
+
 func TestLeasedWorkerDeliversNotificationAndMarksOutboxPublished(t *testing.T) {
 	pool, ctx := newNotificationTestPool(t)
 	eventID, _ := appendNotificationEvent(t, ctx, pool, outbox.NotificationTransactional)

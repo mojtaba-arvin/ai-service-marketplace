@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -16,7 +17,9 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/consent"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/marketplace/b2bintegration"
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/messaging/notifications"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/outbox"
 )
 
@@ -36,6 +39,17 @@ func optionalBool(name string) bool {
 	return parsed
 }
 
+func notificationConsentRegistry() (*consent.Registry, error) {
+	raw := strings.TrimSpace(os.Getenv("CONSENT_POLICIES_JSON"))
+	var policies []consent.Policy
+	if raw != "" {
+		if err := json.Unmarshal([]byte(raw), &policies); err != nil {
+			return nil, fmt.Errorf("decode CONSENT_POLICIES_JSON: %w", err)
+		}
+	}
+	return consent.NewRegistry(policies, time.Now().UTC())
+}
+
 func allowedEventTypes(raw string) map[string]struct{} {
 	out := make(map[string]struct{})
 	for _, value := range strings.Split(raw, ",") {
@@ -52,6 +66,17 @@ func allowedEventTypes(raw string) map[string]struct{} {
 type publisherChain []outbox.Publisher
 
 func (chain publisherChain) Publish(ctx context.Context, event outbox.Event, key string) error {
+	if event.EventType == notifications.EventTypeRequested {
+		for _, publisher := range chain {
+			switch publisher.(type) {
+			case notifications.Publisher, *notifications.Publisher:
+				return publisher.Publish(ctx, event, key)
+			}
+		}
+		// Notification intents must never fall through to the generic HTTP or
+		// B2B publishers. If the dedicated adapter is disabled, fail closed.
+		return outbox.ErrPublicationDeferred
+	}
 	for _, publisher := range chain {
 		if err := publisher.Publish(ctx, event, key); err != nil { return err }
 	}
@@ -164,6 +189,32 @@ func main() {
 	deliveryRepository := b2bintegration.PostgresDeliveryRepository{DB: pool}
 	b2bEnabled := optionalBool("B2B_WEBHOOK_DELIVERY_ENABLED")
 	publishers := publisherChain{httpPublisher}
+	notificationsEnabled := optionalBool("NOTIFICATION_DELIVERY_ENABLED")
+	if notificationsEnabled {
+		adapter, adapterErr := notifications.NewHTTPNotificationAdapter(
+			required("NOTIFICATION_DELIVERY_URL"),
+			required("NOTIFICATION_DELIVERY_TOKEN"),
+			&http.Client{Timeout: 10 * time.Second},
+		)
+		if adapterErr != nil {
+			log.Fatalf("configure notification delivery adapter: %v", adapterErr)
+		}
+		policies, policyErr := notificationConsentRegistry()
+		if policyErr != nil {
+			log.Fatalf("configure notification consent policies: %v", policyErr)
+		}
+		preferences := notifications.NewPostgresTransactionalPreferenceStore(pool)
+		resolver := notifications.ConsentPreferenceResolver{
+			Consent: consent.Service{Policies: policies, Repository: consent.NewPostgresRepository(pool)},
+			Transactional: preferences,
+		}
+		publishers = append(publishers, notifications.Publisher{
+			Preferences: resolver,
+			Dispatcher: outbox.NotificationDispatcher{Adapter: adapter},
+		})
+		log.Printf("notification delivery enabled; transactional preferences are database-backed and marketing requires current exact-scope consent")
+	}
+
 	var deliveryWorker *b2bintegration.DeliveryWorker
 	var allowed map[string]struct{}
 	var secretDirectory string
@@ -215,8 +266,9 @@ func main() {
 		BaseBackoff: time.Second,
 		MaxBackoff: 2*time.Minute,
 		Retryable: outbox.RetryableHTTP,
+		DeferDelay: 5 * time.Minute,
 	}
-	log.Printf("outbox worker %q started; B2B webhook delivery enabled=%t", workerID, b2bEnabled)
+	log.Printf("outbox worker %q started; B2B webhook delivery enabled=%t notification delivery enabled=%t", workerID, b2bEnabled, notificationsEnabled)
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	for {

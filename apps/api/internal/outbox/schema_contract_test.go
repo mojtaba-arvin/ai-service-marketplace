@@ -119,6 +119,43 @@ func TestCanonicalDomainEventSchemaMatchesGoV1Contract(t *testing.T) {
 	}
 }
 
+func TestNotificationRequestedSchemaMatchesTransactionalProducers(t *testing.T) {
+	raw := readRepositoryContractFile(t, "packages", "contracts", "events", "notification.requested.v1.json")
+	var schema map[string]any
+	if err := json.Unmarshal(raw, &schema); err != nil {
+		t.Fatalf("notification event schema must be valid JSON: %v", err)
+	}
+	if schema["type"] != "object" || schema["additionalProperties"] != false {
+		t.Fatal("notification event envelope must be a closed object")
+	}
+	properties := objectValue(t, schema, "properties")
+	if objectValue(t, properties, "type")["const"] != "notification.requested" ||
+		objectValue(t, properties, "version")["const"] != float64(1) {
+		t.Fatal("notification event schema must describe notification.requested v1")
+	}
+	data := objectValue(t, properties, "data")
+	dataRequired := stringSet(t, data["required"])
+	for _, key := range []string{"notification_id", "recipient_id", "market_id", "locale", "purpose", "class", "payload"} {
+		if !dataRequired[key] {
+			t.Errorf("notification data must require %q", key)
+		}
+	}
+	dataProperties := objectValue(t, data, "properties")
+	payload := objectValue(t, dataProperties, "payload")
+	if payload["type"] != "object" || payload["additionalProperties"] != false {
+		t.Fatal("notification payload must be a closed, minimal object")
+	}
+	payloadProperties := objectValue(t, payload, "properties")
+	for _, key := range []string{"order_id", "cancellation_id", "booking_id", "offer_id", "status", "expires_at"} {
+		if _, ok := payloadProperties[key]; !ok {
+			t.Errorf("notification payload schema is missing %q", key)
+		}
+	}
+	if alternatives, ok := payload["anyOf"].([]any); !ok || len(alternatives) != 3 {
+		t.Fatal("notification payload must cover the three transactional producer shapes")
+	}
+}
+
 func TestCanonicalDomainEventExampleValidates(t *testing.T) {
 	raw := readRepositoryContractFile(t, "schemas", "examples", "order-created.v1.json")
 	var event DomainEvent

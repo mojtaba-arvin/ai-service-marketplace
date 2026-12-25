@@ -118,6 +118,8 @@ func (s *Store) CreateDispatchOffers(ctx context.Context,actor Actor,orderID str
 	`,orderID).Scan(&activeRound)
 	if err!=nil { return nil,err }
 	if activeRound { return nil,ErrDispatchRoundActive }
+	locale,hasLocale,localeErr:=defaultNotificationLocaleTx(ctx,tx,country)
+	if localeErr!=nil { return nil,localeErr }
 	var categoryID,timezone string
 	err=tx.QueryRow(ctx,`
 		SELECT m.category_id,market.timezone
@@ -129,19 +131,21 @@ func (s *Store) CreateDispatchOffers(ctx context.Context,actor Actor,orderID str
 	if err!=nil { return nil,err }
 	startAt:=scheduledAt.Add(-30*time.Minute).UTC().Truncate(time.Microsecond)
 	endAt:=scheduledAt.Add(30*time.Minute).UTC().Truncate(time.Microsecond)
+	providerIdentityByID:=make(map[string]string,len(providerIDs))
 	for _,providerID:=range providerIDs {
 		ok,checkErr:=dispatchProviderEligibleTx(ctx,tx,actor.TenantID,providerID,categoryID,country,region,city,area,startAt,endAt)
 		if checkErr!=nil { return nil,checkErr }
 		if !ok { return nil,ErrProviderUnavailable }
-		var membershipID string
+		var membershipID,providerIdentity string
 		checkErr=tx.QueryRow(ctx,`
-			SELECT im.id FROM provider_profiles p
+			SELECT im.id,p.identity_id FROM provider_profiles p
 			JOIN identity_memberships im ON im.identity_id=p.identity_id AND im.tenant_id=p.tenant_id
 			WHERE p.id=$1 AND p.tenant_id=$2 AND im.role='professional' AND im.status='active'
 			FOR SHARE OF im
-		`,providerID,actor.TenantID).Scan(&membershipID)
+		`,providerID,actor.TenantID).Scan(&membershipID,&providerIdentity)
 		if errors.Is(checkErr,pgx.ErrNoRows) { return nil,ErrProviderUnavailable }
 		if checkErr!=nil { return nil,checkErr }
+		providerIdentityByID[providerID]=providerIdentity
 	}
 	var roundNo int
 	if err=tx.QueryRow(ctx,`SELECT COALESCE(MAX(round_no),0)+1 FROM dispatch_rounds WHERE order_id=$1`,orderID).Scan(&roundNo); err!=nil {
@@ -171,6 +175,13 @@ func (s *Store) CreateDispatchOffers(ctx context.Context,actor Actor,orderID str
 		eventID,idErr:=newID()
 		if idErr!=nil { return nil,idErr }
 		if _,err=outbox.AppendDomainEvent(ctx,tx,outbox.DomainEvent{ID:eventID,Type:"dispatch.offer_created",Version:1,OccurredAt:time.Now().UTC(),TenantID:orderTenantID,Aggregate:outbox.EventAggregate{Type:"dispatch_offer",ID:offer.ID},Data:payload}); err!=nil { return nil,err }
+		if hasLocale {
+			notificationPayload,notificationErr:=json.Marshal(map[string]any{"offer_id":offer.ID,"order_id":orderID,"expires_at":expiresAt.UTC()})
+			if notificationErr!=nil { return nil,notificationErr }
+			if err=appendTransactionalNotification(ctx,tx,orderTenantID,providerIdentityByID[providerID],country,locale,"dispatch.offer_created",notificationPayload); err!=nil {
+				return nil,err
+			}
+		}
 		offers=append(offers,offer)
 	}
 	if err=tx.Commit(ctx); err!=nil { return nil,err }

@@ -48,17 +48,37 @@ func newEscrowTestFixture(t *testing.T, mode FakeProviderMode, withMapping bool,
 	tenantID := "escrow-tenant-" + newTestID(t)
 	actor := seedOrderPaymentAttributionCustomer(t, ctx, pool, tenantID)
 	orderID := seedOrderPaymentAttributionOrder(t, ctx, pool, tenantID, actor.SubjectID, "accepted", "OM", "OMR", 5000)
+	var orderTenant, orderMarket, orderCurrency string
+	if err := pool.QueryRow(ctx, `SELECT tenant_id,country_code,currency FROM orders WHERE id=$1`, orderID).Scan(&orderTenant, &orderMarket, &orderCurrency); err != nil {
+		t.Fatal(err)
+	}
+	if orderTenant != tenantID || orderMarket != "OM" || orderCurrency != "OMR" {
+		t.Fatalf("escrow order fixture scope mismatch: tenant=%q market=%q currency=%q", orderTenant, orderMarket, orderCurrency)
+	}
 
 	var debitCode string
 	if withMapping {
 		_, operator, _ := seedFinanceLedgerMappingAuthority(t, ctx, pool, store, tenantID)
 		debit, credit := seedFinanceLedgerMappingAccounts(t, ctx, store, newTestID(t))
 		debitCode = debit.Code
-		if _, err := store.CreateFinanceLedgerAccountMapping(ctx, operator, FinanceLedgerAccountMappingInput{
+		createdMapping, err := store.CreateFinanceLedgerAccountMapping(ctx, operator, FinanceLedgerAccountMappingInput{
 			MarketID: "OM", Currency: "OMR", Kind: "escrow", ValueClass: "cash",
 			DebitAccountCode: debit.Code, CreditAccountCode: credit.Code,
-		}, "Explicit escrow test mapping"); err != nil {
+		}, "Explicit escrow test mapping")
+		if err != nil {
 			t.Fatal(err)
+		}
+		if createdMapping.ID == "" {
+			t.Fatal("explicit escrow mapping must have a persisted identifier")
+		}
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resolvedMapping, resolveErr := ResolveFinanceLedgerAccountMappingTx(ctx, tx, tenantID, "OM", "OMR", "escrow", "cash")
+		_ = tx.Rollback(ctx)
+		if resolveErr != nil || resolvedMapping.ID != createdMapping.ID || resolvedMapping.ID == "" {
+			t.Fatalf("explicit escrow mapping must resolve to its persisted identifier: created=%#v resolved=%#v err=%v", createdMapping, resolvedMapping, resolveErr)
 		}
 	}
 	now := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
@@ -388,6 +408,16 @@ func TestEscrowExpiryRequiresExplicitPolicyTimestampPostgres(t *testing.T) {
 	hold, _, err := f.service.CreateHold(ctx, f.actor, f.orderID, "escrow-expiry-"+newTestID(t))
 	if err != nil || hold.Status != "held" {
 		t.Fatalf("create expiring hold: %#v err=%v", hold, err)
+	}
+	if hold.ExpiresAt == nil {
+		t.Fatal("explicit expiry policy timestamp was not persisted")
+	}
+	var policySnapshot escrowPolicySnapshot
+	if err = json.Unmarshal(hold.PolicySnapshot, &policySnapshot); err != nil {
+		t.Fatalf("decode immutable escrow policy snapshot: %v", err)
+	}
+	if policySnapshot.ExpiresAt == nil || !policySnapshot.ExpiresAt.Equal(*hold.ExpiresAt) {
+		t.Fatalf("policy snapshot expiry %v does not match persisted expiry %v", policySnapshot.ExpiresAt, hold.ExpiresAt)
 	}
 	var storedExpiresAt, snapshotExpiresAt time.Time
 	if err = f.pool.QueryRow(ctx, `
