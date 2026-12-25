@@ -139,6 +139,12 @@ func TestEscrowHoldAuthorizationReleaseLifecycleAndSerializationPostgres(t *test
 	`, hold.ID); err == nil {
 		t.Fatal("escrow hold amount identity must be immutable")
 	}
+	if _, err = f.pool.Exec(ctx, `UPDATE escrow_holds SET status='released' WHERE id=$1`, hold.ID); err == nil {
+		t.Fatal("held escrow cannot become released without a compensating reversal journal")
+	}
+	if _, err = f.pool.Exec(ctx, `UPDATE escrow_holds SET status='expired' WHERE id=$1`, hold.ID); err == nil {
+		t.Fatal("held escrow cannot become expired without a compensating reversal journal")
+	}
 
 	if _, err = f.pool.Exec(ctx, `UPDATE orders SET status='completed' WHERE id=$1`, f.orderID); err != nil {
 		t.Fatal(err)
