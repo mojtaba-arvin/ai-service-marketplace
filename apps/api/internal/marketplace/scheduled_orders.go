@@ -166,8 +166,8 @@ func (s *Store) createScheduledOrderWithTx(ctx context.Context, tx pgx.Tx, actor
 	if err!=nil { return Order{},false,err }
 	if !enabled { return Order{},false,ErrPriceUnavailable }
 
-	var marketCurrency,marketLocale string
-	err=tx.QueryRow(ctx,`SELECT currency,default_locale FROM markets WHERE code=$1 AND enabled=true`,country).Scan(&marketCurrency,&marketLocale)
+	var marketCurrency,marketLocale,marketTrafficClass string
+	err=tx.QueryRow(ctx,`SELECT currency,default_locale,COALESCE(traffic_class,'') FROM markets WHERE code=$1 AND enabled=true`,country).Scan(&marketCurrency,&marketLocale,&marketTrafficClass)
 	if errors.Is(err,pgx.ErrNoRows) { return Order{},false,ErrMarketUnavailable }
 	if err!=nil { return Order{},false,err }
 	if marketCurrency!=version.Currency { return Order{},false,ErrPriceUnavailable }
@@ -261,6 +261,11 @@ func (s *Store) createScheduledOrderWithTx(ctx context.Context, tx pgx.Tx, actor
 		"status":"requested",
 		"price_version_id":version.ID,
 		"scheduled_at":scheduledAt,
+		// These validated service-area codes are non-PII dimensions already
+		// persisted on the order; never copy address or coordinate data.
+		"region_code":region,
+		"city_code":city,
+		"area_code":area,
 	}
 	if formID!="" { eventData["service_form_version_id"]=formID }
 	payload,err:=json.Marshal(eventData)
@@ -274,7 +279,7 @@ func (s *Store) createScheduledOrderWithTx(ctx context.Context, tx pgx.Tx, actor
 		OccurredAt:now,
 		TenantID:actor.TenantID,
 		Aggregate:outbox.EventAggregate{Type:"order",ID:id},
-		Metadata:map[string]string{"market_code":country},
+		Metadata:map[string]string{"market_code":country,"traffic_class":marketTrafficClass},
 		Data:payload,
 	});err!=nil {
 		return Order{},false,err
