@@ -2,7 +2,6 @@ package analytics
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"regexp"
 	"strings"
@@ -27,6 +26,19 @@ var providerSupplyEventTypes = []string{
 // MarketLocalDayBounds resolves a calendar date with the persisted IANA market
 // timezone. The returned interval is [start,end), so DST days may be 23 or 25
 // hours. Callers must obtain marketTimezone from persisted market configuration.
+func MarketLocalDayBounds(day time.Time, marketTimezone string) (time.Time, time.Time, error) {
+	marketTimezone = strings.TrimSpace(marketTimezone)
+	if day.IsZero() || marketTimezone == "" {
+		return time.Time{}, time.Time{}, ErrProviderSupplySnapshotInput
+	}
+	location, err := time.LoadLocation(marketTimezone)
+	if err != nil {
+		return time.Time{}, time.Time{}, ErrProviderSupplySnapshotInput
+	}
+	start := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, location)
+	end := start.AddDate(0, 0, 1)
+	return start.UTC(), end.UTC(), nil
+}
 
 var regionalProviderSupplyEventTypes=[]string{"provider.verified","provider.activated","provider.deactivated","provider.revoked","provider.service_area_changed"}
 
@@ -117,20 +129,6 @@ func QueryRegionalProviderSupplySnapshot(ctx context.Context,db providerSupplySn
 	case result.SourceCoverageStatus!="attested":result.Status="incomplete"
 	default:result.Status=status}
 	if err=tx.Commit(ctx);err!=nil{return RegionalProviderSupplySnapshot{},err};return result,nil
-}
-`
-func MarketLocalDayBounds(day time.Time, marketTimezone string) (time.Time, time.Time, error) {
-	marketTimezone = strings.TrimSpace(marketTimezone)
-	if day.IsZero() || marketTimezone == "" {
-		return time.Time{}, time.Time{}, ErrProviderSupplySnapshotInput
-	}
-	location, err := time.LoadLocation(marketTimezone)
-	if err != nil {
-		return time.Time{}, time.Time{}, ErrProviderSupplySnapshotInput
-	}
-	start := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, location)
-	end := start.AddDate(0, 0, 1)
-	return start.UTC(), end.UTC(), nil
 }
 
 // QueryProviderSupplySnapshot computes a deterministic market-local stock
