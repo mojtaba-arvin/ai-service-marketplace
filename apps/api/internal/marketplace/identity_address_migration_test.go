@@ -67,6 +67,7 @@ func TestPostgresIdentityAddressMigrationInvariants(t *testing.T) {
 		"023_order_tenant_scope.sql",
 		"025_auth_devices.sql",
 		"064_identity_address_book.sql",
+		"077_identity_saved_address_commands.sql",
 	}
 	for _, name := range migrations {
 		script, readErr := os.ReadFile(filepath.Join("..", "..", "migrations", name))
@@ -336,9 +337,10 @@ func TestPostgresIdentityAddressMigrationInvariants(t *testing.T) {
 		},
 		IdentityMarketMatrix: matrix,
 	}
-	doHTTP := func(method, path, body, token string) *httptest.ResponseRecorder {
+	doHTTP := func(method, path, body, token string, idempotencyKey ...string) *httptest.ResponseRecorder {
 		request := httptest.NewRequest(method, path, strings.NewReader(body))
 		if token != "" { request.Header.Set("Authorization", "Bearer "+token) }
+		if len(idempotencyKey) > 0 && idempotencyKey[0] != "" { request.Header.Set("Idempotency-Key", idempotencyKey[0]) }
 		if body != "" { request.Header.Set("Content-Type", "application/json") }
 		response := httptest.NewRecorder()
 		handler.ServeHTTP(response, request)
@@ -349,13 +351,21 @@ func TestPostgresIdentityAddressMigrationInvariants(t *testing.T) {
 	addressJSON, err := json.Marshal(addressInput)
 	if err != nil { t.Fatal(err) }
 	addressPath := "/v1/customer/addresses?market_code=OM&locale=en-US"
-	createdResponse := doHTTP(http.MethodPost, addressPath, string(addressJSON), customerToken)
+	missingKeyResponse := doHTTP(http.MethodPost, addressPath, string(addressJSON), customerToken)
+	if missingKeyResponse.Code != http.StatusBadRequest {
+		t.Fatalf("HTTP address create without idempotency key status=%d body=%s", missingKeyResponse.Code, missingKeyResponse.Body.String())
+	}
+	createdResponse := doHTTP(http.MethodPost, addressPath, string(addressJSON), customerToken, "http-create-key")
 	if createdResponse.Code != http.StatusCreated {
 		t.Fatalf("HTTP address create status=%d body=%s", createdResponse.Code, createdResponse.Body.String())
 	}
 	var createdPayload struct { Address SavedAddress `json:"address"` }
 	if err = json.Unmarshal(createdResponse.Body.Bytes(), &createdPayload); err != nil || createdPayload.Address.ID == "" {
 		t.Fatalf("decode HTTP address create response: address=%#v err=%v", createdPayload.Address, err)
+	}
+	createReplay := doHTTP(http.MethodPost, addressPath, string(addressJSON), customerToken, "http-create-key")
+	if createReplay.Code != http.StatusOK || !strings.Contains(createReplay.Body.String(), createdPayload.Address.ID) || strings.Contains(createReplay.Body.String(), "HTTP Street") {
+		t.Fatalf("HTTP create replay must return only the receipt: status=%d body=%s", createReplay.Code, createReplay.Body.String())
 	}
 	listResponse := doHTTP(http.MethodGet, addressPath, "", customerToken)
 	if listResponse.Code != http.StatusOK || !strings.Contains(listResponse.Body.String(), createdPayload.Address.ID) {
@@ -365,17 +375,26 @@ func TestPostgresIdentityAddressMigrationInvariants(t *testing.T) {
 	updatedJSON, err := json.Marshal(updatedInput)
 	if err != nil { t.Fatal(err) }
 	itemPath := "/v1/customer/addresses/" + createdPayload.Address.ID + "?market_code=OM&locale=en-US"
-	updatedResponse := doHTTP(http.MethodPut, itemPath, string(updatedJSON), customerToken)
+	updatedResponse := doHTTP(http.MethodPut, itemPath, string(updatedJSON), customerToken, "http-update-key")
 	if updatedResponse.Code != http.StatusOK || !strings.Contains(updatedResponse.Body.String(), "11 HTTP Street") {
 		t.Fatalf("HTTP address update status=%d body=%s", updatedResponse.Code, updatedResponse.Body.String())
 	}
-	defaultResponse := doHTTP(http.MethodPost, "/v1/customer/addresses/"+createdPayload.Address.ID+"/default?market_code=OM&locale=en-US", "{}", customerToken)
+	updateReplay := doHTTP(http.MethodPut, itemPath, string(updatedJSON), customerToken, "http-update-key")
+	if updateReplay.Code != http.StatusOK || !strings.Contains(updateReplay.Body.String(), createdPayload.Address.ID) || strings.Contains(updateReplay.Body.String(), "11 HTTP Street") {
+		t.Fatalf("HTTP update replay must return only the receipt: status=%d body=%s", updateReplay.Code, updateReplay.Body.String())
+	}
+	defaultPath := "/v1/customer/addresses/"+createdPayload.Address.ID+"/default?market_code=OM&locale=en-US"
+	defaultResponse := doHTTP(http.MethodPost, defaultPath, "{}", customerToken, "http-default-key")
 	if defaultResponse.Code != http.StatusOK {
 		t.Fatalf("HTTP default address status=%d body=%s", defaultResponse.Code, defaultResponse.Body.String())
 	}
 	var defaultPayload struct { IsDefault bool `json:"is_default"` }
 	if err = json.Unmarshal(defaultResponse.Body.Bytes(), &defaultPayload); err != nil || !defaultPayload.IsDefault {
 		t.Fatalf("decode HTTP default response: %#v err=%v", defaultPayload, err)
+	}
+	defaultReplay := doHTTP(http.MethodPost, defaultPath, "{}", customerToken, "http-default-key")
+	if defaultReplay.Code != http.StatusOK || !strings.Contains(defaultReplay.Body.String(), createdPayload.Address.ID) || strings.Contains(defaultReplay.Body.String(), "is_default") {
+		t.Fatalf("HTTP default replay must return only the receipt: status=%d body=%s", defaultReplay.Code, defaultReplay.Body.String())
 	}
 	listResponse = doHTTP(http.MethodGet, addressPath, "", customerToken)
 	var listedPayload struct { Addresses []SavedAddress `json:"addresses"` }
@@ -387,9 +406,13 @@ func TestPostgresIdentityAddressMigrationInvariants(t *testing.T) {
 		if item.ID == createdPayload.Address.ID && item.IsDefault { foundDefault = true }
 	}
 	if !foundDefault { t.Fatal("HTTP address default selection was not persisted") }
-	deleteResponse := doHTTP(http.MethodDelete, itemPath, "", customerToken)
+	deleteResponse := doHTTP(http.MethodDelete, itemPath, "", customerToken, "http-delete-key")
 	if deleteResponse.Code != http.StatusNoContent {
 		t.Fatalf("HTTP address delete status=%d body=%s", deleteResponse.Code, deleteResponse.Body.String())
+	}
+	deleteReplay := doHTTP(http.MethodDelete, itemPath, "", customerToken, "http-delete-key")
+	if deleteReplay.Code != http.StatusOK || !strings.Contains(deleteReplay.Body.String(), createdPayload.Address.ID) {
+		t.Fatalf("HTTP delete replay receipt: status=%d body=%s", deleteReplay.Code, deleteReplay.Body.String())
 	}
 
 	linkNonceBody, _ := json.Marshal(map[string]string{"provider":"google","purpose":"link","market_code":"OM","locale":"en-US"})
