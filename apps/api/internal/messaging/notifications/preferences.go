@@ -14,6 +14,12 @@ type TransactionalPreferenceReader interface {
 	CurrentTransactionalEnabled(context.Context, string, string, string, string) (enabled bool, configured bool, err error)
 }
 
+type TransactionalPreferenceStore interface {
+	TransactionalPreferenceReader
+	ValidateTransactionalScope(context.Context, string, string) error
+	SetTransactionalEnabled(context.Context, string, string, string, string, string, bool) error
+}
+
 // ConsentPreferenceResolver reads transactional delivery preference from its
 // dedicated preference boundary and marketing consent from the platform-owned
 // purpose-specific consent service. It never treats one as permission for the
