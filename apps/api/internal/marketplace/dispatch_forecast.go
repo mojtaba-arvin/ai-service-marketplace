@@ -126,8 +126,14 @@ func validateDispatchForecastGeography(directory, marketCode, regionCode, cityCo
 			regionsWithActiveAreas[*city.ParentCode] = struct{}{}
 		}
 	}
-	// Oman has 11 governorates. A partial catalog must not produce a regional forecast.
-	if len(activeRegions) != 11 || len(regionsWithActiveAreas) != 11 {
+	// Oman has 11 governorates. For other markets, every active region must
+	// still have at least one active area node before a forecast is available.
+	expectedRegionCount := 0
+	if marketCode == "OM" {
+		expectedRegionCount = 11
+	}
+	if len(activeRegions) == 0 || len(regionsWithActiveAreas) != len(activeRegions) ||
+		(expectedRegionCount > 0 && len(activeRegions) != expectedRegionCount) {
 		return nil, ErrGeographyCatalogUnavailable
 	}
 	region, ok := catalog.nodes[regionCode]
