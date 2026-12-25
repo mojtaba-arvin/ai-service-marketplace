@@ -51,15 +51,8 @@ func (s *Store) CreateScheduledOrderWithReferral(
 	defer tx.Rollback(ctx)
 
 	var membershipID string
-	err = tx.QueryRow(ctx, `SELECT id FROM identity_memberships
-		WHERE identity_id=$1 AND tenant_id=$2 AND role='customer' AND status='active'
-		FOR UPDATE`, actor.SubjectID, actor.TenantID).Scan(&membershipID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Order{}, false, ErrForbidden
-	}
-	if err != nil {
-		return Order{}, false, err
-	}
+	_, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", actor.TenantID+"\x00"+actor.SubjectID)
+	if err != nil { return Order{}, false, err }
 
 	var replayExists bool
 	err = tx.QueryRow(ctx, `SELECT EXISTS (
