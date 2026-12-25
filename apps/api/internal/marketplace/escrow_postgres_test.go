@@ -92,6 +92,11 @@ func newEscrowTestFixture(t *testing.T, mode FakeProviderMode, withMapping bool,
 		if err := json.Unmarshal(snapshotJSON, &snapshot); err != nil || snapshot["ledger_mapping_id"] != resolvedMapping.ID {
 			t.Fatalf("escrow policy snapshot must preserve the ledger mapping identifier: snapshot=%s err=%v", snapshotJSON, err)
 		}
+		var checkDefinition string
+		if err := pool.QueryRow(ctx, "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid='escrow_holds'::regclass AND conname='escrow_holds_check3'").Scan(&checkDefinition); err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("escrow mapping=%s debit=%s credit=%s value_class=%s snapshot=%s check3=%s", resolvedMapping.ID, resolvedMapping.DebitAccountCode, resolvedMapping.CreditAccountCode, resolvedMapping.ValueClass, snapshotJSON, checkDefinition)
 	}
 	now := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
 	var expiryCopy *time.Time
@@ -124,14 +129,6 @@ func TestEscrowHoldAuthorizationReleaseLifecycleAndSerializationPostgres(t *test
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 
-	var checkDefinition string
-	if err := f.pool.QueryRow(ctx, `
-		SELECT pg_get_constraintdef(oid) FROM pg_constraint
-		WHERE conrelid='escrow_holds'::regclass AND conname='escrow_holds_check3'
-	`).Scan(&checkDefinition); err != nil {
-		t.Fatal(err)
-	}
-	t.Logf("escrow_holds_check3 definition: %s", checkDefinition)
 	key := "escrow-lifecycle-" + newTestID(t)
 	hold, created, err := f.service.CreateHold(ctx, f.actor, f.orderID, key)
 	if err != nil || !created || hold.Status != "held" || hold.HoldJournalID == "" || hold.ReversalJournalID != "" {
