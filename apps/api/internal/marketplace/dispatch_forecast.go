@@ -34,6 +34,14 @@ type DispatchForecastInput struct {
 type DispatchForecastSource struct {
 	GenerationID string "json:\"generation_id,omitempty\""
 	GenerationStatus string "json:\"generation_status,omitempty\""
+	BaselineID string "json:\"baseline_id,omitempty\""
+	SourceRevision string "json:\"source_revision,omitempty\""
+	CatalogVersion string "json:\"catalog_version,omitempty\""
+	CatalogRevision string "json:\"catalog_revision,omitempty\""
+	BaselineAt *time.Time "json:\"baseline_at,omitempty\""
+	SourceHighWatermark *time.Time "json:\"source_high_watermark,omitempty\""
+	ExpectedAreaCount int "json:\"expected_area_count,omitempty\""
+	ObservedBaselineAreaCount int "json:\"observed_baseline_area_count,omitempty\""
 	Status string "json:\"status\""
 	CoverageStatus string "json:\"coverage_status\""
 	EventTimeWatermark *time.Time "json:\"event_time_watermark,omitempty\""
@@ -76,6 +84,7 @@ type DispatchForecastResult struct {
 	ObservedTo time.Time "json:\"observed_to\""
 	SupplySnapshotAt *time.Time "json:\"supply_snapshot_at,omitempty\""
 	GeographyCatalogVersion string "json:\"geography_catalog_version,omitempty\""
+	GeographyCatalogRevision string "json:\"geography_catalog_revision,omitempty\""
 	RuleVersion string "json:\"rule_version\""
 	EligibleScheduledOrderCount *int64 "json:\"eligible_scheduled_order_count,omitempty\""
 	VerifiedActiveProviderCount *int "json:\"verified_active_provider_count,omitempty\""
@@ -158,6 +167,11 @@ func validateDispatchForecastGeography(directory, marketCode, regionCode, cityCo
 	}
 	return catalog, nil
 }
+func optionalForecastTimeValue(value *time.Time) *time.Time {
+	if value == nil || value.IsZero() { return nil }
+	return value
+}
+
 func optionalForecastTime(value time.Time) *time.Time {
 	if value.IsZero() {
 		return nil
@@ -167,7 +181,10 @@ func optionalForecastTime(value time.Time) *time.Time {
 
 func dispatchForecastSourceFromSupply(snapshot analytics.RegionalProviderSupplySnapshot) DispatchForecastSource {
 	return DispatchForecastSource{
-		GenerationID: snapshot.GenerationID, GenerationStatus: "active", Status: snapshot.Status,
+		GenerationID: snapshot.GenerationID, GenerationStatus: "active", BaselineID: snapshot.BaselineID,
+		SourceRevision: snapshot.SourceRevision, CatalogVersion: snapshot.CatalogVersion, CatalogRevision: snapshot.CatalogRevision,
+		BaselineAt: optionalForecastTimeValue(snapshot.BaselineAt), SourceHighWatermark: optionalForecastTimeValue(snapshot.SourceHighWatermark),
+		ExpectedAreaCount: snapshot.ExpectedAreaCount, ObservedBaselineAreaCount: snapshot.ObservedBaselineAreaCount, Status: snapshot.Status,
 		CoverageStatus: snapshot.SourceCoverageStatus, EventTimeWatermark: optionalForecastTime(snapshot.EventTimeWatermark),
 		AllowedLatenessSeconds: snapshot.AllowedLatenessSeconds, SourceEventCount: int64(snapshot.SourceEventCount),
 		PendingEventCount: snapshot.PendingEventCount, QuarantinedEventCount: int64(snapshot.QuarantinedEventCount),
@@ -268,14 +285,14 @@ func unavailableDispatchForecast(input DispatchForecastInput, horizonStart, hori
 	}
 }
 
-func BuildDispatchSupplyForecast(input DispatchForecastInput, catalogVersion string, supply analytics.RegionalProviderSupplySnapshot, demand analytics.RegionalOrderDemandSnapshot) DispatchForecastResult {
+func BuildDispatchSupplyForecast(input DispatchForecastInput, catalogVersion, catalogRevision string, supply analytics.RegionalProviderSupplySnapshot, demand analytics.RegionalOrderDemandSnapshot) DispatchForecastResult {
 	result := DispatchForecastResult{
 		Status: "incomplete", Cohort: "production", MarketCode: input.MarketCode,
 		RegionCode: input.RegionCode, CityCode: input.CityCode, AreaCode: input.AreaCode,
 		AsOfDay: input.AsOfDay.Format("2006-01-02"), HorizonDays: input.HorizonDays,
 		HorizonStart: demand.ServiceFrom, HorizonEnd: demand.ServiceTo,
 		ObservedFrom: demand.ObservedFrom, ObservedTo: demand.ObservedTo,
-		SupplySnapshotAt: optionalForecastTime(supply.SnapshotAt), GeographyCatalogVersion: catalogVersion,
+		SupplySnapshotAt: optionalForecastTime(supply.SnapshotAt), GeographyCatalogVersion: catalogVersion, GeographyCatalogRevision: catalogRevision,
 		RuleVersion: dispatchForecastRuleVersion, RiskLevel: "unknown",
 		SupplySource: dispatchForecastSourceFromSupply(supply),
 		DemandSource: dispatchForecastSourceFromDemand(demand),
@@ -307,6 +324,15 @@ func BuildDispatchSupplyForecast(input DispatchForecastInput, catalogVersion str
 	}
 	if supply.SourceCoverageStatus != "attested" || supply.SourceCoverageGapCount > 0 {
 		reasons = append(reasons, "supply_coverage_unattested")
+	}
+	if supply.BaselineID == "" || supply.SourceRevision == "" || supply.CatalogVersion == "" ||
+		supply.CatalogRevision == "" || supply.BaselineAt == nil || supply.BaselineAt.IsZero() ||
+		supply.SourceHighWatermark == nil || supply.SourceHighWatermark.IsZero() ||
+		supply.ExpectedAreaCount <= 0 || supply.ObservedBaselineAreaCount != supply.ExpectedAreaCount {
+		reasons = append(reasons, "supply_baseline_provenance_incomplete")
+	}
+	if supply.CatalogVersion != catalogVersion || supply.CatalogRevision != catalogRevision {
+		reasons = append(reasons, "supply_geography_catalog_revision_mismatch")
 	}
 	if supply.Status != "finalized" && supply.Status != "corrected" {
 		reasons = append(reasons, "supply_snapshot_incomplete")
