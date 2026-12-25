@@ -11,18 +11,107 @@
     "scheduled_at"
   ],
   "properties": {
-    "order_id": { "type": "string", "minLength": 1, "maxLength": 200 },
-    "status": { "type": "string", "minLength": 1, "maxLength": 80 },
-    "price_version_id": { "type": "string", "minLength": 1, "maxLength": 200 },
-    "scheduled_at": { "type": "string", "format": "date-time" },
-    "service_form_version_id": { "type": "string", "minLength": 1, "maxLength": 200 },
-    "region_code": { "type": "string", "minLength": 1, "maxLength": 100 },
-    "city_code": { "type": "string", "minLength": 1, "maxLength": 100 },
-    "area_code": { "type": "string", "minLength": 1, "maxLength": 100 }
+    "order_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "status": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "price_version_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "scheduled_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "service_form_version_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "region_code": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "city_code": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "area_code": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "regional_dimensions_status": {
+      "type": "string",
+      "enum": [
+        "validated",
+        "catalog_unavailable",
+        "node_unavailable"
+      ]
+    }
   },
-  "dependentRequired": {
-    "region_code": ["city_code", "area_code"],
-    "city_code": ["region_code", "area_code"],
-    "area_code": ["region_code", "city_code"]
-  }
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "regional_dimensions_status": {
+            "const": "validated"
+          }
+        },
+        "required": [
+          "regional_dimensions_status"
+        ]
+      },
+      "then": {
+        "required": [
+          "region_code",
+          "city_code",
+          "area_code"
+        ]
+      }
+    },
+    {
+      "if": {
+        "anyOf": [
+          {
+            "required": [
+              "region_code"
+            ]
+          },
+          {
+            "required": [
+              "city_code"
+            ]
+          },
+          {
+            "required": [
+              "area_code"
+            ]
+          }
+        ]
+      },
+      "then": {
+        "required": [
+          "regional_dimensions_status",
+          "region_code",
+          "city_code",
+          "area_code"
+        ],
+        "properties": {
+          "regional_dimensions_status": {
+            "const": "validated"
+          }
+        }
+      }
+    }
+  ]
 }
