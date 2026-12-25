@@ -621,3 +621,67 @@ func TestProviderServiceAreaCoverageBaselinePostgres(t *testing.T) {
     }
     if missingMarkers != 0 { t.Fatalf("missing catalog emitted %d coverage markers",missingMarkers) }
 }
+
+
+func TestProviderServiceAreaCoverageBaselineMarkerFailureRollsBackRows(t *testing.T) {
+    pool,ctx := openProviderMarketTestDB(t)
+    installProviderServiceAreaMigration(t,ctx,pool)
+    store := &Store{DB:pool}
+    suffix := fmt.Sprint(time.Now().UnixNano())
+    tenantID := "provider-service-area-atomic-" + suffix
+    actor,_,_ := createProviderMarketTestActor(t,ctx,pool,store,tenantID,"+1963","Atomic baseline professional")
+    marketCode := createProviderMarketTestMarket(t,ctx,pool,true)
+    writeProviderServiceAreaCatalog(t,marketCode)
+    if _,_,err := store.SetProviderMarketMembership(ctx,actor,marketCode); err != nil {
+        t.Fatalf("enroll atomic baseline market: %v",err)
+    }
+    if _,created,err := store.CreateProviderServiceArea(ctx,actor,marketCode,"region-1","city-1","area-1"); err != nil || !created {
+        t.Fatalf("create atomic baseline area: created=%v err=%v",created,err)
+    }
+
+    if _,err := pool.Exec(ctx,`
+        CREATE FUNCTION reject_provider_service_area_coverage_marker() RETURNS trigger AS $$
+        BEGIN
+            IF NEW.event_type='provider.service_area_coverage_attested' THEN
+                RAISE EXCEPTION 'injected coverage marker failure';
+            END IF;
+            RETURN NEW;
+        END;
+        $$ LANGUAGE plpgsql
+    `); err != nil {
+        t.Fatalf("create marker failure function: %v",err)
+    }
+    if _,err := pool.Exec(ctx,`
+        CREATE TRIGGER reject_provider_service_area_coverage_marker
+        BEFORE INSERT ON outbox_events
+        FOR EACH ROW EXECUTE FUNCTION reject_provider_service_area_coverage_marker()
+    `); err != nil {
+        t.Fatalf("create marker failure trigger: %v",err)
+    }
+
+    if _,err := store.EmitProviderServiceAreaBaseline(ctx,tenantID,marketCode); err == nil {
+        t.Fatal("baseline emission must fail when the coverage marker cannot be appended")
+    }
+    var baselineRows,markers int
+    if err := pool.QueryRow(ctx,`
+        SELECT count(*) FILTER (WHERE event_type=$1),count(*) FILTER (WHERE event_type=$2)
+        FROM outbox_events
+        WHERE payload->>'tenant_id'=$3 AND payload->'metadata'->>'market_code'=$4
+    `,providerServiceAreaBaselineEventType,providerServiceAreaCoverageAttestedEventType,tenantID,marketCode).Scan(&baselineRows,&markers); err != nil {
+        t.Fatal(err)
+    }
+    if baselineRows != 0 || markers != 0 {
+        t.Fatalf("marker failure left partial baseline rows=%d markers=%d",baselineRows,markers)
+    }
+
+    if _,err := pool.Exec(ctx,`DROP TRIGGER reject_provider_service_area_coverage_marker ON outbox_events`); err != nil {
+        t.Fatalf("drop marker failure trigger: %v",err)
+    }
+    if _,err := pool.Exec(ctx,`DROP FUNCTION reject_provider_service_area_coverage_marker()`); err != nil {
+        t.Fatalf("drop marker failure function: %v",err)
+    }
+    result,err := store.EmitProviderServiceAreaBaseline(ctx,tenantID,marketCode)
+    if err != nil || result.ExpectedAreaCount != 1 || result.AlreadyEmitted {
+        t.Fatalf("baseline should succeed after removing injected failure: %#v err=%v",result,err)
+    }
+}
