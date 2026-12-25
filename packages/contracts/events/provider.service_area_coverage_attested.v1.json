@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Provider service-area coverage attestation event data v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "baseline_id",
+    "source_revision",
+    "catalog_version",
+    "catalog_revision",
+    "baseline_at",
+    "source_high_watermark",
+    "expected_area_count"
+  ],
+  "properties": {
+    "baseline_id": {
+      "type": "string",
+      "pattern": "^psa-[a-f0-9]{32}$"
+    },
+    "source_revision": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "catalog_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "catalog_revision": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "baseline_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "source_high_watermark": {
+      "oneOf": [
+        {
+          "type": "string",
+          "format": "date-time"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "expected_area_count": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000
+    }
+  }
+}
