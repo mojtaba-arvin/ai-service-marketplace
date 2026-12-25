@@ -11,13 +11,13 @@ DO $migration$ BEGIN
 END $migration$;
 
 CREATE OR REPLACE FUNCTION enforce_orders_referral_token_fingerprint_immutable()
-RETURNS trigger LANGUAGE plpgsql AS $
+RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF NEW.referral_token_fingerprint IS DISTINCT FROM OLD.referral_token_fingerprint THEN
         RAISE EXCEPTION 'order referral token fingerprint is immutable';
     END IF;
     RETURN NEW;
-END $;
+END $$;
 
 DROP TRIGGER IF EXISTS orders_referral_token_fingerprint_immutable ON orders;
 CREATE TRIGGER orders_referral_token_fingerprint_immutable
