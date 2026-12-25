@@ -444,3 +444,180 @@ func TestProviderServiceAreaChangedV1Schema(t *testing.T) {
         }
     }
 }
+
+
+func TestProviderServiceAreaCoverageBaselinePostgres(t *testing.T) {
+    pool,ctx := openProviderMarketTestDB(t)
+    installProviderServiceAreaMigration(t,ctx,pool)
+    store := &Store{DB:pool}
+    suffix := fmt.Sprint(time.Now().UnixNano())
+    tenantID := "provider-service-area-baseline-" + suffix
+    actor,_,_ := createProviderMarketTestActor(t,ctx,pool,store,tenantID,"+1966","Baseline professional")
+    marketCode := createProviderMarketTestMarket(t,ctx,pool,true)
+    writeProviderServiceAreaCatalog(t,marketCode)
+    if _,_,err := store.SetProviderMarketMembership(ctx,actor,marketCode); err != nil {
+        t.Fatalf("enroll baseline provider market: %v",err)
+    }
+
+    first,created,err := store.CreateProviderServiceArea(ctx,actor,marketCode,"region-1","city-1","area-1")
+    if err != nil || !created { t.Fatalf("create first baseline area: %#v created=%v err=%v",first,created,err) }
+    second,created,err := store.CreateProviderServiceArea(ctx,actor,marketCode,"region-2","city-2","area-3")
+    if err != nil || !created { t.Fatalf("create second baseline area: %#v created=%v err=%v",second,created,err) }
+    second,err = store.DeactivateProviderServiceArea(ctx,actor,second.ID,1)
+    if err != nil || second.Active || second.Version != 2 {
+        t.Fatalf("deactivate second baseline area: %#v err=%v",second,err)
+    }
+
+    baseline,err := store.EmitProviderServiceAreaBaseline(ctx,tenantID,marketCode)
+    if err != nil { t.Fatalf("emit baseline: %v",err) }
+    if baseline.AlreadyEmitted || baseline.ExpectedAreaCount != 2 || !strings.HasPrefix(baseline.BaselineID,"psa-") ||
+        len(baseline.SourceRevision) != 64 || len(baseline.CatalogRevision) != 64 ||
+        baseline.CatalogVersion != "service-area-test-1" || baseline.TrafficClass != "test" ||
+        baseline.BaselineAt.IsZero() || baseline.SourceHighWatermark == nil {
+        t.Fatalf("invalid baseline result: %#v",baseline)
+    }
+    if baseline.SourceHighWatermark.After(baseline.BaselineAt) {
+        t.Fatalf("source high-watermark %s is after baseline time %s",baseline.SourceHighWatermark,baseline.BaselineAt)
+    }
+
+    readBaselineEvents := func() ([]providerServiceAreaEventEnvelope,[]providerServiceAreaEventEnvelope) {
+        t.Helper()
+        rows,queryErr := pool.Query(ctx,`
+            SELECT payload FROM outbox_events
+            WHERE event_type IN ($1,$2) AND payload->>'tenant_id'=$3
+              AND payload->'metadata'->>'market_code'=$4
+            ORDER BY id
+        `,providerServiceAreaBaselineEventType,providerServiceAreaCoverageAttestedEventType,tenantID,marketCode)
+        if queryErr != nil { t.Fatal(queryErr) }
+        defer rows.Close()
+        baselineEvents := make([]providerServiceAreaEventEnvelope,0)
+        markers := make([]providerServiceAreaEventEnvelope,0)
+        for rows.Next() {
+            var raw []byte
+            if scanErr := rows.Scan(&raw); scanErr != nil { t.Fatal(scanErr) }
+            var event providerServiceAreaEventEnvelope
+            if decodeErr := json.Unmarshal(raw,&event); decodeErr != nil { t.Fatal(decodeErr) }
+            if event.Type == providerServiceAreaBaselineEventType { baselineEvents = append(baselineEvents,event) }
+            if event.Type == providerServiceAreaCoverageAttestedEventType { markers = append(markers,event) }
+        }
+        if rows.Err() != nil { t.Fatal(rows.Err()) }
+        return baselineEvents,markers
+    }
+
+    baselineEvents,markers := readBaselineEvents()
+    if len(baselineEvents) != 2 || len(markers) != 1 {
+        t.Fatalf("baseline facts=%d markers=%d; want 2 and 1",len(baselineEvents),len(markers))
+    }
+    activeByArea := map[string]bool{}
+    for _,event := range baselineEvents {
+        if event.ID == "" || event.TenantID != tenantID || event.Type != providerServiceAreaBaselineEventType ||
+            event.Version != 1 || event.OccurredAt.IsZero() ||
+            event.Aggregate.Type != "provider_service_area_baseline" ||
+            event.Data["baseline_id"] != baseline.BaselineID ||
+            event.Data["source_revision"] != baseline.SourceRevision ||
+            event.Data["catalog_version"] != baseline.CatalogVersion ||
+            event.Data["catalog_revision"] != baseline.CatalogRevision ||
+            event.Metadata["market_code"] != marketCode || event.Metadata["traffic_class"] != "test" {
+            t.Fatalf("invalid baseline row envelope: %#v",event)
+        }
+        if event.Data["action"] != nil {
+            t.Fatalf("baseline row was mislabeled as a historical transition: %#v",event.Data)
+        }
+        areaID,ok := event.Data["service_area_id"].(string)
+        if !ok || areaID == "" || event.Aggregate.ID != areaID {
+            t.Fatalf("baseline aggregate does not identify service area: %#v",event)
+        }
+        active,ok := event.Data["active"].(bool)
+        if !ok { t.Fatalf("baseline active state is not boolean: %#v",event.Data) }
+        activeByArea[areaID] = active
+        encoded,_ := json.Marshal(event.Data)
+        for _,forbidden := range []string{"phone","email","address","latitude","longitude","credential","evidence"} {
+            if strings.Contains(strings.ToLower(string(encoded)),forbidden) {
+                t.Fatalf("baseline contains forbidden field token %q: %s",forbidden,encoded)
+            }
+        }
+    }
+    if activeByArea[first.ID] != true || activeByArea[second.ID] != false {
+        t.Fatalf("baseline did not preserve active and inactive row states: %#v",activeByArea)
+    }
+    marker := markers[0]
+    if marker.Aggregate.Type != "provider_service_area_coverage" || marker.Aggregate.ID != baseline.BaselineID ||
+        marker.Data["baseline_id"] != baseline.BaselineID || marker.Data["source_revision"] != baseline.SourceRevision ||
+        marker.Data["catalog_revision"] != baseline.CatalogRevision ||
+        marker.Data["expected_area_count"] != float64(2) ||
+        marker.Metadata["market_code"] != marketCode || marker.Metadata["traffic_class"] != "test" {
+        t.Fatalf("invalid coverage marker: %#v",marker)
+    }
+    markerBaselineAt,ok := marker.Data["baseline_at"].(string)
+    if !ok || markerBaselineAt == "" { t.Fatalf("coverage marker missing baseline_at: %#v",marker.Data) }
+    parsedBaselineAt,err := time.Parse(time.RFC3339Nano,markerBaselineAt)
+    if err != nil || !parsedBaselineAt.Equal(baseline.BaselineAt) {
+        t.Fatalf("marker baseline_at=%q result=%s err=%v",markerBaselineAt,baseline.BaselineAt,err)
+    }
+
+    replay,err := store.EmitProviderServiceAreaBaseline(ctx,tenantID,marketCode)
+    if err != nil || !replay.AlreadyEmitted || replay.BaselineID != baseline.BaselineID ||
+        !replay.BaselineAt.Equal(baseline.BaselineAt) {
+        t.Fatalf("baseline replay = %#v err=%v",replay,err)
+    }
+    replayEvents,replayMarkers := readBaselineEvents()
+    if len(replayEvents) != 2 || len(replayMarkers) != 1 {
+        t.Fatalf("idempotent replay added baseline rows or markers: rows=%d markers=%d",len(replayEvents),len(replayMarkers))
+    }
+
+    third,created,err := store.CreateProviderServiceArea(ctx,actor,marketCode,"region-2","city-2","area-4")
+    if err != nil || !created { t.Fatalf("create changed-source area: %#v created=%v err=%v",third,created,err) }
+    next,err := store.EmitProviderServiceAreaBaseline(ctx,tenantID,marketCode)
+    if err != nil || next.AlreadyEmitted || next.BaselineID == baseline.BaselineID ||
+        next.SourceRevision == baseline.SourceRevision || next.ExpectedAreaCount != 3 {
+        t.Fatalf("changed source did not produce a new deterministic baseline: %#v err=%v",next,err)
+    }
+    nextEvents,nextMarkers := readBaselineEvents()
+    if len(nextEvents) != 5 || len(nextMarkers) != 2 {
+        t.Fatalf("new baseline rows=%d markers=%d; want 5 and 2",len(nextEvents),len(nextMarkers))
+    }
+
+    zeroTenant := "provider-service-area-zero-" + suffix
+    zeroActor,_,_ := createProviderMarketTestActor(t,ctx,pool,store,zeroTenant,"+1965","Zero baseline professional")
+    zeroMarket := createProviderMarketTestMarket(t,ctx,pool,true)
+    writeProviderServiceAreaCatalog(t,zeroMarket)
+    if _,_,err = store.SetProviderMarketMembership(ctx,zeroActor,zeroMarket); err != nil {
+        t.Fatalf("enroll zero-row market: %v",err)
+    }
+    zero,err := store.EmitProviderServiceAreaBaseline(ctx,zeroTenant,zeroMarket)
+    if err != nil || zero.ExpectedAreaCount != 0 || zero.SourceHighWatermark != nil || zero.AlreadyEmitted {
+        t.Fatalf("zero-row baseline = %#v err=%v",zero,err)
+    }
+    var zeroRows,zeroMarkers int
+    if err = pool.QueryRow(ctx,`
+        SELECT count(*) FILTER (WHERE event_type=$1),count(*) FILTER (WHERE event_type=$2)
+        FROM outbox_events
+        WHERE payload->>'tenant_id'=$3 AND payload->'metadata'->>'market_code'=$4
+    `,providerServiceAreaBaselineEventType,providerServiceAreaCoverageAttestedEventType,zeroTenant,zeroMarket).Scan(&zeroRows,&zeroMarkers); err != nil {
+        t.Fatal(err)
+    }
+    if zeroRows != 0 || zeroMarkers != 1 {
+        t.Fatalf("zero-row baseline emitted rows=%d markers=%d; want 0 and 1",zeroRows,zeroMarkers)
+    }
+
+    missingTenant := "provider-service-area-no-catalog-" + suffix
+    missingActor,_,_ := createProviderMarketTestActor(t,ctx,pool,store,missingTenant,"+1964","Missing catalog professional")
+    missingMarket := createProviderMarketTestMarket(t,ctx,pool,true)
+    if _,_,err = store.SetProviderMarketMembership(ctx,missingActor,missingMarket); err != nil {
+        t.Fatalf("enroll missing-catalog market: %v",err)
+    }
+    emptyCatalogDir := t.TempDir()
+    t.Setenv("GEOGRAPHY_CATALOG_DIR",emptyCatalogDir)
+    if _,err = store.EmitProviderServiceAreaBaseline(ctx,missingTenant,missingMarket); !errors.Is(err,ErrGeographyCatalogUnavailable) {
+        t.Fatalf("baseline without catalog = %v; want ErrGeographyCatalogUnavailable",err)
+    }
+    var missingMarkers int
+    if err = pool.QueryRow(ctx,`
+        SELECT count(*) FROM outbox_events
+        WHERE event_type=$1 AND payload->>'tenant_id'=$2
+          AND payload->'metadata'->>'market_code'=$3
+    `,providerServiceAreaCoverageAttestedEventType,missingTenant,missingMarket).Scan(&missingMarkers); err != nil {
+        t.Fatal(err)
+    }
+    if missingMarkers != 0 { t.Fatalf("missing catalog emitted %d coverage markers",missingMarkers) }
+}
