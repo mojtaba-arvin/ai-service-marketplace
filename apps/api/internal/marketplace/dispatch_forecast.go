@@ -322,7 +322,7 @@ func (s *Store) QueryDispatchSupplyForecast(ctx context.Context, actor Actor, ra
 	if err = authorizeOperatorTx(ctx, tx, actor, Resource{TenantID: actor.TenantID}, ActionDispatchCapacityManage); err != nil {
 		return DispatchForecastResult{}, err
 	}
-		var enabled bool
+	var enabled bool
 	var timezone string
 	err = tx.QueryRow(ctx, "SELECT enabled,timezone FROM markets WHERE code=$1", input.MarketCode).Scan(&enabled, &timezone)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !enabled) {
@@ -337,7 +337,7 @@ func (s *Store) QueryDispatchSupplyForecast(ctx context.Context, actor Actor, ra
 	}
 	_, end, err := analytics.MarketLocalDayBounds(input.AsOfDay, timezone)
 	if err != nil {
-		return DispatchForecastResult{}, ErrDispatchForecastInput
+		return DispatchForecastResult{}, ErrDispatchForecastMarketUnavailable
 	}
 	observedStart, _, err := analytics.MarketLocalDayBounds(input.AsOfDay.AddDate(0, 0, -dispatchForecastObservedDays+1), timezone)
 	if err != nil {
