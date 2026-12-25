@@ -348,21 +348,34 @@ func TestGrowthRecurrencePersistenceAndOccurrenceLeasePostgres(t *testing.T) {
 		t.Fatal("a different customer must not approve recurrence policy for this subscription")
 	}
 
-	// A pause that wins after a worker claim must suspend, not consume, the
-	// current retry attempt. A fast resume before lease release is also safe.
-	if _, err = store.ResumeServiceSubscription(ctx, customer, enrolled.Subscription.ID, "growth-subscription-resume-1", "resume for retry test"); err != nil {
-		t.Fatalf("resume subscription for pause-aware retry test: %v", err)
+	// A pause suspends a claimed occurrence without consuming an attempt.
+	// Releasing after a rapid resume is also safe because the transition audit
+	// proves that the order-creation attempt lost the pause race.
+	pauseRetryEnrolled, err := store.EnrollServicePackage(ctx, customer, published.ID, "growth-pause-retry-enroll", time.Now().UTC().Add(time.Hour))
+	if err != nil {
+		t.Fatalf("enroll pause-retry subscription: %v", err)
 	}
-	retryDueAt := time.Now().UTC().Add(48 * time.Hour)
-	retrySchedules, err := repository.ListDue(ctx, retryDueAt, 10)
+	if _, err = store.ApproveServiceSubscription(ctx, customer, pauseRetryEnrolled.Subscription.ID, pauseRetryEnrolled.Subscription.SnapshotSHA256, "growth-pause-retry-approve"); err != nil {
+		t.Fatalf("approve pause-retry subscription: %v", err)
+	}
+	retryApprovedAt := time.Now().UTC().Truncate(time.Microsecond)
+	retryAnchorAt := retryApprovedAt.Add(-24*time.Hour + 300*time.Millisecond)
+	retryPolicy := policy
+	retryPolicy.Reference = "package-version-" + published.ID + "-pause-retry"
+	if _, _, err = repository.CreatePolicy(ctx, tenantID, pauseRetryEnrolled.Subscription.ID, customerID, retryPolicy, retryAnchorAt, retryApprovedAt); err != nil {
+		t.Fatalf("create pause-retry recurrence policy: %v", err)
+	}
+	time.Sleep(400 * time.Millisecond)
+	claimNow := time.Now().UTC()
+	retrySchedules, err := repository.ListDue(ctx, claimNow, 10)
 	if err != nil || len(retrySchedules) != 1 {
-		t.Fatalf("second occurrence should be due for retry test: %#v %v", retrySchedules, err)
+		t.Fatalf("due pause-retry schedule: %#v %v", retrySchedules, err)
 	}
-	claimedOccurrence, claimed, err := repository.ClaimDue(ctx, retrySchedules[0], "pause-worker", retryDueAt, retryDueAt.Add(5*time.Minute))
+	claimedOccurrence, claimed, err := repository.ClaimDue(ctx, retrySchedules[0], "pause-worker", claimNow, claimNow.Add(5*time.Minute))
 	if err != nil || !claimed || claimedOccurrence.AttemptCount != 1 {
 		t.Fatalf("claim before pause: occurrence=%#v claimed=%v err=%v", claimedOccurrence, claimed, err)
 	}
-	if _, err = store.PauseServiceSubscription(ctx, customer, enrolled.Subscription.ID, "growth-subscription-pause-2", "pause during claimed occurrence"); err != nil {
+	if _, err = store.PauseServiceSubscription(ctx, customer, pauseRetryEnrolled.Subscription.ID, "growth-pause-retry-pause-1", "pause during claimed occurrence"); err != nil {
 		t.Fatalf("pause during claimed occurrence: %v", err)
 	}
 	if err = repository.ReleasePausedLease(ctx, tenantID, claimedOccurrence.ID, "pause-worker"); err != nil {
@@ -377,19 +390,38 @@ func TestGrowthRecurrencePersistenceAndOccurrenceLeasePostgres(t *testing.T) {
 	if pausedStatus != "pending" || pausedError != "subscription_paused" || pausedAttempts != 1 {
 		t.Fatalf("paused occurrence state = %q/%q/%d, want pending/subscription_paused/1", pausedStatus, pausedError, pausedAttempts)
 	}
-	if _, err = store.ResumeServiceSubscription(ctx, customer, enrolled.Subscription.ID, "growth-subscription-resume-2", "resume same occurrence"); err != nil {
+	if _, err = store.ResumeServiceSubscription(ctx, customer, pauseRetryEnrolled.Subscription.ID, "growth-pause-retry-resume-1", "resume same occurrence"); err != nil {
 		t.Fatalf("resume same occurrence: %v", err)
 	}
-	retrySchedules, err = repository.ListDue(ctx, retryDueAt.Add(10*time.Minute), 10)
+	resumeNow := time.Now().UTC()
+	retrySchedules, err = repository.ListDue(ctx, resumeNow, 10)
 	if err != nil || len(retrySchedules) != 1 {
 		t.Fatalf("same occurrence should resume after pause: %#v %v", retrySchedules, err)
 	}
-	resumedOccurrence, claimed, err := repository.ClaimDue(ctx, retrySchedules[0], "resume-worker", retryDueAt.Add(10*time.Minute), retryDueAt.Add(15*time.Minute))
+	resumedOccurrence, claimed, err := repository.ClaimDue(ctx, retrySchedules[0], "resume-worker", resumeNow, resumeNow.Add(5*time.Minute))
 	if err != nil || !claimed || resumedOccurrence.ID != claimedOccurrence.ID || resumedOccurrence.AttemptCount != 1 {
 		t.Fatalf("resume must preserve occurrence identity and attempt budget: occurrence=%#v claimed=%v err=%v", resumedOccurrence, claimed, err)
 	}
-	if err = repository.MarkFailure(ctx, tenantID, resumedOccurrence.ID, "resume-worker", growth.OccurrenceTerminalFailed, "test_terminal", nil); err != nil {
-		t.Fatalf("close retry test occurrence: %v", err)
+	if _, err = store.PauseServiceSubscription(ctx, customer, pauseRetryEnrolled.Subscription.ID, "growth-pause-retry-pause-2", "pause before lease release"); err != nil {
+		t.Fatalf("pause for quick-resume race: %v", err)
+	}
+	if _, err = store.ResumeServiceSubscription(ctx, customer, pauseRetryEnrolled.Subscription.ID, "growth-pause-retry-resume-2", "resume before lease release"); err != nil {
+		t.Fatalf("quick resume before lease release: %v", err)
+	}
+	if err = repository.ReleasePausedLease(ctx, tenantID, resumedOccurrence.ID, "resume-worker"); err != nil {
+		t.Fatalf("release lease after quick resume: %v", err)
+	}
+	quickResumeNow := time.Now().UTC()
+	retrySchedules, err = repository.ListDue(ctx, quickResumeNow, 10)
+	if err != nil || len(retrySchedules) != 1 {
+		t.Fatalf("quick-resumed occurrence should remain due: %#v %v", retrySchedules, err)
+	}
+	quickResumed, claimed, err := repository.ClaimDue(ctx, retrySchedules[0], "quick-resume-worker", quickResumeNow, quickResumeNow.Add(5*time.Minute))
+	if err != nil || !claimed || quickResumed.ID != claimedOccurrence.ID || quickResumed.AttemptCount != 1 {
+		t.Fatalf("quick resume must preserve the same attempt: occurrence=%#v claimed=%v err=%v", quickResumed, claimed, err)
+	}
+	if err = repository.MarkFailure(ctx, tenantID, quickResumed.ID, "quick-resume-worker", growth.OccurrenceTerminalFailed, "test_terminal", nil); err != nil {
+		t.Fatalf("close pause-retry test occurrence: %v", err)
 	}
 
 	// An occurrence that became due while paused, but has no durable occurrence
