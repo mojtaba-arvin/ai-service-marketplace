@@ -1616,3 +1616,20 @@ The four pre-existing open PRs are Draft #1006, #1024, #1029 and #1031. All four
 - Full verification dispatch request #16082 used GH-001 against `main`; the target run was independently read back and completed successfully on the exact merge SHA. Gateway dispatch acceptance alone was not treated as test success.
 
 This snapshot changes documentation only. It does not modify protected policy, production configuration, migration history, `feature_list.json`, or any remaining implementation branch.
+
+
+---
+
+## Final post-merge branch reconciliation — 2026-12-25
+
+This addendum records the final state after the temporary documentation PR #1076 was merged. The earlier 11:17 inventory remains a historical pre-merge snapshot.
+
+- PR [#1076](https://github.com/mojtaba-arvin/ai-service-marketplace/pull/1076) merged at `85b7cf75e725ae5f2e35160e73c0b4327a5a200f`; Issue #1075 closed. The final merge commit has the maintainer author and GitHub committer identities and no bot/AI co-author trailer.
+- GitHub automatically removed `docs/issue-1075-live-branch-merge-reconciliation`; the exact branch-ref lookup returned 404.
+- Post-merge main CI [#51777603704](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/51777603704) and Security [#51777603768](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/51777603768) passed. The two pending-work refresh runs [#51777605031](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/51777605031) and [#51777605295](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/51777605295) also passed.
+- Final live branch search: **7 refs total / 6 non-default refs**. The first page contained all seven refs (including `main`); the follow-up page returned zero refs and a terminal cursor.
+- The machine-maintained Issue #873 was regenerated at `2026-12-25T11:26:29.399317Z`. It lists the six remaining branches under Issues #962, #1005, #1019 and #1030, four corresponding open PRs (#1006, #1024, #1029 and #1031), complete branch/issue/PR coverage, and `unlinked_branches=[]`.
+- The temporary documentation branch is absent from the final inventory. No branch was manually deleted; both documentation/implementation PR branches were already absent after GitHub's automatic delete-on-merge behavior.
+- The six remaining project refs are still preserved: three #962 refs (ambiguous/historical), one #1005 ref, one #1019 ref and one #1030 ref. Their blockers and dependency order are recorded in the preceding reconciliation section. No protected-path guard was bypassed, no branch ownership was guessed, and no feature acceptance status was changed.
+
+The final branch inventory is therefore stable and fully linked. Remaining work is blocked by #1072 (protected-path root trust) and #1070 (authoritative Oman geography data), with the #962 branch set intentionally preserved as ambiguous until its existing replacement transaction completes.
