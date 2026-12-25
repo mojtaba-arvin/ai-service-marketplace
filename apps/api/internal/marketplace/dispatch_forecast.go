@@ -242,6 +242,15 @@ func BuildDispatchSupplyForecast(input DispatchForecastInput, catalogVersion str
 		Uncertainty: dispatchForecastUncertainty(demand),
 		ModelLimitations: []string{"This is a scheduled-demand/provider-count pressure heuristic, not a provider-throughput model or calibrated shortage probability.", "The forecast is advisory only and never changes dispatch capacity automatically."},
 	}
+	if supply.Status == "corrected" || supply.LateIncludedEventCount > 0 {
+		result.Uncertainty.ConfidenceReasons = append(result.Uncertainty.ConfidenceReasons, "supply_projection_contains_late_events")
+		if result.Uncertainty.ConfidenceLevel == "high" {
+			result.Uncertainty.ConfidenceLevel = "medium"
+		} else if result.Uncertainty.ConfidenceLevel == "medium" {
+			result.Uncertainty.ConfidenceLevel = "low"
+		}
+		sort.Strings(result.Uncertainty.ConfidenceReasons)
+	}
 	reasons := make([]string, 0, 12)
 	if supply.GenerationID == "" || demand.GenerationID == "" {
 		reasons = append(reasons, "analytics_generation_unavailable")
