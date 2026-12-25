@@ -378,14 +378,14 @@ func TestProviderServiceAreaOutboxFailureRollsBackPostgres(t *testing.T) {
     }
     _,err := pool.Exec(ctx,`
         CREATE FUNCTION reject_provider_service_area_outbox_insert() RETURNS trigger
-        LANGUAGE plpgsql AS $
+        LANGUAGE plpgsql AS $$
         BEGIN
             IF NEW.event_type='provider.service_area_changed' THEN
                 RAISE EXCEPTION 'injected provider service-area outbox failure';
             END IF;
             RETURN NEW;
         END;
-        $
+        $$
     `)
     if err != nil {
         t.Fatal(err)
