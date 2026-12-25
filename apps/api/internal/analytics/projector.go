@@ -103,6 +103,13 @@ func providerServiceAreaEventErrorCode(domain outbox.DomainEvent) string {
 func orderCreatedRegionalDataErrorCode(raw json.RawMessage) (bool,string) {
 	var data map[string]json.RawMessage
 	if err:=json.Unmarshal(raw,&data);err!=nil { return false,"invalid_order_created_data" }
+	var scheduledAt string
+	if err:=json.Unmarshal(data["scheduled_at"],&scheduledAt);err!=nil {
+		return false,"invalid_order_scheduled_at"
+	}
+	if _,err:=time.Parse(time.RFC3339Nano,scheduledAt);err!=nil {
+		return false,"invalid_order_scheduled_at"
+	}
 	regionRaw,hasRegion:=data["region_code"]
 	cityRaw,hasCity:=data["city_code"]
 	areaRaw,hasArea:=data["area_code"]
