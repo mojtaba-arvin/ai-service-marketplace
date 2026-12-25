@@ -117,7 +117,7 @@ func TestVersionedCancellationPolicyAndIdempotencyPostgres(t *testing.T) {
 		  AND payload->'data'->>'recipient_id'=$1
 		  AND payload->'data'->>'market_id'='OM'
 		  AND payload->'data'->>'locale'='en'
-		  AND payload->'data'->>'purpose'='order_updates'
+		  AND payload->'data'->>'purpose'='order.cancellation'
 	`,customer.SubjectID).Scan(&customerNotificationCount);err!=nil { t.Fatal(err) }
 	if err=pool.QueryRow(ctx,`
 		SELECT count(*) FROM outbox_events
@@ -125,7 +125,7 @@ func TestVersionedCancellationPolicyAndIdempotencyPostgres(t *testing.T) {
 		  AND payload->'data'->>'recipient_id'=$1
 		  AND payload->'data'->>'market_id'='OM'
 		  AND payload->'data'->>'locale'='en'
-		  AND payload->'data'->>'purpose'='booking_updates'
+		  AND payload->'data'->>'purpose'='provider.booking_cancellation'
 	`,professional.SubjectID).Scan(&providerNotificationCount);err!=nil { t.Fatal(err) }
 	if customerNotificationCount!=1 || providerNotificationCount!=1 {
 		t.Fatalf("cancellation notification recipients/scopes: customer=%d provider=%d",customerNotificationCount,providerNotificationCount)
