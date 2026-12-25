@@ -10,6 +10,20 @@ DO $migration$ BEGIN
     END IF;
 END $migration$;
 
+CREATE OR REPLACE FUNCTION enforce_orders_referral_token_fingerprint_immutable()
+RETURNS trigger LANGUAGE plpgsql AS $
+BEGIN
+    IF NEW.referral_token_fingerprint IS DISTINCT FROM OLD.referral_token_fingerprint THEN
+        RAISE EXCEPTION 'order referral token fingerprint is immutable';
+    END IF;
+    RETURN NEW;
+END $;
+
+DROP TRIGGER IF EXISTS orders_referral_token_fingerprint_immutable ON orders;
+CREATE TRIGGER orders_referral_token_fingerprint_immutable
+    BEFORE UPDATE ON orders
+    FOR EACH ROW EXECUTE FUNCTION enforce_orders_referral_token_fingerprint_immutable();
+
 CREATE TABLE IF NOT EXISTS growth_referral_tokens (
     id text PRIMARY KEY,
     tenant_id text NOT NULL CHECK (length(btrim(tenant_id)) BETWEEN 1 AND 120),
