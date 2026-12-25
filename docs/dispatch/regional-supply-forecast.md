@@ -76,7 +76,7 @@ Confidence is a transparent data-volume/variability indicator, not a statistical
 The consumer returns `unavailable` or `incomplete` with reason codes and `risk_level=unknown` when any required source is missing or unsafe, including:
 
 - No complete area-level geography catalog or invalid scope hierarchy (for Oman, all 11 governorates must be represented with active area descendants).
-- Provider-supply coverage is not attested, has coverage gaps, or is not finalized/corrected.
+- Provider-supply coverage is not attested, has coverage gaps, incomplete baseline provenance, a catalog revision mismatch, or is not finalized/corrected.
 - Demand projection is not data-ready or its source coverage is incomplete.
 - Either source generation ID is missing; the two projections may have independent active generation IDs, and both are preserved.
 - Pending, quarantined, untrusted, unresolved-late, excluded, or missing-regional-metadata events remain.
@@ -92,7 +92,8 @@ Every ready or incomplete result includes:
 - As-of day, observed window and service horizon.
 - Supply and demand Analytics generation IDs and projection statuses.
 - Source coverage statuses, event-time watermarks, allowed lateness and event-quality counters.
-- Geography catalog version and the versioned rule identifier.
+- Provider baseline ID, source revision, baseline timestamp, source high-watermark, expected/observed area counts, and geography catalog version/revision.
+- The versioned rule identifier.
 
 The baseline producer in #1069 must provide an attested supply snapshot. The authoritative nationwide area-level catalog and canonical BlockNumberCode crosswalk tracked by #1070 are a separate data-readiness dependency.
 
