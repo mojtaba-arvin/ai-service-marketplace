@@ -69,8 +69,8 @@ const (
 )
 
 // GrowthOrderCreateRetryPolicyV1 is the only retry schedule currently
-// authorized for recurring order creation: five attempts with 1, 2, 4, 8
-// and 16 minute delays. The policy is named and versioned so a deployment
+// authorized for recurring order creation: at most five total attempts. Retry delays are 1, 2, 4 and 8 minutes,
+// with a 16-minute cap. The policy is named and versioned so a deployment
 // cannot silently inherit a different retry schedule.
 func GrowthOrderCreateRetryPolicyV1() RetryPolicy {
 	return RetryPolicy{
