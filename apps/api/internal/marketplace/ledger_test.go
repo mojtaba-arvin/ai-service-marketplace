@@ -340,3 +340,39 @@ func TestLedgerConcurrencyConflictingPayloadAndCommitFailurePostgres(t *testing.
 	if err = pool.QueryRow(ctx, `SELECT count(*) FROM ledger_journals WHERE idempotency_key=$1`, failedKey).Scan(&journalCount); err != nil { t.Fatal(err) }
 	if journalCount != 0 { t.Fatalf("commit failure persisted %d journal(s)", journalCount) }
 }
+
+
+func FuzzValidateJournalBalanceInvariant(f *testing.F) {
+	f.Add(int64(10), int64(20), int64(30))
+	f.Add(int64(10), int64(20), int64(31))
+	f.Add(int64(math.MaxInt64), int64(1), int64(math.MaxInt64))
+	f.Add(int64(math.MaxInt64/2), int64(math.MaxInt64/2), int64(math.MaxInt64-1))
+
+	f.Fuzz(func(t *testing.T, debitA, debitB, credit int64) {
+		if debitA <= 0 || debitB <= 0 || credit <= 0 {
+			return
+		}
+		lines := []JournalLine{
+			{AccountCode: "cash", Side: "debit", AmountMinor: debitA, Currency: "OMR"},
+			{AccountCode: "escrow", Side: "debit", AmountMinor: debitB, Currency: "OMR"},
+			{AccountCode: "liability", Side: "credit", AmountMinor: credit, Currency: "OMR"},
+		}
+		debits, credits, err := validateJournal("OMR", "fuzzed escrow balance", lines)
+		if debitA > math.MaxInt64-debitB {
+			if !errors.Is(err, ErrLedgerInvalidJournal) {
+				t.Fatalf("overflowing debit total must be rejected: debits=%d credits=%d err=%v", debits, credits, err)
+			}
+			return
+		}
+		expectedDebits := debitA + debitB
+		if expectedDebits == credit {
+			if err != nil || debits != expectedDebits || credits != credit {
+				t.Fatalf("balanced journal rejected: debits=%d credits=%d expected=%d err=%v", debits, credits, expectedDebits, err)
+			}
+			return
+		}
+		if !errors.Is(err, ErrLedgerUnbalanced) || debits != expectedDebits || credits != credit {
+			t.Fatalf("unbalanced journal was not rejected deterministically: debits=%d credits=%d expected=%d err=%v", debits, credits, expectedDebits, err)
+		}
+	})
+}
