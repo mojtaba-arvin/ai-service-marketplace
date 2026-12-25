@@ -19,15 +19,14 @@ CREATE TABLE notification_transactional_preferences (
 CREATE TABLE notification_transactional_preference_events (
     id text PRIMARY KEY,
     tenant_id text NOT NULL,
-    subject_identity_id text NOT NULL REFERENCES phone_identities(id) ON DELETE CASCADE,
+    subject_identity_id text NOT NULL REFERENCES phone_identities(id) ON DELETE RESTRICT,
     market_id text NOT NULL,
     locale text NOT NULL,
     enabled boolean NOT NULL,
     actor_identity_id text NOT NULL REFERENCES phone_identities(id) ON DELETE CASCADE,
     actor_role text NOT NULL CHECK (actor_role IN ('customer', 'professional')),
     changed_at timestamptz NOT NULL DEFAULT now(),
-    -- Identity erasure cascades through subject_identity_id; deleting a
-    -- preference projection must never erase its audit history.
+    -- Audit history is retained independently of the current preference projection.
     CHECK (actor_identity_id = subject_identity_id)
 );
 
