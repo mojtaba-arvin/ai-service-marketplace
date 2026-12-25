@@ -1,48 +1,51 @@
-# Notification preferences and delivery
+# Notification delivery
 
 ## Scope and separation
 
-The generic transactional outbox and canonical `notification.requested` event contract are shared foundations. This feature adds the notification-specific durable transactional preference, authenticated customer/professional preference API, transactional producers, and optional notification publisher composition.
+The notification package is a provider-neutral adapter behind the leased transactional outbox. It does not own recipient identity, contact discovery, market selection, or marketing consent.
 
-Transactional notification preference and marketing consent are separate authorities:
+Transactional notification preferences are stored separately from marketing consent. The preference key is recipient-wide within a tenant and market: `tenant_id`, `subject_identity_id`, `market_id`, and the market's persisted `default_locale`. Both active customer and professional identities can manage their own preference. An absent row is `configured=false` with `preference=null`; it is not an implicit opt-in or opt-out.
 
-- Transactional delivery is permitted only when the recipient has an explicit preference for the exact tenant, market and locale scope and its value is `true`.
-- An unset transactional preference is not an opt-in. Suspended, revoked, or missing customer membership also makes the preference unavailable.
-- Marketing delivery is permitted only by the platform consent service's current purpose-specific consent for the exact tenant, recipient, market, locale and purpose. A transactional preference never grants marketing consent.
-- No locale, market, tenant, recipient or purpose fallback is allowed.
+Marketing remains purpose-scoped through the existing consent service. No marketing producer is added by this work.
 
-## Durable transactional preference
-
-Migration `079_notification_preferences.sql` creates:
-
-- `notification_transactional_preferences`: current projection keyed by tenant, subject identity, market and locale. Reads and writes require an active customer or professional membership; identity erasure cascades the preference.
-- `notification_transactional_preference_events`: append-only audit events. The projection update and event append occur in one PostgreSQL transaction.
-
-The authenticated customer/professional API is:
+## Self-service API
 
 - `GET /v1/notification-preferences?market_id=DE&locale=de`
 - `PUT /v1/notification-preferences` with `market_id`, `locale`, and explicit boolean `enabled`.
 
-Tenant and recipient identity are derived from the authenticated active customer or professional membership, never from request data. The market must be enabled and the locale must exactly equal its persisted default locale. Responses are private and non-cacheable. No preference is created by a read.
+The authenticated customer or professional identity and tenant are derived from the session. Request bodies cannot override recipient or tenant identifiers. The supplied locale must exactly match the persisted `markets.default_locale`; the API does not infer a locale from request headers, phone numbers, device settings, or country heuristics.
 
-## Transactional producers
+The response always includes `configured` and `preference`. An unconfigured preference is represented as `preference: null`. A stored `false` is an explicit opt-out; a stored `true` is an explicit opt-in.
 
-- `order.cancelled` creates an `order_updates` notification for the order's customer identity.
-- `provider.booking_cancelled` creates a `booking_updates` notification for the identity resolved from the booked provider profile.
-- `dispatch.offer_created` creates a `dispatch_offers` notification for the identity resolved from each offer's provider profile.
+## Transactional event producers
 
-All producer intents are appended in the same PostgreSQL transaction as the domain event and state mutation. The recipient is resolved from authoritative order/booking/offer rows; the locale is the market's persisted default locale only. If that locale is unavailable, no notification is emitted. Payloads contain only the event-specific minimal identifiers/status/expiry.
+The producers append `notification.requested` in the same database transaction as the domain event and state mutation:
 
-## Worker activation
+| Domain event | Recipient | Purpose |
+| --- | --- | --- |
+| `order.cancelled` | Customer identity on the order | `order.cancellation` |
+| `provider.booking_cancelled` | Identity on the booked provider profile | `provider.booking_cancellation` |
+| `dispatch.offer_created` | Identity on the provider profile for that offer | `dispatch.offer_created` |
 
-The existing leased outbox worker composes the notification publisher only when `NOTIFICATION_DELIVERY_ENABLED=true`. Activation then requires:
+The event class is `transactional`. Its payload contains only the relevant resource identifiers and status/expiry metadata. Phone numbers, email addresses, physical addresses, access tokens, and raw personal data are prohibited. The locale is read only from the market's configured default locale; if that locale is absent or invalid, no notification intent is appended.
 
-- `NOTIFICATION_DELIVERY_URL`: HTTPS endpoint.
-- `NOTIFICATION_DELIVERY_TOKEN`: non-empty bearer credential.
-- `CONSENT_POLICIES_JSON`: explicitly published consent policies for marketing delivery. An empty registry denies all marketing delivery.
+The outbox row ID is the stable publication idempotency key. The notification ID is stable across provider retries.
 
-The worker still uses the canonical outbox row ID for transport idempotency and the notification ID for provider idempotency. Provider redirects are disabled. The production Compose profile defaults notification delivery to disabled and does not require notification credentials unless explicitly activated.
+## Delivery and fail-closed behavior
 
-## Verification
+The production outbox worker routes `notification.requested` only to the notification publisher. It is never passed to the generic outbox HTTP publisher or the B2B webhook publisher.
 
-PostgreSQL integration tests verify unset preferences fail closed, exact-scope explicit opt-in and opt-out, recipient isolation, and immutable audit events. Existing notification publisher tests verify exact-scope marketing consent, adapter idempotency, and separation of transactional preference from marketing consent. The repository's full migration runner verifies migration ordering and replay behavior.
+Notification delivery is disabled by default. It requires all of:
+
+- `NOTIFICATION_DELIVERY_ENABLED=true`
+- an HTTPS `NOTIFICATION_DELIVERY_URL`
+- a non-empty `NOTIFICATION_DELIVERY_TOKEN`
+- the durable preference repository backed by the same PostgreSQL database.
+
+When delivery is disabled, or when no explicit transactional preference exists yet, the event is deferred: its lease is released, `next_attempt_at` is advanced, and the attempt counter is not incremented. The event remains durable and can be delivered after configuration or an explicit preference is added. An explicit opt-out is acknowledged without sending. Provider errors use the existing bounded retry/dead-letter policy.
+
+No provider endpoint or credential is enabled by this change.
+
+## Persistence and identity erasure
+
+Migration 079 creates the recipient-scoped preference table and immutable change history. Preference and audit rows cascade when the subject identity is erased, in accordance with the identity-erasure policy. Direct mutation of audit rows remains prohibited; only the identity-erasure FK cascade may remove them.
