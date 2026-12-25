@@ -36,6 +36,8 @@ func MetricFamilyForEventType(eventType string) string {
 	switch {
 	case strings.HasPrefix(eventType, "order."), strings.HasPrefix(eventType, "dispatch."):
 		return "order_funnel"
+	case eventType == "provider.service_area_changed":
+		return "provider_supply"
 	case strings.HasPrefix(eventType, "provider."):
 		return "provider_supply"
 	case strings.HasPrefix(eventType, "review."), strings.HasPrefix(eventType, "trust."):

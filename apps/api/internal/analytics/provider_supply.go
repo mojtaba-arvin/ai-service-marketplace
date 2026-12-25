@@ -192,3 +192,213 @@ func BuildProviderSupplySnapshot(tenantID, marketCode string, snapshotAt time.Ti
 	result.Status = "available"
 	return result, nil
 }
+
+
+type providerSupplyEventData struct {
+	ProviderID string `json:"provider_id"`
+	ServiceAreaID string `json:"service_area_id,omitempty"`
+	Action string `json:"action,omitempty"`
+	RegionCode string `json:"region_code,omitempty"`
+	CityCode string `json:"city_code,omitempty"`
+	AreaCode string `json:"area_code,omitempty"`
+	Active bool `json:"active,omitempty"`
+	Version int `json:"version,omitempty"`
+	PreviousRegionCode string `json:"previous_region_code,omitempty"`
+	PreviousCityCode string `json:"previous_city_code,omitempty"`
+	PreviousAreaCode string `json:"previous_area_code,omitempty"`
+	PreviousActive *bool `json:"previous_active,omitempty"`
+	PreviousVersion *int `json:"previous_version,omitempty"`
+}
+
+type RegionalProviderSupplyEvent struct {
+	ID, TenantID, MarketCode, TrafficClass, Type string
+	OccurredAt time.Time
+	Data providerSupplyEventData
+}
+
+type RegionalProviderSupplySnapshot struct {
+	TenantID string `json:"tenant_id"`
+	GenerationID string `json:"generation_id"`
+	MarketCode string `json:"market_code"`
+	TrafficClass string `json:"traffic_class"`
+	RegionCode string `json:"region_code"`
+	CityCode string `json:"city_code,omitempty"`
+	AreaCode string `json:"area_code,omitempty"`
+	ScopeLevel string `json:"scope_level"`
+	SnapshotAt time.Time `json:"snapshot_at"`
+	PolicyVersion string `json:"policy_version"`
+	SourceCoverageStatus string `json:"source_coverage_status"`
+	VerifiedActiveCount int `json:"verified_active_count"`
+	SourceEventCount int `json:"source_event_count"`
+	LifecycleEventCount int `json:"lifecycle_event_count"`
+	ServiceAreaEventCount int `json:"service_area_event_count"`
+	QuarantinedEventCount int `json:"quarantined_event_count"`
+	SourceCoverageGapCount int `json:"source_coverage_gap_count"`
+	PendingEventCount int64 `json:"pending_event_count"`
+	UntrustedEventCount int64 `json:"untrusted_event_count"`
+	LateEventCount int64 `json:"late_event_count"`
+	LateIncludedEventCount int64 `json:"late_included_event_count"`
+	ExcludedEventCount int64 `json:"excluded_event_count"`
+	DuplicateReorderConflictCount int64 `json:"duplicate_reorder_conflict_count"`
+	EventTimeWatermark time.Time `json:"event_time_watermark"`
+	AllowedLatenessSeconds int64 `json:"allowed_lateness_seconds"`
+	Status string `json:"status"`
+}
+
+type regionalServiceAreaState struct {
+	RegionCode, CityCode, AreaCode string
+	Active bool
+	Version int
+}
+
+func validProviderSupplyTrafficClass(v string) bool { return v=="production"||v=="demo"||v=="test" }
+
+func providerServiceAreaEventDataErrorCode(d providerSupplyEventData) string {
+	if strings.TrimSpace(d.ProviderID)==""||d.ProviderID!=strings.TrimSpace(d.ProviderID)||
+		strings.TrimSpace(d.ServiceAreaID)==""||d.ServiceAreaID!=strings.TrimSpace(d.ServiceAreaID) {
+		return "missing_required_event_data"
+	}
+	if d.Action!="created"&&d.Action!="updated"&&d.Action!="deactivated"&&d.Action!="reactivated" {
+		return "invalid_provider_service_area_action"
+	}
+	if !geographyNodeCodePattern.MatchString(d.RegionCode)||!geographyNodeCodePattern.MatchString(d.CityCode)||
+		!geographyNodeCodePattern.MatchString(d.AreaCode)||d.Version<1 {
+		return "invalid_provider_service_area_scope_or_version"
+	}
+	if d.Action=="created" {
+		if !d.Active||d.Version!=1||d.PreviousActive!=nil||d.PreviousVersion!=nil||
+			d.PreviousRegionCode!=""||d.PreviousCityCode!=""||d.PreviousAreaCode!="" {
+			return "invalid_provider_service_area_initial_state"
+		}
+		return ""
+	}
+	if d.PreviousActive==nil||d.PreviousVersion==nil||*d.PreviousVersion<1||d.Version!=*d.PreviousVersion+1||
+		!geographyNodeCodePattern.MatchString(d.PreviousRegionCode)||
+		!geographyNodeCodePattern.MatchString(d.PreviousCityCode)||
+		!geographyNodeCodePattern.MatchString(d.PreviousAreaCode) {
+		return "invalid_provider_service_area_previous_state"
+	}
+	switch d.Action {
+	case "updated":
+		if !*d.PreviousActive||!d.Active { return "invalid_provider_service_area_state_transition" }
+	case "reactivated":
+		if *d.PreviousActive||!d.Active||d.RegionCode!=d.PreviousRegionCode||d.CityCode!=d.PreviousCityCode||d.AreaCode!=d.PreviousAreaCode {
+			return "invalid_provider_service_area_state_transition"
+		}
+	case "deactivated":
+		if !*d.PreviousActive||d.Active||d.RegionCode!=d.PreviousRegionCode||d.CityCode!=d.PreviousCityCode||d.AreaCode!=d.PreviousAreaCode {
+			return "invalid_provider_service_area_state_transition"
+		}
+	}
+	return ""
+}
+
+func sameProviderSupplyEventData(a,b providerSupplyEventData) bool {
+	boolPtrEqual:=a.PreviousActive==nil&&b.PreviousActive==nil || a.PreviousActive!=nil&&b.PreviousActive!=nil&&*a.PreviousActive==*b.PreviousActive
+	intPtrEqual:=a.PreviousVersion==nil&&b.PreviousVersion==nil || a.PreviousVersion!=nil&&b.PreviousVersion!=nil&&*a.PreviousVersion==*b.PreviousVersion
+	return boolPtrEqual&&intPtrEqual&&a.ProviderID==b.ProviderID&&a.ServiceAreaID==b.ServiceAreaID&&a.Action==b.Action&&
+		a.RegionCode==b.RegionCode&&a.CityCode==b.CityCode&&a.AreaCode==b.AreaCode&&a.Active==b.Active&&a.Version==b.Version&&
+		a.PreviousRegionCode==b.PreviousRegionCode&&a.PreviousCityCode==b.PreviousCityCode&&a.PreviousAreaCode==b.PreviousAreaCode
+}
+
+func regionalScopeMatches(region,city,area,scopeRegion,scopeCity,scopeArea string) bool {
+	return region==scopeRegion&&(scopeCity==""||city==scopeCity)&&(scopeArea==""||area==scopeArea)
+}
+func regionalServiceAreaEventAffectsScope(d providerSupplyEventData,region,city,area string) bool {
+	return regionalScopeMatches(d.RegionCode,d.CityCode,d.AreaCode,region,city,area)||
+		d.PreviousRegionCode!=""&&regionalScopeMatches(d.PreviousRegionCode,d.PreviousCityCode,d.PreviousAreaCode,region,city,area)
+}
+
+// BuildRegionalProviderSupplySnapshot returns a distinct-provider stock count.
+// A mature event-time watermark is not a substitute for source coverage attestation.
+func BuildRegionalProviderSupplySnapshot(
+	tenantID,marketCode,trafficClass,regionCode,cityCode,areaCode string,
+	snapshotAt time.Time,sourceComplete,sourceCoverageAttested,correctionRequired bool,
+	quarantinedEvents int,events []RegionalProviderSupplyEvent,
+)(RegionalProviderSupplySnapshot,error){
+	tenantID,marketCode,trafficClass=strings.TrimSpace(tenantID),strings.TrimSpace(marketCode),strings.TrimSpace(trafficClass)
+	regionCode,cityCode,areaCode=strings.TrimSpace(regionCode),strings.TrimSpace(cityCode),strings.TrimSpace(areaCode)
+	if tenantID==""||!marketCodePattern.MatchString(marketCode)||!validProviderSupplyTrafficClass(trafficClass)||
+		!geographyNodeCodePattern.MatchString(regionCode)||(cityCode!=""&&!geographyNodeCodePattern.MatchString(cityCode))||
+		(areaCode!=""&&!geographyNodeCodePattern.MatchString(areaCode))||(areaCode!=""&&cityCode=="")||
+		snapshotAt.IsZero()||quarantinedEvents<0{return RegionalProviderSupplySnapshot{},ErrProviderSupplySnapshotInput}
+	coverage:="unattested";if sourceCoverageAttested{coverage="attested"}
+	result:=RegionalProviderSupplySnapshot{TenantID:tenantID,MarketCode:marketCode,TrafficClass:trafficClass,
+		RegionCode:regionCode,CityCode:cityCode,AreaCode:areaCode,ScopeLevel:"region",SnapshotAt:snapshotAt.UTC(),
+		PolicyVersion:ProviderSupplyPolicyVersion,SourceCoverageStatus:coverage,QuarantinedEventCount:quarantinedEvents,Status:"unavailable"}
+	if cityCode!=""{result.ScopeLevel="city"};if areaCode!=""{result.ScopeLevel="area"}
+
+	unique:=map[string]RegionalProviderSupplyEvent{}
+	for _,e:=range events{
+		if strings.TrimSpace(e.TenantID)!=tenantID{continue}
+		if strings.TrimSpace(e.ID)==""||e.ID!=strings.TrimSpace(e.ID)||e.MarketCode!=strings.TrimSpace(e.MarketCode)||
+			!marketCodePattern.MatchString(e.MarketCode)||!validProviderSupplyTrafficClass(e.TrafficClass)||
+			strings.TrimSpace(e.Data.ProviderID)==""||e.Data.ProviderID!=strings.TrimSpace(e.Data.ProviderID)||e.OccurredAt.IsZero(){
+			result.QuarantinedEventCount++;continue
+		}
+		if prior,ok:=unique[e.ID];ok{if prior.Type!=e.Type||prior.MarketCode!=e.MarketCode||prior.TrafficClass!=e.TrafficClass||
+			!prior.OccurredAt.Equal(e.OccurredAt)||!sameProviderSupplyEventData(prior.Data,e.Data){result.QuarantinedEventCount++};continue}
+		unique[e.ID]=e
+	}
+	ordered:=make([]RegionalProviderSupplyEvent,0,len(unique))
+	for _,e:=range unique{
+		if e.MarketCode!=marketCode||e.TrafficClass!=trafficClass||e.OccurredAt.After(snapshotAt){continue}
+		switch e.Type{
+		case "provider.verified","provider.activated","provider.deactivated","provider.revoked":
+		case "provider.service_area_changed":if reason:=providerServiceAreaEventDataErrorCode(e.Data);reason!=""{result.QuarantinedEventCount++;continue}
+		default:result.QuarantinedEventCount++;continue
+		}
+		ordered=append(ordered,e)
+	}
+	sort.Slice(ordered,func(i,j int)bool{if ordered[i].OccurredAt.Equal(ordered[j].OccurredAt){return ordered[i].ID<ordered[j].ID};return ordered[i].OccurredAt.Before(ordered[j].OccurredAt)})
+	if !sourceComplete||result.QuarantinedEventCount>0{result.Status="incomplete";return result,nil}
+	if correctionRequired{result.Status="correction_required";return result,nil}
+	if len(ordered)==0{return result,nil}
+
+	type instantKey struct{providerID,at string}
+	type areaInstantKey struct{providerID,areaID,at string}
+	lifecycleChanges:=map[instantKey]map[string]bool{}
+	areaChanges:=map[areaInstantKey]providerSupplyEventData{}
+	for _,e:=range ordered{
+		at:=e.OccurredAt.UTC().Format(time.RFC3339Nano)
+		if e.Type=="provider.service_area_changed"{
+			k:=areaInstantKey{e.Data.ProviderID,e.Data.ServiceAreaID,at}
+			if prior,ok:=areaChanges[k];ok&&!sameProviderSupplyEventData(prior,e.Data){result.QuarantinedEventCount++}else{areaChanges[k]=e.Data}
+			continue
+		}
+		k:=instantKey{e.Data.ProviderID,at};changes:=map[string]bool{}
+		switch e.Type{case "provider.verified":changes["verified"]=true;case "provider.activated":changes["active"]=true;case "provider.deactivated":changes["active"]=false;case "provider.revoked":changes["verified"]=false;changes["active"]=false}
+		if lifecycleChanges[k]==nil{lifecycleChanges[k]=map[string]bool{}}
+		for dim,val:=range changes{if old,ok:=lifecycleChanges[k][dim];ok&&old!=val{result.QuarantinedEventCount++};lifecycleChanges[k][dim]=val}
+	}
+	if result.QuarantinedEventCount>0{result.Status="incomplete";return result,nil}
+
+	lifecycle:=map[string]providerLifecycleState{}
+	areas:=map[string]regionalServiceAreaState{}
+	for _,e:=range ordered{
+		if e.Type!="provider.service_area_changed"{
+			result.LifecycleEventCount++;st:=lifecycle[e.Data.ProviderID]
+			switch e.Type{case "provider.verified":st.verified=true;case "provider.activated":st.active=true;case "provider.deactivated":st.active=false;case "provider.revoked":st.verified=false;st.active=false}
+			lifecycle[e.Data.ProviderID]=st;continue
+		}
+		d:=e.Data;if regionalServiceAreaEventAffectsScope(d,regionCode,cityCode,areaCode){result.ServiceAreaEventCount++}
+		key:=d.ProviderID+"\x00"+d.ServiceAreaID
+		next:=regionalServiceAreaState{RegionCode:d.RegionCode,CityCode:d.CityCode,AreaCode:d.AreaCode,Active:d.Active,Version:d.Version}
+		if d.Action=="created"{if prior,ok:=areas[key];ok{if prior!=next{result.SourceCoverageGapCount++};continue};areas[key]=next;continue}
+		prev:=regionalServiceAreaState{RegionCode:d.PreviousRegionCode,CityCode:d.PreviousCityCode,AreaCode:d.PreviousAreaCode,Active:*d.PreviousActive,Version:*d.PreviousVersion}
+		if prior,ok:=areas[key];ok&&(prior.Version>prev.Version||(prior.Version==prev.Version&&prior!=prev)){result.SourceCoverageGapCount++;continue}
+		areas[key]=prev;areas[key]=next
+	}
+	result.SourceEventCount=result.LifecycleEventCount+result.ServiceAreaEventCount
+	if result.LifecycleEventCount==0||result.ServiceAreaEventCount==0{result.SourceEventCount=0;result.Status="unavailable";return result,nil}
+	if result.SourceCoverageGapCount>0{result.Status="incomplete";return result,nil}
+	providers:=map[string]struct{}{}
+	for key,a:=range areas{
+		if !a.Active||!regionalScopeMatches(a.RegionCode,a.CityCode,a.AreaCode,regionCode,cityCode,areaCode){continue}
+		providerID,_,ok:=strings.Cut(key,"\x00");if !ok{continue}
+		st:=lifecycle[providerID];if st.verified&&st.active{providers[providerID]=struct{}{}}
+	}
+	result.VerifiedActiveCount=len(providers)
+	if sourceCoverageAttested{result.Status="available"}else{result.Status="incomplete"}
+	return result,nil
+}

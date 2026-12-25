@@ -32,3 +32,14 @@ PostgreSQL tests must cover tenant isolation, duplicate/reordered lifecycle even
 - #626 external outbox consumer compatibility remains a separate gate for producer changes that affect configured external sinks.
 
 This contract does not claim that provider lifecycle producers or a verified-supply projection are complete, deployed or accepted.
+
+## Regional provider supply extension
+
+The internal Analytics query `QueryRegionalProviderSupplySnapshot` accepts tenant, market, explicit traffic class, region, optional city/area, market-local date and persisted IANA timezone. It counts distinct providers only when the latest lifecycle state is both verified and active and at least one active service-area membership matches the exact hierarchical scope. Region/city rollups deduplicate providers across child scopes; area scope is exact.
+
+The projection consumes provider lifecycle facts and `provider.service_area_changed.v1` from #1058. It validates the `provider_service_area` aggregate identity, replays create/update/move/deactivate/reactivate transitions by event time, and quarantines conflicting same-instant transitions or version gaps. Traffic class is explicit (`production`, `demo`, `test`); it is never inferred.
+
+The query reads only the active Analytics generation, event facts, outbox/processed state, quarantine and duplicate evidence. It does not join Provider or Trust operational tables, adds no public API route and requires no migration because event payloads fit the existing JSONB facts column. The existing provider-supply 72-hour lateness policy is reused.
+
+**Coverage is not yet attested.** The current projection schema has no marker proving that every pre-existing service-area row has been represented in the event stream. Accordingly, the query returns `source_coverage_status=unattested` and keeps a mature computed count `incomplete`. Empty regional source is `unavailable`, never a numeric zero. A producer-owned baseline/coverage-attestation contract is required before consumers may treat regional counts as finalized.
+

@@ -48,6 +48,7 @@ var requiredEventDataFields = map[string][]string{
 	"provider.activated":{"provider_id"},
 	"provider.deactivated":{"provider_id"},
 	"provider.revoked":{"provider_id"},
+	"provider.service_area_changed":{"provider_id","service_area_id","action","region_code","city_code","area_code"},
 	"dispatch.offer_created":{"offer_id","order_id","provider_id","expires_at"},
 	"dispatch.offer_declined":{"offer_id","order_id","provider_id"},
 	"dispatch.offer_expired":{"offer_id","order_id"},
@@ -64,6 +65,7 @@ var eventDataFields = map[string]map[string]struct{}{
 	"provider.activated": set("provider_id"),
 	"provider.deactivated": set("provider_id"),
 	"provider.revoked": set("provider_id"),
+	"provider.service_area_changed": set("provider_id","service_area_id","action","region_code","city_code","area_code","active","version","previous_region_code","previous_city_code","previous_area_code","previous_active","previous_version"),
 	"dispatch.offer_created": set("offer_id","order_id","provider_id","expires_at"),
 	"dispatch.offer_declined": set("offer_id","order_id","provider_id"),
 	"dispatch.offer_expired": set("offer_id","order_id"),
@@ -79,6 +81,23 @@ func set(names ...string) map[string]struct{} {
 // projection generation. Use a new name to rebuild after a schema or logic change.
 func (p Projector) Consumer() outbox.Consumer {
 	return outbox.Consumer{DB:p.DB,Name:p.ConsumerName,Handler:p.Handle}
+}
+
+func providerServiceAreaEventErrorCode(domain outbox.DomainEvent) string {
+	if domain.Aggregate.Type != "provider_service_area" || strings.TrimSpace(domain.Aggregate.ID) == "" {
+		return "invalid_provider_service_area_aggregate"
+	}
+	var data providerSupplyEventData
+	if err := json.Unmarshal(domain.Data, &data); err != nil {
+		return "invalid_provider_service_area_data"
+	}
+	if reason := providerServiceAreaEventDataErrorCode(data); reason != "" {
+		return reason
+	}
+	if data.ServiceAreaID != domain.Aggregate.ID {
+		return "provider_service_area_identity_mismatch"
+	}
+	return ""
 }
 
 func (p Projector) Handle(ctx context.Context,tx pgx.Tx,event outbox.Event) error {
@@ -147,6 +166,15 @@ func (p Projector) Handle(ctx context.Context,tx pgx.Tx,event outbox.Event) erro
 		var providerID string
 		if json.Unmarshal(fields["provider_id"],&providerID)!=nil || providerID=="" || providerID!=domain.Aggregate.ID {
 			return p.quarantine(ctx,tx,event,"provider_identity_mismatch")
+		}
+	}
+
+	if domain.Type == "provider.service_area_changed" {
+		if marketCode == "" || trafficClass == "" {
+			return p.quarantine(ctx, tx, event, "missing_provider_supply_metadata")
+		}
+		if reason := providerServiceAreaEventErrorCode(domain); reason != "" {
+			return p.quarantine(ctx, tx, event, reason)
 		}
 	}
 

@@ -10,6 +10,7 @@ func TestEventTimePolicyFamilies(t *testing.T) {
 		"order.created":          "order_funnel",
 		"dispatch.offer_created": "order_funnel",
 		"provider.verified":      "provider_supply",
+		"provider.service_area_changed": "provider_supply",
 	} {
 		policy, ok := EventTimePolicyFor(eventType)
 		if !ok || policy.MetricFamily != family || policy.AllowedLateness != 72*time.Hour || policy.Version == "" {
