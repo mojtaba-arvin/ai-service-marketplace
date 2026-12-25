@@ -14,9 +14,9 @@
     "status": "requested",
     "price_version_id": "price-v1",
     "scheduled_at": "2026-12-25T10:00:00Z",
-    "region_code": "Muscat",
-    "city_code": "Muscat",
-    "area_code": "Al-Khuwair",
+    "region_code": "region-north",
+    "city_code": "city-muscat",
+    "area_code": "area-khuwair",
     "regional_dimensions_status": "validated"
   },
   "metadata": {
