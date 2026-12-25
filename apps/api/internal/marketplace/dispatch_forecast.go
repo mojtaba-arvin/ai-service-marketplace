@@ -33,6 +33,7 @@ type DispatchForecastInput struct {
 
 type DispatchForecastSource struct {
 	GenerationID string "json:\"generation_id,omitempty\""
+	GenerationStatus string "json:\"generation_status,omitempty\""
 	Status string "json:\"status\""
 	CoverageStatus string "json:\"coverage_status\""
 	EventTimeWatermark *time.Time "json:\"event_time_watermark,omitempty\""
@@ -165,7 +166,7 @@ func optionalForecastTime(value time.Time) *time.Time {
 
 func dispatchForecastSourceFromSupply(snapshot analytics.RegionalProviderSupplySnapshot) DispatchForecastSource {
 	return DispatchForecastSource{
-		GenerationID: snapshot.GenerationID, Status: snapshot.Status,
+		GenerationID: snapshot.GenerationID, GenerationStatus: "active", Status: snapshot.Status,
 		CoverageStatus: snapshot.SourceCoverageStatus, EventTimeWatermark: optionalForecastTime(snapshot.EventTimeWatermark),
 		AllowedLatenessSeconds: snapshot.AllowedLatenessSeconds, SourceEventCount: int64(snapshot.SourceEventCount),
 		PendingEventCount: snapshot.PendingEventCount, QuarantinedEventCount: int64(snapshot.QuarantinedEventCount),
@@ -177,7 +178,7 @@ func dispatchForecastSourceFromSupply(snapshot analytics.RegionalProviderSupplyS
 
 func dispatchForecastSourceFromDemand(snapshot analytics.RegionalOrderDemandSnapshot) DispatchForecastSource {
 	return DispatchForecastSource{
-		GenerationID: snapshot.GenerationID, Status: snapshot.Status,
+		GenerationID: snapshot.GenerationID, GenerationStatus: snapshot.GenerationStatus, Status: snapshot.Status,
 		CoverageStatus: snapshot.SourceCoverageStatus, EventTimeWatermark: optionalForecastTime(snapshot.EventTimeWatermark),
 		AllowedLatenessSeconds: snapshot.AllowedLatenessSeconds, SourceEventCount: snapshot.SourceEventCount,
 		PendingEventCount: snapshot.PendingEventCount, QuarantinedEventCount: snapshot.QuarantinedEventCount,
