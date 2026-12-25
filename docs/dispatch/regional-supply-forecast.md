@@ -88,7 +88,7 @@ A missing baseline, geography catalog, or demand source is never represented as 
 
 Every ready or incomplete result includes:
 
-- Market, region and optional city/area scope.
+- Market, persisted market timezone, region and optional city/area scope.
 - As-of day, observed window and service horizon.
 - Supply and demand Analytics generation IDs and projection statuses.
 - Source coverage statuses, event-time watermarks, allowed lateness and event-quality counters.
