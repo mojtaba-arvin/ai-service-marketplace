@@ -124,7 +124,10 @@ func BuildRegionalOrderDemandSnapshot(
 	events []RegionalOrderDemandEvent,
 ) (RegionalOrderDemandSnapshot, error) {
 	tenantID = strings.TrimSpace(tenantID)
-	filter.MarketCode = strings.TrimSpace(filter.MarketCode)
+	filter.MarketCode = strings.ToUpper(strings.TrimSpace(filter.MarketCode))
+	filter.RegionCode = strings.TrimSpace(filter.RegionCode)
+	filter.CityCode = strings.TrimSpace(filter.CityCode)
+	filter.AreaCode = strings.TrimSpace(filter.AreaCode)
 	if err := validateRegionalOrderDemandFilter(tenantID, filter); err != nil {
 		return RegionalOrderDemandSnapshot{}, err
 	}
