@@ -685,3 +685,160 @@ func TestProviderServiceAreaCoverageBaselineMarkerFailureRollsBackRows(t *testin
         t.Fatalf("baseline should succeed after removing injected failure: %#v err=%v",result,err)
     }
 }
+
+func waitForProviderServiceAreaScopeLockWait(t *testing.T, ctx context.Context, pool *pgxpool.Pool, tenantID, marketCode string) {
+    t.Helper()
+    deadline := time.Now().Add(3 * time.Second)
+    for time.Now().Before(deadline) {
+        var waiting bool
+        err := pool.QueryRow(ctx, `
+            SELECT EXISTS (
+                SELECT 1 FROM pg_locks
+                WHERE locktype='advisory' AND NOT granted
+                  AND classid=hashtext($1)::oid AND objid=hashtext($2)::oid
+                  AND objsubid=2
+            )
+        `, tenantID, marketCode).Scan(&waiting)
+        if err != nil {
+            t.Fatalf("inspect baseline advisory-lock wait: %v", err)
+        }
+        if waiting {
+            return
+        }
+        time.Sleep(10 * time.Millisecond)
+    }
+    t.Fatal("mutation did not wait for the tenant/market baseline advisory lock")
+}
+
+func runProviderServiceAreaMutationBehindBaseline(t *testing.T, ctx context.Context, pool *pgxpool.Pool, tenantID, marketCode string, mutate func(context.Context) error) {
+    t.Helper()
+    baselineTx, err := pool.Begin(ctx)
+    if err != nil {
+        t.Fatal(err)
+    }
+    defer baselineTx.Rollback(ctx)
+    if _, err = baselineTx.Exec(ctx, `SET LOCAL lock_timeout='1s'`); err != nil {
+        t.Fatal(err)
+    }
+    if _, err = baselineTx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))`, tenantID, marketCode); err != nil {
+        t.Fatal(err)
+    }
+    var enabled bool
+    if err = baselineTx.QueryRow(ctx, `SELECT enabled FROM markets WHERE code=$1 FOR UPDATE`, marketCode).Scan(&enabled); err != nil || !enabled {
+        t.Fatalf("lock baseline market: enabled=%v err=%v", enabled, err)
+    }
+
+    mutationCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+    defer cancel()
+    done := make(chan error, 1)
+    go func() { done <- mutate(mutationCtx) }()
+    waitForProviderServiceAreaScopeLockWait(t, ctx, pool, tenantID, marketCode)
+
+    membershipRows, err := baselineTx.Query(ctx, `
+        SELECT provider_id
+        FROM provider_market_memberships
+        WHERE tenant_id=$1 AND market_code=$2 AND active=true
+        ORDER BY provider_id
+        FOR UPDATE
+    `, tenantID, marketCode)
+    if err != nil {
+        t.Fatalf("lock baseline memberships while mutation waits: %v", err)
+    }
+    for membershipRows.Next() {
+        var ignored string
+        if err = membershipRows.Scan(&ignored); err != nil {
+            membershipRows.Close()
+            t.Fatal(err)
+        }
+    }
+    if err = membershipRows.Err(); err != nil {
+        membershipRows.Close()
+        t.Fatal(err)
+    }
+    membershipRows.Close()
+
+    areaRows, err := baselineTx.Query(ctx, `
+        SELECT psa.id
+        FROM provider_service_areas psa
+        JOIN provider_profiles pp ON pp.id=psa.provider_id
+        JOIN provider_market_memberships pm
+          ON pm.provider_id=psa.provider_id AND pm.tenant_id=pp.tenant_id
+         AND pm.market_code=psa.market_code AND pm.active=true
+        WHERE pp.tenant_id=$1 AND psa.market_code=$2
+        ORDER BY psa.provider_id,psa.id
+        FOR SHARE OF psa,pp
+    `, tenantID, marketCode)
+    if err != nil {
+        t.Fatalf("lock baseline service areas while mutation waits: %v", err)
+    }
+    for areaRows.Next() {
+        var ignored string
+        if err = areaRows.Scan(&ignored); err != nil {
+            areaRows.Close()
+            t.Fatal(err)
+        }
+    }
+    if err = areaRows.Err(); err != nil {
+        areaRows.Close()
+        t.Fatal(err)
+    }
+    areaRows.Close()
+
+    if err = baselineTx.Commit(ctx); err != nil {
+        t.Fatalf("commit baseline locks: %v", err)
+    }
+    select {
+    case err = <-done:
+        if err != nil {
+            t.Fatalf("mutation after baseline commit: %v", err)
+        }
+    case <-mutationCtx.Done():
+        t.Fatalf("mutation did not resume after baseline commit: %v", mutationCtx.Err())
+    }
+}
+
+func TestProviderServiceAreaBaselineScopeLockSerializesMutations(t *testing.T) {
+    pool, ctx := openProviderMarketTestDB(t)
+    installProviderServiceAreaMigration(t, ctx, pool)
+    store := &Store{DB: pool}
+    suffix := fmt.Sprint(time.Now().UnixNano())
+    tenantID := "provider-service-area-lock-test-" + suffix
+    actor, _, _ := createProviderMarketTestActor(t, ctx, pool, store, tenantID, "+1993", "Baseline lock owner")
+    marketCode := createProviderMarketTestMarket(t, ctx, pool, true)
+    writeProviderServiceAreaCatalog(t, marketCode)
+    enrollProviderMarketForTest(t, ctx, pool, store, actor, marketCode)
+    area, created, err := store.CreateProviderServiceArea(ctx, actor, marketCode, "region-1", "city-1", "area-1")
+    if err != nil || !created {
+        t.Fatalf("create service area for lock test: %#v created=%v err=%v", area, created, err)
+    }
+
+    runProviderServiceAreaMutationBehindBaseline(t, ctx, pool, tenantID, marketCode, func(mutationCtx context.Context) error {
+        _, updateErr := store.UpdateProviderServiceArea(mutationCtx, actor, area.ID, marketCode, "region-2", "city-2", "area-3", 1)
+        return updateErr
+    })
+    runProviderServiceAreaMutationBehindBaseline(t, ctx, pool, tenantID, marketCode, func(mutationCtx context.Context) error {
+        _, deactivateErr := store.DeactivateProviderServiceArea(mutationCtx, actor, area.ID, 2)
+        return deactivateErr
+    })
+    runProviderServiceAreaMutationBehindBaseline(t, ctx, pool, tenantID, marketCode, func(mutationCtx context.Context) error {
+        _, deactivateErr := store.DeactivateProviderMarketMembership(mutationCtx, actor, marketCode, 1)
+        return deactivateErr
+    })
+
+    var areaVersion int
+    var areaActive bool
+    if err = pool.QueryRow(ctx, `SELECT version,active FROM provider_service_areas WHERE id=$1`, area.ID).Scan(&areaVersion, &areaActive); err != nil {
+        t.Fatal(err)
+    }
+    if areaVersion != 3 || areaActive {
+        t.Fatalf("service area after serialized mutations: version=%d active=%v; want version=3 inactive", areaVersion, areaActive)
+    }
+    var membershipVersion int
+    var membershipActive bool
+    if err = pool.QueryRow(ctx, `SELECT version,active FROM provider_market_memberships WHERE tenant_id=$1 AND market_code=$2`, tenantID, marketCode).Scan(&membershipVersion, &membershipActive); err != nil {
+        t.Fatal(err)
+    }
+    if membershipVersion != 2 || membershipActive {
+        t.Fatalf("membership after serialized mutations: version=%d active=%v; want version=2 inactive", membershipVersion, membershipActive)
+    }
+}
