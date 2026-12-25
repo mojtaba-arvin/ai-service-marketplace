@@ -356,7 +356,7 @@ func (s *Store) QueryDispatchSupplyForecast(ctx context.Context, actor Actor, ra
 	if actor.Role != RoleOperator || strings.TrimSpace(actor.TenantID) == "" {
 		return DispatchForecastResult{}, ErrForbidden
 	}
-	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
+	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
 		return DispatchForecastResult{}, err
 	}
