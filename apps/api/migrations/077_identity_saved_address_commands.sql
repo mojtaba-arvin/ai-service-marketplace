@@ -42,19 +42,3 @@ CREATE TRIGGER saved_address_commands_no_truncate
 BEFORE TRUNCATE ON saved_address_commands
 FOR EACH STATEMENT EXECUTE FUNCTION reject_saved_address_command_mutation();
 
--- Receipts are append-only during normal operation. Identity erasure may still
--- remove them through the actor_identity_id ON DELETE CASCADE relationship.
-CREATE OR REPLACE FUNCTION reject_saved_address_command_mutation() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-    RAISE EXCEPTION 'saved address command receipts are immutable';
-END $$;
-
-DROP TRIGGER IF EXISTS saved_address_commands_immutable ON saved_address_commands;
-CREATE TRIGGER saved_address_commands_immutable
-BEFORE UPDATE ON saved_address_commands
-FOR EACH ROW EXECUTE FUNCTION reject_saved_address_command_mutation();
-
-DROP TRIGGER IF EXISTS saved_address_commands_no_truncate ON saved_address_commands;
-CREATE TRIGGER saved_address_commands_no_truncate
-BEFORE TRUNCATE ON saved_address_commands
-FOR EACH STATEMENT EXECUTE FUNCTION reject_saved_address_command_mutation();
