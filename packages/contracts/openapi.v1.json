@@ -10951,9 +10951,9 @@
         "description": "Requires an active platform operator membership and the market:configure grant. Allowed values are production, demo, and test. Existing NULL classifications may be set once; an already configured market cannot be reclassified. New markets must provide traffic_class in their market configuration; there is no production default."
       }
     },
-    "/v1/customer/notification-preferences/transactional": {
+    "/v1/notification-preferences": {
       "get": {
-        "summary": "Read the authenticated customer's exact-scope transactional notification preference",
+        "summary": "Read the authenticated customer or professional or professional's exact-scope transactional notification preference",
         "operationId": "get_customer_transactional_notification_preference",
         "tags": [
           "Notifications"
@@ -11012,7 +11012,7 @@
         ]
       },
       "put": {
-        "summary": "Set the authenticated customer's exact-scope transactional notification preference",
+        "summary": "Set the authenticated customer or professional or professional's exact-scope transactional notification preference",
         "operationId": "set_customer_transactional_notification_preference",
         "tags": [
           "Notifications"
