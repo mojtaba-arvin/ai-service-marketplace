@@ -31,13 +31,13 @@ CREATE TABLE escrow_holds (
     UNIQUE (tenant_id, idempotency_key),
     FOREIGN KEY (order_id, tenant_id) REFERENCES orders(id, tenant_id) ON DELETE RESTRICT,
     FOREIGN KEY (payment_operation_id, order_id, tenant_id) REFERENCES payment_operations(id, order_id, tenant_id) ON DELETE RESTRICT,
-    CHECK (policy_snapshot->>'version' = policy_version),
-    CHECK (policy_snapshot->>'market_code' = market_code),
-    CHECK (policy_snapshot->>'currency' = currency::text),
-    CHECK (length(policy_snapshot->>'ledger_mapping_id') BETWEEN 1 AND 200),
-    CHECK (length(policy_snapshot->>'debit_account_code') BETWEEN 2 AND 64),
-    CHECK (length(policy_snapshot->>'credit_account_code') BETWEEN 2 AND 64),
-    CHECK (policy_snapshot->>'value_class' = 'cash'),
+    CHECK (COALESCE(policy_snapshot->>'version' = policy_version, false)),
+    CHECK (COALESCE(policy_snapshot->>'market_code' = market_code, false)),
+    CHECK (COALESCE(policy_snapshot->>'currency' = currency::text, false)),
+    CHECK (COALESCE(length(policy_snapshot->>'ledger_mapping_id') BETWEEN 1 AND 200, false)),
+    CHECK (COALESCE(length(policy_snapshot->>'debit_account_code') BETWEEN 2 AND 64, false)),
+    CHECK (COALESCE(length(policy_snapshot->>'credit_account_code') BETWEEN 2 AND 64, false)),
+    CHECK (COALESCE(policy_snapshot->>'value_class' = 'cash', false)),
     CHECK (
         (expires_at IS NULL AND policy_snapshot->>'expires_at' IS NULL) OR
         (expires_at IS NOT NULL AND policy_snapshot->>'expires_at' IS NOT NULL
