@@ -185,9 +185,8 @@ func (s *Store) CancelOrder(ctx context.Context,actor Actor,orderID,idempotencyK
 		SELECT b.id,p.identity_id
 		FROM provider_bookings b
 		JOIN provider_profiles p ON p.id=b.provider_id AND p.tenant_id=$2
-		JOIN identity_memberships im ON im.identity_id=p.identity_id AND im.tenant_id=p.tenant_id
-			AND im.role='professional' AND im.status='active'
 		WHERE b.order_id=$1 AND b.status='booked'
+		ORDER BY b.id
 		LIMIT 1
 		FOR SHARE OF b,p,im
 	`,orderID,actor.TenantID).Scan(&bookedProviderBookingID,&bookedProviderIdentity)
