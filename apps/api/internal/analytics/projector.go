@@ -122,7 +122,7 @@ func orderCreatedRegionalDataErrorCode(raw json.RawMessage) (bool,string) {
 		if !hasRegion||!hasCity||!hasArea { return false,"incomplete_regional_dimensions" }
 		for key,rawValue:=range map[string]json.RawMessage{"region_code":regionRaw,"city_code":cityRaw,"area_code":areaRaw} {
 			var value string
-			if err:=json.Unmarshal(rawValue,&value);err!=nil || !geographyNodeCodePattern.MatchString(strings.TrimSpace(value)) {
+			if err:=json.Unmarshal(rawValue,&value);err!=nil || value!=strings.TrimSpace(value) || !geographyNodeCodePattern.MatchString(value) {
 				return false,"invalid_"+key
 			}
 		}
