@@ -8710,7 +8710,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Object"
+                  "$ref": "#/components/schemas/SavedAddressResponse"
                 }
               }
             }
@@ -8808,7 +8808,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Object"
+                  "$ref": "#/components/schemas/SavedAddressResponse"
                 }
               }
             }
@@ -8887,7 +8887,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Object"
+                  "$ref": "#/components/schemas/SavedAddressCommandReceiptResponse"
                 }
               }
             }
@@ -14675,28 +14675,42 @@
         }
       },
       "SavedAddressResponse": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "address"
-        ],
-        "properties": {
-          "address": {
-            "$ref": "#/components/schemas/SavedAddress"
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "address"
+            ],
+            "properties": {
+              "address": {
+                "$ref": "#/components/schemas/SavedAddress"
+              }
+            }
+          },
+          {
+            "$ref": "#/components/schemas/SavedAddressCommandReceiptResponse"
           }
-        }
+        ]
       },
       "DefaultSavedAddressResponse": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "is_default"
-        ],
-        "properties": {
-          "is_default": {
-            "type": "boolean"
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "is_default"
+            ],
+            "properties": {
+              "is_default": {
+                "type": "boolean"
+              }
+            }
+          },
+          {
+            "$ref": "#/components/schemas/SavedAddressCommandReceiptResponse"
           }
-        }
+        ]
       },
       "IdentityNonceResponse": {
         "type": "object",
@@ -15841,6 +15855,38 @@
               "test",
               null
             ]
+          }
+        }
+      },
+      "SavedAddressCommandReceipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "address_id",
+          "replayed"
+        ],
+        "properties": {
+          "address_id": {
+            "type": "string",
+            "description": "Opaque saved-address identifier."
+          },
+          "replayed": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        }
+      },
+      "SavedAddressCommandReceiptResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "receipt"
+        ],
+        "properties": {
+          "receipt": {
+            "$ref": "#/components/schemas/SavedAddressCommandReceipt"
           }
         }
       }
