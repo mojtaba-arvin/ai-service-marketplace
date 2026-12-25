@@ -49,9 +49,15 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	}
 	marketOperator:=Actor{SubjectID:ids[3],TenantID:platformTenantID,Role:RoleOperator}
 	if err=ensureTestOperatorGrants(ctx,pool,marketOperator,ActionMarketConfigure); err!=nil { t.Fatal(err) }
-	capacityMigration,readErr:=os.ReadFile(filepath.Join("..","..","migrations","080_dispatch_capacity_controls.sql"))
-	if readErr!=nil { t.Fatal(readErr) }
-	if _,err=execMigrationScript(ctx,pool,capacityMigration);err!=nil { t.Fatalf("apply dispatch capacity migration: %v",err) }
+	var capacitySchemaInstalled bool
+	if err = pool.QueryRow(ctx, `SELECT to_regclass('dispatch_capacity_scopes') IS NOT NULL AND to_regclass('dispatch_capacity_scope_audit') IS NOT NULL`).Scan(&capacitySchemaInstalled); err != nil {
+		t.Fatal(err)
+	}
+	if !capacitySchemaInstalled {
+		capacityMigration,readErr:=os.ReadFile(filepath.Join("..","..","migrations","080_dispatch_capacity_controls.sql"))
+		if readErr!=nil { t.Fatal(readErr) }
+		if _,err=execMigrationScript(ctx,pool,capacityMigration);err!=nil { t.Fatalf("apply dispatch capacity migration: %v",err) }
+	}
 	if err=ensureTestOperatorGrants(ctx,pool,operator,ActionProviderVerify,ActionOrderAssign); err!=nil { t.Fatal(err) }
 	if _,err=store.SaveMarket(ctx,marketOperator,MarketConfig{Code:"OM",DefaultLocale:"en",Currency:"OMR",Timezone:"Asia/Muscat",PolicyVersion:"dispatch-offers-v1",Enabled:true,Locales:[]string{"en","ar"},TrafficClass:TrafficClassTest}); err!=nil { t.Fatal(err) }
 	writeProviderServiceAreaCatalog(t,"OM")
