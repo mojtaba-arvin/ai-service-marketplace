@@ -286,6 +286,14 @@ func (w *Worker) process(ctx context.Context, item growth.DueSchedule, now time.
 		if errors.Is(err, marketplace.ErrGrowthOccurrenceLeaseLost) {
 			return false, nil
 		}
+		if errors.Is(err, marketplace.ErrServiceSubscriptionCancelled) {
+			if failureErr := w.Repository.MarkFailure(ctx, item.TenantID, occurrence.ID, w.Config.WorkerID,
+				growth.OccurrenceTerminalFailed, "subscription_cancelled", nil); failureErr != nil &&
+				!errors.Is(failureErr, growth.ErrOccurrenceConflict) && !errors.Is(failureErr, growth.ErrOccurrenceLeaseLost) {
+				return false, fmt.Errorf("terminalize occurrence after subscription cancellation: %w", failureErr)
+			}
+			return false, nil
+		}
 		if errors.Is(err, marketplace.ErrServiceSubscriptionStateConflict) {
 			if releaseErr := w.Repository.ReleasePausedLease(ctx, item.TenantID, occurrence.ID, w.Config.WorkerID); releaseErr != nil {
 				return false, fmt.Errorf("release occurrence lease after subscription pause: %w", releaseErr)
