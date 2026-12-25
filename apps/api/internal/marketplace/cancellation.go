@@ -180,9 +180,9 @@ func (s *Store) CancelOrder(ctx context.Context,actor Actor,orderID,idempotencyK
 	if _,err=tx.Exec(ctx,`UPDATE orders SET status='cancelled',updated_at=now() WHERE id=$1 AND status=$2`,orderID,status); err!=nil {
 		return OrderCancellation{},err
 	}
-	var bookedProviderIdentity string
+	var bookedProviderIdentity, bookedProviderBookingID string
 	providerErr := tx.QueryRow(ctx,`
-		SELECT p.identity_id
+		SELECT b.id,p.identity_id
 		FROM provider_bookings b
 		JOIN provider_profiles p ON p.id=b.provider_id AND p.tenant_id=$2
 		JOIN identity_memberships im ON im.identity_id=p.identity_id AND im.tenant_id=p.tenant_id
@@ -190,7 +190,7 @@ func (s *Store) CancelOrder(ctx context.Context,actor Actor,orderID,idempotencyK
 		WHERE b.order_id=$1 AND b.status='booked'
 		LIMIT 1
 		FOR SHARE OF b,p,im
-	`,orderID,actor.TenantID).Scan(&bookedProviderIdentity)
+	`,orderID,actor.TenantID).Scan(&bookedProviderBookingID,&bookedProviderIdentity)
 	if providerErr != nil && !errors.Is(providerErr,pgx.ErrNoRows) {
 		return OrderCancellation{},providerErr
 	}
@@ -199,7 +199,7 @@ func (s *Store) CancelOrder(ctx context.Context,actor Actor,orderID,idempotencyK
 	locale,hasLocale,localeErr:=defaultNotificationLocaleTx(ctx,tx,*countryCode)
 	if localeErr!=nil { return OrderCancellation{},localeErr }
 	if bookingTag.RowsAffected()>0 {
-		bookingPayload,marshalErr:=json.Marshal(map[string]any{"order_id":orderID,"cancellation_id":id,"status":"cancelled"})
+		bookingPayload,marshalErr:=json.Marshal(map[string]any{"booking_id":bookedProviderBookingID,"order_id":orderID,"cancellation_id":id,"status":"cancelled"})
 		if marshalErr!=nil { return OrderCancellation{},marshalErr }
 		eventID,idErr:=newID()
 		if idErr!=nil { return OrderCancellation{},idErr }
@@ -207,7 +207,7 @@ func (s *Store) CancelOrder(ctx context.Context,actor Actor,orderID,idempotencyK
 			return OrderCancellation{},err
 		}
 		if hasLocale && bookedProviderIdentity!="" {
-			if err=appendTransactionalNotification(ctx,tx,actor.TenantID,bookedProviderIdentity,*countryCode,locale,"booking_updates",bookingPayload); err!=nil {
+			if err=appendTransactionalNotification(ctx,tx,actor.TenantID,bookedProviderIdentity,*countryCode,locale,"provider.booking_cancellation",bookingPayload); err!=nil {
 				return OrderCancellation{},err
 			}
 		}
@@ -222,7 +222,7 @@ func (s *Store) CancelOrder(ctx context.Context,actor Actor,orderID,idempotencyK
 	if hasLocale {
 		notificationPayload,notificationErr:=json.Marshal(map[string]any{"order_id":orderID,"cancellation_id":id,"status":"cancelled"})
 		if notificationErr!=nil { return OrderCancellation{},notificationErr }
-		if err=appendTransactionalNotification(ctx,tx,actor.TenantID,customerID,*countryCode,locale,"order_updates",notificationPayload); err!=nil {
+		if err=appendTransactionalNotification(ctx,tx,actor.TenantID,customerID,*countryCode,locale,"order.cancellation",notificationPayload); err!=nil {
 			return OrderCancellation{},err
 		}
 	}
