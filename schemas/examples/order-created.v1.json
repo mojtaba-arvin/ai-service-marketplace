@@ -16,7 +16,8 @@
     "scheduled_at": "2026-12-25T10:00:00Z",
     "region_code": "Muscat",
     "city_code": "Muscat",
-    "area_code": "Al-Khuwair"
+    "area_code": "Al-Khuwair",
+    "regional_dimensions_status": "validated"
   },
   "metadata": {
     "market_code": "OM",
