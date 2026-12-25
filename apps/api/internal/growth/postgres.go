@@ -171,6 +171,9 @@ func (r *PostgresRepository) ListDue(ctx context.Context, now time.Time, limit i
 		return nil, ErrInvalidDueLimit
 	}
 	now = now.UTC()
+	if err := r.skipPausedMissed(ctx, now, limit); err != nil {
+		return nil, err
+	}
 	rows, err := r.DB.Query(ctx, `
 		SELECT c.tenant_id, c.subscription_id, s.customer_identity_id, c.policy_id,
 		       p.policy_reference, p.policy_version, p.interval_unit, p.interval_count,
@@ -388,7 +391,8 @@ func (r *PostgresRepository) ClaimDue(ctx context.Context, item DueSchedule, wor
 	}
 	err = tx.QueryRow(ctx, `
 		UPDATE growth_occurrences
-		SET status = 'processing', attempt_count = attempt_count + 1,
+		SET status = 'processing',
+		    attempt_count = attempt_count + CASE WHEN last_error_code = 'subscription_paused' THEN 0 ELSE 1 END,
 		    next_attempt_at = NULL, last_attempt_at = $2, last_error_code = NULL,
 		    lease_owner = $3, lease_expires_at = $4, updated_at = now()
 		WHERE id = $1
@@ -451,6 +455,32 @@ func (r *PostgresRepository) MarkFailure(
 	}
 	return nil
 }
+
+// ReleasePausedLease returns a claimed occurrence to pending only when the
+// Pricing-owned subscription is paused. The retry attempt is not consumed;
+// cancellation or any other state leaves the lease to expire without retry.
+func (r *PostgresRepository) ReleasePausedLease(ctx context.Context, tenantID, occurrenceID, workerID string) error {
+	if r == nil || r.DB == nil {
+		return ErrPostgresRepositoryUnavailable
+	}
+	if strings.TrimSpace(tenantID) == "" || strings.TrimSpace(occurrenceID) == "" || strings.TrimSpace(workerID) == "" {
+		return ErrInvalidOccurrenceFailure
+	}
+	_, err := r.DB.Exec(ctx, `
+		UPDATE growth_occurrences o
+		SET status = 'pending', next_attempt_at = NULL,
+		    last_error_code = 'subscription_paused',
+		    lease_owner = NULL, lease_expires_at = NULL, updated_at = now()
+		FROM service_subscriptions s
+		WHERE o.tenant_id = $1 AND o.id = $2
+		  AND o.lease_owner = $3 AND o.status = 'processing'
+		  AND s.id = o.subscription_id AND s.tenant_id = o.tenant_id
+		  AND s.state = 'paused'
+	`, tenantID, occurrenceID, workerID)
+	return err
+}
+
+
 
 // RequeueConsentBlocked must be called only after the current consent policy
 // has been re-read and consent.Require has succeeded for the exact stored scope.
@@ -595,6 +625,180 @@ func (r *PostgresRepository) CompleteOccurrence(
 	}
 	return tx.Commit(ctx)
 }
+
+// skipPausedMissed advances only occurrences whose scheduled instant fell
+// inside a completed pause interval and for which no occurrence record exists.
+// Existing pending/retryable occurrences keep their identity across resume.
+func (r *PostgresRepository) skipPausedMissed(ctx context.Context, now time.Time, limit int) error {
+	rows, err := r.DB.Query(ctx, `
+		SELECT c.tenant_id, c.subscription_id, c.next_ordinal, c.next_scheduled_at
+		FROM growth_schedule_cursors c
+		JOIN service_subscriptions s
+		  ON s.id = c.subscription_id AND s.tenant_id = c.tenant_id
+		LEFT JOIN growth_occurrences o
+		  ON o.tenant_id = c.tenant_id AND o.subscription_id = c.subscription_id
+		 AND o.policy_id = c.policy_id AND o.ordinal = c.next_ordinal
+		WHERE s.state = 'active' AND c.next_scheduled_at <= $1 AND o.id IS NULL
+		ORDER BY c.next_scheduled_at, c.subscription_id
+		LIMIT $2
+	`, now.UTC(), limit)
+	if err != nil {
+		return err
+	}
+	type candidate struct {
+		tenantID, subscriptionID string
+		ordinal int64
+		scheduledAt time.Time
+	}
+	var candidates []candidate
+	for rows.Next() {
+		var item candidate
+		if err = rows.Scan(&item.tenantID, &item.subscriptionID, &item.ordinal, &item.scheduledAt); err != nil {
+			rows.Close()
+			return err
+		}
+		candidates = append(candidates, item)
+	}
+	if err = rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+	for _, item := range candidates {
+		if err = r.skipPausedMissedOne(ctx, item.tenantID, item.subscriptionID, item.ordinal, item.scheduledAt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (r *PostgresRepository) skipPausedMissedOne(ctx context.Context, tenantID, subscriptionID string, expectedOrdinal int64, expectedAt time.Time) error {
+	tx, err := r.DB.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var state string
+	err = tx.QueryRow(ctx, `
+		SELECT state FROM service_subscriptions
+		WHERE id = $1 AND tenant_id = $2
+		FOR UPDATE
+	`, subscriptionID, tenantID).Scan(&state)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if state != "active" {
+		return nil
+	}
+
+	var policyID string
+	var anchorAt, nextAt time.Time
+	var ordinal int64
+	err = tx.QueryRow(ctx, `
+		SELECT policy_id, anchor_at, next_ordinal, next_scheduled_at
+		FROM growth_schedule_cursors
+		WHERE tenant_id = $1 AND subscription_id = $2
+		FOR UPDATE
+	`, tenantID, subscriptionID).Scan(&policyID, &anchorAt, &ordinal, &nextAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrCursorNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if ordinal != expectedOrdinal || !nextAt.Equal(expectedAt) {
+		return nil
+	}
+
+	var occurrenceExists bool
+	if err = tx.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM growth_occurrences
+			WHERE tenant_id = $1 AND subscription_id = $2 AND policy_id = $3 AND ordinal = $4
+		)
+	`, tenantID, subscriptionID, policyID, ordinal).Scan(&occurrenceExists); err != nil {
+		return err
+	}
+	if occurrenceExists {
+		return nil
+	}
+
+	var pausedAt, resumedAt time.Time
+	err = tx.QueryRow(ctx, `
+		SELECT p.created_at, r.created_at
+		FROM service_subscription_transitions p
+		JOIN service_subscription_transitions r
+		  ON r.subscription_id = p.subscription_id AND r.tenant_id = p.tenant_id
+		WHERE p.subscription_id = $1 AND p.tenant_id = $2
+		  AND p.from_state = 'active' AND p.to_state = 'paused'
+		  AND r.from_state = 'paused' AND r.to_state = 'active'
+		  AND p.created_at <= $3 AND r.created_at > $3
+		  AND NOT EXISTS (
+		    SELECT 1 FROM service_subscription_transitions x
+		    WHERE x.subscription_id = p.subscription_id AND x.tenant_id = p.tenant_id
+		      AND x.created_at > p.created_at AND x.created_at < r.created_at
+		  )
+		ORDER BY r.created_at DESC
+		LIMIT 1
+	`, subscriptionID, tenantID, nextAt).Scan(&pausedAt, &resumedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+
+	policy, err := loadGrowthPolicy(ctx, tx, tenantID, subscriptionID, policyID)
+	if err != nil {
+		return err
+	}
+	cursor := ScheduleCursor{
+		TenantID: tenantID, SubscriptionID: subscriptionID, PolicyID: policyID,
+		Policy: policy, AnchorAt: anchorAt, NextOrdinal: uint64(ordinal),
+	}
+	nextOrdinal, nextScheduledAt, err := cursor.FirstOrdinalAfter(resumedAt)
+	if err != nil {
+		return err
+	}
+	if nextOrdinal <= uint64(ordinal) {
+		return ErrOccurrenceConflict
+	}
+
+	skipID, err := newGrowthID()
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `
+		INSERT INTO growth_occurrence_skips (
+			id, tenant_id, subscription_id, policy_id,
+			from_ordinal, to_ordinal, from_scheduled_at, to_scheduled_at,
+			paused_at, resumed_at
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+	`, skipID, tenantID, subscriptionID, policyID, ordinal, int64(nextOrdinal),
+		nextAt, nextScheduledAt, pausedAt, resumedAt)
+	if err != nil {
+		return err
+	}
+	tag, err := tx.Exec(ctx, `
+		UPDATE growth_schedule_cursors
+		SET next_ordinal = $3, next_scheduled_at = $4
+		WHERE tenant_id = $1 AND subscription_id = $2
+		  AND next_ordinal = $5 AND next_scheduled_at = $6
+	`, tenantID, subscriptionID, int64(nextOrdinal), nextScheduledAt, ordinal, nextAt)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() != 1 {
+		return ErrOccurrenceConflict
+	}
+	return tx.Commit(ctx)
+}
+
+
 
 func loadGrowthPolicy(ctx context.Context, tx pgx.Tx, tenantID, subscriptionID, policyID string) (RecurrencePolicy, error) {
 	var policy RecurrencePolicy

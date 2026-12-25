@@ -20,6 +20,8 @@ type fakeRepository struct {
 	occurrence growth.Occurrence
 	failure growth.OccurrenceStatus
 	completed int
+	paused bool
+	released int
 }
 
 func (r *fakeRepository) ListDue(context.Context, time.Time, int) ([]growth.DueSchedule, error) {
@@ -39,6 +41,14 @@ func (r *fakeRepository) MarkFailure(_ context.Context, _, _, _ string, status g
 	return nil
 }
 func (r *fakeRepository) RequeueConsentBlocked(context.Context, string, string) error { return nil }
+func (r *fakeRepository) ReleasePausedLease(context.Context, string, string, string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.paused {
+		r.released++
+	}
+	return nil
+}
 func (r *fakeRepository) CompleteOccurrence(context.Context, string, string, string, string, time.Time) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -161,6 +171,7 @@ func TestMissingFulfillmentContextFailsClosed(t *testing.T) {
 
 func TestPauseOrCancelWinningOrderTransactionRaceDoesNotCreateOrder(t *testing.T) {
 	worker, repo, _ := testWorker()
+	repo.paused = true
 	var completedOrders atomic.Int32
 	worker.Orders=fakeOrders{create:func(context.Context,marketplace.Actor,string,string,time.Time,string,string,string,string,[]byte)(marketplace.Order,bool,error){
 		return marketplace.Order{},false,marketplace.ErrServiceSubscriptionStateConflict
@@ -168,7 +179,8 @@ func TestPauseOrCancelWinningOrderTransactionRaceDoesNotCreateOrder(t *testing.T
 	created,err:=worker.RunOnce(context.Background())
 	if err!=nil || created!=0 { t.Fatalf("RunOnce = %d, %v",created,err) }
 	if completedOrders.Load()!=0 || repo.completed!=0 { t.Fatal("occurrence completed after pause/cancel won the subscription lock") }
-	if repo.failure!="" { t.Fatalf("worker must leave the lease to expire instead of inventing resume/retry policy, got %q",repo.failure) }
+	if repo.failure!="" { t.Fatalf("worker must not classify a pause race as a retry failure, got %q",repo.failure) }
+	if repo.released != 1 { t.Fatalf("released paused leases = %d, want 1", repo.released) }
 }
 
 func TestInvalidFulfillmentFieldsFailClosed(t *testing.T) {
@@ -217,5 +229,21 @@ func TestRetryPolicyRejectsUnversionedOrChangedSchedule(t *testing.T) {
 	policy.MaxAttempts = 6
 	if err := policy.Validate(); !errors.Is(err, ErrInvalidConfig) {
 		t.Fatalf("changed schedule Validate() = %v, want ErrInvalidConfig", err)
+	}
+}
+
+
+func TestCancelledSubscriptionConflictDoesNotReleaseAsPaused(t *testing.T) {
+	worker, repo, _ := testWorker()
+	repo.paused = false
+	worker.Orders = fakeOrders{create:func(context.Context,marketplace.Actor,string,string,time.Time,string,string,string,string,[]byte)(marketplace.Order,bool,error){
+		return marketplace.Order{},false,marketplace.ErrServiceSubscriptionStateConflict
+	}}
+	created, err := worker.RunOnce(context.Background())
+	if err != nil || created != 0 {
+		t.Fatalf("RunOnce = %d, %v", created, err)
+	}
+	if repo.released != 0 {
+		t.Fatalf("released leases for non-paused subscription = %d, want 0", repo.released)
 	}
 }

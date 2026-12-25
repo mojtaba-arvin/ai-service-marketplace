@@ -23,6 +23,7 @@ type Repository interface {
 	ClaimDue(context.Context, growth.DueSchedule, string, time.Time, time.Time) (growth.Occurrence, bool, error)
 	MarkFailure(context.Context, string, string, string, growth.OccurrenceStatus, string, *time.Time) error
 	RequeueConsentBlocked(context.Context, string, string) error
+	ReleasePausedLease(context.Context, string, string, string) error
 	CompleteOccurrence(context.Context, string, string, string, string, time.Time) error
 }
 
@@ -274,6 +275,9 @@ func (w *Worker) process(ctx context.Context, item growth.DueSchedule, now time.
 		// lease until expiry so a concurrent lifecycle transition cannot turn
 		// into a fabricated order or a retry-policy decision.
 		if errors.Is(err, marketplace.ErrServiceSubscriptionStateConflict) {
+			if releaseErr := w.Repository.ReleasePausedLease(ctx, item.TenantID, occurrence.ID, w.Config.WorkerID); releaseErr != nil {
+				return false, fmt.Errorf("release occurrence lease after subscription pause: %w", releaseErr)
+			}
 			return false, nil
 		}
 		return false, w.recordRetry(ctx, item, occurrence, err)
