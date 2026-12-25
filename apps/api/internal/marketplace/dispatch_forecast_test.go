@@ -183,7 +183,7 @@ func TestBuildDispatchSupplyForecastZeroSupplyAndFailClosedSources(t *testing.T)
 	demand := readyDispatchForecastDemand(4, 1, 1, 2)
 	supply.VerifiedActiveCount = 0
 	result := BuildDispatchSupplyForecast(baseDispatchForecastInput(), "om-test-v1", supply, demand)
-	if result.Status != "ready" || result.RiskLevel != "high" || result.DemandPerVerifiedActiveProvider != nil {
+	if result.Status != "ready" || result.RiskLevel != "high" || result.DemandPerVerifiedActiveProvider != nil || result.VerifiedActiveProviderCount == nil || *result.VerifiedActiveProviderCount != 0 || result.EligibleScheduledOrderCount == nil || *result.EligibleScheduledOrderCount != 4 {
 		t.Fatalf("positive demand with zero verified supply must be high risk without an infinite ratio: %#v", result)
 	}
 
@@ -209,7 +209,7 @@ func TestBuildDispatchSupplyForecastZeroSupplyAndFailClosedSources(t *testing.T)
 			if test.mutateSupply != nil { test.mutateSupply(&currentSupply) }
 			if test.mutateDemand != nil { test.mutateDemand(&currentDemand) }
 			got := BuildDispatchSupplyForecast(baseDispatchForecastInput(), "om-test-v1", currentSupply, currentDemand)
-			if got.Status != "incomplete" || got.DemandPerVerifiedActiveProvider != nil {
+			if got.Status != "incomplete" || got.DemandPerVerifiedActiveProvider != nil || got.EligibleScheduledOrderCount != nil || got.VerifiedActiveProviderCount != nil {
 				t.Fatalf("incomplete inputs must not produce a numeric forecast: %#v", got)
 			}
 			found := false
