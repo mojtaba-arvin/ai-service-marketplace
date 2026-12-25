@@ -109,14 +109,15 @@ func TestCustomerScheduledOrderAggregatePostgres(t *testing.T) {
 		envelope.Metadata["market_code"]!="OM" || envelope.Metadata["traffic_class"]!=expectedTrafficClass {
 		t.Fatalf("scheduled-order canonical envelope identity/metadata mismatch: %#v expected traffic=%q",envelope,expectedTrafficClass)
 	}
-	for _,key:=range []string{"order_id","status","price_version_id","scheduled_at","region_code","city_code","area_code"} {
+	for _,key:=range []string{"order_id","status","price_version_id","scheduled_at","regional_dimensions_status"} {
 		if _,ok:=envelope.Data[key];!ok { t.Fatalf("canonical scheduled-order data is missing %q: %#v",key,envelope.Data) }
 	}
-	for key,want:=range map[string]string{"region_code":"Muscat","city_code":"Muscat","area_code":"Al-Khuwair"} {
-		var got string
-		if err=json.Unmarshal(envelope.Data[key],&got);err!=nil || got!=want {
-			t.Fatalf("canonical %s=%q, want %q (err=%v)",key,got,want,err)
-		}
+	var regionalStatus string
+	if err=json.Unmarshal(envelope.Data["regional_dimensions_status"],&regionalStatus);err!=nil || regionalStatus!="catalog_unavailable" {
+		t.Fatalf("missing market catalog must be explicit and fail closed: status=%q err=%v",regionalStatus,err)
+	}
+	for _,key:=range []string{"region_code","city_code","area_code"} {
+		if _,ok:=envelope.Data[key];ok { t.Fatalf("unvalidated location text %q must not be emitted as a geography code",key) }
 	}
 	for _,key:=range []string{"country_code","saved_address_id","address_line1","formatted_address","latitude","longitude","customer_id","customer_phone","form_answers"} {
 		if _,ok:=envelope.Data[key];ok { t.Fatalf("private/operational field %q must not leak into canonical event data",key) }
@@ -150,9 +151,12 @@ func TestCustomerScheduledOrderAggregatePostgres(t *testing.T) {
 	if trafficEnvelope.Metadata["market_code"]!=trafficMarket || trafficEnvelope.Metadata["traffic_class"]!="test" {
 		t.Fatalf("event traffic classification must match persisted market config: %#v",trafficEnvelope.Metadata)
 	}
-	for key,want:=range map[string]string{"region_code":"Muscat","city_code":"Muscat","area_code":"Al-Khuwair"} {
-		var got string
-		if err=json.Unmarshal(trafficEnvelope.Data[key],&got);err!=nil || got!=want { t.Fatalf("classified order %s=%q want %q err=%v",key,got,want,err) }
+	var trafficRegionalStatus string
+	if err=json.Unmarshal(trafficEnvelope.Data["regional_dimensions_status"],&trafficRegionalStatus);err!=nil || trafficRegionalStatus!="catalog_unavailable" {
+		t.Fatalf("classified market without geography catalog must not publish free-text dimensions: status=%q err=%v",trafficRegionalStatus,err)
+	}
+	for _,key:=range []string{"region_code","city_code","area_code"} {
+		if _,ok:=trafficEnvelope.Data[key];ok { t.Fatalf("unvalidated traffic-market location %q leaked into event",key) }
 	}
 
 	subscriptionReplay,subscriptionWasCreated,err:=store.CreateScheduledOrderFromSubscription(ctx,customer,subscriptionKey,menu.ID,firstPriceVersion.ID,
@@ -303,4 +307,30 @@ func TestCustomerScheduledOrderAggregatePostgres(t *testing.T) {
 	if err!=nil || transitioned.ScheduledAt==nil || !transitioned.ScheduledAt.Equal(scheduled) {
 		t.Fatalf("state transition must preserve order schedule: %#v %v",transitioned,err)
 	}
+}
+
+func TestScheduledOrderRegionalEventDimensionsRequireMarketCatalog(t *testing.T) {
+	directory:=t.TempDir()
+	catalog:=map[string]any{
+		"market_code":"OM",
+		"catalog_version":"test-v1",
+		"default_locale":"en",
+		"supported_locales":[]string{"en"},
+		"nodes":[]map[string]any{
+			{"code":"region-north","level":"region","active":true,"sort_order":1,"labels":map[string]string{"en":"North"}},
+			{"code":"city-muscat","parent_code":"region-north","level":"city","active":true,"sort_order":1,"labels":map[string]string{"en":"Muscat"}},
+			{"code":"area-khuwair","parent_code":"city-muscat","level":"area","active":true,"sort_order":1,"labels":map[string]string{"en":"Al Khuwair"}},
+		},
+	}
+	data,err:=json.Marshal(catalog)
+	if err!=nil { t.Fatal(err) }
+	if err=os.WriteFile(filepath.Join(directory,"OM.json"),data,0600);err!=nil { t.Fatal(err) }
+	fields,status:=scheduledOrderRegionalEventDimensions(directory,"OM","region-north","city-muscat","area-khuwair")
+	if status!="validated" || fields["region_code"]!="region-north" || fields["city_code"]!="city-muscat" || fields["area_code"]!="area-khuwair" {
+		t.Fatalf("valid catalog path not emitted: status=%q fields=%#v",status,fields)
+	}
+	invalid,invalidStatus:=scheduledOrderRegionalEventDimensions(directory,"OM","free text","city-muscat","area-khuwair")
+	if invalidStatus!="node_unavailable" || len(invalid)!=0 { t.Fatalf("invalid geography must fail closed: status=%q fields=%#v",invalidStatus,invalid) }
+	missing,missingStatus:=scheduledOrderRegionalEventDimensions(filepath.Join(directory,"missing"),"OM","region-north","city-muscat","area-khuwair")
+	if missingStatus!="catalog_unavailable" || len(missing)!=0 { t.Fatalf("missing catalog must fail closed: status=%q fields=%#v",missingStatus,missing) }
 }
