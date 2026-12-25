@@ -76,6 +76,7 @@ type RegionalOrderDemandSnapshot struct {
 	LateIncludedEventCount int64 `json:"late_included_event_count"`
 	ExcludedEventCount int64 `json:"excluded_event_count"`
 	DuplicateReorderConflictCount int64 `json:"duplicate_reorder_conflict_count"`
+	DuplicateOrderEventCount int64 `json:"duplicate_order_event_count"`
 	DataReady bool `json:"data_ready"`
 	DemandBuckets []RegionalOrderDemandBucket `json:"demand_buckets"`
 }
@@ -149,6 +150,11 @@ func BuildRegionalOrderDemandSnapshot(
 		MissingRegionalMetadataEventCount: missingRegionalMetadataEvents,
 		DemandBuckets: []RegionalOrderDemandBucket{},
 	}
+	events = append([]RegionalOrderDemandEvent(nil), events...)
+	sort.SliceStable(events, func(i,j int) bool {
+		if !events[i].OccurredAt.Equal(events[j].OccurredAt) { return events[i].OccurredAt.Before(events[j].OccurredAt) }
+		return events[i].ID < events[j].ID
+	})
 	seenEventIDs := make(map[string]struct{}, len(events))
 	seenOrders := make(map[string]struct{}, len(events))
 	buckets := make(map[regionalOrderDemandBucketKey]int64)
@@ -181,6 +187,7 @@ func BuildRegionalOrderDemandSnapshot(
 		}
 		orderKey := event.MarketCode + "\x00" + data.OrderID
 		if _, exists := seenOrders[orderKey]; exists {
+			result.DuplicateOrderEventCount++
 			continue
 		}
 		seenOrders[orderKey] = struct{}{}
@@ -215,7 +222,7 @@ func BuildRegionalOrderDemandSnapshot(
 		result.SourceCoverageStatus = "complete"
 		result.Status = "finalized"
 	}
-	if correctionRequired {
+	if correctionRequired || result.DuplicateOrderEventCount > 0 {
 		result.Status = "correction_required"
 	}
 	return result, nil
