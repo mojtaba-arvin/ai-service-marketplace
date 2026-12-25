@@ -2,6 +2,7 @@ package marketplace
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"os"
@@ -210,12 +211,13 @@ func TestSavedAddressCommandsPostgresReplayScopeAndConcurrency(t *testing.T) {
 		t.Fatalf("concurrent identical command created %d records, want exactly one", created)
 	}
 	var commandCount int
+	concurrentKeyHash := sha256.Sum256([]byte("concurrent-key"))
 	if err = pool.QueryRow(ctx, `
 		SELECT count(*) FROM saved_address_commands
 		WHERE tenant_id='tenant-1' AND actor_identity_id='identity-1'
 		  AND market_code='OM' AND locale='en-OM' AND operation='create'
-		  AND idempotency_key_hash=sha256(convert_to('concurrent-key','UTF8'))
-	`).Scan(&commandCount); err != nil {
+		  AND idempotency_key_hash=$1
+	`, concurrentKeyHash[:]).Scan(&commandCount); err != nil {
 		t.Fatal(err)
 	}
 	if commandCount != 1 {
