@@ -587,8 +587,10 @@ func BuildRegionalProviderSupplySnapshot(
 		if prior,ok:=areas[key];ok&&(prior.Version>prev.Version||(prior.Version==prev.Version&&prior!=prev)){result.SourceCoverageGapCount++;continue}
 		areas[key]=prev;areas[key]=next
 	}
-	if result.SourceCoverageGapCount>0||result.SourceCoverageStatus!="attested"{result.Status="incomplete";return result,nil}
-	if result.ExpectedAreaCount==0{return result,nil}
+	// A missing or mismatched coverage marker keeps the snapshot incomplete,
+	// but the observed event stream may still provide a useful provisional
+	// count. Consumers must gate on Status and never treat this count as final.
+	if result.SourceCoverageStatus=="attested"&&result.ExpectedAreaCount==0{return result,nil}
 	providers:=map[string]struct{}{}
 	for key,a:=range areas{
 		if !a.Active||!regionalScopeMatches(a.RegionCode,a.CityCode,a.AreaCode,regionCode,cityCode,areaCode){continue}
@@ -596,6 +598,10 @@ func BuildRegionalProviderSupplySnapshot(
 		st:=lifecycle[providerID];if st.verified&&st.active{providers[providerID]=struct{}{}}
 	}
 	result.VerifiedActiveCount=len(providers)
+	if result.SourceCoverageGapCount>0||result.SourceCoverageStatus!="attested"{
+		result.Status="incomplete"
+		return result,nil
+	}
 	result.Status="available"
 	return result,nil
 }
