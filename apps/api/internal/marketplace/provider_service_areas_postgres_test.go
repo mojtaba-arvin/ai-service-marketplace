@@ -331,3 +331,112 @@ func TestProviderServiceAreaSupportsExtendedMarketCodePostgres(t *testing.T) {
         t.Fatalf("extended market without an approved two-letter analytics code emitted %d events; want 0",count)
     }
 }
+
+ 
+func TestProviderServiceAreaUnclassifiedMarketSkipsCanonicalEventPostgres(t *testing.T) {
+    pool,ctx := openProviderMarketTestDB(t)
+    installProviderServiceAreaMigration(t,ctx,pool)
+    store := &Store{DB:pool}
+    suffix := fmt.Sprint(time.Now().UnixNano())
+    tenantID := "provider-service-area-unclassified-" + suffix
+    actor,_,profile := createProviderMarketTestActor(t,ctx,pool,store,tenantID,"+1977","Unclassified market professional")
+    marketCode := createProviderMarketTestMarket(t,ctx,pool,true)
+    if _,err := pool.Exec(ctx,`UPDATE markets SET traffic_class=NULL WHERE code=$1`,marketCode); err != nil {
+        t.Fatal(err)
+    }
+    writeProviderServiceAreaCatalog(t,marketCode)
+    if _,_,err := store.SetProviderMarketMembership(ctx,actor,marketCode); err != nil {
+        t.Fatalf("enroll unclassified market: %v",err)
+    }
+    item,created,err := store.CreateProviderServiceArea(ctx,actor,marketCode,"region-1","city-1","area-1")
+    if err != nil || !created || !item.Active {
+        t.Fatalf("create service area in unclassified market = %#v created=%v err=%v",item,created,err)
+    }
+    if count := providerServiceAreaEventCount(t,ctx,pool,item.ID); count != 0 {
+        t.Fatalf("unclassified market emitted %d provider service-area events; want 0",count)
+    }
+    var auditCount int
+    if err := pool.QueryRow(ctx,`SELECT count(*) FROM provider_service_area_audit WHERE provider_id=$1 AND market_code=$2`,profile.ID,marketCode).Scan(&auditCount); err != nil {
+        t.Fatal(err)
+    }
+    if auditCount != 1 {
+        t.Fatalf("unclassified market audit count=%d; want 1",auditCount)
+    }
+}
+
+func TestProviderServiceAreaOutboxFailureRollsBackPostgres(t *testing.T) {
+    pool,ctx := openProviderMarketTestDB(t)
+    installProviderServiceAreaMigration(t,ctx,pool)
+    store := &Store{DB:pool}
+    suffix := fmt.Sprint(time.Now().UnixNano())
+    tenantID := "provider-service-area-outbox-failure-" + suffix
+    actor,_,profile := createProviderMarketTestActor(t,ctx,pool,store,tenantID,"+1976","Outbox failure professional")
+    marketCode := createProviderMarketTestMarket(t,ctx,pool,true)
+    writeProviderServiceAreaCatalog(t,marketCode)
+    if _,_,err := store.SetProviderMarketMembership(ctx,actor,marketCode); err != nil {
+        t.Fatalf("enroll provider market: %v",err)
+    }
+    _,err := pool.Exec(ctx,`
+        CREATE FUNCTION reject_provider_service_area_outbox_insert() RETURNS trigger
+        LANGUAGE plpgsql AS $$
+        BEGIN
+            IF NEW.event_type='provider.service_area_changed' THEN
+                RAISE EXCEPTION 'injected provider service-area outbox failure';
+            END IF;
+            RETURN NEW;
+        END;
+        $$;
+        CREATE TRIGGER reject_provider_service_area_outbox_insert
+        BEFORE INSERT ON outbox_events
+        FOR EACH ROW EXECUTE FUNCTION reject_provider_service_area_outbox_insert();
+    `)
+    if err != nil {
+        t.Fatal(err)
+    }
+    if _,_,err = store.CreateProviderServiceArea(ctx,actor,marketCode,"region-1","city-1","area-1"); err == nil {
+        t.Fatal("service-area create unexpectedly succeeded when canonical outbox append failed")
+    }
+    var stateCount,auditCount,eventCount int
+    if err = pool.QueryRow(ctx,`SELECT count(*) FROM provider_service_areas WHERE provider_id=$1 AND market_code=$2`,profile.ID,marketCode).Scan(&stateCount); err != nil {
+        t.Fatal(err)
+    }
+    if err = pool.QueryRow(ctx,`SELECT count(*) FROM provider_service_area_audit WHERE provider_id=$1 AND market_code=$2`,profile.ID,marketCode).Scan(&auditCount); err != nil {
+        t.Fatal(err)
+    }
+    if err = pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE event_type='provider.service_area_changed'`).Scan(&eventCount); err != nil {
+        t.Fatal(err)
+    }
+    if stateCount != 0 || auditCount != 0 || eventCount != 0 {
+        t.Fatalf("failed outbox append leaked state/audit/event rows: state=%d audit=%d events=%d",stateCount,auditCount,eventCount)
+    }
+}
+
+func TestProviderServiceAreaChangedV1Schema(t *testing.T) {
+    raw,err := os.ReadFile(filepath.Join("..","..","..","..","packages","contracts","events","provider.service_area_changed.v1.json"))
+    if err != nil {
+        t.Fatal(err)
+    }
+    var schema struct {
+        Title string `json:"title"`
+        Type string `json:"type"`
+        AdditionalProperties bool `json:"additionalProperties"`
+        Required []string `json:"required"`
+        Properties map[string]json.RawMessage `json:"properties"`
+    }
+    if err = json.Unmarshal(raw,&schema); err != nil {
+        t.Fatal(err)
+    }
+    if schema.Title != "ProviderServiceAreaChangedV1" || schema.Type != "object" || schema.AdditionalProperties {
+        t.Fatalf("unexpected provider service-area schema envelope: %#v",schema)
+    }
+    required := map[string]bool{}
+    for _,field := range schema.Required { required[field] = true }
+    for _,field := range []string{"provider_id","service_area_id","action","region_code","city_code","area_code","active","version"} {
+        if !required[field] {
+            t.Fatalf("provider service-area schema does not require %q",field)
+        }
+        if _,ok := schema.Properties[field]; !ok {
+            t.Fatalf("provider service-area schema omits property %q",field)
+        }
+    }
+}
