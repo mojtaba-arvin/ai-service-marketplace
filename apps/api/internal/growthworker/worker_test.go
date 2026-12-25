@@ -74,18 +74,27 @@ func (f fakeFulfillment) Resolve(ctx context.Context, due growth.DueSchedule) (F
 }
 
 type fakeOrders struct {
-	create func(context.Context, marketplace.Actor, string, string, time.Time, string, string, string, string, []byte) (marketplace.Order, bool, error)
+	find func(context.Context, marketplace.Actor, string, string, time.Time, string, string) (marketplace.Order, bool, error)
+	create func(context.Context, marketplace.Actor, string, string, time.Time, marketplace.RecurringFulfillmentContext) (marketplace.Order, bool, error)
 }
-func (o fakeOrders) CreateScheduledOrderForSubscriptionOccurrence(ctx context.Context, actor marketplace.Actor, subscriptionID, key string,
-	at time.Time, region, city, area, addressID string, answers []byte) (marketplace.Order, bool, error) {
-	return o.create(ctx, actor, subscriptionID, key, at, region, city, area, addressID, answers)
+func (o fakeOrders) FindExistingScheduledOrderForOccurrence(ctx context.Context, actor marketplace.Actor, subscriptionID, key string,
+	at time.Time, contextOrderID, catalogVersion string) (marketplace.Order, bool, error) {
+	if o.find == nil { return marketplace.Order{}, false, nil }
+	return o.find(ctx, actor, subscriptionID, key, at, contextOrderID, catalogVersion)
+}
+func (o fakeOrders) CreateScheduledOrderForSubscriptionOccurrenceWithContext(ctx context.Context, actor marketplace.Actor, subscriptionID, key string,
+	at time.Time, fulfillment marketplace.RecurringFulfillmentContext) (marketplace.Order, bool, error) {
+	return o.create(ctx, actor, subscriptionID, key, at, fulfillment)
 }
 
 func testWorker() (*Worker, *fakeRepository, *fakeConsent) {
 	now := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
 	due := growth.DueSchedule{
 		TenantID:"tenant-1", SubscriptionID:"subscription-1", CustomerIdentityID:"customer-1", PolicyID:"policy-1",
-		Cursor:growth.ScheduleCursor{Policy:growth.RecurrencePolicy{Consent:growth.ConsentScope{MarketID:"DE",Locale:"de",Purpose:"recurring_service"}}},
+		Cursor:growth.ScheduleCursor{Policy:growth.RecurrencePolicy{
+			Consent:growth.ConsentScope{MarketID:"DE",Locale:"de",Purpose:"recurring_service"},
+			FulfillmentContextOrderID:"context-order-1", GeographyCatalogVersion:"catalog-v1",
+		}},
 		NextScheduledAt:now.Add(-time.Hour),
 	}
 	repo := &fakeRepository{
@@ -98,9 +107,14 @@ func testWorker() (*Worker, *fakeRepository, *fakeConsent) {
 	worker := &Worker{
 		Repository:repo, Consent:consents,
 		Fulfillment:fakeFulfillment{resolve:func(context.Context,growth.DueSchedule)(FulfillmentContext,error){
-			return FulfillmentContext{CountryCode:"DE",Region:"BE",City:"Berlin",Area:"Mitte",SavedAddressID:"address-1"},nil
+			return FulfillmentContext{
+				ContextOrderID:"context-order-1", GeographyCatalogVersion:"catalog-v1",
+				CountryCode:"DE", RegionCode:"BE", CityCode:"Berlin", AreaCode:"Mitte",
+				SavedAddressID:"address-1", AddressSnapshotJSON:[]byte(`{"id":"address-1"}`),
+				AddressSnapshotAt:time.Date(2026,12,15,12,0,0,0,time.UTC),
+			},nil
 		}},
-		Orders:fakeOrders{create:func(context.Context,marketplace.Actor,string,string,time.Time,string,string,string,string,[]byte)(marketplace.Order,bool,error){
+		Orders:fakeOrders{create:func(context.Context,marketplace.Actor,string,string,time.Time,marketplace.RecurringFulfillmentContext)(marketplace.Order,bool,error){
 			return marketplace.Order{ID:"order-1"},true,nil
 		}},
 		Config:Config{Enabled:true,WorkerID:"worker-1",BatchSize:10,Lease:time.Minute,
@@ -122,7 +136,7 @@ func TestConcurrentWorkersClaimOccurrenceOnlyOnce(t *testing.T) {
 	entered := make(chan struct{})
 	release := make(chan struct{})
 	var orderCalls atomic.Int32
-	worker.Orders = fakeOrders{create:func(context.Context,marketplace.Actor,string,string,time.Time,string,string,string,string,[]byte)(marketplace.Order,bool,error){
+	worker.Orders = fakeOrders{create:func(context.Context,marketplace.Actor,string,string,time.Time,marketplace.RecurringFulfillmentContext)(marketplace.Order,bool,error){
 		orderCalls.Add(1)
 		close(entered)
 		<-release
@@ -143,10 +157,15 @@ func TestConsentRevokedDuringFulfillmentResolutionBlocksOrder(t *testing.T) {
 	worker, repo, consents := testWorker()
 	worker.Fulfillment = fakeFulfillment{resolve:func(context.Context,growth.DueSchedule)(FulfillmentContext,error){
 		consents.allowed.Store(false)
-		return FulfillmentContext{CountryCode:"DE",Region:"BE",City:"Berlin",Area:"Mitte",SavedAddressID:"address-1"},nil
+		return FulfillmentContext{
+				ContextOrderID:"context-order-1", GeographyCatalogVersion:"catalog-v1",
+				CountryCode:"DE", RegionCode:"BE", CityCode:"Berlin", AreaCode:"Mitte",
+				SavedAddressID:"address-1", AddressSnapshotJSON:[]byte(`{"id":"address-1"}`),
+				AddressSnapshotAt:time.Date(2026,12,15,12,0,0,0,time.UTC),
+			},nil
 	}}
 	var orderCalls atomic.Int32
-	worker.Orders = fakeOrders{create:func(context.Context,marketplace.Actor,string,string,time.Time,string,string,string,string,[]byte)(marketplace.Order,bool,error){
+	worker.Orders = fakeOrders{create:func(context.Context,marketplace.Actor,string,string,time.Time,marketplace.RecurringFulfillmentContext)(marketplace.Order,bool,error){
 		orderCalls.Add(1); return marketplace.Order{ID:"unexpected"},true,nil
 	}}
 	created,err:=worker.RunOnce(context.Background())
@@ -160,7 +179,7 @@ func TestMissingFulfillmentContextFailsClosed(t *testing.T) {
 	worker, repo, _ := testWorker()
 	worker.Fulfillment=nil
 	var orderCalls atomic.Int32
-	worker.Orders=fakeOrders{create:func(context.Context,marketplace.Actor,string,string,time.Time,string,string,string,string,[]byte)(marketplace.Order,bool,error){
+	worker.Orders=fakeOrders{create:func(context.Context,marketplace.Actor,string,string,time.Time,marketplace.RecurringFulfillmentContext)(marketplace.Order,bool,error){
 		orderCalls.Add(1); return marketplace.Order{ID:"unexpected"},true,nil
 	}}
 	created,err:=worker.RunOnce(context.Background())
@@ -173,7 +192,7 @@ func TestPauseOrCancelWinningOrderTransactionRaceDoesNotCreateOrder(t *testing.T
 	worker, repo, _ := testWorker()
 	repo.paused = true
 	var completedOrders atomic.Int32
-	worker.Orders=fakeOrders{create:func(context.Context,marketplace.Actor,string,string,time.Time,string,string,string,string,[]byte)(marketplace.Order,bool,error){
+	worker.Orders=fakeOrders{create:func(context.Context,marketplace.Actor,string,string,time.Time,marketplace.RecurringFulfillmentContext)(marketplace.Order,bool,error){
 		return marketplace.Order{},false,marketplace.ErrServiceSubscriptionStateConflict
 	}}
 	created,err:=worker.RunOnce(context.Background())
@@ -186,7 +205,7 @@ func TestPauseOrCancelWinningOrderTransactionRaceDoesNotCreateOrder(t *testing.T
 func TestInvalidFulfillmentFieldsFailClosed(t *testing.T) {
 	worker,repo,_:=testWorker()
 	worker.Fulfillment=fakeFulfillment{resolve:func(context.Context,growth.DueSchedule)(FulfillmentContext,error){
-		return FulfillmentContext{CountryCode:"DE",Region:"BE",City:"Berlin",SavedAddressID:"address-1"},nil
+		return FulfillmentContext{CountryCode:"DE",RegionCode:"BE",CityCode:"Berlin",AreaCode:"Mitte",SavedAddressID:"address-1"},nil
 	}}
 	created,err:=worker.RunOnce(context.Background())
 	if err!=nil || created!=0 { t.Fatalf("RunOnce = %d, %v",created,err) }
@@ -236,7 +255,7 @@ func TestRetryPolicyRejectsUnversionedOrChangedSchedule(t *testing.T) {
 func TestCancelledSubscriptionConflictDoesNotReleaseAsPaused(t *testing.T) {
 	worker, repo, _ := testWorker()
 	repo.paused = false
-	worker.Orders = fakeOrders{create:func(context.Context,marketplace.Actor,string,string,time.Time,string,string,string,string,[]byte)(marketplace.Order,bool,error){
+	worker.Orders = fakeOrders{create:func(context.Context,marketplace.Actor,string,string,time.Time,marketplace.RecurringFulfillmentContext)(marketplace.Order,bool,error){
 		return marketplace.Order{},false,marketplace.ErrServiceSubscriptionStateConflict
 	}}
 	created, err := worker.RunOnce(context.Background())
@@ -245,5 +264,31 @@ func TestCancelledSubscriptionConflictDoesNotReleaseAsPaused(t *testing.T) {
 	}
 	if repo.released != 0 {
 		t.Fatalf("released leases for non-paused subscription = %d, want 0", repo.released)
+	}
+}
+
+
+func TestExistingOrderReplayDoesNotRequireCurrentConsentOrFulfillment(t *testing.T) {
+	worker, repo, consents := testWorker()
+	worker.Fulfillment = nil
+	consents.allowed.Store(false)
+	worker.Orders = fakeOrders{
+		find: func(context.Context, marketplace.Actor, string, string, time.Time, string, string) (marketplace.Order, bool, error) {
+			return marketplace.Order{ID:"already-created-order"}, true, nil
+		},
+		create: func(context.Context, marketplace.Actor, string, string, time.Time, marketplace.RecurringFulfillmentContext) (marketplace.Order, bool, error) {
+			t.Fatal("order creation must not run for an existing occurrence order")
+			return marketplace.Order{}, false, nil
+		},
+	}
+	created, err := worker.RunOnce(context.Background())
+	if err != nil || created != 1 {
+		t.Fatalf("RunOnce = %d, %v", created, err)
+	}
+	if consents.calls.Load() != 0 {
+		t.Fatalf("consent checks for idempotent replay = %d, want 0", consents.calls.Load())
+	}
+	if repo.completed != 1 {
+		t.Fatalf("completed = %d, want 1", repo.completed)
 	}
 }
