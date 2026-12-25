@@ -69,12 +69,14 @@
         "notification_id": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 200
+          "maxLength": 200,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
         },
         "recipient_id": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 120
+          "maxLength": 120,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
         },
         "market_id": {
           "type": "string",
@@ -94,8 +96,82 @@
             "marketing"
           ]
         },
-        "payload": {}
+        "payload": {
+          "type": "object",
+          "maxProperties": 8,
+          "properties": {
+            "order_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "cancellation_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "booking_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "offer_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "status": {
+              "type": "string",
+              "const": "cancelled"
+            },
+            "expires_at": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "additionalProperties": false,
+          "anyOf": [
+            {
+              "required": [
+                "order_id",
+                "cancellation_id",
+                "status"
+              ]
+            },
+            {
+              "required": [
+                "booking_id",
+                "order_id",
+                "cancellation_id",
+                "status"
+              ]
+            },
+            {
+              "required": [
+                "offer_id",
+                "order_id",
+                "expires_at"
+              ]
+            }
+          ]
+        }
       }
+    },
+    "correlation_id": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "causation_id": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "maxLength": 200
+      },
+      "maxProperties": 20
     }
   }
 }
