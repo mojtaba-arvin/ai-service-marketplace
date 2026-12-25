@@ -43,7 +43,6 @@ CREATE TABLE escrow_holds (
         (expires_at IS NOT NULL AND policy_snapshot->>'expires_at' IS NOT NULL
             AND (policy_snapshot->>'expires_at')::timestamptz = expires_at)
     ),
-    CHECK (expires_at IS NULL OR expires_at > created_at),
     CHECK (status NOT IN ('held','released','expired') OR (hold_journal_id IS NOT NULL AND provider_reference IS NOT NULL)),
     CHECK (status NOT IN ('requested','unknown','failed') OR hold_journal_id IS NULL),
     CHECK (status NOT IN ('released','expired') OR reversal_journal_id IS NOT NULL),
