@@ -1,4 +1,71 @@
-## Current live snapshot — 2026-12-25 (main 8740698dee2793fab96dbd7601dbb0a691dc3f09)
+## Current live snapshot — 2026-12-25 (main c32212ed65533361453880a4ce7a44fdff1286a5)
+
+This dated section supersedes the earlier December 25 snapshot below. It is based on a fresh one-page GitHub REST inventory and exact-head check-run reads at 2026-12-25 07:12 UTC. Historical records remain below unchanged.
+
+### Repository inventory
+
+- Default branch: `main` at `c32212ed65533361453880a4ce7a44fdff1286a5`.
+- Branch inventory: 10 refs total, 9 non-default refs. The nine refs are listed below; the temporary Issue #1062 documentation branch is included separately from the eight pre-existing work branches.
+- Open pull requests: 6 — #1006, #1024, #1029, #1031, #1047 and #1064.
+- Open Issues excluding PRs: 93. The API response contains 99 open issue/PR records in total.
+- Repository metadata confirms `allow_auto_merge=true` and `delete_branch_on_merge=true`.
+- Current-main CI run #51741975089 and Security run #51741975088 completed successfully on exact main SHA `c32212ed65533361453880a4ce7a44fdff1286a5`.
+- The current feature inventory remains 95 records / 4 accepted (FIN-001–004). No feature acceptance field was changed in this execution.
+
+### Open PRs and exact-head evidence
+
+| PR | Exact head / base SHA | Exact-head verification and disposition |
+|---|---|---|
+| #1006 | `fa2130042d8a301b5b4119b8027afc6fa8e78a63` / stale `4e9a4bc91c322f243256d230177cb784d6c5aa5b` | Repository Verification, verify, CodeQL/Security and Commit Identity passed. Work Item Guard failed because the diff changes protected `.github/workflows/bootstrap-cancel-closed-pr-runs.yml`. PostgreSQL/browser, production-image, Full Compose and mobile lanes were skipped. Draft; preserve until a trusted exact-path guard route exists. |
+| #1024 | `709721c770ef6fd493ff922397d64be082c58b3e` / stale `3799464a70a848a440d0fe3a358590d08194949b` | Verify, CodeQL and Commit Identity passed. Work Item Guard failed because the PR records PRICE-004 acceptance outside the current issue-scoped trusted path. PostgreSQL/browser, production-image, Full Compose and mobile lanes were skipped. Draft; no acceptance field changed. |
+| #1029 | `e220a556ee4c4ae703d283087e6bf6679348c61a` / stale `39f8015308bc76aca91e1c07a40494ece66d03bc` | Verify, CodeQL and Commit Identity passed. Work Item Guard failed on protected `scripts/template_update_authorization.py`; the v0.2.23 source is not in the target's pinned Gateway v0.2.0 GH-021 source allowlist. PostgreSQL/browser, production-image, Full Compose and mobile lanes were skipped. Draft; preserve its branch family. |
+| #1031 | `fc9f7b65bc8d15a8a0abd8e1e3478bf7d7cba360` / stale `39f8015308bc76aca91e1c07a40494ece66d03bc` | Verify, CodeQL and Commit Identity passed. Work Item Guard failed: the PR directly changes Gateway-owned child artifacts and its v0.2.25 source is not accepted by the target's pinned GH-021 catalog. PostgreSQL/browser, production-image, Full Compose and mobile lanes were skipped. Draft; preserve until a valid Gateway Preview/Apply transaction and target read-back exist. |
+| #1047 | `8192d505913caab528c3dc7fa14f8f5ae40bca65` / `c32212ed65533361453880a4ce7a44fdff1286a5` | Current-main merge commit added to the branch without path conflicts. Work Item Guard #51745131915 and Commit Identity #51745137815 passed; Dependency Review passed. Repository Verification and PostgreSQL/browser integration are in progress; production image builds are queued; Security/CodeQL are in progress. Mobile lanes were skipped. Migration 080 is registered after main's migration 079 in this PR only; do not merge until exact-head checks finish. |
+| #1064 | `2ccaca3e806fd94ba4f69da13ca88c33e04584e8` / `c32212ed65533361453880a4ce7a44fdff1286a5` | Work Item Guard #51745188768 and Commit Identity #51745188653 passed; Dependency Review passed. Repository Verification, PostgreSQL/browser integration and production-image builds are in progress; Security/CodeQL are queued. Mobile lanes were skipped. This is the Analytics-only regional provider-supply consumer for #1059. |
+
+A green verify/CodeQL result does not override a failed Work Item Guard. Skipped lanes are not passes. Neither #1047 nor #1064 is merge-ready until all required exact-head checks complete and the current PR head is re-read.
+
+### Complete branch inventory and lifecycle disposition
+
+| Ref | Exact SHA | Linked work / current disposition |
+|---|---|---|
+| `chore/issue-962-template-update-0-2-20` | `a525301381c027d70ea82544a2c13386e9b2a504` | Historical #962 v0.2.20 transaction. Its managed-path content is not yet proven identical to the newer transaction; retain until the template source/authorization path is reconciled and content is preserved. |
+| `chore/issue-962-template-update-0-2-23` | `e220a556ee4c4ae703d283087e6bf6679348c61a` | Active PR #1029; protected-path Guard failure and pinned Gateway source mismatch. Preserve. |
+| `chore/issue-962-template-update-8d648c91cca2` | `410850536d65d65512e14c9bb813beffd6e21a35` | Historical PR #963 closed unmerged; its 29-path managed/template diff contains unique content not yet reconciled. Preserve; do not discard based on age or closed PR state. |
+| `chore/issue-1030-template-update-5ee42534d48b` | `fc9f7b65bc8d15a8a0abd8e1e3478bf7d7cba360` | Active PR #1031; Gateway child ownership and pinned-source gates remain unresolved. Preserve. |
+| `docs/issue-1019-accept-price-004` | `709721c770ef6fd493ff922397d64be082c58b3e` | Active Draft PR #1024; exact acceptance evidence exists, but Work Item Guard rejects the existing-feature mutation. Preserve. |
+| `docs/issue-1062-reconcile-live-progress-2026-12-25` | `c32212ed65533361453880a4ce7a44fdff1286a5` | This documentation-only reconciliation branch. Merge after exact documentation read-back; repository auto-delete-on-merge is enabled. |
+| `feature/issue-330-regional-capacity-and-supply-forecasts` | `8192d505913caab528c3dc7fa14f8f5ae40bca65` | Active PR #1047. Current main is merged into the branch; capacity tests and migration 080/runner registration are under exact-head CI. Preserve until merge and Issue closure. |
+| `feature/issue-1059-regional-provider-supply-projection` | `2ccaca3e806fd94ba4f69da13ca88c33e04584e8` | Active PR #1064. Exact main base; coordinator #232 allocated Analytics-only paths in comment 8059324481 after #1058 merged. Preserve until merge and Issue closure. |
+| `work/issue-1005-execution` | `fa2130042d8a301b5b4119b8027afc6fa8e78a63` | Active Draft PR #1006; protected workflow edit lacks an exact trusted base-branch authorization. Preserve. |
+
+No branch was deleted during this checkpoint. The eight pre-existing refs are either attached to active PRs/issues or contain unique, unreconciled content. GH-005 must be run only after the relevant PR/Issue work is terminal and exact changed-path preservation is proven.
+
+### Dependency and migration order
+
+- #947 / migration 076 and #297 / Analytics market-level provider-supply foundation are merged.
+- #966 / migration 077, #306 / migration 078 and #245 / migration 079 are present in the current main migration registry. Migration 079 is therefore no longer a blocker for #330.
+- #330 / PR #1047 owns migration 080 and its runner registration. The PR branch now contains the exact current main commit as a second parent; migration 080 remains outside protected main until exact-head validation and merge.
+- #1058's canonical provider service-area lifecycle producer is merged in current main. Coordinator #232 allocated the regional Analytics consumer paths to #1059 in comment 8059324481; PR #1064 is the implementation.
+- #1063 remains downstream of both #330 and #1059. Its demand input must come from an existing approved canonical Analytics projection; do not query operational order/provider tables or fabricate history.
+- The pending-work state Issue #873 remains machine-owned and was not edited.
+
+### Protected-path authorization status
+
+- The maintainer explicitly authorized autonomous resolution of repository-owned blockers in the current execution instruction. The stale `needs-human` labels were removed from #1019, #1020 and #1051, and comments 8059356177, 8059356706 and 8059355574 record that no additional owner decision is pending.
+- #1026/#1051 still have a technical, self-referential bootstrap gap: the trusted base-branch Work Item Guard has no current exact issue/branch route for modifying its own protected authorization policy. Do not bypass the Guard, reuse closed #279/#581 branches, or push directly to main. Continue independent work while preserving the affected PRs.
+- #933/#764 remain the narrow Bootstrap/Gateway adoption authorization path. The target's pinned Gateway v0.2.0 GH-021 catalog does not accept the v0.2.23 or v0.2.25 sources currently bound by #1029/#1031. Do not edit Gateway-owned child artifacts directly or fabricate Preview/Apply evidence.
+- #1005/#1006 remains blocked by the same kind of protected-path bootstrap for `.github/workflows/bootstrap-cancel-closed-pr-runs.yml`; green ordinary CI does not authorize the workflow change.
+
+### Gateway qualification and cleanup evidence
+
+- Fresh GH-022 request `marketplace-gh022-20261225-1105` completed with terminal status `ok` and `qualified=true`.
+- Exact target: repository ID `1463819374`, `mojtaba-arvin/ai-service-marketplace`.
+- Exact Gateway pin: `mojtaba-arvin/github-agent-gateway@3a4c433942f0f35d253efb3114a7ec351d3f075b`, Skill `0.2.0`, App ID `6081322`, installation ID `189590100`.
+- Required GH-005 installation permissions were verified: Contents:write, Administration:read, Pull requests:read, Issues:read and Actions:read. Qualification attestation SHA-256: `63a11fb06bc3ae8dec529e628e897690007a584b9b423a05eb157d8f15a55326`.
+- No GH-005 deletion request has reached terminal success in this execution; no ref-absence read-back is claimed. The exact branch SHAs and lifecycle dispositions above are retained for subsequent per-ref Gateway cleanup after merge/reconciliation.
+
+## Historical live snapshot — 2026-12-25 (main 8740698dee2793fab96dbd7601dbb0a691dc3f09)
 
 This is the authoritative live snapshot after PR #1050 merged. Historical snapshots below are retained for provenance.
 
