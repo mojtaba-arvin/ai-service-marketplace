@@ -8691,15 +8691,7 @@
             }
           },
           {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": false,
-            "description": "Required when geocoder_id is supplied; the same key is reused for safe provider retries.",
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200
-            }
+            "$ref": "#/components/parameters/IdempotencyKey"
           }
         ],
         "requestBody": {
@@ -8713,8 +8705,18 @@
           }
         },
         "responses": {
+          "200": {
+            "description": "Idempotent replay receipt containing only the opaque address ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Object"
+                }
+              }
+            }
+          },
           "201": {
-            "description": "Created address",
+            "description": "Created address; an identical replay returns a non-PII receipt with HTTP 200.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8731,6 +8733,9 @@
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
           },
           "422": {
             "$ref": "#/components/responses/Unprocessable"
@@ -8784,15 +8789,7 @@
             }
           },
           {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": false,
-            "description": "Required when geocoder_id is supplied; the same key is reused for safe provider retries.",
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200
-            }
+            "$ref": "#/components/parameters/IdempotencyKey"
           }
         ],
         "requestBody": {
@@ -8807,11 +8804,11 @@
         },
         "responses": {
           "200": {
-            "description": "Updated address",
+            "description": "Updated address; an identical replay returns a non-PII receipt with HTTP 200.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SavedAddressResponse"
+                  "$ref": "#/components/schemas/Object"
                 }
               }
             }
@@ -8879,9 +8876,22 @@
               "type": "string",
               "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
           }
         ],
         "responses": {
+          "200": {
+            "description": "Idempotent replay receipt containing only the opaque address ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Object"
+                }
+              }
+            }
+          },
           "204": {
             "description": "Address deleted"
           },
@@ -8947,11 +8957,14 @@
               "type": "string",
               "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
           }
         ],
         "responses": {
           "200": {
-            "description": "Default address selected",
+            "description": "Default selection result; an identical replay returns a non-PII receipt containing only the opaque address ID.",
             "content": {
               "application/json": {
                 "schema": {
