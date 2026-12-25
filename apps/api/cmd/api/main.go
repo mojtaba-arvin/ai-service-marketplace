@@ -97,6 +97,8 @@ func main() {
 		log.Printf("CONSENT_POLICIES_JSON is not configured; purpose-specific consent operations fail closed")
 	}
 	store := &marketplace.Store{DB: pool}
+	referralService, err := marketplace.NewGrowthReferralAttributor(pool)
+	if err != nil { log.Fatalf("configure referral service: %v", err) }
 	appEnv := os.Getenv("APP_ENV")
 	var handler *marketplace.Handler
 	if appEnv == "production" {
@@ -135,7 +137,7 @@ func main() {
 			}
 		}
 		handler = &marketplace.Handler{
-			Store: store, Consent: consentService, NotificationPreferences: notifications.NewPostgresTransactionalPreferenceStore(pool), Evidence: evidence, B2BCredentials: b2bCredentials, OTPPepper: requiredSecret("OTP_PEPPER"), SessionPepper: requiredSecret("SESSION_PEPPER"),
+			Store: store, Referrals: referralService, Consent: consentService, NotificationPreferences: notifications.NewPostgresTransactionalPreferenceStore(pool), Evidence: evidence, B2BCredentials: b2bCredentials, OTPPepper: requiredSecret("OTP_PEPPER"), SessionPepper: requiredSecret("SESSION_PEPPER"),
 			OfflineSyncEncryptionKey: optional32ByteSecret("OFFLINE_SYNC_ENCRYPTION_KEY"), OfflineSyncKeyRing: optionalOfflineSyncKeyRing(), SecurityTelemetry: observability.NewSecurityMetrics(),
 			OTPDelivery: delivery, AccessTTL: 15 * time.Minute, RefreshTTL: 30 * 24 * time.Hour,
 			DefaultTenantID: tenantID, DefaultMarketCode: marketCode,
@@ -155,7 +157,7 @@ func main() {
 			marketCode = "OM"
 		}
 		handler = &marketplace.Handler{
-			Store: store, Consent: consentService, NotificationPreferences: notifications.NewPostgresTransactionalPreferenceStore(pool), OTPCode: code, TestMode: true,
+			Store: store, Referrals: referralService, Consent: consentService, NotificationPreferences: notifications.NewPostgresTransactionalPreferenceStore(pool), OTPCode: code, TestMode: true,
 			DefaultTenantID: tenantID, DefaultMarketCode: marketCode,
 			BootstrapOperatorPhone: os.Getenv("BOOTSTRAP_OPERATOR_PHONE"),
 		}

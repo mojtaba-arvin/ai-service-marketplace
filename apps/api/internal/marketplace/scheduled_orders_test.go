@@ -12,8 +12,24 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+type fakeReferralAttributor struct {
+	calls int
+	err error
+}
+
+func (f *fakeReferralAttributor) CreateReferralToken(context.Context, Actor, time.Time) (string, string, time.Time, error) {
+	return "referral-id", "referral-test-token", time.Now().UTC().Add(time.Hour), nil
+}
+func (f *fakeReferralAttributor) ValidateReferralToken(context.Context, Actor, string) error { return nil }
+func (f *fakeReferralAttributor) DisableReferralToken(context.Context, Actor, string) error { return nil }
+func (f *fakeReferralAttributor) AttributeFirstOrder(_ context.Context, _ pgx.Tx, _ Actor, _ Order, _ string) error {
+	f.calls++
+	return f.err
+}
 
 func TestCustomerScheduledOrderAggregatePostgres(t *testing.T) {
 	dsn:=os.Getenv("TEST_DATABASE_URL")
@@ -23,7 +39,7 @@ func TestCustomerScheduledOrderAggregatePostgres(t *testing.T) {
 	pool,err:=pgxpool.New(ctx,dsn)
 	if err!=nil { t.Fatal(err) }
 	defer pool.Close()
-	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","004_catalog.sql","005_pricing.sql","007_market_config.sql","008_catalog_localization.sql","015_order_schedule.sql","022_identity_memberships.sql","023_order_tenant_scope.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","052_identity_membership_lifecycle.sql","064_identity_address_book.sql","076_provider_lifecycle_traffic_class.sql"} {
+	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","004_catalog.sql","005_pricing.sql","007_market_config.sql","008_catalog_localization.sql","015_order_schedule.sql","022_identity_memberships.sql","023_order_tenant_scope.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","052_identity_membership_lifecycle.sql","064_identity_address_book.sql","076_provider_lifecycle_traffic_class.sql","081_growth_referral_attribution.sql"} {
 		migration,readErr:=os.ReadFile(filepath.Join("..","..","migrations",name))
 		if readErr!=nil { t.Fatal(readErr) }
 		if _,err=execMigrationScript(ctx, pool, migration); err!=nil { t.Fatalf("apply %s: %v",name,err) }
@@ -48,8 +64,10 @@ func TestCustomerScheduledOrderAggregatePostgres(t *testing.T) {
 	if err!=nil { t.Fatal(err) }
 	scheduled:=time.Now().UTC().Add(2*time.Hour).Truncate(time.Microsecond)
 	key:="scheduled-order-"+fmt.Sprint(time.Now().UnixNano())
-	order,created,err:=store.CreateScheduledOrderWithAddressAndAnswers(ctx,customer,key,menu.ID,scheduled,"om","Muscat","Muscat","Al-Khuwair",addressID,nil)
+	referralAttributor := &fakeReferralAttributor{}
+	order,created,err:=store.CreateScheduledOrderWithReferral(ctx,customer,key,menu.ID,scheduled,"om","Muscat","Muscat","Al-Khuwair",addressID,nil,"referral-test-token",referralAttributor)
 	if err!=nil || !created { t.Fatalf("create scheduled order: %#v created=%v err=%v",order,created,err) }
+	if referralAttributor.calls != 1 { t.Fatalf("first-order attribution calls = %d, want 1", referralAttributor.calls) }
 	var simulatedJournalCount int
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM ledger_journals WHERE id=$1`,order.ID).Scan(&simulatedJournalCount);err!=nil { t.Fatal(err) }
 	if simulatedJournalCount!=0 { t.Fatalf("booking creation must not create a simulated payment journal, got %d",simulatedJournalCount) }
@@ -63,8 +81,10 @@ func TestCustomerScheduledOrderAggregatePostgres(t *testing.T) {
 		t.Fatalf("scheduled order snapshot incomplete: %#v",order)
 	}
 	if _,err=pool.Exec(ctx,`UPDATE customer_addresses SET address_line1='2 Example Street',formatted_address='2 Example Street, Muscat, OM',updated_at=now() WHERE id=$1`,addressID);err!=nil { t.Fatal(err) }
-	replay,created,err:=store.CreateScheduledOrderWithAddressAndAnswers(ctx,customer,key,menu.ID,scheduled,"OM","Muscat","Muscat","Al-Khuwair",addressID,nil)
+	replay,created,err:=store.CreateScheduledOrderWithReferral(ctx,customer,key,menu.ID,scheduled,"OM","Muscat","Muscat","Al-Khuwair",addressID,nil,"referral-test-token",referralAttributor)
 	if err!=nil || created || replay.ID!=order.ID { t.Fatalf("exact replay must return original order: %#v created=%v err=%v",replay,created,err) }
+	if referralAttributor.calls != 1 { t.Fatalf("idempotent replay repeated attribution: calls=%d", referralAttributor.calls) }
+	if _,_,err=store.CreateScheduledOrderWithReferral(ctx,customer,key,menu.ID,scheduled,"OM","Muscat","Muscat","Al-Khuwair",addressID,nil,"different-referral-token",referralAttributor); !errors.Is(err,ErrOrderIdempotencyConflict) { t.Fatalf("changed referral token under same key must conflict: %v",err) }
 	var snapshot []byte
 	if err=pool.QueryRow(ctx,`SELECT order_address_snapshot FROM orders WHERE id=$1`,order.ID).Scan(&snapshot);err!=nil { t.Fatal(err) }
 	if !strings.Contains(string(snapshot),"1 Example Street") || strings.Contains(string(snapshot),"2 Example Street") {
@@ -298,7 +318,7 @@ func TestCustomerScheduledOrderAggregatePostgres(t *testing.T) {
 	}
 	if _,err=pool.Exec(ctx,`UPDATE market_category_visibility SET visible=true WHERE market_code='OM' AND category_id=$1`,category.ID);err!=nil { t.Fatal(err) }
 	if err=store.SetCategoryEnabled(ctx,category.ID,false); err!=nil { t.Fatal(err) }
-	replay,created,err=store.CreateScheduledOrderWithAddressAndAnswers(ctx,customer,key,menu.ID,scheduled,"OM","Muscat","Muscat","Al-Khuwair",addressID,nil)
+	replay,created,err=store.CreateScheduledOrderWithReferral(ctx,customer,key,menu.ID,scheduled,"OM","Muscat","Muscat","Al-Khuwair",addressID,nil,"referral-test-token",referralAttributor)
 	if err!=nil || created || replay.ID!=order.ID { t.Fatalf("idempotent replay must survive catalog disable: %#v %v",replay,err) }
 	if _,_,err=store.CreateScheduledOrder(ctx,customer,"new-after-disable",menu.ID,scheduled,"OM","Muscat","Muscat","Al-Khuwair"); !errors.Is(err,ErrPriceUnavailable) {
 		t.Fatalf("disabled category must reject new orders: %v",err)

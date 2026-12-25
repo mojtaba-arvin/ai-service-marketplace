@@ -1633,3 +1633,32 @@ This addendum records the final state after the temporary documentation PR #1076
 - The six remaining project refs are still preserved: three #962 refs (ambiguous/historical), one #1005 ref, one #1019 ref and one #1030 ref. Their blockers and dependency order are recorded in the preceding reconciliation section. No protected-path guard was bypassed, no branch ownership was guessed, and no feature acceptance status was changed.
 
 The final branch inventory is therefore stable and fully linked. Remaining work is blocked by #1072 (protected-path root trust) and #1070 (authoritative Oman geography data), with the #962 branch set intentionally preserved as ambiguous until its existing replacement transaction completes.
+
+
+## Engineering execution checkpoint — 2026-12-25
+
+### Branch lifecycle and trust boundary
+
+- PRs #1006, #1024 and #1029 remain blocked by the trusted-base Work Item Guard; PR #1031 additionally has a Bootstrap source-manifest/version mismatch. No protected workflow, authorization helper, branch rule or required check was bypassed.
+- Issue #1072 records the missing independently trusted bootstrap route. The current GitHub connector identity is the repository owner, but it does not expose an Actions workflow-dispatch operation; ordinary owner-authored Issue/PR mutations do not create an authorization route in the trusted-base helper.
+- The three #962 branches were reviewed separately. The 0.2.20 branch is superseded by open PR #1029 and cannot be retired until linked work is terminal. The 8d648c91 branch has 29 changed paths with unproven semantic preservation and is retained. No branch was deleted without GH-005 preflight and content-preservation evidence.
+- CI queue recheck for PR #1054 showed immediate run admission on that exact head; the evidence is recorded in Issue #958. This is not a claim that historical queue delays are permanently resolved.
+
+### GROW-001 / Issue #286
+
+- Migration 081 is reserved after the completed migrations 076–080.
+- Branch: `feature/issue-286-attribute-eligible-first-orders`.
+- PR: #1080 (ready for review; squash auto-merge enabled). Exact-head Work Item Guard, CI and Security validation are pending.
+- Initial implementation adds opaque, hashed tenant-scoped tokens; explicit expiry; owner disable; append-only audit; immutable attribution and unique reward-eligibility claim rows; an Orders-owned transaction boundary; order-idempotency token fingerprints; authenticated token endpoints; and OpenAPI/spec documentation.
+- No reward amount, Finance ledger posting, payout, analytics dependency, or feature acceptance mutation is included.
+
+
+## Engineering remediation — 2026-12-26
+
+The first exact-head CI run exposed two implementation defects: the Growth package imported the Orders/marketplace package (creating a Go test import cycle), and the advisory-lock key contained a NUL byte rejected by PostgreSQL text parameters. Both were corrected on the reserved branch:
+
+- Growth now owns its referral actor/order value types and errors; Orders adapts its authenticated principal through an explicit public application adapter. Growth no longer imports marketplace internals.
+- The customer advisory-lock key is unambiguous length-prefixed UTF-8 text. First-order eligibility is checked inside the same Orders transaction after idempotent replay resolution and while holding the customer lock.
+- The referral repository is configured for production, development and test handlers.
+- Auto-merge is enabled for PR #1080; it remains gated on exact-head required checks.
+- New CI, Security and Commit Identity runs are queued for head `59615ab33c8f6d8a0919604b1ca4b7649fbed528`. GROW-001 remains unaccepted until those checks complete; no `feature_list.json` acceptance field was changed.

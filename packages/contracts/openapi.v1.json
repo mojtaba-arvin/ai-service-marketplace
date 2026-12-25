@@ -11198,6 +11198,167 @@
           }
         ]
       }
+    },
+    "/v1/growth/referrals/tokens": {
+      "post": {
+        "summary": "Issue a tenant-scoped referral token",
+        "operationId": "create_referral_token",
+        "tags": [
+          "Growth"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReferralTokenCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Token created; raw token is returned once.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferralTokenCreated"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "503": {
+            "description": "Growth referral service unavailable."
+          }
+        }
+      }
+    },
+    "/v1/growth/referrals/tokens/{token_id}": {
+      "delete": {
+        "summary": "Disable an owned referral token",
+        "operationId": "disable_referral_token",
+        "tags": [
+          "Growth"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "token_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Token disabled."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "description": "Growth referral service unavailable."
+          }
+        }
+      }
+    },
+    "/v1/growth/referrals/validate": {
+      "post": {
+        "summary": "Validate a referral token for the authenticated customer",
+        "operationId": "validate_referral_token",
+        "tags": [
+          "Growth"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReferralTokenValidate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Token is valid for this tenant and customer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferralTokenValidation"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "description": "Token is unknown, expired, disabled or self-referral.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferralTokenValidation"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Growth referral service unavailable."
+          }
+        }
+      }
     }
   },
   "components": {
@@ -11284,6 +11445,13 @@
           "saved_address_id": {
             "type": "string",
             "description": "Optional owned saved address to snapshot atomically into the order."
+          },
+          "referral_token": {
+            "type": "string",
+            "minLength": 43,
+            "maxLength": 43,
+            "pattern": "^[A-Za-z0-9_-]{43}$",
+            "description": "Optional tenant-scoped referral token. The request idempotency fingerprint includes this value; changing it on replay conflicts."
           }
         }
       },
@@ -16360,6 +16528,72 @@
             "items": {
               "$ref": "#/components/schemas/DispatchCapacityScope"
             }
+          }
+        }
+      },
+      "ReferralTokenCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expires_at"
+        ],
+        "properties": {
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Explicit future expiry; no implicit lifetime is applied."
+          }
+        }
+      },
+      "ReferralTokenCreated": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "token_id",
+          "token",
+          "expires_at"
+        ],
+        "properties": {
+          "token_id": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string",
+            "minLength": 43,
+            "maxLength": 43,
+            "pattern": "^[A-Za-z0-9_-]{43}$",
+            "description": "Opaque token returned once; only its digest is stored."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ReferralTokenValidate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 43,
+            "maxLength": 43,
+            "pattern": "^[A-Za-z0-9_-]{43}$"
+          }
+        }
+      },
+      "ReferralTokenValidation": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "valid"
+        ],
+        "properties": {
+          "valid": {
+            "type": "boolean"
           }
         }
       }

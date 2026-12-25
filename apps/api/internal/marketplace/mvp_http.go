@@ -384,6 +384,12 @@ func (h *Handler) serveMVP(w http.ResponseWriter, r *http.Request) bool {
     }
     path := r.URL.Path
     switch {
+    case r.Method == http.MethodPost && path == "/v1/growth/referrals/tokens":
+        h.createReferralToken(w,r); return true
+    case r.Method == http.MethodPost && path == "/v1/growth/referrals/validate":
+        h.validateReferralToken(w,r); return true
+    case r.Method == http.MethodDelete && strings.HasPrefix(path,"/v1/growth/referrals/tokens/"):
+        h.disableReferralToken(w,r); return true
     case r.Method == http.MethodGet && path == "/v1/organization-invitations":
         h.organizationInvitationList(w,r); return true
     case r.Method == http.MethodPost && path == "/v1/incidents":
@@ -680,6 +686,7 @@ func (h *Handler) createScheduledOrder(w http.ResponseWriter, r *http.Request) {
         AreaCode string `json:"area_code"`
         Answers json.RawMessage `json:"answers"`
         SavedAddressID string `json:"saved_address_id"`
+        ReferralToken string `json:"referral_token"`
     }
     if json.NewDecoder(r.Body).Decode(&in) != nil {
         writeError(w,http.StatusBadRequest,"invalid JSON")
@@ -689,12 +696,13 @@ func (h *Handler) createScheduledOrder(w http.ResponseWriter, r *http.Request) {
         writeError(w,http.StatusUnprocessableEntity,"orders are limited to the configured launch market")
         return
     }
-    order, created, err := h.Store.CreateScheduledOrderWithAddressAndAnswers(r.Context(),actor,r.Header.Get("Idempotency-Key"),
-        in.MenuID,in.ScheduledAt,in.CountryCode,in.RegionCode,in.CityCode,in.AreaCode,in.SavedAddressID,in.Answers)
+    order, created, err := h.Store.CreateScheduledOrderWithReferral(r.Context(),actor,r.Header.Get("Idempotency-Key"),
+        in.MenuID,in.ScheduledAt,in.CountryCode,in.RegionCode,in.CityCode,in.AreaCode,in.SavedAddressID,in.Answers,in.ReferralToken,h.Referrals)
     if err != nil {
         status := http.StatusUnprocessableEntity
         if errors.Is(err,ErrForbidden) { status=http.StatusForbidden }
-        if errors.Is(err,ErrOrderIdempotencyConflict) { status=http.StatusConflict }
+        if errors.Is(err,ErrOrderIdempotencyConflict) || errors.Is(err,ErrReferralNotEligible) { status=http.StatusConflict }
+        if errors.Is(err,ErrReferralServiceUnavailable) { status=http.StatusServiceUnavailable }
         if errors.Is(err,ErrPriceMenuNotFound) || errors.Is(err,ErrServiceFormNotFound) || errors.Is(err,ErrAddressNotFound) { status=http.StatusNotFound }
         if errors.Is(err,ErrServiceFormAnswersRequired) || errors.Is(err,ErrServiceFormAnswersInvalid) { status=http.StatusUnprocessableEntity }
         writeError(w,status,err.Error())
