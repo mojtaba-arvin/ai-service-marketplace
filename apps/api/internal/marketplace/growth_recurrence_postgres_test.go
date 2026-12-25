@@ -506,11 +506,54 @@ func TestGrowthRecurrencePersistenceAndOccurrenceLeasePostgres(t *testing.T) {
 		t.Fatalf("skipped schedule must not create an occurrence record, got %d", skippedOccurrenceCount)
 	}
 
-	// A later edit invalidates the pinned context for new orders, but it cannot
-	// prevent idempotent replay of the already-created occurrence order.
-	staleDueAt := skipApprovedAt.Add(48 * time.Hour)
+	// Cancellation terminalizes unfulfilled occurrences atomically with the
+	// Pricing-owned subscription transition, but leaves committed orders replayable.
+	cancelDueAt := resumedAt.Add(25 * time.Hour)
+	cancelDue, err := repository.ListDue(ctx, cancelDueAt, 10)
+	if err != nil || len(cancelDue) != 1 || cancelDue[0].SubscriptionID != skipEnrolled.Subscription.ID {
+		t.Fatalf("due schedule for cancellation test: %#v %v", cancelDue, err)
+	}
+	cancelOccurrence, cancelClaimed, err := repository.ClaimDue(ctx, cancelDue[0], "cancel-worker", cancelDueAt, cancelDueAt.Add(5*time.Minute))
+	if err != nil || !cancelClaimed {
+		t.Fatalf("claim occurrence before cancellation: %#v claimed=%v err=%v", cancelOccurrence, cancelClaimed, err)
+	}
+	if _, err = store.CancelServiceSubscription(ctx, customer, skipEnrolled.Subscription.ID,
+		"growth-cancel-subscription-"+seedID, "customer requested cancellation"); err != nil {
+		t.Fatalf("cancel recurring subscription: %v", err)
+	}
+	var cancelledStatus, cancelledError string
+	var cancelledLeaseOwner *string
+	if err = pool.QueryRow(ctx, `SELECT status,last_error_code,lease_owner FROM growth_occurrences WHERE id=$1`,
+		cancelOccurrence.ID).Scan(&cancelledStatus, &cancelledError, &cancelledLeaseOwner); err != nil {
+		t.Fatal(err)
+	}
+	if cancelledStatus != "terminal_failed" || cancelledError != "subscription_cancelled" || cancelledLeaseOwner != nil {
+		t.Fatalf("cancelled occurrence = %q/%q/%v, want terminal_failed/subscription_cancelled/no lease",
+			cancelledStatus, cancelledError, cancelledLeaseOwner)
+	}
+	var cancelledOrderCount int
+	if err = pool.QueryRow(ctx, `SELECT COUNT(*) FROM orders WHERE growth_occurrence_id=$1`, cancelOccurrence.ID).Scan(&cancelledOrderCount); err != nil {
+		t.Fatal(err)
+	}
+	if cancelledOrderCount != 0 {
+		t.Fatalf("cancelled occurrence created %d orders, want 0", cancelledOrderCount)
+	}
+	if _, _, err = store.CreateScheduledOrderForSubscriptionOccurrenceWithContext(
+		ctx, customer, skipEnrolled.Subscription.ID, cancelOccurrence.ID, "cancel-worker",
+		"growth-cancelled-order-"+seedID, cancelOccurrence.ScheduledAt, resolvedContext,
+	); err != marketplace.ErrGrowthOccurrenceLeaseLost {
+		t.Fatalf("cancelled occurrence must not create an order: %v", err)
+	}
+
+	// A later address edit invalidates the pinned context for new orders, but
+	// the already-created occurrence order remains replayable.
+	if _, err = store.ResumeServiceSubscription(ctx, customer, enrolled.Subscription.ID,
+		"growth-resume-before-stale-context-"+seedID, "resume for next occurrence"); err != nil {
+		t.Fatalf("resume subscription for stale-context test: %v", err)
+	}
+	staleDueAt := processingNow.Add(24 * time.Hour)
 	staleDue, err := repository.ListDue(ctx, staleDueAt, 10)
-	if err != nil || len(staleDue) != 1 || staleDue[0].SubscriptionID != skipEnrolled.Subscription.ID {
+	if err != nil || len(staleDue) != 1 || staleDue[0].SubscriptionID != enrolled.Subscription.ID {
 		t.Fatalf("due schedule for stale-context test: %#v %v", staleDue, err)
 	}
 	staleOccurrence, staleClaimed, err := repository.ClaimDue(ctx, staleDue[0], "stale-context-worker", staleDueAt, staleDueAt.Add(5*time.Minute))
@@ -524,7 +567,7 @@ func TestGrowthRecurrencePersistenceAndOccurrenceLeasePostgres(t *testing.T) {
 		t.Fatalf("edited address must invalidate pinned context, got %v", err)
 	}
 	if _, _, err = store.CreateScheduledOrderForSubscriptionOccurrenceWithContext(
-		ctx, customer, skipEnrolled.Subscription.ID, staleOccurrence.ID, "stale-context-worker",
+		ctx, customer, enrolled.Subscription.ID, staleOccurrence.ID, "stale-context-worker",
 		"growth-new-after-context-edit-"+seedID, staleOccurrence.ScheduledAt, resolvedContext,
 	); err != ErrRecurringFulfillmentContextStale {
 		t.Fatalf("new order must fail closed after context edit, got %v", err)
@@ -540,5 +583,4 @@ func TestGrowthRecurrencePersistenceAndOccurrenceLeasePostgres(t *testing.T) {
 	if err != nil || !foundAfterEdit || replayedAfterEdit.ID != order.ID {
 		t.Fatalf("existing occurrence must remain replayable after context edit: %#v found=%v err=%v", replayedAfterEdit, foundAfterEdit, err)
 	}
-
 }
