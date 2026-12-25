@@ -411,6 +411,28 @@ BEGIN
         RAISE EXCEPTION 'growth occurrence identity is immutable';
     END IF;
 
+    IF NEW.status = 'terminal_failed'
+       AND NEW.last_error_code = 'subscription_cancelled'
+       AND OLD.status IN ('pending','retryable_failed','processing','consent_blocked') THEN
+        SELECT state INTO subscription_state
+          FROM service_subscriptions
+         WHERE id = OLD.subscription_id AND tenant_id = OLD.tenant_id;
+        IF subscription_state = 'cancelled'
+           AND NEW.attempt_count = OLD.attempt_count
+           AND NEW.next_attempt_at IS NULL
+           AND NEW.lease_owner IS NULL
+           AND NEW.lease_expires_at IS NULL
+           AND NEW.order_id IS NOT DISTINCT FROM OLD.order_id
+           AND OLD.order_id IS NULL
+           AND NOT EXISTS (
+               SELECT 1 FROM orders existing_order
+               WHERE existing_order.growth_occurrence_id = OLD.id
+           ) THEN
+            RETURN NEW;
+        END IF;
+        RAISE EXCEPTION 'only unfulfilled occurrences may be terminalized by subscription cancellation';
+    END IF;
+
     IF NEW.attempt_count < OLD.attempt_count THEN
         RAISE EXCEPTION 'growth occurrence attempt count cannot decrease';
     END IF;
