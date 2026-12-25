@@ -48,6 +48,13 @@ func newEscrowTestFixture(t *testing.T, mode FakeProviderMode, withMapping bool,
 	tenantID := "escrow-tenant-" + newTestID(t)
 	actor := seedOrderPaymentAttributionCustomer(t, ctx, pool, tenantID)
 	orderID := seedOrderPaymentAttributionOrder(t, ctx, pool, tenantID, actor.SubjectID, "accepted", "OM", "OMR", 5000)
+	var orderTenant, orderMarket, orderCurrency string
+	if err := pool.QueryRow(ctx, `SELECT tenant_id,country_code,currency FROM orders WHERE id=$1`, orderID).Scan(&orderTenant, &orderMarket, &orderCurrency); err != nil {
+		t.Fatal(err)
+	}
+	if orderTenant != tenantID || orderMarket != "OM" || orderCurrency != "OMR" {
+		t.Fatalf("escrow order fixture scope mismatch: tenant=%q market=%q currency=%q", orderTenant, orderMarket, orderCurrency)
+	}
 
 	var debitCode string
 	if withMapping {
@@ -72,6 +79,18 @@ func newEscrowTestFixture(t *testing.T, mode FakeProviderMode, withMapping bool,
 		_ = tx.Rollback(ctx)
 		if resolveErr != nil || resolvedMapping.ID != createdMapping.ID || resolvedMapping.ID == "" {
 			t.Fatalf("explicit escrow mapping must resolve to its persisted identifier: created=%#v resolved=%#v err=%v", createdMapping, resolvedMapping, resolveErr)
+		}
+		snapshotJSON, marshalErr := json.Marshal(escrowPolicySnapshot{
+			Version: "escrow-policy-v1", MarketCode: "OM", Currency: "OMR",
+			LedgerMappingID: resolvedMapping.ID, DebitAccountCode: resolvedMapping.DebitAccountCode,
+			CreditAccountCode: resolvedMapping.CreditAccountCode, ValueClass: resolvedMapping.ValueClass,
+		})
+		if marshalErr != nil {
+			t.Fatal(marshalErr)
+		}
+		var snapshot map[string]any
+		if err := json.Unmarshal(snapshotJSON, &snapshot); err != nil || snapshot["ledger_mapping_id"] != resolvedMapping.ID {
+			t.Fatalf("escrow policy snapshot must preserve the ledger mapping identifier: snapshot=%s err=%v", snapshotJSON, err)
 		}
 	}
 	now := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
