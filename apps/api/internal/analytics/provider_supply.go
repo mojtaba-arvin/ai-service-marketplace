@@ -12,6 +12,11 @@ import (
 
 const ProviderSupplyPolicyVersion = "provider-supply-event-time-v1"
 
+const (
+	providerServiceAreaBaselineEventType = "provider.service_area_baseline"
+	providerServiceAreaCoverageAttestedEventType = "provider.service_area_coverage_attested"
+)
+
 var (
 	ErrProviderSupplySnapshotInput = errors.New("invalid provider supply snapshot input")
 )
