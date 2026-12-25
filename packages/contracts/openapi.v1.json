@@ -10950,6 +10950,119 @@
         },
         "description": "Requires an active platform operator membership and the market:configure grant. Allowed values are production, demo, and test. Existing NULL classifications may be set once; an already configured market cannot be reclassified. New markets must provide traffic_class in their market configuration; there is no production default."
       }
+    },
+    "/v1/customer/notification-preferences/transactional": {
+      "get": {
+        "summary": "Read the authenticated customer's exact-scope transactional notification preference",
+        "operationId": "get_customer_transactional_notification_preference",
+        "tags": [
+          "Notifications"
+        ],
+        "parameters": [
+          {
+            "name": "market_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z]{2,8}$"
+            }
+          },
+          {
+            "name": "locale",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Preference state; configured=false means no explicit preference and is never an opt-in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransactionalNotificationPreference"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      },
+      "put": {
+        "summary": "Set the authenticated customer's exact-scope transactional notification preference",
+        "operationId": "set_customer_transactional_notification_preference",
+        "tags": [
+          "Notifications"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransactionalNotificationPreferenceInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Persisted preference.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransactionalNotificationPreference"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -15891,6 +16004,52 @@
         "properties": {
           "receipt": {
             "$ref": "#/components/schemas/SavedAddressCommandReceipt"
+          }
+        }
+      },
+      "TransactionalNotificationPreferenceInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "market_id",
+          "locale",
+          "enabled"
+        ],
+        "properties": {
+          "market_id": {
+            "type": "string",
+            "pattern": "^[A-Z]{2,8}$"
+          },
+          "locale": {
+            "type": "string",
+            "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "TransactionalNotificationPreference": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "market_id",
+          "locale",
+          "configured"
+        ],
+        "properties": {
+          "market_id": {
+            "type": "string"
+          },
+          "locale": {
+            "type": "string"
+          },
+          "configured": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Present only when the customer has explicitly configured a preference."
           }
         }
       }
