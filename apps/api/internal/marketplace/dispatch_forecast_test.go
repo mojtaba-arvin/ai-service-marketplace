@@ -205,7 +205,7 @@ func TestBuildDispatchSupplyForecastPreservesIndependentGenerations(t *testing.T
 	supply := readyDispatchForecastSupply()
 	demand := readyDispatchForecastDemand(12, 4, 4, 4)
 	demand.GenerationID = "order-demand-generation-7"
-	result := BuildDispatchSupplyForecast(baseDispatchForecastInput(), "om-test-v1", supply, demand)
+	result := BuildDispatchSupplyForecast(baseDispatchForecastInput(), "om-test-v1", "catalog-revision-1", supply, demand)
 	if result.Status != "ready" {
 		t.Fatalf("independent active projection generations should be usable: %#v", result)
 	}
@@ -218,7 +218,7 @@ func TestBuildDispatchSupplyForecastZeroSupplyAndFailClosedSources(t *testing.T)
 	supply := readyDispatchForecastSupply()
 	demand := readyDispatchForecastDemand(4, 1, 1, 2)
 	supply.VerifiedActiveCount = 0
-	result := BuildDispatchSupplyForecast(baseDispatchForecastInput(), "om-test-v1", supply, demand)
+	result := BuildDispatchSupplyForecast(baseDispatchForecastInput(), "om-test-v1", "catalog-revision-1", supply, demand)
 	if result.Status != "ready" || result.RiskLevel != "high" || result.DemandPerVerifiedActiveProvider != nil || result.VerifiedActiveProviderCount == nil || *result.VerifiedActiveProviderCount != 0 || result.EligibleScheduledOrderCount == nil || *result.EligibleScheduledOrderCount != 4 {
 		t.Fatalf("positive demand with zero verified supply must be high risk without an infinite ratio: %#v", result)
 	}
@@ -269,7 +269,7 @@ func TestCorrectedSupplyProjectionDowngradesForecastConfidence(t *testing.T) {
 	supply.LateIncludedEventCount = 1
 	demand := readyDispatchForecastDemand(45, 15, 15, 15)
 	demand.ServiceTo = demand.ServiceFrom.Add(3 * time.Hour)
-	result := BuildDispatchSupplyForecast(baseDispatchForecastInput(), "om-test-v1", supply, demand)
+	result := BuildDispatchSupplyForecast(baseDispatchForecastInput(), "om-test-v1", "catalog-revision-1", supply, demand)
 	if result.Status != "ready" || result.Uncertainty.ConfidenceLevel != "medium" {
 		t.Fatalf("corrected supply must downgrade confidence without hiding a ready result: %#v", result)
 	}
