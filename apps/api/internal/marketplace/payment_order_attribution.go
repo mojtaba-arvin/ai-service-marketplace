@@ -400,7 +400,7 @@ func (s *Store) beginOrderPaymentAuthorizationTx(
 	if err != nil {
 		return PaymentOperation{}, false, orderPaymentSource{}, err
 	}
-	if !orderPaymentStatusEligible(source.Status) || strings.TrimSpace(source.MarketCode) == "" ||
+	if strings.TrimSpace(source.MarketCode) == "" ||
 		ValidateAmount(source.AmountMinor, strings.ToUpper(strings.TrimSpace(source.Currency))) != nil {
 		return PaymentOperation{}, false, orderPaymentSource{}, ErrOrderPaymentSourceIneligible
 	}
@@ -456,6 +456,11 @@ func (s *Store) beginOrderPaymentAuthorizationTx(
 	}
 	if err != nil {
 		return PaymentOperation{}, false, orderPaymentSource{}, err
+	}
+	// Replays of an existing operation remain readable after an order status
+	// transition. Only creation of a new payment operation is status-gated.
+	if !orderPaymentStatusEligible(source.Status) {
+		return PaymentOperation{}, false, orderPaymentSource{}, ErrOrderPaymentSourceIneligible
 	}
 
 	eventID, err := newID()
