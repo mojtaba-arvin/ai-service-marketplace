@@ -76,16 +76,16 @@ func writeDispatchForecastCatalog(t *testing.T, directory string, withArea bool)
 		regionCode := fmt.Sprintf("region-%d", i)
 		cityCode := fmt.Sprintf("city-%d", i)
 		nodes = append(nodes, map[string]any{
-			"code": regionCode, "level": "region", "active": true,
+			"code": regionCode, "level": "region", "active": true, "sort_order": i,
 			"labels": map[string]string{"en": fmt.Sprintf("Region %d", i)},
 		})
 		nodes = append(nodes, map[string]any{
-			"code": cityCode, "parent_code": regionCode, "level": "city", "active": true,
+			"code": cityCode, "parent_code": regionCode, "level": "city", "active": true, "sort_order": i,
 			"labels": map[string]string{"en": fmt.Sprintf("City %d", i)},
 		})
 		if withArea {
 			nodes = append(nodes, map[string]any{
-				"code": fmt.Sprintf("area-%d", i), "parent_code": cityCode, "level": "area", "active": true,
+				"code": fmt.Sprintf("area-%d", i), "parent_code": cityCode, "level": "area", "active": true, "sort_order": i,
 				"labels": map[string]string{"en": fmt.Sprintf("Area %d", i)},
 			})
 		}
