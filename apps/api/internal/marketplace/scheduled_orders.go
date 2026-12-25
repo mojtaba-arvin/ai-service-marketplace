@@ -21,6 +21,24 @@ var (
  ErrServiceFormAnswersInvalid = errors.New("service form answers are invalid")
 )
 
+func scheduledOrderRegionalEventDimensions(directory,marketCode,regionCode,cityCode,areaCode string) (map[string]any,string) {
+	marketCode,err:=normalizeProviderMarketCode(marketCode)
+	if err!=nil { return nil,"node_unavailable" }
+	regionCode=strings.TrimSpace(regionCode)
+	cityCode=strings.TrimSpace(cityCode)
+	areaCode=strings.TrimSpace(areaCode)
+	if !geographyNodeCodePattern.MatchString(regionCode) ||
+		!geographyNodeCodePattern.MatchString(cityCode) ||
+		!geographyNodeCodePattern.MatchString(areaCode) {
+		return nil,"node_unavailable"
+	}
+	if err=validateProviderServiceAreaCatalog(directory,marketCode,regionCode,cityCode,areaCode);err!=nil {
+		if errors.Is(err,ErrGeographyCatalogUnavailable) { return nil,"catalog_unavailable" }
+		return nil,"node_unavailable"
+	}
+	return map[string]any{"region_code":regionCode,"city_code":cityCode,"area_code":areaCode},"validated"
+}
+
 func validOrderArea(country,region,city,area string) bool {
 	if len(country)!=2 || country[0]<'A' || country[0]>'Z' || country[1]<'A' || country[1]>'Z' { return false }
 	return region!="" && city!="" && area!="" && len(region)<=100 && len(city)<=100 && len(area)<=100
@@ -256,17 +274,17 @@ func (s *Store) createScheduledOrderWithTx(ctx context.Context, tx pgx.Tx, actor
 
 	// Booking creation does not represent a payment authorization or funds hold.
 	// Financial postings are created only by an explicit payment workflow.
+	regionalDimensions,regionalDimensionsStatus:=scheduledOrderRegionalEventDimensions(GeographyCatalogDirectory(),country,region,city,area)
 	eventData:=map[string]any{
 		"order_id":id,
 		"status":"requested",
 		"price_version_id":version.ID,
 		"scheduled_at":scheduledAt,
-		// These validated service-area codes are non-PII dimensions already
-		// persisted on the order; never copy address or coordinate data.
-		"region_code":region,
-		"city_code":city,
-		"area_code":area,
+		// Never publish order location text as geography codes. Include the
+		// dimensions only after the market catalog verifies the full hierarchy.
+		"regional_dimensions_status":regionalDimensionsStatus,
 	}
+	for key,value:=range regionalDimensions { eventData[key]=value }
 	if formID!="" { eventData["service_form_version_id"]=formID }
 	payload,err:=json.Marshal(eventData)
 	if err!=nil { return Order{},false,err }
