@@ -178,7 +178,7 @@ func (s *Store) CreateDispatchOffers(ctx context.Context,actor Actor,orderID str
 		if hasLocale {
 			notificationPayload,notificationErr:=json.Marshal(map[string]any{"offer_id":offer.ID,"order_id":orderID,"expires_at":expiresAt.UTC()})
 			if notificationErr!=nil { return nil,notificationErr }
-			if err=appendTransactionalNotification(ctx,tx,orderTenantID,providerIdentity,country,locale,"dispatch.offer_created",notificationPayload); err!=nil {
+			if err=appendTransactionalNotification(ctx,tx,orderTenantID,providerIdentityByID[providerID],country,locale,"dispatch.offer_created",notificationPayload); err!=nil {
 				return nil,err
 			}
 		}
