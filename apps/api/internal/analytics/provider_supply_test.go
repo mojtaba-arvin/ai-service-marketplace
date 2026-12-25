@@ -110,3 +110,35 @@ func TestBuildProviderSupplySnapshotRejectsInvalidInput(t *testing.T) {
 	_,err:=BuildProviderSupplySnapshot("","OM",time.Now(),true,false,0,nil)
 	if !errors.Is(err,ErrProviderSupplySnapshotInput) { t.Fatalf("missing tenant must be rejected: %v",err) }
 }
+
+
+func TestBuildRegionalProviderSupplySnapshotDeduplicatesAndTracksServiceAreaLifecycle(t *testing.T) {
+	base:=time.Date(2026,12,1,0,0,0,0,time.UTC)
+	prev:=providerSupplyEventData{RegionCode:"region-1",CityCode:"city-1",AreaCode:"area-1",Active:true,Version:1}
+	prevInactive:=providerSupplyEventData{RegionCode:"region-2",CityCode:"city-2",AreaCode:"area-2",Active:false,Version:3}
+	makeLifecycle:=func(id,typ string,at time.Time)RegionalProviderSupplyEvent{
+		return RegionalProviderSupplyEvent{ID:id,TenantID:"tenant-1",MarketCode:"OM",TrafficClass:"production",Type:typ,OccurredAt:at,
+			Data:providerSupplyEventData{ProviderID:"provider-a"}}
+	}
+	makeArea:=func(id,action,region,city,area string,active bool,version int,at time.Time,previous *providerSupplyEventData)RegionalProviderSupplyEvent{
+		d:=providerSupplyEventData{ProviderID:"provider-a",ServiceAreaID:"sa-1",Action:action,RegionCode:region,CityCode:city,AreaCode:area,Active:active,Version:version}
+		if previous!=nil{d.PreviousRegionCode=previous.RegionCode;d.PreviousCityCode=previous.CityCode;d.PreviousAreaCode=previous.AreaCode;d.PreviousActive=&previous.Active;d.PreviousVersion=&previous.Version}
+		return RegionalProviderSupplyEvent{ID:id,TenantID:"tenant-1",MarketCode:"OM",TrafficClass:"production",Type:"provider.service_area_changed",OccurredAt:at,Data:d}
+	}
+	events:=[]RegionalProviderSupplyEvent{
+		makeLifecycle("v","provider.verified",base),makeLifecycle("a","provider.activated",base.Add(time.Minute)),
+		makeArea("create","created","region-1","city-1","area-1",true,1,base.Add(2*time.Minute),nil),
+		makeArea("move","updated","region-2","city-2","area-2",true,2,base.Add(3*time.Minute),&prev),
+		makeArea("deactivate","deactivated","region-2","city-2","area-2",false,3,base.Add(4*time.Minute),func()*providerSupplyEventData{x:=providerSupplyEventData{RegionCode:"region-2",CityCode:"city-2",AreaCode:"area-2",Active:true,Version:2};return &x}()),
+		makeArea("reactivate","reactivated","region-2","city-2","area-2",true,4,base.Add(5*time.Minute),&prevInactive),
+	}
+	old,err:=BuildRegionalProviderSupplySnapshot("tenant-1","OM","production","region-1","","",base.Add(time.Hour),true,true,false,0,events)
+	if err!=nil||old.Status!="available"||old.VerifiedActiveCount!=0{t.Fatalf("moved provider must leave old region: %+v err=%v",old,err)}
+	current,err:=BuildRegionalProviderSupplySnapshot("tenant-1","OM","production","region-2","","",base.Add(time.Hour),true,true,false,0,events)
+	if err!=nil||current.VerifiedActiveCount!=1{t.Fatalf("reactivated provider must count in new region: %+v err=%v",current,err)}
+	closed,err:=BuildRegionalProviderSupplySnapshot("tenant-1","OM","production","region-2","","",base.Add(4*time.Minute+time.Second),true,true,false,0,events)
+	if err!=nil||closed.VerifiedActiveCount!=0{t.Fatalf("deactivation must remove regional supply: %+v err=%v",closed,err)}
+	unattested,err:=BuildRegionalProviderSupplySnapshot("tenant-1","OM","production","region-2","","",base.Add(time.Hour),true,false,false,0,events)
+	if err!=nil||unattested.Status!="incomplete"||unattested.SourceCoverageStatus!="unattested"||unattested.VerifiedActiveCount!=1{
+		t.Fatalf("unattested source must expose provisional count as incomplete: %+v err=%v",unattested,err)}
+}
