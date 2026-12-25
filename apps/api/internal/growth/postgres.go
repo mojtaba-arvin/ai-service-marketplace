@@ -48,6 +48,33 @@ func NewPostgresRepository(db *pgxpool.Pool) (*PostgresRepository, error) {
 	return &PostgresRepository{DB: db}, nil
 }
 
+ // CancelSubscriptionOccurrencesTx is invoked by Pricing's existing cancel
+ // command in the same transaction. It terminalizes only occurrences for
+ // which Orders has not committed an order; committed orders remain replayable.
+func CancelSubscriptionOccurrencesTx(ctx context.Context, tx pgx.Tx, tenantID, subscriptionID string) error {
+	if tx == nil || strings.TrimSpace(tenantID) == "" || strings.TrimSpace(subscriptionID) == "" {
+		return ErrInvalidOccurrenceFailure
+	}
+	_, err := tx.Exec(ctx, `
+		UPDATE growth_occurrences occurrence
+		SET status = 'terminal_failed',
+		    next_attempt_at = NULL,
+		    last_error_code = 'subscription_cancelled',
+		    lease_owner = NULL,
+		    lease_expires_at = NULL,
+		    updated_at = now()
+		WHERE occurrence.tenant_id = $1
+		  AND occurrence.subscription_id = $2
+		  AND occurrence.status IN ('pending','retryable_failed','processing','consent_blocked')
+		  AND NOT EXISTS (
+		      SELECT 1 FROM orders existing_order
+		      WHERE existing_order.growth_occurrence_id = occurrence.id
+		  )
+	`, tenantID, subscriptionID)
+	return err
+}
+
+
 // CreatePolicy persists an immutable customer-approved policy and its initial
 // cursor while holding the Pricing-owned subscription row lock. Tenant and
 // customer identity are supplied by the authenticated application boundary.
