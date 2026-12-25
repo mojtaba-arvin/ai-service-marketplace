@@ -541,3 +541,57 @@ func TestEscrowRequestedHoldFailsClosedWhenOrderBecomesIneligiblePostgres(t *tes
 		t.Fatalf("pending payment operation status=%s, want failed", paymentStatus)
 	}
 }
+
+
+func TestEscrowHoldRejectsWrongScopeAndChangedSourceReplayPostgres(t *testing.T) {
+	f := newEscrowTestFixture(t, FakeProviderSuccess, true, nil)
+	defer f.close()
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+
+	key := "escrow-scope-" + newTestID(t)
+	created, wasCreated, err := f.service.CreateHold(ctx, f.actor, f.orderID, key)
+	if err != nil || !wasCreated || created.Status != "held" {
+		t.Fatalf("create initial hold: hold=%#v created=%v err=%v", created, wasCreated, err)
+	}
+
+	// A policy update does not rewrite a completed idempotent operation. The
+	// original immutable policy snapshot remains the authority for its replay.
+	f.service.PolicyResolver = EscrowPolicyResolverFunc(func(_ context.Context, _ string, market, currency string) (EscrowPolicy, error) {
+		return EscrowPolicy{Version: "escrow-policy-v2", MarketCode: market, Currency: currency}, nil
+	})
+	replayed, wasCreated, err := f.service.CreateHold(ctx, f.actor, f.orderID, key)
+	if err != nil || wasCreated || replayed.ID != created.ID || replayed.PolicyVersion != created.PolicyVersion || replayed.PolicyVersion == "escrow-policy-v2" {
+		t.Fatalf("policy-version replay changed the original snapshot: hold=%#v created=%v err=%v", replayed, wasCreated, err)
+	}
+	if f.provider.Calls() != 1 {
+		t.Fatalf("policy-version replay called provider again: calls=%d", f.provider.Calls())
+	}
+
+	wrongTenant := Actor{SubjectID: "other-customer", TenantID: "other-tenant", Role: RoleCustomer}
+	if _, _, err = f.service.CreateHold(ctx, wrongTenant, f.orderID, key); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("wrong tenant/identity must be forbidden: %v", err)
+	}
+
+	otherOrderID := seedOrderPaymentAttributionOrder(t, ctx, f.pool, f.actor.TenantID, f.actor.SubjectID, "accepted", "OM", "OMR", 5000)
+	if _, _, err = f.service.CreateHold(ctx, f.actor, otherOrderID, key); !errors.Is(err, ErrPaymentOperationConflict) {
+		t.Fatalf("same key on a different order must conflict: %v", err)
+	}
+
+	if _, err = f.pool.Exec(ctx, `UPDATE orders SET amount_minor=amount_minor+100 WHERE id=$1`, f.orderID); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err = f.service.CreateHold(ctx, f.actor, f.orderID, key); !errors.Is(err, ErrPaymentOperationConflict) {
+		t.Fatalf("changed source amount must conflict with the original operation: %v", err)
+	}
+
+	if _, err = f.pool.Exec(ctx, `UPDATE orders SET currency='USD' WHERE id=$1`, f.orderID); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err = f.service.CreateHold(ctx, f.actor, f.orderID, key); !errors.Is(err, ErrOrderPaymentSourceIneligible) {
+		t.Fatalf("currency no longer matching the market must fail closed: %v", err)
+	}
+	if f.provider.Calls() != 1 {
+		t.Fatalf("invalid replay inputs reached provider: calls=%d", f.provider.Calls())
+	}
+}
