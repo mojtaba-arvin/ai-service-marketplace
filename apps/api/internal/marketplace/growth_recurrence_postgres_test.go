@@ -347,4 +347,100 @@ func TestGrowthRecurrencePersistenceAndOccurrenceLeasePostgres(t *testing.T) {
 	if _, _, err = repository.CreatePolicy(ctx, tenantID, enrolled.Subscription.ID, otherCustomerID, policy, anchorAt, approvedAt); err == nil {
 		t.Fatal("a different customer must not approve recurrence policy for this subscription")
 	}
+
+	// A pause that wins after a worker claim must suspend, not consume, the
+	// current retry attempt. A fast resume before lease release is also safe.
+	if _, err = store.ResumeServiceSubscription(ctx, customer, enrolled.Subscription.ID, "growth-subscription-resume-1", "resume for retry test"); err != nil {
+		t.Fatalf("resume subscription for pause-aware retry test: %v", err)
+	}
+	retryDueAt := time.Now().UTC().Add(48 * time.Hour)
+	retrySchedules, err := repository.ListDue(ctx, retryDueAt, 10)
+	if err != nil || len(retrySchedules) != 1 {
+		t.Fatalf("second occurrence should be due for retry test: %#v %v", retrySchedules, err)
+	}
+	claimedOccurrence, claimed, err := repository.ClaimDue(ctx, retrySchedules[0], "pause-worker", retryDueAt, retryDueAt.Add(5*time.Minute))
+	if err != nil || !claimed || claimedOccurrence.AttemptCount != 1 {
+		t.Fatalf("claim before pause: occurrence=%#v claimed=%v err=%v", claimedOccurrence, claimed, err)
+	}
+	if _, err = store.PauseServiceSubscription(ctx, customer, enrolled.Subscription.ID, "growth-subscription-pause-2", "pause during claimed occurrence"); err != nil {
+		t.Fatalf("pause during claimed occurrence: %v", err)
+	}
+	if err = repository.ReleasePausedLease(ctx, tenantID, claimedOccurrence.ID, "pause-worker"); err != nil {
+		t.Fatalf("release occurrence lease after pause: %v", err)
+	}
+	var pausedStatus, pausedError string
+	var pausedAttempts int
+	if err = pool.QueryRow(ctx, `SELECT status,last_error_code,attempt_count FROM growth_occurrences WHERE id=$1`,
+		claimedOccurrence.ID).Scan(&pausedStatus, &pausedError, &pausedAttempts); err != nil {
+		t.Fatal(err)
+	}
+	if pausedStatus != "pending" || pausedError != "subscription_paused" || pausedAttempts != 1 {
+		t.Fatalf("paused occurrence state = %q/%q/%d, want pending/subscription_paused/1", pausedStatus, pausedError, pausedAttempts)
+	}
+	if _, err = store.ResumeServiceSubscription(ctx, customer, enrolled.Subscription.ID, "growth-subscription-resume-2", "resume same occurrence"); err != nil {
+		t.Fatalf("resume same occurrence: %v", err)
+	}
+	retrySchedules, err = repository.ListDue(ctx, retryDueAt.Add(10*time.Minute), 10)
+	if err != nil || len(retrySchedules) != 1 {
+		t.Fatalf("same occurrence should resume after pause: %#v %v", retrySchedules, err)
+	}
+	resumedOccurrence, claimed, err := repository.ClaimDue(ctx, retrySchedules[0], "resume-worker", retryDueAt.Add(10*time.Minute), retryDueAt.Add(15*time.Minute))
+	if err != nil || !claimed || resumedOccurrence.ID != claimedOccurrence.ID || resumedOccurrence.AttemptCount != 1 {
+		t.Fatalf("resume must preserve occurrence identity and attempt budget: occurrence=%#v claimed=%v err=%v", resumedOccurrence, claimed, err)
+	}
+	if err = repository.MarkFailure(ctx, tenantID, resumedOccurrence.ID, "resume-worker", growth.OccurrenceTerminalFailed, "test_terminal", nil); err != nil {
+		t.Fatalf("close retry test occurrence: %v", err)
+	}
+
+	// An occurrence that became due while paused, but has no durable occurrence
+	// record, is skipped to the first future instant after resume.
+	skipEnrolled, err := store.EnrollServicePackage(ctx, customer, published.ID, "growth-skip-subscription-enroll", time.Now().UTC().Add(time.Hour))
+	if err != nil {
+		t.Fatalf("enroll skip-test subscription: %v", err)
+	}
+	if _, err = store.ApproveServiceSubscription(ctx, customer, skipEnrolled.Subscription.ID, skipEnrolled.Subscription.SnapshotSHA256, "growth-skip-subscription-approve"); err != nil {
+		t.Fatalf("approve skip-test subscription: %v", err)
+	}
+	skipApprovedAt := time.Now().UTC().Truncate(time.Microsecond)
+	skipAnchorAt := skipApprovedAt.Add(-24*time.Hour + time.Second)
+	skipPolicy := policy
+	skipPolicy.Reference = "package-version-" + published.ID + "-pause-skip"
+	if _, _, err = repository.CreatePolicy(ctx, tenantID, skipEnrolled.Subscription.ID, customerID, skipPolicy, skipAnchorAt, skipApprovedAt); err != nil {
+		t.Fatalf("create pause-skip recurrence policy: %v", err)
+	}
+	if _, err = store.PauseServiceSubscription(ctx, customer, skipEnrolled.Subscription.ID, "growth-skip-subscription-pause", "pause across first occurrence"); err != nil {
+		t.Fatalf("pause skip-test subscription: %v", err)
+	}
+	time.Sleep(1100 * time.Millisecond)
+	if _, err = store.ResumeServiceSubscription(ctx, customer, skipEnrolled.Subscription.ID, "growth-skip-subscription-resume", "resume after missed occurrence"); err != nil {
+		t.Fatalf("resume skip-test subscription: %v", err)
+	}
+	resumedAt := time.Now().UTC()
+	dueAfterSkip, err := repository.ListDue(ctx, resumedAt.Add(time.Second), 10)
+	if err != nil {
+		t.Fatalf("list due schedules after pause skip: %v", err)
+	}
+	for _, dueItem := range dueAfterSkip {
+		if dueItem.SubscriptionID == skipEnrolled.Subscription.ID {
+			t.Fatalf("missed paused occurrence must not be generated: %#v", dueItem)
+		}
+	}
+	var skippedFrom, skippedTo int64
+	var skippedAt time.Time
+	if err = pool.QueryRow(ctx, `SELECT from_ordinal,to_ordinal,to_scheduled_at
+		FROM growth_occurrence_skips WHERE tenant_id=$1 AND subscription_id=$2`,
+		tenantID, skipEnrolled.Subscription.ID).Scan(&skippedFrom, &skippedTo, &skippedAt); err != nil {
+		t.Fatalf("read occurrence skip audit: %v", err)
+	}
+	if skippedFrom != 1 || skippedTo != 2 || !skippedAt.After(resumedAt) {
+		t.Fatalf("pause skip audit = %d->%d at %s, want 1->2 after %s", skippedFrom, skippedTo, skippedAt, resumedAt)
+	}
+	var skippedOccurrenceCount int
+	if err = pool.QueryRow(ctx, `SELECT COUNT(*) FROM growth_occurrences WHERE tenant_id=$1 AND subscription_id=$2`,
+		tenantID, skipEnrolled.Subscription.ID).Scan(&skippedOccurrenceCount); err != nil {
+		t.Fatal(err)
+	}
+	if skippedOccurrenceCount != 0 {
+		t.Fatalf("skipped schedule must not create an occurrence record, got %d", skippedOccurrenceCount)
+	}
 }

@@ -205,10 +205,18 @@ BEGIN
         SELECT state INTO subscription_state
           FROM service_subscriptions
          WHERE id = OLD.subscription_id AND tenant_id = OLD.tenant_id;
-        IF subscription_state IS DISTINCT FROM 'paused'
+        IF subscription_state NOT IN ('paused','active')
            OR NEW.last_error_code IS DISTINCT FROM 'subscription_paused'
            OR NEW.attempt_count <> OLD.attempt_count
-           OR OLD.lease_owner IS NULL THEN
+           OR OLD.lease_owner IS NULL
+           OR OLD.last_attempt_at IS NULL
+           OR NOT EXISTS (
+               SELECT 1 FROM service_subscription_transitions p
+               WHERE p.subscription_id = OLD.subscription_id
+                 AND p.tenant_id = OLD.tenant_id
+                 AND p.from_state = 'active' AND p.to_state = 'paused'
+                 AND p.created_at >= OLD.last_attempt_at
+           ) THEN
             RAISE EXCEPTION 'a processing occurrence may be suspended only by a Pricing pause without consuming an attempt';
         END IF;
     END IF;

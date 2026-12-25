@@ -456,9 +456,9 @@ func (r *PostgresRepository) MarkFailure(
 	return nil
 }
 
-// ReleasePausedLease returns a claimed occurrence to pending only when the
-// Pricing-owned subscription is paused. The retry attempt is not consumed;
-// cancellation or any other state leaves the lease to expire without retry.
+// ReleasePausedLease returns a claimed occurrence to pending when a Pricing
+// pause transition won after the attempt began. It also handles a rapid resume
+// before this method runs; cancellation and other terminal states are excluded.
 func (r *PostgresRepository) ReleasePausedLease(ctx context.Context, tenantID, occurrenceID, workerID string) error {
 	if r == nil || r.DB == nil {
 		return ErrPostgresRepositoryUnavailable
@@ -475,7 +475,14 @@ func (r *PostgresRepository) ReleasePausedLease(ctx context.Context, tenantID, o
 		WHERE o.tenant_id = $1 AND o.id = $2
 		  AND o.lease_owner = $3 AND o.status = 'processing'
 		  AND s.id = o.subscription_id AND s.tenant_id = o.tenant_id
-		  AND s.state = 'paused'
+		  AND s.state IN ('paused','active')
+		  AND o.last_attempt_at IS NOT NULL
+		  AND EXISTS (
+		    SELECT 1 FROM service_subscription_transitions p
+		    WHERE p.subscription_id = s.id AND p.tenant_id = s.tenant_id
+		      AND p.from_state = 'active' AND p.to_state = 'paused'
+		      AND p.created_at >= o.last_attempt_at
+		  )
 	`, tenantID, occurrenceID, workerID)
 	return err
 }
