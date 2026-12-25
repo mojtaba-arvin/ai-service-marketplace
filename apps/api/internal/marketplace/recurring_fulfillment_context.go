@@ -233,9 +233,6 @@ func (s *Store) CreateScheduledOrderForSubscriptionOccurrenceWithContext(ctx con
 	if subscription.CustomerIdentityID != actor.SubjectID {
 		return Order{}, false, ErrForbidden
 	}
-	if subscription.State != "active" {
-		return Order{}, false, ErrServiceSubscriptionStateConflict
-	}
 	var storedKey, occurrenceStatus, leaseOwner string
 	var storedScheduledAt time.Time
 	var leaseExpiresAt *time.Time
@@ -269,6 +266,12 @@ func (s *Store) CreateScheduledOrderForSubscriptionOccurrenceWithContext(ctx con
 			return Order{}, false, err
 		}
 		return existing, false, nil
+	}
+	if subscription.State == "cancelled" {
+		return Order{}, false, ErrServiceSubscriptionCancelled
+	}
+	if subscription.State != "active" {
+		return Order{}, false, ErrServiceSubscriptionStateConflict
 	}
 	resolved, err := resolveRecurringFulfillmentContextTx(ctx, tx, actor, subscriptionID, pkg,
 		expected.ContextOrderID, expected.GeographyCatalogVersion)
