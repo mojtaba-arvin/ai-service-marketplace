@@ -22,6 +22,79 @@ func installProviderServiceAreaMigration(t *testing.T, ctx context.Context, pool
     }
 }
 
+type providerServiceAreaEventEnvelope struct {
+    ID string `json:"id"`
+    Type string `json:"type"`
+    Version int `json:"version"`
+    OccurredAt time.Time `json:"occurred_at"`
+    TenantID string `json:"tenant_id"`
+    Aggregate struct {
+        Type string `json:"type"`
+        ID string `json:"id"`
+    } `json:"aggregate"`
+    Data map[string]any `json:"data"`
+    Metadata map[string]string `json:"metadata"`
+}
+
+func providerServiceAreaEventCount(t *testing.T, ctx context.Context, pool *pgxpool.Pool, serviceAreaID string) int {
+    t.Helper()
+    var count int
+    if err := pool.QueryRow(ctx, `
+        SELECT count(*) FROM outbox_events
+        WHERE aggregate_type='provider_service_area' AND aggregate_id=$1
+          AND event_type='provider.service_area_changed'
+    `, serviceAreaID).Scan(&count); err != nil {
+        t.Fatal(err)
+    }
+    return count
+}
+
+func assertProviderServiceAreaEvent(t *testing.T, ctx context.Context, pool *pgxpool.Pool, serviceAreaID, providerID, tenantID, marketCode, action, regionCode, cityCode, areaCode string, version int, active bool, previousArea string, previousActive *bool) {
+    t.Helper()
+    var raw []byte
+    if err := pool.QueryRow(ctx, `
+        SELECT payload FROM outbox_events
+        WHERE aggregate_type='provider_service_area' AND aggregate_id=$1
+          AND event_type='provider.service_area_changed'
+        ORDER BY id DESC LIMIT 1
+    `, serviceAreaID).Scan(&raw); err != nil {
+        t.Fatal(err)
+    }
+    var event providerServiceAreaEventEnvelope
+    if err := json.Unmarshal(raw, &event); err != nil {
+        t.Fatalf("decode provider service-area event: %v", err)
+    }
+    if event.ID == "" || event.Type != "provider.service_area_changed" || event.Version != 1 || event.OccurredAt.IsZero() ||
+        event.TenantID != tenantID || event.Aggregate.Type != "provider_service_area" || event.Aggregate.ID != serviceAreaID {
+        t.Fatalf("invalid provider service-area event envelope: %#v", event)
+    }
+    if event.Metadata["market_code"] != marketCode || event.Metadata["traffic_class"] != "test" {
+        t.Fatalf("event market metadata = %#v; want market=%q traffic_class=test", event.Metadata, marketCode)
+    }
+    if event.Data["provider_id"] != providerID || event.Data["service_area_id"] != serviceAreaID ||
+        event.Data["action"] != action || event.Data["region_code"] != regionCode ||
+        event.Data["city_code"] != cityCode || event.Data["area_code"] != areaCode ||
+        event.Data["active"] != active || event.Data["version"] != float64(version) {
+        t.Fatalf("event data = %#v; want provider=%q action=%q scope=%s/%s/%s version=%d active=%v",
+            event.Data, providerID, action, regionCode, cityCode, areaCode, version, active)
+    }
+    if previousArea != "" && event.Data["previous_area_code"] != previousArea {
+        t.Fatalf("previous area = %#v; want %q", event.Data["previous_area_code"], previousArea)
+    }
+    if previousActive != nil && event.Data["previous_active"] != *previousActive {
+        t.Fatalf("previous active = %#v; want %v", event.Data["previous_active"], *previousActive)
+    }
+    encoded, err := json.Marshal(event.Data)
+    if err != nil {
+        t.Fatal(err)
+    }
+    for _, forbidden := range []string{"phone", "email", "address", "latitude", "longitude", "credential", "evidence"} {
+        if strings.Contains(strings.ToLower(string(encoded)), forbidden) {
+            t.Fatalf("provider service-area event contains forbidden field token %q: %s", forbidden, encoded)
+        }
+    }
+}
+
 func enrollProviderMarketForTest(t *testing.T, ctx context.Context, pool *pgxpool.Pool, store *Store, actor Actor, marketCode string) {
     t.Helper()
     if _,err := pool.Exec(ctx,`INSERT INTO markets(code,default_locale,currency,timezone,policy_version,enabled) VALUES($1,'en','USD','UTC','service-area-test-1',true) ON CONFLICT(code) DO NOTHING`,marketCode); err != nil { t.Fatal(err) }
