@@ -109,19 +109,17 @@ func (s *PostgresTransactionalPreferenceStore) SetTransactionalEnabled(
 		return err
 	}
 
-	var membershipExists bool
+	var membershipID string
 	err = tx.QueryRow(ctx, `
-		SELECT EXISTS(
-			SELECT 1 FROM identity_memberships
-			WHERE identity_id=$1 AND tenant_id=$2 AND role=$3 AND status='active'
-			FOR SHARE
-		)
-	`, recipientID, tenantID, actorRole).Scan(&membershipExists)
+		SELECT id FROM identity_memberships
+		WHERE identity_id=$1 AND tenant_id=$2 AND role=$3 AND status='active'
+		ORDER BY id LIMIT 1 FOR SHARE
+	`, recipientID, tenantID, actorRole).Scan(&membershipID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrPreferenceMembershipUnavailable
+	}
 	if err != nil {
 		return err
-	}
-	if !membershipExists {
-		return ErrPreferenceMembershipUnavailable
 	}
 
 	var persisted bool
