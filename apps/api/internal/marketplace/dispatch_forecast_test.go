@@ -231,6 +231,9 @@ func TestBuildDispatchSupplyForecastZeroSupplyAndFailClosedSources(t *testing.T)
 	}{
 		{name: "unattested supply", mutateSupply: func(s *analytics.RegionalProviderSupplySnapshot) { s.SourceCoverageStatus = "unattested" }, wantReason: "supply_coverage_unattested"},
 		{name: "supply gap", mutateSupply: func(s *analytics.RegionalProviderSupplySnapshot) { s.SourceCoverageGapCount = 1 }, wantReason: "supply_coverage_unattested"},
+		{name: "missing baseline provenance", mutateSupply: func(s *analytics.RegionalProviderSupplySnapshot) { s.BaselineID = "" }, wantReason: "supply_baseline_provenance_incomplete"},
+		{name: "baseline area count mismatch", mutateSupply: func(s *analytics.RegionalProviderSupplySnapshot) { s.ObservedBaselineAreaCount = 10 }, wantReason: "supply_baseline_provenance_incomplete"},
+		{name: "catalog revision mismatch", mutateSupply: func(s *analytics.RegionalProviderSupplySnapshot) { s.CatalogRevision = "old-catalog-revision" }, wantReason: "supply_geography_catalog_revision_mismatch"},
 		{name: "demand not ready", mutateDemand: func(d *analytics.RegionalOrderDemandSnapshot) { d.DataReady = false }, wantReason: "demand_projection_not_ready"},
 		{name: "inactive demand generation", mutateDemand: func(d *analytics.RegionalOrderDemandSnapshot) { d.GenerationStatus = "superseded" }, wantReason: "demand_generation_not_active"},
 		{name: "missing geography", mutateDemand: func(d *analytics.RegionalOrderDemandSnapshot) { d.MissingRegionalMetadataEventCount = 1 }, wantReason: "demand_source_quality_incomplete"},
