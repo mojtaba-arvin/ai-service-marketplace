@@ -124,14 +124,16 @@ func TestCustomerScheduledOrderAggregatePostgres(t *testing.T) {
 	// A classified market must be copied from persisted market configuration,
 	// never guessed from the caller or deployment environment.
 	trafficMarket := ""
-	for _,candidate := range []string{"ZZ","QZ","ZX","QQ","XQ","XZ","ZQ","QX"} {
-		var exists bool
-		if err=pool.QueryRow(ctx,`SELECT EXISTS(SELECT 1 FROM markets WHERE code=$1)`,candidate).Scan(&exists);err!=nil { t.Fatal(err) }
-		if !exists { trafficMarket=candidate; break }
+	for attempt:=0;attempt<256;attempt++ {
+		trafficSuffix,trafficErr:=newID()
+		if trafficErr!=nil { t.Fatal(trafficErr) }
+		candidate:=strings.NewReplacer("0","A","1","B","2","C","3","D","4","E","5","F","6","G","7","H","8","I","9","J","a","K","b","L","c","M","d","N","e","O","f","P").Replace(strings.ToLower(trafficSuffix[:2]))
+		tag,insertErr:=pool.Exec(ctx,`INSERT INTO markets(code,default_locale,currency,timezone,policy_version,enabled,traffic_class)
+			VALUES($1,'en','OMR','Asia/Muscat','scheduled-traffic-test-v1',true,'test') ON CONFLICT(code) DO NOTHING`,candidate)
+		if insertErr!=nil { t.Fatal(insertErr) }
+		if tag.RowsAffected()==1 { trafficMarket=candidate; break }
 	}
-	if trafficMarket=="" { t.Fatal("could not find an unused market code for traffic-class event verification") }
-	if _,err=pool.Exec(ctx,`INSERT INTO markets(code,default_locale,currency,timezone,policy_version,enabled,traffic_class)
-		VALUES($1,'en','OMR','Asia/Muscat','scheduled-traffic-test-v1',true,'test')`,trafficMarket);err!=nil { t.Fatal(err) }
+	if trafficMarket=="" { t.Fatal("could not allocate a unique market code for traffic-class event verification") }
 	if _,err=pool.Exec(ctx,`INSERT INTO market_locales(market_code,locale,is_default) VALUES($1,'en',true)`,trafficMarket);err!=nil { t.Fatal(err) }
 	if _,err=pool.Exec(ctx,`INSERT INTO market_category_visibility(market_code,category_id,visible) VALUES($1,$2,true)`,trafficMarket,category.ID);err!=nil { t.Fatal(err) }
 	trafficOrder,trafficCreated,trafficErr:=store.CreateScheduledOrder(ctx,customer,
