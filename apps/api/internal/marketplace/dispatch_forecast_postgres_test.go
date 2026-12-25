@@ -40,7 +40,7 @@ func TestDispatchSupplyForecastAuthorizationAndGeographyFailClosedPostgres(t *te
 	}
 	defer pool.Close()
 
-	for _, name := range []string{"001_walking_skeleton.sql", "002_identity.sql", "004_catalog.sql", "007_market_config.sql", "031_operator_action_grants.sql", "079_notification_preferences.sql", "080_dispatch_capacity_controls.sql"} {
+	for _, name := range []string{"001_walking_skeleton.sql", "002_identity.sql", "004_catalog.sql", "007_market_config.sql", "079_notification_preferences.sql"} {
 		raw, readErr := os.ReadFile(filepath.Join("..", "..", "migrations", name))
 		if readErr != nil {
 			t.Fatal(readErr)
@@ -53,6 +53,13 @@ func TestDispatchSupplyForecastAuthorizationAndGeographyFailClosedPostgres(t *te
 	operator := Actor{SubjectID: "forecast-operator-" + newTestID(t), TenantID: "forecast-tenant", Role: RoleOperator}
 	if err = ensureTestOperatorGrants(ctx, pool, operator, ActionOrderAssign); err != nil {
 		t.Fatal(err)
+	}
+	capacityMigration, readErr := os.ReadFile(filepath.Join("..", "..", "migrations", "080_dispatch_capacity_controls.sql"))
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if _, err = execMigrationScript(ctx, pool, capacityMigration); err != nil {
+		t.Fatalf("apply 080_dispatch_capacity_controls.sql: %v", err)
 	}
 	grantID := "forecast-capacity-grant-" + newTestID(t)
 	if _, err = pool.Exec(ctx, `
