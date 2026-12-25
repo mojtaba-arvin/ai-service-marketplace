@@ -289,7 +289,7 @@ func TestGrowthRecurrencePersistenceAndOccurrenceLeasePostgres(t *testing.T) {
 		t.Fatalf("resolve pinned fulfillment context: %v", err)
 	}
 	order, created, err := store.CreateScheduledOrderForSubscriptionOccurrenceWithContext(
-		ctx, customer, enrolled.Subscription.ID, occurrence.IdempotencyKey, occurrence.ScheduledAt, resolvedContext,
+		ctx, customer, enrolled.Subscription.ID, occurrence.ID, "worker-one", occurrence.IdempotencyKey, occurrence.ScheduledAt, resolvedContext,
 	)
 	if err != nil || !created {
 		t.Fatalf("create pinned-price occurrence order: %#v created=%v err=%v", order, created, err)
@@ -362,7 +362,7 @@ func TestGrowthRecurrencePersistenceAndOccurrenceLeasePostgres(t *testing.T) {
 		t.Fatalf("pause subscription after occurrence: %v", err)
 	}
 	replayedOrder, replayFound, err := store.FindExistingScheduledOrderForOccurrence(
-		ctx, customer, enrolled.Subscription.ID, occurrence.IdempotencyKey, occurrence.ScheduledAt,
+		ctx, customer, enrolled.Subscription.ID, occurrence.ID, occurrence.IdempotencyKey, occurrence.ScheduledAt,
 		contextOrder.ID, catalogVersion,
 	)
 	if err != nil || !replayFound || replayedOrder.ID != order.ID {
@@ -508,6 +508,15 @@ func TestGrowthRecurrencePersistenceAndOccurrenceLeasePostgres(t *testing.T) {
 
 	// A later edit invalidates the pinned context for new orders, but it cannot
 	// prevent idempotent replay of the already-created occurrence order.
+	staleDueAt := skipApprovedAt.Add(48 * time.Hour)
+	staleDue, err := repository.ListDue(ctx, staleDueAt, 10)
+	if err != nil || len(staleDue) != 1 || staleDue[0].SubscriptionID != skipEnrolled.Subscription.ID {
+		t.Fatalf("due schedule for stale-context test: %#v %v", staleDue, err)
+	}
+	staleOccurrence, staleClaimed, err := repository.ClaimDue(ctx, staleDue[0], "stale-context-worker", staleDueAt, staleDueAt.Add(5*time.Minute))
+	if err != nil || !staleClaimed {
+		t.Fatalf("claim stale-context occurrence: %#v claimed=%v err=%v", staleOccurrence, staleClaimed, err)
+	}
 	if _, err = pool.Exec(ctx, `UPDATE customer_addresses SET address_line1='2 Example Street', formatted_address='2 Example Street, Test City', updated_at=now() WHERE id=$1`, addressID); err != nil {
 		t.Fatalf("edit saved address after context approval: %v", err)
 	}
@@ -515,13 +524,17 @@ func TestGrowthRecurrencePersistenceAndOccurrenceLeasePostgres(t *testing.T) {
 		t.Fatalf("edited address must invalidate pinned context, got %v", err)
 	}
 	if _, _, err = store.CreateScheduledOrderForSubscriptionOccurrenceWithContext(
-		ctx, customer, skipEnrolled.Subscription.ID, "growth-new-after-context-edit-"+seedID,
-		occurrence.ScheduledAt.Add(72*time.Hour), resolvedContext,
+		ctx, customer, skipEnrolled.Subscription.ID, staleOccurrence.ID, "stale-context-worker",
+		"growth-new-after-context-edit-"+seedID, staleOccurrence.ScheduledAt, resolvedContext,
 	); err != ErrRecurringFulfillmentContextStale {
 		t.Fatalf("new order must fail closed after context edit, got %v", err)
 	}
+	if err = repository.MarkFailure(ctx, tenantID, staleOccurrence.ID, "stale-context-worker",
+		growth.OccurrenceTerminalFailed, "fulfillment_context_unavailable", nil); err != nil {
+		t.Fatalf("mark stale-context occurrence terminal: %v", err)
+	}
 	replayedAfterEdit, foundAfterEdit, err := store.FindExistingScheduledOrderForOccurrence(
-		ctx, customer, enrolled.Subscription.ID, occurrence.IdempotencyKey, occurrence.ScheduledAt,
+		ctx, customer, enrolled.Subscription.ID, occurrence.ID, occurrence.IdempotencyKey, occurrence.ScheduledAt,
 		contextOrder.ID, catalogVersion,
 	)
 	if err != nil || !foundAfterEdit || replayedAfterEdit.ID != order.ID {
