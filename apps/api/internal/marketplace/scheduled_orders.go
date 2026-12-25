@@ -114,7 +114,6 @@ func (s *Store) createScheduledOrderWithTx(ctx context.Context, tx pgx.Tx, actor
 	if err:=Authorize(actor,Resource{TenantID:actor.TenantID},ActionOrderCreate); err!=nil {
 		return Order{},false,err
 	}
-	var membershipID string
 	_, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", actor.TenantID+"\x00"+actor.SubjectID)
 	if err != nil { return Order{}, false, err }
 	idempotencyKey=strings.TrimSpace(idempotencyKey)
