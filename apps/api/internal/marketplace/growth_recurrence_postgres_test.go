@@ -156,6 +156,38 @@ func TestGrowthRecurrencePersistenceAndOccurrenceLeasePostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	addressID := "growth-address-" + seedID
+	if _, err = pool.Exec(ctx, `INSERT INTO customer_addresses(
+		id,identity_id,tenant_id,market_code,locale,label,address_line1,locality,country_code,formatted_address,is_default
+	) VALUES($1,$2,$3,$4,'en','Home','1 Example Street','Test City',$5,'1 Example Street, Test City',true)`,
+		addressID, customerID, tenantID, marketCode, marketCode); err != nil {
+		t.Fatal(err)
+	}
+	catalogDir := t.TempDir()
+	catalogVersion := "growth-test-v1"
+	catalogDocument := `{
+		"market_code":"` + marketCode + `",
+		"catalog_version":"growth-test-v1",
+		"default_locale":"en",
+		"supported_locales":["en"],
+		"nodes":[
+			{"code":"R1","parent_code":null,"level":"region","active":true,"sort_order":1,"labels":{"en":"Test Region"}},
+			{"code":"C1","parent_code":"R1","level":"city","active":true,"sort_order":1,"labels":{"en":"Test City"}},
+			{"code":"A1","parent_code":"C1","level":"area","active":true,"sort_order":1,"labels":{"en":"Test Area"}}
+		]
+	}`
+	if err = os.WriteFile(filepath.Join(catalogDir, marketCode+".json"), []byte(catalogDocument), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GEOGRAPHY_CATALOG_DIR", catalogDir)
+	contextOrder, contextCreated, err := store.CreateScheduledOrderWithAddressAndAnswers(
+		ctx, customer, "growth-context-order-"+seedID, menuID, time.Now().UTC().Add(2*time.Hour),
+		marketCode, "R1", "C1", "A1", addressID, nil,
+	)
+	if err != nil || !contextCreated || contextOrder.ID == "" {
+		t.Fatalf("create customer-selected fulfillment context order: %#v created=%v err=%v", contextOrder, contextCreated, err)
+	}
+
 	policy := growth.RecurrencePolicy{
 		Reference: "package-version-" + published.ID,
 		Version: 1,
@@ -163,6 +195,8 @@ func TestGrowthRecurrencePersistenceAndOccurrenceLeasePostgres(t *testing.T) {
 		IntervalCount: 1,
 		TimeZone: "UTC",
 		Consent: growth.ConsentScope{MarketID: marketCode, Locale: "en", Purpose: "test-purpose"},
+		FulfillmentContextOrderID: contextOrder.ID,
+		GeographyCatalogVersion: catalogVersion,
 	}
 	approvedAt := time.Now().UTC().Truncate(time.Microsecond)
 	anchorAt := approvedAt.Add(-time.Hour)
@@ -239,16 +273,9 @@ func TestGrowthRecurrencePersistenceAndOccurrenceLeasePostgres(t *testing.T) {
 		t.Fatalf("re-authorized occurrence claim: %#v claimed=%v err=%v", occurrence, claimed, err)
 	}
 
-	addressID := "growth-address-" + seedID
-	if _, err = pool.Exec(ctx, `INSERT INTO customer_addresses(
-		id,identity_id,tenant_id,market_code,locale,label,address_line1,locality,country_code,formatted_address,is_default
-	) VALUES($1,$2,$3,$4,'en','Home','1 Example Street','Test City',$5,'1 Example Street, Test City',true)`,
-		addressID, customerID, tenantID, marketCode, marketCode); err != nil {
-		t.Fatal(err)
-	}
 	wrongKeyOrder, wrongKeyCreated, err := store.CreateScheduledOrderForSubscriptionOccurrence(
 		ctx, customer, enrolled.Subscription.ID, "wrong-"+occurrence.IdempotencyKey,
-		occurrence.ScheduledAt, "Test Region", "Test City", "Test Area", addressID, nil,
+		occurrence.ScheduledAt, "R1", "C1", "A1", addressID, nil,
 	)
 	if err != nil || !wrongKeyCreated {
 		t.Fatalf("create wrong-key control order: %#v created=%v err=%v", wrongKeyOrder, wrongKeyCreated, err)
@@ -257,9 +284,12 @@ func TestGrowthRecurrencePersistenceAndOccurrenceLeasePostgres(t *testing.T) {
 		t.Fatal("occurrence must reject an order whose idempotency key differs from the occurrence key")
 	}
 
-	order, created, err := store.CreateScheduledOrderForSubscriptionOccurrence(
-		ctx, customer, enrolled.Subscription.ID, occurrence.IdempotencyKey,
-		occurrence.ScheduledAt, "Test Region", "Test City", "Test Area", addressID, nil,
+	resolvedContext, err := store.ResolveRecurringFulfillmentContext(ctx, customer, enrolled.Subscription.ID, contextOrder.ID, catalogVersion)
+	if err != nil {
+		t.Fatalf("resolve pinned fulfillment context: %v", err)
+	}
+	order, created, err := store.CreateScheduledOrderForSubscriptionOccurrenceWithContext(
+		ctx, customer, enrolled.Subscription.ID, occurrence.IdempotencyKey, occurrence.ScheduledAt, resolvedContext,
 	)
 	if err != nil || !created {
 		t.Fatalf("create pinned-price occurrence order: %#v created=%v err=%v", order, created, err)
@@ -306,7 +336,7 @@ func TestGrowthRecurrencePersistenceAndOccurrenceLeasePostgres(t *testing.T) {
 		close(started)
 		lockedOrder, lockedCreated, lockedErr := store.CreateScheduledOrderForSubscriptionOccurrence(
 			ctx, customer, enrolled.Subscription.ID, "growth-lock-boundary-"+seedID,
-			processingNow.Add(48*time.Hour), "Test Region", "Test City", "Test Area", addressID, nil,
+			processingNow.Add(48*time.Hour), "R1", "C1", "A1", addressID, nil,
 		)
 		orderResultCh <- orderResult{order: lockedOrder, created: lockedCreated, err: lockedErr}
 	}()
@@ -331,16 +361,16 @@ func TestGrowthRecurrencePersistenceAndOccurrenceLeasePostgres(t *testing.T) {
 	if _, err = store.PauseServiceSubscription(ctx, customer, enrolled.Subscription.ID, "growth-subscription-pause", "pause after occurrence"); err != nil {
 		t.Fatalf("pause subscription after occurrence: %v", err)
 	}
-	replayedOrder, replayCreated, err := store.CreateScheduledOrderForSubscriptionOccurrence(
-		ctx, customer, enrolled.Subscription.ID, occurrence.IdempotencyKey,
-		occurrence.ScheduledAt, "Test Region", "Test City", "Test Area", addressID, nil,
+	replayedOrder, replayFound, err := store.FindExistingScheduledOrderForOccurrence(
+		ctx, customer, enrolled.Subscription.ID, occurrence.IdempotencyKey, occurrence.ScheduledAt,
+		contextOrder.ID, catalogVersion,
 	)
-	if err != nil || replayCreated || replayedOrder.ID != order.ID {
-		t.Fatalf("paused subscription must still replay its existing order: %#v created=%v err=%v", replayedOrder, replayCreated, err)
+	if err != nil || !replayFound || replayedOrder.ID != order.ID {
+		t.Fatalf("paused subscription must still replay its existing order: %#v found=%v err=%v", replayedOrder, replayFound, err)
 	}
 	if _, _, err = store.CreateScheduledOrderForSubscriptionOccurrence(
 		ctx, customer, enrolled.Subscription.ID, "growth-new-after-pause-"+seedID,
-		occurrence.ScheduledAt.Add(24*time.Hour), "Test Region", "Test City", "Test Area", addressID, nil,
+		occurrence.ScheduledAt.Add(24*time.Hour), "R1", "C1", "A1", addressID, nil,
 	); err != ErrServiceSubscriptionStateConflict {
 		t.Fatalf("paused subscription must reject a new occurrence, got %v", err)
 	}
@@ -475,4 +505,27 @@ func TestGrowthRecurrencePersistenceAndOccurrenceLeasePostgres(t *testing.T) {
 	if skippedOccurrenceCount != 0 {
 		t.Fatalf("skipped schedule must not create an occurrence record, got %d", skippedOccurrenceCount)
 	}
+
+	// A later edit invalidates the pinned context for new orders, but it cannot
+	// prevent idempotent replay of the already-created occurrence order.
+	if _, err = pool.Exec(ctx, `UPDATE customer_addresses SET address_line1='2 Example Street', formatted_address='2 Example Street, Test City', updated_at=now() WHERE id=$1`, addressID); err != nil {
+		t.Fatalf("edit saved address after context approval: %v", err)
+	}
+	if _, err = store.ResolveRecurringFulfillmentContext(ctx, customer, enrolled.Subscription.ID, contextOrder.ID, catalogVersion); err != ErrRecurringFulfillmentContextStale {
+		t.Fatalf("edited address must invalidate pinned context, got %v", err)
+	}
+	if _, _, err = store.CreateScheduledOrderForSubscriptionOccurrenceWithContext(
+		ctx, customer, enrolled.Subscription.ID, "growth-new-after-context-edit-"+seedID,
+		occurrence.ScheduledAt.Add(72*time.Hour), resolvedContext,
+	); err != ErrRecurringFulfillmentContextStale {
+		t.Fatalf("new order must fail closed after context edit, got %v", err)
+	}
+	replayedAfterEdit, foundAfterEdit, err := store.FindExistingScheduledOrderForOccurrence(
+		ctx, customer, enrolled.Subscription.ID, occurrence.IdempotencyKey, occurrence.ScheduledAt,
+		contextOrder.ID, catalogVersion,
+	)
+	if err != nil || !foundAfterEdit || replayedAfterEdit.ID != order.ID {
+		t.Fatalf("existing occurrence must remain replayable after context edit: %#v found=%v err=%v", replayedAfterEdit, foundAfterEdit, err)
+	}
+
 }
