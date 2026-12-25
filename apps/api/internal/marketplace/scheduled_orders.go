@@ -21,6 +21,24 @@ var (
  ErrServiceFormAnswersInvalid = errors.New("service form answers are invalid")
 )
 
+func scheduledOrderRegionalEventDimensions(directory,marketCode,regionCode,cityCode,areaCode string) (map[string]any,string) {
+	marketCode,err:=normalizeProviderMarketCode(marketCode)
+	if err!=nil { return nil,"node_unavailable" }
+	regionCode=strings.TrimSpace(regionCode)
+	cityCode=strings.TrimSpace(cityCode)
+	areaCode=strings.TrimSpace(areaCode)
+	if !geographyNodeCodePattern.MatchString(regionCode) ||
+		!geographyNodeCodePattern.MatchString(cityCode) ||
+		!geographyNodeCodePattern.MatchString(areaCode) {
+		return nil,"node_unavailable"
+	}
+	if err=validateProviderServiceAreaCatalog(directory,marketCode,regionCode,cityCode,areaCode);err!=nil {
+		if errors.Is(err,ErrGeographyCatalogUnavailable) { return nil,"catalog_unavailable" }
+		return nil,"node_unavailable"
+	}
+	return map[string]any{"region_code":regionCode,"city_code":cityCode,"area_code":areaCode},"validated"
+}
+
 func validOrderArea(country,region,city,area string) bool {
 	if len(country)!=2 || country[0]<'A' || country[0]>'Z' || country[1]<'A' || country[1]>'Z' { return false }
 	return region!="" && city!="" && area!="" && len(region)<=100 && len(city)<=100 && len(area)<=100
@@ -166,8 +184,8 @@ func (s *Store) createScheduledOrderWithTx(ctx context.Context, tx pgx.Tx, actor
 	if err!=nil { return Order{},false,err }
 	if !enabled { return Order{},false,ErrPriceUnavailable }
 
-	var marketCurrency,marketLocale string
-	err=tx.QueryRow(ctx,`SELECT currency,default_locale FROM markets WHERE code=$1 AND enabled=true`,country).Scan(&marketCurrency,&marketLocale)
+	var marketCurrency,marketLocale,marketTrafficClass string
+	err=tx.QueryRow(ctx,`SELECT currency,default_locale,COALESCE(traffic_class,'') FROM markets WHERE code=$1 AND enabled=true`,country).Scan(&marketCurrency,&marketLocale,&marketTrafficClass)
 	if errors.Is(err,pgx.ErrNoRows) { return Order{},false,ErrMarketUnavailable }
 	if err!=nil { return Order{},false,err }
 	if marketCurrency!=version.Currency { return Order{},false,ErrPriceUnavailable }
@@ -256,12 +274,17 @@ func (s *Store) createScheduledOrderWithTx(ctx context.Context, tx pgx.Tx, actor
 
 	// Booking creation does not represent a payment authorization or funds hold.
 	// Financial postings are created only by an explicit payment workflow.
+	regionalDimensions,regionalDimensionsStatus:=scheduledOrderRegionalEventDimensions(GeographyCatalogDirectory(),country,region,city,area)
 	eventData:=map[string]any{
 		"order_id":id,
 		"status":"requested",
 		"price_version_id":version.ID,
 		"scheduled_at":scheduledAt,
+		// Never publish order location text as geography codes. Include the
+		// dimensions only after the market catalog verifies the full hierarchy.
+		"regional_dimensions_status":regionalDimensionsStatus,
 	}
+	for key,value:=range regionalDimensions { eventData[key]=value }
 	if formID!="" { eventData["service_form_version_id"]=formID }
 	payload,err:=json.Marshal(eventData)
 	if err!=nil { return Order{},false,err }
@@ -274,7 +297,7 @@ func (s *Store) createScheduledOrderWithTx(ctx context.Context, tx pgx.Tx, actor
 		OccurredAt:now,
 		TenantID:actor.TenantID,
 		Aggregate:outbox.EventAggregate{Type:"order",ID:id},
-		Metadata:map[string]string{"market_code":country},
+		Metadata:map[string]string{"market_code":country,"traffic_class":marketTrafficClass},
 		Data:payload,
 	});err!=nil {
 		return Order{},false,err
