@@ -87,7 +87,7 @@ func TestDispatchSupplyForecastAuthorizationAndGeographyFailClosedPostgres(t *te
 	if err != nil {
 		t.Fatalf("authorized operator should receive a fail-closed forecast result: %v", err)
 	}
-	if result.Status != "unavailable" || result.RiskLevel != "unknown" ||
+	if result.Status != "unavailable" || result.RiskLevel != "unknown" || result.MarketTimezone != "Asia/Muscat" ||
 		len(result.ReasonCodes) != 1 || result.ReasonCodes[0] != "geography_catalog_unavailable" ||
 		result.DemandPerVerifiedActiveProvider != nil {
 		t.Fatalf("missing authoritative geography must not produce a forecast: %#v", result)
