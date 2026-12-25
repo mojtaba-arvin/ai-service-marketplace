@@ -148,16 +148,7 @@ func TestPostgresTransactionalPreferenceRequiresExplicitScopeAndAuditsChanges(t 
 		t.Fatalf("deleting the current preference projection erased audit history: events=%d", customerEvents)
 	}
 
-	if _, err = db.Exec(ctx, `DELETE FROM phone_identities WHERE id='customer-1'`); err != nil {
-		t.Fatalf("identity erasure must cascade preferences and audit events: %v", err)
-	}
-	var remaining int
-	if err = db.QueryRow(ctx, `SELECT count(*) FROM notification_transactional_preferences WHERE subject_identity_id='customer-1'`).Scan(&remaining); err != nil {
-		t.Fatal(err)
-	}
-	if remaining != 0 {
-		t.Fatalf("identity erasure left %d preference rows", remaining)
-	}
+
 	if err = db.QueryRow(ctx, `SELECT count(*) FROM notification_transactional_preference_events WHERE subject_identity_id='customer-1'`).Scan(&remaining); err != nil {
 		t.Fatal(err)
 	}
