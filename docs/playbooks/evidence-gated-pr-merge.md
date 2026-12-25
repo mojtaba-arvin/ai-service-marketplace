@@ -19,6 +19,14 @@ Before merging, the implementer must verify all of the following against the exa
 
 If a check becomes stale or the head changes, re-run/re-check the affected gates before merging.
 
+## Merge method and generated attribution
+
+Inspect every PR commit's author, committer, parent list and message before selecting the merge method. The `allow-automation-commits` exception is narrow: it permits only a genuine GitHub App update-branch merge commit that satisfies `COMMIT_IDENTITY.md`; it never permits a bot/AI co-author trailer.
+
+When a PR contains that permitted bot-authored update-branch merge commit, do **not** use GitHub's squash merge. GitHub may synthesize a `Co-authored-by` trailer for the bot in the generated squash commit even when no individual PR commit message contains that trailer. Prefer the allowed merge-commit method so the verified update-branch commit remains a distinct commit and the generated merge commit uses GitHub's `web-flow` identity. Re-check the final main commit's author, committer and complete message after merge.
+
+If the only available merge method would generate a prohibited bot/AI co-author trailer, do not merge until an authorized history-preserving path is available. Never rewrite an already merged main commit to remove generated attribution; record the deviation and track a forward-looking correction instead.
+
 ## Risk-based additional evidence
 
 Use additional automated evidence proportional to risk; do not substitute a different person's identity for evidence:
