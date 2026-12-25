@@ -45,6 +45,8 @@ Pressure ratio:
 
 `eligible scheduled orders / verified active providers`
 
+The numerator is the total eligible order count across the selected horizon. This is a horizon-total indicator: compare results using the same horizon length, because a 7-day horizon naturally accumulates more scheduled demand than a 1-day horizon.
+
 Bands:
 
 | Ratio | Risk level |
