@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Provider service-area current-state baseline event data v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "provider_id",
+    "service_area_id",
+    "baseline_id",
+    "source_revision",
+    "catalog_version",
+    "catalog_revision",
+    "baseline_at",
+    "source_updated_at",
+    "region_code",
+    "city_code",
+    "area_code",
+    "active",
+    "version"
+  ],
+  "properties": {
+    "provider_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "service_area_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "baseline_id": {
+      "type": "string",
+      "pattern": "^psa-[a-f0-9]{32}$"
+    },
+    "source_revision": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "catalog_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "catalog_revision": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "baseline_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "source_updated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "region_code": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "city_code": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "area_code": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "active": {
+      "type": "boolean"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    }
+  }
+}
