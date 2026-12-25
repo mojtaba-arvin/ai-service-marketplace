@@ -167,7 +167,7 @@ func validateDispatchForecastGeography(directory, marketCode, regionCode, cityCo
 			return nil, ErrGeographyNodeUnavailable
 		}
 	}
-	return catalog, nil
+	return &catalog, nil
 }
 func optionalForecastTimeValue(value *time.Time) *time.Time {
 	if value == nil || value.IsZero() { return nil }
