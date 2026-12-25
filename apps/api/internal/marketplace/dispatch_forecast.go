@@ -191,7 +191,7 @@ func dispatchForecastSourceFromDemand(snapshot analytics.RegionalOrderDemandSnap
 func dispatchForecastUncertainty(snapshot analytics.RegionalOrderDemandSnapshot) DispatchForecastUncertainty {
 	result := DispatchForecastUncertainty{DemandSampleSize: snapshot.EligibleOrderCount}
 	start := snapshot.ServiceFrom.UTC().Truncate(time.Hour)
-	end := snapshot.ServiceTo.UTC().Truncate(time.Hour)
+	end := snapshot.ServiceTo.UTC()
 	if snapshot.ServiceFrom.IsZero() || snapshot.ServiceTo.IsZero() || !end.After(start) {
 		result.ConfidenceLevel = "low"
 		result.ConfidenceReasons = []string{"invalid_service_horizon"}
