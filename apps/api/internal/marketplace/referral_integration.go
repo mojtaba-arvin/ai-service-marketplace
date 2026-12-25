@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/growth"
 )
 
 var (
@@ -54,29 +56,6 @@ func (s *Store) CreateScheduledOrderWithReferral(
 	}
 	defer tx.Rollback(ctx)
 
-	_, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", actor.TenantID+"\x00"+actor.SubjectID)
-	if err != nil { return Order{}, false, err }
-
-	var replayExists bool
-	err = tx.QueryRow(ctx, `SELECT EXISTS (
-		SELECT 1 FROM orders WHERE tenant_id=$1 AND customer_id=$2 AND idempotency_key=$3
-	)`, actor.TenantID, actor.SubjectID, strings.TrimSpace(idempotencyKey)).Scan(&replayExists)
-	if err != nil {
-		return Order{}, false, err
-	}
-	if !replayExists {
-		var hasPriorOrder bool
-		err = tx.QueryRow(ctx, `SELECT EXISTS (
-			SELECT 1 FROM orders WHERE tenant_id=$1 AND customer_id=$2
-		)`, actor.TenantID, actor.SubjectID).Scan(&hasPriorOrder)
-		if err != nil {
-			return Order{}, false, err
-		}
-		if hasPriorOrder {
-			return Order{}, false, ErrReferralNotEligible
-		}
-	}
-
 	order, created, err := s.createScheduledOrderWithTx(ctx, tx, actor, idempotencyKey, menuID, "",
 		scheduledAt, country, region, city, area, savedAddressID, answersJSON, true, fingerprint[:])
 	if err != nil {
@@ -91,4 +70,71 @@ func (s *Store) CreateScheduledOrderWithReferral(
 		return Order{}, false, err
 	}
 	return order, created, nil
+}
+
+type growthReferralAdapter struct {
+	repository *growth.ReferralPostgresRepository
+}
+
+func NewGrowthReferralAttributor(db *pgxpool.Pool) (ReferralAttributor, error) {
+	repository, err := growth.NewReferralPostgresRepository(db)
+	if err != nil {
+		return nil, mapGrowthReferralError(err)
+	}
+	return &growthReferralAdapter{repository: repository}, nil
+}
+
+func growthReferralActor(actor Actor) growth.ReferralActor {
+	return growth.ReferralActor{SubjectID: actor.SubjectID, TenantID: actor.TenantID, Role: string(actor.Role)}
+}
+
+func mapGrowthReferralError(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, growth.ErrReferralServiceUnavailable):
+		return ErrReferralServiceUnavailable
+	case errors.Is(err, growth.ErrReferralForbidden):
+		return ErrForbidden
+	case errors.Is(err, growth.ErrInvalidReferralExpiry):
+		return ErrReferralTokenExpiry
+	case errors.Is(err, growth.ErrReferralSelfReferral):
+		return ErrReferralSelfReferral
+	case errors.Is(err, growth.ErrInvalidReferralToken):
+		return ErrReferralTokenInvalid
+	case errors.Is(err, growth.ErrReferralTokenNotFound):
+		return ErrReferralTokenNotFound
+	default:
+		return err
+	}
+}
+
+func (a *growthReferralAdapter) CreateReferralToken(ctx context.Context, actor Actor, expiresAt time.Time) (string, string, time.Time, error) {
+	if a == nil || a.repository == nil {
+		return "", "", time.Time{}, ErrReferralServiceUnavailable
+	}
+	id, token, expiry, err := a.repository.CreateReferralToken(ctx, growthReferralActor(actor), expiresAt)
+	return id, token, expiry, mapGrowthReferralError(err)
+}
+
+func (a *growthReferralAdapter) ValidateReferralToken(ctx context.Context, actor Actor, token string) error {
+	if a == nil || a.repository == nil {
+		return ErrReferralServiceUnavailable
+	}
+	return mapGrowthReferralError(a.repository.ValidateReferralToken(ctx, growthReferralActor(actor), token))
+}
+
+func (a *growthReferralAdapter) DisableReferralToken(ctx context.Context, actor Actor, tokenID string) error {
+	if a == nil || a.repository == nil {
+		return ErrReferralServiceUnavailable
+	}
+	return mapGrowthReferralError(a.repository.DisableReferralToken(ctx, growthReferralActor(actor), tokenID))
+}
+
+func (a *growthReferralAdapter) AttributeFirstOrder(ctx context.Context, tx pgx.Tx, actor Actor, order Order, token string) error {
+	if a == nil || a.repository == nil {
+		return ErrReferralServiceUnavailable
+	}
+	growthOrder := growth.ReferralOrder{ID: order.ID, CustomerID: order.CustomerID}
+	return mapGrowthReferralError(a.repository.AttributeFirstOrder(ctx, tx, growthReferralActor(actor), growthOrder, token))
 }
