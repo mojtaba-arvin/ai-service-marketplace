@@ -115,8 +115,7 @@ func (s *Store) createScheduledOrderWithTx(ctx context.Context, tx pgx.Tx, actor
 		return Order{},false,err
 	}
 	var membershipID string
-	err = tx.QueryRow(ctx, `SELECT id FROM identity_memberships WHERE identity_id=$1 AND tenant_id=$2 AND role='customer' AND status='active' FOR UPDATE`, actor.SubjectID, actor.TenantID).Scan(&membershipID)
-	if errors.Is(err, pgx.ErrNoRows) { return Order{}, false, ErrForbidden }
+	_, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", actor.TenantID+"\x00"+actor.SubjectID)
 	if err != nil { return Order{}, false, err }
 	idempotencyKey=strings.TrimSpace(idempotencyKey)
 	country=strings.ToUpper(strings.TrimSpace(country))
