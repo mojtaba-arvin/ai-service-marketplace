@@ -1559,3 +1559,58 @@ This update changes only `docs/progress.md`. It does not modify production code,
 - #330 / migration 080 remains sequenced after #245/079. Existing draft PR #1047 and branch `feature/issue-330-regional-capacity-and-supply-forecasts` are preserved; migration 080 is not registered or merged ahead of 079.
 - #1026's protected-path authorization audit is recorded in its Issue thread. Maintainer authorization is not the blocker; no existing base/Gateway route can bootstrap the new exact-path authorizer without reusing a one-time exception or bypassing checks. No protected files were changed and no branch was created. Independent work continues.
 - The #943 and historical #962 refs listed in earlier snapshots are not treated as current inventory without a fresh live branch/PR comparison. The machine-maintained pending-work Issue #873 remains untouched.
+
+
+---
+
+## Live execution reconciliation — 2026-12-25 (PR #1074 and remaining branch inventory)
+
+**Protected `main`:** `c1f4739fcca531aa9c835ed19cef9e185f32b3cd`. This section supersedes earlier live-inventory counts; prior snapshots remain historical.
+
+### Completed dispatch-forecast consumer
+
+- PR [#1074](https://github.com/mojtaba-arvin/ai-service-marketplace/pull/1074) merged to `main` at `c1f4739fcca531aa9c835ed19cef9e185f32b3cd`; Issue #1063 closed automatically.
+- Exact PR head: `dacef082f3eea4b0197077ea9ee6715a38379e5f`.
+- Exact-head CI [#51775080506](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/51775080506), Security [#51775080486](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/51775080486), Work Item Guard [#51775076611](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/51775076611), and Commit Identity [#51775080545](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/51775080545) passed.
+- Post-merge main CI [#51775633732](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/51775633732) and Security [#51775633641](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/51775633641) passed.
+- Gateway GH-001 dispatched the full verification workflow on the exact merged main SHA. Run [#51776399733](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/51776399733) completed successfully: Repository Verification, PostgreSQL/browser integration, production container images, Full Compose verification and aggregate `verify` all passed. Android/iOS/Flutter lanes were skipped by path classification and are not claimed as executed.
+- GitHub automatically removed `feature/issue-1063-regional-supply-forecast-consumer` after merge. The exact ref lookup returned 404; no direct-delete API or GH-005 delete request was used because the ref was already absent.
+- The implementation is read-only and advisory. It reads Analytics projections, uses the persisted market timezone and fixed production cohort, and fails closed on missing or incomplete source/geography evidence.
+- `DISP-005` remains `passes=false` and `verified_by=null`. The current `feature_list.json` has 95 records and 4 accepted features; this work did not modify any feature acceptance field.
+
+### Live branch and PR inventory
+
+The live branch search returned 8 refs total / 7 non-default refs (including this temporary documentation branch). The first page was exhausted and page 2 returned zero refs with a terminal cursor. The machine-maintained pending-work Issue #873 was refreshed at 2026-12-25 11:17 UTC; it reports complete branch/issue/PR coverage and `unlinked_branches=[]`.
+
+| Ref | Exact head | Current relationship and disposition |
+|---|---|---|
+| `chore/issue-962-template-update-0-2-20` | `a525301381c027d70ea82544a2c13386e9b2a504` | Historical #962 attempt. Preserve until replacement PR #1029 merges and content is reconciled. |
+| `chore/issue-962-template-update-0-2-23` | `e220a556ee4c4ae703d283087e6bf6679348c61a` | Active Draft PR #1029 for Issue #962; blocked by #1072. |
+| `chore/issue-962-template-update-8d648c91cca2` | `410850536d65d65512e14c9bb813beffd6e21a35` | Historical #962 branch associated with closed PR #963; preserve until the existing replacement transaction completes. |
+| `work/issue-1005-execution` | `fa2130042d8a301b5b4119b8027afc6fa8e78a63` | Draft PR #1006; protected `.github/workflows/bootstrap-cancel-closed-pr-runs.yml` change blocked by #1072. |
+| `docs/issue-1019-accept-price-004` | `709721c770ef6fd493ff922397d64be082c58b3e` | Draft PR #1024; protected `feature_list.json` acceptance change blocked by #1072. |
+| `chore/issue-1030-template-update-5ee42534d48b` | `fc9f7b65bc8d15a8a0abd8e1e3478bf7d7cba360` | Draft PR #1031; managed Gateway/template paths blocked by #1072. |
+| `docs/issue-1075-live-branch-merge-reconciliation` | Temporary Issue #1075 documentation branch; deleted automatically after its PR merges. | This documentation task; it is not part of the six pre-existing remaining refs. |
+
+The only open PRs in the live search are Draft #1006, #1024, #1029 and #1031. All four report `mergeable=false` against older base SHAs and have no Auto-merge enabled. Reconcile their exact base/head state and rerun checks only after the trusted protected-path authorization blocker is resolved. Do not force-push or merge around the guard.
+
+### Remaining blockers and ordering
+
+1. **#1072 — trusted protected-path bootstrap.** This is a technical root-trust gap, not an ordinary maintainer preference or missing owner decision. The base Work Item Guard requires an owner-authenticated trust anchor for protected-path changes; Gateway GH-001 dispatch executes as the Gateway App, not as the repository owner, and no signed receipt/trust-anchor path is recognized by the current base workflow. Consequently #1006, #1024, #1029 and #1031 remain fail-closed. Do not self-apply `needs-human`, broaden the allowlist from an ordinary branch, simulate an owner actor, or bypass the guard.
+2. **#962 — ambiguous branch ownership.** The state index correctly marks the claim and relationship as `ambiguous` because three refs are associated with the Issue while only PR #1029 is open. The Issue body explicitly preserves the historical refs until the replacement transaction is complete. Do not select one branch arbitrarily or delete any of the three refs.
+3. **#1070 — authoritative Oman geography.** The nationwide area-level catalog and canonical BlockNumberCode crosswalk are not available as a complete authoritative public dataset. The documented government data-request route requires a named requester and contact details. Do not fabricate geography or submit a request using invented identity details. The forecast remains unavailable until this evidence is supplied.
+4. **After #1072 is resolved:** reconcile the four protected PRs against current `main`, refresh their exact branches without force-push, rerun Guard/Commit Identity/Security/CI, then complete each PR and its Gateway branch lifecycle in dependency order. Only after PR #1029 is merged and its content verified may the three #962 refs be reconsidered.
+
+### Merge-attribution audit
+
+- PR #1074 carried the `allow-automation-commits` label and contained a genuine `mojtaba-repository-automation[bot]` update-branch merge commit (`eae0d2ef`). That commit met the narrow author exception in `COMMIT_IDENTITY.md`.
+- GitHub's squash merge generated a `Co-authored-by: mojtaba-repository-automation[bot]` trailer in the final merge commit. The repository policy prohibits bot/AI co-author trailers. This generated trailer was not present in the individual PR commit messages checked before merge; no history rewrite was attempted after the merge.
+- The evidence-gated merge playbook now requires the merge-commit method (rather than squash) when a PR contains a policy-permitted bot-authored update-branch merge commit, and requires inspection of the final main commit metadata. This is a forward-looking correction; it does not rewrite the historical PR #1074 merge.
+
+### Gateway execution evidence
+
+- Target Gateway configuration remains pinned to `mojtaba-arvin/github-agent-gateway` commit `3a4c433942f0f35d253efb3114a7ec351d3f075b`, Skill version `0.2.0`.
+- Gateway qualification request #16080 returned `qualified=true` for the target installation, with App ID 6081322 and Actions:write / Contents:read permissions.
+- Full verification dispatch request #16082 used GH-001 against `main`; the target run was independently read back and completed successfully on the exact merge SHA. Gateway dispatch acceptance alone was not treated as test success.
+
+This snapshot changes documentation only. It does not modify protected policy, production configuration, migration history, `feature_list.json`, or any remaining implementation branch.
