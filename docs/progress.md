@@ -1590,9 +1590,9 @@ The live branch search returned 8 refs total / 7 non-default refs (including thi
 | `work/issue-1005-execution` | `fa2130042d8a301b5b4119b8027afc6fa8e78a63` | Draft PR #1006; protected `.github/workflows/bootstrap-cancel-closed-pr-runs.yml` change blocked by #1072. |
 | `docs/issue-1019-accept-price-004` | `709721c770ef6fd493ff922397d64be082c58b3e` | Draft PR #1024; protected `feature_list.json` acceptance change blocked by #1072. |
 | `chore/issue-1030-template-update-5ee42534d48b` | `fc9f7b65bc8d15a8a0abd8e1e3478bf7d7cba360` | Draft PR #1031; managed Gateway/template paths blocked by #1072. |
-| `docs/issue-1075-live-branch-merge-reconciliation` | Temporary Issue #1075 documentation branch; deleted automatically after its PR merges. | This documentation task; it is not part of the six pre-existing remaining refs. |
+| `docs/issue-1075-live-branch-merge-reconciliation` | `7f2a724b166c29d8eaed7d719ece274114ad029b` | Temporary Issue #1075 documentation branch; verify ref absence after its PR merges. |
 
-The only open PRs in the live search are Draft #1006, #1024, #1029 and #1031. All four report `mergeable=false` against older base SHAs and have no Auto-merge enabled. Reconcile their exact base/head state and rerun checks only after the trusted protected-path authorization blocker is resolved. Do not force-push or merge around the guard.
+The four pre-existing open PRs are Draft #1006, #1024, #1029 and #1031. All four report `mergeable=false` against older base SHAs and have no Auto-merge enabled. This documentation task is tracked separately by Issue #1075 and its temporary PR. Reconcile their exact base/head state and rerun checks only after the trusted protected-path authorization blocker is resolved. Do not force-push or merge around the guard.
 
 ### Remaining blockers and ordering
 
