@@ -8706,11 +8706,11 @@
         },
         "responses": {
           "200": {
-            "description": "Idempotent replay receipt containing only the opaque address ID.",
+            "description": "Idempotent replay receipt. No address content is re-read or returned.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SavedAddressResponse"
+                  "$ref": "#/components/schemas/SavedAddressCommandReceiptResponse"
                 }
               }
             }
@@ -8804,11 +8804,21 @@
         },
         "responses": {
           "200": {
-            "description": "Updated address; an identical replay returns a non-PII receipt with HTTP 200.",
+            "description": "Updated address response. On an identical Idempotency-Key replay, the response body is the minimal receipt described by x-idempotency-replay; address content is not re-read or returned.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SavedAddressResponse"
+                }
+              }
+            },
+            "x-idempotency-replay": {
+              "status": 200,
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/SavedAddressCommandReceiptResponse"
+                  }
                 }
               }
             }
@@ -8883,7 +8893,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Idempotent replay receipt containing only the opaque address ID.",
+            "description": "Idempotent replay receipt. No address content is re-read or returned.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8967,11 +8977,21 @@
         ],
         "responses": {
           "200": {
-            "description": "Default selection result; an identical replay returns a non-PII receipt containing only the opaque address ID.",
+            "description": "Default selection response. On an identical Idempotency-Key replay, the response body is the minimal receipt described by x-idempotency-replay.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DefaultSavedAddressResponse"
+                }
+              }
+            },
+            "x-idempotency-replay": {
+              "status": 200,
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/SavedAddressCommandReceiptResponse"
+                  }
                 }
               }
             }
@@ -14675,42 +14695,28 @@
         }
       },
       "SavedAddressResponse": {
-        "oneOf": [
-          {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "address"
-            ],
-            "properties": {
-              "address": {
-                "$ref": "#/components/schemas/SavedAddress"
-              }
-            }
-          },
-          {
-            "$ref": "#/components/schemas/SavedAddressCommandReceiptResponse"
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "address"
+        ],
+        "properties": {
+          "address": {
+            "$ref": "#/components/schemas/SavedAddress"
           }
-        ]
+        }
       },
       "DefaultSavedAddressResponse": {
-        "oneOf": [
-          {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "is_default"
-            ],
-            "properties": {
-              "is_default": {
-                "type": "boolean"
-              }
-            }
-          },
-          {
-            "$ref": "#/components/schemas/SavedAddressCommandReceiptResponse"
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "is_default"
+        ],
+        "properties": {
+          "is_default": {
+            "type": "boolean"
           }
-        ]
+        }
       },
       "IdentityNonceResponse": {
         "type": "object",
