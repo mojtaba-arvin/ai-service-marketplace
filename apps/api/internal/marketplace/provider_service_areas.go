@@ -2,12 +2,14 @@ package marketplace
 
 import (
     "context"
+    "encoding/json"
     "errors"
     "strings"
     "time"
 
     "github.com/jackc/pgx/v5"
     "github.com/jackc/pgx/v5/pgconn"
+    "github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/outbox"
 )
 
 var (
@@ -153,6 +155,9 @@ func (s *Store) CreateProviderServiceArea(ctx context.Context, actor Actor, rawM
         if err = insertProviderServiceAreaAudit(ctx,tx,actor,providerID,tenantID,item,"reactivated",&previous); err != nil {
             return ProviderServiceArea{},false,err
         }
+        if err = appendProviderServiceAreaChangedEvent(ctx,tx,providerID,tenantID,item,"reactivated",&previous); err != nil {
+            return ProviderServiceArea{},false,err
+        }
         if err = tx.Commit(ctx); err != nil { return ProviderServiceArea{},false,err }
         return item,false,nil
     }
@@ -172,6 +177,9 @@ func (s *Store) CreateProviderServiceArea(ctx context.Context, actor Actor, rawM
     )
     if err != nil { return ProviderServiceArea{},false,err }
     if err = insertProviderServiceAreaAudit(ctx,tx,actor,providerID,tenantID,item,"created",nil); err != nil {
+        return ProviderServiceArea{},false,err
+    }
+    if err = appendProviderServiceAreaChangedEvent(ctx,tx,providerID,tenantID,item,"created",nil); err != nil {
         return ProviderServiceArea{},false,err
     }
     if err = tx.Commit(ctx); err != nil { return ProviderServiceArea{},false,err }
@@ -229,6 +237,9 @@ func (s *Store) UpdateProviderServiceArea(ctx context.Context, actor Actor, id, 
     if err = insertProviderServiceAreaAudit(ctx,tx,actor,providerID,tenantID,item,"updated",&previous); err != nil {
         return ProviderServiceArea{},err
     }
+    if err = appendProviderServiceAreaChangedEvent(ctx,tx,providerID,tenantID,item,"updated",&previous); err != nil {
+        return ProviderServiceArea{},err
+    }
     if err = tx.Commit(ctx); err != nil { return ProviderServiceArea{},err }
     return item,nil
 }
@@ -270,6 +281,9 @@ func (s *Store) DeactivateProviderServiceArea(ctx context.Context, actor Actor, 
     if err = insertProviderServiceAreaAudit(ctx,tx,actor,providerID,tenantID,item,"deactivated",&previous); err != nil {
         return ProviderServiceArea{},err
     }
+    if err = appendProviderServiceAreaChangedEvent(ctx,tx,providerID,tenantID,item,"deactivated",&previous); err != nil {
+        return ProviderServiceArea{},err
+    }
     if err = tx.Commit(ctx); err != nil { return ProviderServiceArea{},err }
     return item,nil
 }
@@ -298,5 +312,65 @@ func insertProviderServiceAreaAudit(ctx context.Context, tx pgx.Tx, actor Actor,
     `,auditID,item.ID,providerID,tenantID,marketCode,actor.SubjectID,action,
         previousRegion,previousCity,previousArea,item.RegionCode,item.CityCode,item.AreaCode,
         previousActive,item.Active,previousVersion,item.Version)
+    return err
+}
+
+
+func appendProviderServiceAreaChangedEvent(ctx context.Context, tx pgx.Tx, providerID, tenantID string, item ProviderServiceArea, action string, previous *ProviderServiceArea) error {
+    marketCode := strings.TrimSpace(item.MarketCode)
+    if marketCode == "" || len(marketCode) != 2 {
+        return nil
+    }
+    var trafficClass string
+    if err := tx.QueryRow(ctx, `SELECT COALESCE(traffic_class,'') FROM markets WHERE code=$1 FOR SHARE`, marketCode).Scan(&trafficClass); err != nil {
+        return err
+    }
+    // Match provider lifecycle event policy: an unclassified market is not
+    // silently treated as production and does not emit analytics facts.
+    if trafficClass == "" {
+        return nil
+    }
+    if !validTrafficClass(trafficClass) {
+        return ErrInvalidTrafficClass
+    }
+    data := map[string]any{
+        "provider_id": providerID,
+        "service_area_id": item.ID,
+        "action": action,
+        "region_code": item.RegionCode,
+        "city_code": item.CityCode,
+        "area_code": item.AreaCode,
+        "active": item.Active,
+        "version": item.Version,
+    }
+    if previous != nil {
+        data["previous_region_code"] = previous.RegionCode
+        data["previous_city_code"] = previous.CityCode
+        data["previous_area_code"] = previous.AreaCode
+        data["previous_active"] = previous.Active
+        data["previous_version"] = previous.Version
+    }
+    payload, err := json.Marshal(data)
+    if err != nil {
+        return err
+    }
+    eventID, err := newID()
+    if err != nil {
+        return err
+    }
+    var occurredAt time.Time
+    if err = tx.QueryRow(ctx, `SELECT transaction_timestamp()`).Scan(&occurredAt); err != nil {
+        return err
+    }
+    _, err = outbox.AppendDomainEvent(ctx, tx, outbox.DomainEvent{
+        ID: eventID,
+        Type: "provider.service_area_changed",
+        Version: 1,
+        OccurredAt: occurredAt.UTC(),
+        TenantID: tenantID,
+        Aggregate: outbox.EventAggregate{Type: "provider_service_area", ID: item.ID},
+        Data: json.RawMessage(payload),
+        Metadata: map[string]string{"market_code": marketCode, "traffic_class": trafficClass},
+    })
     return err
 }
