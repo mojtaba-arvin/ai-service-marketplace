@@ -66,6 +66,7 @@ func CancelSubscriptionOccurrencesTx(ctx context.Context, tx pgx.Tx, tenantID, s
 		WHERE occurrence.tenant_id = $1
 		  AND occurrence.subscription_id = $2
 		  AND occurrence.status IN ('pending','retryable_failed','processing','consent_blocked')
+		  AND occurrence.order_id IS NULL
 		  AND NOT EXISTS (
 		      SELECT 1 FROM orders existing_order
 		      WHERE existing_order.growth_occurrence_id = occurrence.id
