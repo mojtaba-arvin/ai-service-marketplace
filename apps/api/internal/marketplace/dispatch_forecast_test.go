@@ -1,7 +1,9 @@
 package marketplace
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -69,19 +71,33 @@ func TestParseDispatchForecastQuery(t *testing.T) {
 
 func writeDispatchForecastCatalog(t *testing.T, directory string, withArea bool) {
 	t.Helper()
-	nodes := `[
-		{"code":"region-1","level":"region","active":true,"labels":{"en":"Region 1"}},
-		{"code":"city-1","parent_code":"region-1","level":"city","active":true,"labels":{"en":"City 1"}}
-	]`
-	if withArea {
-		nodes = `[
-			{"code":"region-1","level":"region","active":true,"labels":{"en":"Region 1"}},
-			{"code":"city-1","parent_code":"region-1","level":"city","active":true,"labels":{"en":"City 1"}},
-			{"code":"area-1","parent_code":"city-1","level":"area","active":true,"labels":{"en":"Area 1"}}
-		]`
+	nodes := make([]map[string]any, 0, 33)
+	for i := 1; i <= 11; i++ {
+		regionCode := fmt.Sprintf("region-%d", i)
+		cityCode := fmt.Sprintf("city-%d", i)
+		nodes = append(nodes, map[string]any{
+			"code": regionCode, "level": "region", "active": true,
+			"labels": map[string]string{"en": fmt.Sprintf("Region %d", i)},
+		})
+		nodes = append(nodes, map[string]any{
+			"code": cityCode, "parent_code": regionCode, "level": "city", "active": true,
+			"labels": map[string]string{"en": fmt.Sprintf("City %d", i)},
+		})
+		if withArea {
+			nodes = append(nodes, map[string]any{
+				"code": fmt.Sprintf("area-%d", i), "parent_code": cityCode, "level": "area", "active": true,
+				"labels": map[string]string{"en": fmt.Sprintf("Area %d", i)},
+			})
+		}
 	}
-	raw := `{"market_code":"OM","catalog_version":"om-test-v1","default_locale":"en","supported_locales":["en"],"nodes":` + nodes + `}`
-	if err := os.WriteFile(filepath.Join(directory, "OM.json"), []byte(raw), 0o600); err != nil {
+	raw, err := json.Marshal(map[string]any{
+		"market_code": "OM", "catalog_version": "om-test-v1",
+		"default_locale": "en", "supported_locales": []string{"en"}, "nodes": nodes,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(directory, "OM.json"), raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
