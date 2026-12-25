@@ -82,6 +82,15 @@ func TestQueryRegionalOrderDemandSnapshotUsesOnlyAnalyticsFactsAndProtectsPrivac
 	insertRegionalOrderDemandFact(t,ctx,conn,"evt-1",1,"tenant-a","OM","production",occurred,scheduled,"validated","region-north","city-muscat","area-khuwair",false,true,true)
 	insertRegionalOrderDemandFact(t,ctx,conn,"evt-2",2,"tenant-a","OM","production",occurred.Add(time.Minute),scheduled.Add(20*time.Minute),"validated","region-north","city-muscat","area-khuwair",false,true,true)
 	insertRegionalOrderDemandFact(t,ctx,conn,"evt-3",3,"tenant-a","OM","production",occurred.Add(2*time.Minute),scheduled.Add(time.Hour),"validated","region-south","city-sur","area-rustaq",false,true,true)
+	// Other tenants, markets and non-production traffic are not part of this snapshot.
+	if _,err:=conn.Exec(ctx,`
+		INSERT INTO analytics_event_facts
+			(tenant_id,generation_id,event_id,outbox_event_id,event_type,occurred_at,market_code,traffic_class,data,event_time_family,included_in_metrics,late_arrival,ingested_at,ingestion_time_trusted)
+		VALUES
+		('tenant-b','generation-b','other-tenant',30,'order.created',$1,'OM','production',$2::jsonb,'order_funnel',true,false,$1,true),
+		('tenant-a','generation-1','other-market',31,'order.created',$1,'AE','production',$2::jsonb,'order_funnel',true,false,$1,true),
+		('tenant-a','generation-1','test-traffic',32,'order.created',$1,'OM','test',$2::jsonb,'order_funnel',true,false,$1,true)
+	`,occurred,[]byte(`{"order_id":"ignored","scheduled_at":"2026-12-21T09:00:00Z","regional_dimensions_status":"validated","region_code":"region-north","city_code":"city-muscat","area_code":"area-khuwair"}`));err!=nil { t.Fatal(err) }
 
 	// The temporary database contains Analytics/outbox tables only. No
 	// operational orders, customers, providers or service-area tables exist.
@@ -130,6 +139,7 @@ func TestQueryRegionalOrderDemandSnapshotDetectsQuarantineDuplicateAndImmatureWi
 	if snapshot.Status!="correction_required" || snapshot.DuplicateReorderConflictCount!=1 || snapshot.DataReady {
 		t.Fatalf("duplicate reorder conflict must require correction: %#v",snapshot)
 	}
+	if _,err=conn.Exec(ctx,`DELETE FROM analytics_event_duplicates`);err!=nil { t.Fatal(err) }
 
 	// An event with invalid scheduled_at cannot be unmarshalled into a
 	// projection fact and keeps the source incomplete.
@@ -146,6 +156,14 @@ func TestQueryRegionalOrderDemandSnapshotDetectsQuarantineDuplicateAndImmatureWi
 	if snapshot.Status!="incomplete" || snapshot.QuarantinedEventCount==0 || snapshot.DataReady {
 		t.Fatalf("invalid scheduled time must be incomplete: %#v",snapshot)
 	}
+	insertRegionalOrderDemandOutbox(t,ctx,conn,6,"tenant-a","OM","production",occurred.Add(4*time.Minute))
+	if _,err=conn.Exec(ctx,`INSERT INTO processed_events VALUES('analytics-a',6)`);err!=nil { t.Fatal(err) }
+	if _,err=conn.Exec(ctx,`INSERT INTO analytics_event_quarantine VALUES('tenant-a','generation-1',6,'order.created','order_funnel',$1,'OM')`,occurred.Add(4*time.Minute));err!=nil { t.Fatal(err) }
+	snapshot,err=QueryRegionalOrderDemandSnapshot(ctx,conn,"tenant-a",regionalDemandQueryTestFilter())
+	if err!=nil { t.Fatal(err) }
+	if snapshot.Status!="incomplete" || snapshot.QuarantinedEventCount==0 || snapshot.DataReady {
+		t.Fatalf("quarantined order event must be incomplete: %#v",snapshot)
+	}
 
 	// A recent observation-window end is newer than the 72-hour watermark.
 	now:=time.Now().UTC()
@@ -153,7 +171,6 @@ func TestQueryRegionalOrderDemandSnapshotDetectsQuarantineDuplicateAndImmatureWi
 		ObservedFrom:now.Add(-24*time.Hour),ObservedTo:now.Add(-time.Hour),
 		ServiceFrom:now.Add(time.Hour),ServiceTo:now.Add(24*time.Hour),MarketCode:"OM",
 	}
-	if _,err=conn.Exec(ctx,`DELETE FROM analytics_event_duplicates`);err!=nil { t.Fatal(err) }
 	if _,err=conn.Exec(ctx,`DELETE FROM analytics_event_facts WHERE event_id='bad-time'`);err!=nil { t.Fatal(err) }
 	if _,err=conn.Exec(ctx,`DELETE FROM outbox_events WHERE id=4`);err!=nil { t.Fatal(err) }
 	if _,err=conn.Exec(ctx,`DELETE FROM processed_events WHERE event_id=4`);err!=nil { t.Fatal(err) }
