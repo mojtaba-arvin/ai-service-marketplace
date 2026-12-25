@@ -50,7 +50,6 @@ func (s *Store) CreateScheduledOrderWithReferral(
 	}
 	defer tx.Rollback(ctx)
 
-	var membershipID string
 	_, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", actor.TenantID+"\x00"+actor.SubjectID)
 	if err != nil { return Order{}, false, err }
 
