@@ -389,6 +389,19 @@ func TestEscrowExpiryRequiresExplicitPolicyTimestampPostgres(t *testing.T) {
 	if err != nil || hold.Status != "held" {
 		t.Fatalf("create expiring hold: %#v err=%v", hold, err)
 	}
+	var storedExpiresAt, snapshotExpiresAt time.Time
+	if err = f.pool.QueryRow(ctx, `
+		SELECT expires_at, (policy_snapshot->>'expires_at')::timestamptz
+		FROM escrow_holds WHERE id=$1
+	`, hold.ID).Scan(&storedExpiresAt, &snapshotExpiresAt); err != nil {
+		t.Fatal(err)
+	}
+	expectedExpiresAt := expiresAt.UTC().Truncate(time.Microsecond)
+	if !storedExpiresAt.Equal(expectedExpiresAt) || !snapshotExpiresAt.Equal(expectedExpiresAt) {
+		t.Fatalf("policy expiry must be normalized consistently to PostgreSQL microseconds: stored=%s snapshot=%s expected=%s",
+			storedExpiresAt.Format(time.RFC3339Nano), snapshotExpiresAt.Format(time.RFC3339Nano),
+			expectedExpiresAt.Format(time.RFC3339Nano))
+	}
 	if _, err = f.service.Expire(ctx, hold.ID); !errors.Is(err, ErrEscrowStateConflict) {
 		t.Fatalf("hold must not expire before the policy timestamp: %v", err)
 	}
