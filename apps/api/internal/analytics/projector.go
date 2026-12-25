@@ -35,82 +35,7 @@ type Projector struct {
 	IncludeLateEvents bool
 }
 
-var marketCodePattern = regexp.MustCompile(`^[A-Z]{2}package analytics
-
-import (
-	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
-	"errors"
-	"regexp"
-	"strings"
-	"time"
-
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/outbox"
-)
-
-func projectionEnvelopeErrorCode(domain outbox.DomainEvent) string {
-	if domain.Version != 1 {
-		return "unsupported_schema_version"
-	}
-	if outbox.ValidateDomainEvent(domain) != nil {
-		return "invalid_domain_event"
-	}
-	return ""
-}
-
-type Projector struct {
-	DB *pgxpool.Pool
-	ConsumerName string
-	GenerationID string
-	TenantID string
-	// IncludeLateEvents is only for an explicitly authorized correction
-	// generation. Live workers must leave it false.
-	IncludeLateEvents bool
-}
-
-)
-var geographyNodeCodePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,79}package analytics
-
-import (
-	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
-	"errors"
-	"regexp"
-	"strings"
-	"time"
-
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/outbox"
-)
-
-func projectionEnvelopeErrorCode(domain outbox.DomainEvent) string {
-	if domain.Version != 1 {
-		return "unsupported_schema_version"
-	}
-	if outbox.ValidateDomainEvent(domain) != nil {
-		return "invalid_domain_event"
-	}
-	return ""
-}
-
-type Projector struct {
-	DB *pgxpool.Pool
-	ConsumerName string
-	GenerationID string
-	TenantID string
-	// IncludeLateEvents is only for an explicitly authorized correction
-	// generation. Live workers must leave it false.
-	IncludeLateEvents bool
-}
-
-)
+var marketCodePattern = regexp.MustCompile(`^[A-Z]{2}$`)
 
 var requiredEventDataFields = map[string][]string{
 	"order.created":{"order_id","status","price_version_id","scheduled_at"},
@@ -158,7 +83,6 @@ func (p Projector) Consumer() outbox.Consumer {
 	return outbox.Consumer{DB:p.DB,Name:p.ConsumerName,Handler:p.Handle}
 }
 
-
 func providerServiceAreaEventErrorCode(domain outbox.DomainEvent) string {
 	if domain.Aggregate.Type != "provider_service_area" || strings.TrimSpace(domain.Aggregate.ID) == "" {
 		return "invalid_provider_service_area_aggregate"
@@ -175,7 +99,6 @@ func providerServiceAreaEventErrorCode(domain outbox.DomainEvent) string {
 	}
 	return ""
 }
-
 
 func (p Projector) Handle(ctx context.Context,tx pgx.Tx,event outbox.Event) error {
 	if strings.TrimSpace(p.GenerationID)=="" { return errors.New("analytics generation ID is required") }
@@ -246,7 +169,6 @@ func (p Projector) Handle(ctx context.Context,tx pgx.Tx,event outbox.Event) erro
 		}
 	}
 
-	
 	if domain.Type == "provider.service_area_changed" {
 		if marketCode == "" || trafficClass == "" {
 			return p.quarantine(ctx, tx, event, "missing_provider_supply_metadata")
@@ -256,7 +178,7 @@ func (p Projector) Handle(ctx context.Context,tx pgx.Tx,event outbox.Event) erro
 		}
 	}
 
-// Read the durable source ingestion timestamp from the outbox row. Never
+	// Read the durable source ingestion timestamp from the outbox row. Never
 	// substitute projected_at or an outbox sequence ID for this timestamp.
 	var ingestedAt time.Time
 	var ingestionTimeSource string
