@@ -2,7 +2,7 @@
 
 ## Scope and separation
 
-The generic transactional outbox and canonical `notification.requested` event contract are shared foundations. This feature adds only the notification-specific durable transactional preference, authenticated customer preference API, and optional notification publisher composition.
+The generic transactional outbox and canonical `notification.requested` event contract are shared foundations. This feature adds the notification-specific durable transactional preference, authenticated customer/professional preference API, transactional producers, and optional notification publisher composition.
 
 Transactional notification preference and marketing consent are separate authorities:
 
@@ -15,15 +15,23 @@ Transactional notification preference and marketing consent are separate authori
 
 Migration `079_notification_preferences.sql` creates:
 
-- `notification_transactional_preferences`: current projection keyed by tenant, subject identity, market and locale, linked to the exact customer membership.
+- `notification_transactional_preferences`: current projection keyed by tenant, subject identity, market and locale. Reads and writes require an active customer or professional membership; identity erasure cascades the preference.
 - `notification_transactional_preference_events`: append-only audit events. The projection update and event append occur in one PostgreSQL transaction.
 
-The authenticated customer API is:
+The authenticated customer/professional API is:
 
 - `GET /v1/notification-preferences?market_id=DE&locale=de`
-- `PUT /v1/customer/notification-preferences/transactional` with `market_id`, `locale`, and explicit boolean `enabled`.
+- `PUT /v1/notification-preferences` with `market_id`, `locale`, and explicit boolean `enabled`.
 
-Tenant and recipient identity are derived from the authenticated active customer or professional membership, never from request data. The market and locale must be currently enabled. Responses are private and non-cacheable. No preference is created by a read.
+Tenant and recipient identity are derived from the authenticated active customer or professional membership, never from request data. The market must be enabled and the locale must exactly equal its persisted default locale. Responses are private and non-cacheable. No preference is created by a read.
+
+## Transactional producers
+
+- `order.cancelled` creates an `order_updates` notification for the order's customer identity.
+- `provider.booking_cancelled` creates a `booking_updates` notification for the identity resolved from the booked provider profile.
+- `dispatch.offer_created` creates a `dispatch_offers` notification for the identity resolved from each offer's provider profile.
+
+All producer intents are appended in the same PostgreSQL transaction as the domain event and state mutation. The recipient is resolved from authoritative order/booking/offer rows; the locale is the market's persisted default locale only. If that locale is unavailable, no notification is emitted. Payloads contain only the event-specific minimal identifiers/status/expiry.
 
 ## Worker activation
 
