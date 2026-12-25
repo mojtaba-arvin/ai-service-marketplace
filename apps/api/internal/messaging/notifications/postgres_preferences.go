@@ -13,7 +13,7 @@ import (
 
 var (
 	ErrPreferenceScopeInvalid = errors.New("invalid transactional notification preference scope")
-	ErrPreferenceMembershipUnavailable = errors.New("active customer membership is required")
+	ErrPreferenceMembershipUnavailable = errors.New("active customer or professional membership is required")
 )
 
 // PostgresTransactionalPreferenceStore persists only transactional delivery
@@ -22,6 +22,7 @@ type PostgresTransactionalPreferenceStore struct {
 	DB *pgxpool.Pool
 }
 
+var _ TransactionalPreferenceStore = (*PostgresTransactionalPreferenceStore)(nil)
 var _ TransactionalPreferenceReader = (*PostgresTransactionalPreferenceStore)(nil)
 
 func NewPostgresTransactionalPreferenceStore(db *pgxpool.Pool) *PostgresTransactionalPreferenceStore {
@@ -34,9 +35,27 @@ func validPreferenceScope(tenantID, recipientID, marketID, locale string) bool {
 		marketPattern.MatchString(marketID) && localePattern.MatchString(locale)
 }
 
+// ValidateTransactionalScope accepts only the market's persisted default locale.
+// It never guesses from request headers, phone metadata, or a supported-locale list.
+func (s *PostgresTransactionalPreferenceStore) ValidateTransactionalScope(
+	ctx context.Context, marketID, locale string,
+) error {
+	if s == nil || s.DB == nil || !marketPattern.MatchString(marketID) || !localePattern.MatchString(locale) {
+		return ErrPreferenceScopeInvalid
+	}
+	var defaultLocale string
+	err := s.DB.QueryRow(ctx, `
+		SELECT default_locale FROM markets WHERE code=$1
+	`, marketID).Scan(&defaultLocale)
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && defaultLocale != locale {
+		return ErrPreferenceScopeInvalid
+	}
+	return err
+}
+
 // CurrentTransactionalEnabled returns configured=false when no explicit
-// preference exists or the recipient no longer has an active customer
-// membership in this tenant. It never supplies a default opt-in.
+// preference exists or the recipient no longer has an active customer or
+// professional membership in this tenant. It never supplies a default opt-in.
 func (s *PostgresTransactionalPreferenceStore) CurrentTransactionalEnabled(
 	ctx context.Context, tenantID, recipientID, marketID, locale string,
 ) (enabled bool, configured bool, err error) {
@@ -46,16 +65,14 @@ func (s *PostgresTransactionalPreferenceStore) CurrentTransactionalEnabled(
 	err = s.DB.QueryRow(ctx, `
 		SELECT p.enabled
 		FROM notification_transactional_preferences p
-		JOIN markets market ON market.code=p.market_id AND market.enabled=true
-		JOIN market_locales locale ON locale.market_code=p.market_id AND locale.locale=p.locale
-		JOIN identity_memberships m
-		  ON m.id=p.subject_membership_id
-		 AND m.identity_id=p.subject_identity_id
-		 AND m.tenant_id=p.tenant_id
-		 AND m.role IN ('customer','professional')
-		 AND m.status='active'
+		JOIN markets market ON market.code=p.market_id AND market.default_locale=p.locale
 		WHERE p.tenant_id=$1 AND p.subject_identity_id=$2
 		  AND p.market_id=$3 AND p.locale=$4
+		  AND EXISTS (
+			SELECT 1 FROM identity_memberships m
+			WHERE m.identity_id=p.subject_identity_id AND m.tenant_id=p.tenant_id
+			  AND m.role IN ('customer','professional') AND m.status='active'
+		  )
 	`, tenantID, recipientID, marketID, locale).Scan(&enabled)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, false, nil
@@ -69,9 +86,10 @@ func (s *PostgresTransactionalPreferenceStore) CurrentTransactionalEnabled(
 // SetTransactionalEnabled records a preference and an immutable audit event
 // atomically. The authenticated subject can update only their own exact scope.
 func (s *PostgresTransactionalPreferenceStore) SetTransactionalEnabled(
-	ctx context.Context, tenantID, recipientID, marketID, locale string, enabled bool,
+	ctx context.Context, tenantID, recipientID, actorRole, marketID, locale string, enabled bool,
 ) error {
-	if s == nil || s.DB == nil || !validPreferenceScope(tenantID, recipientID, marketID, locale) {
+	if s == nil || s.DB == nil || !validPreferenceScope(tenantID, recipientID, marketID, locale) ||
+		(actorRole != "customer" && actorRole != "professional") {
 		return ErrPreferenceScopeInvalid
 	}
 	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
@@ -80,42 +98,45 @@ func (s *PostgresTransactionalPreferenceStore) SetTransactionalEnabled(
 	}
 	defer tx.Rollback(ctx)
 
-	var marketAvailable bool
+	var defaultLocale string
 	err = tx.QueryRow(ctx, `
-		SELECT EXISTS(
-			SELECT 1 FROM markets m
-			JOIN market_locales l ON l.market_code=m.code
-			WHERE m.code=$1 AND m.enabled=true AND l.locale=$2
-		)
-	`, marketID, locale).Scan(&marketAvailable)
-	if err != nil {
-		return err
-	}
-	if !marketAvailable {
+		SELECT default_locale FROM markets WHERE code=$1 FOR SHARE
+	`, marketID).Scan(&defaultLocale)
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && defaultLocale != locale {
 		return ErrPreferenceScopeInvalid
 	}
-
-	var membershipID string
-	err = tx.QueryRow(ctx, `
-		SELECT id FROM identity_memberships
-		WHERE identity_id=$1 AND tenant_id=$2 AND role IN ('customer','professional') AND status='active'
-		FOR SHARE
-	`, recipientID, tenantID).Scan(&membershipID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return ErrPreferenceMembershipUnavailable
-	}
 	if err != nil {
 		return err
 	}
 
-	_, err = tx.Exec(ctx, `
+	var membershipExists bool
+	err = tx.QueryRow(ctx, `
+		SELECT EXISTS(
+			SELECT 1 FROM identity_memberships
+			WHERE identity_id=$1 AND tenant_id=$2 AND role=$3 AND status='active'
+			FOR SHARE
+		)
+	`, recipientID, tenantID, actorRole).Scan(&membershipExists)
+	if err != nil {
+		return err
+	}
+	if !membershipExists {
+		return ErrPreferenceMembershipUnavailable
+	}
+
+	var persisted bool
+	err = tx.QueryRow(ctx, `
 		INSERT INTO notification_transactional_preferences
-			(tenant_id, subject_identity_id, subject_membership_id, market_id, locale, enabled)
-		VALUES($1,$2,$3,$4,$5,$6)
+			(tenant_id, subject_identity_id, market_id, locale, enabled)
+		VALUES($1,$2,$3,$4,$5)
 		ON CONFLICT (tenant_id, subject_identity_id, market_id, locale)
-		DO UPDATE SET enabled=EXCLUDED.enabled, subject_membership_id=EXCLUDED.subject_membership_id,
-			updated_at=now()
-	`, tenantID, recipientID, membershipID, marketID, locale, enabled)
+		DO UPDATE SET enabled=EXCLUDED.enabled, updated_at=clock_timestamp()
+		WHERE notification_transactional_preferences.enabled IS DISTINCT FROM EXCLUDED.enabled
+		RETURNING enabled
+	`, tenantID, recipientID, marketID, locale, enabled).Scan(&persisted)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return tx.Commit(ctx)
+	}
 	if err != nil {
 		return err
 	}
@@ -127,9 +148,9 @@ func (s *PostgresTransactionalPreferenceStore) SetTransactionalEnabled(
 	eventID := hex.EncodeToString(raw[:])
 	_, err = tx.Exec(ctx, `
 		INSERT INTO notification_transactional_preference_events
-			(id, tenant_id, subject_identity_id, market_id, locale, enabled, actor_identity_id)
-		VALUES($1,$2,$3,$4,$5,$6,$3)
-	`, eventID, tenantID, recipientID, marketID, locale, enabled)
+			(id, tenant_id, subject_identity_id, market_id, locale, enabled, actor_identity_id, actor_role)
+		VALUES($1,$2,$3,$4,$5,$6,$3,$7)
+	`, eventID, tenantID, recipientID, marketID, locale, persisted, actorRole)
 	if err != nil {
 		return err
 	}
