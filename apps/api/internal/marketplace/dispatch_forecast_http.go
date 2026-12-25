@@ -65,6 +65,8 @@ func (h *Handler) serveDispatchForecast(w http.ResponseWriter, r *http.Request) 
 	switch {
 	case errors.Is(err, ErrForbidden):
 		writeError(w, http.StatusForbidden, "explicit dispatch:capacity:manage grant is required")
+	case errors.Is(err, ErrDispatchForecastMarketUnavailable):
+		writeError(w, http.StatusNotFound, "market is not available for dispatch forecasting")
 	case errors.Is(err, ErrDispatchForecastInput):
 		writeError(w, http.StatusBadRequest, "invalid market, geography, as-of day or forecast horizon")
 	case err != nil:
