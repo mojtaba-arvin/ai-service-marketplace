@@ -24,7 +24,7 @@ var (
 	ErrNonexistentLocalTime    = errors.New("recurrence resolves to a nonexistent local wall-clock time")
 	consentMarketPattern       = regexp.MustCompile(`^[A-Z]{2,8}$`)
 	consentLocalePattern       = regexp.MustCompile(`^[a-z]{2,3}(-[A-Z]{2})?$`)
-	consentPurposePattern      = regexp.MustCompile(`^[a-z][a-z0-9._-]{0,63}$`)
+	ConsentPurposeRecurringServiceFulfillment = "recurring_service_fulfillment"
 )
 
 // ConsentScope is part of the customer-approved recurrence policy. TenantID is
@@ -39,7 +39,7 @@ type ConsentScope struct {
 func (s ConsentScope) validate() bool {
 	return consentMarketPattern.MatchString(s.MarketID) &&
 		consentLocalePattern.MatchString(s.Locale) &&
-		consentPurposePattern.MatchString(s.Purpose)
+		s.Purpose == ConsentPurposeRecurringServiceFulfillment
 }
 
 // RecurrencePolicy is an immutable, explicitly versioned customer-approved

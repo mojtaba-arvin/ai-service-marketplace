@@ -194,7 +194,7 @@ func TestGrowthRecurrencePersistenceAndOccurrenceLeasePostgres(t *testing.T) {
 		IntervalUnit: growth.IntervalDay,
 		IntervalCount: 1,
 		TimeZone: "UTC",
-		Consent: growth.ConsentScope{MarketID: marketCode, Locale: "en", Purpose: "test-purpose"},
+		Consent: growth.ConsentScope{MarketID: marketCode, Locale: "en", Purpose: growth.ConsentPurposeRecurringServiceFulfillment},
 		FulfillmentContextOrderID: contextOrder.ID,
 		GeographyCatalogVersion: catalogVersion,
 	}

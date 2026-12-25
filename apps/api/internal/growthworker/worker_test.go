@@ -92,7 +92,7 @@ func testWorker() (*Worker, *fakeRepository, *fakeConsent) {
 	due := growth.DueSchedule{
 		TenantID:"tenant-1", SubscriptionID:"subscription-1", CustomerIdentityID:"customer-1", PolicyID:"policy-1",
 		Cursor:growth.ScheduleCursor{Policy:growth.RecurrencePolicy{
-			Consent:growth.ConsentScope{MarketID:"DE",Locale:"de",Purpose:"recurring_service"},
+			Consent:growth.ConsentScope{MarketID:"DE",Locale:"de",Purpose:growth.ConsentPurposeRecurringServiceFulfillment},
 			FulfillmentContextOrderID:"context-order-1", GeographyCatalogVersion:"catalog-v1",
 		}},
 		NextScheduledAt:now.Add(-time.Hour),
