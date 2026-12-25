@@ -146,17 +146,26 @@ func insertEscrowHoldEventTx(
 	}
 	if tag.RowsAffected() == 0 {
 		var existingType string
+		var existingFrom, existingTo *string
 		var existingDetails []byte
 		if err = tx.QueryRow(ctx, `
-			SELECT event_type,details FROM escrow_hold_events
+			SELECT event_type,from_status,to_status,details FROM escrow_hold_events
 			WHERE hold_id=$1 AND event_key=$2
-		`, holdID, eventKey).Scan(&existingType, &existingDetails); err != nil {
+		`, holdID, eventKey).Scan(&existingType, &existingFrom, &existingTo, &existingDetails); err != nil {
 			return err
+		}
+		existingFromValue, existingToValue := "", ""
+		if existingFrom != nil {
+			existingFromValue = *existingFrom
+		}
+		if existingTo != nil {
+			existingToValue = *existingTo
 		}
 		var existingValue, requestedValue any
 		if json.Unmarshal(existingDetails, &existingValue) != nil ||
 			json.Unmarshal(detailsJSON, &requestedValue) != nil ||
-			existingType != eventType || !reflect.DeepEqual(existingValue, requestedValue) {
+			existingType != eventType || existingFromValue != fromStatus ||
+			existingToValue != toStatus || !reflect.DeepEqual(existingValue, requestedValue) {
 			return ErrEscrowStateConflict
 		}
 	}
