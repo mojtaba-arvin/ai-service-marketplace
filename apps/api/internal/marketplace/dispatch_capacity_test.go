@@ -82,7 +82,7 @@ func TestDispatchCapacityScopeAuditAndTenantIsolationPostgres(t *testing.T) {
 	}
 	txBeforeMigration, err := pool.Begin(ctx)
 	if err != nil { t.Fatal(err) }
-	allowedBeforeMigration, gateErr := dispatchCapacityAllowsTx(ctx, txBeforeMigration, tenantA, "OM", "category-1", "region-a", "city-a", "area-a", time.Now().UTC(), time.Now().UTC().Add(time.Hour))
+	allowedBeforeMigration, gateErr := dispatchCapacityAllowsTx(ctx, txBeforeMigration, tenantA, "OM", "category-1", "region-1", "city-1", "area-1", time.Now().UTC(), time.Now().UTC().Add(time.Hour))
 	_ = txBeforeMigration.Rollback(ctx)
 	if gateErr != nil || !allowedBeforeMigration {
 		t.Fatalf("pre-migration dispatch must preserve legacy behavior: allowed=%v err=%v", allowedBeforeMigration, gateErr)
@@ -118,10 +118,11 @@ func TestDispatchCapacityScopeAuditAndTenantIsolationPostgres(t *testing.T) {
 	start := time.Now().UTC().Add(time.Hour).Truncate(time.Minute)
 	end := start.Add(2*time.Hour)
 	input := DispatchCapacityScopeInput{
-		MarketCode:"OM",CategoryID:categoryID,RegionCode:"region-a",CityCode:"city-a",AreaCode:"area-a",
+		MarketCode:"OM",CategoryID:categoryID,RegionCode:"region-1",CityCode:"city-1",AreaCode:"area-1",
 		Open:false,EffectiveFrom:start,EffectiveUntil:end,Reason:"temporary capacity closure",ExpectedVersion:0,
 	}
 	invalidArea := input
+	invalidArea.AreaCode = "missing-area"
 	if _, err = store.SetDispatchCapacityScope(ctx,operatorA,invalidArea); !errors.Is(err,ErrGeographyNodeUnavailable) {
 		t.Fatalf("unknown geography area must be rejected, got %v",err)
 	}
@@ -152,19 +153,19 @@ func TestDispatchCapacityScopeAuditAndTenantIsolationPostgres(t *testing.T) {
 
 	tx, err := pool.Begin(ctx)
 	if err != nil { t.Fatal(err) }
-	allowed, err := dispatchCapacityAllowsTx(ctx,tx,tenantA,"OM",categoryID,"region-a","city-a","area-a",start.Add(30*time.Minute),start.Add(time.Hour))
+	allowed, err := dispatchCapacityAllowsTx(ctx,tx,tenantA,"OM",categoryID,"region-1","city-1","area-1",start.Add(30*time.Minute),start.Add(time.Hour))
 	_ = tx.Rollback(ctx)
 	if err != nil || allowed { t.Fatalf("overlapping closed capacity must block dispatch: allowed=%v err=%v",allowed,err) }
 
 	tx, err = pool.Begin(ctx)
 	if err != nil { t.Fatal(err) }
-	allowed, err = dispatchCapacityAllowsTx(ctx,tx,tenantA,"OM",categoryID,"region-a","city-a","area-a",end,end.Add(time.Hour))
+	allowed, err = dispatchCapacityAllowsTx(ctx,tx,tenantA,"OM",categoryID,"region-1","city-1","area-1",end,end.Add(time.Hour))
 	_ = tx.Rollback(ctx)
 	if err != nil || !allowed { t.Fatalf("non-overlapping interval must remain available: allowed=%v err=%v",allowed,err) }
 
 	tx, err = pool.Begin(ctx)
 	if err != nil { t.Fatal(err) }
-	allowed, err = dispatchCapacityAllowsTx(ctx,tx,tenantB,"OM",categoryID,"region-a","city-a","area-a",start.Add(30*time.Minute),start.Add(time.Hour))
+	allowed, err = dispatchCapacityAllowsTx(ctx,tx,tenantB,"OM",categoryID,"region-1","city-1","area-1",start.Add(30*time.Minute),start.Add(time.Hour))
 	_ = tx.Rollback(ctx)
 	if err != nil || !allowed { t.Fatalf("tenant A closure must not affect tenant B: allowed=%v err=%v",allowed,err) }
 
@@ -205,7 +206,7 @@ func TestDispatchCapacityScopeAuditAndTenantIsolationPostgres(t *testing.T) {
 	}
 	_ = readerOne.Rollback(context.Background())
 
-		var concurrentWG sync.WaitGroup
+	var concurrentWG sync.WaitGroup
 	concurrentResults := make(chan error,2)
 	for _, reason := range []string{"concurrent close A","concurrent close B"} {
 		concurrentWG.Add(1)
