@@ -579,9 +579,9 @@ func (s *Store) EmitProviderServiceAreaBaseline(ctx context.Context, tenantID, r
     if err != nil { return ProviderServiceAreaBaselineResult{},err }
     defer tx.Rollback(ctx)
 
-    // Serialize baseline attempts for the exact tenant/market pair. The market
-    // and membership locks below also block concurrent membership/service-area
-    // mutations until the marker and all baseline facts commit.
+    // Serialize baseline generation with every membership/service-area
+    // mutation for this tenant/market. Mutations acquire this same advisory
+    // lock before taking profile, membership, market, or service-area row locks.
     if err = lockProviderServiceAreaScopeTx(ctx,tx,tenantID,marketCode); err != nil {
         return ProviderServiceAreaBaselineResult{},err
     }
