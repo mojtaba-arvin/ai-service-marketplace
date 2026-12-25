@@ -64,6 +64,7 @@ const (
 	ActionFinanceInvoiceExport Action = "finance:invoice:export"
 	ActionFinanceTaxConfigManage Action = "finance:tax-config:manage"
 	ActionFinanceTaxConfigApprove Action = "finance:tax-config:approve"
+	ActionDispatchCapacityManage Action = "dispatch:capacity:manage"
 )
 
 var ErrForbidden = errors.New("access denied")
