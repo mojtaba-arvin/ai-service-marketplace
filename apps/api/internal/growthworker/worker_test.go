@@ -19,6 +19,7 @@ type fakeRepository struct {
 	claimed bool
 	occurrence growth.Occurrence
 	failure growth.OccurrenceStatus
+	failureCode string
 	completed int
 	paused bool
 	released int
@@ -34,10 +35,11 @@ func (r *fakeRepository) ClaimDue(_ context.Context, _ growth.DueSchedule, _ str
 	r.claimed = true
 	return r.occurrence, true, nil
 }
-func (r *fakeRepository) MarkFailure(_ context.Context, _, _, _ string, status growth.OccurrenceStatus, _ string, _ *time.Time) error {
+func (r *fakeRepository) MarkFailure(_ context.Context, _, _, _ string, status growth.OccurrenceStatus, errorCode string, _ *time.Time) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.failure = status
+	r.failureCode = errorCode
 	return nil
 }
 func (r *fakeRepository) RequeueConsentBlocked(context.Context, string, string) error { return nil }
