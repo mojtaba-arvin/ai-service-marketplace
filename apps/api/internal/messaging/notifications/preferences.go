@@ -48,7 +48,7 @@ func (r ConsentPreferenceResolver) Resolve(ctx context.Context, intent Intent) (
 
 	case outbox.NotificationMarketing:
 		if r.Consent.Policies == nil || r.Consent.Repository == nil {
-			return outbox.NotificationPreferences{}, consent.ErrPolicyUnavailable
+			return outbox.NotificationPreferences{}, outbox.ErrPublicationDeferred
 		}
 		scope := consent.Scope{
 			TenantID: intent.TenantID, MarketID: intent.MarketID,
@@ -59,6 +59,9 @@ func (r ConsentPreferenceResolver) Resolve(ctx context.Context, intent Intent) (
 			return outbox.NotificationPreferences{MarketingConsent: outbox.MarketingConsentOptedOut}, nil
 		}
 		if err != nil {
+			if errors.Is(err, consent.ErrPolicyUnavailable) {
+				return outbox.NotificationPreferences{}, outbox.ErrPublicationDeferred
+			}
 			return outbox.NotificationPreferences{}, err
 		}
 		return outbox.NotificationPreferences{MarketingConsent: outbox.MarketingConsentOptedIn}, nil
