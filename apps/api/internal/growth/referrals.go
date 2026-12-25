@@ -8,15 +8,17 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/marketplace"
 )
 
 const ReferralRuleVersion = "referral-first-order-v1"
 
 var (
-	ErrInvalidReferralToken = marketplace.ErrReferralTokenInvalid
-	ErrInvalidReferralExpiry = marketplace.ErrReferralTokenExpiry
-	ErrReferralSelfReferral = marketplace.ErrReferralSelfReferral
+	ErrInvalidReferralToken = errors.New("invalid referral token")
+	ErrInvalidReferralExpiry = errors.New("referral token expiry must be explicitly set in the future")
+	ErrReferralSelfReferral = errors.New("self-referral is not eligible")
+	ErrReferralForbidden = errors.New("customer membership is required")
+	ErrReferralServiceUnavailable = errors.New("referral service is unavailable")
+	ErrReferralTokenNotFound = errors.New("referral token not found")
 	ErrReferralAttributionConflict = errors.New("referral attribution already exists with different provenance")
 )
 
