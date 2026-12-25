@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "OrderCreatedV1Data",
-  "description": "Privacy-minimized order-created event data. Regional fields are optional for historical v1 compatibility; new scheduled-order producers emit all three together.",
+  "description": "Privacy-minimized order-created event data. Regional fields remain optional for historical v1 compatibility; new producers include them only after the market geography catalog validates the full hierarchy and otherwise emit an explicit unavailable status.",
   "type": "object",
   "additionalProperties": false,
   "required": [
