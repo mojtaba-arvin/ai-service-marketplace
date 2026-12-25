@@ -60,6 +60,7 @@ type DispatchForecastSource struct {
 type DispatchForecastUncertainty struct {
 	DemandSampleSize int64 "json:\"demand_sample_size\""
 	BucketedDemandCount int64 "json:\"bucketed_demand_count\""
+	OutOfHorizonBucketCount int "json:\"out_of_horizon_bucket_count\""
 	HourlyBucketCount int "json:\"hourly_bucket_count\""
 	MeanOrdersPerBucket float64 "json:\"mean_orders_per_bucket\""
 	StdDevOrdersPerBucket float64 "json:\"stddev_orders_per_bucket\""
@@ -223,11 +224,13 @@ func dispatchForecastUncertainty(snapshot analytics.RegionalOrderDemandSnapshot)
 	counts := make(map[time.Time]float64, len(snapshot.DemandBuckets))
 	var bucketedDemandCount int64
 	for _, bucket := range snapshot.DemandBuckets {
-		bucketedDemandCount += bucket.OrderCount
 		hour := bucket.ScheduledHour.UTC().Truncate(time.Hour)
-		if !hour.Before(start) && hour.Before(end) {
-			counts[hour] += float64(bucket.OrderCount)
+		if hour.Before(start) || !hour.Before(end) {
+			result.OutOfHorizonBucketCount++
+			continue
 		}
+		bucketedDemandCount += bucket.OrderCount
+		counts[hour] += float64(bucket.OrderCount)
 	}
 	values := make([]float64, 0, int(end.Sub(start)/time.Hour))
 	var total float64
@@ -377,6 +380,9 @@ func BuildDispatchSupplyForecast(input DispatchForecastInput, catalogVersion, ca
 	}
 	if result.Uncertainty.BucketedDemandCount != demand.EligibleOrderCount {
 		reasons = append(reasons, "demand_bucket_count_mismatch")
+	}
+	if result.Uncertainty.OutOfHorizonBucketCount > 0 {
+		reasons = append(reasons, "demand_bucket_outside_horizon")
 	}
 	if len(reasons) > 0 {
 		sort.Strings(reasons)
