@@ -18,6 +18,7 @@ var notificationPurposePattern = regexp.MustCompile("^[a-z][a-z0-9._-]{0,63}$")
 // defaultNotificationLocaleTx returns only the market's explicitly configured
 // default locale when that exact locale is configured. It never infers a locale.
 func defaultNotificationLocaleTx(ctx context.Context, tx pgx.Tx, marketID string) (string, bool, error) {
+	marketID = strings.ToUpper(strings.TrimSpace(marketID))
 	var locale string
 	err := tx.QueryRow(ctx, `
 		SELECT m.default_locale
@@ -30,6 +31,10 @@ func defaultNotificationLocaleTx(ctx context.Context, tx pgx.Tx, marketID string
 	}
 	if err != nil {
 		return "", false, err
+	}
+	locale = normalizeMarketLocale(locale)
+	if !marketLocalePattern.MatchString(locale) {
+		return "", false, nil
 	}
 	return locale, true, nil
 }
