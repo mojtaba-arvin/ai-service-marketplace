@@ -52,7 +52,7 @@ func (s *PostgresTransactionalPreferenceStore) CurrentTransactionalEnabled(
 		  ON m.id=p.subject_membership_id
 		 AND m.identity_id=p.subject_identity_id
 		 AND m.tenant_id=p.tenant_id
-		 AND m.role='customer'
+		 AND m.role IN ('customer','professional')
 		 AND m.status='active'
 		WHERE p.tenant_id=$1 AND p.subject_identity_id=$2
 		  AND p.market_id=$3 AND p.locale=$4
@@ -98,7 +98,7 @@ func (s *PostgresTransactionalPreferenceStore) SetTransactionalEnabled(
 	var membershipID string
 	err = tx.QueryRow(ctx, `
 		SELECT id FROM identity_memberships
-		WHERE identity_id=$1 AND tenant_id=$2 AND role='customer' AND status='active'
+		WHERE identity_id=$1 AND tenant_id=$2 AND role IN ('customer','professional') AND status='active'
 		FOR SHARE
 	`, recipientID, tenantID).Scan(&membershipID)
 	if errors.Is(err, pgx.ErrNoRows) {
