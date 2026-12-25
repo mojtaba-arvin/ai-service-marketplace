@@ -1648,6 +1648,6 @@ The final branch inventory is therefore stable and fully linked. Remaining work 
 
 - Migration 081 is reserved after the completed migrations 076–080.
 - Branch: `feature/issue-286-attribute-eligible-first-orders`.
-- Draft PR: #1080. Exact-head Work Item Guard and CI validation are pending.
+- PR: #1080 (ready for review; squash auto-merge enabled). Exact-head Work Item Guard, CI and Security validation are pending.
 - Initial implementation adds opaque, hashed tenant-scoped tokens; explicit expiry; owner disable; append-only audit; immutable attribution and unique reward-eligibility claim rows; an Orders-owned transaction boundary; order-idempotency token fingerprints; authenticated token endpoints; and OpenAPI/spec documentation.
 - No reward amount, Finance ledger posting, payout, analytics dependency, or feature acceptance mutation is included.
