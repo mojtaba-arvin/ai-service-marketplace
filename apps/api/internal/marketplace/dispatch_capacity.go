@@ -55,9 +55,9 @@ func normalizeDispatchCapacityInput(input DispatchCapacityScopeInput) (DispatchC
 	input.Reason = strings.TrimSpace(input.Reason)
 	if !marketCodePattern.MatchString(input.MarketCode) ||
 		!featureFlagIDPattern.MatchString(input.CategoryID) ||
-		input.RegionCode == "" || len(input.RegionCode) > 120 ||
-		input.CityCode == "" || len(input.CityCode) > 120 ||
-		input.AreaCode == "" || len(input.AreaCode) > 120 ||
+		!geographyNodeCodePattern.MatchString(input.RegionCode) ||
+		!geographyNodeCodePattern.MatchString(input.CityCode) ||
+		!geographyNodeCodePattern.MatchString(input.AreaCode) ||
 		input.Reason == "" || len(input.Reason) > 500 ||
 		input.ExpectedVersion < 0 ||
 		input.EffectiveFrom.IsZero() || input.EffectiveUntil.IsZero() ||
@@ -98,6 +98,9 @@ func (s *Store) SetDispatchCapacityScope(ctx context.Context, actor Actor, input
 		)
 	`, input.MarketCode, input.CategoryID).Scan(&targetExists); err != nil { return DispatchCapacityScope{}, err }
 	if !targetExists { return DispatchCapacityScope{}, ErrMarketUnavailable }
+	if err = validateProviderServiceAreaCatalog(GeographyCatalogDirectory(), input.MarketCode, input.RegionCode, input.CityCode, input.AreaCode); err != nil {
+		return DispatchCapacityScope{}, err
+	}
 
 	lockKey := strings.Join([]string{actor.TenantID,input.MarketCode,input.CategoryID,input.RegionCode,input.CityCode,input.AreaCode}, ":")
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, "dispatch-capacity:"+lockKey); err != nil {
@@ -189,7 +192,7 @@ func dispatchCapacityAllowsTx(ctx context.Context, tx pgx.Tx, tenantID, marketCo
 	}
 	lockKey := strings.Join([]string{tenantID, strings.ToUpper(strings.TrimSpace(marketCode)), strings.TrimSpace(categoryID),
 		strings.TrimSpace(region), strings.TrimSpace(city), strings.TrimSpace(area)}, ":")
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, "dispatch-capacity:"+lockKey); err != nil {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock_shared(hashtextextended($1,0))`, "dispatch-capacity:"+lockKey); err != nil {
 		return false, err
 	}
 	var allowed bool

@@ -89,6 +89,11 @@ var migrationFiles = []string{
 	"072_provider_market_memberships.sql",
 	"073_provider_service_area_lifecycle.sql",
 	"075_professional_availability_schedules.sql",
+	"076_provider_lifecycle_traffic_class.sql",
+	"077_identity_saved_address_commands.sql",
+	"078_finance_order_escrow_holds.sql",
+	"079_notification_preferences.sql",
+	"080_dispatch_capacity_controls.sql",
 }
 
 const advisoryLockID int64 = 824713921734

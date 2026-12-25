@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -73,7 +74,7 @@ func TestDispatchCapacityScopeAuditAndTenantIsolationPostgres(t *testing.T) {
 		t.Fatalf("capacity listing must report unavailable before migration, got %v", err)
 	}
 	unavailableInput := DispatchCapacityScopeInput{
-		MarketCode:"OM",CategoryID:"category-1",RegionCode:"region-a",CityCode:"city-a",AreaCode:"area-a",
+		MarketCode:"OM",CategoryID:"category-1",RegionCode:"region-1",CityCode:"city-1",AreaCode:"area-1",
 		Open:false,EffectiveFrom:time.Now().UTC(),EffectiveUntil:time.Now().UTC().Add(time.Hour),Reason:"pre-migration test",
 	}
 	if _, err = store.SetDispatchCapacityScope(ctx, operatorA, unavailableInput); !errors.Is(err, ErrDispatchCapacityUnavailable) {
@@ -86,7 +87,7 @@ func TestDispatchCapacityScopeAuditAndTenantIsolationPostgres(t *testing.T) {
 	if gateErr != nil || !allowedBeforeMigration {
 		t.Fatalf("pre-migration dispatch must preserve legacy behavior: allowed=%v err=%v", allowedBeforeMigration, gateErr)
 	}
-	capacityMigration, err := os.ReadFile(filepath.Join("testdata", "dispatch_capacity_controls.sql"))
+	capacityMigration, err := os.ReadFile(filepath.Join("..","..","migrations","080_dispatch_capacity_controls.sql"))
 	if err != nil { t.Fatal(err) }
 	if _, err = execMigrationScript(ctx, pool, capacityMigration); err != nil { t.Fatalf("apply capacity migration: %v", err) }
 
@@ -113,15 +114,33 @@ func TestDispatchCapacityScopeAuditAndTenantIsolationPostgres(t *testing.T) {
 		VALUES($1,'capacity-category','Capacity category',true)
 	`,categoryID); err != nil { t.Fatal(err) }
 
+	writeProviderServiceAreaCatalog(t,"OM")
 	start := time.Now().UTC().Add(time.Hour).Truncate(time.Minute)
 	end := start.Add(2*time.Hour)
 	input := DispatchCapacityScopeInput{
 		MarketCode:"OM",CategoryID:categoryID,RegionCode:"region-a",CityCode:"city-a",AreaCode:"area-a",
 		Open:false,EffectiveFrom:start,EffectiveUntil:end,Reason:"temporary capacity closure",ExpectedVersion:0,
 	}
+	invalidArea := input
+	if _, err = store.SetDispatchCapacityScope(ctx,operatorA,invalidArea); !errors.Is(err,ErrGeographyNodeUnavailable) {
+		t.Fatalf("unknown geography area must be rejected, got %v",err)
+	}
 	scope, err := store.SetDispatchCapacityScope(ctx,operatorA,input)
 	if err != nil { t.Fatalf("close scope: %v",err) }
 	if scope.Status != "closed" || scope.Version != 1 { t.Fatalf("unexpected first scope: %#v",scope) }
+	gateTx, err := pool.Begin(ctx)
+	if err != nil { t.Fatal(err) }
+	gateStart, gateEnd := start.Add(30*time.Minute), start.Add(time.Hour)
+	candidates, gateErr := findDispatchCandidatesTx(ctx,gateTx,tenantA,categoryID,"OM","region-1","city-1","area-1",gateStart,gateEnd)
+	if gateErr != nil || len(candidates) != 0 {
+		_ = gateTx.Rollback(ctx)
+		t.Fatalf("closed capacity must block candidate selection before ranking: %#v %v",candidates,gateErr)
+	}
+	eligible, gateErr := dispatchProviderEligibleTx(ctx,gateTx,tenantA,"missing-provider",categoryID,"OM","region-1","city-1","area-1",gateStart,gateEnd)
+	_ = gateTx.Rollback(ctx)
+	if gateErr != nil || eligible {
+		t.Fatalf("closed capacity must be rechecked before offer creation: eligible=%v err=%v",eligible,gateErr)
+	}
 	listedA, err := store.ListDispatchCapacityScopes(ctx, operatorA, "OM")
 	if err != nil || len(listedA) != 1 || listedA[0].ID != scope.ID {
 		t.Fatalf("operator must list only its tenant's capacity scopes: %#v %v", listedA, err)
@@ -158,10 +177,75 @@ func TestDispatchCapacityScopeAuditAndTenantIsolationPostgres(t *testing.T) {
 	if _, err = store.SetDispatchCapacityScope(ctx,operatorA,input); !errors.Is(err,ErrDispatchCapacityVersionConflict) {
 		t.Fatalf("stale expected version must conflict, got %v",err)
 	}
-	var auditCount int
+	// Concurrent dispatch readers share the scope lock; a close still waits for them.
+	readerOne, err := pool.Begin(ctx)
+	if err != nil { t.Fatal(err) }
+	if _, err = dispatchCapacityAllowsTx(ctx,readerOne,tenantA,"OM",categoryID,"region-1","city-1","area-1",start.Add(30*time.Minute),start.Add(time.Hour)); err != nil {
+		_ = readerOne.Rollback(context.Background())
+		t.Fatal(err)
+	}
+	readerTwoCtx, cancelReaderTwo := context.WithTimeout(ctx,2*time.Second)
+	defer cancelReaderTwo()
+	readerTwo, err := pool.Begin(readerTwoCtx)
+	if err != nil { _ = readerOne.Rollback(context.Background()); t.Fatal(err) }
+	readerDone := make(chan error,1)
+	go func() {
+		allowedTwo, readErr := dispatchCapacityAllowsTx(readerTwoCtx,readerTwo,tenantA,"OM",categoryID,"region-1","city-1","area-1",start.Add(30*time.Minute),start.Add(time.Hour))
+		if readErr == nil && allowedTwo { readErr = errors.New("closed capacity unexpectedly allowed a concurrent reader") }
+		if readErr == nil { readErr = readerTwo.Commit(readerTwoCtx) } else { _ = readerTwo.Rollback(context.Background()) }
+		readerDone <- readErr
+	}()
+	select {
+	case readErr := <-readerDone:
+		if readErr != nil { _ = readerOne.Rollback(context.Background()); t.Fatal(readErr) }
+	case <-time.After(time.Second):
+		_ = readerOne.Rollback(context.Background())
+		readErr := <-readerDone
+		t.Fatalf("shared capacity readers serialized unexpectedly: %v",readErr)
+	}
+	_ = readerOne.Rollback(context.Background())
+
+		var concurrentWG sync.WaitGroup
+	concurrentResults := make(chan error,2)
+	for _, reason := range []string{"concurrent close A","concurrent close B"} {
+		concurrentWG.Add(1)
+		go func(reason string) {
+			defer concurrentWG.Done()
+			concurrentInput := input
+			concurrentInput.Open = false
+			concurrentInput.Reason = reason
+			concurrentInput.ExpectedVersion = 2
+			_, updateErr := store.SetDispatchCapacityScope(ctx,operatorA,concurrentInput)
+			concurrentResults <- updateErr
+		}(reason)
+	}
+	concurrentWG.Wait()
+	close(concurrentResults)
+	successes, conflicts := 0, 0
+	for updateErr := range concurrentResults {
+		switch {
+		case updateErr == nil:
+			successes++
+		case errors.Is(updateErr,ErrDispatchCapacityVersionConflict):
+			conflicts++
+		default:
+			t.Fatalf("unexpected concurrent capacity update error: %v",updateErr)
+		}
+	}
+	if successes != 1 || conflicts != 1 {
+		t.Fatalf("concurrent updates must produce one commit and one version conflict: successes=%d conflicts=%d",successes,conflicts)
+	}
+var auditCount int
 	if err = pool.QueryRow(ctx,`SELECT count(*) FROM dispatch_capacity_scope_audit WHERE scope_id=$1`,scope.ID).Scan(&auditCount); err != nil { t.Fatal(err) }
-	if auditCount != 2 { t.Fatalf("expected one immutable audit per transition, got %d",auditCount) }
+	if auditCount != 3 { t.Fatalf("expected one immutable audit per transition, got %d",auditCount) }
 	if _, err = pool.Exec(ctx,`UPDATE dispatch_capacity_scope_audit SET reason='tampered' WHERE scope_id=$1`,scope.ID); err == nil {
 		t.Fatal("capacity audit mutation must be rejected")
 	}
+	if _, err = pool.Exec(ctx,`DELETE FROM dispatch_capacity_scope_audit WHERE scope_id=$1`,scope.ID); err == nil {
+		t.Fatal("capacity audit deletion must be rejected")
+	}
+	if _, err = pool.Exec(ctx,`TRUNCATE dispatch_capacity_scope_audit`); err == nil {
+		t.Fatal("capacity audit truncation must be rejected")
+	}
+
 }

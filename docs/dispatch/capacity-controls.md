@@ -16,14 +16,14 @@ A scope is keyed by tenant, market, category, region, city, area and effective s
 
 ## Dispatch enforcement
 
-A matching closed scope blocks a candidate query whenever its effective interval overlaps the requested service interval. Candidate discovery and offer creation both re-check the gate. The mutation path and dispatch reads acquire the same transaction-scoped advisory lock for the exact tenant/service-region key: a close operation therefore serializes against an in-flight candidate/offer transaction rather than racing after a stale pre-check.
+A matching closed scope blocks a candidate query whenever its effective interval overlaps the requested service interval. Candidate discovery and offer creation both re-check the gate. Dispatch reads acquire a shared transaction-scoped advisory lock; capacity mutations acquire the matching exclusive lock. This allows concurrent dispatch readers while a close operation waits for in-flight candidate/offer transactions rather than racing after a stale pre-check.
 
 An open or absent matching scope does not create a capacity guarantee; provider skill, market membership, service area, availability, booking, order state and the existing dispatch authorization checks still apply. The control is an additional hard gate, not a substitute for existing eligibility. Before migration 080 is installed, dispatch checks detect the absent schema and preserve legacy dispatch behavior; the operator capacity API returns 503 until the schema is installed. Once the migration exists, any matching closed scope blocks dispatch.
 
 ## Forecast availability
 
-No forecast is published by this slice. Forecasts remain unavailable until the canonical Analytics event/projection source and its coverage/freshness contract are approved and implemented. The capacity service does not query operational tables to synthesize historical demand or supply, and forecast output cannot mutate market, provider, ranking or order state.
+No forecast is published by this capacity-control slice. The read-only forecast consumer is tracked separately in #1063 and depends on Analytics regional supply projection #1059. It must not query operational tables to synthesize historical demand or supply, and forecast output cannot mutate market, provider, ranking, capacity or order state.
 
 ## Migration sequencing
 
-The schema draft is held at `apps/api/internal/marketplace/testdata/dispatch_capacity_controls.sql` so isolated PostgreSQL tests can exercise the exact DDL without placing an unregistered file in `apps/api/migrations`. The production migration file `080_dispatch_capacity_controls.sql` and migration-runner registration are intentionally deferred until migrations 076–079 are merged in sequence (#297 → #966 → #306 → #245). The draft SQL will be moved into the migration directory and registered as 080 only after #245/079 merges; no test invariant is weakened.
+The production schema is `apps/api/migrations/080_dispatch_capacity_controls.sql`, registered immediately after notification-preferences migration 079. It extends both operator grant/audit allowlists, creates tenant-scoped capacity and append-only audit tables, and installs immutable audit triggers. Isolated PostgreSQL tests apply this exact production migration; there is no duplicate testdata DDL. Region/city/area codes are validated against the active hierarchical market geography catalog and constrained to the canonical bounded code pattern.

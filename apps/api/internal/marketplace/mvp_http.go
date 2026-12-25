@@ -370,6 +370,9 @@ func (h *Handler) actorForRole(r *http.Request, role Role) (Actor, error) {
         return Actor{}, err
     }
     if h.TestMode {
+        if h.TestModeRole != "" && h.TestModeRole != role {
+            return Actor{}, ErrForbidden
+        }
         return Actor{SubjectID:principal.IdentityID,TenantID:h.DefaultTenantID,Role:role}, nil
     }
     return h.Store.ResolveActor(r.Context(), principal.IdentityID, h.DefaultTenantID, role)

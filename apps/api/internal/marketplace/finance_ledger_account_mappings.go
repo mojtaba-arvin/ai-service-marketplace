@@ -47,7 +47,7 @@ type FinanceLedgerAccountMappingInput struct {
 
 func validFinanceLedgerMappingKind(kind string) bool {
 	switch kind {
-	case "commission", "reward", "penalty", "coupon", "credit":
+	case "commission", "reward", "penalty", "coupon", "credit", "escrow":
 		return true
 	default:
 		return false

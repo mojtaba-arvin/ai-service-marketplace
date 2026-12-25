@@ -19,6 +19,7 @@ import (
 var (
  ErrInvalidPolicy=errors.New("invalid outbox policy")
  ErrLeaseLost=errors.New("outbox event lease was lost")
+ ErrPublicationDeferred=errors.New("outbox publication deferred until delivery is configured")
 )
 
 type Event struct { ID int64; AggregateType string; AggregateID string; EventType string; Payload json.RawMessage; Attempts int }
@@ -68,6 +69,9 @@ func prohibitedEventFieldName(key string) bool {
  return false
 }
 
+// ValidateDomainEvent checks the generic versioned envelope structure. Positive
+// future versions remain structurally valid; each consumer enforces support.
+// The checked-in JSON Schema describes the v1 contract specifically.
 func ValidateDomainEvent(event DomainEvent) error {
  if strings.TrimSpace(event.ID)=="" || len(event.ID)>200 ||
   !domainEventTypePattern.MatchString(event.Type) || len(event.Type)>160 ||
@@ -154,6 +158,21 @@ func (r *Repository) MarkFailed(ctx context.Context,workerID string,eventID int6
  if err!=nil{return err};if tag.RowsAffected()!=1{return ErrLeaseLost};return nil
 }
 
+func (r *Repository) Defer(ctx context.Context, workerID string, eventID int64, nextAttemptAt time.Time, cause error) error {
+ if r == nil || r.DB == nil || strings.TrimSpace(workerID) == "" || eventID <= 0 || nextAttemptAt.IsZero() || cause == nil {
+  return ErrInvalidPolicy
+ }
+ message := cause.Error()
+ if len(message) > 500 { message = message[:500] }
+ tag, err := r.DB.Exec(ctx, `UPDATE outbox_events
+  SET next_attempt_at=$3, last_error=$4, locked_by=NULL, locked_until=NULL
+  WHERE id=$1 AND locked_by=$2 AND published_at IS NULL AND dead_lettered_at IS NULL`,
+  eventID, workerID, nextAttemptAt.UTC(), message)
+ if err != nil { return err }
+ if tag.RowsAffected() != 1 { return ErrLeaseLost }
+ return nil
+}
+
 type Worker struct {
  Repository *Repository
  Publisher Publisher
@@ -164,6 +183,7 @@ type Worker struct {
  BaseBackoff time.Duration
  MaxBackoff time.Duration
  Retryable func(error)bool
+ DeferDelay time.Duration
 }
 func (w Worker) RunOnce(ctx context.Context)(int,error){
  if w.Repository==nil||w.Publisher==nil||strings.TrimSpace(w.WorkerID)==""||w.BatchSize<1||w.BatchSize>500||
@@ -175,6 +195,14 @@ func (w Worker) RunOnce(ctx context.Context)(int,error){
   if err:=ctx.Err();err!=nil{return published,err}
   key:=strconv.FormatInt(event.ID,10)
   publishErr:=w.Publisher.Publish(ctx,event,key)
+  if errors.Is(publishErr,ErrPublicationDeferred) {
+   deferDelay:=w.DeferDelay
+   if deferDelay<=0 { deferDelay=time.Minute }
+   if err=w.Repository.Defer(ctx,w.WorkerID,event.ID,time.Now().UTC().Add(deferDelay),publishErr);err!=nil {
+    failures=append(failures,fmt.Errorf("defer event %d: %w",event.ID,err))
+   }
+   continue
+  }
   if publishErr==nil {
    if err=w.Repository.MarkPublished(ctx,w.WorkerID,event.ID);err!=nil{failures=append(failures,fmt.Errorf("ack event %d: %w",event.ID,err));continue}
    published++;continue

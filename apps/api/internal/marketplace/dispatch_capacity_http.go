@@ -94,6 +94,8 @@ func (h *Handler) serveDispatchCapacity(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, "invalid capacity scope, effective window, expected version or reason")
 	case errors.Is(setErr, ErrDispatchCapacityVersionConflict):
 		writeError(w, http.StatusConflict, "capacity scope version changed; reload before retrying")
+	case errors.Is(setErr, ErrGeographyNodeUnavailable):
+		writeError(w, http.StatusUnprocessableEntity, "service region, city or area is unavailable")
 	case errors.Is(setErr, ErrMarketUnavailable):
 		writeError(w, http.StatusNotFound, "market or service category is unavailable")
 	case errors.Is(setErr, ErrDispatchCapacityUnavailable):

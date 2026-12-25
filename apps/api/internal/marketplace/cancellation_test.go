@@ -22,7 +22,7 @@ func TestVersionedCancellationPolicyAndIdempotencyPostgres(t *testing.T) {
 	pool,err:=pgxpool.New(ctx,dsn)
 	if err!=nil { t.Fatal(err) }
 	defer pool.Close()
-	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","004_catalog.sql","005_pricing.sql","007_market_config.sql","026_market_config_audit.sql","008_catalog_localization.sql","015_order_schedule.sql","022_identity_memberships.sql","023_order_tenant_scope.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","016_cancellation_policy.sql","017_provider_availability.sql","064_identity_address_book.sql"} {
+	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","004_catalog.sql","005_pricing.sql","007_market_config.sql","026_market_config_audit.sql","008_catalog_localization.sql","015_order_schedule.sql","022_identity_memberships.sql","052_identity_membership_lifecycle.sql","023_order_tenant_scope.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","016_cancellation_policy.sql","017_provider_availability.sql","064_identity_address_book.sql"} {
 		migration,readErr:=os.ReadFile(filepath.Join("..","..","migrations",name))
 		if readErr!=nil { t.Fatal(readErr) }
 		if _,err=execMigrationScript(ctx, pool, migration); err!=nil { t.Fatalf("apply %s: %v",name,err) }
@@ -40,7 +40,7 @@ func TestVersionedCancellationPolicyAndIdempotencyPostgres(t *testing.T) {
 	otherCustomer:=Actor{SubjectID:ids[1],TenantID:"market-om",Role:RoleCustomer}
 	operator:=Actor{SubjectID:ids[2],TenantID:"platform",Role:RoleOperator}
 	if err=ensureTestOperatorGrants(ctx,pool,operator,ActionMarketConfigure,ActionPolicyManage);err!=nil{t.Fatal(err)}
-	if _,err=store.SaveMarket(ctx,operator,MarketConfig{Code:"OM",DefaultLocale:"en",Currency:"OMR",Timezone:"Asia/Muscat",PolicyVersion:"market-v1",Enabled:true,Locales:[]string{"en","ar"}}); err!=nil {
+	if _,err=store.SaveMarket(ctx,operator,MarketConfig{Code:"OM",DefaultLocale:"en",Currency:"OMR",Timezone:"Asia/Muscat",PolicyVersion:"market-v1",Enabled:true,Locales:[]string{"en","ar"},TrafficClass:TrafficClassTest}); err!=nil {
 		t.Fatal(err)
 	}
 	if _,err=store.SaveCancellationPolicy(ctx,operator,CancellationPolicy{
@@ -109,6 +109,26 @@ func TestVersionedCancellationPolicyAndIdempotencyPostgres(t *testing.T) {
 	}
 	if bookingEventCount!=1 {
 		t.Fatalf("idempotent provider-booking cancellation must append exactly one event, got %d",bookingEventCount)
+	}
+	var customerNotificationCount, providerNotificationCount int
+	if err=pool.QueryRow(ctx,`
+		SELECT count(*) FROM outbox_events
+		WHERE event_type='notification.requested' AND aggregate_type='notification'
+		  AND payload->'data'->>'recipient_id'=$1
+		  AND payload->'data'->>'market_id'='OM'
+		  AND payload->'data'->>'locale'='en'
+		  AND payload->'data'->>'purpose'='order.cancellation'
+	`,customer.SubjectID).Scan(&customerNotificationCount);err!=nil { t.Fatal(err) }
+	if err=pool.QueryRow(ctx,`
+		SELECT count(*) FROM outbox_events
+		WHERE event_type='notification.requested' AND aggregate_type='notification'
+		  AND payload->'data'->>'recipient_id'=$1
+		  AND payload->'data'->>'market_id'='OM'
+		  AND payload->'data'->>'locale'='en'
+		  AND payload->'data'->>'purpose'='provider.booking_cancellation'
+	`,professional.SubjectID).Scan(&providerNotificationCount);err!=nil { t.Fatal(err) }
+	if customerNotificationCount!=1 || providerNotificationCount!=1 {
+		t.Fatalf("cancellation notification recipients/scopes: customer=%d provider=%d",customerNotificationCount,providerNotificationCount)
 	}
 	earlyOrder:=createOrder("cancel-early-"+fmt.Sprint(time.Now().UnixNano()),time.Now().UTC().Add(2*time.Hour))
 	cancelled,err:=store.CancelOrder(ctx,customer,earlyOrder.ID,"cancel-key-early","Customer changed plans")

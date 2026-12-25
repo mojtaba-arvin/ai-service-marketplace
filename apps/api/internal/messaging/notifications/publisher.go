@@ -77,11 +77,15 @@ func (p Publisher) Publish(ctx context.Context, event outbox.Event, idempotencyK
 	if err != nil {
 		return err
 	}
-	return p.Dispatcher.Dispatch(ctx, preferences, outbox.Notification{
+	err = p.Dispatcher.Dispatch(ctx, preferences, outbox.Notification{
 		ID: intent.ID, TenantID: intent.TenantID, RecipientID: intent.RecipientID,
 		MarketID: intent.MarketID, Locale: intent.Locale, Purpose: intent.Purpose,
 		Class: intent.Class, Payload: intent.Payload,
 	})
+	if errors.Is(err, outbox.ErrNotificationPreferenceNotConfigured) {
+		return outbox.ErrPublicationDeferred
+	}
+	return err
 }
 
 func decodeIntent(event outbox.Event) (Intent, error) {

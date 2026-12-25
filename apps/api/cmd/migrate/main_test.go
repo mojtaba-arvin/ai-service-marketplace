@@ -113,8 +113,8 @@ func TestRunBootstrapsLegacySchemaWithoutMigrationHistory(t *testing.T) {
 	dir := migrationDirectory(t)
 
 	// Simulate a database created by the previous API-startup migration path:
-	// all schema migrations exist, but schema_migrations has never been created.
-	for _, name := range migrationFiles {
+	// all migrations that existed before escrow migration 078 exist, but schema_migrations has never been created.
+	for _, name := range migrationFiles[:len(migrationFiles)-3] {
 		sql, err := os.ReadFile(filepath.Join(dir, name))
 		if err != nil {
 			t.Fatalf("read legacy migration %s: %v", name, err)
