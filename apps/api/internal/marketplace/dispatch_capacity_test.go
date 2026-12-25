@@ -178,6 +178,15 @@ func TestDispatchCapacityScopeAuditAndTenantIsolationPostgres(t *testing.T) {
 	if _, err = store.SetDispatchCapacityScope(ctx,operatorA,input); !errors.Is(err,ErrDispatchCapacityVersionConflict) {
 		t.Fatalf("stale expected version must conflict, got %v",err)
 	}
+	// Restore a closed scope before asserting that concurrent readers observe
+	// the same fail-closed policy while sharing the transaction-scoped lock.
+	input.Open = false
+	input.Reason = "capacity closed for concurrent reader verification"
+	input.ExpectedVersion = 2
+	closedAgain, err := store.SetDispatchCapacityScope(ctx,operatorA,input)
+	if err != nil || closedAgain.Status != "closed" || closedAgain.Version != 3 {
+		t.Fatalf("close scope before concurrent reader checks: %#v %v",closedAgain,err)
+	}
 	// Concurrent dispatch readers share the scope lock; a close still waits for them.
 	readerOne, err := pool.Begin(ctx)
 	if err != nil { t.Fatal(err) }
@@ -215,7 +224,7 @@ func TestDispatchCapacityScopeAuditAndTenantIsolationPostgres(t *testing.T) {
 			concurrentInput := input
 			concurrentInput.Open = false
 			concurrentInput.Reason = reason
-			concurrentInput.ExpectedVersion = 2
+			concurrentInput.ExpectedVersion = 3
 			_, updateErr := store.SetDispatchCapacityScope(ctx,operatorA,concurrentInput)
 			concurrentResults <- updateErr
 		}(reason)
@@ -238,7 +247,7 @@ func TestDispatchCapacityScopeAuditAndTenantIsolationPostgres(t *testing.T) {
 	}
 var auditCount int
 	if err = pool.QueryRow(ctx,`SELECT count(*) FROM dispatch_capacity_scope_audit WHERE scope_id=$1`,scope.ID).Scan(&auditCount); err != nil { t.Fatal(err) }
-	if auditCount != 3 { t.Fatalf("expected one immutable audit per transition, got %d",auditCount) }
+	if auditCount != 4 { t.Fatalf("expected one immutable audit per transition, got %d",auditCount) }
 	if _, err = pool.Exec(ctx,`UPDATE dispatch_capacity_scope_audit SET reason='tampered' WHERE scope_id=$1`,scope.ID); err == nil {
 		t.Fatal("capacity audit mutation must be rejected")
 	}
