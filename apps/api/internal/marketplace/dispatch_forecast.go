@@ -59,6 +59,7 @@ type DispatchForecastSource struct {
 
 type DispatchForecastUncertainty struct {
 	DemandSampleSize int64 "json:\"demand_sample_size\""
+	BucketedDemandCount int64 "json:\"bucketed_demand_count\""
 	HourlyBucketCount int "json:\"hourly_bucket_count\""
 	MeanOrdersPerBucket float64 "json:\"mean_orders_per_bucket\""
 	StdDevOrdersPerBucket float64 "json:\"stddev_orders_per_bucket\""
@@ -220,7 +221,9 @@ func dispatchForecastUncertainty(snapshot analytics.RegionalOrderDemandSnapshot)
 		return result
 	}
 	counts := make(map[time.Time]float64, len(snapshot.DemandBuckets))
+	var bucketedDemandCount int64
 	for _, bucket := range snapshot.DemandBuckets {
+		bucketedDemandCount += bucket.OrderCount
 		hour := bucket.ScheduledHour.UTC().Truncate(time.Hour)
 		if !hour.Before(start) && hour.Before(end) {
 			counts[hour] += float64(bucket.OrderCount)
@@ -234,6 +237,7 @@ func dispatchForecastUncertainty(snapshot analytics.RegionalOrderDemandSnapshot)
 		total += value
 	}
 	result.HourlyBucketCount = len(values)
+	result.BucketedDemandCount = bucketedDemandCount
 	if len(values) == 0 {
 		result.ConfidenceLevel = "low"
 		result.ConfidenceReasons = []string{"insufficient_hourly_demand_buckets"}
@@ -370,6 +374,9 @@ func BuildDispatchSupplyForecast(input DispatchForecastInput, catalogVersion, ca
 	}
 	if demand.EligibleOrderCount <= 0 {
 		reasons = append(reasons, "no_eligible_scheduled_demand")
+	}
+	if result.Uncertainty.BucketedDemandCount != demand.EligibleOrderCount {
+		reasons = append(reasons, "demand_bucket_count_mismatch")
 	}
 	if len(reasons) > 0 {
 		sort.Strings(reasons)
