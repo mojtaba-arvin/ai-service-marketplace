@@ -24,50 +24,8 @@ const ConsentPurposeRecurringServiceFulfillment = "recurring_service_fulfillment
 var (
 	ErrInvalidRecurrencePolicy = errors.New("invalid recurrence policy")
 	ErrNonexistentLocalTime    = errors.New("recurrence resolves to a nonexistent local wall-clock time")
-	consentMarketPattern       = regexp.MustCompile(`^[A-Z]{2,8}package growth
-
-import (
-	"crypto/sha256"
-	"encoding/hex"
-	"errors"
-	"fmt"
-	"regexp"
-	"strings"
-	"time"
-)
-
-type IntervalUnit string
-
-const (
-	IntervalDay   IntervalUnit = "day"
-	IntervalWeek  IntervalUnit = "week"
-	IntervalMonth IntervalUnit = "month"
-	IntervalYear  IntervalUnit = "year"
-)
-
-)
-	consentLocalePattern       = regexp.MustCompile(`^[a-z]{2,3}(-[A-Z]{2})?package growth
-
-import (
-	"crypto/sha256"
-	"encoding/hex"
-	"errors"
-	"fmt"
-	"regexp"
-	"strings"
-	"time"
-)
-
-type IntervalUnit string
-
-const (
-	IntervalDay   IntervalUnit = "day"
-	IntervalWeek  IntervalUnit = "week"
-	IntervalMonth IntervalUnit = "month"
-	IntervalYear  IntervalUnit = "year"
-)
-
-)
+	consentMarketPattern       = regexp.MustCompile("^[A-Z]{2,8}$")
+	consentLocalePattern       = regexp.MustCompile("^[a-z]{2,3}(-[A-Z]{2})?$")
 )
 
 // ConsentScope is part of the customer-approved recurrence policy. TenantID is
