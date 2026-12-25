@@ -80,23 +80,6 @@ func newEscrowTestFixture(t *testing.T, mode FakeProviderMode, withMapping bool,
 		if resolveErr != nil || resolvedMapping.ID != createdMapping.ID || resolvedMapping.ID == "" {
 			t.Fatalf("explicit escrow mapping must resolve to its persisted identifier: created=%#v resolved=%#v err=%v", createdMapping, resolvedMapping, resolveErr)
 		}
-		snapshotJSON, marshalErr := json.Marshal(escrowPolicySnapshot{
-			Version: "escrow-policy-v1", MarketCode: "OM", Currency: "OMR",
-			LedgerMappingID: resolvedMapping.ID, DebitAccountCode: resolvedMapping.DebitAccountCode,
-			CreditAccountCode: resolvedMapping.CreditAccountCode, ValueClass: resolvedMapping.ValueClass,
-		})
-		if marshalErr != nil {
-			t.Fatal(marshalErr)
-		}
-		var snapshot map[string]any
-		if err := json.Unmarshal(snapshotJSON, &snapshot); err != nil || snapshot["ledger_mapping_id"] != resolvedMapping.ID {
-			t.Fatalf("escrow policy snapshot must preserve the ledger mapping identifier: snapshot=%s err=%v", snapshotJSON, err)
-		}
-		var checkDefinition string
-		if err := pool.QueryRow(ctx, "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid='escrow_holds'::regclass AND conname='escrow_holds_check3'").Scan(&checkDefinition); err != nil {
-			t.Fatal(err)
-		}
-		t.Logf("escrow mapping=%s debit=%s credit=%s value_class=%s snapshot=%s check3=%s", resolvedMapping.ID, resolvedMapping.DebitAccountCode, resolvedMapping.CreditAccountCode, resolvedMapping.ValueClass, snapshotJSON, checkDefinition)
 	}
 	now := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
 	var expiryCopy *time.Time
@@ -425,6 +408,16 @@ func TestEscrowExpiryRequiresExplicitPolicyTimestampPostgres(t *testing.T) {
 	hold, _, err := f.service.CreateHold(ctx, f.actor, f.orderID, "escrow-expiry-"+newTestID(t))
 	if err != nil || hold.Status != "held" {
 		t.Fatalf("create expiring hold: %#v err=%v", hold, err)
+	}
+	if hold.ExpiresAt == nil {
+		t.Fatal("explicit expiry policy timestamp was not persisted")
+	}
+	var policySnapshot escrowPolicySnapshot
+	if err = json.Unmarshal(hold.PolicySnapshot, &policySnapshot); err != nil {
+		t.Fatalf("decode immutable escrow policy snapshot: %v", err)
+	}
+	if policySnapshot.ExpiresAt == nil || !policySnapshot.ExpiresAt.Equal(*hold.ExpiresAt) {
+		t.Fatalf("policy snapshot expiry %v does not match persisted expiry %v", policySnapshot.ExpiresAt, hold.ExpiresAt)
 	}
 	if _, err = f.service.Expire(ctx, hold.ID); !errors.Is(err, ErrEscrowStateConflict) {
 		t.Fatalf("hold must not expire before the policy timestamp: %v", err)
