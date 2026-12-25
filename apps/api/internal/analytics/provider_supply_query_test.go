@@ -374,7 +374,8 @@ func TestQueryRegionalProviderSupplySnapshotVerifiesCoverageAndGenerationComplet
 	_,periodEnd,err:=MarketLocalDayBounds(day,"Europe/Berlin")
 	if err!=nil{t.Fatal(err)}
 	snapshotAt:=periodEnd.Add(-time.Nanosecond)
-	baselineAt:=snapshotAt.Add(-2*time.Hour)
+	// PostgreSQL timestamptz stores microsecond precision; mirror the producer's database timestamp.
+	baselineAt:=snapshotAt.Add(-2*time.Hour).Truncate(time.Microsecond)
 	sourceUpdatedAt:=baselineAt.Add(-time.Hour)
 	catalogRevision:=strings.Repeat("a",64)
 	baselineData:=providerSupplyEventData{
