@@ -8,7 +8,7 @@ import (
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/messaging/notifications"
 )
 
-const transactionalNotificationPreferencePath = "/v1/customer/notification-preferences/transactional"
+const transactionalNotificationPreferencePath = "/v1/notification-preferences"
 
 type transactionalNotificationPreferenceResponse struct {
 	MarketID string `json:"market_id"`
@@ -34,7 +34,10 @@ func (h *Handler) serveNotificationPreferences(w http.ResponseWriter, r *http.Re
 	}
 	actor, err := h.actorForRole(r, RoleCustomer)
 	if err != nil {
-		writeError(w, http.StatusForbidden, "active customer membership is required")
+		actor, err = h.actorForRole(r, RoleProfessional)
+	}
+	if err != nil {
+		writeError(w, http.StatusForbidden, "active customer or professional membership is required")
 		return true
 	}
 
@@ -73,7 +76,7 @@ func (h *Handler) serveNotificationPreferences(w http.ResponseWriter, r *http.Re
 	if r.Method == http.MethodPut {
 		if err = preferences.SetTransactionalEnabled(r.Context(), actor.TenantID, actor.SubjectID, marketID, locale, enabled); err != nil {
 			if err == notifications.ErrPreferenceMembershipUnavailable {
-				writeError(w, http.StatusForbidden, "active customer membership is required")
+				writeError(w, http.StatusForbidden, "active customer or professional membership is required")
 			} else {
 				writeError(w, http.StatusInternalServerError, "notification preference could not be saved")
 			}
