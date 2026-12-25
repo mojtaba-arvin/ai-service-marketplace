@@ -118,7 +118,7 @@ func resolveRecurringFulfillmentContextTx(ctx context.Context, tx pgx.Tx, actor 
 	pkg ServicePackage, contextOrderID, geographyCatalogVersion string) (RecurringFulfillmentContext, error) {
 	var resolved RecurringFulfillmentContext
 	var marketLocale string
-	err := tx.QueryRow(ctx, \`
+	err := tx.QueryRow(ctx, `
 		SELECT o.id, o.country_code, o.region_code, o.city_code, o.area_code,
 		       o.saved_address_id, o.order_address_snapshot, o.order_address_snapshot_at,
 		       market.default_locale
@@ -148,7 +148,7 @@ func resolveRecurringFulfillmentContextTx(ctx context.Context, tx pgx.Tx, actor 
 		  AND o.order_address_snapshot IS NOT NULL AND o.order_address_snapshot_at IS NOT NULL
 		  AND o.region_code IS NOT NULL AND o.city_code IS NOT NULL AND o.area_code IS NOT NULL
 		FOR SHARE OF o, address, pkg, market
-	\`, subscriptionID, actor.TenantID, actor.SubjectID, contextOrderID, pkg.PriceMenuID).Scan(
+	`, subscriptionID, actor.TenantID, actor.SubjectID, contextOrderID, pkg.PriceMenuID).Scan(
 		&resolved.ContextOrderID, &resolved.CountryCode, &resolved.RegionCode, &resolved.CityCode, &resolved.AreaCode,
 		&resolved.SavedAddressID, &resolved.AddressSnapshotJSON, &resolved.AddressSnapshotAt, &marketLocale)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -160,7 +160,7 @@ func resolveRecurringFulfillmentContextTx(ctx context.Context, tx pgx.Tx, actor 
 	resolved.GeographyCatalogVersion = geographyCatalogVersion
 
 	var formID, answers string
-	err = tx.QueryRow(ctx, \`
+	err = tx.QueryRow(ctx, `
 		SELECT answers.form_version_id, answers.answers::text
 		FROM order_service_form_answers answers
 		JOIN service_form_versions form ON form.id = answers.form_version_id
@@ -168,16 +168,16 @@ func resolveRecurringFulfillmentContextTx(ctx context.Context, tx pgx.Tx, actor 
 		  AND form.menu_id = $2 AND form.market_code = $3
 		  AND form.locale = $4
 		  AND form.status IN ('published','retired')
-	\`, contextOrderID, pkg.PriceMenuID, pkg.MarketCode, marketLocale).Scan(&formID, &answers)
+	`, contextOrderID, pkg.PriceMenuID, pkg.MarketCode, marketLocale).Scan(&formID, &answers)
 	if errors.Is(err, pgx.ErrNoRows) {
 		var anyPublishedForm bool
-		err = tx.QueryRow(ctx, \`
+		err = tx.QueryRow(ctx, `
 			SELECT EXISTS (
 				SELECT 1 FROM service_form_versions form
 				WHERE form.menu_id = $1 AND form.market_code = $2
 				  AND form.locale = $3 AND form.status IN ('published','retired')
 			)
-		\`, pkg.PriceMenuID, pkg.MarketCode, marketLocale).Scan(&anyPublishedForm)
+		`, pkg.PriceMenuID, pkg.MarketCode, marketLocale).Scan(&anyPublishedForm)
 		if err != nil {
 			return RecurringFulfillmentContext{}, err
 		}
@@ -236,12 +236,12 @@ func (s *Store) CreateScheduledOrderForSubscriptionOccurrenceWithContext(ctx con
 	var storedKey, occurrenceStatus, leaseOwner string
 	var storedScheduledAt time.Time
 	var leaseExpiresAt *time.Time
-	err = tx.QueryRow(ctx, \`
+	err = tx.QueryRow(ctx, `
 		SELECT idempotency_key,scheduled_at,status,lease_owner,lease_expires_at
 		FROM growth_occurrences
 		WHERE id=$1 AND tenant_id=$2 AND subscription_id=$3
 		FOR UPDATE
-	\`, occurrenceID, actor.TenantID, subscriptionID).Scan(
+	`, occurrenceID, actor.TenantID, subscriptionID).Scan(
 		&storedKey, &storedScheduledAt, &occurrenceStatus, &leaseOwner, &leaseExpiresAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Order{}, false, ErrGrowthOccurrenceLeaseLost
@@ -335,7 +335,7 @@ func findOccurrenceOrderTx(ctx context.Context, tx pgx.Tx, actor Actor, subscrip
 	var menuID, orderKey, occurrenceKey, occurrenceSubscriptionID string
 	var occurrenceScheduledAt time.Time
 	var storedContextOrderID, storedCatalogVersion string
-	err := tx.QueryRow(ctx, \`
+	err := tx.QueryRow(ctx, `
 		SELECT o.id,o.customer_id,o.amount_minor,o.currency,o.status,o.price_version_id,v.menu_id,
 		       o.scheduled_at,o.country_code,o.region_code,o.city_code,o.area_code,
 		       o.idempotency_key, occurrence.idempotency_key, occurrence.scheduled_at, occurrence.subscription_id,
@@ -345,7 +345,7 @@ func findOccurrenceOrderTx(ctx context.Context, tx pgx.Tx, actor Actor, subscrip
 		JOIN growth_occurrences occurrence ON occurrence.id=o.growth_occurrence_id
 		WHERE o.growth_occurrence_id=$1 AND o.tenant_id=$2 AND o.customer_id=$3
 		  AND occurrence.tenant_id=$2 AND occurrence.subscription_id=$4
-	\`, occurrenceID, actor.TenantID, actor.SubjectID, subscription.ID).Scan(
+	`, occurrenceID, actor.TenantID, actor.SubjectID, subscription.ID).Scan(
 		&order.ID, &order.CustomerID, &order.AmountMinor, &order.Currency, &order.Status,
 		&order.PriceVersionID, &menuID, &order.ScheduledAt, &order.CountryCode,
 		&order.RegionCode, &order.CityCode, &order.AreaCode,

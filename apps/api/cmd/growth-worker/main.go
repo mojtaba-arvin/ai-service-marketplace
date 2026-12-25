@@ -22,7 +22,7 @@ import (
 )
 
 type consentPolicyDocument struct {
-	Policies []consent.Policy \`json:"policies"\`
+	Policies []consent.Policy `json:"policies"`
 }
 
 func workerEnabled() (bool, error) {

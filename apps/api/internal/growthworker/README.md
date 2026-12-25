@@ -9,16 +9,16 @@ only after the idempotent order has committed.
 ## Safety contract
 
 - The process is opt-in. The production Compose service is behind the
-  \`growth-recurrence\` profile and \`GROWTH_RECURRENCE_WORKER_ENABLED\` defaults
-  to \`false\`.
+  `growth-recurrence` profile and `GROWTH_RECURRENCE_WORKER_ENABLED` defaults
+  to `false`.
 - An existing order for an occurrence is replayed and completed before mutable
   consent or fulfillment sources are consulted. Replay never creates a second
   order and remains possible after a later context edit.
-- For a new order, \`consent.Service.Require\` runs after claim and again
+- For a new order, `consent.Service.Require` runs after claim and again
   immediately before the Orders command. Missing, revoked, stale, or mismatched
   consent blocks the occurrence and cannot create an order.
 - A recurrence policy pins a customer-selected order snapshot through
-  \`fulfillment_context_order_id\` and the exact \`geography_catalog_version\`.
+  `fulfillment_context_order_id` and the exact `geography_catalog_version`.
   Orders resolves the context from that order's immutable address snapshot,
   area codes, service-form version, and answer row. Growth stores only those
   opaque references; it never duplicates raw address or answer data.
@@ -37,7 +37,7 @@ only after the idempotent order has committed.
   Pricing transition audit. Cancel does not release the occurrence for retry.
 - Occurrences that had no durable record and became due inside a completed
   pause interval are advanced to the first recurrence strictly after resume.
-  The immutable \`growth_occurrence_skips\` ledger records the skipped ordinal
+  The immutable `growth_occurrence_skips` ledger records the skipped ordinal
   range and exact pause/resume interval. Existing pending/retryable occurrences
   are never skipped.
 - Retry attempts and delays use the named, versioned policy below. No retry,
@@ -45,16 +45,16 @@ only after the idempotent order has committed.
 
 ## Worker configuration
 
-The binary remains disabled unless \`GROWTH_RECURRENCE_WORKER_ENABLED=true\`.
+The binary remains disabled unless `GROWTH_RECURRENCE_WORKER_ENABLED=true`.
 When enabled, all of the following must be supplied explicitly:
 
-- \`DATABASE_URL\`
-- \`GROWTH_RECURRENCE_WORKER_ID\`
-- \`GROWTH_RECURRENCE_WORKER_BATCH_SIZE\` (1–1000)
-- \`GROWTH_RECURRENCE_WORKER_LEASE_SECONDS\` (1–3600)
-- \`GROWTH_RECURRENCE_WORKER_POLL_INTERVAL_SECONDS\` (1–3600)
-- \`GROWTH_CONSENT_POLICY_FILE\`: an operator-mounted JSON document containing
-  a non-empty \`policies\` array of published \`consent.Policy\` entries.
+- `DATABASE_URL`
+- `GROWTH_RECURRENCE_WORKER_ID`
+- `GROWTH_RECURRENCE_WORKER_BATCH_SIZE` (1–1000)
+- `GROWTH_RECURRENCE_WORKER_LEASE_SECONDS` (1–3600)
+- `GROWTH_RECURRENCE_WORKER_POLL_INTERVAL_SECONDS` (1–3600)
+- `GROWTH_CONSENT_POLICY_FILE`: an operator-mounted JSON document containing
+  a non-empty `policies` array of published `consent.Policy` entries.
 
 The policy registry is deployment input. The repository does not ship legal
 text, invent a consent purpose, or enable a consent policy by default. An
@@ -63,7 +63,7 @@ invalid or absent registry prevents the enabled worker from starting.
 ## Retry policy
 
 Recurring order creation uses the explicit, versioned
-\`growth-order-create-v1\` policy. It permits at most five total attempts; retry
+`growth-order-create-v1` policy. It permits at most five total attempts; retry
 delays are 1, 2, 4 and 8 minutes, with a 16-minute cap. The occurrence
 idempotency key is reused for every retry. The worker rejects unversioned or
 differently configured retry policies.
