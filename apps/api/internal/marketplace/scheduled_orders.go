@@ -3,6 +3,7 @@ package marketplace
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -94,7 +95,7 @@ func (s *Store) createScheduledOrderWithPriceVersionAndAddressAndAnswers(ctx con
 	}
 	defer tx.Rollback(ctx)
 	order, created, err := s.createScheduledOrderWithTx(ctx, tx, actor, idempotencyKey, menuID, pinnedPriceVersionID,
-		scheduledAt, country, region, city, area, savedAddressID, answersJSON, true)
+		scheduledAt, country, region, city, area, savedAddressID, answersJSON, true, nil)
 	if err != nil {
 		return Order{}, false, err
 	}
@@ -105,7 +106,7 @@ func (s *Store) createScheduledOrderWithPriceVersionAndAddressAndAnswers(ctx con
 }
 
 func (s *Store) createScheduledOrderWithTx(ctx context.Context, tx pgx.Tx, actor Actor, idempotencyKey, menuID, pinnedPriceVersionID string,
- scheduledAt time.Time, country, region, city, area, savedAddressID string, answersJSON []byte, allowCreate bool) (Order, bool, error) {
+ scheduledAt time.Time, country, region, city, area, savedAddressID string, answersJSON []byte, allowCreate bool, referralFingerprint []byte) (Order, bool, error) {
 	var err error
 
 	if actor.Role!=RoleCustomer || actor.SubjectID=="" || actor.TenantID=="" {
@@ -114,6 +115,10 @@ func (s *Store) createScheduledOrderWithTx(ctx context.Context, tx pgx.Tx, actor
 	if err:=Authorize(actor,Resource{TenantID:actor.TenantID},ActionOrderCreate); err!=nil {
 		return Order{},false,err
 	}
+	var membershipID string
+	err = tx.QueryRow(ctx, `SELECT id FROM identity_memberships WHERE identity_id=$1 AND tenant_id=$2 AND role='customer' AND status='active' FOR UPDATE`, actor.SubjectID, actor.TenantID).Scan(&membershipID)
+	if errors.Is(err, pgx.ErrNoRows) { return Order{}, false, ErrForbidden }
+	if err != nil { return Order{}, false, err }
 	idempotencyKey=strings.TrimSpace(idempotencyKey)
 	country=strings.ToUpper(strings.TrimSpace(country))
 	region=strings.TrimSpace(region); city=strings.TrimSpace(city); area=strings.TrimSpace(area)
@@ -242,27 +247,28 @@ func (s *Store) createScheduledOrderWithTx(ctx context.Context, tx pgx.Tx, actor
 	var createdID string
 	err=tx.QueryRow(ctx,`
 		INSERT INTO orders(id,customer_id,idempotency_key,amount_minor,currency,status,price_version_id,
-			scheduled_at,country_code,region_code,city_code,area_code,tenant_id,saved_address_id,order_address_snapshot,order_address_snapshot_at)
-		VALUES($1,$2,$3,$4,$5,'requested',$6,$7,$8,$9,$10,$11,$12,NULLIF($13,''),$14::jsonb,CASE WHEN $13='' THEN NULL ELSE now() END)
+			scheduled_at,country_code,region_code,city_code,area_code,tenant_id,referral_token_fingerprint,saved_address_id,order_address_snapshot,order_address_snapshot_at)
+		VALUES($1,$2,$3,$4,$5,'requested',$6,$7,$8,$9,$10,$11,$12,$13,NULLIF($14,''),$15::jsonb,CASE WHEN $14='' THEN NULL ELSE now() END)
 		ON CONFLICT(customer_id,idempotency_key) DO NOTHING
 		RETURNING id
 	`,id,actor.SubjectID,idempotencyKey,version.AmountMinor,version.Currency,version.ID,
-		scheduledAt,country,region,city,area,actor.TenantID,savedAddressID,addressSnapshot).Scan(&createdID)
+		scheduledAt,country,region,city,area,actor.TenantID,referralFingerprint,savedAddressID,addressSnapshot).Scan(&createdID)
 	if errors.Is(err,pgx.ErrNoRows) {
 		var existing Order
 		var existingMenuID string
   var existingSavedAddressID *string
+		var existingReferralFingerprint []byte
 		err=tx.QueryRow(ctx,`
 			SELECT o.id,o.customer_id,o.amount_minor,o.currency,o.status,o.price_version_id,v.menu_id,
-				o.scheduled_at,o.country_code,o.region_code,o.city_code,o.area_code,o.saved_address_id
+				o.scheduled_at,o.country_code,o.region_code,o.city_code,o.area_code,o.saved_address_id,o.referral_token_fingerprint
 			FROM orders o JOIN service_price_versions v ON v.id=o.price_version_id
 			WHERE o.customer_id=$1 AND o.idempotency_key=$2 AND o.tenant_id=$3
 		`,actor.SubjectID,idempotencyKey,actor.TenantID).Scan(&existing.ID,&existing.CustomerID,&existing.AmountMinor,&existing.Currency,
 			&existing.Status,&existing.PriceVersionID,&existingMenuID,&existing.ScheduledAt,&existing.CountryCode,
-			&existing.RegionCode,&existing.CityCode,&existing.AreaCode,&existingSavedAddressID)
+			&existing.RegionCode,&existing.CityCode,&existing.AreaCode,&existingSavedAddressID,&existingReferralFingerprint)
 		if errors.Is(err,pgx.ErrNoRows) { return Order{},false,ErrOrderIdempotencyConflict }
 		if err!=nil { return Order{},false,err }
-		if !sameScheduledOrder(existing,menuID,scheduledAt,country,region,city,area,existingMenuID) || !samePinnedPriceVersion(existing,pinnedPriceVersionID) || !sameSavedAddressID(existingSavedAddressID,savedAddressID) {
+		if !bytes.Equal(existingReferralFingerprint, referralFingerprint) || !sameScheduledOrder(existing,menuID,scheduledAt,country,region,city,area,existingMenuID) || !samePinnedPriceVersion(existing,pinnedPriceVersionID) || !sameSavedAddressID(existingSavedAddressID,savedAddressID) {
 			return Order{},false,ErrOrderIdempotencyConflict
 		}
 		return existing,false,nil
@@ -342,7 +348,7 @@ func (s *Store) CreateScheduledOrderForSubscriptionOccurrence(ctx context.Contex
 	}
 	order, created, err := s.createScheduledOrderWithTx(ctx, tx, actor, idempotencyKey,
 		pkg.PriceMenuID, subscription.PriceVersionID, scheduledAt, pkg.MarketCode,
-		region, city, area, savedAddressID, answersJSON, subscription.State == "active")
+		region, city, area, savedAddressID, answersJSON, subscription.State == "active", nil)
 	if err != nil {
 		return Order{}, false, err
 	}
