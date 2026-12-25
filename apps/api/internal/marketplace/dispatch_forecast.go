@@ -336,7 +336,7 @@ func (s *Store) QueryDispatchSupplyForecast(ctx context.Context, actor Actor, ra
 		return DispatchForecastResult{}, err
 	}
 	if trafficClass != "production" {
-		start, end, boundsErr := analytics.MarketLocalDayBounds(input.AsOfDay, timezone)
+		_, end, boundsErr := analytics.MarketLocalDayBounds(input.AsOfDay, timezone)
 		if boundsErr != nil {
 			return DispatchForecastResult{}, ErrDispatchForecastInput
 		}
