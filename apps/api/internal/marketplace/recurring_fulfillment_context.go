@@ -209,6 +209,9 @@ func resolveRecurringFulfillmentContextTx(ctx context.Context, tx pgx.Tx, actor 
 // subscription state, the Growth occurrence lease, and order creation.
 func (s *Store) CreateScheduledOrderForSubscriptionOccurrenceWithContext(ctx context.Context, actor Actor,
 	subscriptionID, occurrenceID, workerID, idempotencyKey string, scheduledAt time.Time, expected RecurringFulfillmentContext) (Order, bool, error) {
+	if s == nil || s.DB == nil || strings.TrimSpace(occurrenceID) == "" || strings.TrimSpace(workerID) == "" {
+		return Order{}, false, ErrGrowthOccurrenceLeaseLost
+	}
 	if err := expected.Validate(); err != nil {
 		return Order{}, false, err
 	}
@@ -295,6 +298,9 @@ func (s *Store) CreateScheduledOrderForSubscriptionOccurrenceWithContext(ctx con
 // remains replayable after a later context edit.
 func (s *Store) FindExistingScheduledOrderForOccurrence(ctx context.Context, actor Actor,
 	subscriptionID, occurrenceID, idempotencyKey string, scheduledAt time.Time, contextOrderID, geographyCatalogVersion string) (Order, bool, error) {
+	if s == nil || s.DB == nil {
+		return Order{}, false, ErrRecurringFulfillmentContextUnavailable
+	}
 	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
 		return Order{}, false, err
@@ -335,10 +341,11 @@ func findOccurrenceOrderTx(ctx context.Context, tx pgx.Tx, actor Actor, subscrip
 	var menuID, orderKey, occurrenceKey, occurrenceSubscriptionID string
 	var occurrenceScheduledAt time.Time
 	var storedContextOrderID, storedCatalogVersion string
+	var occurrenceOrderID *string
 	err := tx.QueryRow(ctx, `
 		SELECT o.id,o.customer_id,o.amount_minor,o.currency,o.status,o.price_version_id,v.menu_id,
 		       o.scheduled_at,o.country_code,o.region_code,o.city_code,o.area_code,
-		       o.idempotency_key, occurrence.idempotency_key, occurrence.scheduled_at, occurrence.subscription_id,
+		       o.idempotency_key, occurrence.idempotency_key, occurrence.scheduled_at, occurrence.subscription_id, occurrence.order_id,
 		       COALESCE(o.fulfillment_context_order_id,''),COALESCE(o.geography_catalog_version,'')
 		FROM orders o
 		JOIN service_price_versions v ON v.id=o.price_version_id
@@ -349,7 +356,7 @@ func findOccurrenceOrderTx(ctx context.Context, tx pgx.Tx, actor Actor, subscrip
 		&order.ID, &order.CustomerID, &order.AmountMinor, &order.Currency, &order.Status,
 		&order.PriceVersionID, &menuID, &order.ScheduledAt, &order.CountryCode,
 		&order.RegionCode, &order.CityCode, &order.AreaCode,
-		&orderKey, &occurrenceKey, &occurrenceScheduledAt, &occurrenceSubscriptionID,
+		&orderKey, &occurrenceKey, &occurrenceScheduledAt, &occurrenceSubscriptionID, &occurrenceOrderID,
 		&storedContextOrderID, &storedCatalogVersion)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Order{}, false, nil
@@ -362,6 +369,7 @@ func findOccurrenceOrderTx(ctx context.Context, tx pgx.Tx, actor Actor, subscrip
 		!occurrenceScheduledAt.Equal(scheduledAt.UTC().Truncate(time.Microsecond)) ||
 		orderKey != idempotencyKey || occurrenceKey != idempotencyKey ||
 		occurrenceSubscriptionID != subscription.ID ||
+		(occurrenceOrderID != nil && *occurrenceOrderID != order.ID) ||
 		storedContextOrderID != contextOrderID || storedCatalogVersion != geographyCatalogVersion {
 		return Order{}, false, ErrOrderIdempotencyConflict
 	}
