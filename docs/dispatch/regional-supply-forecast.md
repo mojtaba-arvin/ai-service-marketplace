@@ -22,7 +22,7 @@ Optional scope refinements:
 - `city_code`
 - `area_code` (requires `city_code`)
 
-The tenant is taken from the authenticated operator identity. The market timezone is read from persisted market configuration. The cohort is fixed to `production`; callers cannot select another traffic class. Access requires the existing `dispatch:capacity:manage` operator grant. Responses are private and non-cacheable.
+The tenant is taken from the authenticated operator identity. The market timezone is read from persisted market configuration and returned as `market_timezone`; timestamp fields are RFC3339 UTC while date-window boundaries follow that market timezone. The cohort is fixed to `production`; callers cannot select another traffic class. Access requires the existing `dispatch:capacity:manage` operator grant. Responses are private and non-cacheable.
 
 ## Observation and forecast windows
 
