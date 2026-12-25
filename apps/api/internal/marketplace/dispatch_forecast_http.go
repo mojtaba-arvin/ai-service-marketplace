@@ -3,12 +3,35 @@ package marketplace
 import (
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
 )
 
 const dispatchForecastPath = "/v1/operator/dispatch/forecast"
+
+func parseDispatchForecastQuery(query url.Values) (DispatchForecastInput, error) {
+	allowed := map[string]bool{
+		"market_code": true, "region_code": true, "city_code": true,
+		"area_code": true, "as_of_day": true, "horizon_days": true,
+	}
+	for key, values := range query {
+		if !allowed[key] || len(values) != 1 {
+			return DispatchForecastInput{}, ErrDispatchForecastInput
+		}
+	}
+	asOfDay, parseErr := time.Parse("2006-01-02", strings.TrimSpace(query.Get("as_of_day")))
+	horizonDays, horizonErr := strconv.Atoi(strings.TrimSpace(query.Get("horizon_days")))
+	if parseErr != nil || horizonErr != nil {
+		return DispatchForecastInput{}, ErrDispatchForecastInput
+	}
+	return normalizeDispatchForecastInput(DispatchForecastInput{
+		MarketCode: query.Get("market_code"), RegionCode: query.Get("region_code"),
+		CityCode: query.Get("city_code"), AreaCode: query.Get("area_code"),
+		AsOfDay: asOfDay, HorizonDays: horizonDays,
+	})
+}
 
 func (h *Handler) serveDispatchForecast(w http.ResponseWriter, r *http.Request) bool {
 	if r.URL.Path != dispatchForecastPath {
@@ -33,27 +56,10 @@ func (h *Handler) serveDispatchForecast(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusForbidden, "active operator membership is required")
 		return true
 	}
-	query := r.URL.Query()
-	allowed := map[string]bool{
-		"market_code": true, "region_code": true, "city_code": true,
-		"area_code": true, "as_of_day": true, "horizon_days": true,
-	}
-	for key, values := range query {
-		if !allowed[key] || len(values) != 1 {
-			writeError(w, http.StatusBadRequest, "unsupported or repeated dispatch forecast query parameter")
-			return true
-		}
-	}
-	asOfDay, parseErr := time.Parse("2006-01-02", strings.TrimSpace(query.Get("as_of_day")))
-	horizonDays, horizonErr := strconv.Atoi(strings.TrimSpace(query.Get("horizon_days")))
-	if parseErr != nil || horizonErr != nil {
-		writeError(w, http.StatusBadRequest, "market_code, region_code, as_of_day and horizon_days are required")
+	input, err := parseDispatchForecastQuery(r.URL.Query())
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid market, geography, as-of day or forecast horizon")
 		return true
-	}
-	input := DispatchForecastInput{
-		MarketCode: query.Get("market_code"), RegionCode: query.Get("region_code"),
-		CityCode: query.Get("city_code"), AreaCode: query.Get("area_code"),
-		AsOfDay: asOfDay, HorizonDays: horizonDays,
 	}
 	result, err := h.Store.QueryDispatchSupplyForecast(r.Context(), actor, input)
 	switch {
