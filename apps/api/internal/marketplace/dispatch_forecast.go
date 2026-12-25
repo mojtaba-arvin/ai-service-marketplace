@@ -449,6 +449,12 @@ func (s *Store) QueryDispatchSupplyForecast(ctx context.Context, actor Actor, ra
 		result.MarketTimezone = timezone
 		return result, nil
 	}
+	catalogRevision, catalogRevisionErr := providerServiceAreaCatalogRevision(catalog)
+	if catalogRevisionErr != nil {
+		result := unavailableDispatchForecast(input, end, horizonEnd, observedStart, end, "geography_catalog_revision_unavailable")
+		result.MarketTimezone = timezone
+		return result, nil
+	}
 	supply, err := analytics.QueryRegionalProviderSupplySnapshot(ctx, s.DB, actor.TenantID, input.MarketCode, "production",
 		input.RegionCode, input.CityCode, input.AreaCode, input.AsOfDay, timezone)
 	if err != nil {
@@ -461,7 +467,7 @@ func (s *Store) QueryDispatchSupplyForecast(ctx context.Context, actor Actor, ra
 	if err != nil {
 		return DispatchForecastResult{}, err
 	}
-	result := BuildDispatchSupplyForecast(input, catalog.CatalogVersion, supply, demand)
+	result := BuildDispatchSupplyForecast(input, catalog.CatalogVersion, catalogRevision, supply, demand)
 	result.MarketTimezone = timezone
 	return result, nil
 }
