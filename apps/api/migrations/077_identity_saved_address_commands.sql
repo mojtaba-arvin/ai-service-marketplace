@@ -13,6 +13,8 @@ CREATE TABLE IF NOT EXISTS saved_address_commands (
     address_id text NOT NULL CHECK (length(btrim(address_id)) BETWEEN 1 AND 160),
     result_code integer NOT NULL CHECK (result_code IN (200,201,204)),
     created_at timestamptz NOT NULL DEFAULT now(),
+    FOREIGN KEY (market_code, locale)
+        REFERENCES market_locales(market_code, locale) ON DELETE RESTRICT,
     UNIQUE (tenant_id,actor_identity_id,market_code,locale,operation,idempotency_key_hash)
 );
 
@@ -32,6 +34,23 @@ $$;
 
 DROP TRIGGER IF EXISTS saved_address_commands_no_update ON saved_address_commands;
 CREATE TRIGGER saved_address_commands_no_update
+BEFORE UPDATE ON saved_address_commands
+FOR EACH ROW EXECUTE FUNCTION reject_saved_address_command_mutation();
+
+DROP TRIGGER IF EXISTS saved_address_commands_no_truncate ON saved_address_commands;
+CREATE TRIGGER saved_address_commands_no_truncate
+BEFORE TRUNCATE ON saved_address_commands
+FOR EACH STATEMENT EXECUTE FUNCTION reject_saved_address_command_mutation();
+
+-- Receipts are append-only during normal operation. Identity erasure may still
+-- remove them through the actor_identity_id ON DELETE CASCADE relationship.
+CREATE OR REPLACE FUNCTION reject_saved_address_command_mutation() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'saved address command receipts are immutable';
+END $$;
+
+DROP TRIGGER IF EXISTS saved_address_commands_immutable ON saved_address_commands;
+CREATE TRIGGER saved_address_commands_immutable
 BEFORE UPDATE ON saved_address_commands
 FOR EACH ROW EXECUTE FUNCTION reject_saved_address_command_mutation();
 
