@@ -15872,9 +15872,7 @@
           },
           "replayed": {
             "type": "boolean",
-            "enum": [
-              true
-            ]
+            "description": "True when this response is an idempotent replay."
           }
         }
       },
