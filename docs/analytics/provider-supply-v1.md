@@ -78,6 +78,9 @@ The implementation adds no migration and no public API/OpenAPI route. A missing 
 ## Remaining dependencies
 
 - #1070 authoritative market geography catalog: required before a real market baseline can be emitted. Missing catalog data is a fail-closed condition, not a reason to synthesize coverage.
+  - OeGAF IRM v2.0 identifies the canonical hierarchy as Region → Wilayat → Town → Block → Plot. It specifies `BlockNumberCode` as a seven-character code sourced from the Ministry of Housing; Region/Wilayat/Town codes are five characters. The Land entity is classified Internal Use Only. See the [official OeGAF IRM v2.0](https://www.ita.gov.om/itaportal_ar/Data/SiteImgGallery/202541311257123/OeGAF%20Information%20Reference%20Model%202.0.pdf).
+  - The [public NCSI administrative-boundary layer](https://ncsigeostatportal.ncsi.gov.om/server/rest/services/NCSIData/AdminBoundEn/MapServer/1) is useful for region/wilayat cross-checks but does not expose the canonical BlockNumberCode. Muscat-only Housing Areas polygons are not a nationwide substitute. Do not treat GIS OBJECTIDs or generated name hashes as canonical area codes.
+  - The remaining data dependency is an authorized, versioned nationwide Block polygon export with BlockNumberCode and parent TownCode/WilayatCode/RegionCode, geometry, effective status/dates, source revision and usage terms.
 - #87 canonical producer adoption and privacy contract.
 - TRUST-001 provider verification lifecycle.
 - DISP-001 availability and DISP-003 offer workflow for optional capacity/dispatch metrics.
