@@ -19,14 +19,14 @@ type ReferralPostgresRepository struct {
 
 func NewReferralPostgresRepository(db *pgxpool.Pool) (*ReferralPostgresRepository, error) {
 	if db == nil {
-		return nil, ErrPostgresRepositoryUnavailable
+		return nil, marketplace.ErrReferralServiceUnavailable
 	}
 	return &ReferralPostgresRepository{DB: db}, nil
 }
 
 func (r *ReferralPostgresRepository) CreateReferralToken(ctx context.Context, actor marketplace.Actor, expiresAt time.Time) (string, string, time.Time, error) {
 	if r == nil || r.DB == nil {
-		return "", "", time.Time{}, ErrPostgresRepositoryUnavailable
+		return "", "", time.Time{}, marketplace.ErrReferralServiceUnavailable
 	}
 	if actor.Role != marketplace.RoleCustomer || strings.TrimSpace(actor.SubjectID) == "" || strings.TrimSpace(actor.TenantID) == "" {
 		return "", "", time.Time{}, marketplace.ErrForbidden
@@ -72,7 +72,7 @@ func (r *ReferralPostgresRepository) CreateReferralToken(ctx context.Context, ac
 
 func (r *ReferralPostgresRepository) ValidateReferralToken(ctx context.Context, actor marketplace.Actor, token string) error {
 	if r == nil || r.DB == nil {
-		return ErrPostgresRepositoryUnavailable
+		return marketplace.ErrReferralServiceUnavailable
 	}
 	if actor.Role != marketplace.RoleCustomer || strings.TrimSpace(actor.SubjectID) == "" || strings.TrimSpace(actor.TenantID) == "" {
 		return marketplace.ErrForbidden
@@ -103,7 +103,7 @@ func (r *ReferralPostgresRepository) ValidateReferralToken(ctx context.Context, 
 
 func (r *ReferralPostgresRepository) DisableReferralToken(ctx context.Context, actor marketplace.Actor, tokenID string) error {
 	if r == nil || r.DB == nil {
-		return ErrPostgresRepositoryUnavailable
+		return marketplace.ErrReferralServiceUnavailable
 	}
 	if actor.Role != marketplace.RoleCustomer || strings.TrimSpace(actor.SubjectID) == "" || strings.TrimSpace(actor.TenantID) == "" || strings.TrimSpace(tokenID) == "" {
 		return marketplace.ErrForbidden
@@ -144,7 +144,7 @@ func (r *ReferralPostgresRepository) DisableReferralToken(ctx context.Context, a
 // owns first-order detection and never delegates order-table reads to Growth.
 func (r *ReferralPostgresRepository) AttributeFirstOrder(ctx context.Context, tx pgx.Tx, actor marketplace.Actor, order marketplace.Order, token string) error {
 	if r == nil || tx == nil {
-		return ErrPostgresRepositoryUnavailable
+		return marketplace.ErrReferralServiceUnavailable
 	}
 	if actor.Role != marketplace.RoleCustomer || strings.TrimSpace(actor.SubjectID) == "" ||
 		strings.TrimSpace(actor.TenantID) == "" || order.ID == "" || order.CustomerID != actor.SubjectID {
