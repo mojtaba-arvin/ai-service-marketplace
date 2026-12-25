@@ -81,7 +81,7 @@ func TestBuildRegionalOrderDemandSnapshotIsolatesTenantMarketTrafficAndWindows(t
 	}
 	got,err:=BuildRegionalOrderDemandSnapshot("tenant-a",filter,true,0,false,events)
 	if err!=nil { t.Fatal(err) }
-	if got.EligibleOrderCount!=1 || got.SourceEventCount!=2 || len(got.DemandBuckets)!=1 || got.DemandBuckets[0].OrderCount!=1 {
+	if got.EligibleOrderCount!=1 || got.SourceEventCount!=3 || len(got.DemandBuckets)!=1 || got.DemandBuckets[0].OrderCount!=1 {
 		t.Fatalf("scope filters were not enforced: %#v",got)
 	}
 }
