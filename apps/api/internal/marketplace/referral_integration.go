@@ -57,7 +57,7 @@ func (s *Store) CreateScheduledOrderWithReferral(
 	defer tx.Rollback(ctx)
 
 	order, created, err := s.createScheduledOrderWithTx(ctx, tx, actor, idempotencyKey, menuID, "",
-		scheduledAt, country, region, city, area, savedAddressID, answersJSON, true, fingerprint[:], "", false, nil, "", "")
+		scheduledAt, country, region, city, area, savedAddressID, answersJSON, true, fingerprint[:], "", false, nil, "", "", "")
 	if err != nil {
 		return Order{}, false, err
 	}
