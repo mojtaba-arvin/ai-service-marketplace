@@ -86,7 +86,7 @@ func (f *escrowTestFixture) close() {
 }
 
 func TestEscrowHoldAuthorizationReleaseLifecycleAndSerializationPostgres(t *testing.T) {
-	expiresAt := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	expiresAt := time.Now().UTC().Add(24 * time.Hour)
 	f := newEscrowTestFixture(t, FakeProviderSuccess, true, &expiresAt)
 	defer f.close()
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
@@ -252,7 +252,14 @@ func TestEscrowProviderSuccessWithLedgerPostingFailureIsPersistedUnknownPostgres
 	if _, err = f.pool.Exec(ctx, `UPDATE ledger_accounts SET enabled=true WHERE account_code=$1`, f.debitCode); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = f.store.ResolveUnknownPayment(ctx, hold.PaymentOperationID, "succeeded", "provider-ref-reconciled", ""); err != nil {
+	var providerReference string
+	if err = f.pool.QueryRow(ctx, `SELECT external_reference FROM payment_operations WHERE id=$1`, hold.PaymentOperationID).Scan(&providerReference); err != nil {
+		t.Fatal(err)
+	}
+	if providerReference == "" {
+		t.Fatal("successful provider outcome must retain its immutable external reference for reconciliation")
+	}
+	if _, err = f.store.ResolveUnknownPayment(ctx, hold.PaymentOperationID, "succeeded", providerReference, ""); err != nil {
 		t.Fatalf("reconcile after ledger account restoration: %v", err)
 	}
 	hold, err = f.store.loadEscrowHold(ctx, hold.ID)
@@ -372,7 +379,7 @@ func TestEscrowUnknownOutcomeAtomicReconciliationAndWebhookOrderingPostgres(t *t
 }
 
 func TestEscrowExpiryRequiresExplicitPolicyTimestampPostgres(t *testing.T) {
-	expiresAt := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	expiresAt := time.Now().UTC().Add(2 * time.Hour)
 	f := newEscrowTestFixture(t, FakeProviderSuccess, true, &expiresAt)
 	defer f.close()
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
