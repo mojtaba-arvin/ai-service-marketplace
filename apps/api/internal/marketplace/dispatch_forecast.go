@@ -453,7 +453,7 @@ func (s *Store) QueryDispatchSupplyForecast(ctx context.Context, actor Actor, ra
 		result.MarketTimezone = timezone
 		return result, nil
 	}
-	catalogRevision, catalogRevisionErr := providerServiceAreaCatalogRevision(catalog)
+	catalogRevision, catalogRevisionErr := providerServiceAreaCatalogRevision(*catalog)
 	if catalogRevisionErr != nil {
 		result := unavailableDispatchForecast(input, end, horizonEnd, observedStart, end, "geography_catalog_revision_unavailable")
 		result.MarketTimezone = timezone
