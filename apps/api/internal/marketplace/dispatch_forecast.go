@@ -278,8 +278,6 @@ func BuildDispatchSupplyForecast(input DispatchForecastInput, catalogVersion str
 	reasons := make([]string, 0, 12)
 	if supply.GenerationID == "" || demand.GenerationID == "" {
 		reasons = append(reasons, "analytics_generation_unavailable")
-	} else if supply.GenerationID != demand.GenerationID {
-		reasons = append(reasons, "source_generation_mismatch")
 	}
 	if supply.MarketCode != input.MarketCode || demand.MarketCode != input.MarketCode ||
 		supply.TrafficClass != "production" || demand.TrafficClass != "production" {
