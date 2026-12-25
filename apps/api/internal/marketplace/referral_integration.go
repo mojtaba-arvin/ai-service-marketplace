@@ -16,7 +16,7 @@ var (
 )
 
 type ReferralAttributor interface {
-	CreateReferralToken(context.Context, Actor, time.Time) (string, time.Time, error)
+	CreateReferralToken(context.Context, Actor, time.Time) (string, string, time.Time, error)
 	ValidateReferralToken(context.Context, Actor, string) error
 	DisableReferralToken(context.Context, Actor, string) error
 	AttributeFirstOrder(context.Context, pgx.Tx, Actor, Order, string) error
