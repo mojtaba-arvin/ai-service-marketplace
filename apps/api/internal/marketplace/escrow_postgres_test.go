@@ -54,11 +54,24 @@ func newEscrowTestFixture(t *testing.T, mode FakeProviderMode, withMapping bool,
 		_, operator, _ := seedFinanceLedgerMappingAuthority(t, ctx, pool, store, tenantID)
 		debit, credit := seedFinanceLedgerMappingAccounts(t, ctx, store, newTestID(t))
 		debitCode = debit.Code
-		if _, err := store.CreateFinanceLedgerAccountMapping(ctx, operator, FinanceLedgerAccountMappingInput{
+		createdMapping, err := store.CreateFinanceLedgerAccountMapping(ctx, operator, FinanceLedgerAccountMappingInput{
 			MarketID: "OM", Currency: "OMR", Kind: "escrow", ValueClass: "cash",
 			DebitAccountCode: debit.Code, CreditAccountCode: credit.Code,
-		}, "Explicit escrow test mapping"); err != nil {
+		}, "Explicit escrow test mapping")
+		if err != nil {
 			t.Fatal(err)
+		}
+		if createdMapping.ID == "" {
+			t.Fatal("explicit escrow mapping must have a persisted identifier")
+		}
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resolvedMapping, resolveErr := ResolveFinanceLedgerAccountMappingTx(ctx, tx, tenantID, "OM", "OMR", "escrow", "cash")
+		_ = tx.Rollback(ctx)
+		if resolveErr != nil || resolvedMapping.ID != createdMapping.ID || resolvedMapping.ID == "" {
+			t.Fatalf("explicit escrow mapping must resolve to its persisted identifier: created=%#v resolved=%#v err=%v", createdMapping, resolvedMapping, resolveErr)
 		}
 	}
 	now := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
