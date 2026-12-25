@@ -125,6 +125,19 @@ BEGIN
         IF NEW.next_scheduled_at IS DISTINCT FROM OLD.next_scheduled_at THEN
             RAISE EXCEPTION 'growth schedule cursor instant cannot change without a created or skipped occurrence';
         END IF;
+    ELSIF NEW.next_ordinal > OLD.next_ordinal AND EXISTS (
+        SELECT 1 FROM growth_occurrence_skips k
+        WHERE k.tenant_id = OLD.tenant_id
+          AND k.subscription_id = OLD.subscription_id
+          AND k.policy_id = OLD.policy_id
+          AND k.from_ordinal = OLD.next_ordinal
+          AND k.to_ordinal = NEW.next_ordinal
+          AND k.from_scheduled_at = OLD.next_scheduled_at
+          AND k.to_scheduled_at = NEW.next_scheduled_at
+    ) THEN
+        -- The immutable skip row's insert trigger has already proved that the
+        -- skipped interval was paused and contained no durable occurrence.
+        NULL;
     ELSIF NEW.next_ordinal = OLD.next_ordinal + 1 THEN
         SELECT status, order_id, scheduled_at
           INTO occurrence_status, occurrence_order_id, occurrence_scheduled_at
@@ -140,21 +153,8 @@ BEGIN
            OR NEW.next_scheduled_at <= OLD.next_scheduled_at THEN
             RAISE EXCEPTION 'growth cursor advances one ordinal only after its exact occurrence created an order';
         END IF;
-    ELSIF NEW.next_ordinal > OLD.next_ordinal THEN
-        IF NOT EXISTS (
-            SELECT 1 FROM growth_occurrence_skips k
-            WHERE k.tenant_id = OLD.tenant_id
-              AND k.subscription_id = OLD.subscription_id
-              AND k.policy_id = OLD.policy_id
-              AND k.from_ordinal = OLD.next_ordinal
-              AND k.to_ordinal = NEW.next_ordinal
-              AND k.from_scheduled_at = OLD.next_scheduled_at
-              AND k.to_scheduled_at = NEW.next_scheduled_at
-        ) THEN
-            RAISE EXCEPTION 'growth cursor may skip only an audited pause interval with no occurrence records';
-        END IF;
     ELSE
-        RAISE EXCEPTION 'growth schedule cursor ordinal cannot move backwards';
+        RAISE EXCEPTION 'growth schedule cursor ordinal cannot move backwards or skip without an audit row';
     END IF;
 
     NEW.updated_at := now();
