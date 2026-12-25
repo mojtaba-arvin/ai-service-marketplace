@@ -26,6 +26,15 @@ func applyGrowthRecurrenceTestMigrations(t *testing.T, ctx context.Context, pool
 		if readErr != nil {
 			t.Fatalf("read %s: %v", entry.Name(), readErr)
 		}
+		if entry.Name() == "080_dispatch_capacity_controls.sql" {
+			var capacitySchemaInstalled bool
+			if err = pool.QueryRow(ctx, `SELECT to_regclass('dispatch_capacity_scopes') IS NOT NULL AND to_regclass('dispatch_capacity_scope_audit') IS NOT NULL`).Scan(&capacitySchemaInstalled); err != nil {
+				t.Fatal(err)
+			}
+			if capacitySchemaInstalled {
+				continue
+			}
+		}
 		if _, err = execMigrationScript(ctx, pool, raw); err != nil {
 			t.Fatalf("apply %s: %v", entry.Name(), err)
 		}
