@@ -184,6 +184,7 @@ func TestBuildDispatchSupplyForecastRiskBandsAndProvenance(t *testing.T) {
 			}
 			if result.RuleVersion != dispatchForecastRuleVersion || result.Cohort != "production" ||
 				result.SupplySource.GenerationID != "generation-1" || result.DemandSource.GenerationID != "generation-1" ||
+				result.SupplySource.GenerationStatus != "active" || result.DemandSource.GenerationStatus != "active" ||
 				result.GeographyCatalogVersion != "om-test-v1" {
 				t.Fatalf("forecast provenance is incomplete: %#v", result)
 			}
