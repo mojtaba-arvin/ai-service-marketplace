@@ -3,12 +3,12 @@
 
 ALTER TABLE orders
     ADD COLUMN IF NOT EXISTS referral_token_fingerprint bytea;
-DO $ BEGIN
+DO $migration$ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='orders_referral_token_fingerprint_length' AND conrelid='orders'::regclass) THEN
         ALTER TABLE orders ADD CONSTRAINT orders_referral_token_fingerprint_length
             CHECK (referral_token_fingerprint IS NULL OR octet_length(referral_token_fingerprint) = 32);
     END IF;
-END $;
+END $migration$;
 
 CREATE TABLE IF NOT EXISTS growth_referral_tokens (
     id text PRIMARY KEY,
