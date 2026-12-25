@@ -64,6 +64,7 @@ type DispatchForecastResult struct {
 	ReasonCodes []string "json:\"reason_codes,omitempty\""
 	Cohort string "json:\"cohort\""
 	MarketCode string "json:\"market_code\""
+	MarketTimezone string "json:\"market_timezone\""
 	RegionCode string "json:\"region_code\""
 	CityCode string "json:\"city_code,omitempty\""
 	AreaCode string "json:\"area_code,omitempty\""
@@ -418,7 +419,9 @@ func (s *Store) QueryDispatchSupplyForecast(ctx context.Context, actor Actor, ra
 		if errors.Is(catalogErr, ErrGeographyCatalogUnavailable) {
 			reason = "geography_catalog_unavailable"
 		}
-		return unavailableDispatchForecast(input, end, horizonEnd, observedStart, end, reason), nil
+		result := unavailableDispatchForecast(input, end, horizonEnd, observedStart, end, reason)
+		result.MarketTimezone = timezone
+		return result, nil
 	}
 	supply, err := analytics.QueryRegionalProviderSupplySnapshot(ctx, s.DB, actor.TenantID, input.MarketCode, "production",
 		input.RegionCode, input.CityCode, input.AreaCode, input.AsOfDay, timezone)
@@ -432,5 +435,7 @@ func (s *Store) QueryDispatchSupplyForecast(ctx context.Context, actor Actor, ra
 	if err != nil {
 		return DispatchForecastResult{}, err
 	}
-	return BuildDispatchSupplyForecast(input, catalog.CatalogVersion, supply, demand), nil
+	result := BuildDispatchSupplyForecast(input, catalog.CatalogVersion, supply, demand)
+	result.MarketTimezone = timezone
+	return result, nil
 }
