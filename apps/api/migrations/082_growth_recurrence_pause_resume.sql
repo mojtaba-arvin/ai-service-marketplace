@@ -51,6 +51,50 @@ CREATE UNIQUE INDEX IF NOT EXISTS orders_growth_occurrence_unique
     ON orders(growth_occurrence_id)
     WHERE growth_occurrence_id IS NOT NULL;
 
+CREATE OR REPLACE FUNCTION validate_order_growth_occurrence_context()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.growth_occurrence_id IS NULL THEN
+        RETURN NEW;
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1
+        FROM growth_occurrences occurrence
+        JOIN growth_recurrence_policies policy
+          ON policy.id = occurrence.policy_id
+         AND policy.tenant_id = occurrence.tenant_id
+         AND policy.subscription_id = occurrence.subscription_id
+        JOIN service_subscriptions subscription
+          ON subscription.id = occurrence.subscription_id
+         AND subscription.tenant_id = occurrence.tenant_id
+        JOIN service_subscription_snapshots snapshot
+          ON snapshot.subscription_id = subscription.id
+         AND snapshot.tenant_id = subscription.tenant_id
+        JOIN service_packages package ON package.id = snapshot.package_id
+        JOIN service_price_versions price ON price.id = NEW.price_version_id
+        WHERE occurrence.id = NEW.growth_occurrence_id
+          AND occurrence.tenant_id = NEW.tenant_id
+          AND occurrence.idempotency_key = NEW.idempotency_key
+          AND occurrence.scheduled_at = NEW.scheduled_at
+          AND policy.fulfillment_context_order_id = NEW.fulfillment_context_order_id
+          AND policy.geography_catalog_version = NEW.geography_catalog_version
+          AND subscription.customer_identity_id = NEW.customer_id
+          AND package.price_menu_id = price.menu_id
+          AND package.market_code = NEW.country_code
+    ) THEN
+        RAISE EXCEPTION 'recurring order must match its exact Growth occurrence, policy context, customer, market, and menu';
+    END IF;
+
+    RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS orders_growth_occurrence_context_guard ON orders;
+CREATE TRIGGER orders_growth_occurrence_context_guard
+BEFORE INSERT ON orders
+FOR EACH ROW EXECUTE FUNCTION validate_order_growth_occurrence_context();
+
+
 CREATE OR REPLACE FUNCTION guard_order_fulfillment_context_immutable()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
