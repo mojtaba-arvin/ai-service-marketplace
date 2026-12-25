@@ -2,7 +2,7 @@
 
 **Implementation issue:** #286  
 **Migration:** 081  
-**Status:** implementation in progress; this contract does not assert acceptance.
+**Status:** implementation merged to `main` at `ee9e77cf273cbfff18e22b2b963fc11f1c0c1bf9`; product/feature acceptance remains separate and has not been changed by this implementation.
 
 ## Ownership and boundary
 
