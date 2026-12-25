@@ -34,6 +34,16 @@ CREATE TABLE escrow_holds (
     CHECK (policy_snapshot->>'version' = policy_version),
     CHECK (policy_snapshot->>'market_code' = market_code),
     CHECK (policy_snapshot->>'currency' = currency::text),
+    CHECK (length(policy_snapshot->>'ledger_mapping_id') BETWEEN 1 AND 200),
+    CHECK (length(policy_snapshot->>'debit_account_code') BETWEEN 2 AND 64),
+    CHECK (length(policy_snapshot->>'credit_account_code') BETWEEN 2 AND 64),
+    CHECK (policy_snapshot->>'value_class' = 'cash'),
+    CHECK (
+        (expires_at IS NULL AND policy_snapshot->>'expires_at' IS NULL) OR
+        (expires_at IS NOT NULL AND policy_snapshot->>'expires_at' IS NOT NULL
+            AND (policy_snapshot->>'expires_at')::timestamptz = expires_at)
+    ),
+    CHECK (expires_at IS NULL OR expires_at > created_at),
     CHECK (status NOT IN ('held','released','expired') OR (hold_journal_id IS NOT NULL AND provider_reference IS NOT NULL)),
     CHECK (status NOT IN ('requested','unknown','failed') OR hold_journal_id IS NULL),
     CHECK (status NOT IN ('released','expired') OR reversal_journal_id IS NOT NULL),
@@ -89,6 +99,10 @@ BEGIN
     IF OLD.provider_reference IS NOT NULL
        AND NEW.provider_reference IS DISTINCT FROM OLD.provider_reference THEN
         RAISE EXCEPTION 'escrow provider reference is immutable once recorded';
+    END IF;
+    IF OLD.status IN ('failed','released','expired')
+       AND NEW.provider_reference IS DISTINCT FROM OLD.provider_reference THEN
+        RAISE EXCEPTION 'terminal escrow provider reference is immutable';
     END IF;
     IF OLD.hold_journal_id IS NOT NULL
        AND NEW.hold_journal_id IS DISTINCT FROM OLD.hold_journal_id THEN
