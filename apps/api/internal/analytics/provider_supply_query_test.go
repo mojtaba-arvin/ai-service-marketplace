@@ -370,7 +370,7 @@ func TestQueryRegionalProviderSupplySnapshotVerifiesCoverageAndGenerationComplet
 	conn,ctx:=openProviderSupplyQueryTestDB(t)
 	location,err:=time.LoadLocation("Europe/Berlin")
 	if err!=nil{t.Fatal(err)}
-	day:=time.Now().In(location).AddDate(0,0,-4)
+	day:=time.Now().In(location).AddDate(0,0,-5)
 	_,periodEnd,err:=MarketLocalDayBounds(day,"Europe/Berlin")
 	if err!=nil{t.Fatal(err)}
 	snapshotAt:=periodEnd.Add(-time.Nanosecond)
