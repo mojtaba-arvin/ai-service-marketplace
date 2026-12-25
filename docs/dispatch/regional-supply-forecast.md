@@ -61,7 +61,7 @@ These bands are explicit heuristic thresholds, not a calibrated probability or c
 
 ## Confidence and uncertainty
 
-The response includes the eligible-order sample size, number of hourly demand buckets, mean and standard deviation of orders per bucket, coefficient of variation, confidence level and reason codes.
+The response includes the eligible-order sample size, number of hourly buckets across the full service horizon (including zero-demand hours), mean and standard deviation of orders per bucket, coefficient of variation, confidence level and reason codes.
 
 - Fewer than 10 eligible orders, or fewer than 3 hourly buckets: `low`.
 - 10–29 eligible orders: `medium`.
