@@ -189,18 +189,33 @@ func dispatchForecastSourceFromDemand(snapshot analytics.RegionalOrderDemandSnap
 }
 
 func dispatchForecastUncertainty(snapshot analytics.RegionalOrderDemandSnapshot) DispatchForecastUncertainty {
-	result := DispatchForecastUncertainty{DemandSampleSize: snapshot.EligibleOrderCount, HourlyBucketCount: len(snapshot.DemandBuckets)}
-	if len(snapshot.DemandBuckets) == 0 {
+	result := DispatchForecastUncertainty{DemandSampleSize: snapshot.EligibleOrderCount}
+	start := snapshot.ServiceFrom.UTC().Truncate(time.Hour)
+	end := snapshot.ServiceTo.UTC().Truncate(time.Hour)
+	if snapshot.ServiceFrom.IsZero() || snapshot.ServiceTo.IsZero() || !end.After(start) {
+		result.ConfidenceLevel = "low"
+		result.ConfidenceReasons = []string{"invalid_service_horizon"}
+		return result
+	}
+	counts := make(map[time.Time]float64, len(snapshot.DemandBuckets))
+	for _, bucket := range snapshot.DemandBuckets {
+		hour := bucket.ScheduledHour.UTC().Truncate(time.Hour)
+		if !hour.Before(start) && hour.Before(end) {
+			counts[hour] += float64(bucket.OrderCount)
+		}
+	}
+	values := make([]float64, 0, int(end.Sub(start)/time.Hour))
+	var total float64
+	for hour := start; hour.Before(end); hour = hour.Add(time.Hour) {
+		value := counts[hour]
+		values = append(values, value)
+		total += value
+	}
+	result.HourlyBucketCount = len(values)
+	if len(values) == 0 {
 		result.ConfidenceLevel = "low"
 		result.ConfidenceReasons = []string{"insufficient_hourly_demand_buckets"}
 		return result
-	}
-	values := make([]float64, 0, len(snapshot.DemandBuckets))
-	var total float64
-	for _, bucket := range snapshot.DemandBuckets {
-		value := float64(bucket.OrderCount)
-		values = append(values, value)
-		total += value
 	}
 	result.MeanOrdersPerBucket = total / float64(len(values))
 	variance := 0.0
@@ -241,7 +256,6 @@ func dispatchForecastUncertainty(snapshot analytics.RegionalOrderDemandSnapshot)
 	sort.Strings(result.ConfidenceReasons)
 	return result
 }
-
 func unavailableDispatchForecast(input DispatchForecastInput, horizonStart, horizonEnd, observedFrom, observedTo time.Time, reason string) DispatchForecastResult {
 	return DispatchForecastResult{
 		Status: "unavailable", ReasonCodes: []string{reason}, Cohort: "production",
