@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/messaging/notifications"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/outbox"
 )
 
@@ -18,7 +19,7 @@ func defaultNotificationLocaleTx(ctx context.Context, tx pgx.Tx, marketID string
 		SELECT m.default_locale
 		FROM markets m
 		JOIN market_locales l ON l.market_code=m.code AND l.locale=m.default_locale
-		WHERE m.code=$1 AND m.enabled=true
+		WHERE m.code=$1 AND l.is_default=true
 	`, marketID).Scan(&locale)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", false, nil
@@ -38,9 +39,14 @@ func appendTransactionalNotification(
 	tenantID, recipientID, marketID, locale, purpose string,
 	payload json.RawMessage,
 ) error {
-	if tenantID == "" || recipientID == "" || marketID == "" || locale == "" || purpose == "" ||
-		len(payload) == 0 || !json.Valid(payload) {
-		return errors.New("notification recipient and exact scope are required")
+	tenantID = strings.TrimSpace(tenantID)
+	recipientID = strings.TrimSpace(recipientID)
+	marketID = strings.ToUpper(strings.TrimSpace(marketID))
+	locale = normalizeMarketLocale(locale)
+	if tenantID == "" || len(tenantID) > 120 || recipientID == "" || len(recipientID) > 120 ||
+		!marketCodePattern.MatchString(marketID) || !marketLocalePattern.MatchString(locale) ||
+		!notificationPurposePattern.MatchString(purpose) || len(payload) == 0 || len(payload) > 64*1024 || !json.Valid(payload) {
+		return outbox.ErrInvalidPolicy
 	}
 	notificationID, err := newID()
 	if err != nil {
@@ -78,7 +84,7 @@ func appendDomainNotificationEvent(
 ) error {
 	_, err := outbox.AppendDomainEvent(ctx, tx, outbox.DomainEvent{
 		ID: eventID,
-		Type: "notification.requested",
+		Type: notifications.EventTypeRequested,
 		Version: 1,
 		OccurredAt: time.Now().UTC(),
 		TenantID: tenantID,
