@@ -43,7 +43,7 @@ func MarketLocalDayBounds(day time.Time, marketTimezone string) (time.Time, time
 	return start.UTC(), end.UTC(), nil
 }
 
-var regionalProviderSupplyEventTypes=[]string{"provider.verified","provider.activated","provider.deactivated","provider.revoked","provider.service_area_changed"}
+var regionalProviderSupplyEventTypes=[]string{"provider.verified","provider.activated","provider.deactivated","provider.revoked","provider.service_area_changed","provider.service_area_baseline","provider.service_area_coverage_attested"}
 
 func QueryRegionalProviderSupplySnapshot(ctx context.Context,db providerSupplySnapshotDB,
 	tenantID,marketCode,trafficClass,regionCode,cityCode,areaCode string,day time.Time,marketTimezone string,
@@ -59,7 +59,7 @@ func QueryRegionalProviderSupplySnapshot(ctx context.Context,db providerSupplySn
 	policy,ok:=EventTimePolicyFor("provider.service_area_changed")
 	if !ok||policy.MetricFamily!="provider_supply"||policy.Version!=ProviderSupplyPolicyVersion{return RegionalProviderSupplySnapshot{},ErrProviderSupplySnapshotInput}
 	snapshotAt:=periodEnd.Add(-time.Nanosecond)
-	result,err:=BuildRegionalProviderSupplySnapshot(tenantID,marketCode,trafficClass,regionCode,cityCode,areaCode,snapshotAt,false,false,false,0,nil)
+	result,err:=BuildRegionalProviderSupplySnapshot(tenantID,marketCode,trafficClass,regionCode,cityCode,areaCode,snapshotAt,false,false,0,nil,nil)
 	if err!=nil{return RegionalProviderSupplySnapshot{},err}
 	result.AllowedLatenessSeconds=int64(policy.AllowedLateness.Seconds())
 	tx,err:=db.BeginTx(ctx,pgx.TxOptions{IsoLevel:pgx.RepeatableRead,AccessMode:pgx.ReadOnly});if err!=nil{return RegionalProviderSupplySnapshot{},err};defer tx.Rollback(ctx)
@@ -111,14 +111,35 @@ func QueryRegionalProviderSupplySnapshot(ctx context.Context,db providerSupplySn
 		ORDER BY occurred_at,event_id`,tenantID,generationID,regionalProviderSupplyEventTypes,marketCode,trafficClass,snapshotAt)
 	if err!=nil{return RegionalProviderSupplySnapshot{},err}
 	events:=[]RegionalProviderSupplyEvent{};dataQuarantine:=0
+	var coverageAttestation *RegionalProviderSupplyCoverageAttestation
 	for rows.Next(){var e RegionalProviderSupplyEvent;var data []byte
 		if err=rows.Scan(&e.ID,&e.TenantID,&e.MarketCode,&e.TrafficClass,&e.Type,&e.OccurredAt,&data);err!=nil{rows.Close();return RegionalProviderSupplySnapshot{},err}
-		if err=json.Unmarshal(data,&e.Data);err!=nil{dataQuarantine++;continue};events=append(events,e)}
+		if e.Type=="provider.service_area_coverage_attested" {
+			var marker providerServiceAreaCoverageProjectionData
+			if err=json.Unmarshal(data,&marker);err!=nil||marker.ExpectedAreaCount==nil||
+				marker.BaselineAt.IsZero()||!marker.BaselineAt.Equal(e.OccurredAt) {
+				dataQuarantine++;continue
+			}
+			candidate:=&RegionalProviderSupplyCoverageAttestation{
+				EventID:e.ID,BaselineID:marker.BaselineID,SourceRevision:marker.SourceRevision,
+				CatalogVersion:marker.CatalogVersion,CatalogRevision:marker.CatalogRevision,
+				BaselineAt:marker.BaselineAt,SourceHighWatermark:marker.SourceHighWatermark,
+				ExpectedAreaCount:*marker.ExpectedAreaCount,
+			}
+			if coverageAttestation==nil||candidate.BaselineAt.After(coverageAttestation.BaselineAt) {
+				coverageAttestation=candidate
+			} else if candidate.BaselineAt.Equal(coverageAttestation.BaselineAt)&&candidate.BaselineID!=coverageAttestation.BaselineID {
+				dataQuarantine++
+			}
+			continue
+		}
+		if err=json.Unmarshal(data,&e.Data);err!=nil{dataQuarantine++;continue}
+		events=append(events,e)}
 	if err=rows.Err();err!=nil{rows.Close();return RegionalProviderSupplySnapshot{},err};rows.Close()
 	sourceComplete:=pending==0&&quarantined==0&&untrusted==0&&excluded==0&&dataQuarantine==0
 	correctionRequired:=duplicateConflicts>0||late>lateIncluded
 	result,err=BuildRegionalProviderSupplySnapshot(tenantID,marketCode,trafficClass,regionCode,cityCode,areaCode,snapshotAt,
-		sourceComplete,false,correctionRequired,int(quarantined)+dataQuarantine,events)
+		sourceComplete,correctionRequired,int(quarantined)+dataQuarantine,coverageAttestation,events)
 	if err!=nil{return RegionalProviderSupplySnapshot{},err}
 	result.GenerationID=generationID;result.EventTimeWatermark=watermark.UTC()
 	result.PendingEventCount=pending;result.UntrustedEventCount=untrusted;result.LateEventCount=late;result.LateIncludedEventCount=lateIncluded
@@ -126,7 +147,8 @@ func QueryRegionalProviderSupplySnapshot(ctx context.Context,db providerSupplySn
 	result.AllowedLatenessSeconds=int64(policy.AllowedLateness.Seconds())
 	status:=EventTimeCompleteness(periodEnd,result.EventTimeWatermark,pending,int64(result.QuarantinedEventCount),
 		untrusted,duplicateConflicts,late,lateIncluded,excluded,int64(result.SourceEventCount))
-	switch{case status=="incomplete"||status=="correction_required"||status=="immature":result.Status=status
+	switch{case result.SourceCoverageStatus=="attested"&&result.ExpectedAreaCount==0:result.Status="unavailable"
+	case status=="incomplete"||status=="correction_required"||status=="immature":result.Status=status
 	case result.SourceCoverageGapCount>0:result.Status="incomplete"
 	case result.SourceEventCount==0:result.Status="unavailable"
 	case result.SourceCoverageStatus!="attested":result.Status="incomplete"
