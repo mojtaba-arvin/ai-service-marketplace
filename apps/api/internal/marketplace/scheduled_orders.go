@@ -21,6 +21,11 @@ var (
  ErrServiceFormAnswersInvalid = errors.New("service form answers are invalid")
 )
 
+func orderCustomerLockKey(actor Actor) string {
+	// Length-prefix both components to create an unambiguous PostgreSQL text key.
+	return fmt.Sprintf("%d:%s:%d:%s", len(actor.TenantID), actor.TenantID, len(actor.SubjectID), actor.SubjectID)
+}
+
 func scheduledOrderRegionalEventDimensions(directory,marketCode,regionCode,cityCode,areaCode string) (map[string]any,string) {
 	marketCode,err:=normalizeProviderMarketCode(marketCode)
 	if err!=nil { return nil,"node_unavailable" }
@@ -114,7 +119,7 @@ func (s *Store) createScheduledOrderWithTx(ctx context.Context, tx pgx.Tx, actor
 	if err:=Authorize(actor,Resource{TenantID:actor.TenantID},ActionOrderCreate); err!=nil {
 		return Order{},false,err
 	}
-	_, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", actor.TenantID+"\x00"+actor.SubjectID)
+	_, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", orderCustomerLockKey(actor))
 	if err != nil { return Order{}, false, err }
 	idempotencyKey=strings.TrimSpace(idempotencyKey)
 	country=strings.ToUpper(strings.TrimSpace(country))
@@ -151,6 +156,16 @@ func (s *Store) createScheduledOrderWithTx(ctx context.Context, tx pgx.Tx, actor
 		return prior,false,nil
 	}
 	if !errors.Is(err,pgx.ErrNoRows) { return Order{},false,err }
+
+	if len(referralFingerprint) > 0 {
+		var hasPriorOrder bool
+		if err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM orders WHERE tenant_id=$1 AND customer_id=$2)`, actor.TenantID, actor.SubjectID).Scan(&hasPriorOrder); err != nil {
+			return Order{}, false, err
+		}
+		if hasPriorOrder {
+			return Order{}, false, ErrReferralNotEligible
+		}
+	}
 
 	if !allowCreate {
 		return Order{}, false, ErrServiceSubscriptionStateConflict
