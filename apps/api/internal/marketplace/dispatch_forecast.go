@@ -35,7 +35,7 @@ type DispatchForecastSource struct {
 	GenerationID string "json:\"generation_id,omitempty\""
 	Status string "json:\"status\""
 	CoverageStatus string "json:\"coverage_status\""
-	EventTimeWatermark time.Time "json:\"event_time_watermark,omitempty\""
+	EventTimeWatermark *time.Time "json:\"event_time_watermark,omitempty\""
 	AllowedLatenessSeconds int64 "json:\"allowed_lateness_seconds\""
 	SourceEventCount int64 "json:\"source_event_count\""
 	PendingEventCount int64 "json:\"pending_event_count\""
@@ -72,7 +72,7 @@ type DispatchForecastResult struct {
 	HorizonEnd time.Time "json:\"horizon_end\""
 	ObservedFrom time.Time "json:\"observed_from\""
 	ObservedTo time.Time "json:\"observed_to\""
-	SupplySnapshotAt time.Time "json:\"supply_snapshot_at,omitempty\""
+	SupplySnapshotAt *time.Time "json:\"supply_snapshot_at,omitempty\""
 	GeographyCatalogVersion string "json:\"geography_catalog_version,omitempty\""
 	RuleVersion string "json:\"rule_version\""
 	EligibleScheduledOrderCount *int64 "json:\"eligible_scheduled_order_count,omitempty\""
@@ -156,10 +156,17 @@ func validateDispatchForecastGeography(directory, marketCode, regionCode, cityCo
 	}
 	return catalog, nil
 }
+func optionalForecastTime(value time.Time) *time.Time {
+	if value.IsZero() {
+		return nil
+	}
+	return &value
+}
+
 func dispatchForecastSourceFromSupply(snapshot analytics.RegionalProviderSupplySnapshot) DispatchForecastSource {
 	return DispatchForecastSource{
 		GenerationID: snapshot.GenerationID, Status: snapshot.Status,
-		CoverageStatus: snapshot.SourceCoverageStatus, EventTimeWatermark: snapshot.EventTimeWatermark,
+		CoverageStatus: snapshot.SourceCoverageStatus, EventTimeWatermark: optionalForecastTime(snapshot.EventTimeWatermark),
 		AllowedLatenessSeconds: snapshot.AllowedLatenessSeconds, SourceEventCount: int64(snapshot.SourceEventCount),
 		PendingEventCount: snapshot.PendingEventCount, QuarantinedEventCount: int64(snapshot.QuarantinedEventCount),
 		UntrustedEventCount: snapshot.UntrustedEventCount, LateEventCount: snapshot.LateEventCount,
@@ -171,7 +178,7 @@ func dispatchForecastSourceFromSupply(snapshot analytics.RegionalProviderSupplyS
 func dispatchForecastSourceFromDemand(snapshot analytics.RegionalOrderDemandSnapshot) DispatchForecastSource {
 	return DispatchForecastSource{
 		GenerationID: snapshot.GenerationID, Status: snapshot.Status,
-		CoverageStatus: snapshot.SourceCoverageStatus, EventTimeWatermark: snapshot.EventTimeWatermark,
+		CoverageStatus: snapshot.SourceCoverageStatus, EventTimeWatermark: optionalForecastTime(snapshot.EventTimeWatermark),
 		AllowedLatenessSeconds: snapshot.AllowedLatenessSeconds, SourceEventCount: snapshot.SourceEventCount,
 		PendingEventCount: snapshot.PendingEventCount, QuarantinedEventCount: snapshot.QuarantinedEventCount,
 		UntrustedEventCount: snapshot.UntrustedEventCount, LateEventCount: snapshot.LateEventCount,
@@ -252,7 +259,7 @@ func BuildDispatchSupplyForecast(input DispatchForecastInput, catalogVersion str
 		AsOfDay: input.AsOfDay.Format("2006-01-02"), HorizonDays: input.HorizonDays,
 		HorizonStart: demand.ServiceFrom, HorizonEnd: demand.ServiceTo,
 		ObservedFrom: demand.ObservedFrom, ObservedTo: demand.ObservedTo,
-		SupplySnapshotAt: supply.SnapshotAt, GeographyCatalogVersion: catalogVersion,
+		SupplySnapshotAt: optionalForecastTime(supply.SnapshotAt), GeographyCatalogVersion: catalogVersion,
 		RuleVersion: dispatchForecastRuleVersion, RiskLevel: "unknown",
 		SupplySource: dispatchForecastSourceFromSupply(supply),
 		DemandSource: dispatchForecastSourceFromDemand(demand),
