@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OrderCreatedV1Data",
+  "description": "Privacy-minimized order-created event data. Regional fields are optional for historical v1 compatibility; new scheduled-order producers emit all three together.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "order_id",
+    "status",
+    "price_version_id",
+    "scheduled_at"
+  ],
+  "properties": {
+    "order_id": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "status": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "price_version_id": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "scheduled_at": { "type": "string", "format": "date-time" },
+    "service_form_version_id": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "region_code": { "type": "string", "minLength": 1, "maxLength": 100 },
+    "city_code": { "type": "string", "minLength": 1, "maxLength": 100 },
+    "area_code": { "type": "string", "minLength": 1, "maxLength": 100 }
+  },
+  "dependentRequired": {
+    "region_code": ["city_code", "area_code"],
+    "city_code": ["region_code", "area_code"],
+    "area_code": ["region_code", "city_code"]
+  }
+}
