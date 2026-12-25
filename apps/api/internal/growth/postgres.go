@@ -219,7 +219,17 @@ func (r *PostgresRepository) ListDue(ctx context.Context, now time.Time, limit i
 		LEFT JOIN growth_occurrences o
 		  ON o.tenant_id = c.tenant_id AND o.subscription_id = c.subscription_id
 		 AND o.policy_id = c.policy_id AND o.ordinal = c.next_ordinal
-		WHERE s.state = 'active'
+		WHERE (
+		        s.state = 'active'
+		        OR (
+		            s.state = 'cancelled'
+		            AND o.status = 'processing'
+		            AND EXISTS (
+		                SELECT 1 FROM orders existing_order
+		                WHERE existing_order.growth_occurrence_id = o.id
+		            )
+		        )
+		      )
 		  AND c.next_scheduled_at <= $1
 		  AND (
 		    o.id IS NULL
@@ -313,7 +323,7 @@ func (r *PostgresRepository) ClaimDue(ctx context.Context, item DueSchedule, wor
 	if err != nil {
 		return Occurrence{}, false, err
 	}
-	if state != "active" {
+	if state != "active" && state != "cancelled" {
 		return Occurrence{}, false, nil
 	}
 	if customerID != item.CustomerIdentityID {
@@ -354,19 +364,21 @@ func (r *PostgresRepository) ClaimDue(ctx context.Context, item DueSchedule, wor
 	if err != nil {
 		return Occurrence{}, false, err
 	}
-	id, err := newGrowthID()
-	if err != nil {
-		return Occurrence{}, false, err
-	}
-	_, err = tx.Exec(ctx, `
-		INSERT INTO growth_occurrences (
-			id, tenant_id, subscription_id, policy_id, ordinal,
-			scheduled_at, idempotency_key, status, attempt_count
-		) VALUES ($1,$2,$3,$4,$5,$6,$7,'pending',0)
-		ON CONFLICT (tenant_id, subscription_id, policy_id, ordinal) DO NOTHING
-	`, id, item.TenantID, item.SubscriptionID, policyID, ordinal, current.ScheduledAt, current.IdempotencyKey)
-	if err != nil {
-		return Occurrence{}, false, err
+	if state == "active" {
+		id, idErr := newGrowthID()
+		if idErr != nil {
+			return Occurrence{}, false, idErr
+		}
+		_, err = tx.Exec(ctx, `
+			INSERT INTO growth_occurrences (
+				id, tenant_id, subscription_id, policy_id, ordinal,
+				scheduled_at, idempotency_key, status, attempt_count
+			) VALUES ($1,$2,$3,$4,$5,$6,$7,'pending',0)
+			ON CONFLICT (tenant_id, subscription_id, policy_id, ordinal) DO NOTHING
+		`, id, item.TenantID, item.SubscriptionID, policyID, ordinal, current.ScheduledAt, current.IdempotencyKey)
+		if err != nil {
+			return Occurrence{}, false, err
+		}
 	}
 
 	var occurrence Occurrence
@@ -398,6 +410,20 @@ func (r *PostgresRepository) ClaimDue(ctx context.Context, item DueSchedule, wor
 	occurrence.LastErrorCode = lastErrorCode
 	occurrence.LeaseOwner = leaseOwner
 	occurrence.LeaseExpiresAt = storedLeaseExpiresAt
+	if state == "cancelled" {
+		var hasCommittedOrder bool
+		if err = tx.QueryRow(ctx, `
+			SELECT EXISTS (SELECT 1 FROM orders WHERE growth_occurrence_id = $1)
+		`, occurrence.ID).Scan(&hasCommittedOrder); err != nil {
+			return Occurrence{}, false, err
+		}
+		if !hasCommittedOrder || occurrence.Status != OccurrenceProcessing {
+			if err = tx.Commit(ctx); err != nil {
+				return Occurrence{}, false, err
+			}
+			return occurrence, false, nil
+		}
+	}
 	if occurrence.Status == OccurrenceCreated || occurrence.Status == OccurrenceTerminalFailed {
 		if err = tx.Commit(ctx); err != nil {
 			return Occurrence{}, false, err
