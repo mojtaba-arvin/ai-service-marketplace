@@ -295,6 +295,10 @@ func (s *EscrowService) CreateHold(
 	policy.Version = strings.TrimSpace(policy.Version)
 	policy.MarketCode = strings.ToUpper(strings.TrimSpace(policy.MarketCode))
 	policy.Currency = strings.ToUpper(strings.TrimSpace(policy.Currency))
+	if policy.ExpiresAt != nil {
+		normalizedExpiry := policy.ExpiresAt.UTC().Truncate(time.Microsecond)
+		policy.ExpiresAt = &normalizedExpiry
+	}
 	if policy.Version == "" || len(policy.Version) > 120 ||
 		policy.MarketCode != source.MarketCode || policy.Currency != source.Currency ||
 		(policy.ExpiresAt != nil && !policy.ExpiresAt.After(s.now())) {
