@@ -1,3 +1,56 @@
+-- Orders retain only the opaque context reference used for this occurrence.
+-- The address and answer snapshots remain in the existing Orders records.
+ALTER TABLE orders
+    ADD COLUMN IF NOT EXISTS fulfillment_context_order_id text,
+    ADD COLUMN IF NOT EXISTS geography_catalog_version text;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'orders_fulfillment_context_order_fk'
+    ) THEN
+        ALTER TABLE orders
+            ADD CONSTRAINT orders_fulfillment_context_order_fk
+            FOREIGN KEY (fulfillment_context_order_id) REFERENCES orders(id) ON DELETE RESTRICT;
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'orders_fulfillment_context_pair_check'
+    ) THEN
+        ALTER TABLE orders
+            ADD CONSTRAINT orders_fulfillment_context_pair_check
+            CHECK (
+                (fulfillment_context_order_id IS NULL AND geography_catalog_version IS NULL)
+                OR
+                (fulfillment_context_order_id IS NOT NULL
+                 AND fulfillment_context_order_id <> id
+                 AND length(btrim(fulfillment_context_order_id)) BETWEEN 1 AND 200
+                 AND geography_catalog_version IS NOT NULL
+                 AND length(btrim(geography_catalog_version)) BETWEEN 1 AND 120)
+            );
+    END IF;
+END $$;
+
+CREATE INDEX IF NOT EXISTS orders_fulfillment_context_order_idx
+    ON orders(tenant_id, customer_id, fulfillment_context_order_id)
+    WHERE fulfillment_context_order_id IS NOT NULL;
+
+CREATE OR REPLACE FUNCTION guard_order_fulfillment_context_immutable()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.fulfillment_context_order_id IS DISTINCT FROM OLD.fulfillment_context_order_id
+       OR NEW.geography_catalog_version IS DISTINCT FROM OLD.geography_catalog_version THEN
+        RAISE EXCEPTION 'order fulfillment context reference is immutable';
+    END IF;
+    RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS orders_fulfillment_context_immutable ON orders;
+CREATE TRIGGER orders_fulfillment_context_immutable
+BEFORE UPDATE ON orders
+FOR EACH ROW EXECUTE FUNCTION guard_order_fulfillment_context_immutable();
+
 -- A recurring policy pins a customer-selected immutable order snapshot as its
 -- fulfillment/answer template. Growth stores only opaque references, never the
 -- address snapshot or raw service-form answers.
