@@ -13,7 +13,7 @@ Marketing remains purpose-scoped through the existing consent service. No market
 - `GET /v1/notification-preferences?market_id=DE&locale=de`
 - `PUT /v1/notification-preferences` with `market_id`, `locale`, and explicit boolean `enabled`.
 
-The authenticated customer or professional identity and tenant are derived from the session. Request bodies cannot override recipient or tenant identifiers. The supplied locale must exactly match the persisted `markets.default_locale`; the API does not infer a locale from request headers, phone numbers, device settings, or country heuristics.
+The authenticated customer or professional identity and tenant are derived from the session. Request bodies cannot override recipient or tenant identifiers. The market must be enabled, and the supplied locale must exactly match the persisted `markets.default_locale`; the API does not infer a locale from request headers, phone numbers, device settings, or country heuristics.
 
 The response always includes `configured` and `preference`. An unconfigured preference is represented as `preference: null`. A stored `false` is an explicit opt-out; a stored `true` is an explicit opt-in.
 
