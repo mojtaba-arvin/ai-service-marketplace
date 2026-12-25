@@ -226,6 +226,7 @@ func TestBuildDispatchSupplyForecastZeroSupplyAndFailClosedSources(t *testing.T)
 		{name: "unattested supply", mutateSupply: func(s *analytics.RegionalProviderSupplySnapshot) { s.SourceCoverageStatus = "unattested" }, wantReason: "supply_coverage_unattested"},
 		{name: "supply gap", mutateSupply: func(s *analytics.RegionalProviderSupplySnapshot) { s.SourceCoverageGapCount = 1 }, wantReason: "supply_coverage_unattested"},
 		{name: "demand not ready", mutateDemand: func(d *analytics.RegionalOrderDemandSnapshot) { d.DataReady = false }, wantReason: "demand_projection_not_ready"},
+		{name: "inactive demand generation", mutateDemand: func(d *analytics.RegionalOrderDemandSnapshot) { d.GenerationStatus = "superseded" }, wantReason: "demand_generation_not_active"},
 		{name: "missing geography", mutateDemand: func(d *analytics.RegionalOrderDemandSnapshot) { d.MissingRegionalMetadataEventCount = 1 }, wantReason: "demand_source_quality_incomplete"},
 		{name: "pending events", mutateDemand: func(d *analytics.RegionalOrderDemandSnapshot) { d.PendingEventCount = 1 }, wantReason: "demand_source_quality_incomplete"},
 		{name: "late event excluded", mutateDemand: func(d *analytics.RegionalOrderDemandSnapshot) { d.LateEventCount = 1 }, wantReason: "demand_source_quality_incomplete"},
