@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sync"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -16,6 +16,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/marketconfig"
 )
+
+func changedInputForSavedAddress(input SavedAddressInput) SavedAddressInput {
+	input.Label = "Office"
+	return input
+}
 
 func TestSavedAddressCommandsPostgresReplayScopeAndConcurrency(t *testing.T) {
 	dsn := os.Getenv("TEST_DATABASE_URL")
@@ -40,6 +45,7 @@ func TestSavedAddressCommandsPostgresReplayScopeAndConcurrency(t *testing.T) {
 		admin.Close()
 		t.Fatal(err)
 	}
+	if config.ConnConfig.RuntimeParams == nil { config.ConnConfig.RuntimeParams = map[string]string{} }
 	config.ConnConfig.RuntimeParams["search_path"] = schema
 	pool, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
@@ -134,6 +140,13 @@ func TestSavedAddressCommandsPostgresReplayScopeAndConcurrency(t *testing.T) {
 	if !replay.Replayed || replay.Address != nil || replay.Receipt.AddressID != first.Address.ID {
 		t.Fatalf("replay did not return only the original opaque receipt: %#v", replay)
 	}
+	preflightReplay, found, lookupErr := store.LookupSavedAddressCommand(ctx, actor, registry, "OM", "en-OM", "create", "", "create-key", "", input)
+	if lookupErr != nil || !found || !preflightReplay.Replayed || preflightReplay.Address != nil || preflightReplay.Receipt.AddressID != first.Address.ID {
+		t.Fatalf("pre-geocoder replay lookup: result=%#v found=%v err=%v", preflightReplay, found, lookupErr)
+	}
+	if _, found, lookupErr = store.LookupSavedAddressCommand(ctx, actor, registry, "OM", "en-OM", "create", "", "create-key", "", changedInputForSavedAddress(input)); !errors.Is(lookupErr, ErrSavedAddressIdempotencyConflict) || found {
+		t.Fatalf("pre-geocoder changed-payload lookup: found=%v err=%v", found, lookupErr)
+	}
 	createKeyHash := sha256.Sum256([]byte("create-key"))
 	var receiptJSON string
 	if err = pool.QueryRow(ctx, `
@@ -172,13 +185,22 @@ func TestSavedAddressCommandsPostgresReplayScopeAndConcurrency(t *testing.T) {
 
 	updated := input
 	updated.Label = "Updated Home"
-	update, err := store.MutateSavedAddress(ctx, actor, registry, "OM", "en-OM", "update", first.Address.ID, "create-key", "", updated, nil)
-	if err != nil || update.Address == nil || update.Address.Label != "Updated Home" {
+	update, err := store.MutateSavedAddress(ctx, actor, registry, "OM", "en-OM", "update", first.Address.ID, "update-key", "", updated, nil)
+	if err != nil || update.Address == nil || update.Address.Label != "Updated Home" || update.Replayed {
 		t.Fatalf("update failed: result=%#v err=%v", update, err)
+	}
+	later := updated
+	later.Label = "Changed Later"
+	if result, laterErr := store.MutateSavedAddress(ctx, actor, registry, "OM", "en-OM", "update", first.Address.ID, "update-key-later", "", later, nil); laterErr != nil || result.Address == nil {
+		t.Fatalf("later update failed: result=%#v err=%v", result, laterErr)
 	}
 	updateReplay, err := store.MutateSavedAddress(ctx, actor, registry, "OM", "en-OM", "update", first.Address.ID, "update-key", "", updated, nil)
 	if err != nil || !updateReplay.Replayed || updateReplay.Address != nil || updateReplay.Receipt.AddressID != first.Address.ID {
 		t.Fatalf("update replay failed: result=%#v err=%v", updateReplay, err)
+	}
+	var currentLabel string
+	if err = pool.QueryRow(ctx, `SELECT label FROM customer_addresses WHERE id=$1`, first.Address.ID).Scan(&currentLabel); err != nil || currentLabel != "Changed Later" {
+		t.Fatalf("update replay changed or exposed current address state: label=%q err=%v", currentLabel, err)
 	}
 	if _, err = store.MutateSavedAddress(ctx, actor, registry, "OM", "en-OM", "default", first.Address.ID, "default-key", "", SavedAddressInput{}, nil); err != nil {
 		t.Fatalf("set default: %v", err)
