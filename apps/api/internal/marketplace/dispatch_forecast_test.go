@@ -194,6 +194,19 @@ func TestBuildDispatchSupplyForecastRiskBandsAndProvenance(t *testing.T) {
 	}
 }
 
+func TestBuildDispatchSupplyForecastPreservesIndependentGenerations(t *testing.T) {
+	supply := readyDispatchForecastSupply()
+	demand := readyDispatchForecastDemand(12, 4, 4, 4)
+	demand.GenerationID = "order-demand-generation-7"
+	result := BuildDispatchSupplyForecast(baseDispatchForecastInput(), "om-test-v1", supply, demand)
+	if result.Status != "ready" {
+		t.Fatalf("independent active projection generations should be usable: %#v", result)
+	}
+	if result.SupplySource.GenerationID != "generation-1" || result.DemandSource.GenerationID != "order-demand-generation-7" {
+		t.Fatalf("both projection generation identifiers must be preserved: %#v", result)
+	}
+}
+
 func TestBuildDispatchSupplyForecastZeroSupplyAndFailClosedSources(t *testing.T) {
 	supply := readyDispatchForecastSupply()
 	demand := readyDispatchForecastDemand(4, 1, 1, 2)
@@ -211,7 +224,6 @@ func TestBuildDispatchSupplyForecastZeroSupplyAndFailClosedSources(t *testing.T)
 	}{
 		{name: "unattested supply", mutateSupply: func(s *analytics.RegionalProviderSupplySnapshot) { s.SourceCoverageStatus = "unattested" }, wantReason: "supply_coverage_unattested"},
 		{name: "supply gap", mutateSupply: func(s *analytics.RegionalProviderSupplySnapshot) { s.SourceCoverageGapCount = 1 }, wantReason: "supply_coverage_unattested"},
-		{name: "generation mismatch", mutateDemand: func(d *analytics.RegionalOrderDemandSnapshot) { d.GenerationID = "generation-2" }, wantReason: "source_generation_mismatch"},
 		{name: "demand not ready", mutateDemand: func(d *analytics.RegionalOrderDemandSnapshot) { d.DataReady = false }, wantReason: "demand_projection_not_ready"},
 		{name: "missing geography", mutateDemand: func(d *analytics.RegionalOrderDemandSnapshot) { d.MissingRegionalMetadataEventCount = 1 }, wantReason: "demand_source_quality_incomplete"},
 		{name: "pending events", mutateDemand: func(d *analytics.RegionalOrderDemandSnapshot) { d.PendingEventCount = 1 }, wantReason: "demand_source_quality_incomplete"},
