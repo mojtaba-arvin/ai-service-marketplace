@@ -574,14 +574,14 @@ func TestEscrowHoldRejectsWrongScopeAndChangedSourceReplayPostgres(t *testing.T)
 	}
 
 	otherOrderID := seedOrderPaymentAttributionOrder(t, ctx, f.pool, f.actor.TenantID, f.actor.SubjectID, "accepted", "OM", "OMR", 5000)
-	if _, _, err = f.service.CreateHold(ctx, f.actor, otherOrderID, key); !errors.Is(err, ErrPaymentOperationConflict) {
+	if _, _, err = f.service.CreateHold(ctx, f.actor, otherOrderID, key); !errors.Is(err, ErrPaymentIdempotencyConflict) {
 		t.Fatalf("same key on a different order must conflict: %v", err)
 	}
 
 	if _, err = f.pool.Exec(ctx, `UPDATE orders SET amount_minor=amount_minor+100 WHERE id=$1`, f.orderID); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err = f.service.CreateHold(ctx, f.actor, f.orderID, key); !errors.Is(err, ErrPaymentOperationConflict) {
+	if _, _, err = f.service.CreateHold(ctx, f.actor, f.orderID, key); !errors.Is(err, ErrPaymentIdempotencyConflict) {
 		t.Fatalf("changed source amount must conflict with the original operation: %v", err)
 	}
 
