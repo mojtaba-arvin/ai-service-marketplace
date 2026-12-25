@@ -485,7 +485,7 @@ func (s *EscrowService) RequestRelease(ctx context.Context, actor Actor, holdID 
 	defer tx.Rollback(ctx)
 
 	if err = requireActiveMembershipTx(ctx, tx, actor); err != nil {
-		return EscrowHold{}, ErrForbidden
+		return EscrowHold{}, err
 	}
 
 	var customerID, orderStatus string
