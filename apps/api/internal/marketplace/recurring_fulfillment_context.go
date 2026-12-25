@@ -116,64 +116,28 @@ func (s *Store) ResolveRecurringFulfillmentContext(ctx context.Context, actor Ac
 func resolveRecurringFulfillmentContextTx(ctx context.Context, tx pgx.Tx, actor Actor, subscriptionID string,
 	pkg ServicePackage, contextOrderID, geographyCatalogVersion string) (RecurringFulfillmentContext, error) {
 	var resolved RecurringFulfillmentContext
-	var formVersionID *string
-	var answersJSON *string
-	err := tx.QueryRow(ctx, \`
-		SELECT o.id, o.country_code, o.region_code, o.city_code, o.area_code,
-		       o.saved_address_id, o.order_address_snapshot, o.order_address_snapshot_at,
-		       market.default_locale
-		FROM service_subscriptions s
-		JOIN service_subscription_snapshots snapshot
-		  ON snapshot.subscription_id = s.id AND snapshot.tenant_id = s.tenant_id
-		JOIN service_packages package ON package.id = snapshot.package_id
-		JOIN markets market ON market.code = package.market_code AND market.enabled = true
-		JOIN orders o
-		  ON o.id = $4 AND o.tenant_id = s.tenant_id AND o.customer_id = s.customer_identity_id
-		JOIN service_price_versions order_price
-		  ON order_price.id = o.price_version_id AND order_price.menu_id = package.price_menu_id
-		JOIN customer_addresses address
-		  ON address.id = o.saved_address_id
-		 AND address.identity_id = o.customer_id
-		 AND address.tenant_id = o.tenant_id
-		 AND address.market_code = o.country_code
-		 AND address.locale = market.default_locale
-		 AND address.updated_at <= o.order_address_snapshot_at
-		 AND jsonb_build_object(
-		    'id',address.id,'label',address.label,'address_line1',address.address_line1,'address_line2',address.address_line2,
-		    'locality',address.locality,'region',address.region,'postal_code',address.postal_code,'country_code',address.country_code,
-		    'formatted_address',address.formatted_address,'latitude',address.latitude,'longitude',address.longitude
-		 ) = o.order_address_snapshot
-		WHERE s.id = $1 AND s.tenant_id = $2 AND s.customer_identity_id = $3
-		  AND package.price_menu_id = $5 AND o.country_code = package.market_code
-		  AND o.order_address_snapshot IS NOT NULL AND o.order_address_snapshot_at IS NOT NULL
-		  AND o.region_code IS NOT NULL AND o.city_code IS NOT NULL AND o.area_code IS NOT NULL
-		FOR SHARE OF o, address, package, market
-	\`, subscriptionID, actor.TenantID, actor.SubjectID, contextOrderID, pkg.PriceMenuID).Scan(
-		&resolved.ContextOrderID, &resolved.CountryCode, &resolved.RegionCode, &resolved.CityCode, &resolved.AreaCode,
-		&resolved.SavedAddressID, &resolved.AddressSnapshotJSON, &resolved.AddressSnapshotAt, new(string))
-	if errors.Is(err, pgx.ErrNoRows) {
-		return RecurringFulfillmentContext{}, ErrRecurringFulfillmentContextStale
-	}
-	if err != nil {
-		return RecurringFulfillmentContext{}, err
-	}
-	resolved.GeographyCatalogVersion = geographyCatalogVersion
-
-	err = tx.QueryRow(ctx, \`
-		SELECT answers.form_version_id, answers.answers::text, form.status,
-		       form.menu_id, form.market_code, form.locale
+	var formID, answers string
+	err = tx.QueryRow(ctx, `
+		SELECT answers.form_version_id, answers.answers::text
 		FROM order_service_form_answers answers
 		JOIN service_form_versions form ON form.id = answers.form_version_id
+		JOIN markets market ON market.code = form.market_code
 		WHERE answers.order_id = $1
-	\`, contextOrderID).Scan(&formVersionID, &answersJSON, new(string), new(string), new(string), new(string))
+		  AND form.menu_id = $2 AND form.market_code = $3
+		  AND form.locale = market.default_locale
+		  AND form.status IN ('published','retired')
+	`, contextOrderID, pkg.PriceMenuID, pkg.MarketCode).Scan(&formID, &answers)
 	if errors.Is(err, pgx.ErrNoRows) {
 		var anyPublishedForm bool
-		err = tx.QueryRow(ctx, \`
+		err = tx.QueryRow(ctx, `
 			SELECT EXISTS (
-				SELECT 1 FROM service_form_versions
-				WHERE menu_id = $1 AND market_code = $2 AND status IN ('published','retired')
+				SELECT 1 FROM service_form_versions form
+				JOIN markets market ON market.code = form.market_code
+				WHERE form.menu_id = $1 AND form.market_code = $2
+				  AND form.locale = market.default_locale
+				  AND form.status IN ('published','retired')
 			)
-		\`, pkg.PriceMenuID, pkg.MarketCode).Scan(&anyPublishedForm)
+		`, pkg.PriceMenuID, pkg.MarketCode).Scan(&anyPublishedForm)
 		if err != nil {
 			return RecurringFulfillmentContext{}, err
 		}
@@ -183,26 +147,6 @@ func resolveRecurringFulfillmentContextTx(ctx context.Context, tx pgx.Tx, actor 
 	} else if err != nil {
 		return RecurringFulfillmentContext{}, err
 	} else {
-		// The order's form/answer row is immutable. The query's joins ensure
-		// that the answer template is tied to a published or retired version.
-		var formID string
-		var answers string
-		err = tx.QueryRow(ctx, \`
-			SELECT answers.form_version_id, answers.answers::text
-			FROM order_service_form_answers answers
-			JOIN service_form_versions form ON form.id = answers.form_version_id
-			JOIN markets market ON market.code = form.market_code
-			WHERE answers.order_id = $1
-			  AND form.menu_id = $2 AND form.market_code = $3
-			  AND form.locale = market.default_locale
-			  AND form.status IN ('published','retired')
-		\`, contextOrderID, pkg.PriceMenuID, pkg.MarketCode).Scan(&formID, &answers)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return RecurringFulfillmentContext{}, ErrRecurringFulfillmentContextStale
-		}
-		if err != nil {
-			return RecurringFulfillmentContext{}, err
-		}
 		resolved.FormVersionID = formID
 		resolved.AnswersJSON = []byte(answers)
 	}
