@@ -12,6 +12,7 @@ import (
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/marketplace/b2bintegration"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/adapters"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/marketconfig"
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/messaging/notifications"
 )
 
 type SecurityTelemetry interface {
