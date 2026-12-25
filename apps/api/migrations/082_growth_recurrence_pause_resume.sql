@@ -126,6 +126,19 @@ DO $$
 BEGIN
     IF NOT EXISTS (
         SELECT 1 FROM pg_constraint
+        WHERE conname = 'growth_recurrence_policies_consent_purpose_check'
+    ) THEN
+        ALTER TABLE growth_recurrence_policies
+            ADD CONSTRAINT growth_recurrence_policies_consent_purpose_check
+            CHECK (consent_purpose = 'recurring_service_fulfillment') NOT VALID;
+    END IF;
+END $$;
+
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
         WHERE conname = 'growth_recurrence_policies_fulfillment_context_order_fk'
     ) THEN
         ALTER TABLE growth_recurrence_policies
