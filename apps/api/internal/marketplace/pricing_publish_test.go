@@ -44,7 +44,7 @@ func TestMarketPricePublicationIsAuthorizedImmutableAndIdempotentPostgres(t *tes
 	if marketCode == "" { t.Fatal("no unused market code available for price publication test") }
 	if _, err = store.SaveMarket(ctx, operator, MarketConfig{
 		Code: marketCode, DefaultLocale: "en", Currency: "USD", Timezone: "UTC",
-		PolicyVersion: "price-publish-test", Enabled: true, Locales: []string{"en"},
+		PolicyVersion: "price-publish-test", Enabled: true, Locales: []string{"en"}, TrafficClass: TrafficClassTest,
 	}); err != nil { t.Fatal(err) }
 	category, err := store.CreateCategory(ctx, nil, "price-publish-"+fmt.Sprint(time.Now().UnixNano()), "Price publication test")
 	if err != nil { t.Fatal(err) }

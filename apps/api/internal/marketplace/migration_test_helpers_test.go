@@ -35,7 +35,7 @@ func ensureTestOperatorGrants(ctx context.Context, pool *pgxpool.Pool, actor Act
 	// migration 040 exists, all migrations 031-040 are already installed; do
 	// not replay 037 after 040 because 037 has the earlier action allowlist.
 	var financeRulesInstalled bool
-	if err := pool.QueryRow(ctx, "SELECT to_regclass('finance_rule_versions') IS NOT NULL").Scan(&financeRulesInstalled); err != nil {
+	if err := pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM information_schema.tables WHERE table_schema=current_schema() AND table_name='finance_rule_versions')").Scan(&financeRulesInstalled); err != nil {
 		return fmt.Errorf("check finance rule migration: %w", err)
 	}
 	for _, name := range []string{
@@ -78,15 +78,17 @@ func ensureTestOperatorGrants(ctx context.Context, pool *pgxpool.Pool, actor Act
 	if _, err = execMigrationScript(ctx, pool, membershipLifecycleMigration); err != nil {
 		return fmt.Errorf("apply 052_identity_membership_lifecycle.sql: %w", err)
 	}
-	var identityExists bool
-	if err := pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM phone_identities WHERE id=$1)", actor.SubjectID).Scan(&identityExists); err != nil {
-		return fmt.Errorf("check operator identity: %w", err)
+trafficClassMigration, err := os.ReadFile(filepath.Join("..", "..", "migrations", "076_provider_lifecycle_traffic_class.sql"))
+	if err != nil { return fmt.Errorf("read 076_provider_lifecycle_traffic_class.sql: %w", err) }
+	if _, err = execMigrationScript(ctx, pool, trafficClassMigration); err != nil {
+		return fmt.Errorf("apply 076_provider_lifecycle_traffic_class.sql: %w", err)
 	}
-	if !identityExists {
-		phone := fmt.Sprintf("+1%014d", time.Now().UnixNano()%100000000000000)
-		if _, err := pool.Exec(ctx, "INSERT INTO phone_identities(id,phone_e164) VALUES($1,$2)", actor.SubjectID, phone); err != nil {
-			return fmt.Errorf("seed operator identity: %w", err)
-		}
+	// Insert in the active test schema even when a public.phone_identities
+	// row with the same ID exists. A SELECT through search_path can otherwise
+	// find the public row while the grant FK points at the isolated schema.
+	phone := fmt.Sprintf("+1%014d", time.Now().UnixNano()%100000000000000)
+	if _, err := pool.Exec(ctx, "INSERT INTO phone_identities(id,phone_e164) VALUES($1,$2) ON CONFLICT(id) DO NOTHING", actor.SubjectID, phone); err != nil {
+		return fmt.Errorf("seed operator identity: %w", err)
 	}
 	membershipID := "test-operator-membership-" + actor.SubjectID + "-" + actor.TenantID
 	if _, err := pool.Exec(ctx, `

@@ -8691,15 +8691,7 @@
             }
           },
           {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": false,
-            "description": "Required when geocoder_id is supplied; the same key is reused for safe provider retries.",
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200
-            }
+            "$ref": "#/components/parameters/IdempotencyKey"
           }
         ],
         "requestBody": {
@@ -8713,8 +8705,18 @@
           }
         },
         "responses": {
+          "200": {
+            "description": "Idempotent replay receipt. No address content is re-read or returned.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedAddressCommandReceiptResponse"
+                }
+              }
+            }
+          },
           "201": {
-            "description": "Created address",
+            "description": "Created address; an identical replay returns a non-PII receipt with HTTP 200.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8731,6 +8733,9 @@
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
           },
           "422": {
             "$ref": "#/components/responses/Unprocessable"
@@ -8784,15 +8789,7 @@
             }
           },
           {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": false,
-            "description": "Required when geocoder_id is supplied; the same key is reused for safe provider retries.",
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200
-            }
+            "$ref": "#/components/parameters/IdempotencyKey"
           }
         ],
         "requestBody": {
@@ -8807,11 +8804,21 @@
         },
         "responses": {
           "200": {
-            "description": "Updated address",
+            "description": "Updated address response. On an identical Idempotency-Key replay, the response body is the minimal receipt described by x-idempotency-replay; address content is not re-read or returned.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SavedAddressResponse"
+                }
+              }
+            },
+            "x-idempotency-replay": {
+              "status": 200,
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/SavedAddressCommandReceiptResponse"
+                  }
                 }
               }
             }
@@ -8879,11 +8886,27 @@
               "type": "string",
               "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
           }
         ],
         "responses": {
+          "200": {
+            "description": "Idempotent replay receipt. No address content is re-read or returned.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedAddressCommandReceiptResponse"
+                }
+              }
+            }
+          },
           "204": {
             "description": "Address deleted"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -8947,18 +8970,34 @@
               "type": "string",
               "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
           }
         ],
         "responses": {
           "200": {
-            "description": "Default address selected",
+            "description": "Default selection response. On an identical Idempotency-Key replay, the response body is the minimal receipt described by x-idempotency-replay.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DefaultSavedAddressResponse"
                 }
               }
+            },
+            "x-idempotency-replay": {
+              "status": 200,
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/SavedAddressCommandReceiptResponse"
+                  }
+                }
+              }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -10750,6 +10789,166 @@
           }
         },
         "operationId": "pauseProfessionalAvailability"
+      }
+    },
+    "/v1/platform/markets/{market_code}/traffic-class": {
+      "get": {
+        "tags": [
+          "Platform configuration"
+        ],
+        "summary": "Read platform-owned market traffic classification",
+        "operationId": "getPlatformMarketTrafficClass",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "market_code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 8,
+              "pattern": "^[A-Z]{2,8}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current classification; null means the legacy market remains unclassified and emits no provider-supply facts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketTrafficClassResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Market configuration storage is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Requires an active platform operator membership and the market:configure grant. The classification is global market configuration; tenant, professional, and client identities cannot read it through this platform route."
+      },
+      "put": {
+        "tags": [
+          "Platform configuration"
+        ],
+        "summary": "Set a market traffic classification once",
+        "operationId": "setPlatformMarketTrafficClass",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "market_code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 8,
+              "pattern": "^[A-Z]{2,8}$"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarketTrafficClassRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Classification set or idempotently confirmed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketTrafficClassResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "description": "Unsupported traffic classification.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Market configuration storage is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Requires an active platform operator membership and the market:configure grant. Allowed values are production, demo, and test. Existing NULL classifications may be set once; an already configured market cannot be reclassified. New markets must provide traffic_class in their market configuration; there is no production default."
       }
     }
   },
@@ -15619,6 +15818,81 @@
             "description": "0 when no schedule exists."
           }
         }
+      },
+      "MarketTrafficClassRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "traffic_class"
+        ],
+        "properties": {
+          "traffic_class": {
+            "type": "string",
+            "enum": [
+              "production",
+              "demo",
+              "test"
+            ]
+          }
+        }
+      },
+      "MarketTrafficClassResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "market_code",
+          "traffic_class"
+        ],
+        "properties": {
+          "market_code": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 8,
+            "pattern": "^[A-Z]{2,8}$"
+          },
+          "traffic_class": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "production",
+              "demo",
+              "test",
+              null
+            ]
+          }
+        }
+      },
+      "SavedAddressCommandReceipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "address_id",
+          "replayed"
+        ],
+        "properties": {
+          "address_id": {
+            "type": "string",
+            "description": "Opaque saved-address identifier."
+          },
+          "replayed": {
+            "type": "boolean",
+            "description": "True when this response is an idempotent replay."
+          }
+        }
+      },
+      "SavedAddressCommandReceiptResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "receipt"
+        ],
+        "properties": {
+          "receipt": {
+            "$ref": "#/components/schemas/SavedAddressCommandReceipt"
+          }
+        }
       }
     },
     "responses": {
@@ -15712,7 +15986,8 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 200
-        }
+        },
+        "description": "Required for every saved-address create, update, delete and default mutation. Reusing a key with a different request returns HTTP 409."
       },
       "SessionTransport": {
         "name": "X-Session-Transport",

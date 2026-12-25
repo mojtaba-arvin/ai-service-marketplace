@@ -71,10 +71,12 @@ func openProviderMarketTestDB(t *testing.T) (*pgxpool.Pool,context.Context) {
         "005_pricing.sql",
         "006_provider_eligibility.sql",
         "007_market_config.sql",
+        "019_outbox_delivery.sql",
         "022_identity_memberships.sql",
         "025_auth_devices.sql",
         "052_identity_membership_lifecycle.sql",
         "072_provider_market_memberships.sql",
+        "076_provider_lifecycle_traffic_class.sql",
     }
     for _,name := range migrations {
         raw,readErr := os.ReadFile(filepath.Join("..","..","migrations",name))
@@ -146,8 +148,8 @@ func createProviderMarketTestMarket(t *testing.T, ctx context.Context, pool *pgx
     t.Helper()
     code := unusedProviderMarketCode(t,ctx,pool)
     _,err := pool.Exec(ctx,`
-        INSERT INTO markets(code,default_locale,currency,timezone,policy_version,enabled)
-        VALUES($1,'en','USD','UTC','provider-market-test-1',$2)
+        INSERT INTO markets(code,default_locale,currency,timezone,policy_version,enabled,traffic_class)
+        VALUES($1,'en','USD','UTC','provider-market-test-1',$2,'test')
     `,code,enabled)
     if err != nil {
         t.Fatalf("insert test market %s: %v",code,err)

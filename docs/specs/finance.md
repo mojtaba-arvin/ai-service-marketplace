@@ -1,7 +1,7 @@
 # M6 — Finance and Payment Specification
 
 **Feature IDs:** FIN-001–FIN-004  
-**Status:** ledger, payment-operation and reconciliation foundations exist. No production payment provider, capture, escrow movement, refund execution or settlement integration is enabled.
+**Status:** FIN-001–004 ledger, payment-operation and reconciliation foundations are implemented and maintainer-accepted (2026-12-23). No production payment provider, capture, escrow movement, refund execution or settlement integration is enabled.
 
 ## Ownership
 
@@ -63,6 +63,19 @@ The current module-private domain implementation in `internal/marketplace/invoic
 
 The module-private calculator rejects source-reference IDs that are empty, overlong, duplicated or changed by trimming; references are treated as exact identifiers, not normalized guesses. The domain package does not issue an invoice, persist a tax decision, authorize a tenant, or infer missing Order→Payment→Journal attribution. Until the coordinator integrates durable storage and approved source attribution, the production invoice path remains unavailable.
 
+
+## Maintainer acceptance evidence — FIN-001–004 — 2026-12-23
+
+The project maintainer reviewed the implementation, persistence invariants, automated tests, race/replay regression coverage, and exact-head CI/security evidence. `feature_list.json` records FIN-001 through FIN-004 as accepted by `mojtaba-arvin`.
+
+- **FIN-001:** balanced integer-minor-unit journals, explicit currency, overflow protection and database constraints; implementation PR #30.
+- **FIN-002:** canonical idempotency, changed-payload conflict, immutable postings, compensating reversals and coordinated concurrency coverage; implementation PR #31.
+- **FIN-003:** provider-neutral authorize/capture/refund and webhook primitives, deterministic fake, unknown outcomes and webhook receipt idempotency; implementation PR #32. This acceptance does not enable a live provider or claim an end-to-end webhook application handler; that application boundary remains in #373.
+- **FIN-004:** statement reconciliation, deterministic replay and mismatch reporting without automatic ledger mutation; implementation PR #33.
+- **Regression coverage:** PR #411 merged as `85a236c2d7b17b62f7c33e08cd7ebfc59b42c2ee` from exact head `e4bc3a7f14feef70093a06ff0df00af12fd99a86`. It added the missing changed-payload journal race, concurrent operation idempotency, webhook receipt races, terminal-state protection and timeout-after-effect unknown-outcome recovery. Exact-head CI/Security/Guard and PostgreSQL/browser integration passed.
+- **Current main verification:** `9ad6a39f7c34c9976dd7b106b660d18783b8f08a`; CI [#51298797079](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/51298797079) passed repository verification including `go test -race ./...`; Security [#51298796939](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/51298796939) passed.
+
+Acceptance is limited to FIN-001–004. FIN-005–008 remain unaccepted and separately owned by #306, #308, #310 and #311. The no-live-provider/no-real-funds boundary remains unchanged.
 
 ## FIN-005 — Order-scoped escrow authorization holds
 

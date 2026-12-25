@@ -164,6 +164,10 @@ func TestMarketGeographyHTTPRouteAndUnavailableCatalog(t *testing.T) {
 		if readErr!=nil { t.Fatal(readErr) }
 		if _,err=execMigrationScript(ctx,pool,raw);err!=nil { t.Fatalf("apply %s: %v",name,err) }
 	}
+	// This isolated legacy-market fixture predates migration 076; the read
+	// path now selects the nullable classification column, so model that
+	// additive column without installing unrelated provider foreign keys.
+	if _,err=pool.Exec(ctx,`ALTER TABLE markets ADD COLUMN IF NOT EXISTS traffic_class text`);err!=nil { t.Fatal(err) }
 	marketCode:=geographyTestMarketCode(t,ctx,pool)
 	missingMarketCode:=geographyTestMarketCode(t,ctx,pool)
 	for _,code:=range []string{marketCode,missingMarketCode} {
@@ -178,6 +182,7 @@ func TestMarketGeographyHTTPRouteAndUnavailableCatalog(t *testing.T) {
 			INSERT INTO market_locales(market_code,locale,is_default) VALUES($1,'es',false)
 		`,code);err!=nil { t.Fatal(err) }
 	}
+	if _,err=(&Store{DB:pool}).GetMarket(ctx,marketCode);err!=nil { t.Fatalf("GetMarket before geography HTTP request: %v",err) }
 	dir:=t.TempDir()
 	writeGeographyCatalog(t,dir,marketCode,true)
 	t.Setenv("GEOGRAPHY_CATALOG_DIR",dir)
