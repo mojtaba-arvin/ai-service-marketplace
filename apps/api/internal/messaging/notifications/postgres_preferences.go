@@ -45,7 +45,7 @@ func (s *PostgresTransactionalPreferenceStore) ValidateTransactionalScope(
 	}
 	var defaultLocale string
 	err := s.DB.QueryRow(ctx, `
-		SELECT default_locale FROM markets WHERE code=$1
+		SELECT default_locale FROM markets WHERE code=$1 AND enabled=true
 	`, marketID).Scan(&defaultLocale)
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && defaultLocale != locale {
 		return ErrPreferenceScopeInvalid
@@ -65,7 +65,7 @@ func (s *PostgresTransactionalPreferenceStore) CurrentTransactionalEnabled(
 	err = s.DB.QueryRow(ctx, `
 		SELECT p.enabled
 		FROM notification_transactional_preferences p
-		JOIN markets market ON market.code=p.market_id AND market.default_locale=p.locale
+		JOIN markets market ON market.code=p.market_id AND market.default_locale=p.locale AND market.enabled=true
 		WHERE p.tenant_id=$1 AND p.subject_identity_id=$2
 		  AND p.market_id=$3 AND p.locale=$4
 		  AND EXISTS (
