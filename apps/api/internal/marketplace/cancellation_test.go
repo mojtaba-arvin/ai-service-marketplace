@@ -110,6 +110,26 @@ func TestVersionedCancellationPolicyAndIdempotencyPostgres(t *testing.T) {
 	if bookingEventCount!=1 {
 		t.Fatalf("idempotent provider-booking cancellation must append exactly one event, got %d",bookingEventCount)
 	}
+	var customerNotificationCount, providerNotificationCount int
+	if err=pool.QueryRow(ctx,`
+		SELECT count(*) FROM outbox_events
+		WHERE event_type='notification.requested' AND aggregate_type='notification'
+		  AND payload->'data'->>'recipient_id'=$1
+		  AND payload->'data'->>'market_id'='OM'
+		  AND payload->'data'->>'locale'='en'
+		  AND payload->'data'->>'purpose'='order_updates'
+	`,customer.SubjectID).Scan(&customerNotificationCount);err!=nil { t.Fatal(err) }
+	if err=pool.QueryRow(ctx,`
+		SELECT count(*) FROM outbox_events
+		WHERE event_type='notification.requested' AND aggregate_type='notification'
+		  AND payload->'data'->>'recipient_id'=$1
+		  AND payload->'data'->>'market_id'='OM'
+		  AND payload->'data'->>'locale'='en'
+		  AND payload->'data'->>'purpose'='booking_updates'
+	`,professional.SubjectID).Scan(&providerNotificationCount);err!=nil { t.Fatal(err) }
+	if customerNotificationCount!=1 || providerNotificationCount!=1 {
+		t.Fatalf("cancellation notification recipients/scopes: customer=%d provider=%d",customerNotificationCount,providerNotificationCount)
+	}
 	earlyOrder:=createOrder("cancel-early-"+fmt.Sprint(time.Now().UnixNano()),time.Now().UTC().Add(2*time.Hour))
 	cancelled,err:=store.CancelOrder(ctx,customer,earlyOrder.ID,"cancel-key-early","Customer changed plans")
 	if err!=nil { t.Fatalf("cancel before cutoff: %v",err) }
