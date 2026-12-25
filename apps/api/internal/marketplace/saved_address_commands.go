@@ -16,7 +16,10 @@ import (
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/marketconfig"
 )
 
-var ErrSavedAddressIdempotencyConflict = errors.New("saved-address idempotency key was reused with a different request")
+var (
+	ErrSavedAddressIdempotencyConflict = errors.New("saved-address idempotency key was reused with a different request")
+	ErrSavedAddressIdempotencyKeyRequired = errors.New("Idempotency-Key is required for saved-address mutations")
+)
 
 type SavedAddressCommandReceipt struct {
 	AddressID string `json:"address_id"`
@@ -48,6 +51,68 @@ func savedAddressCommandHashes(key string, payload savedAddressCommandHashPayloa
 	return keyHash, sha256.Sum256(raw), nil
 }
 
+
+ // LookupSavedAddressCommand lets the HTTP layer recognize a completed replay
+ // before invoking an optional geocoder. MutateSavedAddress repeats the lookup
+ // under the per-key transaction lock, so this read is only an optimization and
+ // never the concurrency or correctness boundary.
+ func (s *Store) LookupSavedAddressCommand(
+  ctx context.Context,
+  actor Actor,
+  registry *marketconfig.Registry,
+  marketID, locale, operation, addressID, idempotencyKey, geocoderID string,
+  input SavedAddressInput,
+ ) (SavedAddressCommandResult, bool, error) {
+  operation = strings.TrimSpace(operation)
+  addressID = strings.TrimSpace(addressID)
+  idempotencyKey = strings.TrimSpace(idempotencyKey)
+  geocoderID = strings.TrimSpace(geocoderID)
+  if err := validateAddressActor(actor); err != nil {
+   return SavedAddressCommandResult{}, false, err
+  }
+  if err := validateAddressScope(registry, marketID, locale); err != nil {
+   return SavedAddressCommandResult{}, false, err
+  }
+  if idempotencyKey == "" || len(idempotencyKey) > 200 {
+   return SavedAddressCommandResult{}, false, ErrSavedAddressIdempotencyKeyRequired
+  }
+  var hashInput *SavedAddressInput
+  if operation == "create" || operation == "update" {
+   copyInput := input
+   hashInput = &copyInput
+  }
+  keyHash, requestHash, err := savedAddressCommandHashes(idempotencyKey, savedAddressCommandHashPayload{
+   Operation: operation, MarketCode: marketID, Locale: locale,
+   AddressID: addressID, Input: hashInput, GeocoderID: geocoderID,
+  })
+  if err != nil {
+   return SavedAddressCommandResult{}, false, err
+  }
+  var storedHash []byte
+  var storedAddressID string
+  err = s.DB.QueryRow(ctx, `
+   SELECT request_hash,address_id
+   FROM saved_address_commands
+   WHERE tenant_id=$1 AND actor_identity_id=$2 AND market_code=$3
+     AND locale=$4 AND operation=$5 AND idempotency_key_hash=$6
+  `, actor.TenantID, actor.SubjectID, marketID, locale, operation, keyHash[:]).
+   Scan(&storedHash, &storedAddressID)
+  if errors.Is(err, pgx.ErrNoRows) {
+   return SavedAddressCommandResult{}, false, nil
+  }
+  if err != nil {
+   return SavedAddressCommandResult{}, false, err
+  }
+  if !bytes.Equal(storedHash, requestHash[:]) {
+   return SavedAddressCommandResult{}, false, ErrSavedAddressIdempotencyConflict
+  }
+  return SavedAddressCommandResult{
+   Receipt: SavedAddressCommandReceipt{AddressID: storedAddressID, Replayed: true},
+   StatusCode: 200,
+   Replayed: true,
+  }, true, nil
+ }
+
 // MutateSavedAddress applies a saved-address mutation and its non-PII replay
 // receipt in one transaction. Replays return only the opaque address ID; they
 // never re-read an address that may since have changed or been deleted.
@@ -70,7 +135,7 @@ func (s *Store) MutateSavedAddress(
 		return SavedAddressCommandResult{}, err
 	}
 	if idempotencyKey == "" || len(idempotencyKey) > 200 {
-		return SavedAddressCommandResult{}, ErrSavedAddressIdempotencyConflict
+		return SavedAddressCommandResult{}, ErrSavedAddressIdempotencyKeyRequired
 	}
 	switch operation {
 	case "create":
@@ -187,7 +252,7 @@ func (s *Store) MutateSavedAddress(
 	case "default":
 		// Preserve the existing one-default-per-market invariant across locales
 		// and serialize different idempotency keys for the same customer/market.
-		defaultLock := fmt.Sprintf("saved-address-default|%s|%s|%s", actor.TenantID, actor.SubjectID, marketID)
+		defaultLock := fmt.Sprintf("saved-address-default|%d:%s|%d:%s|%s", len(actor.TenantID), actor.TenantID, len(actor.SubjectID), actor.SubjectID, marketID)
 		if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, defaultLock); err != nil {
 			return SavedAddressCommandResult{}, err
 		}
