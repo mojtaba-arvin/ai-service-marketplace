@@ -76,7 +76,7 @@ The consumer returns `unavailable` or `incomplete` with reason codes and `risk_l
 - No complete area-level geography catalog or invalid scope hierarchy (for Oman, all 11 governorates must be represented with active area descendants).
 - Provider-supply coverage is not attested, has coverage gaps, or is not finalized/corrected.
 - Demand projection is not data-ready or its source coverage is incomplete.
-- Supply and demand use different Analytics generation IDs.
+- Either source generation ID is missing; the two projections may have independent active generation IDs, and both are preserved.
 - Pending, quarantined, untrusted, unresolved-late, excluded, or missing-regional-metadata events remain.
 - The market is disabled or not in the production cohort.
 
