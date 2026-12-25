@@ -21,7 +21,7 @@ func TestNotificationEventsNeverFallThroughToGenericPublishers(t *testing.T) {
 	event := outbox.Event{ID: 1, EventType: notifications.EventTypeRequested}
 
 	err := (publisherChain{generic}).Publish(context.Background(), event, "1")
-	if !errors.Is(err, outbox.ErrNotificationAdapterNotConfigured) {
+	if !errors.Is(err, outbox.ErrPublicationDeferred) {
 		t.Fatalf("disabled notification delivery error = %v", err)
 	}
 	if generic.calls != 0 {
