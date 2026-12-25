@@ -4,12 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"regexp"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/messaging/notifications"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/outbox"
 )
+
+var notificationPurposePattern = regexp.MustCompile("^[a-z][a-z0-9._-]{0,63}$")
 
 // defaultNotificationLocaleTx returns only the market's explicitly configured
 // default locale when that exact locale is enabled. It never infers a locale.
