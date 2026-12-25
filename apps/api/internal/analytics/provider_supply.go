@@ -581,7 +581,7 @@ func BuildRegionalProviderSupplySnapshot(
 		if prior,ok:=areas[key];ok&&(prior.Version>prev.Version||(prior.Version==prev.Version&&prior!=prev)){result.SourceCoverageGapCount++;continue}
 		areas[key]=prev;areas[key]=next
 	}
-	result.SourceEventCount=result.LifecycleEventCount+result.ObservedBaselineAreaCount+result.ServiceAreaEventCount
+	result.SourceEventCount=len(ordered)
 	if result.SourceCoverageGapCount>0||result.SourceCoverageStatus!="attested"{result.Status="incomplete";return result,nil}
 	if result.ExpectedAreaCount==0{return result,nil}
 	providers:=map[string]struct{}{}
