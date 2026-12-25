@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"io"
 	"os/signal"
 	"strconv"
 	"strings"
@@ -67,11 +68,21 @@ func loadConsentRegistry(path string, now time.Time) (*consent.Registry, error) 
 	if err = decoder.Decode(&document); err != nil {
 		return nil, fmt.Errorf("decode approved consent policy registry: %w", err)
 	}
-	if err = decoder.Decode(&struct{}{}); err == nil {
-		return nil, errors.New("consent policy registry contains trailing JSON")
+	if err = decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		if err == nil {
+			return nil, errors.New("consent policy registry contains trailing JSON")
+		}
+		return nil, fmt.Errorf("decode trailing consent policy registry data: %w", err)
 	}
 	if len(document.Policies) == 0 {
 		return nil, errors.New("consent policy registry contains no approved policies")
+	}
+	hasCurrentPolicy := false
+	for _, policy := range document.Policies {
+		hasCurrentPolicy = hasCurrentPolicy || policy.Current
+	}
+	if !hasCurrentPolicy {
+		return nil, errors.New("consent policy registry contains no current published policy")
 	}
 	registry, err := consent.NewRegistry(document.Policies, now.UTC())
 	if err != nil {
