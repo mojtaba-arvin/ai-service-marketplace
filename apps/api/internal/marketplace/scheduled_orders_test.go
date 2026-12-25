@@ -84,6 +84,7 @@ func TestCustomerScheduledOrderAggregatePostgres(t *testing.T) {
 	replay,created,err:=store.CreateScheduledOrderWithReferral(ctx,customer,key,menu.ID,scheduled,"OM","Muscat","Muscat","Al-Khuwair",addressID,nil,"referral-test-token",referralAttributor)
 	if err!=nil || created || replay.ID!=order.ID { t.Fatalf("exact replay must return original order: %#v created=%v err=%v",replay,created,err) }
 	if referralAttributor.calls != 1 { t.Fatalf("idempotent replay repeated attribution: calls=%d", referralAttributor.calls) }
+	if _,_,err=store.CreateScheduledOrderWithReferral(ctx,customer,key,menu.ID,scheduled,"OM","Muscat","Muscat","Al-Khuwair",addressID,nil,"different-referral-token",referralAttributor); !errors.Is(err,ErrOrderIdempotencyConflict) { t.Fatalf("changed referral token under same key must conflict: %v",err) }
 	var snapshot []byte
 	if err=pool.QueryRow(ctx,`SELECT order_address_snapshot FROM orders WHERE id=$1`,order.ID).Scan(&snapshot);err!=nil { t.Fatal(err) }
 	if !strings.Contains(string(snapshot),"1 Example Street") || strings.Contains(string(snapshot),"2 Example Street") {
