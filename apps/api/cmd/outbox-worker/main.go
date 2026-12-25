@@ -66,6 +66,17 @@ func allowedEventTypes(raw string) map[string]struct{} {
 type publisherChain []outbox.Publisher
 
 func (chain publisherChain) Publish(ctx context.Context, event outbox.Event, key string) error {
+	if event.EventType == notifications.EventTypeRequested {
+		for _, publisher := range chain {
+			switch publisher.(type) {
+			case notifications.Publisher, *notifications.Publisher:
+				return publisher.Publish(ctx, event, key)
+			}
+		}
+		// Notification intents must never fall through to the generic HTTP or
+		// B2B publishers. If the dedicated adapter is disabled, fail closed.
+		return outbox.ErrNotificationAdapterNotConfigured
+	}
 	for _, publisher := range chain {
 		if err := publisher.Publish(ctx, event, key); err != nil { return err }
 	}
