@@ -26,7 +26,7 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	pool,err:=pgxpool.New(ctx,dsn)
 	if err!=nil { t.Fatal(err) }
 	defer pool.Close()
-	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","003_sessions.sql","004_catalog.sql","005_pricing.sql","006_provider_eligibility.sql","007_market_config.sql","026_market_config_audit.sql","008_catalog_localization.sql","015_order_schedule.sql","022_identity_memberships.sql","023_order_tenant_scope.sql","025_auth_devices.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","016_cancellation_policy.sql","017_provider_availability.sql","018_dispatch_offers.sql","049_professional_offline_commands.sql","051_professional_offline_command_key_ring.sql","064_identity_address_book.sql","072_provider_market_memberships.sql","073_provider_service_area_lifecycle.sql","076_provider_lifecycle_traffic_class.sql"} {
+	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","003_sessions.sql","004_catalog.sql","005_pricing.sql","006_provider_eligibility.sql","007_market_config.sql","026_market_config_audit.sql","008_catalog_localization.sql","015_order_schedule.sql","022_identity_memberships.sql","052_identity_membership_lifecycle.sql","023_order_tenant_scope.sql","025_auth_devices.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","016_cancellation_policy.sql","017_provider_availability.sql","018_dispatch_offers.sql","049_professional_offline_commands.sql","051_professional_offline_command_key_ring.sql","064_identity_address_book.sql","072_provider_market_memberships.sql","073_provider_service_area_lifecycle.sql","076_provider_lifecycle_traffic_class.sql"} {
 		migration,readErr:=os.ReadFile(filepath.Join("..","..","migrations",name))
 		if readErr!=nil { t.Fatal(readErr) }
 		if _,err=execMigrationScript(ctx, pool, migration); err!=nil { t.Fatalf("apply %s: %v",name,err) }
@@ -110,6 +110,21 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	}
 	offers,err:=store.CreateDispatchOffers(ctx,operator,order.ID,[]string{providerA.ID,providerB.ID},2,expires)
 	if err!=nil || len(offers)!=2 { t.Fatalf("create two bounded offers: %#v %v",offers,err) }
+	for _,recipient := range []Actor{proA,proB} {
+		var notificationCount int
+		if err=pool.QueryRow(ctx,`
+			SELECT count(*) FROM outbox_events
+			WHERE event_type='notification.requested' AND aggregate_type='notification'
+			  AND payload->'data'->>'recipient_id'=$1
+			  AND payload->'data'->>'market_id'='OM'
+			  AND payload->'data'->>'locale'='en'
+			  AND payload->'data'->>'purpose'='dispatch.offer_created'
+			  AND payload->'data'->'payload'->>'order_id'=$2
+		`,recipient.SubjectID,order.ID).Scan(&notificationCount);err!=nil { t.Fatal(err) }
+		if notificationCount!=1 {
+			t.Fatalf("provider %s should receive one exact-scope offer notification, got %d",recipient.SubjectID,notificationCount)
+		}
+	}
 	wrongTenantProfessional:=proA
 	wrongTenantProfessional.TenantID="market-other"
 	if _,err=store.AcceptDispatchOffer(ctx,wrongTenantProfessional,offers[0].ID); !errors.Is(err,ErrForbidden) {

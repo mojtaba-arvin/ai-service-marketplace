@@ -119,6 +119,43 @@ func TestCanonicalDomainEventSchemaMatchesGoV1Contract(t *testing.T) {
 	}
 }
 
+func TestNotificationRequestedSchemaMatchesTransactionalProducers(t *testing.T) {
+	raw := readRepositoryContractFile(t, "packages", "contracts", "events", "notification.requested.v1.json")
+	var schema map[string]any
+	if err := json.Unmarshal(raw, &schema); err != nil {
+		t.Fatalf("notification event schema must be valid JSON: %v", err)
+	}
+	if schema["type"] != "object" || schema["additionalProperties"] != false {
+		t.Fatal("notification event envelope must be a closed object")
+	}
+	properties := objectValue(t, schema, "properties")
+	if objectValue(t, properties, "type")["const"] != "notification.requested" ||
+		objectValue(t, properties, "version")["const"] != float64(1) {
+		t.Fatal("notification event schema must describe notification.requested v1")
+	}
+	data := objectValue(t, properties, "data")
+	dataRequired := stringSet(t, data["required"])
+	for _, key := range []string{"notification_id", "recipient_id", "market_id", "locale", "purpose", "class", "payload"} {
+		if !dataRequired[key] {
+			t.Errorf("notification data must require %q", key)
+		}
+	}
+	dataProperties := objectValue(t, data, "properties")
+	payload := objectValue(t, dataProperties, "payload")
+	if payload["type"] != "object" || payload["additionalProperties"] != false {
+		t.Fatal("notification payload must be a closed, minimal object")
+	}
+	payloadProperties := objectValue(t, payload, "properties")
+	for _, key := range []string{"order_id", "cancellation_id", "booking_id", "offer_id", "status", "expires_at"} {
+		if _, ok := payloadProperties[key]; !ok {
+			t.Errorf("notification payload schema is missing %q", key)
+		}
+	}
+	if alternatives, ok := payload["anyOf"].([]any); !ok || len(alternatives) != 3 {
+		t.Fatal("notification payload must cover the three transactional producer shapes")
+	}
+}
+
 func TestCanonicalDomainEventExampleValidates(t *testing.T) {
 	raw := readRepositoryContractFile(t, "schemas", "examples", "order-created.v1.json")
 	var event DomainEvent
@@ -169,5 +206,62 @@ func TestDomainEventConsumerDecodeIgnoresUnknownOptionalEnvelopeFields(t *testin
 	}
 	if err := ValidateDomainEvent(event); err != nil {
 		t.Fatalf("known v1 fields must remain valid after additive decoding: %v", err)
+	}
+}
+
+
+func TestProviderServiceAreaChangedSchemaMatchesProducerContract(t *testing.T) {
+	raw := readRepositoryContractFile(t, "packages", "contracts", "events", "provider.service_area_changed.v1.json")
+	var schema map[string]any
+	if err := json.Unmarshal(raw, &schema); err != nil {
+		t.Fatalf("provider service-area event schema must be valid JSON: %v", err)
+	}
+	if schema["$schema"] != "https://json-schema.org/draft/2020-12/schema" {
+		t.Fatalf("unexpected provider service-area schema dialect: %v", schema["$schema"])
+	}
+	if schema["type"] != "object" || schema["additionalProperties"] != false {
+		t.Fatal("provider service-area event data must be a closed object")
+	}
+	properties := objectValue(t, schema, "properties")
+	required := stringSet(t, schema["required"])
+	for _, key := range []string{"provider_id", "service_area_id", "action", "region_code", "city_code", "area_code", "active", "version"} {
+		if !required[key] {
+			t.Errorf("provider service-area event schema must require %q", key)
+		}
+	}
+	for _, key := range []string{"provider_id", "service_area_id"} {
+		field := objectValue(t, properties, key)
+		if field["type"] != "string" || field["minLength"] != float64(1) || field["maxLength"] != float64(200) {
+			t.Errorf("%s must be a bounded non-empty identifier", key)
+		}
+	}
+	for _, key := range []string{"region_code", "city_code", "area_code", "previous_region_code", "previous_city_code", "previous_area_code"} {
+		field := objectValue(t, properties, key)
+		if field["type"] != "string" || field["pattern"] != "^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$" {
+			t.Errorf("%s must use the canonical bounded geography-code pattern", key)
+		}
+	}
+	action := objectValue(t, properties, "action")
+	actions := stringSet(t, action["enum"])
+	if action["type"] != "string" || len(actions) != 4 {
+		t.Fatalf("provider service-area action enum drifted: %#v", action)
+	}
+	for _, want := range []string{"created", "reactivated", "updated", "deactivated"} {
+		if !actions[want] {
+			t.Errorf("provider service-area action enum is missing %q", want)
+		}
+	}
+	if objectValue(t, properties, "active")["type"] != "boolean" {
+		t.Fatal("provider service-area active must remain boolean")
+	}
+	version := objectValue(t, properties, "version")
+	if version["type"] != "integer" || version["minimum"] != float64(1) {
+		t.Fatal("provider service-area version must be a positive integer")
+	}
+	if objectValue(t, properties, "previous_active")["type"] != "boolean" {
+		t.Fatal("previous_active must remain boolean")
+	}
+	if objectValue(t, properties, "previous_version")["minimum"] != float64(1) {
+		t.Fatal("previous_version must remain a positive integer")
 	}
 }

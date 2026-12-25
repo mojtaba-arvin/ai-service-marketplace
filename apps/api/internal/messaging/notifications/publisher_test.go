@@ -233,8 +233,8 @@ func TestConsentPreferenceResolverUsesCurrentExactScope(t *testing.T) {
 	if _, err = resolver.Resolve(context.Background(), Intent{
 		TenantID: scope.TenantID, RecipientID: "identity-1", MarketID: scope.MarketID,
 		Locale: scope.Locale, Purpose: scope.Purpose, Class: outbox.NotificationMarketing,
-	}); !errors.Is(err, consent.ErrPolicyUnavailable) {
-		t.Fatalf("unavailable policy must fail closed: %v", err)
+	}); !errors.Is(err, outbox.ErrPublicationDeferred) {
+		t.Fatalf("unavailable policy must defer without delivery: %v", err)
 	}
 }
 
