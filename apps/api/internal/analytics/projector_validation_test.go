@@ -31,3 +31,24 @@ func TestProjectionEnvelopeCompatibility(t *testing.T) {
 		t.Fatalf("unsupported version must be quarantined explicitly, got %q", reason)
 	}
 }
+
+
+func validProviderServiceAreaDomainEvent() outbox.DomainEvent {
+	raw,_:=json.Marshal(providerSupplyEventData{ProviderID:"provider-1",ServiceAreaID:"area-1",Action:"created",
+		RegionCode:"region-1",CityCode:"city-1",AreaCode:"area-1",Active:true,Version:1})
+	return outbox.DomainEvent{Type:"provider.service_area_changed",Version:1,
+		Aggregate:outbox.EventAggregate{Type:"provider_service_area",ID:"area-1"},Data:raw}
+}
+
+func TestProviderServiceAreaEventValidation(t *testing.T) {
+	valid:=validProviderServiceAreaDomainEvent()
+	if reason:=providerServiceAreaEventErrorCode(valid);reason!=""{t.Fatalf("valid event rejected: %s",reason)}
+	invalid:=valid;invalid.Aggregate.Type="provider"
+	if reason:=providerServiceAreaEventErrorCode(invalid);reason==""{t.Fatal("wrong aggregate type must be rejected")}
+	invalid=valid;invalid.Aggregate.ID="different"
+	if reason:=providerServiceAreaEventErrorCode(invalid);reason==""{t.Fatal("aggregate identity mismatch must be rejected")}
+	d:=providerSupplyEventData{ProviderID:"provider-1",ServiceAreaID:"area-1",Action:"created",
+		RegionCode:"bad code",CityCode:"city-1",AreaCode:"area-1",Active:true,Version:1}
+	invalid=valid;invalid.Data,_=json.Marshal(d)
+	if reason:=providerServiceAreaEventErrorCode(invalid);reason==""{t.Fatal("invalid geographic code must be rejected")}
+}
