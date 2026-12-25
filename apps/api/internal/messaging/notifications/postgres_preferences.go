@@ -46,6 +46,8 @@ func (s *PostgresTransactionalPreferenceStore) CurrentTransactionalEnabled(
 	err = s.DB.QueryRow(ctx, `
 		SELECT p.enabled
 		FROM notification_transactional_preferences p
+		JOIN markets market ON market.code=p.market_id AND market.enabled=true
+		JOIN market_locales locale ON locale.market_code=p.market_id AND locale.locale=p.locale
 		JOIN identity_memberships m
 		  ON m.id=p.subject_membership_id
 		 AND m.identity_id=p.subject_identity_id
@@ -77,6 +79,21 @@ func (s *PostgresTransactionalPreferenceStore) SetTransactionalEnabled(
 		return err
 	}
 	defer tx.Rollback(ctx)
+
+	var marketAvailable bool
+	err = tx.QueryRow(ctx, `
+		SELECT EXISTS(
+			SELECT 1 FROM markets m
+			JOIN market_locales l ON l.market_code=m.code
+			WHERE m.code=$1 AND m.enabled=true AND l.locale=$2
+		)
+	`, marketID, locale).Scan(&marketAvailable)
+	if err != nil {
+		return err
+	}
+	if !marketAvailable {
+		return ErrPreferenceScopeInvalid
+	}
 
 	var membershipID string
 	err = tx.QueryRow(ctx, `
