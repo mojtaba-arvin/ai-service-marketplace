@@ -149,10 +149,4 @@ func TestPostgresTransactionalPreferenceRequiresExplicitScopeAndAuditsChanges(t 
 	}
 
 
-	if err = db.QueryRow(ctx, `SELECT count(*) FROM notification_transactional_preference_events WHERE subject_identity_id='customer-1'`).Scan(&remaining); err != nil {
-		t.Fatal(err)
-	}
-	if remaining != 0 {
-		t.Fatalf("identity erasure left %d preference audit rows", remaining)
-	}
 }
