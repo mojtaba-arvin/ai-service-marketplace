@@ -1689,7 +1689,7 @@ The branch listing was paged to completion. There are 8 refs total: `main` plus 
 | `chore/issue-1081` | `bb393a3bb73c8b6edaeea38dcaf9acfb9c983928` | Open PR #1082; preserve pending branch-policy/source reconciliation. |
 | `docs/issue-1019-accept-price-004` | `709721c770ef6fd493ff922397d64be082c58b3e` | Open PR #1024; existing feature acceptance record rejected by registration-only validation. |
 | `work/issue-1005-execution` | `fa2130042d8a301b5b4119b8027afc6fa8e78a63` | Open PR #1006; legacy work prefix and protected workflow change rejected by Work Item Guard. |
-| `docs/issue-1083-refresh-live-snapshot` | `0a6c06f1c4654c818adde719b43446110b8230d8` | This documentation reconciliation branch; head advances with this update. |
+| `docs/issue-1083-refresh-live-snapshot` | this PR head (see live PR metadata) | This documentation reconciliation branch. |
 
 The superseded branch `chore/issue-962-template-update-0-2-20` at `a525301381c027d70ea82544a2c13386e9b2a504` was deleted through Gateway GH-005 request #16629. Gateway verified the expected ref SHA, complete branch/PR/Issue/workflow inventories, and post-delete read-back (404). It intentionally discarded only the two obsolete adapter/test-fixture paths; no merge to main was implied. The Gateway result reports `expected_sha_guard=true` and `atomic_sha_guard=false`.
 
