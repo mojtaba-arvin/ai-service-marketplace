@@ -94,7 +94,7 @@ func testWorker() (*Worker, *fakeRepository, *fakeConsent) {
 			return marketplace.Order{ID:"order-1"},true,nil
 		}},
 		Config:Config{Enabled:true,WorkerID:"worker-1",BatchSize:10,Lease:time.Minute,
-			Retry:RetryPolicy{MaxAttempts:5,BaseDelay:time.Second,MaxDelay:time.Minute},Now:func()time.Time{return now}},
+			Retry:GrowthOrderCreateRetryPolicyV1(),Now:func()time.Time{return now}},
 	}
 	return worker,repo,consents
 }
@@ -186,4 +186,36 @@ func TestDisabledWorkerCannotProcess(t *testing.T) {
 	worker.Config.Enabled=false
 	created,err:=worker.RunOnce(context.Background())
 	if created!=0 || !errors.Is(err,ErrWorkerDisabled) { t.Fatalf("disabled RunOnce = %d, %v",created,err) }
+}
+
+
+func TestGrowthOrderCreateRetryPolicyV1Schedule(t *testing.T) {
+	policy := GrowthOrderCreateRetryPolicyV1()
+	if err := policy.Validate(); err != nil {
+		t.Fatalf("Validate() = %v", err)
+	}
+	want := []time.Duration{time.Minute, 2 * time.Minute, 4 * time.Minute, 8 * time.Minute}
+	now := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+	for attempt, delay := range want {
+		next, retry := policy.Next(attempt+1, now)
+		if !retry || next == nil || !next.Equal(now.Add(delay)) {
+			t.Fatalf("attempt %d retry = (%v, %v), want %v", attempt+1, next, retry, delay)
+		}
+	}
+	if next, retry := policy.Next(5, now); retry || next != nil {
+		t.Fatalf("fifth attempt retry = (%v, %v), want no retry", next, retry)
+	}
+}
+
+func TestRetryPolicyRejectsUnversionedOrChangedSchedule(t *testing.T) {
+	policy := GrowthOrderCreateRetryPolicyV1()
+	policy.Reference = ""
+	if err := policy.Validate(); !errors.Is(err, ErrInvalidConfig) {
+		t.Fatalf("unversioned policy Validate() = %v, want ErrInvalidConfig", err)
+	}
+	policy = GrowthOrderCreateRetryPolicyV1()
+	policy.MaxAttempts = 6
+	if err := policy.Validate(); !errors.Is(err, ErrInvalidConfig) {
+		t.Fatalf("changed schedule Validate() = %v, want ErrInvalidConfig", err)
+	}
 }
