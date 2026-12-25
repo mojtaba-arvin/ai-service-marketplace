@@ -20,10 +20,10 @@ Migration `079_notification_preferences.sql` creates:
 
 The authenticated customer API is:
 
-- `GET /v1/customer/notification-preferences/transactional?market_id=DE&locale=de`
+- `GET /v1/notification-preferences?market_id=DE&locale=de`
 - `PUT /v1/customer/notification-preferences/transactional` with `market_id`, `locale`, and explicit boolean `enabled`.
 
-Tenant and recipient identity are derived from the authenticated active customer membership, never from request data. The market and locale must be currently enabled. Responses are private and non-cacheable. No preference is created by a read.
+Tenant and recipient identity are derived from the authenticated active customer or professional membership, never from request data. The market and locale must be currently enabled. Responses are private and non-cacheable. No preference is created by a read.
 
 ## Worker activation
 
