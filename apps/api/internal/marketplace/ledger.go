@@ -276,3 +276,199 @@ func (s *Store) ReverseJournal(ctx context.Context,idempotencyKey,originalJourna
 	if err=tx.Commit(ctx); err!=nil { return LedgerJournal{},err }
 	return journal,nil
 }
+
+
+// postJournalTx posts a balanced immutable journal in the caller's transaction.
+// The caller owns commit/rollback so a domain-state transition and its ledger
+// consequence cannot commit independently.
+func (s *Store) postJournalTx(
+	ctx context.Context,
+	tx pgx.Tx,
+	idempotencyKey, currency, description string,
+	lines []JournalLine,
+) (LedgerJournal, error) {
+	idempotencyKey = strings.TrimSpace(idempotencyKey)
+	currency = strings.ToUpper(strings.TrimSpace(currency))
+	description = strings.TrimSpace(description)
+	if idempotencyKey == "" || len(idempotencyKey) > 200 {
+		return LedgerJournal{}, ErrLedgerInvalidJournal
+	}
+	normalizedLines := append([]JournalLine(nil), lines...)
+	for i := range normalizedLines {
+		if strings.ToUpper(strings.TrimSpace(normalizedLines[i].Currency)) != currency {
+			return LedgerJournal{}, ErrLedgerInvalidJournal
+		}
+		normalizedLines[i].Currency = currency
+	}
+	if _, _, err := validateJournal(currency, description, normalizedLines); err != nil {
+		return LedgerJournal{}, err
+	}
+	hash := canonicalJournalHash(currency, description, "", normalizedLines)
+	if existing, found, err := s.existingJournalByKey(ctx, tx, idempotencyKey, hash); err != nil {
+		return LedgerJournal{}, err
+	} else if found {
+		return existing, nil
+	}
+
+	checked := make(map[string]bool, len(normalizedLines))
+	for _, line := range normalizedLines {
+		if checked[line.AccountCode] {
+			continue
+		}
+		checked[line.AccountCode] = true
+		var enabled bool
+		err := tx.QueryRow(ctx, `
+			SELECT enabled FROM ledger_accounts
+			WHERE account_code=$1 AND currency=$2 FOR SHARE
+		`, line.AccountCode, currency).Scan(&enabled)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return LedgerJournal{}, ErrLedgerAccountNotFound
+		}
+		if err != nil {
+			return LedgerJournal{}, err
+		}
+		if !enabled {
+			return LedgerJournal{}, ErrLedgerAccountDisabled
+		}
+	}
+
+	id, err := newID()
+	if err != nil {
+		return LedgerJournal{}, err
+	}
+	journal, storedHash, err := scanJournal(tx.QueryRow(ctx, `
+		INSERT INTO ledger_journals(id,idempotency_key,currency,description,request_hash)
+		VALUES($1,$2,$3,$4,$5)
+		ON CONFLICT(idempotency_key) DO NOTHING
+		RETURNING id,idempotency_key,currency,description,reversal_of_id,created_at,request_hash
+	`, id, idempotencyKey, currency, description, hash))
+	if errors.Is(err, pgx.ErrNoRows) {
+		existing, found, lookupErr := s.existingJournalByKey(ctx, tx, idempotencyKey, hash)
+		if lookupErr != nil {
+			return LedgerJournal{}, lookupErr
+		}
+		if !found {
+			return LedgerJournal{}, ErrLedgerIdempotencyConflict
+		}
+		return existing, nil
+	}
+	if err != nil {
+		return LedgerJournal{}, fmt.Errorf("create ledger journal: %w", err)
+	}
+	if len(storedHash) != 32 {
+		return LedgerJournal{}, ErrLedgerIdempotencyConflict
+	}
+	for _, line := range normalizedLines {
+		if _, err = tx.Exec(ctx, `
+			INSERT INTO ledger_entries(journal_id,account_code,side,amount_minor)
+			VALUES($1,$2,$3,$4)
+		`, journal.ID, line.AccountCode, line.Side, line.AmountMinor); err != nil {
+			return LedgerJournal{}, fmt.Errorf("post ledger line: %w", err)
+		}
+	}
+	return journal, nil
+}
+
+// reverseJournalTx creates the immutable, exactly balanced reversal of an
+// existing journal in the caller's transaction.
+func (s *Store) reverseJournalTx(
+	ctx context.Context,
+	tx pgx.Tx,
+	idempotencyKey, originalJournalID, description string,
+) (LedgerJournal, error) {
+	idempotencyKey = strings.TrimSpace(idempotencyKey)
+	description = strings.TrimSpace(description)
+	if idempotencyKey == "" || len(idempotencyKey) > 200 ||
+		description == "" || len(description) > 500 {
+		return LedgerJournal{}, ErrLedgerInvalidJournal
+	}
+
+	var currency string
+	err := tx.QueryRow(ctx, `SELECT currency FROM ledger_journals WHERE id=$1 FOR UPDATE`, originalJournalID).Scan(&currency)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return LedgerJournal{}, ErrLedgerJournalNotFound
+	}
+	if err != nil {
+		return LedgerJournal{}, err
+	}
+	rows, err := tx.Query(ctx, `
+		SELECT account_code,side,amount_minor FROM ledger_entries
+		WHERE journal_id=$1 ORDER BY account_code,side,amount_minor
+	`, originalJournalID)
+	if err != nil {
+		return LedgerJournal{}, err
+	}
+	lines := make([]JournalLine, 0)
+	for rows.Next() {
+		var line JournalLine
+		if err = rows.Scan(&line.AccountCode, &line.Side, &line.AmountMinor); err != nil {
+			rows.Close()
+			return LedgerJournal{}, err
+		}
+		line.Currency = currency
+		if line.Side == "debit" {
+			line.Side = "credit"
+		} else {
+			line.Side = "debit"
+		}
+		lines = append(lines, line)
+	}
+	if err = rows.Err(); err != nil {
+		rows.Close()
+		return LedgerJournal{}, err
+	}
+	rows.Close()
+	if _, _, err = validateJournal(currency, description, lines); err != nil {
+		return LedgerJournal{}, err
+	}
+	hash := canonicalJournalHash(currency, description, originalJournalID, lines)
+	if existing, found, lookupErr := s.existingJournalByKey(ctx, tx, idempotencyKey, hash); lookupErr != nil {
+		return LedgerJournal{}, lookupErr
+	} else if found {
+		if existing.ReversalOfID == nil || *existing.ReversalOfID != originalJournalID {
+			return LedgerJournal{}, ErrLedgerIdempotencyConflict
+		}
+		return existing, nil
+	}
+	var existingReversal string
+	err = tx.QueryRow(ctx, `SELECT id FROM ledger_journals WHERE reversal_of_id=$1`, originalJournalID).Scan(&existingReversal)
+	if err == nil {
+		return LedgerJournal{}, ErrLedgerAlreadyReversed
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return LedgerJournal{}, err
+	}
+
+	id, err := newID()
+	if err != nil {
+		return LedgerJournal{}, err
+	}
+	journal, _, err := scanJournal(tx.QueryRow(ctx, `
+		INSERT INTO ledger_journals(id,idempotency_key,currency,description,request_hash,reversal_of_id)
+		VALUES($1,$2,$3,$4,$5,$6)
+		ON CONFLICT(idempotency_key) DO NOTHING
+		RETURNING id,idempotency_key,currency,description,reversal_of_id,created_at,request_hash
+	`, id, idempotencyKey, currency, description, hash, originalJournalID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		existing, found, lookupErr := s.existingJournalByKey(ctx, tx, idempotencyKey, hash)
+		if lookupErr != nil {
+			return LedgerJournal{}, lookupErr
+		}
+		if !found || existing.ReversalOfID == nil || *existing.ReversalOfID != originalJournalID {
+			return LedgerJournal{}, ErrLedgerIdempotencyConflict
+		}
+		return existing, nil
+	}
+	if err != nil {
+		return LedgerJournal{}, fmt.Errorf("create reversal journal: %w", err)
+	}
+	for _, line := range lines {
+		if _, err = tx.Exec(ctx, `
+			INSERT INTO ledger_entries(journal_id,account_code,side,amount_minor)
+			VALUES($1,$2,$3,$4)
+		`, journal.ID, line.AccountCode, line.Side, line.AmountMinor); err != nil {
+			return LedgerJournal{}, fmt.Errorf("post reversal line: %w", err)
+		}
+	}
+	return journal, nil
+}

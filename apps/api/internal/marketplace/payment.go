@@ -243,6 +243,9 @@ func (s *Store) RecordPaymentOutcome(ctx context.Context,operationID,status,exte
 		if errors.Is(err,pgx.ErrNoRows) { return PaymentOperation{},ErrPaymentOperationNotFound }
 		if err!=nil { return PaymentOperation{},err }
 		if op.Status==status && op.ExternalReference==externalReference && op.FailureCode==failureCode {
+			if err=s.syncEscrowHoldOutcomeTx(ctx,tx,operationID,op.Status,op.ExternalReference,op.FailureCode); err!=nil {
+				return PaymentOperation{},err
+			}
 			if err=tx.Commit(ctx); err!=nil { return PaymentOperation{},err }
 			return op,nil
 		}
@@ -252,6 +255,9 @@ func (s *Store) RecordPaymentOutcome(ctx context.Context,operationID,status,exte
 	eventID,idErr:=newID()
 	if idErr!=nil { return PaymentOperation{},idErr }
 	if _,err=tx.Exec(ctx,`INSERT INTO payment_operation_events(id,operation_id,event_type,from_status,to_status,details) VALUES($1,$2,'provider_outcome','pending',$3,$4)`,eventID,operationID,status,failureCode); err!=nil {
+		return PaymentOperation{},err
+	}
+	if err=s.syncEscrowHoldOutcomeTx(ctx,tx,operationID,status,externalReference,failureCode); err!=nil {
 		return PaymentOperation{},err
 	}
 	if err=tx.Commit(ctx); err!=nil { return PaymentOperation{},err }
@@ -275,6 +281,9 @@ func (s *Store) ResolveUnknownPayment(ctx context.Context,operationID,status,ext
 	eventID,idErr:=newID()
 	if idErr!=nil { return PaymentOperation{},idErr }
 	if _,err=tx.Exec(ctx,`INSERT INTO payment_operation_events(id,operation_id,event_type,from_status,to_status,details) VALUES($1,$2,'reconciled','unknown',$3,$4)`,eventID,operationID,status,failureCode); err!=nil {
+		return PaymentOperation{},err
+	}
+	if err=s.syncEscrowHoldOutcomeTx(ctx,tx,operationID,status,externalReference,failureCode); err!=nil {
 		return PaymentOperation{},err
 	}
 	if err=tx.Commit(ctx); err!=nil { return PaymentOperation{},err }

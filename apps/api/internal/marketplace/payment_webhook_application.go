@@ -162,6 +162,9 @@ func (s *Store) ApplyPaymentWebhook(
 		return PaymentOperation{}, false, err
 	}
 	if alreadyApplied {
+		if err = s.syncEscrowHoldOutcomeTx(ctx, tx, op.ID, op.Status, op.ExternalReference, op.FailureCode); err != nil {
+			return PaymentOperation{}, false, err
+		}
 		if err = tx.Commit(ctx); err != nil {
 			return PaymentOperation{}, false, err
 		}
@@ -195,6 +198,9 @@ func (s *Store) ApplyPaymentWebhook(
 			return PaymentOperation{}, false, err
 		}
 		op = updated
+		if err = s.syncEscrowHoldOutcomeTx(ctx, tx, op.ID, op.Status, op.ExternalReference, op.FailureCode); err != nil {
+			return PaymentOperation{}, false, err
+		}
 
 	case "succeeded", "failed":
 		// Terminal state is immutable. A later contradictory or duplicate
