@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/mojtaba-arvin/ai-service-marketplace/blob/main/packages/contracts/events/notification.requested.v1.json",
+  "title": "Notification requested v1",
+  "description": "Canonical outbox DomainEvent requesting one provider-neutral notification delivery. Tenant, recipient, market, locale and purpose are explicit; the payload is opaque and must not contain secrets or inferred destinations.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "type",
+    "version",
+    "occurred_at",
+    "tenant_id",
+    "aggregate",
+    "data"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "type": {
+      "const": "notification.requested"
+    },
+    "version": {
+      "const": 1
+    },
+    "occurred_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "tenant_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "aggregate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "id"
+      ],
+      "properties": {
+        "type": {
+          "const": "notification"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      }
+    },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "notification_id",
+        "recipient_id",
+        "market_id",
+        "locale",
+        "purpose",
+        "class",
+        "payload"
+      ],
+      "properties": {
+        "notification_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "recipient_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "market_id": {
+          "type": "string",
+          "pattern": "^[A-Z]{2,8}$"
+        },
+        "locale": {
+          "type": "string",
+          "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$"
+        },
+        "purpose": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+        },
+        "class": {
+          "enum": [
+            "transactional",
+            "marketing"
+          ]
+        },
+        "payload": {}
+      }
+    }
+  }
+}
