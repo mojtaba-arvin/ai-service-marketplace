@@ -76,7 +76,7 @@ func appendTransactionalNotification(
 func appendDomainNotificationEvent(
 	ctx context.Context, tx pgx.Tx, eventID, notificationID, tenantID string, data json.RawMessage,
 ) error {
-	return appendNotificationDomainEvent(ctx, tx, outbox.DomainEvent{
+	_, err = outbox.AppendDomainEvent(ctx, tx, outbox.DomainEvent{
 		ID: eventID,
 		Type: "notification.requested",
 		Version: 1,
@@ -85,7 +85,5 @@ func appendDomainNotificationEvent(
 		Aggregate: outbox.EventAggregate{Type: "notification", ID: notificationID},
 		Data: data,
 	})
+	return err
 }
-
-// Kept as a small wrapper to make the canonical append operation easy to test.
-var appendNotificationDomainEvent = outbox.AppendDomainEvent
