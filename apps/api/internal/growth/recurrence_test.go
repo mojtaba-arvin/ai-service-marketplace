@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-func testConsentScope() ConsentScope { return ConsentScope{MarketID: "TEST", Locale: "en-GB", Purpose: "test-purpose"} }
+func testConsentScope() ConsentScope { return ConsentScope{MarketID: "TEST", Locale: "en-GB", Purpose: ConsentPurposeRecurringServiceFulfillment} }
 
 func TestRecurrencePolicyValidateRequiresExplicitPolicyAndTimezone(t *testing.T) {
 	valid := RecurrencePolicy{
