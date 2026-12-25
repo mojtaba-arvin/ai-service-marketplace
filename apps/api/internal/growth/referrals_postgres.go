@@ -24,16 +24,16 @@ func NewReferralPostgresRepository(db *pgxpool.Pool) (*ReferralPostgresRepositor
 	return &ReferralPostgresRepository{DB: db}, nil
 }
 
-func (r *ReferralPostgresRepository) CreateReferralToken(ctx context.Context, actor marketplace.Actor, expiresAt time.Time) (string, time.Time, error) {
+func (r *ReferralPostgresRepository) CreateReferralToken(ctx context.Context, actor marketplace.Actor, expiresAt time.Time) (string, string, time.Time, error) {
 	if r == nil || r.DB == nil {
-		return "", time.Time{}, ErrPostgresRepositoryUnavailable
+		return "", "", time.Time{}, ErrPostgresRepositoryUnavailable
 	}
 	if actor.Role != marketplace.RoleCustomer || strings.TrimSpace(actor.SubjectID) == "" || strings.TrimSpace(actor.TenantID) == "" {
-		return "", time.Time{}, marketplace.ErrForbidden
+		return "", "", time.Time{}, marketplace.ErrForbidden
 	}
 	value, err := NewReferralToken(expiresAt, time.Now().UTC())
 	if err != nil {
-		return "", time.Time{}, err
+		return "", "", time.Time{}, err
 	}
 	id, err := newGrowthID()
 	if err != nil {
@@ -79,7 +79,7 @@ func (r *ReferralPostgresRepository) CreateReferralToken(ctx context.Context, ac
 	if err = tx.Commit(ctx); err != nil {
 		return "", time.Time{}, err
 	}
-	return value.Token, value.ExpiresAt, nil
+	return id, value.Token, value.ExpiresAt, nil
 }
 
 func (r *ReferralPostgresRepository) ValidateReferralToken(ctx context.Context, actor marketplace.Actor, token string) error {
