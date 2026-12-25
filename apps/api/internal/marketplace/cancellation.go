@@ -188,7 +188,7 @@ func (s *Store) CancelOrder(ctx context.Context,actor Actor,orderID,idempotencyK
 		WHERE b.order_id=$1 AND b.status='booked'
 		ORDER BY b.id
 		LIMIT 1
-		FOR SHARE OF b,p,im
+		FOR SHARE OF b,p
 	`,orderID,actor.TenantID).Scan(&bookedProviderBookingID,&bookedProviderIdentity)
 	if providerErr != nil && !errors.Is(providerErr,pgx.ErrNoRows) {
 		return OrderCancellation{},providerErr
