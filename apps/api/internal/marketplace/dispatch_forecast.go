@@ -106,14 +106,28 @@ func validateDispatchForecastGeography(directory, marketCode, regionCode, cityCo
 	if err != nil {
 		return nil, err
 	}
-	hasActiveArea := false
-	for _, node := range catalog.nodes {
-		if node.Level == GeographyLevelArea && node.Active != nil && *node.Active {
-			hasActiveArea = true
-			break
+	activeRegions := make(map[string]struct{})
+	regionsWithActiveAreas := make(map[string]struct{})
+	for code, node := range catalog.nodes {
+		if node.Level == GeographyLevelRegion && node.Active != nil && *node.Active {
+			activeRegions[code] = struct{}{}
 		}
 	}
-	if !hasActiveArea {
+	for _, node := range catalog.nodes {
+		if node.Level != GeographyLevelArea || node.Active == nil || !*node.Active || node.ParentCode == nil {
+			continue
+		}
+		city, exists := catalog.nodes[*node.ParentCode]
+		if !exists || city.Level != GeographyLevelCity || city.Active == nil || !*city.Active || city.ParentCode == nil {
+			continue
+		}
+		region, exists := catalog.nodes[*city.ParentCode]
+		if exists && region.Level == GeographyLevelRegion && region.Active != nil && *region.Active {
+			regionsWithActiveAreas[*city.ParentCode] = struct{}{}
+		}
+	}
+	// Oman has 11 governorates. A partial catalog must not produce a regional forecast.
+	if len(activeRegions) != 11 || len(regionsWithActiveAreas) != 11 {
 		return nil, ErrGeographyCatalogUnavailable
 	}
 	region, ok := catalog.nodes[regionCode]
@@ -136,7 +150,6 @@ func validateDispatchForecastGeography(directory, marketCode, regionCode, cityCo
 	}
 	return catalog, nil
 }
-
 func dispatchForecastSourceFromSupply(snapshot analytics.RegionalProviderSupplySnapshot) DispatchForecastSource {
 	return DispatchForecastSource{
 		GenerationID: snapshot.GenerationID, Status: snapshot.Status,
