@@ -3,12 +3,12 @@ package marketplace
 import (
 	"context"
 	"encoding/json"
-	"net/http/httptest"
-
-	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/messaging/notifications"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/messaging/notifications"
 )
 
 type fakeTransactionalPreferenceStore struct {
