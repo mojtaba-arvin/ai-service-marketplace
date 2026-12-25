@@ -20,6 +20,7 @@ const (
 )
 
 var ErrDispatchForecastInput = errors.New("invalid dispatch forecast input")
+var ErrDispatchForecastMarketUnavailable = errors.New("dispatch forecast market is unavailable")
 
 type DispatchForecastInput struct {
 	MarketCode string
@@ -321,34 +322,18 @@ func (s *Store) QueryDispatchSupplyForecast(ctx context.Context, actor Actor, ra
 	if err = authorizeOperatorTx(ctx, tx, actor, Resource{TenantID: actor.TenantID}, ActionDispatchCapacityManage); err != nil {
 		return DispatchForecastResult{}, err
 	}
-	var enabled bool
-	var timezone, trafficClass string
-	err = tx.QueryRow(ctx, "SELECT enabled,timezone,COALESCE(traffic_class,'') FROM markets WHERE code=$1", input.MarketCode).Scan(&enabled, &timezone, &trafficClass)
+		var enabled bool
+	var timezone string
+	err = tx.QueryRow(ctx, "SELECT enabled,timezone FROM markets WHERE code=$1", input.MarketCode).Scan(&enabled, &timezone)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !enabled) {
-		_ = tx.Commit(ctx)
-		start, end, _ := analytics.MarketLocalDayBounds(input.AsOfDay, "UTC")
-		return unavailableDispatchForecast(input, end, end.AddDate(0, 0, input.HorizonDays), start.AddDate(0, 0, -dispatchForecastObservedDays+1), end, "market_unavailable"), nil
+		_ = tx.Rollback(ctx)
+		return DispatchForecastResult{}, ErrDispatchForecastMarketUnavailable
 	}
 	if err != nil {
 		return DispatchForecastResult{}, err
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return DispatchForecastResult{}, err
-	}
-	if trafficClass != "production" {
-		_, end, boundsErr := analytics.MarketLocalDayBounds(input.AsOfDay, timezone)
-		if boundsErr != nil {
-			return DispatchForecastResult{}, ErrDispatchForecastInput
-		}
-		observedStart, _, boundsErr := analytics.MarketLocalDayBounds(input.AsOfDay.AddDate(0, 0, -dispatchForecastObservedDays+1), timezone)
-		if boundsErr != nil {
-			return DispatchForecastResult{}, ErrDispatchForecastInput
-		}
-		horizonEnd, _, boundsErr := analytics.MarketLocalDayBounds(input.AsOfDay.AddDate(0, 0, input.HorizonDays+1), timezone)
-		if boundsErr != nil {
-			return DispatchForecastResult{}, ErrDispatchForecastInput
-		}
-		return unavailableDispatchForecast(input, end, horizonEnd, observedStart, end, "market_not_production"), nil
 	}
 	_, end, err := analytics.MarketLocalDayBounds(input.AsOfDay, timezone)
 	if err != nil {
