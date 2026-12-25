@@ -94,6 +94,7 @@ var migrationFiles = []string{
 	"078_finance_order_escrow_holds.sql",
 	"079_notification_preferences.sql",
 	"080_dispatch_capacity_controls.sql",
+	"081_growth_referral_attribution.sql",
 }
 
 const advisoryLockID int64 = 824713921734
