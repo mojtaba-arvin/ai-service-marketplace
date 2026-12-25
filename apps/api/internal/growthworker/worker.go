@@ -41,9 +41,9 @@ type FulfillmentResolver interface {
 }
 
 type OrderCreator interface {
-	FindExistingScheduledOrderForOccurrence(context.Context, marketplace.Actor, string, string,
+	FindExistingScheduledOrderForOccurrence(context.Context, marketplace.Actor, string, string, string,
 		time.Time, string, string) (marketplace.Order, bool, error)
-	CreateScheduledOrderForSubscriptionOccurrenceWithContext(context.Context, marketplace.Actor, string, string,
+	CreateScheduledOrderForSubscriptionOccurrenceWithContext(context.Context, marketplace.Actor, string, string, string, string,
 		time.Time, marketplace.RecurringFulfillmentContext) (marketplace.Order, bool, error)
 }
 
@@ -216,9 +216,12 @@ func (w *Worker) process(ctx context.Context, item growth.DueSchedule, now time.
 	// A previously-created order is an idempotent replay, not a new use of
 	// consent or fulfillment data. Complete it before consulting mutable sources.
 	existingOrder, found, err := w.Orders.FindExistingScheduledOrderForOccurrence(
-		ctx, actor, item.SubscriptionID, occurrence.IdempotencyKey, occurrence.ScheduledAt,
+		ctx, actor, item.SubscriptionID, occurrence.ID, occurrence.IdempotencyKey, occurrence.ScheduledAt,
 		item.Cursor.Policy.FulfillmentContextOrderID, item.Cursor.Policy.GeographyCatalogVersion,
 	)
+	if errors.Is(err, marketplace.ErrGrowthOccurrenceLeaseLost) {
+		return false, nil
+	}
 	if err != nil {
 		return false, err
 	}
@@ -271,12 +274,15 @@ func (w *Worker) process(ctx context.Context, item growth.DueSchedule, now time.
 	}
 
 	order, _, err := w.Orders.CreateScheduledOrderForSubscriptionOccurrenceWithContext(
-		ctx, actor, item.SubscriptionID, occurrence.IdempotencyKey, occurrence.ScheduledAt, fulfillment,
+		ctx, actor, item.SubscriptionID, occurrence.ID, w.Config.WorkerID, occurrence.IdempotencyKey, occurrence.ScheduledAt, fulfillment,
 	)
 	if err != nil {
 		// Pause/cancel is serialized by the Pricing row lock in Orders. A pause
 		// that won during this attempt releases the lease without consuming a
 		// retry; cancellation leaves the occurrence non-retryable.
+		if errors.Is(err, marketplace.ErrGrowthOccurrenceLeaseLost) {
+			return false, nil
+		}
 		if errors.Is(err, marketplace.ErrServiceSubscriptionStateConflict) {
 			if releaseErr := w.Repository.ReleasePausedLease(ctx, item.TenantID, occurrence.ID, w.Config.WorkerID); releaseErr != nil {
 				return false, fmt.Errorf("release occurrence lease after subscription pause: %w", releaseErr)

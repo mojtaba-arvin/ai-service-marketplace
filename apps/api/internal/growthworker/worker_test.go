@@ -74,17 +74,17 @@ func (f fakeFulfillment) Resolve(ctx context.Context, due growth.DueSchedule) (F
 }
 
 type fakeOrders struct {
-	find func(context.Context, marketplace.Actor, string, string, time.Time, string, string) (marketplace.Order, bool, error)
-	create func(context.Context, marketplace.Actor, string, string, time.Time, marketplace.RecurringFulfillmentContext) (marketplace.Order, bool, error)
+	find func(context.Context, marketplace.Actor, string, string, string, time.Time, string, string) (marketplace.Order, bool, error)
+	create func(context.Context, marketplace.Actor, string, string, string, string, time.Time, marketplace.RecurringFulfillmentContext) (marketplace.Order, bool, error)
 }
-func (o fakeOrders) FindExistingScheduledOrderForOccurrence(ctx context.Context, actor marketplace.Actor, subscriptionID, key string,
+func (o fakeOrders) FindExistingScheduledOrderForOccurrence(ctx context.Context, actor marketplace.Actor, subscriptionID, occurrenceID, key string,
 	at time.Time, contextOrderID, catalogVersion string) (marketplace.Order, bool, error) {
 	if o.find == nil { return marketplace.Order{}, false, nil }
-	return o.find(ctx, actor, subscriptionID, key, at, contextOrderID, catalogVersion)
+	return o.find(ctx, actor, subscriptionID, occurrenceID, key, at, contextOrderID, catalogVersion)
 }
-func (o fakeOrders) CreateScheduledOrderForSubscriptionOccurrenceWithContext(ctx context.Context, actor marketplace.Actor, subscriptionID, key string,
+func (o fakeOrders) CreateScheduledOrderForSubscriptionOccurrenceWithContext(ctx context.Context, actor marketplace.Actor, subscriptionID, occurrenceID, workerID, key string,
 	at time.Time, fulfillment marketplace.RecurringFulfillmentContext) (marketplace.Order, bool, error) {
-	return o.create(ctx, actor, subscriptionID, key, at, fulfillment)
+	return o.create(ctx, actor, subscriptionID, occurrenceID, workerID, key, at, fulfillment)
 }
 
 func testWorker() (*Worker, *fakeRepository, *fakeConsent) {
@@ -273,10 +273,10 @@ func TestExistingOrderReplayDoesNotRequireCurrentConsentOrFulfillment(t *testing
 	worker.Fulfillment = nil
 	consents.allowed.Store(false)
 	worker.Orders = fakeOrders{
-		find: func(context.Context, marketplace.Actor, string, string, time.Time, string, string) (marketplace.Order, bool, error) {
+		find: func(context.Context, marketplace.Actor, string, string, string, time.Time, string, string) (marketplace.Order, bool, error) {
 			return marketplace.Order{ID:"already-created-order"}, true, nil
 		},
-		create: func(context.Context, marketplace.Actor, string, string, time.Time, marketplace.RecurringFulfillmentContext) (marketplace.Order, bool, error) {
+		create: func(context.Context, marketplace.Actor, string, string, string, string, time.Time, marketplace.RecurringFulfillmentContext) (marketplace.Order, bool, error) {
 			t.Fatal("order creation must not run for an existing occurrence order")
 			return marketplace.Order{}, false, nil
 		},
