@@ -61,7 +61,7 @@ type EscrowHold struct {
 	MarketCode         string          `json:"market_code"`
 	AmountMinor        int64           `json:"amount_minor"`
 	Currency           string          `json:"currency"`
-	IdempotencyKey     string          `json:"idempotency_key"`
+	IdempotencyKey     string          `json:"-"`
 	PolicyVersion      string          `json:"policy_version"`
 	ExpiresAt          *time.Time      `json:"expires_at,omitempty"`
 	Status             string          `json:"status"`
