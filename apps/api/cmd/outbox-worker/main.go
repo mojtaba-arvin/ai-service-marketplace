@@ -36,6 +36,17 @@ func optionalBool(name string) bool {
 	return parsed
 }
 
+func notificationConsentRegistry() (*consent.Registry, error) {
+	raw := strings.TrimSpace(os.Getenv("CONSENT_POLICIES_JSON"))
+	var policies []consent.Policy
+	if raw != "" {
+		if err := json.Unmarshal([]byte(raw), &policies); err != nil {
+			return nil, fmt.Errorf("decode CONSENT_POLICIES_JSON: %w", err)
+		}
+	}
+	return consent.NewRegistry(policies, time.Now().UTC())
+}
+
 func allowedEventTypes(raw string) map[string]struct{} {
 	out := make(map[string]struct{})
 	for _, value := range strings.Split(raw, ",") {
@@ -164,6 +175,32 @@ func main() {
 	deliveryRepository := b2bintegration.PostgresDeliveryRepository{DB: pool}
 	b2bEnabled := optionalBool("B2B_WEBHOOK_DELIVERY_ENABLED")
 	publishers := publisherChain{httpPublisher}
+	notificationsEnabled := optionalBool("NOTIFICATION_DELIVERY_ENABLED")
+	if notificationsEnabled {
+		adapter, adapterErr := notifications.NewHTTPNotificationAdapter(
+			required("NOTIFICATION_DELIVERY_URL"),
+			required("NOTIFICATION_DELIVERY_TOKEN"),
+			&http.Client{Timeout: 10 * time.Second},
+		)
+		if adapterErr != nil {
+			log.Fatalf("configure notification delivery adapter: %v", adapterErr)
+		}
+		policies, policyErr := notificationConsentRegistry()
+		if policyErr != nil {
+			log.Fatalf("configure notification consent policies: %v", policyErr)
+		}
+		preferences := notifications.NewPostgresTransactionalPreferenceStore(pool)
+		resolver := notifications.ConsentPreferenceResolver{
+			Consent: consent.Service{Policies: policies, Repository: consent.NewPostgresRepository(pool)},
+			Transactional: preferences,
+		}
+		publishers = append(publishers, notifications.Publisher{
+			Preferences: resolver,
+			Dispatcher: outbox.NotificationDispatcher{Adapter: adapter},
+		})
+		log.Printf("notification delivery enabled; transactional preferences are database-backed and marketing requires current exact-scope consent")
+	}
+
 	var deliveryWorker *b2bintegration.DeliveryWorker
 	var allowed map[string]struct{}
 	var secretDirectory string
@@ -216,7 +253,7 @@ func main() {
 		MaxBackoff: 2*time.Minute,
 		Retryable: outbox.RetryableHTTP,
 	}
-	log.Printf("outbox worker %q started; B2B webhook delivery enabled=%t", workerID, b2bEnabled)
+	log.Printf("outbox worker %q started; B2B webhook delivery enabled=%t notification delivery enabled=%t", workerID, b2bEnabled, notificationsEnabled)
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	for {
