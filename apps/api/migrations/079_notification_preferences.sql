@@ -39,6 +39,9 @@ CREATE INDEX notification_transactional_preference_events_scope_idx
 CREATE FUNCTION guard_notification_preference_events_immutable()
 RETURNS trigger LANGUAGE plpgsql AS $function$
 BEGIN
+    IF pg_trigger_depth() > 1 THEN
+        RETURN OLD;
+    END IF;
     RAISE EXCEPTION 'notification preference events are append-only';
 END;
 $function$;
@@ -48,7 +51,6 @@ $function$;
 CREATE TRIGGER notification_preference_events_no_update_delete
     BEFORE UPDATE OR DELETE ON notification_transactional_preference_events
     FOR EACH ROW
-    WHEN (pg_trigger_depth() = 1)
     EXECUTE FUNCTION guard_notification_preference_events_immutable();
 
 CREATE TRIGGER notification_preference_events_no_truncate
