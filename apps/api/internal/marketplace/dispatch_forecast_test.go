@@ -119,11 +119,16 @@ func TestValidateDispatchForecastGeographyRequiresNationwideAreaLevel(t *testing
 }
 
 func readyDispatchForecastSupply() analytics.RegionalProviderSupplySnapshot {
+	baselineAt := time.Date(2026, 12, 25, 20, 0, 0, 0, time.UTC)
+	sourceHighWatermark := time.Date(2026, 12, 25, 19, 30, 0, 0, time.UTC)
 	return analytics.RegionalProviderSupplySnapshot{
 		TenantID: "tenant-a", GenerationID: "generation-1", MarketCode: "OM", TrafficClass: "production",
 		RegionCode: "region-1", CityCode: "city-1", AreaCode: "area-1", ScopeLevel: "area",
 		SnapshotAt: time.Date(2026, 12, 25, 19, 59, 59, 999999999, time.UTC),
-		SourceCoverageStatus: "attested", VerifiedActiveCount: 10, SourceEventCount: 20,
+		SourceCoverageStatus: "attested", BaselineID: "baseline-1", SourceRevision: "source-revision-1",
+		CatalogVersion: "om-test-v1", CatalogRevision: "catalog-revision-1", BaselineAt: &baselineAt,
+		SourceHighWatermark: &sourceHighWatermark, ExpectedAreaCount: 11, ObservedBaselineAreaCount: 11,
+		VerifiedActiveCount: 10, SourceEventCount: 20,
 		SourceCoverageGapCount: 0, PendingEventCount: 0, QuarantinedEventCount: 0,
 		UntrustedEventCount: 0, LateEventCount: 0, LateIncludedEventCount: 0, ExcludedEventCount: 0,
 		EventTimeWatermark: time.Date(2026, 12, 25, 20, 0, 0, 0, time.UTC), AllowedLatenessSeconds: 3600,
@@ -176,7 +181,7 @@ func TestBuildDispatchSupplyForecastRiskBandsAndProvenance(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			supply := readyDispatchForecastSupply()
 			demand := readyDispatchForecastDemand(test.demand, test.demand/3, test.demand/3, test.demand-test.demand/3-test.demand/3)
-			result := BuildDispatchSupplyForecast(baseDispatchForecastInput(), "om-test-v1", supply, demand)
+			result := BuildDispatchSupplyForecast(baseDispatchForecastInput(), "om-test-v1", "catalog-revision-1", supply, demand)
 			if result.Status != "ready" || result.RiskLevel != test.wantRisk {
 				t.Fatalf("unexpected forecast: %#v", result)
 			}
@@ -186,7 +191,7 @@ func TestBuildDispatchSupplyForecastRiskBandsAndProvenance(t *testing.T) {
 			if result.RuleVersion != dispatchForecastRuleVersion || result.Cohort != "production" ||
 				result.SupplySource.GenerationID != "generation-1" || result.DemandSource.GenerationID != "generation-1" ||
 				result.SupplySource.GenerationStatus != "active" || result.DemandSource.GenerationStatus != "active" ||
-				result.GeographyCatalogVersion != "om-test-v1" {
+				result.GeographyCatalogVersion != "om-test-v1" || result.GeographyCatalogRevision != "catalog-revision-1" {
 				t.Fatalf("forecast provenance is incomplete: %#v", result)
 			}
 			if result.HorizonStart.IsZero() || result.HorizonEnd.IsZero() || result.ObservedFrom.IsZero() || result.ObservedTo.IsZero() {
@@ -243,7 +248,7 @@ func TestBuildDispatchSupplyForecastZeroSupplyAndFailClosedSources(t *testing.T)
 			currentDemand := readyDispatchForecastDemand(4, 1, 1, 2)
 			if test.mutateSupply != nil { test.mutateSupply(&currentSupply) }
 			if test.mutateDemand != nil { test.mutateDemand(&currentDemand) }
-			got := BuildDispatchSupplyForecast(baseDispatchForecastInput(), "om-test-v1", currentSupply, currentDemand)
+			got := BuildDispatchSupplyForecast(baseDispatchForecastInput(), "om-test-v1", "catalog-revision-1", currentSupply, currentDemand)
 			if got.Status != "incomplete" || got.DemandPerVerifiedActiveProvider != nil || got.EligibleScheduledOrderCount != nil || got.VerifiedActiveProviderCount != nil {
 				t.Fatalf("incomplete inputs must not produce a numeric forecast: %#v", got)
 			}
