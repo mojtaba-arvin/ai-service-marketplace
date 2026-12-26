@@ -12,8 +12,9 @@ import (
 
 func (h *Handler) serveTrustCredentials(w http.ResponseWriter, r *http.Request) bool {
 	path := strings.TrimSuffix(strings.TrimSpace(r.URL.Path), "/")
+	const operatorPrefix = "/v1/operator/trust/credentials"
 	if path != "/v1/professional/credential-checks" &&
-		!strings.HasPrefix(path, "/v1/operator/trust/credentials") {
+		path != operatorPrefix && !strings.HasPrefix(path, operatorPrefix+"/") {
 		return false
 	}
 	w.Header().Set("Cache-Control", "private, no-store")
