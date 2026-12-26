@@ -24,10 +24,10 @@ var (
 )
 
 type TrustCredentialCheckRequest struct {
-	MarketID string
-	Locale string
-	CategoryID string
-	CheckID string
+	MarketID string `json:"market_id"`
+	Locale string `json:"locale"`
+	CategoryID string `json:"category_id"`
+	CheckID string `json:"check_id"`
 }
 
 type ProfessionalCredentialView struct {
