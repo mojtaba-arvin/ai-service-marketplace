@@ -12,7 +12,7 @@ Dispatch must support three operator-configurable policies without weakening the
 ## Decision
 
 1. Store strategy configuration as immutable, versioned records scoped to tenant + market + service category. Each change supersedes the prior version and writes an append-only audit record. A dispatch round pins the exact configuration ID, strategy type, and version.
-2. Persist candidate evidence for every provider included in a round. After hard eligibility gates, rank candidates by the number of bookings created in the previous 30 days (ascending), then oldest last-booking timestamp, then stable provider ID. Persist the ranking-policy version and its load inputs with each candidate. Candidate order and strategy position are durable; provider eligibility and trust are rechecked when a pending sequential or customer-choice candidate becomes active.
+2. Persist candidate evidence for every provider included in a round. After hard eligibility gates, rank candidates by oldest last-booking timestamp (never-booked providers first), then the number of bookings created in the previous 30 days (ascending), then stable provider ID. The age-first ordering provides an explicit starvation guardrail; recent load breaks ties. Persist the ranking-policy version and its load inputs with each candidate. Candidate order and strategy position are durable; provider eligibility and trust are rechecked when a pending sequential or customer-choice candidate becomes active.
 3. Support three bounded policies:
    - **Broadcast:** all eligible candidates receive active offers within the configured fan-out.
    - **Sequential:** only the first candidate is active and notified. Decline or expiry activates the next still-eligible pending candidate. A round has a fixed upper expiry.
