@@ -71,7 +71,7 @@ Bootstrap distributes a shared branch-name guard through native host hook locati
 | OpenAI Codex CLI / local IDE integration | `.codex/hooks.json` | Project `PreToolUse` checks supported tool calls, including MCP calls and Bash. The project layer must be trusted and the exact hook definition reviewed. |
 | GitHub Copilot CLI and cloud agent | `.github/hooks/branch-name-enforcement.json` | Repository `preToolUse` command hooks run in the CLI or cloud-agent sandbox. |
 
-Both adapters call `scripts/agent_branch_name_hook.py`, which imports `scripts/check_branch_name.py`. Do not add a second regex or host-specific copy of the policy.
+Both adapters call `scripts/agent_branch_name_hook.py`, which resolves the consumer policy through `scripts/branch_name_policy.py` and `scripts/validate_branch_name.py`. Do not add a second regex or host-specific copy of the policy.
 
 Claude Code is not auto-configured by this package: its native Skill location is `.claude/skills/`, and installing a second copy beside `.agents/skills/` can create duplicate Skill discovery in Copilot. Add a dedicated Claude host profile only when the repository explicitly selects Claude Code and can safely manage its native settings. Do not claim a Claude pre-tool hook is active from the canonical `.agents/skills/` package alone.
 
