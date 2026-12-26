@@ -737,8 +737,10 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	if err!=nil || !sequentialCreated { t.Fatalf("create sequential order: %#v %v",sequentialOrder,err) }
 	rankedCandidates,err:=store.FindDispatchCandidatesForOrder(ctx,operator,sequentialOrder.ID,time.Time{},time.Time{})
 	if err!=nil || len(rankedCandidates)!=2 { t.Fatalf("resolve fair sequential candidates: %#v %v",rankedCandidates,err) }
-	if rankedCandidates[0].ProviderID!=providerB.ID || rankedCandidates[0].RecentBookings30d>rankedCandidates[1].RecentBookings30d {
-		t.Fatalf("lower recent workload must rank first without starving higher-load providers: %#v",rankedCandidates)
+	if rankedCandidates[0].ProviderID!=providerB.ID || rankedCandidates[0].RecentBookings30d>rankedCandidates[1].RecentBookings30d ||
+		(rankedCandidates[0].LastBookingAt!=nil && rankedCandidates[1].LastBookingAt!=nil &&
+			!rankedCandidates[0].LastBookingAt.Before(*rankedCandidates[1].LastBookingAt)) {
+		t.Fatalf("oldest last-booking age must rank first and retain every eligible candidate: %#v",rankedCandidates)
 	}
 	providerIDs:=[]string{rankedCandidates[0].ProviderID,rankedCandidates[1].ProviderID}
 	sequentialOffers,err:=store.CreateDispatchOffers(ctx,operator,sequentialOrder.ID,providerIDs,2,time.Now().UTC().Add(10*time.Minute))
