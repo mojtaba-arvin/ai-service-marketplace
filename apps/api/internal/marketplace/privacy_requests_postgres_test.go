@@ -52,10 +52,14 @@ func TestPrivacyRequestPostgresExportLifecycleAndSubjectBinding(t *testing.T) {
 
 	recordCount := 1
 	digest := strings.Repeat("a", 64)
-	if err = store.RecordPrivacyClassOutcome(ctx, identityID, request.ID, PrivacyClassOutcome{
+	firstOutcome := PrivacyClassOutcome{
 		DataClass: "identity.profile", Status: "completed", RecordCount: &recordCount, ContentSHA256: digest,
-	}); err != nil {
+	}
+	if err = store.RecordPrivacyClassOutcome(ctx, identityID, request.ID, firstOutcome); err != nil {
 		t.Fatalf("record first export class: %v", err)
+	}
+	if err = store.RecordPrivacyClassOutcome(ctx, identityID, request.ID, firstOutcome); err != nil {
+		t.Fatalf("exact class outcome replay should be idempotent: %v", err)
 	}
 	if err = store.RecordPrivacyExportArtifact(ctx, identityID, request.ID,
 		"private-object://exports/one", "kms-key-ref-v1", digest, 128, time.Now().UTC().Add(time.Hour)); !errors.Is(err, ErrPrivacyExportIncomplete) {
@@ -66,9 +70,14 @@ func TestPrivacyRequestPostgresExportLifecycleAndSubjectBinding(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("record second export class: %v", err)
 	}
+	expiresAt := time.Now().UTC().Add(time.Hour)
 	if err = store.RecordPrivacyExportArtifact(ctx, identityID, request.ID,
-		"private-object://exports/one", "kms-key-ref-v1", digest, 128, time.Now().UTC().Add(time.Hour)); err != nil {
+		"private-object://exports/one", "kms-key-ref-v1", digest, 128, expiresAt); err != nil {
 		t.Fatalf("record encrypted artifact metadata: %v", err)
+	}
+	if err = store.RecordPrivacyExportArtifact(ctx, identityID, request.ID,
+		"private-object://exports/one", "kms-key-ref-v1", digest, 128, expiresAt); err != nil {
+		t.Fatalf("exact artifact publication replay should be idempotent: %v", err)
 	}
 	artifact, err := store.GetPrivacyExportArtifact(ctx, identityID, request.ID)
 	if err != nil {
@@ -128,9 +137,14 @@ func TestPrivacyRequestPostgresDeletionRequiresExplicitRetainBasis(t *testing.T)
 		t.Fatalf("create deletion request: created=%v err=%v", created, err)
 	}
 	if err = store.RecordPrivacyClassOutcome(ctx, identityID, request.ID, PrivacyClassOutcome{
+		DataClass: "identity.profile", Status: "blocked", ReasonCategory: "adapter_unavailable",
+	}); err != nil {
+		t.Fatalf("record retryable deletion block: %v", err)
+	}
+	if err = store.RecordPrivacyClassOutcome(ctx, identityID, request.ID, PrivacyClassOutcome{
 		DataClass: "identity.profile", Status: "completed",
 	}); err != nil {
-		t.Fatalf("record deletion outcome: %v", err)
+		t.Fatalf("retry blocked deletion class: %v", err)
 	}
 	partial, err := store.GetPrivacyRequest(ctx, identityID, request.ID)
 	if err != nil || partial.State != "partial" {
