@@ -149,6 +149,19 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	}
 	offers,err:=store.CreateDispatchOffers(ctx,operator,order.ID,[]string{providerA.ID,providerB.ID},2,expires)
 	if err!=nil || len(offers)!=2 { t.Fatalf("create two bounded offers: %#v %v",offers,err) }
+	var roundConfigID *string
+	var roundStrategyType string
+	var roundStrategyVersion int
+	if err=pool.QueryRow(ctx,`SELECT strategy_config_id,strategy_type,strategy_version FROM dispatch_rounds WHERE id=$1`,offers[0].RoundID).Scan(&roundConfigID,&roundStrategyType,&roundStrategyVersion);err!=nil {
+		t.Fatal(err)
+	}
+	if roundConfigID==nil || *roundConfigID!=configV2.ID || roundStrategyType!=string(DispatchStrategyBroadcast) || roundStrategyVersion!=configV2.Version {
+		t.Fatalf("dispatch round must pin exact active strategy version: config=%v type=%s version=%d",roundConfigID,roundStrategyType,roundStrategyVersion)
+	}
+	var candidateEvidenceCount int
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM dispatch_round_candidate_evidence WHERE round_id=$1`,offers[0].RoundID).Scan(&candidateEvidenceCount);err!=nil || candidateEvidenceCount!=2 {
+		t.Fatalf("round must retain immutable candidate evidence for every selected candidate: count=%d err=%v",candidateEvidenceCount,err)
+	}
 	for _,recipient := range []Actor{proA,proB} {
 		var notificationCount int
 		if err=pool.QueryRow(ctx,`
