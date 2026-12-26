@@ -1,7 +1,10 @@
 """Tests for the ai-service-marketplace consumer branch-name policy."""
 from __future__ import annotations
 
+import subprocess
+import sys
 import unittest
+from pathlib import Path
 
 from validate_branch_name import is_valid_branch_name
 
@@ -47,12 +50,32 @@ class ConsumerBranchNamePolicyTests(unittest.TestCase):
             " work/issue-233-execution",
             "work//issue-233-execution",
             "work/issue-233-execution/extra",
-            "work/issue-233-execution\\n",
+            "work/issue-233-execution\n",
             "work/issue-233-recovery-0",
             "work/issue-233-recovery-01",
         ):
             with self.subTest(name=name):
                 self.assertFalse(is_valid_branch_name(name))
+
+    def test_cli_accepts_and_rejects_with_exit_codes(self) -> None:
+        validator = Path(__file__).with_name("validate_branch_name.py")
+        accepted = subprocess.run(
+            [sys.executable, str(validator), "work/issue-233-execution"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(accepted.returncode, 0, accepted.stderr)
+        self.assertIn("Accepted branch name", accepted.stdout)
+
+        rejected = subprocess.run(
+            [sys.executable, str(validator), "feature/issue-233-slug"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(rejected.returncode, 1)
+        self.assertIn("work/issue-N-execution", rejected.stderr)
 
     def test_accepts_default_branch(self) -> None:
         self.assertTrue(is_valid_branch_name("main"))
