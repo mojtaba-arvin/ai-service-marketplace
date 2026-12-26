@@ -118,6 +118,15 @@ func (s *Store) FindDispatchCandidates(ctx context.Context, actor Actor, categor
 	if err != nil {
 		return nil, err
 	}
+	locale, _, localeErr := defaultNotificationLocaleTx(ctx, tx, strings.ToUpper(strings.TrimSpace(country)))
+	if localeErr != nil {
+		return nil, localeErr
+	}
+	candidates, err = s.filterTrustDispatchCandidatesTx(ctx, tx, actor.TenantID,
+		strings.ToUpper(strings.TrimSpace(country)), locale, categoryID, candidates)
+	if err != nil {
+		return nil, err
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
@@ -208,6 +217,15 @@ func (s *Store) FindDispatchCandidatesForOrder(ctx context.Context, actor Actor,
 	}
 	candidates, err := findDispatchCandidatesTx(ctx, tx, actor.TenantID, categoryID,
 		country, region, city, area, startAt, endAt)
+	if err != nil {
+		return nil, err
+	}
+	locale, _, localeErr := defaultNotificationLocaleTx(ctx, tx, strings.ToUpper(strings.TrimSpace(country)))
+	if localeErr != nil {
+		return nil, localeErr
+	}
+	candidates, err = s.filterTrustDispatchCandidatesTx(ctx, tx, actor.TenantID,
+		strings.ToUpper(strings.TrimSpace(country)), locale, categoryID, candidates)
 	if err != nil {
 		return nil, err
 	}
