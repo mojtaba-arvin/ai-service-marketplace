@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strings"
 
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/trust/verification"
 )
@@ -59,14 +58,7 @@ func (s *EvidenceService) storeTrustCredentialEvidence(ctx context.Context, raw 
 		return stagedCredentialEvidence{}, ErrTrustEvidenceInvalid
 	}
 	mediaType := http.DetectContentType(raw)
-	allowed := false
-	for _, candidate := range s.AllowedMediaType {
-		if strings.EqualFold(candidate, mediaType) {
-			allowed = true
-			break
-		}
-	}
-	if !allowed {
+	if !s.AllowedMediaType[mediaType] {
 		return stagedCredentialEvidence{}, ErrTrustEvidenceInvalid
 	}
 	if err := s.scan(ctx, raw); err != nil {
