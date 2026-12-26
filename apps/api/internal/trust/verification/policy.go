@@ -128,7 +128,6 @@ const (
 type ProviderResult struct {
 	Outcome Outcome
 	EvidenceRef string
-	ConsentEvidenceRef string
 	ProviderReference string
 	CheckedAt time.Time
 	ExpiresAt time.Time
@@ -177,6 +176,7 @@ type Credential struct {
 	Status Status
 	ProviderOutcome Outcome
 	EvidenceRef string
+	ConsentEvidenceRef string
 	ProviderReference string
 	CheckedAt time.Time
 	ExpiresAt time.Time
