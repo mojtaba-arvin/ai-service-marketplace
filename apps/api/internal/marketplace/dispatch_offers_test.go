@@ -694,16 +694,36 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 		t.Fatalf("exactly one replacement booking must be active: count=%d err=%v",currentBookingCount,err)
 	}
 
+	// Add a recent booking for provider A so the fair candidate order prefers the lower-load provider B.
+	fairnessLoadOrder,fairnessOrderCreated,err:=store.CreateScheduledOrder(ctx,customer,"dispatch-fairness-load-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base.Add(5*time.Hour),"OM","muscat-region","muscat-city","al-khuwair")
+	if err!=nil || !fairnessOrderCreated { t.Fatalf("create fairness load order: %#v %v",fairnessLoadOrder,err) }
+	fairnessLoadOffers,err:=store.CreateDispatchOffers(ctx,operator,fairnessLoadOrder.ID,[]string{providerA.ID},1,time.Now().UTC().Add(5*time.Minute))
+	if err!=nil || len(fairnessLoadOffers)!=1 { t.Fatalf("create fairness load offer: %#v %v",fairnessLoadOffers,err) }
+	if _,err=store.AcceptDispatchOffer(ctx,proA,fairnessLoadOffers[0].ID);err!=nil { t.Fatalf("accept fairness load offer: %v",err) }
+
 	// Sequential strategy activates only the first candidate and advances after decline.
 	sequentialConfig,err:=store.SetDispatchStrategyConfig(ctx,operator,DispatchStrategyConfigInput{
 		MarketCode:"OM",CategoryID:category.ID,StrategyType:DispatchStrategySequential,
 		FanoutLimit:2,OfferTTLSeconds:300,CustomerChoiceTTLSeconds:600,
 	})
 	if err!=nil || sequentialConfig.Version!=3 { t.Fatalf("publish sequential strategy v3: %#v %v",sequentialConfig,err) }
-	sequentialOrder,sequentialCreated,err:=store.CreateScheduledOrder(ctx,customer,"dispatch-sequential-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base.Add(6*time.Hour),"OM","muscat-region","muscat-city","al-khuwair")
+	sequentialOrder,sequentialCreated,err:=store.CreateScheduledOrder(ctx,customer,"dispatch-sequential-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base.Add(7*time.Hour),"OM","muscat-region","muscat-city","al-khuwair")
 	if err!=nil || !sequentialCreated { t.Fatalf("create sequential order: %#v %v",sequentialOrder,err) }
-	sequentialOffers,err:=store.CreateDispatchOffers(ctx,operator,sequentialOrder.ID,[]string{providerA.ID,providerB.ID},2,time.Now().UTC().Add(10*time.Minute))
+	rankedCandidates,err:=store.FindDispatchCandidatesForOrder(ctx,operator,sequentialOrder.ID,time.Time{},time.Time{})
+	if err!=nil || len(rankedCandidates)!=2 { t.Fatalf("resolve fair sequential candidates: %#v %v",rankedCandidates,err) }
+	if rankedCandidates[0].ProviderID!=providerB.ID || rankedCandidates[0].RecentBookings30d>rankedCandidates[1].RecentBookings30d {
+		t.Fatalf("lower recent workload must rank first without starving higher-load providers: %#v",rankedCandidates)
+	}
+	providerIDs:=[]string{rankedCandidates[0].ProviderID,rankedCandidates[1].ProviderID}
+	sequentialOffers,err:=store.CreateDispatchOffers(ctx,operator,sequentialOrder.ID,providerIDs,2,time.Now().UTC().Add(10*time.Minute))
 	if err!=nil || len(sequentialOffers)!=2 { t.Fatalf("create sequential candidate queue: %#v %v",sequentialOffers,err) }
+	var rankingEvidenceRaw []byte
+	if err=pool.QueryRow(ctx,`SELECT eligibility_evidence FROM dispatch_round_candidate_evidence WHERE round_id=$1 AND provider_id=$2`,sequentialOffers[0].RoundID,providerA.ID).Scan(&rankingEvidenceRaw);err!=nil { t.Fatal(err) }
+	var rankingEvidence map[string]any
+	if err=json.Unmarshal(rankingEvidenceRaw,&rankingEvidence);err!=nil { t.Fatal(err) }
+	if rankingEvidence["ranking_policy_version"]!=dispatchRankingPolicyVersion || rankingEvidence["recent_bookings_30d"].(float64)<=0 {
+		t.Fatalf("candidate evidence must persist the fairness policy and load inputs: %#v",rankingEvidence)
+	}
 	if sequentialOffers[0].Status!="offered" || sequentialOffers[1].Status!="pending" {
 		t.Fatalf("sequential strategy must expose only its first offer: statuses=%q,%q",sequentialOffers[0].Status,sequentialOffers[1].Status)
 	}
@@ -736,7 +756,7 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 		FanoutLimit:2,OfferTTLSeconds:300,CustomerChoiceTTLSeconds:600,
 	})
 	if err!=nil || customerChoiceConfig.Version!=4 { t.Fatalf("publish customer-choice strategy v4: %#v %v",customerChoiceConfig,err) }
-	customerChoiceOrder,choiceOrderCreated,err:=store.CreateScheduledOrder(ctx,customer,"dispatch-customer-choice-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base.Add(9*time.Hour),"OM","muscat-region","muscat-city","al-khuwair")
+	customerChoiceOrder,choiceOrderCreated,err:=store.CreateScheduledOrder(ctx,customer,"dispatch-customer-choice-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base.Add(10*time.Hour),"OM","muscat-region","muscat-city","al-khuwair")
 	if err!=nil || !choiceOrderCreated { t.Fatalf("create customer-choice order: %#v %v",customerChoiceOrder,err) }
 	customerChoiceOffers,err:=store.CreateDispatchOffers(ctx,operator,customerChoiceOrder.ID,[]string{providerA.ID,providerB.ID},2,time.Now().UTC().Add(10*time.Minute))
 	if err!=nil || len(customerChoiceOffers)!=2 { t.Fatalf("create customer-choice candidates: %#v %v",customerChoiceOffers,err) }
