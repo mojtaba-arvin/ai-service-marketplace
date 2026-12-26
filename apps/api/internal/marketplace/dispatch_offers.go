@@ -19,6 +19,7 @@ var (
 	ErrDispatchOfferExpired = errors.New("dispatch offer has expired")
 	ErrOrderAlreadyAssigned = errors.New("another provider already accepted this order")
 	ErrDispatchStrategyExecutionPending = errors.New("configured dispatch strategy execution is not available yet")
+	ErrDispatchRoundNotFound = errors.New("dispatch round not found")
 )
 
 type DispatchOffer struct {
