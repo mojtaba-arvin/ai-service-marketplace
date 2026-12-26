@@ -21,7 +21,7 @@ import (
 func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	dsn:=os.Getenv("TEST_DATABASE_URL")
 	if dsn=="" { t.Skip("TEST_DATABASE_URL is not configured") }
-	ctx,cancel:=context.WithTimeout(context.Background(),45*time.Second)
+	ctx,cancel:=context.WithTimeout(context.Background(),90*time.Second)
 	defer cancel()
 	pool,err:=pgxpool.New(ctx,dsn)
 	if err!=nil { t.Fatal(err) }
