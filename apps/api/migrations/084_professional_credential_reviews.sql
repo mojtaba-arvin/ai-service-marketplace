@@ -170,7 +170,7 @@ CREATE TABLE trust_credential_evidence_access_events (
     tenant_id text NOT NULL CHECK (length(btrim(tenant_id)) BETWEEN 1 AND 120),
     actor_kind text NOT NULL CHECK (actor_kind IN ('operator','system')),
     actor_identity_id text REFERENCES phone_identities(id) ON DELETE RESTRICT,
-    action text NOT NULL CHECK (action IN ('read','retention_updated','legal_hold_set','legal_hold_released','deletion_claimed','deleted','deletion_failed','reconciled')),
+    action text NOT NULL CHECK (action IN ('read','retention_updated','legal_hold_set','legal_hold_released','deletion_claimed','deleted','deletion_failed','reconciled','key_reencryption_started','key_reencrypted')),
     outcome text NOT NULL CHECK (outcome IN ('success','denied','not_found','storage_missing','failed')),
     reason text NOT NULL DEFAULT '',
     created_at timestamptz NOT NULL DEFAULT now(),
