@@ -25,6 +25,7 @@ var (
 	ErrOccurrenceConflict            = errors.New("growth occurrence lifecycle conflict")
 	ErrOccurrenceLeaseLost           = errors.New("growth occurrence lease is no longer owned by this worker")
 	ErrInvalidOccurrenceFailure      = errors.New("invalid growth occurrence failure disposition")
+	ErrOccurrenceSchemaIncomplete    = errors.New("growth occurrence schema is incomplete")
 	ErrInvalidDueLimit               = errors.New("growth due limit must be explicitly between 1 and 1000")
 )
 
@@ -48,7 +49,7 @@ func NewPostgresRepository(db *pgxpool.Pool) (*PostgresRepository, error) {
 	return &PostgresRepository{DB: db}, nil
 }
 
- // CancelSubscriptionOccurrencesTx is invoked by Pricing's existing cancel
+// CancelSubscriptionOccurrencesTx is invoked by Pricing's existing cancel
  // command in the same transaction. It terminalizes only occurrences for
  // which Orders has not committed an order; committed orders remain replayable.
 func CancelSubscriptionOccurrencesTx(ctx context.Context, tx pgx.Tx, tenantID, subscriptionID string) error {
