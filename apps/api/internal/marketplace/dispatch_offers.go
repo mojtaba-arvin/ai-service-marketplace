@@ -18,6 +18,7 @@ var (
 	ErrDispatchOfferUnavailable = errors.New("dispatch offer is no longer available")
 	ErrDispatchOfferExpired = errors.New("dispatch offer has expired")
 	ErrOrderAlreadyAssigned = errors.New("another provider already accepted this order")
+	ErrDispatchStrategyExecutionPending = errors.New("configured dispatch strategy execution is not available yet")
 )
 
 type DispatchOffer struct {
@@ -136,6 +137,18 @@ func (s *Store) CreateDispatchOffers(ctx context.Context,actor Actor,orderID str
 	`,*priceVersionID,country).Scan(&categoryID,&timezone)
 	if errors.Is(err,pgx.ErrNoRows) { return nil,ErrProviderUnavailable }
 	if err!=nil { return nil,err }
+	var strategyConfigID *string
+	strategyType:=DispatchStrategyBroadcast
+	strategyVersion:=1
+	strategyConfig,strategyErr:=getActiveDispatchStrategyConfigTx(ctx,tx,actor.TenantID,country,categoryID)
+	if strategyErr==nil {
+		if strategyConfig.StrategyType!=DispatchStrategyBroadcast { return nil,ErrDispatchStrategyExecutionPending }
+		if len(providerIDs)>strategyConfig.FanoutLimit { return nil,ErrInvalidDispatchFanout }
+		strategyConfigID=&strategyConfig.ID
+		strategyType=strategyConfig.StrategyType
+		strategyVersion=strategyConfig.Version
+		maxFanout=strategyConfig.FanoutLimit
+	} else if !errors.Is(strategyErr,pgx.ErrNoRows) { return nil,strategyErr }
 	startAt:=scheduledAt.Add(-30*time.Minute).UTC().Truncate(time.Microsecond)
 	endAt:=scheduledAt.Add(30*time.Minute).UTC().Truncate(time.Microsecond)
 	providerIdentityByID:=make(map[string]string,len(providerIDs))
@@ -169,20 +182,29 @@ func (s *Store) CreateDispatchOffers(ctx context.Context,actor Actor,orderID str
 	roundID,err:=newID()
 	if err!=nil { return nil,err }
 	_,err=tx.Exec(ctx,`
-		INSERT INTO dispatch_rounds(id,order_id,round_no,fanout_limit,offer_count,expires_at,created_by_identity_id)
-		VALUES($1,$2,$3,$4,$5,$6,$7)
-	`,roundID,orderID,roundNo,maxFanout,len(providerIDs),expiresAt,actor.SubjectID)
+		INSERT INTO dispatch_rounds(id,order_id,round_no,fanout_limit,offer_count,expires_at,created_by_identity_id,strategy_config_id,strategy_type,strategy_version)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+	`,roundID,orderID,roundNo,maxFanout,len(providerIDs),expiresAt,actor.SubjectID,strategyConfigID,string(strategyType),strategyVersion)
 	if err!=nil { return nil,err }
 	offers:=make([]DispatchOffer,0,len(providerIDs))
-	for _,providerID:=range providerIDs {
+	for position,providerID:=range providerIDs {
+		evidenceID,genErr:=newID()
+		if genErr!=nil { return nil,genErr }
+		evidence,marshalErr:=json.Marshal(map[string]any{"eligible":true,"strategy_type":strategyType,"candidate_position":position+1,"checked_at":now})
+		if marshalErr!=nil { return nil,marshalErr }
+		if _,err=tx.Exec(ctx,`
+			INSERT INTO dispatch_round_candidate_evidence
+				(id,tenant_id,round_id,order_id,strategy_config_id,strategy_version,provider_id,candidate_position,eligibility_evidence)
+			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb)
+		`,evidenceID,orderTenantID,roundID,orderID,strategyConfigID,strategyVersion,providerID,position+1,evidence);err!=nil { return nil,err }
 		id,genErr:=newID()
 		if genErr!=nil { return nil,genErr }
 		var offer DispatchOffer
 		err=tx.QueryRow(ctx,`
-			INSERT INTO dispatch_offers(id,round_id,order_id,provider_id,start_at,end_at,timezone,expires_at)
-			VALUES($1,$2,$3,$4,$5,$6,$7,$8)
+			INSERT INTO dispatch_offers(id,round_id,order_id,provider_id,start_at,end_at,timezone,expires_at,strategy_position)
+			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
 			RETURNING id,round_id,order_id,provider_id,start_at,end_at,timezone,status,expires_at,created_at
-		`,id,roundID,orderID,providerID,startAt,endAt,timezone,expiresAt).Scan(&offer.ID,&offer.RoundID,&offer.OrderID,
+		`,id,roundID,orderID,providerID,startAt,endAt,timezone,expiresAt,position+1).Scan(&offer.ID,&offer.RoundID,&offer.OrderID,
 			&offer.ProviderID,&offer.StartAt,&offer.EndAt,&offer.Timezone,&offer.Status,&offer.ExpiresAt,&offer.CreatedAt)
 		if err!=nil { return nil,err }
 		payload,marshalErr:=json.Marshal(map[string]any{"offer_id":offer.ID,"order_id":orderID,"provider_id":providerID,"expires_at":expiresAt.UTC()})
