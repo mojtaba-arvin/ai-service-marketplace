@@ -1019,8 +1019,12 @@
     "title": "Dispatch strategy and reassignment policies",
     "description": "Support broadcast, sequential offer and customer-choice dispatch strategies.",
     "acceptance": [
-      "Each strategy has bounded offers, expiry and idempotent state transitions.",
-      "Cancellation/timeout reassignment cannot create multiple active assignments."
+      "Strategy configuration is immutable, versioned per tenant/market/category, audited, and pinned by each dispatch round.",
+      "Broadcast, sequential, and customer-choice strategies create bounded offers with immutable candidate evidence and explicit expiry/state transitions.",
+      "Sequential dispatch activates one candidate at a time and advances after decline or expiry only after live eligibility, capacity, availability, membership, and trust rechecks.",
+      "Customer-choice candidates are visible only to the authenticated order owner; one immutable selection per round activates one provider offer and supersedes the rest.",
+      "Timeout, cancellation, and delay release the old assignment and booking with an immutable reason record in one transaction; reassignment is bounded and cannot create multiple active assignments.",
+      "Replacement acceptance reserves the new booking and assignment and binds the order in one transaction; release/reassignment never implies a refund or financial movement."
     ],
     "depends_on": [
       "DISP-003"
@@ -1032,7 +1036,7 @@
     ],
     "passes": false,
     "verified_by": null,
-    "notes": "Added by the full-product scope decomposition on 2026-11-23. not implemented or maintainer-accepted; passes remains false."
+    "notes": "Implementation in draft PR #1112 on work/issue-329-execution. Versioned strategy config, immutable candidate evidence, broadcast/sequential/customer-choice flows, transactional assignment release, and replacement acceptance are implemented with integration coverage. Exact-head CI is pending for the expanded strategy lifecycle; maintainer acceptance remains pending and passes stays false."
   },
   {
     "id": "DISP-005",
