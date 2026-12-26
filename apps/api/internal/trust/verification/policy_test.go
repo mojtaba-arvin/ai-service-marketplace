@@ -54,7 +54,7 @@ func testSetup(t *testing.T, outcome Outcome) (Service, Policy, Requirement, *fa
 func validConsent(now time.Time) *Consent {
 	return &Consent{
 		SubjectRef: "subject:123", Purpose: "identity_check",
-		EvidenceRef: "private://consent/record-123", PolicyVersion: "om-trust-v1",
+		EvidenceRef: "private://consent/record-123", PolicyVersion: "consent-document-v7",
 		GrantedAt: now.Add(-2 * time.Hour),
 	}
 }
