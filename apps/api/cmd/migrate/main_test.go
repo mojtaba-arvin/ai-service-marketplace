@@ -247,7 +247,7 @@ func TestTrustCredentialMigrationCreatesAuditedTablesAndGrants(t *testing.T) {
 
 	for _, constraint := range []string{"operator_action_grants_action_check", "operator_permission_events_action_check"} {
 		var definition string
-		if err := pool.QueryRow(ctx, "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname=$1", constraint).Scan(&definition); err != nil {
+		if err := pool.QueryRow(ctx, "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname=$1 AND connamespace=current_schema()::regnamespace", constraint).Scan(&definition); err != nil {
 			t.Fatalf("read %s: %v", constraint, err)
 		}
 		for _, action := range []string{"trust:credentials:review", "trust:evidence:manage"} {
@@ -263,7 +263,7 @@ func TestTrustCredentialMigrationCreatesAuditedTablesAndGrants(t *testing.T) {
 		"trust_credential_state_change_requires_event",
 	} {
 		var exists bool
-		if err := pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname=$1 AND NOT tgisinternal)", trigger).Scan(&exists); err != nil {
+		if err := pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE t.tgname=$1 AND n.nspname=current_schema() AND NOT t.tgisinternal)", trigger).Scan(&exists); err != nil {
 			t.Fatalf("check trigger %s: %v", trigger, err)
 		}
 		if !exists {
