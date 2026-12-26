@@ -38,4 +38,12 @@ Do not create new refs using these legacy suffix forms.
 
 ## Validation boundary
 
+Validate a proposed ref locally with:
+
+```sh
+python3 scripts/validate_branch_name.py work/issue-123-execution
+```
+
+The same executable validator is resolved by the host pre-tool hook and the read-only create/PR detector. The detector validates the actual PR head ref after branch creation; it does not prevent arbitrary ref creation at the GitHub API boundary.
+
 The local validator checks syntax only. Issue linkage, source provenance, protected paths, owner authorization, merge policy and branch deletion are validated separately. An accepted branch name never grants write authority or bypasses Gateway GH-005 for deletion.
