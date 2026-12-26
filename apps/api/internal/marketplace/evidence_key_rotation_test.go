@@ -35,6 +35,10 @@ func TestEvidenceKeyRotationWorkerPostgres(t *testing.T) {
 		id text PRIMARY KEY,tenant_id text NOT NULL,report_id text NOT NULL,media_type text NOT NULL,
 		deletion_state text NOT NULL)`)
 	if err != nil { t.Fatal(err) }
+	// The production orphan inventory spans both incident and professional
+	// credential evidence; keep the isolated fixture schema representative.
+	_, err = db.Exec(ctx, `CREATE TABLE trust_credential_evidence(id text PRIMARY KEY)`)
+	if err != nil { t.Fatal(err) }
 	_, err = db.Exec(ctx, `CREATE TABLE incident_evidence_access_events(
 		id bigserial PRIMARY KEY,tenant_id text,report_id text,evidence_id text,actor_identity_id text,
 		action text,outcome text,reason_category text,attempt integer NOT NULL DEFAULT 0,created_at timestamptz NOT NULL DEFAULT now())`)
