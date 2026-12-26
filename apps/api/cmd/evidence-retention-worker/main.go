@@ -65,6 +65,9 @@ func main() {
 		if _, err = worker.RunOnce(ctx); err != nil && ctx.Err() == nil {
 			log.Printf("evidence retention cycle failed (category=worker_failure)")
 		}
+		if _, err = worker.RunTrustOnce(ctx); err != nil && ctx.Err() == nil {
+			log.Printf("trust credential evidence retention cycle failed (category=worker_failure)")
+		}
 		if _, err = worker.ReconcileMissing(ctx, worker.BatchSize); err != nil && ctx.Err() == nil {
 			log.Printf("evidence reconciliation failed (category=reconciliation_failure)")
 		}
