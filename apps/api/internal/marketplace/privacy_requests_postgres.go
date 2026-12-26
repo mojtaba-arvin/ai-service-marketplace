@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"sort"
 	"strings"
 	"time"
@@ -215,6 +214,13 @@ func equalPrivacyDigest(a, b []byte) bool {
 	return len(a) == len(b) && string(a) == string(b)
 }
 
+func equalOptionalPrivacyInt(a, b *int) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == *b
+}
+
 func (s *Store) GetPrivacyRequest(ctx context.Context, subjectIdentityID, requestID string) (PrivacyRequest, error) {
 	if s == nil || s.DB == nil || strings.TrimSpace(subjectIdentityID) == "" || strings.TrimSpace(requestID) == "" {
 		return PrivacyRequest{}, ErrPrivacyRequestNotFound
@@ -340,10 +346,14 @@ func (s *Store) RecordPrivacyClassOutcome(ctx context.Context, subjectIdentityID
 	}
 	var disposition PrivacyDisposition
 	var classState string
+	var currentRecordCount *int
+	var currentDigest []byte
+	var currentReason string
 	err = tx.QueryRow(ctx, `
-		SELECT disposition,status FROM identity_privacy_request_classes
+		SELECT disposition,status,record_count,content_sha256,COALESCE(reason_category,'')
+		FROM identity_privacy_request_classes
 		WHERE request_id=$1 AND data_class=$2 FOR UPDATE
-	`, requestID, outcome.DataClass).Scan(&disposition, &classState)
+	`, requestID, outcome.DataClass).Scan(&disposition, &classState, &currentRecordCount, &currentDigest, &currentReason)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrPrivacyRequestNotFound
 	}
@@ -351,6 +361,10 @@ func (s *Store) RecordPrivacyClassOutcome(ctx context.Context, subjectIdentityID
 		return err
 	}
 	if classState != "pending" {
+		if classState == outcome.Status && equalOptionalPrivacyInt(currentRecordCount, outcome.RecordCount) &&
+			equalPrivacyDigest(currentDigest, digest) && currentReason == outcome.ReasonCategory {
+			return tx.Commit(ctx)
+		}
 		return ErrPrivacyRequestStateConflict
 	}
 	if requestType == PrivacyRequestTypeExport {
@@ -431,8 +445,7 @@ func (s *Store) RecordPrivacyExportArtifact(ctx context.Context, subjectIdentity
 	if s == nil || s.DB == nil || strings.TrimSpace(subjectIdentityID) == "" ||
 		strings.TrimSpace(requestID) == "" || strings.TrimSpace(storageRef) == "" ||
 		len(storageRef) > 200 || strings.TrimSpace(encryptionKeyRef) == "" ||
-		len(encryptionKeyRef) > 120 || sizeBytes <= 0 || expiresAt.IsZero() ||
-		!expiresAt.After(time.Now().UTC()) {
+		len(encryptionKeyRef) > 120 || sizeBytes <= 0 || expiresAt.IsZero() {
 		return ErrPrivacyExportIncomplete
 	}
 	digest, err := hex.DecodeString(contentSHA256)
@@ -457,8 +470,15 @@ func (s *Store) RecordPrivacyExportArtifact(ctx context.Context, subjectIdentity
 	if err != nil {
 		return err
 	}
-	if requestType != PrivacyRequestTypeExport || state != "processing" {
+	if requestType != PrivacyRequestTypeExport {
 		return ErrPrivacyRequestStateConflict
+	}
+	var databaseNow time.Time
+	if err = tx.QueryRow(ctx, "SELECT now()").Scan(&databaseNow); err != nil {
+		return err
+	}
+	if !expiresAt.After(databaseNow) {
+		return ErrPrivacyExportIncomplete
 	}
 	var total, completed int
 	if err = tx.QueryRow(ctx, `
@@ -469,6 +489,28 @@ func (s *Store) RecordPrivacyExportArtifact(ctx context.Context, subjectIdentity
 	}
 	if total == 0 || total != completed {
 		return ErrPrivacyExportIncomplete
+	}
+	if state == "completed" {
+		var existingStorageRef, existingKeyRef string
+		var existingDigest []byte
+		var existingSize int64
+		var existingExpiry time.Time
+		err = tx.QueryRow(ctx, `
+			SELECT storage_ref,encryption_key_ref,content_sha256,size_bytes,expires_at
+			FROM identity_privacy_export_artifacts WHERE request_id=$1
+		`, requestID).Scan(&existingStorageRef, &existingKeyRef, &existingDigest, &existingSize, &existingExpiry)
+		if err != nil {
+			return err
+		}
+		if existingStorageRef != storageRef || existingKeyRef != encryptionKeyRef ||
+			existingSize != sizeBytes || !equalPrivacyDigest(existingDigest, digest) ||
+			!existingExpiry.Equal(expiresAt.UTC()) {
+			return ErrPrivacyRequestStateConflict
+		}
+		return tx.Commit(ctx)
+	}
+	if state != "processing" {
+		return ErrPrivacyRequestStateConflict
 	}
 	_, err = tx.Exec(ctx, `
 		INSERT INTO identity_privacy_export_artifacts
@@ -525,10 +567,10 @@ func (s *Store) GetPrivacyExportArtifact(ctx context.Context, subjectIdentityID,
 		return PrivacyExportArtifact{}, err
 	}
 	artifact.ContentSHA256 = hex.EncodeToString(digest)
-	_, err = tx.Exec(ctx, `
+	err = tx.QueryRow(ctx, `
 		UPDATE identity_privacy_export_artifacts SET retrieved_at=COALESCE(retrieved_at,now())
-		WHERE request_id=$1
-	`, requestID)
+		WHERE request_id=$1 RETURNING retrieved_at
+	`, requestID).Scan(&artifact.RetrievedAt)
 	if err != nil {
 		return PrivacyExportArtifact{}, err
 	}
@@ -542,4 +584,3 @@ func (s *Store) GetPrivacyExportArtifact(ctx context.Context, subjectIdentityID,
 	return artifact, nil
 }
 
-var _ = fmt.Sprintf
