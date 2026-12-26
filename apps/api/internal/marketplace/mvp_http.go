@@ -1164,14 +1164,14 @@ func (h *Handler) dispatchOrder(w http.ResponseWriter, r *http.Request) {
 	orderID := parts[3]
 	limit := 3
 	offerTTL := 10*time.Minute
+	choiceTTL := 15*time.Minute
+	strategyType := DispatchStrategyBroadcast
 	config, configErr := h.Store.GetActiveDispatchStrategyConfigForOrder(r.Context(),actor,orderID)
 	if configErr == nil {
-		if config.StrategyType != DispatchStrategyBroadcast {
-			writeError(w,http.StatusConflict,ErrDispatchStrategyExecutionPending.Error())
-			return
-		}
 		limit = config.FanoutLimit
 		offerTTL = time.Duration(config.OfferTTLSeconds)*time.Second
+		choiceTTL = time.Duration(config.CustomerChoiceTTLSeconds)*time.Second
+		strategyType = config.StrategyType
 	} else if !errors.Is(configErr,ErrDispatchStrategyConfigNotFound) {
 		status:=http.StatusInternalServerError
 		if errors.Is(configErr,ErrForbidden) { status=http.StatusForbidden }
@@ -1187,15 +1187,28 @@ func (h *Handler) dispatchOrder(w http.ResponseWriter, r *http.Request) {
 	if len(candidates) < limit { limit=len(candidates) }
 	providerIDs := make([]string,0,limit)
 	for i:=0;i<limit;i++ { providerIDs=append(providerIDs,candidates[i].ProviderID) }
-	offers, err := h.Store.CreateDispatchOffers(r.Context(),actor,orderID,providerIDs,limit,time.Now().UTC().Add(offerTTL))
+	now:=time.Now().UTC()
+	roundTTL:=offerTTL
+	switch strategyType {
+	case DispatchStrategySequential:
+		roundTTL=offerTTL*time.Duration(len(providerIDs))
+		if roundTTL<2*time.Minute { roundTTL=2*time.Minute }
+	case DispatchStrategyCustomerChoice:
+		roundTTL=choiceTTL
+	}
+	if roundTTL>30*time.Minute { roundTTL=30*time.Minute }
+	offers, err := h.Store.CreateDispatchOffers(r.Context(),actor,orderID,providerIDs,limit,now.Add(roundTTL))
 	if err != nil {
 		status:=http.StatusConflict
 		if errors.Is(err,ErrForbidden) { status=http.StatusForbidden }
-		if errors.Is(err,ErrDispatchStrategyExecutionPending) { status=http.StatusConflict }
 		writeError(w,status,err.Error())
 		return
 	}
-	writeJSON(w,http.StatusCreated,map[string]any{"offers":offers})
+	writeJSON(w,http.StatusCreated,map[string]any{
+		"offers":offers,
+		"strategy_type":strategyType,
+		"customer_choice_required":strategyType==DispatchStrategyCustomerChoice,
+	})
 }
 
 func (h *Handler) professionalQualification(w http.ResponseWriter, r *http.Request) {
