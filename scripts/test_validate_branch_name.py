@@ -35,6 +35,10 @@ class ConsumerBranchNamePolicyTests(unittest.TestCase):
         self.assertFalse(is_valid_branch_name("work/issue-0-execution"))
         self.assertFalse(is_valid_branch_name("main/issue-233"))
 
+    def test_accepts_exact_reserved_guard_bootstrap_ref(self) -> None:
+        self.assertTrue(is_valid_branch_name("ci/issue-581-maintainer-authorized-workflow-change-path"))
+        self.assertFalse(is_valid_branch_name("ci/issue-582-maintainer-authorized-workflow-change-path"))
+
     def test_accepts_default_branch(self) -> None:
         self.assertTrue(is_valid_branch_name("main"))
 

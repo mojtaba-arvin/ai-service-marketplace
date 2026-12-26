@@ -16,6 +16,10 @@ GENERATED_BOOTSTRAP_UPDATE = re.compile(
 GENERATED_BOOTSTRAP_ADOPTION = re.compile(
     r"^feat/issue-[1-9][0-9]*-bootstrap-adoption-[0-9a-f]{12}$"
 )
+RESERVED_GOVERNANCE_REFS = {
+    "ci/issue-581-maintainer-authorized-workflow-change-path",
+}
+
 LEGACY_OPEN_REFS = {
     "chore/issue-962-template-update-0-2-23",
     "docs/issue-1019-accept-price-004",
@@ -28,7 +32,7 @@ def is_valid_branch_name(name: str) -> bool:
         return False
     if name == "main":
         return True
-    if name in LEGACY_OPEN_REFS:
+    if name in RESERVED_GOVERNANCE_REFS or name in LEGACY_OPEN_REFS:
         return True
     return any(
         pattern.fullmatch(name)

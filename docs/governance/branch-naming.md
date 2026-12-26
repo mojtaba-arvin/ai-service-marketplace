@@ -21,6 +21,10 @@ The Bootstrap template/adoption workflows create source-addressed branches. Acce
 
 SOURCE_SHA12 is exactly the first 12 lowercase hexadecimal characters of the source commit. These patterns permit naming only; they do not authorize protected-path changes. The Work Item Guard and the repository's trusted authorization helpers remain the sole protected-path gate.
 
+## Reserved guard-bootstrap ref
+
+The exact ref `ci/issue-581-maintainer-authorized-workflow-change-path` is reserved for the one-time trusted-base Work Item Guard bootstrap described by Issue #581. It is not a general branch type and must not be reused for ordinary work.
+
 ## Existing legacy refs
 
 The following open work refs remain accepted until their linked PRs are merged, closed or otherwise retired:
