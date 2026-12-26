@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS identity_privacy_request_classes (
     record_count integer CHECK (record_count IS NULL OR record_count>=0),
     content_sha256 bytea CHECK (content_sha256 IS NULL OR octet_length(content_sha256)=32),
     reason_category text CHECK (reason_category IS NULL OR length(reason_category)<=80),
+    legal_basis_ref text CHECK (legal_basis_ref IS NULL OR length(btrim(legal_basis_ref)) BETWEEN 1 AND 120),
     updated_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY(request_id,data_class)
 );
@@ -93,3 +94,29 @@ DROP TRIGGER IF EXISTS auth_device_trust_revoke ON auth_devices;
 CREATE TRIGGER auth_device_trust_revoke
 AFTER UPDATE OF revoked_at ON auth_devices
 FOR EACH ROW EXECUTE FUNCTION revoke_auth_device_trust_on_device_revoke();
+
+
+-- Append-only metadata audit; never store exported payloads, raw errors or secrets.
+CREATE TABLE IF NOT EXISTS identity_privacy_request_events (
+    id bigserial PRIMARY KEY,
+    request_id text NOT NULL REFERENCES identity_privacy_requests(id) ON DELETE RESTRICT,
+    actor_identity_id text NOT NULL REFERENCES phone_identities(id) ON DELETE RESTRICT,
+    event_type text NOT NULL CHECK (event_type IN ('request_created','class_outcome','export_artifact_created','export_artifact_retrieved')),
+    request_state text NOT NULL CHECK (request_state IN ('pending','processing','blocked','partial','completed','failed')),
+    data_class text CHECK (data_class IS NULL OR length(data_class)<=80),
+    policy_version text NOT NULL CHECK (length(btrim(policy_version)) BETWEEN 1 AND 80),
+    reason_category text CHECK (reason_category IS NULL OR length(reason_category)<=80),
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS identity_privacy_request_events_request_idx
+    ON identity_privacy_request_events(request_id,created_at,id);
+
+CREATE OR REPLACE FUNCTION prevent_identity_privacy_request_event_mutation()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'identity privacy request events are append-only';
+END $$;
+DROP TRIGGER IF EXISTS identity_privacy_request_events_immutable ON identity_privacy_request_events;
+CREATE TRIGGER identity_privacy_request_events_immutable
+BEFORE UPDATE OR DELETE ON identity_privacy_request_events
+FOR EACH ROW EXECUTE FUNCTION prevent_identity_privacy_request_event_mutation();
