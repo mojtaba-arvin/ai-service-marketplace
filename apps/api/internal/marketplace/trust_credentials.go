@@ -118,6 +118,16 @@ func (s *Store) StartTrustCredentialCheck(
 	}
 	defer tx.Rollback(ctx)
 
+	// Serialize the same tenant/subject/idempotency tuple before checking for
+	// an existing result or invoking an external provider. Length prefixes
+	// keep the PostgreSQL text key unambiguous without embedding NUL bytes.
+	lockKey := fmt.Sprintf("%d:%s%d:%s%d:%s",
+		len(actor.TenantID), actor.TenantID, len(actor.SubjectID), actor.SubjectID,
+		len(idempotencyKey), idempotencyKey)
+	if _, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", lockKey); err != nil {
+		return ProfessionalCredentialView{}, err
+	}
+
 	// A replay returns the original result without making another provider call
 	// or requiring consent to be re-granted for the already completed request.
 	existing, err := scanTrustCredentialRecord(tx.QueryRow(ctx, trustCredentialSelect+`
