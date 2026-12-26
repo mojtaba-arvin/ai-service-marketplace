@@ -159,8 +159,14 @@ func TestPrivacyRequestPostgresDeletionRequiresExplicitRetainBasis(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if final.State != "completed" || final.CompletedAt == nil ||
-		final.Classes[1].LegalBasisRef != "legal-policy-ref-2026-01" {
+	retentionEvidenceFound := false
+	for _, class := range final.Classes {
+		if class.DataClass == "finance.ledger" && class.Disposition == PrivacyDispositionRetain &&
+			class.Status == "retained" && class.LegalBasisRef == "legal-policy-ref-2026-01" {
+			retentionEvidenceFound = true
+		}
+	}
+	if final.State != "completed" || final.CompletedAt == nil || !retentionEvidenceFound {
 		t.Fatalf("deletion request did not complete with explicit retention evidence: %+v", final)
 	}
 }
