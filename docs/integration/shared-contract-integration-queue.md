@@ -181,3 +181,12 @@ The completed exclusive shared paths were:
 The module-private Trust application, persistence, provider-neutral configuration, encrypted evidence, retention/key-rotation integration and tests were merged in the same PR. Exact-head Go race, PostgreSQL/browser/backup-restore E2E, full Compose, production image, CodeQL, dependency review, Work Item Guard, branch-name and commit-identity checks passed.
 
 The allocation is now released; no active #235 reservation remains. The merge does not authorize feature acceptance, live provider credentials, legal-policy defaults, production provider activation, or host-side retention/key rotation. Those remain separate adopter/operational acceptance boundaries.
+
+
+## Next serialized shared-path reservations — 2026-12-26
+
+The #232 coordinator allocation records the next two migrations after the completed 084 transaction:
+- **Migration 085 / #329** — Dispatch-owned strategy configuration, reassignment state and Dispatch-owned HTTP/API paths. Reserved branch: `feature/issue-329-policy-driven-strategies-and-reassignment`. It may begin after 084 is merged and released; all existing tenant, provider eligibility, consent and authorization gates remain mandatory.
+- **Migration 086 / #313** — Market-scoped feature-flag configuration and the initial admin route shell. Reserved branch: `feature/issue-313-market-feature-flags`. It follows #329/085 and must not reuse migration 034.
+
+These are sequential reservations, not parallel permission to edit shared migration-runner, OpenAPI or route-registry paths. #714 / Professional Academy persistence has no migration allocation yet; submit its proposal to #232 after the existing reservations are reconciled. No feature acceptance fields or production activation are implied.
