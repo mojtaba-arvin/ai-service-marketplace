@@ -11,11 +11,14 @@ Thank you for helping improve this open-source marketplace platform. Contributio
 
 ## Issue and branch contract
 
-- Canonical branch format: `<type>/issue-<number>-<slug>`.
-- Allowed type prefixes: `feature`, `fix`, `docs`, `refactor`, `test`, `build`, `ci`, `chore`, `perf`, and `revert`; the slug is lowercase kebab-case.
-- Every implementation Issue must contain `Branch: <type>/issue-<number>-<slug>` and `Base: main` before work starts; the branch number must match the Issue number.
+- Canonical human execution ref: `work/issue-N-execution`.
+- Recovery ref: `work/issue-N-recovery-K`, only when the primary ref is demonstrably unrecoverable and the recovery number is reserved on the same Issue.
+- Every implementation Issue must contain the exact `Branch: work/issue-N-execution` and `Base: main` values before work starts; the branch number must match the Issue.
+- The Issue title's Conventional Commit type remains in the title and is not copied into ordinary execution branch names.
+- Bootstrap-generated source-addressed refs, the exact reserved governance ref, and named legacy refs are narrow exceptions documented in [the consumer branch policy](docs/governance/branch-naming.md); do not reuse them for ordinary work.
 - Keep one implementation Issue per worker branch. Parent/epic Issues are tracking-only and delegate work to child task Issues with their own Branch/Base pair.
-- If the reservation is missing, already belongs to another Issue, or does not match the Issue, stop and request supervisor reconciliation; never invent or rename a branch.
+- The Issue reservation is authoritative for the worker. If it is missing, already belongs to another Issue, or does not match the exact ref, reconcile the Issue before creating a branch.
+- [The consumer branch policy](docs/governance/branch-naming.md) and `scripts/validate_branch_name.py` define the accepted syntax. The local hook and PR/create workflow validate it; these checks do not replace branch protection or authorize deletion.
 
 ## Issue title convention
 

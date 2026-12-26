@@ -11,6 +11,8 @@ Use the repository branch-lifecycle contract exactly:
 
 The issue number is the stable identity. Do not add title, agent, date, session or task slugs to ordinary execution refs.
 
+Before creating a ref, the implementation Issue must reserve the exact `Branch: work/issue-N-execution` and `Base: main` values. Recovery reservations must use the exact unused `work/issue-N-recovery-K` value on the same Issue and include evidence that the primary ref is unrecoverable. The Issue title's Conventional Commit type is not encoded in the ordinary execution ref.
+
 ## Generated Bootstrap transaction refs
 
 The Bootstrap template/adoption workflows create source-addressed branches. Accept only these exact generated shapes:
@@ -35,5 +37,13 @@ The following open work refs remain accepted until their linked PRs are merged, 
 Do not create new refs using these legacy suffix forms.
 
 ## Validation boundary
+
+Validate a proposed ref locally with:
+
+```sh
+python3 scripts/validate_branch_name.py work/issue-123-execution
+```
+
+The same executable validator is resolved by the host pre-tool hook and the read-only create/PR detector. The detector validates the actual PR head ref after branch creation; it does not prevent arbitrary ref creation at the GitHub API boundary.
 
 The local validator checks syntax only. Issue linkage, source provenance, protected paths, owner authorization, merge policy and branch deletion are validated separately. An accepted branch name never grants write authority or bypasses Gateway GH-005 for deletion.

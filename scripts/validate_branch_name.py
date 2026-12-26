@@ -7,6 +7,7 @@ validate issue linkage, or mutate refs.
 from __future__ import annotations
 
 import re
+import sys
 
 ISSUE_EXECUTION = re.compile(r"^work/issue-[1-9][0-9]*-execution$")
 ISSUE_RECOVERY = re.compile(r"^work/issue-[1-9][0-9]*-recovery-[1-9][0-9]*$")
@@ -43,3 +44,24 @@ def is_valid_branch_name(name: str) -> bool:
             GENERATED_BOOTSTRAP_ADOPTION,
         )
     )
+
+def main() -> int:
+    """Validate one branch name for local preflight."""
+    if len(sys.argv) != 2:
+        print("Usage: python3 scripts/validate_branch_name.py <branch-name>", file=sys.stderr)
+        return 2
+    name = sys.argv[1]
+    if is_valid_branch_name(name):
+        print(f"Accepted branch name: {name}")
+        return 0
+    print(
+        f"Rejected branch name: {name!r}. Ordinary work must use "
+        "work/issue-N-execution; documented recovery uses work/issue-N-recovery-K. "
+        "See docs/governance/branch-naming.md.",
+        file=sys.stderr,
+    )
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
