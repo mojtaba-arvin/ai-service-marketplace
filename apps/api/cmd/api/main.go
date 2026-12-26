@@ -18,6 +18,7 @@ import (
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/marketplace/b2bintegration"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/messaging/notifications"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/observability"
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/trust/verification"
 )
 
 func requiredSecret(name string) []byte {
@@ -96,7 +97,16 @@ func main() {
 	if strings.TrimSpace(os.Getenv("CONSENT_POLICIES_JSON")) == "" {
 		log.Printf("CONSENT_POLICIES_JSON is not configured; purpose-specific consent operations fail closed")
 	}
-	store := &marketplace.Store{DB: pool}
+	trustRuntime, err := verification.LoadRuntime(ctx, pool, os.Getenv("TRUST_VERIFICATION_CONFIG_JSON"), map[string]verification.Adapter{})
+	if err != nil {
+		log.Fatalf("configure trust credential verification: %v", err)
+	}
+	if strings.TrimSpace(os.Getenv("TRUST_VERIFICATION_CONFIG_JSON")) == "" {
+		log.Printf("TRUST_VERIFICATION_CONFIG_JSON is not configured; no service categories are classified as restricted by TRUST-008")
+	} else if unavailable := trustRuntime.UnavailablePolicyCount(); unavailable > 0 {
+		log.Printf("TRUST-008 has %d restricted market/locale policies unavailable; dispatch remains fail-closed for their categories", unavailable)
+	}
+	store := &marketplace.Store{DB: pool, TrustRuntime: trustRuntime, ConsentService: consentService}
 	referralService, err := marketplace.NewGrowthReferralAttributor(pool)
 	if err != nil { log.Fatalf("configure referral service: %v", err) }
 	appEnv := os.Getenv("APP_ENV")

@@ -24,6 +24,9 @@ func(s *deletionTestStorage)ListObjectFingerprints(ctx context.Context,after str
  sort.Strings(fingerprints);if len(fingerprints)>limit{return fingerprints[:limit],fingerprints[limit-1],nil};return fingerprints,"",nil
 }
 
+
+func timePtr(value time.Time) *time.Time { return &value }
+
 func TestEvidenceDeletionWorkerPostgresRetryHoldMissingAndConcurrency(t *testing.T){
  dsn:=os.Getenv("TEST_DATABASE_URL");if dsn==""{t.Skip("TEST_DATABASE_URL is not configured")}
  ctx,cancel:=context.WithTimeout(context.Background(),30*time.Second);defer cancel()
@@ -48,6 +51,20 @@ func TestEvidenceDeletionWorkerPostgresRetryHoldMissingAndConcurrency(t *testing
  _,err=db.Exec(ctx,`CREATE TABLE incident_evidence_orphan_events(
  id bigserial PRIMARY KEY,fingerprint text NOT NULL,action text NOT NULL,actor_identity_id text NOT NULL,
  reason_category text NOT NULL,created_at timestamptz NOT NULL DEFAULT now())`)
+ if err!=nil{t.Fatal(err)}
+ _,err=db.Exec(ctx,`CREATE TABLE trust_credential_evidence(
+ id text PRIMARY KEY,tenant_id text NOT NULL,retention_expires_at timestamptz,legal_hold boolean NOT NULL,
+ deletion_state text NOT NULL,deletion_attempts integer NOT NULL DEFAULT 0,deletion_claim_token text,
+ deletion_claimed_until timestamptz,deleted_at timestamptz,deletion_error_category text NOT NULL DEFAULT '',
+ created_at timestamptz NOT NULL DEFAULT now(),updated_at timestamptz NOT NULL DEFAULT now(),
+ CHECK ((deletion_state='pending' AND deletion_claim_token IS NOT NULL AND deletion_claimed_until IS NOT NULL)
+   OR (deletion_state<>'pending' AND deletion_claim_token IS NULL AND deletion_claimed_until IS NULL)),
+ CHECK ((deletion_state='deleted')=(deleted_at IS NOT NULL)))`)
+ if err!=nil{t.Fatal(err)}
+ _,err=db.Exec(ctx,`CREATE TABLE trust_credential_evidence_access_events(
+ id text PRIMARY KEY,evidence_id text NOT NULL,credential_id text,tenant_id text NOT NULL,
+ actor_kind text NOT NULL,actor_identity_id text,action text NOT NULL,outcome text NOT NULL,
+ reason text NOT NULL,created_at timestamptz NOT NULL DEFAULT now())`)
  if err!=nil{t.Fatal(err)}
  now:=time.Now().UTC()
  ids:=[]string{"11111111111111111111111111111111","22222222222222222222222222222222","33333333333333333333333333333333","44444444444444444444444444444444","66666666666666666666666666666666"}
@@ -82,6 +99,58 @@ func TestEvidenceDeletionWorkerPostgresRetryHoldMissingAndConcurrency(t *testing
  if audit!=1{t.Fatalf("failure audit count=%d, want 1",audit)}
  if err=db.QueryRow(ctx,"SELECT count(*) FROM incident_evidence_access_events WHERE action='deletion_succeeded' AND outcome='success'").Scan(&audit);err!=nil{t.Fatal(err)}
  if audit!=3{t.Fatalf("success audit count=%d, want 3 (including already absent object and retry)",audit)}
+
+ // Trust credential evidence uses the same explicit retention setting, claim
+ // fencing, legal-hold behavior, and opaque audit outcomes.
+ trustIDs:=[]string{
+  "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "cccccccccccccccccccccccccccccccc",
+  "dddddddddddddddddddddddddddddddd",
+  "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  "ffffffffffffffffffffffffffffffff",
+ }
+ trustRows:=[]struct{id string; expiry any; hold bool; state string; lease *time.Time}{
+  {trustIDs[0],now.Add(-time.Hour),false,"active",nil},
+  {trustIDs[1],now.Add(-time.Hour),true,"active",nil},
+  {trustIDs[2],nil,false,"active",nil},
+  {trustIDs[3],now.Add(-time.Hour),false,"pending",timePtr(now.Add(-time.Hour))},
+  {trustIDs[4],now.Add(-time.Hour),false,"active",nil},
+ }
+ for _,row:=range trustRows{
+  var token any
+  if row.state=="pending"{token="stale-trust-claim"}
+  _,err=db.Exec(ctx,`INSERT INTO trust_credential_evidence(id,tenant_id,retention_expires_at,legal_hold,deletion_state,deletion_claim_token,deletion_claimed_until)
+   VALUES($1,'tenant-a',$2,$3,$4,$5,$6)`,row.id,row.expiry,row.hold,row.state,token,row.lease)
+  if err!=nil{t.Fatal(err)}
+ }
+ storage.mu.Lock()
+ storage.objects[trustIDs[0]]=true
+ storage.objects[trustIDs[1]]=true
+ storage.objects[trustIDs[2]]=true
+ storage.objects[trustIDs[4]]=true
+ storage.failIDs[trustIDs[4]]=true
+ storage.mu.Unlock()
+ trustProcessed,err:=w.RunTrustOnce(ctx);if err!=nil{t.Fatal(err)}
+ if trustProcessed!=3{t.Fatalf("trust evidence first pass processed=%d, want 3",trustProcessed)}
+ for _,id:=range []string{trustIDs[0],trustIDs[3]}{
+  if err=db.QueryRow(ctx,"SELECT deletion_state FROM trust_credential_evidence WHERE id=$1",id).Scan(&state);err!=nil{t.Fatal(err)}
+  if state!="deleted"{t.Fatalf("trust evidence %s state=%s, want deleted",id,state)}
+ }
+ if err=db.QueryRow(ctx,"SELECT deletion_state FROM trust_credential_evidence WHERE id=$1",trustIDs[4]).Scan(&state);err!=nil{t.Fatal(err)}
+ if state!="active"{t.Fatalf("retryable trust evidence state=%s, want active",state)}
+ if err=db.QueryRow(ctx,"SELECT deletion_state FROM trust_credential_evidence WHERE id=$1",trustIDs[1]).Scan(&state);err!=nil{t.Fatal(err)}
+ if state!="active"{t.Fatalf("trust legal hold state=%s, want active",state)}
+ if err=db.QueryRow(ctx,"SELECT deletion_state FROM trust_credential_evidence WHERE id=$1",trustIDs[2]).Scan(&state);err!=nil{t.Fatal(err)}
+ if state!="active"{t.Fatalf("trust evidence without explicit retention state=%s, want active",state)}
+ storage.mu.Lock();delete(storage.failIDs,trustIDs[4]);storage.mu.Unlock()
+ trustProcessed,err=w.RunTrustOnce(ctx);if err!=nil{t.Fatal(err)}
+ if trustProcessed!=1{t.Fatalf("trust evidence retry processed=%d, want 1",trustProcessed)}
+ if err=db.QueryRow(ctx,"SELECT deletion_state FROM trust_credential_evidence WHERE id=$1",trustIDs[4]).Scan(&state);err!=nil{t.Fatal(err)}
+ if state!="deleted"{t.Fatalf("retried trust evidence state=%s, want deleted",state)}
+ if err=db.QueryRow(ctx,"SELECT count(*) FROM trust_credential_evidence_access_events WHERE evidence_id=$1 AND action='deletion_claimed'",trustIDs[4]).Scan(&audit);err!=nil{t.Fatal(err)}
+ if audit!=2{t.Fatalf("trust deletion claim audit count=%d, want 2",audit)}
+ if err=db.QueryRow(ctx,"SELECT count(*) FROM trust_credential_evidence_access_events WHERE evidence_id=$1 AND action='deletion_failed'",trustIDs[4]).Scan(&audit);err!=nil{t.Fatal(err)}
+ if audit!=1{t.Fatalf("trust deletion failure audit count=%d, want 1",audit)}
  // Two independent workers race on one pending row; SKIP LOCKED/claim tokens
  // ensure only one storage deletion is needed for the same lease window.
  _,err=db.Exec(ctx,`INSERT INTO incident_evidence(id,tenant_id,report_id,retention_expires_at,legal_hold,deletion_state) VALUES($1,'tenant-a','report-a',$2,false,'active')`, "55555555555555555555555555555555",now.Add(-time.Hour));if err!=nil{t.Fatal(err)}

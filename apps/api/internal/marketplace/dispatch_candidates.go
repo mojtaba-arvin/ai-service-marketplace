@@ -118,6 +118,21 @@ func (s *Store) FindDispatchCandidates(ctx context.Context, actor Actor, categor
 	if err != nil {
 		return nil, err
 	}
+	marketID := strings.ToUpper(strings.TrimSpace(country))
+	if s.TrustRuntime != nil {
+		_, restricted, _ := s.TrustRuntime.Resolve(actor.TenantID, marketID, "", categoryID)
+		if restricted {
+			locale, _, localeErr := defaultNotificationLocaleTx(ctx, tx, marketID)
+			if localeErr != nil {
+				return nil, localeErr
+			}
+			candidates, err = s.filterTrustDispatchCandidatesTx(ctx, tx, actor.TenantID,
+				marketID, locale, categoryID, candidates)
+			if err != nil {
+				return nil, err
+			}
+		}
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
@@ -210,6 +225,21 @@ func (s *Store) FindDispatchCandidatesForOrder(ctx context.Context, actor Actor,
 		country, region, city, area, startAt, endAt)
 	if err != nil {
 		return nil, err
+	}
+	marketID := strings.ToUpper(strings.TrimSpace(country))
+	if s.TrustRuntime != nil {
+		_, restricted, _ := s.TrustRuntime.Resolve(actor.TenantID, marketID, "", categoryID)
+		if restricted {
+			locale, _, localeErr := defaultNotificationLocaleTx(ctx, tx, marketID)
+			if localeErr != nil {
+				return nil, localeErr
+			}
+			candidates, err = s.filterTrustDispatchCandidatesTx(ctx, tx, actor.TenantID,
+				marketID, locale, categoryID, candidates)
+			if err != nil {
+				return nil, err
+			}
+		}
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err

@@ -26,6 +26,8 @@ const (
 	ActionDispatchOfferRespond Action = "dispatch:offer:respond"
 	ActionProfileUpdate     Action = "profile:update"
 	ActionProviderVerify    Action = "provider:verify"
+	ActionTrustCredentialReview Action = "trust:credentials:review"
+	ActionTrustEvidenceManage Action = "trust:evidence:manage"
 	ActionCaseRead          Action = "case:read"
 	ActionIncidentReview    Action = "incident:review"
 	ActionIncidentEvidenceManage Action = "incident:evidence:manage"

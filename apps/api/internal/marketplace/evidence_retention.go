@@ -257,7 +257,7 @@ func (w *EvidenceDeletionWorker) ReconcileOrphans(ctx context.Context, limit int
 	}
 
 	known := make(map[string]struct{})
-	rows, err := w.DB.Query(ctx, "SELECT id FROM incident_evidence")
+	rows, err := w.DB.Query(ctx, "SELECT id FROM incident_evidence UNION SELECT id FROM trust_credential_evidence")
 	if err != nil {
 		return 0, err
 	}
@@ -378,4 +378,207 @@ func (w *EvidenceDeletionWorker) ReconcileOrphans(ctx context.Context, limit int
 		after = next
 	}
 	return detected, nil
+}
+
+type trustCredentialEvidenceClaim struct {
+	id string
+	tenant string
+	token string
+	attempt int
+}
+
+// RunTrustOnce applies the same explicitly configured retention policy and
+// claim-fenced deletion protocol to private professional credential evidence.
+func (w *EvidenceDeletionWorker) RunTrustOnce(ctx context.Context) (int, error) {
+	if err := w.valid(); err != nil {
+		return 0, err
+	}
+	now := w.workerNow()
+	tx, err := w.DB.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback(ctx)
+
+	rows, err := tx.Query(ctx, `
+		SELECT id,tenant_id,deletion_attempts
+		FROM trust_credential_evidence
+		WHERE legal_hold=false AND (
+			(deletion_state='active' AND retention_expires_at IS NOT NULL AND retention_expires_at<=$1)
+			OR (deletion_state='pending' AND (deletion_claimed_until IS NULL OR deletion_claimed_until<=$1))
+		)
+		ORDER BY retention_expires_at NULLS LAST,created_at,id
+		LIMIT $2 FOR UPDATE SKIP LOCKED
+	`, now, w.BatchSize)
+	if err != nil {
+		return 0, err
+	}
+	claims := make([]trustCredentialEvidenceClaim, 0, w.BatchSize)
+	for rows.Next() {
+		var claim trustCredentialEvidenceClaim
+		if err = rows.Scan(&claim.id, &claim.tenant, &claim.attempt); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		claim.token, err = newID()
+		if err != nil {
+			rows.Close()
+			return 0, err
+		}
+		if claim.attempt < 2147483647 {
+			claim.attempt++
+		}
+		claims = append(claims, claim)
+	}
+	if err = rows.Err(); err != nil {
+		rows.Close()
+		return 0, err
+	}
+	rows.Close()
+
+	for _, claim := range claims {
+		_, err = tx.Exec(ctx, `
+			UPDATE trust_credential_evidence
+			SET deletion_state='pending',
+			    deletion_attempts=LEAST(deletion_attempts+1,2147483647),
+			    deletion_claim_token=$2,deletion_claimed_until=$3,updated_at=$4
+			WHERE id=$1
+		`, claim.id, claim.token, now.Add(w.Lease), now)
+		if err != nil {
+			return 0, err
+		}
+		if err = insertSystemTrustEvidenceAccessEvent(ctx, tx, claim.id, claim.tenant,
+			"deletion_claimed", "success", "retention_expired"); err != nil {
+			return 0, err
+		}
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return 0, err
+	}
+
+	done := 0
+	for _, claim := range claims {
+		if err = ctx.Err(); err != nil {
+			return done, err
+		}
+		confirmTx, beginErr := w.DB.BeginTx(ctx, pgx.TxOptions{})
+		if beginErr != nil {
+			return done, beginErr
+		}
+		var expiry, leaseUntil *time.Time
+		var legalHold bool
+		beginErr = confirmTx.QueryRow(ctx, `
+			SELECT retention_expires_at,legal_hold,deletion_claimed_until
+			FROM trust_credential_evidence
+			WHERE id=$1 AND tenant_id=$2 AND deletion_state='pending' AND deletion_claim_token=$3
+			FOR UPDATE
+		`, claim.id, claim.tenant, claim.token).Scan(&expiry, &legalHold, &leaseUntil)
+			if errors.Is(beginErr, pgx.ErrNoRows) {
+				_ = confirmTx.Rollback(ctx)
+				done++
+				continue
+			}
+		if beginErr != nil {
+				_ = confirmTx.Rollback(ctx)
+				return done, beginErr
+			}
+		eligible := !legalHold && expiry != nil && !expiry.After(w.workerNow()) &&
+			leaseUntil != nil && leaseUntil.After(w.workerNow())
+		if !eligible {
+			if _, beginErr = confirmTx.Exec(ctx, `
+				UPDATE trust_credential_evidence
+				SET deletion_state='active',deletion_claim_token=NULL,
+				    deletion_claimed_until=NULL,updated_at=now()
+				WHERE id=$1 AND tenant_id=$2 AND deletion_state='pending' AND deletion_claim_token=$3
+			`, claim.id, claim.tenant, claim.token); beginErr != nil {
+				_ = confirmTx.Rollback(ctx)
+				return done, beginErr
+			}
+			if beginErr = insertSystemTrustEvidenceAccessEvent(ctx, confirmTx, claim.id, claim.tenant,
+				"deletion_failed", "failed", "state_conflict"); beginErr != nil {
+				_ = confirmTx.Rollback(ctx)
+				return done, beginErr
+			}
+			if beginErr = confirmTx.Commit(ctx); beginErr != nil {
+				return done, beginErr
+			}
+			done++
+			continue
+		}
+		if beginErr = confirmTx.Commit(ctx); beginErr != nil {
+			return done, beginErr
+		}
+
+		deleteErr := w.Storage.Delete(ctx, claim.id)
+		if deleteErr == nil || errors.Is(deleteErr, os.ErrNotExist) {
+			finalTx, finalErr := w.DB.BeginTx(ctx, pgx.TxOptions{})
+			if finalErr != nil {
+				return done, finalErr
+			}
+			tag, finalErr := finalTx.Exec(ctx, `
+				UPDATE trust_credential_evidence
+				SET deletion_state='deleted',deleted_at=COALESCE(deleted_at,now()),
+				    deletion_claim_token=NULL,deletion_claimed_until=NULL,
+				    deletion_error_category='',updated_at=now()
+				WHERE id=$1 AND tenant_id=$2 AND deletion_state='pending'
+				  AND deletion_claim_token=$3 AND legal_hold=false
+			`, claim.id, claim.tenant, claim.token)
+			if finalErr == nil && tag.RowsAffected() != 1 {
+				finalErr = errors.New("trust evidence deletion claim lost")
+			}
+			reason := "retention_expired"
+			if errors.Is(deleteErr, os.ErrNotExist) {
+				reason = "missing_object"
+			}
+			if finalErr == nil {
+				finalErr = insertSystemTrustEvidenceAccessEvent(ctx, finalTx, claim.id, claim.tenant,
+					"deleted", "success", reason)
+			}
+			if finalErr != nil {
+				_ = finalTx.Rollback(ctx)
+				return done, finalErr
+			}
+			if finalErr = finalTx.Commit(ctx); finalErr != nil {
+				return done, finalErr
+			}
+		} else {
+			failTx, failErr := w.DB.BeginTx(ctx, pgx.TxOptions{})
+			if failErr != nil {
+				return done, failErr
+			}
+			_, failErr = failTx.Exec(ctx, `
+				UPDATE trust_credential_evidence
+				SET deletion_state='active',deletion_claim_token=NULL,deletion_claimed_until=NULL,
+				    deletion_error_category='storage_failure',updated_at=now()
+				WHERE id=$1 AND tenant_id=$2 AND deletion_state='pending' AND deletion_claim_token=$3
+			`, claim.id, claim.tenant, claim.token)
+			if failErr == nil {
+				failErr = insertSystemTrustEvidenceAccessEvent(ctx, failTx, claim.id, claim.tenant,
+					"deletion_failed", "failed", "deletion_retry")
+			}
+			if failErr != nil {
+				_ = failTx.Rollback(ctx)
+				return done, failErr
+			}
+			if failErr = failTx.Commit(ctx); failErr != nil {
+				return done, failErr
+			}
+		}
+		done++
+	}
+	return done, nil
+}
+
+func insertSystemTrustEvidenceAccessEvent(ctx context.Context, tx pgx.Tx, evidenceID, tenantID, action, outcome, reason string) error {
+	id, err := newID()
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `
+		INSERT INTO trust_credential_evidence_access_events (
+			id,evidence_id,credential_id,tenant_id,actor_kind,actor_identity_id,
+			action,outcome,reason,created_at
+		) VALUES ($1,$2,NULL,$3,'system',NULL,$4,$5,$6,now())
+	`, id, evidenceID, tenantID, action, outcome, reason)
+	return err
 }
