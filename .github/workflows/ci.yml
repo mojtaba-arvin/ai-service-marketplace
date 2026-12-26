@@ -18,6 +18,10 @@ on:
         required: false
         default: false
         type: boolean
+      request_nonce:
+        description: "Unique no-op token for safely repeating an exact-ref Gateway CI dispatch"
+        required: false
+        type: string
 
 permissions:
   contents: read
