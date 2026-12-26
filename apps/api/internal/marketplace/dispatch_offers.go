@@ -361,6 +361,12 @@ func (s *Store) DeclineDispatchOffer(ctx context.Context,actor Actor,offerID str
 	var identityID,tenantID,status,orderTenantID,roundID string
 	var expiresAt time.Time
 	var orderID string
+	err=tx.QueryRow(ctx,`SELECT order_id FROM dispatch_offers WHERE id=$1`,offerID).Scan(&orderID)
+	if errors.Is(err,pgx.ErrNoRows) { return ErrDispatchOfferUnavailable }
+	if err!=nil { return err }
+	var lockedOrderID string
+	if err=tx.QueryRow(ctx,`SELECT id FROM orders WHERE id=$1 FOR UPDATE`,orderID).Scan(&lockedOrderID);errors.Is(err,pgx.ErrNoRows) { return ErrOrderNotFound }
+	if err!=nil { return err }
 	err=tx.QueryRow(ctx,`
 		SELECT p.identity_id,p.tenant_id,off.status,off.expires_at,off.round_id,off.order_id,o.tenant_id
 		FROM dispatch_offers off JOIN provider_profiles p ON p.id=off.provider_id
