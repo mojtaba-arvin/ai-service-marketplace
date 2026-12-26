@@ -693,6 +693,18 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM provider_bookings WHERE order_id=$1 AND status='booked'`,otherOrder.ID).Scan(&currentBookingCount);err!=nil || currentBookingCount!=1 {
 		t.Fatalf("exactly one replacement booking must be active: count=%d err=%v",currentBookingCount,err)
 	}
+	secondRelease,secondReleased,err:=store.ReleaseDispatchAssignment(ctx,operator,otherOrder.ID,"cancellation","customer cancelled after replacement provider accepted")
+	if err!=nil || !secondReleased || secondRelease.ID==release.ID {
+		t.Fatalf("cancellation must release the current replacement assignment: %#v released=%v err=%v",secondRelease,secondReleased,err)
+	}
+	repeatedCancellation,repeatedCancellationReleased,err:=store.ReleaseDispatchAssignment(ctx,operator,otherOrder.ID,"cancellation","retry after cancellation release")
+	if err!=nil || repeatedCancellationReleased || repeatedCancellation.ID!=secondRelease.ID {
+		t.Fatalf("repeated cancellation release must be idempotent: %#v released=%v err=%v",repeatedCancellation,repeatedCancellationReleased,err)
+	}
+	var totalReleaseEvents int
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE event_type='dispatch.assignment_released' AND aggregate_id IN (SELECT id FROM dispatch_assignment_releases WHERE order_id=$1)`,otherOrder.ID).Scan(&totalReleaseEvents);err!=nil || totalReleaseEvents!=2 {
+		t.Fatalf("each actual release must emit one event and retries none: count=%d err=%v",totalReleaseEvents,err)
+	}
 
 	// Add a recent booking for provider A so the fair candidate order prefers the lower-load provider B.
 	fairnessLoadOrder,fairnessOrderCreated,err:=store.CreateScheduledOrder(ctx,customer,"dispatch-fairness-load-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base.Add(5*time.Hour),"OM","muscat-region","muscat-city","al-khuwair")
