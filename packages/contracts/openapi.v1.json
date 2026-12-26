@@ -12286,6 +12286,79 @@
           }
         ]
       }
+    },
+    "/v1/operator/orders/{order_id}/reassign": {
+      "post": {
+        "summary": "Release an accepted provider assignment for bounded reassignment",
+        "operationId": "release_dispatch_assignment",
+        "tags": [
+          "Marketplace"
+        ],
+        "description": "Requires an active same-tenant operator and the existing order:assign grant. Records an immutable release reason, cancels the previous provider booking, releases the active assignment and clears the order's provider binding in one transaction. Reassignment attempts are bounded. This operation does not issue refunds or move funds.",
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DispatchAssignmentReleaseInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Assignment released; repeated requests for the same released assignment return the original release",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DispatchAssignmentReleaseResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -18105,6 +18178,96 @@
         "properties": {
           "config": {
             "$ref": "#/components/schemas/DispatchStrategyConfig"
+          }
+        }
+      },
+      "DispatchAssignmentReleaseInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reason",
+          "reason_detail"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "timeout",
+              "cancellation",
+              "delay"
+            ]
+          },
+          "reason_detail": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      },
+      "DispatchAssignmentRelease": {
+        "type": "object",
+        "required": [
+          "id",
+          "assignment_id",
+          "booking_id",
+          "order_id",
+          "provider_id",
+          "reason",
+          "reason_detail",
+          "released_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "assignment_id": {
+            "type": "string"
+          },
+          "booking_id": {
+            "type": "string"
+          },
+          "order_id": {
+            "type": "string"
+          },
+          "provider_id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "timeout",
+              "cancellation",
+              "delay"
+            ]
+          },
+          "reason_detail": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "released_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DispatchAssignmentReleaseResponse": {
+        "type": "object",
+        "required": [
+          "release",
+          "reassignment_started",
+          "financial_adjustment"
+        ],
+        "properties": {
+          "release": {
+            "$ref": "#/components/schemas/DispatchAssignmentRelease"
+          },
+          "reassignment_started": {
+            "type": "boolean",
+            "const": true
+          },
+          "financial_adjustment": {
+            "type": "string",
+            "const": "none"
           }
         }
       }
