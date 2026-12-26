@@ -393,9 +393,11 @@ func TestGrowthRecurrencePersistenceAndOccurrenceLeasePostgres(t *testing.T) {
 	`, menuID, marketCode).Scan(&activePriceVersionID, &categoryEnabled, &marketEnabled, &marketVisible); err != nil {
 		t.Fatalf("inspect package price availability before second enrollment: %v", err)
 	}
-	if activePriceVersionID == nil || *activePriceVersionID != priceVersionID || !categoryEnabled || !marketEnabled || !marketVisible {
-		t.Fatalf("package price availability changed after first subscription: active_version=%v want=%s category_enabled=%v market_enabled=%v visible=%v",
-			activePriceVersionID, priceVersionID, categoryEnabled, marketEnabled, marketVisible)
+	if activePriceVersionID == nil || *activePriceVersionID != published.PriceVersionID || !categoryEnabled || !marketEnabled || !marketVisible {
+		actual := "<null>"
+		if activePriceVersionID != nil { actual = *activePriceVersionID }
+		t.Fatalf("package price availability changed after first subscription: active_version=%s package_version_price=%s fixture_price=%s category_enabled=%v market_enabled=%v visible=%v",
+			actual, published.PriceVersionID, priceVersionID, categoryEnabled, marketEnabled, marketVisible)
 	}
 	pauseRetryEnrolled, err := store.EnrollServicePackage(ctx, customer, published.ID, "growth-pause-retry-enroll", time.Now().UTC().Add(time.Hour))
 	if err != nil {
