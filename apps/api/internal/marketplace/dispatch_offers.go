@@ -126,7 +126,7 @@ func (s *Store) CreateDispatchOffers(ctx context.Context,actor Actor,orderID str
 	if (status!="requested" && !releasedForReassignment) || scheduledAt==nil || priceVersionID==nil || assignedProviderID!=nil { return nil,ErrOrderAlreadyAssigned }
 	var activeRound bool
 	err=tx.QueryRow(ctx,`
-		SELECT EXISTS(SELECT 1 FROM dispatch_offers WHERE order_id=$1 AND status='offered' AND expires_at>now())
+		SELECT EXISTS(SELECT 1 FROM dispatch_offers WHERE order_id=$1 AND status IN ('offered','pending') AND expires_at>now())
 	`,orderID).Scan(&activeRound)
 	if err!=nil { return nil,err }
 	if activeRound { return nil,ErrDispatchRoundActive }
@@ -144,14 +144,15 @@ func (s *Store) CreateDispatchOffers(ctx context.Context,actor Actor,orderID str
 	var strategyConfigID *string
 	strategyType:=DispatchStrategyBroadcast
 	strategyVersion:=1
+	offerTTLSeconds:=600
 	strategyConfig,strategyErr:=getActiveDispatchStrategyConfigTx(ctx,tx,actor.TenantID,country,categoryID)
 	if strategyErr==nil {
-		if strategyConfig.StrategyType!=DispatchStrategyBroadcast { return nil,ErrDispatchStrategyExecutionPending }
 		if len(providerIDs)>strategyConfig.FanoutLimit { return nil,ErrInvalidDispatchFanout }
 		strategyConfigID=&strategyConfig.ID
 		strategyType=strategyConfig.StrategyType
 		strategyVersion=strategyConfig.Version
 		maxFanout=strategyConfig.FanoutLimit
+		offerTTLSeconds=strategyConfig.OfferTTLSeconds
 	} else if !errors.Is(strategyErr,pgx.ErrNoRows) { return nil,strategyErr }
 	startAt:=scheduledAt.Add(-30*time.Minute).UTC().Truncate(time.Microsecond)
 	endAt:=scheduledAt.Add(30*time.Minute).UTC().Truncate(time.Microsecond)
@@ -206,24 +207,38 @@ func (s *Store) CreateDispatchOffers(ctx context.Context,actor Actor,orderID str
 		`,evidenceID,orderTenantID,roundID,orderID,strategyConfigID,strategyVersion,providerID,position+1,evidence);err!=nil { return nil,err }
 		id,genErr:=newID()
 		if genErr!=nil { return nil,genErr }
+		offerStatus:="offered"
+		offerExpiresAt:=expiresAt
+		notifyProvider:=true
+		if offerTTLSeconds>0 {
+			candidateExpiry:=now.Add(time.Duration(offerTTLSeconds)*time.Second)
+			if candidateExpiry.Before(offerExpiresAt) { offerExpiresAt=candidateExpiry }
+		}
+		if strategyType==DispatchStrategySequential && position>0 || strategyType==DispatchStrategyCustomerChoice {
+			offerStatus="pending"
+			offerExpiresAt=expiresAt
+			notifyProvider=false
+		}
 		var offer DispatchOffer
 		err=tx.QueryRow(ctx,`
-			INSERT INTO dispatch_offers(id,round_id,order_id,provider_id,start_at,end_at,timezone,expires_at,strategy_position)
-			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
+			INSERT INTO dispatch_offers(id,round_id,order_id,provider_id,start_at,end_at,timezone,expires_at,status,strategy_position)
+			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
 			RETURNING id,round_id,order_id,provider_id,start_at,end_at,timezone,status,expires_at,created_at
-		`,id,roundID,orderID,providerID,startAt,endAt,timezone,expiresAt,position+1).Scan(&offer.ID,&offer.RoundID,&offer.OrderID,
+		`,id,roundID,orderID,providerID,startAt,endAt,timezone,offerExpiresAt,offerStatus,position+1).Scan(&offer.ID,&offer.RoundID,&offer.OrderID,
 			&offer.ProviderID,&offer.StartAt,&offer.EndAt,&offer.Timezone,&offer.Status,&offer.ExpiresAt,&offer.CreatedAt)
 		if err!=nil { return nil,err }
-		payload,marshalErr:=json.Marshal(map[string]any{"offer_id":offer.ID,"order_id":orderID,"provider_id":providerID,"expires_at":expiresAt.UTC()})
-		if marshalErr!=nil { return nil,marshalErr }
-		eventID,idErr:=newID()
-		if idErr!=nil { return nil,idErr }
-		if _,err=outbox.AppendDomainEvent(ctx,tx,outbox.DomainEvent{ID:eventID,Type:"dispatch.offer_created",Version:1,OccurredAt:time.Now().UTC(),TenantID:orderTenantID,Aggregate:outbox.EventAggregate{Type:"dispatch_offer",ID:offer.ID},Data:payload}); err!=nil { return nil,err }
-		if hasLocale {
-			notificationPayload,notificationErr:=json.Marshal(map[string]any{"offer_id":offer.ID,"order_id":orderID,"expires_at":expiresAt.UTC()})
-			if notificationErr!=nil { return nil,notificationErr }
-			if err=appendTransactionalNotification(ctx,tx,orderTenantID,providerIdentityByID[providerID],country,locale,"dispatch.offer_created",notificationPayload); err!=nil {
-				return nil,err
+		if notifyProvider {
+			payload,marshalErr:=json.Marshal(map[string]any{"offer_id":offer.ID,"order_id":orderID,"provider_id":providerID,"expires_at":offerExpiresAt.UTC()})
+			if marshalErr!=nil { return nil,marshalErr }
+			eventID,idErr:=newID()
+			if idErr!=nil { return nil,idErr }
+			if _,err=outbox.AppendDomainEvent(ctx,tx,outbox.DomainEvent{ID:eventID,Type:"dispatch.offer_created",Version:1,OccurredAt:time.Now().UTC(),TenantID:orderTenantID,Aggregate:outbox.EventAggregate{Type:"dispatch_offer",ID:offer.ID},Data:payload}); err!=nil { return nil,err }
+			if hasLocale {
+				notificationPayload,notificationErr:=json.Marshal(map[string]any{"offer_id":offer.ID,"order_id":orderID,"expires_at":offerExpiresAt.UTC()})
+				if notificationErr!=nil { return nil,notificationErr }
+				if err=appendTransactionalNotification(ctx,tx,orderTenantID,providerIdentityByID[providerID],country,locale,"dispatch.offer_created",notificationPayload); err!=nil {
+					return nil,err
+				}
 			}
 		}
 		offers=append(offers,offer)
