@@ -28,6 +28,7 @@ func (s *Store) ListCustomerDispatchChoices(ctx context.Context, actor Actor, or
 	if actor.Role!=RoleCustomer || actor.SubjectID=="" || actor.TenantID=="" || strings.TrimSpace(orderID)=="" {
 		return nil,ErrForbidden
 	}
+	orderID=strings.TrimSpace(orderID)
 	tx,err:=s.DB.BeginTx(ctx,pgx.TxOptions{})
 	if err!=nil { return nil,err }
 	defer tx.Rollback(ctx)
