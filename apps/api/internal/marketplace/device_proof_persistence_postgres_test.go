@@ -52,11 +52,11 @@ func deviceProofPostgresFixture(t *testing.T) (*pgxpool.Pool, context.Context, s
 	if _, err = pool.Exec(ctx, "INSERT INTO phone_identities(id,phone_e164) VALUES($1,$2)", identityID, phone); err != nil { t.Fatal(err) }
 	accessHash := sha256.Sum256([]byte("access:" + sessionID))
 	refreshHash := sha256.Sum256([]byte("refresh:" + sessionID))
+ 	if _, err = pool.Exec(ctx, "INSERT INTO auth_devices(id,identity_id,label) VALUES($1,$2,'test device')", deviceID, identityID); err != nil { t.Fatal(err) }
 	if _, err = pool.Exec(ctx, `
 		INSERT INTO auth_sessions(id,family_id,phone_identity_id,access_token_hash,refresh_token_hash,access_expires_at,refresh_expires_at,device_id)
 		VALUES($1,$2,$3,$4,$5,now()+interval '15 minutes',now()+interval '1 day',$6)
 	`, sessionID, "family-"+sessionID, identityID, accessHash[:], refreshHash[:], deviceID); err != nil { t.Fatal(err) }
-	if _, err = pool.Exec(ctx, "INSERT INTO auth_devices(id,identity_id,label) VALUES($1,$2,'test device')", deviceID, identityID); err != nil { t.Fatal(err) }
 	return pool, ctx, identityID, sessionID, deviceID
 }
 
@@ -87,7 +87,8 @@ func TestConsumeDeviceProofTxPersistsOneUseTrustAndRevocation(t *testing.T) {
 	if err = tx.Commit(ctx); err != nil { t.Fatal(err) }
 
 	var uses, trusted int
-	if err = pool.QueryRow(ctx, "SELECT count(*) FROM auth_device_proof_uses WHERE nonce_sha256=$1", sha256.Sum256([]byte(challenge.Nonce))[:]).Scan(&uses); err != nil { t.Fatal(err) }
+	nonceHash := sha256.Sum256([]byte(challenge.Nonce))
+	if err = pool.QueryRow(ctx, "SELECT count(*) FROM auth_device_proof_uses WHERE nonce_sha256=$1", nonceHash[:]).Scan(&uses); err != nil { t.Fatal(err) }
 	if err = pool.QueryRow(ctx, "SELECT count(*) FROM auth_device_trust WHERE device_id=$1 AND revoked_at IS NULL", deviceID).Scan(&trusted); err != nil { t.Fatal(err) }
 	if uses != 1 || trusted != 1 { t.Fatalf("proof persistence mismatch: uses=%d trusted=%d", uses, trusted) }
 	if err = store.ConsumeDeviceProof(ctx, challenge, verified); err != ErrDeviceProofReplay { t.Fatalf("replayed nonce should fail, got %v", err) }
