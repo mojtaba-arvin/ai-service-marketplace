@@ -1,7 +1,7 @@
 # M7 and M9 — Trust, Safety and Support Specification
 
 **Feature IDs:** TRUST-001–TRUST-004, SUP-001–SUP-002  
-**Status:** support case lifecycle and append-only support action audit are implemented. TRUST-002 incident intake/reviewer workflow, private evidence upload/retrieval, and separately authorized retention/legal-hold management are implemented; retryable byte deletion, backup coordination, operational recovery and maintainer acceptance remain incomplete. Dispute workflow and privacy-contact capabilities remain incomplete.
+**Status:** SUP-001 support case lifecycle and SUP-002 append-only support action audit are implemented and maintainer-accepted via Issue #1020 (2026-12-26). TRUST-002 incident intake/reviewer workflow, private evidence upload/retrieval, and separately authorized retention/legal-hold management are implemented; retryable byte deletion, backup coordination, operational recovery and other maintainer acceptance remain incomplete. Dispute workflow and privacy-contact capabilities remain incomplete.
 
 ## Ownership
 
@@ -70,7 +70,7 @@ No separate independent QA operator, acceptance worker, or external sign-off is 
 
 ## Full-product support backlog
 
-The existing support case lifecycle (SUP-001) and append-only action audit (SUP-002) are implementation-present but remain unaccepted until maintainer review of PostgreSQL behavior, negative-path tests and exact-head CI/security evidence. Preserve the existing `support_case_events` append-only trigger and same-transaction event writes.
+SUP-001 and SUP-002 are maintainer-accepted via Issue #1020 after review of current-main implementation parity, tenant-isolation and authorization tests, same-transaction audit writes, the PostgreSQL append-only trigger, and exact-head CI/Security evidence. Preserve the existing `support_case_events` trigger and same-transaction event writes. Parent Issue #13 remains open for SUP-003/SUP-004/AI-007 and later integration work.
 
 ### SUP-003 — Approved tenant-scoped knowledge base
 
