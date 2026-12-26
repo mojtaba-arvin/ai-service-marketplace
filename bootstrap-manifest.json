@@ -541,9 +541,7 @@
         "source_path": ".agents/skills/project-execution-specification/references/EXECUTION-SPECIFICATION-TEMPLATE.md"
       },
       ".github/workflows/bootstrap-cancel-closed-pr-runs.yml": {
-        "owner": "bootstrap-managed",
-        "sha256": "237ee28f2bdcb281743c462bf3dac445e91727d436bfa67aa6ee42767056f1ef",
-        "source_path": ".github/workflows/bootstrap-cancel-closed-pr-runs.yml"
+        "owner": "repository-owned"
       },
       "bootstrap-manifest.schema.json": {
         "owner": "bootstrap-managed",
