@@ -20,7 +20,7 @@ import (
 type Store struct {
 	DB *pgxpool.Pool
 	TrustRuntime *verification.Runtime
-	ConsentPolicies consent.PolicyResolver
+	ConsentService *consent.Service
 }
 
 type Order struct {
