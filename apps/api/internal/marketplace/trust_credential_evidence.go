@@ -87,8 +87,3 @@ func (s *EvidenceService) deleteStagedTrustCredentialEvidence(ctx context.Contex
 	return s.Storage.Delete(ctx, id)
 }
 
-func zeroEvidenceBytes(value []byte) {
-	for i := range value {
-		value[i] = 0
-	}
-}
