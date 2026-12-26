@@ -52,16 +52,16 @@ Build a production-grade, open-source, multi-market home-services marketplace. R
 - Preserve the Issue number and all body, labels, milestone, assignees, and relationships when renaming.
 
 ## Workflow
-- Create or identify the GitHub Issue before creating a work branch. The Issue number is mandatory and must be embedded in the branch name.
-- Canonical branch format: `<type>/issue-<number>-<slug>`.
-- Allowed type prefixes: `feature`, `fix`, `docs`, `refactor`, `test`, `build`, `ci`, `chore`, `perf`, `revert`.
-- The slug must be lowercase kebab-case, non-empty, and describe the Issue; do not include a contributor, agent, or automation identity.
-- Before implementation starts, the Issue body must reserve the exact values `Branch: <type>/issue-<number>-<slug>` and `Base: main`; the Branch must match the Issue number and worker branch exactly.
-- The Issue creator or supervisor owns branch naming. Workers must use the reserved Branch value and must not invent, rename, or substitute a branch.
-- Each implementation Issue owns exactly one worker branch, and each worker branch belongs to exactly one implementation Issue. Parent/epic Issues are tracking-only and delegate implementation to child task Issues, each with its own Branch/Base pair.
-- If Branch or Base is missing, the branch is already reserved by another Issue, or the branch does not match the Issue contract, stop before writing and request reconciliation.
-- Examples: `feature/issue-123-new-login`, `fix/issue-124-token-refresh`, `docs/issue-125-api-authentication`.
-- Do not create new `work/*` or `agent/*` branches. Those prefixes are legacy-only and may remain on pre-existing branches/PRs during transition; do not rename them as part of unrelated work.
+- Create or identify the GitHub Issue before creating a worker branch. The Issue number is mandatory and must be embedded in the branch name.
+- The canonical consumer execution ref is exactly `work/issue-N-execution`; use `work/issue-N-recovery-K` only when the primary ref is demonstrably unrecoverable and the recovery number is reserved on the same Issue.
+- Before implementation starts, the Issue body must reserve the exact values `Branch: work/issue-N-execution` and `Base: main`. The branch number must match the Issue number and the worker branch exactly.
+- The Issue creator or supervisor owns the branch reservation. Workers must use that exact Branch/Base pair and must not invent, rename, substitute, or stack a worker branch.
+- The Issue title's Conventional Commit type remains part of the title; it is not copied into ordinary execution branch names.
+- Bootstrap-generated source-addressed refs are separate transport exceptions documented in `docs/governance/branch-naming.md`; they are not valid names for ordinary implementation work.
+- The exact reserved governance ref and explicitly named legacy refs remain narrowly scoped exceptions; do not reuse them for new work.
+- Parent/epic Issues are tracking-only and delegate implementation to child task Issues, each with its own Branch/Base pair.
+- If Branch or Base is missing, the branch is already reserved by another Issue, or the branch does not match the Issue contract, reconcile the Issue before writing.
+- The canonical consumer policy is `docs/governance/branch-naming.md`; the executable validator is `scripts/validate_branch_name.py`. The host hook validates before supported tool calls, while the read-only GitHub workflow detects create/PR paths after the fact. Neither replaces GitHub branch protection or authorizes ref deletion.
 - Use Conventional Commits and link each PR to its exact Issue with `Closes #<number>` or `Refs #<number>`.
 - Keep PRs small, focused, and normally below 400 changed lines.
 - Run `make verify`; run `make verify-full` when infrastructure or integration behavior changes.
