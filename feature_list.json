@@ -966,9 +966,9 @@
       "WF",
       "FIN"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Added by the full-product scope decomposition on 2026-11-23. not implemented or maintainer-accepted; passes remains false."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Added by the full-product scope decomposition on 2026-11-23. not implemented or maintainer-accepted; passes remains false.\n\nMaintainer-accepted 2026-12-26 in Issue #1019 after rechecking current main and the implementation evidence. PR #801 merged at 1c66b3d4bb6bd3fcede27c00db5cdc2768defcdf (reviewed head 1062bbe8f46610217ee36fac5aa7059ad9fb5c92; exact-head CI #48998925307 and Security #48998925314 passed). PR #817 merged at 96e94bf6f2c871372e596e7cdda3fdbf5de23291 (reviewed head 8608d2916dcccdf04c1bcfca7553ca18f59cef76; exact-head CI #49137434420 and Security #49137434570 passed); Gateway full verification #49137702777 and post-merge main CI/Security #49138109325/#49138109310 passed. Current main b32b0e82733dc76b769fa8ad18963d422fcee3ab retains the reviewed package/subscription implementation. The only service_packages.go delta from the reviewed PR #817 tree is the additive Growth recurrence cancellation hook; the migration registry only adds later migrations 068+ while retaining 066/067. Current-main service_packages_postgres_test.go and migration 067 are byte-identical to the reviewed PR #817 merge; migration 066 remains present and registered. Current-main CI #51943842926 passed repository verification, Go race tests, full Compose and production Compose validation; Security #51943842958 passed CodeQL for Python, Go and JavaScript/TypeScript. PostgreSQL coverage verifies package/version immutability, explicit customer approval, snapshot pinning, tenant isolation, idempotent transitions, audit/rollback, and disabled billing execution. No live PSP, charge/capture/refund/payout, ledger posting, automatic renewal collection, or production activation is enabled. Public HTTP/OpenAPI/event integration remains separately coordinated; PRICE-001 and ORDER-002 implementation dependencies are present and their acceptance flags remain unchanged."
   },
   {
     "id": "ORDER-005",
