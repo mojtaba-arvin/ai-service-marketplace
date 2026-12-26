@@ -152,6 +152,14 @@ func (s *Store) CreateDispatchOffers(ctx context.Context,actor Actor,orderID str
 		`,providerID,actor.TenantID).Scan(&membershipID,&providerIdentity)
 		if errors.Is(checkErr,pgx.ErrNoRows) { return nil,ErrProviderUnavailable }
 		if checkErr!=nil { return nil,checkErr }
+		trustEligible, trustErr := s.trustDispatchEligibleTx(ctx, tx, actor.TenantID, providerID,
+			providerIdentity, country, locale, categoryID, now)
+		if trustErr != nil {
+			return nil, trustErr
+		}
+		if !trustEligible {
+			return nil, ErrProviderUnavailable
+		}
 		providerIdentityByID[providerID]=providerIdentity
 	}
 	var roundNo int
@@ -232,7 +240,8 @@ func (s *Store) AcceptDispatchOffer(ctx context.Context,actor Actor,offerID stri
 	}
 	if orderStatus!="requested" || assignedProviderID!=nil { return DispatchAssignment{},ErrOrderAlreadyAssigned }
 	if offerStatus!="offered" { return DispatchAssignment{},ErrDispatchOfferUnavailable }
-	if !time.Now().Before(expiresAt) { return DispatchAssignment{},ErrDispatchOfferExpired }
+	now := time.Now().UTC()
+	if !now.Before(expiresAt) { return DispatchAssignment{},ErrDispatchOfferExpired }
 	if priceVersionID==nil || scheduledAt.Before(startAt) || !scheduledAt.Before(endAt) { return DispatchAssignment{},ErrProviderUnavailable }
 	var categoryID string
 	err=tx.QueryRow(ctx,`
@@ -242,6 +251,11 @@ func (s *Store) AcceptDispatchOffer(ctx context.Context,actor Actor,offerID stri
 	eligible,err:=dispatchProviderEligibleTx(ctx,tx,providerTenant,providerID,categoryID,country,region,city,area,startAt,endAt)
 	if err!=nil { return DispatchAssignment{},err }
 	if !eligible { return DispatchAssignment{},ErrProviderUnavailable }
+	locale,_,localeErr:=defaultNotificationLocaleTx(ctx,tx,country)
+	if localeErr!=nil { return DispatchAssignment{},localeErr }
+	trustEligible,trustErr:=s.trustDispatchEligibleTx(ctx,tx,providerTenant,providerID,providerIdentity,country,locale,categoryID,now)
+	if trustErr!=nil { return DispatchAssignment{},trustErr }
+	if !trustEligible { return DispatchAssignment{},ErrProviderUnavailable }
 
 	tag,err:=tx.Exec(ctx,`UPDATE dispatch_offers SET status='accepted',decided_at=now() WHERE id=$1 AND status='offered'`,offerID)
 	if err!=nil { return DispatchAssignment{},err }
