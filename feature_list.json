@@ -1024,7 +1024,8 @@
       "Sequential dispatch activates one candidate at a time and advances after decline or expiry only after live eligibility, capacity, availability, membership, and trust rechecks.",
       "Customer-choice candidates are visible only to the authenticated order owner; one immutable selection per round activates one provider offer and supersedes the rest.",
       "Timeout, cancellation, and delay release the old assignment and booking with an immutable reason record in one transaction; reassignment is bounded and cannot create multiple active assignments.",
-      "Replacement acceptance reserves the new booking and assignment and binds the order in one transaction; release/reassignment never implies a refund or financial movement."
+      "Replacement acceptance reserves the new booking and assignment and binds the order in one transaction; release/reassignment never implies a refund or financial movement.",
+      "After hard eligibility gates, candidate ranking uses bounded 30-day booking load and deterministic tie-breaks; the policy version and load inputs are retained as immutable evidence, while all eligible candidates remain available within the configured fan-out."
     ],
     "depends_on": [
       "DISP-003"
@@ -1036,7 +1037,7 @@
     ],
     "passes": false,
     "verified_by": null,
-    "notes": "Implementation in draft PR #1112 on work/issue-329-execution. Versioned strategy config, immutable candidate evidence, broadcast/sequential/customer-choice flows, transactional assignment release, and replacement acceptance are implemented with integration coverage. Exact-head CI is pending for the expanded strategy lifecycle; maintainer acceptance remains pending and passes stays false."
+    "notes": "Implementation in draft PR #1112 on work/issue-329-execution. Versioned strategy config, immutable candidate evidence, 30-day load-aware fairness ranking, broadcast/sequential/customer-choice flows, transactional assignment release, and replacement acceptance are implemented with integration coverage. Exact-head CI is pending for the expanded strategy lifecycle; maintainer acceptance remains pending and passes stays false."
   },
   {
     "id": "DISP-005",
