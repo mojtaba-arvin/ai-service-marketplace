@@ -770,7 +770,7 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	if err!=nil || customerChoiceConfig.Version!=4 { t.Fatalf("publish customer-choice strategy v4: %#v %v",customerChoiceConfig,err) }
 	customerChoiceOrder,choiceOrderCreated,err:=store.CreateScheduledOrder(ctx,customer,"dispatch-customer-choice-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base.Add(10*time.Hour),"OM","muscat-region","muscat-city","al-khuwair")
 	if err!=nil || !choiceOrderCreated { t.Fatalf("create customer-choice order: %#v %v",customerChoiceOrder,err) }
-	customerChoiceOffers,err:=store.CreateDispatchOffers(ctx,operator,customerChoiceOrder.ID,[]string{providerA.ID,providerB.ID},2,time.Now().UTC().Add(10*time.Minute))
+	customerChoiceOffers,err:=store.CreateDispatchOffers(ctx,operator,customerChoiceOrder.ID,providerIDs,2,time.Now().UTC().Add(10*time.Minute))
 	if err!=nil || len(customerChoiceOffers)!=2 { t.Fatalf("create customer-choice candidates: %#v %v",customerChoiceOffers,err) }
 	if customerChoiceOffers[0].Status!="pending" || customerChoiceOffers[1].Status!="pending" {
 		t.Fatalf("customer-choice candidates must remain pending until customer selection: %q,%q",customerChoiceOffers[0].Status,customerChoiceOffers[1].Status)
