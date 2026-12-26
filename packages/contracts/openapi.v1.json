@@ -11580,6 +11580,517 @@
           }
         ]
       }
+    },
+    "/v1/professional/credential-checks": {
+      "get": {
+        "tags": [
+          "Trust"
+        ],
+        "summary": "List the authenticated professional's credential checks",
+        "operationId": "listProfessionalCredentialChecks",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Credential checks owned by the active professional identity.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrustCredentialListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Trust"
+        ],
+        "summary": "Start an explicitly configured professional credential check",
+        "description": "The tenant and subject are derived from the authenticated professional membership. The Idempotency-Key is required. Only exact market/locale policy and compiled provider capabilities are used; missing configuration fails closed. Provider evidence is scanned and encrypted before persistence and is never returned in the response.",
+        "operationId": "startProfessionalCredentialCheck",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrustCredentialCheckRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Credential check created or idempotently replayed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfessionalCredentialView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Exact policy, provider capability, consent or private evidence service is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/operator/trust/credentials": {
+      "get": {
+        "tags": [
+          "Trust"
+        ],
+        "summary": "List tenant-scoped professional credential reviews",
+        "operationId": "listOperatorTrustCredentialReviews",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "verified",
+                "review_required",
+                "failed",
+                "revoked",
+                "recheck_due",
+                "expired"
+              ],
+              "default": "review_required"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Credential review records in the operator's active tenant.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorTrustCredentialListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/v1/operator/trust/credentials/{credential_id}/events": {
+      "get": {
+        "tags": [
+          "Trust"
+        ],
+        "summary": "Read append-only credential review events",
+        "operationId": "listOperatorTrustCredentialEvents",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "credential_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Append-only credential lifecycle events.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrustCredentialEventsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/v1/operator/trust/credentials/{credential_id}/evidence": {
+      "get": {
+        "tags": [
+          "Trust"
+        ],
+        "summary": "Read authorized private credential evidence",
+        "description": "Requires the separate trust:credentials:review operator grant. Evidence is decrypted only after tenant-scoped authorization and the read is appended to the access audit. The response is private and no-store.",
+        "operationId": "readOperatorTrustCredentialEvidence",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "credential_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Decrypted private evidence bytes.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "private, no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "410": {
+            "description": "Evidence is no longer available.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/v1/operator/trust/credentials/{credential_id}/evidence/lifecycle": {
+      "patch": {
+        "tags": [
+          "Trust"
+        ],
+        "summary": "Update credential evidence retention and legal hold",
+        "description": "Requires the separate trust:evidence:manage operator grant and a reason. No retention period is inferred; lifecycle changes are audited.",
+        "operationId": "updateOperatorTrustCredentialEvidenceLifecycle",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "credential_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrustCredentialEvidenceLifecycleUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Evidence lifecycle updated."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/v1/operator/trust/credentials/{credential_id}/review": {
+      "post": {
+        "tags": [
+          "Trust"
+        ],
+        "summary": "Record an authorized human credential review decision",
+        "description": "Requires the trust:credentials:review operator grant. A reason is mandatory. Revoked credentials cannot be reinstated by human review; a fresh provider result is required.",
+        "operationId": "reviewOperatorTrustCredential",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "credential_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrustCredentialReviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Credential status and reviewer decision updated transactionally with its audit event.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorCredentialView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -16957,6 +17468,313 @@
             "$ref": "#/components/schemas/PrivacyRequest"
           }
         }
+      },
+      "TrustCredentialCheckRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "market_id": {
+            "type": "string",
+            "pattern": "^[A-Z]{2,8}$"
+          },
+          "locale": {
+            "type": "string",
+            "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$"
+          },
+          "category_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "check_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+          }
+        },
+        "required": [
+          "market_id",
+          "locale",
+          "category_id",
+          "check_id"
+        ]
+      },
+      "ProfessionalCredentialView": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "market_id": {
+            "type": "string"
+          },
+          "locale": {
+            "type": "string"
+          },
+          "policy_version": {
+            "type": "string"
+          },
+          "service_risk": {
+            "type": "string"
+          },
+          "check_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "verified",
+              "review_required",
+              "failed",
+              "revoked",
+              "recheck_due",
+              "expired"
+            ]
+          },
+          "checked_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "review_due_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "market_id",
+          "locale",
+          "policy_version",
+          "service_risk",
+          "check_id",
+          "status",
+          "checked_at",
+          "expires_at",
+          "review_due_at"
+        ]
+      },
+      "OperatorCredentialView": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "provider_id": {
+            "type": "string"
+          },
+          "subject_identity_id": {
+            "type": "string"
+          },
+          "market_id": {
+            "type": "string"
+          },
+          "locale": {
+            "type": "string"
+          },
+          "policy_version": {
+            "type": "string"
+          },
+          "service_risk": {
+            "type": "string"
+          },
+          "check_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "verified",
+              "review_required",
+              "failed",
+              "revoked",
+              "recheck_due",
+              "expired"
+            ]
+          },
+          "provider_outcome": {
+            "type": "string",
+            "enum": [
+              "clear",
+              "adverse",
+              "failed"
+            ]
+          },
+          "checked_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "review_due_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reviewer_identity_id": {
+            "type": "string"
+          },
+          "decision_reason": {
+            "type": "string"
+          },
+          "evidence_available": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "provider_id",
+          "subject_identity_id",
+          "market_id",
+          "locale",
+          "policy_version",
+          "service_risk",
+          "check_id",
+          "status",
+          "provider_outcome",
+          "checked_at",
+          "expires_at",
+          "review_due_at",
+          "evidence_available"
+        ]
+      },
+      "TrustCredentialEvent": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "actor_kind": {
+            "type": "string",
+            "enum": [
+              "provider_adapter",
+              "operator",
+              "system"
+            ]
+          },
+          "actor_identity_id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "from_status": {
+            "type": "string"
+          },
+          "to_status": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "action",
+          "actor_kind",
+          "to_status",
+          "created_at"
+        ]
+      },
+      "TrustCredentialEvidenceLifecycleUpdate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "retention_expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "clear_retention": {
+            "type": "boolean"
+          },
+          "legal_hold": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "TrustCredentialReviewRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "approve",
+              "reject",
+              "revoke"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "decision",
+          "reason"
+        ]
+      },
+      "TrustCredentialListResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProfessionalCredentialView"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "OperatorTrustCredentialListResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OperatorCredentialView"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "TrustCredentialEventsResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrustCredentialEvent"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
       }
     },
     "responses": {
