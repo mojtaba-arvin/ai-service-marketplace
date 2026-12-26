@@ -3,21 +3,28 @@ package marketplace
 import (
 	"context"
 	"errors"
-	"sort"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 )
 
-const dispatchRankingPolicyVersion = "oldest_last_booking_then_30d_load_v1"
-
 type DispatchCandidate struct {
 	ProviderID string `json:"provider_id"`
 	IdentityID string `json:"identity_id"`
 	DisplayName string `json:"display_name"`
-	RecentBookings30d int `json:"-"`
+	RecentBookings int `json:"-"`
 	LastBookingAt *time.Time `json:"-"`
+	AvailabilitySlackMinutes *int `json:"-"`
+	OfferExposureCount int `json:"-"`
+	LastOfferAt *time.Time `json:"-"`
+	RankingScoreBps int `json:"-"`
+	RankingConfigID *string `json:"-"`
+	RankingVersion int `json:"-"`
+	RankingEvidence map[string]any `json:"-"`
+	StarvationPriority bool `json:"-"`
+	ExplorationSelected bool `json:"-"`
+	ExplorationHashBps int `json:"-"`
 }
 
 // findDispatchCandidatesTx resolves provider eligibility using the caller's
@@ -51,7 +58,6 @@ func findDispatchCandidatesTx(ctx context.Context, tx pgx.Tx, tenantID, category
 			SELECT c.id,c.parent_id,c.enabled FROM service_categories c JOIN ancestors a ON c.id=a.parent_id
 		)
 		SELECT p.id,p.identity_id,p.display_name,
-			(SELECT count(*)::int FROM provider_bookings b WHERE b.provider_id=p.id AND b.created_at>=now()-interval '30 days') AS recent_bookings_30d,
 			(SELECT max(b.created_at) FROM provider_bookings b WHERE b.provider_id=p.id) AS last_booking_at
 		FROM provider_profiles p
 		JOIN provider_skills ps ON ps.provider_id=p.id AND ps.category_id=$1 AND ps.verified_at IS NOT NULL
@@ -85,7 +91,7 @@ func findDispatchCandidatesTx(ctx context.Context, tx pgx.Tx, tenantID, category
 	candidates := make([]DispatchCandidate, 0)
 	for rows.Next() {
 		var candidate DispatchCandidate
-		if err = rows.Scan(&candidate.ProviderID, &candidate.IdentityID, &candidate.DisplayName, &candidate.RecentBookings30d, &candidate.LastBookingAt); err != nil {
+		if err = rows.Scan(&candidate.ProviderID, &candidate.IdentityID, &candidate.DisplayName, &candidate.LastBookingAt); err != nil {
 			return nil, err
 		}
 		candidates = append(candidates, candidate)
@@ -96,21 +102,6 @@ func findDispatchCandidatesTx(ctx context.Context, tx pgx.Tx, tenantID, category
 	return candidates, nil
 }
 
-
-func sortDispatchCandidatesByFairness(candidates []DispatchCandidate) {
-	sort.SliceStable(candidates,func(i,j int) bool {
-		left,right:=candidates[i],candidates[j]
-		if left.LastBookingAt==nil && right.LastBookingAt!=nil { return true }
-		if left.LastBookingAt!=nil && right.LastBookingAt==nil { return false }
-		if left.LastBookingAt!=nil && right.LastBookingAt!=nil && !left.LastBookingAt.Equal(*right.LastBookingAt) {
-			return left.LastBookingAt.Before(*right.LastBookingAt)
-		}
-		if left.RecentBookings30d!=right.RecentBookings30d {
-			return left.RecentBookings30d<right.RecentBookings30d
-		}
-		return left.ProviderID<right.ProviderID
-	})
-}
 
 func (s *Store) FindDispatchCandidates(ctx context.Context, actor Actor, categoryID, country, region, city, area string,
 	startAt, endAt time.Time) ([]DispatchCandidate, error) {
@@ -156,7 +147,7 @@ func (s *Store) FindDispatchCandidates(ctx context.Context, actor Actor, categor
 			}
 		}
 	}
-	sortDispatchCandidatesByFairness(candidates)
+	if _,err=rankDispatchCandidatesTx(ctx,tx,"",actor.TenantID,country,categoryID,startAt,endAt,candidates,nil);err!=nil { return nil,err }
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
@@ -283,7 +274,12 @@ func (s *Store) FindDispatchCandidatesForOrder(ctx context.Context, actor Actor,
 			}
 		}
 	}
-	sortDispatchCandidatesByFairness(candidates)
+	rankingConfig,rankingErr:=getActiveDispatchRankingConfigTx(ctx,tx,actor.TenantID,marketID,categoryID)
+	if rankingErr!=nil && !errors.Is(rankingErr,pgx.ErrNoRows) { return nil,rankingErr }
+	var rankingConfigPtr *DispatchRankingConfig
+	if rankingErr==nil { rankingConfigPtr=&rankingConfig }
+	candidates,err=rankDispatchCandidatesTx(ctx,tx,orderID,actor.TenantID,marketID,categoryID,startAt,endAt,candidates,rankingConfigPtr)
+	if err!=nil { return nil,err }
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
