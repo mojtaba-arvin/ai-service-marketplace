@@ -38,7 +38,7 @@ func TestTrustCredentialRoutesAreRecognizedAndHiddenInTestMode(t *testing.T) {
 }
 
 func TestTrustCredentialRouteMatcherDoesNotClaimUnrelatedPaths(t *testing.T) {
-	request := httptest.NewRequest(http.MethodGet, "/v1/operator/trust/not-credentials", nil)
+	request := httptest.NewRequest(http.MethodGet, "/v1/operator/trust/credentialsx", nil)
 	response := httptest.NewRecorder()
 
 	(&Handler{TestMode: true}).ServeHTTP(response, request)
