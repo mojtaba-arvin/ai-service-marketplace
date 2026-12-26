@@ -1,0 +1,71 @@
+package marketplace
+
+import (
+	"context"
+	"crypto/sha256"
+	"errors"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+var ErrDeviceProofContext = errors.New("device proof context is no longer active")
+
+// ConsumeDeviceProof is the standalone DeviceProofUseStore adapter. Protected
+// mutations should call ConsumeDeviceProofTx with their own transaction so
+// proof consumption and the protected write commit or roll back together.
+func (s *Store) ConsumeDeviceProof(ctx context.Context, challenge DeviceProofChallenge, verified DeviceProofVerification) error {
+	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil { return err }
+	defer tx.Rollback(ctx)
+	if err = s.ConsumeDeviceProofTx(ctx, tx, challenge, verified); err != nil { return err }
+	return tx.Commit(ctx)
+}
+
+// ConsumeDeviceProofTx binds a one-use nonce to the exact active identity,
+// session, device and action. Raw assertions and nonces are never persisted.
+func (s *Store) ConsumeDeviceProofTx(ctx context.Context, tx pgx.Tx, challenge DeviceProofChallenge, verified DeviceProofVerification) error {
+	if tx == nil || challenge.Nonce == "" || challenge.IdentityID == "" || challenge.SessionID == "" ||
+		challenge.DeviceID == "" || challenge.Action == "" || challenge.PolicyVersion == "" ||
+		verified.Nonce != challenge.Nonce || verified.IdentityID != challenge.IdentityID ||
+		verified.SessionID != challenge.SessionID || verified.DeviceID != challenge.DeviceID ||
+		verified.Action != challenge.Action || verified.PolicyVersion != challenge.PolicyVersion ||
+		verified.Purpose != challenge.Purpose || !verified.Verified || verified.EvidenceRef == "" {
+		return ErrDeviceProofRejected
+	}
+	now := time.Now().UTC()
+	if !verified.ExpiresAt.After(now) || verified.VerifiedAt.After(now) || challenge.ExpiresAt.Before(now) {
+		return ErrDeviceProofRejected
+	}
+	var active bool
+	err := tx.QueryRow(ctx, `
+		SELECT true FROM auth_devices d
+		JOIN auth_sessions s ON s.device_id=d.id AND s.phone_identity_id=d.identity_id
+		WHERE d.id=$1 AND d.identity_id=$2 AND d.revoked_at IS NULL
+		  AND s.id=$3 AND s.revoked_at IS NULL AND s.refresh_expires_at>now()
+		FOR UPDATE OF d,s
+	`, challenge.DeviceID, challenge.IdentityID, challenge.SessionID).Scan(&active)
+	if err != nil || !active { return ErrDeviceProofContext }
+	nonceHash := sha256.Sum256([]byte(challenge.Nonce))
+	_, err = tx.Exec(ctx, `
+		INSERT INTO auth_device_proof_uses
+		(nonce_sha256,identity_id,session_id,device_id,purpose,action,policy_version,provider_id,proof_type,verified_at,expires_at,evidence_ref)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+	`, nonceHash[:], challenge.IdentityID, challenge.SessionID, challenge.DeviceID,
+		string(challenge.Purpose), challenge.Action, challenge.PolicyVersion,
+		verified.ProviderID, verified.ProofType, verified.VerifiedAt, verified.ExpiresAt, verified.EvidenceRef)
+	if err != nil { return ErrDeviceProofReplay }
+	if challenge.Purpose == DeviceProofPurposeTrust {
+		_, err = tx.Exec(ctx, `
+			INSERT INTO auth_device_trust(device_id,identity_id,provider_id,proof_type,policy_version,evidence_ref,verified_at,expires_at)
+			VALUES($1,$2,$3,$4,$5,$6,$7,$8)
+			ON CONFLICT(device_id) DO UPDATE SET provider_id=EXCLUDED.provider_id,
+			  proof_type=EXCLUDED.proof_type,policy_version=EXCLUDED.policy_version,
+			  evidence_ref=EXCLUDED.evidence_ref,verified_at=EXCLUDED.verified_at,
+			  expires_at=EXCLUDED.expires_at,revoked_at=NULL
+			WHERE auth_device_trust.identity_id=EXCLUDED.identity_id
+		`, challenge.DeviceID, challenge.IdentityID, verified.ProviderID, verified.ProofType,
+			verified.PolicyVersion, verified.EvidenceRef, verified.VerifiedAt, verified.ExpiresAt)
+	}
+	return err
+}
