@@ -22,6 +22,15 @@ func applyGrowthRecurrenceTestMigrations(t *testing.T, ctx context.Context, pool
 		if entry.IsDir() || filepath.Ext(entry.Name()) != ".sql" {
 			continue
 		}
+		if entry.Name() == "085_dispatch_strategies_reassignment.sql" {
+			var strategySchemaInstalled bool
+			if err = pool.QueryRow(ctx, `SELECT to_regclass('dispatch_strategy_configs') IS NOT NULL`).Scan(&strategySchemaInstalled); err != nil {
+				t.Fatal(err)
+			}
+			if strategySchemaInstalled {
+				continue
+			}
+		}
 		raw, readErr := os.ReadFile(filepath.Join("..", "..", "migrations", entry.Name()))
 		if readErr != nil {
 			t.Fatalf("read %s: %v", entry.Name(), readErr)
