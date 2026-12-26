@@ -61,6 +61,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request) {
  if h.serveIdentityPrivacy(w,r) { return }
  if h.serveNotificationPreferences(w,r) { return }
  if h.serveConsent(w,r) { return }
+ if h.serveTrustCredentials(w,r) { return }
  if h.serveB2BCredentials(w,r) { return }
  if h.serveIncidentEvidence(w,r) { return }
  if h.serveFinanceRules(w,r) { return }
