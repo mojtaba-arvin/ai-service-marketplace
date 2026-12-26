@@ -578,9 +578,9 @@
     "nature": [
       "WF"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Implementation merged (PR #49). passes remains false."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Implementation merged (PR #49). passes remains false.\n\nMaintainer-accepted 2026-12-26 in Issue #1020 after rechecking current main and the reviewed support implementation. PR #49 merged at 423c388c8a185aa6dd16aeb86082a26a4971df8b (reviewed head b20534ed92c8f8863122354acdc1a6f197fc7833); PR #413 merged at 8cff78b864547ed2087636af5a6f43af77bb4e93 (reviewed head 5cd653f63ef4c80242df737c62077e66162e4029). Exact-head CI #46300187458 passed repository verification, Go race tests, PostgreSQL/browser integration and the applicable production API image build; the Web image was skipped by path applicability. Work Item Guard #46300187479 and Security #46300187418 passed. Current main d2790a5771dce6e25f6f4605eb98f07826d896e4 has exact blob parity with reviewed main 09974d24a310f63eab4d09523007061deeb6976f for support_cases.go (814ab0b392e74f963482a25cdd7c200772746960), support_cases_test.go (ce0ff948f9e9537ecbc98c1dbd94055413198529), and migration 021_support_cases.sql (f785c2899ed5dc0fd6e49e8731624b8002c95e1b). Current-main CI #50355717797 passed repository verification and Go race tests; PostgreSQL/browser integration and production images were skipped, not counted as passed. Security #50355717991 passed CodeQL. Current main has no support HTTP route in apps/api/cmd/api/main.go; the support module remains internal. Tenant isolation, active same-tenant support-agent reads, guarded assignment/status transitions, same-transaction actor/action/reason/before/after audit writes, and the PostgreSQL UPDATE/DELETE rejection trigger are covered by the reviewed integration tests. Parent Issue #13 remains open for SUP-003/SUP-004/AI-007 and later support integration; this acceptance does not add a queue, notifications, retention policy, or support-team capability."
   },
   {
     "id": "SUP-002",
@@ -598,9 +598,9 @@
     "nature": [
       "SEC"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Implementation is present in support_cases.go and migration 021: case creation, assignment and status transitions append actor/action/reason/before-after events in the same transaction; PostgreSQL rejects UPDATE/DELETE. Integration coverage verifies the lifecycle and event count. maintainer verification evidence is pending; passes remains false."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Implementation is present in support_cases.go and migration 021: case creation, assignment and status transitions append actor/action/reason/before-after events in the same transaction; PostgreSQL rejects UPDATE/DELETE. Integration coverage verifies the lifecycle and event count. maintainer verification evidence is pending; passes remains false.\n\nMaintainer-accepted 2026-12-26 in Issue #1020 after rechecking current main and the reviewed support implementation. PR #49 merged at 423c388c8a185aa6dd16aeb86082a26a4971df8b (reviewed head b20534ed92c8f8863122354acdc1a6f197fc7833); PR #413 merged at 8cff78b864547ed2087636af5a6f43af77bb4e93 (reviewed head 5cd653f63ef4c80242df737c62077e66162e4029). Exact-head CI #46300187458 passed repository verification, Go race tests, PostgreSQL/browser integration and the applicable production API image build; the Web image was skipped by path applicability. Work Item Guard #46300187479 and Security #46300187418 passed. Current main d2790a5771dce6e25f6f4605eb98f07826d896e4 has exact blob parity with reviewed main 09974d24a310f63eab4d09523007061deeb6976f for support_cases.go (814ab0b392e74f963482a25cdd7c200772746960), support_cases_test.go (ce0ff948f9e9537ecbc98c1dbd94055413198529), and migration 021_support_cases.sql (f785c2899ed5dc0fd6e49e8731624b8002c95e1b). Current-main CI #50355717797 passed repository verification and Go race tests; PostgreSQL/browser integration and production images were skipped, not counted as passed. Security #50355717991 passed CodeQL. Current main has no support HTTP route in apps/api/cmd/api/main.go; the support module remains internal. Tenant isolation, active same-tenant support-agent reads, guarded assignment/status transitions, same-transaction actor/action/reason/before/after audit writes, and the PostgreSQL UPDATE/DELETE rejection trigger are covered by the reviewed integration tests. Parent Issue #13 remains open for SUP-003/SUP-004/AI-007 and later support integration; this acceptance does not add a queue, notifications, retention policy, or support-team capability."
   },
   {
     "id": "ADMIN-001",
