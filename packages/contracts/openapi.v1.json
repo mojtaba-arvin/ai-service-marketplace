@@ -17687,16 +17687,28 @@
         "additionalProperties": false,
         "properties": {
           "retention_expires_at": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "clear_retention": {
             "type": "boolean"
           },
           "legal_hold": {
-            "type": "boolean",
-            "nullable": true
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "reason": {
             "type": "string",
