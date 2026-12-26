@@ -210,3 +210,30 @@ func (s *Store) GetActiveDispatchStrategyConfig(ctx context.Context, actor Actor
 	if err = tx.Commit(ctx); err != nil { return DispatchStrategyConfig{},err }
 	return result,nil
 }
+
+func (s *Store) GetActiveDispatchStrategyConfigForOrder(ctx context.Context, actor Actor, orderID string) (DispatchStrategyConfig, error) {
+	if actor.Role != RoleOperator || actor.SubjectID == "" || actor.TenantID == "" || strings.TrimSpace(orderID) == "" {
+		return DispatchStrategyConfig{}, ErrForbidden
+	}
+	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil { return DispatchStrategyConfig{}, err }
+	defer tx.Rollback(ctx)
+	if err = authorizeOperatorTx(ctx, tx, actor, Resource{TenantID: actor.TenantID}, ActionOrderAssign); err != nil {
+		return DispatchStrategyConfig{}, err
+	}
+	var marketCode, categoryID string
+	err = tx.QueryRow(ctx, `
+		SELECT o.country_code,m.category_id
+		FROM orders o
+		JOIN service_price_versions v ON v.id=o.price_version_id
+		JOIN service_price_menus m ON m.id=v.menu_id
+		WHERE o.id=$1 AND o.tenant_id=$2
+	`, orderID, actor.TenantID).Scan(&marketCode, &categoryID)
+	if errors.Is(err, pgx.ErrNoRows) { return DispatchStrategyConfig{}, ErrOrderNotFound }
+	if err != nil { return DispatchStrategyConfig{}, err }
+	result, err := getActiveDispatchStrategyConfigTx(ctx, tx, actor.TenantID, marketCode, categoryID)
+	if errors.Is(err, pgx.ErrNoRows) { return DispatchStrategyConfig{}, ErrDispatchStrategyConfigNotFound }
+	if err != nil { return DispatchStrategyConfig{}, err }
+	if err = tx.Commit(ctx); err != nil { return DispatchStrategyConfig{}, err }
+	return result, nil
+}
