@@ -193,7 +193,7 @@ func (s *Store) FindDispatchCandidatesForOrder(ctx context.Context, actor Actor,
 	}
 	var activeBooking bool
 	if err=tx.QueryRow(ctx,`SELECT EXISTS(SELECT 1 FROM provider_bookings WHERE order_id=$1 AND status='booked')`,orderID).Scan(&activeBooking);err!=nil { return nil,err }
-	if activeBooking { return nil,ErrProviderUnavailable }
+	if activeBooking && status!="requested" { return nil,ErrProviderUnavailable }
 	releasedForReassignment:=false
 	if status=="accepted" {
 		if err=tx.QueryRow(ctx,`SELECT EXISTS(SELECT 1 FROM dispatch_assignment_releases WHERE order_id=$1 AND tenant_id=$2)`,orderID,actor.TenantID).Scan(&releasedForReassignment);err!=nil { return nil,err }
