@@ -785,7 +785,7 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 		choiceWG.Add(1)
 		go func() {
 			defer choiceWG.Done()
-			selected,selectErr:=store.SelectCustomerDispatchChoice(context.Background(),customer,customerChoiceOrder.ID,choice.ProviderID)
+			selected,selectErr:=store.SelectCustomerDispatchChoice(ctx,customer,customerChoiceOrder.ID,choice.ProviderID)
 			choiceResults<-customerChoiceResult{offer:selected,err:selectErr}
 		}()
 	}
