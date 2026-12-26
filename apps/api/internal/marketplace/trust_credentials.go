@@ -319,12 +319,21 @@ func (s *Store) currentTrustConsentTx(
 	}
 	scope := consent.Scope{TenantID: actor.TenantID, MarketID: marketID, Locale: locale, Purpose: purpose}
 	required, err := s.ConsentService.Require(ctx, scope, actor.SubjectID)
-	if err != nil {
+	if errors.Is(err, consent.ErrPolicyUnavailable) {
+		return consent.Consent{}, verification.Consent{}, ErrTrustPolicyUnavailable
+	}
+	if errors.Is(err, consent.ErrConsentRequired) || errors.Is(err, consent.ErrNotFound) {
 		return consent.Consent{}, verification.Consent{}, ErrTrustConsentRequired
 	}
-	policy, err := s.ConsentService.CurrentPolicy(ctx, scope)
 	if err != nil {
-		return consent.Consent{}, verification.Consent{}, ErrTrustConsentRequired
+		return consent.Consent{}, verification.Consent{}, err
+	}
+	policy, err := s.ConsentService.CurrentPolicy(ctx, scope)
+	if errors.Is(err, consent.ErrPolicyUnavailable) {
+		return consent.Consent{}, verification.Consent{}, ErrTrustPolicyUnavailable
+	}
+	if err != nil {
+		return consent.Consent{}, verification.Consent{}, err
 	}
 	var current consent.Consent
 	err = tx.QueryRow(ctx, `
