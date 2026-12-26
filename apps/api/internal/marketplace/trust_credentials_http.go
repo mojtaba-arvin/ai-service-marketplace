@@ -45,7 +45,7 @@ func (h *Handler) serveTrustCredentials(w http.ResponseWriter, r *http.Request) 
 		case http.MethodPost:
 			var request TrustCredentialCheckRequest
 			if err = decodeTrustCredentialJSON(w, r, &request); err != nil {
-				writeError(w, http.StatusBadRequest, "invalid trust credential check request")
+				writeTrustCredentialDecodeError(w, err, "invalid trust credential check request")
 				return true
 			}
 			view, startErr := h.Store.StartTrustCredentialCheck(r.Context(), actor, request, r.Header.Get("Idempotency-Key"), h.Evidence)
@@ -128,7 +128,7 @@ func (h *Handler) serveTrustCredentials(w http.ResponseWriter, r *http.Request) 
 		}
 		var update TrustCredentialEvidenceLifecycleUpdate
 		if err = decodeTrustCredentialJSON(w, r, &update); err != nil {
-			writeError(w, http.StatusBadRequest, "invalid evidence lifecycle request")
+			writeTrustCredentialDecodeError(w, err, "invalid evidence lifecycle request")
 			return true
 		}
 		if err = h.Store.UpdateTrustCredentialEvidenceLifecycle(r.Context(), actor, parts[4], update); err != nil {
@@ -150,7 +150,7 @@ func (h *Handler) serveTrustCredentials(w http.ResponseWriter, r *http.Request) 
 			Reason string `json:"reason"`
 		}
 		if err = decodeTrustCredentialJSON(w, r, &input); err != nil {
-			writeError(w, http.StatusBadRequest, "invalid credential review request")
+			writeTrustCredentialDecodeError(w, err, "invalid credential review request")
 			return true
 		}
 		decision := verification.ReviewDecision(strings.TrimSpace(input.Decision))
@@ -205,4 +205,13 @@ func writeTrustCredentialError(w http.ResponseWriter, err error) {
 	default:
 		writeError(w, http.StatusInternalServerError, "trust credential operation failed")
 	}
+}
+
+func writeTrustCredentialDecodeError(w http.ResponseWriter, err error, message string) {
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		writeError(w, http.StatusRequestEntityTooLarge, "trust credential request body exceeds 1 MiB")
+		return
+	}
+	writeError(w, http.StatusBadRequest, message)
 }
