@@ -27,17 +27,27 @@ func (s *Store) ConsumeDeviceProof(ctx context.Context, challenge DeviceProofCha
 // ConsumeDeviceProofTx binds a one-use nonce to the exact active identity,
 // session, device and action. Raw assertions and nonces are never persisted.
 func (s *Store) ConsumeDeviceProofTx(ctx context.Context, tx pgx.Tx, challenge DeviceProofChallenge, verified DeviceProofVerification) error {
-	if tx == nil || challenge.Nonce == "" || challenge.IdentityID == "" || challenge.SessionID == "" ||
-		challenge.DeviceID == "" || challenge.Action == "" || challenge.PolicyVersion == "" ||
+	if tx == nil || len(challenge.Nonce) == 0 || len(challenge.Nonce) > 200 ||
+		challenge.IdentityID == "" || len(challenge.IdentityID) > 200 ||
+		challenge.SessionID == "" || len(challenge.SessionID) > 200 ||
+		challenge.DeviceID == "" || len(challenge.DeviceID) > 200 ||
+		challenge.Action == "" || len(challenge.Action) > 120 ||
+		challenge.PolicyVersion == "" || len(challenge.PolicyVersion) > 80 ||
+		challenge.ProviderID == "" || len(challenge.ProviderID) > 80 ||
+		challenge.ProofType == "" || len(challenge.ProofType) > 80 ||
+		(challenge.Purpose != DeviceProofPurposeTrust && challenge.Purpose != DeviceProofPurposeStepUp) ||
 		verified.Nonce != challenge.Nonce || verified.IdentityID != challenge.IdentityID ||
 		verified.SessionID != challenge.SessionID || verified.DeviceID != challenge.DeviceID ||
 		verified.Action != challenge.Action || verified.PolicyVersion != challenge.PolicyVersion ||
-		verified.Purpose != challenge.Purpose || verified.ProviderID != challenge.ProviderID || verified.ProofType != challenge.ProofType ||
-		!verified.Verified || verified.EvidenceRef == "" {
+		verified.Purpose != challenge.Purpose || verified.ProviderID != challenge.ProviderID ||
+		verified.ProofType != challenge.ProofType || !verified.Verified ||
+		verified.EvidenceRef == "" || len(verified.EvidenceRef) > 200 {
 		return ErrDeviceProofRejected
 	}
 	now := time.Now().UTC()
-	if !verified.ExpiresAt.After(now) || verified.VerifiedAt.After(now) || challenge.ExpiresAt.Before(now) {
+	if verified.VerifiedAt.IsZero() || !verified.ExpiresAt.After(now) ||
+		verified.ExpiresAt.After(challenge.ExpiresAt) || verified.VerifiedAt.After(now) ||
+		!challenge.ExpiresAt.After(now) || verified.ExpiresAt.Before(verified.VerifiedAt) {
 		return ErrDeviceProofRejected
 	}
 	var active bool
