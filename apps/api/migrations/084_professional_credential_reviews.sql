@@ -305,7 +305,7 @@ BEGIN
        OR expected_identity IS DISTINCT FROM NEW.subject_identity_id THEN
         RAISE EXCEPTION 'trust credential subject must match its tenant-owned provider profile';
     END IF;
-    IF NEW.consent_id IS NOT NULL THEN
+    IF TG_TABLE_NAME = 'trust_credential_reviews' AND NEW.consent_id IS NOT NULL THEN
         SELECT tenant_id INTO consent_tenant FROM consent_grants WHERE id = NEW.consent_id;
         IF consent_tenant IS NULL OR consent_tenant IS DISTINCT FROM NEW.tenant_id THEN
             RAISE EXCEPTION 'trust credential consent must belong to the same tenant';
