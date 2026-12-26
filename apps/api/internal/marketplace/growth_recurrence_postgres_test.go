@@ -552,7 +552,7 @@ func TestGrowthRecurrencePersistenceAndOccurrenceLeasePostgres(t *testing.T) {
 	}
 	if _, _, err = store.CreateScheduledOrderForSubscriptionOccurrenceWithContext(
 		ctx, customer, skipEnrolled.Subscription.ID, cancelOccurrence.ID, "cancel-worker",
-		"growth-cancelled-order-"+seedID, cancelOccurrence.ScheduledAt, resolvedContext,
+		cancelOccurrence.IdempotencyKey, cancelOccurrence.ScheduledAt, resolvedContext,
 	); err != ErrGrowthOccurrenceLeaseLost {
 		t.Fatalf("cancelled occurrence must not create an order: %v", err)
 	}
@@ -580,7 +580,7 @@ func TestGrowthRecurrencePersistenceAndOccurrenceLeasePostgres(t *testing.T) {
 	}
 	if _, _, err = store.CreateScheduledOrderForSubscriptionOccurrenceWithContext(
 		ctx, customer, enrolled.Subscription.ID, staleOccurrence.ID, "stale-context-worker",
-		"growth-new-after-context-edit-"+seedID, staleOccurrence.ScheduledAt, resolvedContext,
+		staleOccurrence.IdempotencyKey, staleOccurrence.ScheduledAt, resolvedContext,
 	); err != ErrRecurringFulfillmentContextStale {
 		t.Fatalf("new order must fail closed after context edit, got %v", err)
 	}
