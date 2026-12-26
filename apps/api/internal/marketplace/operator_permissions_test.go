@@ -331,3 +331,12 @@ func TestB2BCredentialManagementActionIsExplicitlyGrantable(t *testing.T) {
         t.Fatal("B2B credential management action must be explicitly grantable")
     }
 }
+
+func TestTrustCredentialActionsAreExplicitlyGrantable(t *testing.T) {
+	for _, action := range []Action{ActionTrustCredentialReview, ActionTrustEvidenceManage} {
+		if !validOperatorGrantAction(action) {
+			t.Fatalf("trust action %q must be explicitly grantable", action)
+		}
+	}
+}
+
