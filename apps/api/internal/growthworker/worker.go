@@ -282,7 +282,7 @@ func (w *Worker) process(ctx context.Context, item growth.DueSchedule, now time.
 	if err != nil {
 		// Pause/cancel is serialized by the Pricing row lock in Orders. A pause
 		// that won during this attempt releases the lease without consuming a
-		// retry; cancellation leaves the occurrence non-retryable.
+		// retry; cancellation terminalizes the unfulfilled occurrence.
 		if errors.Is(err, marketplace.ErrGrowthOccurrenceLeaseLost) {
 			return false, nil
 		}
