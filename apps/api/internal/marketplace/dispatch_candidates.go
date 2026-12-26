@@ -9,10 +9,14 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+const dispatchRankingPolicyVersion = "least_recent_bookings_30d_v1"
+
 type DispatchCandidate struct {
 	ProviderID string `json:"provider_id"`
 	IdentityID string `json:"identity_id"`
 	DisplayName string `json:"display_name"`
+	RecentBookings30d int `json:"recent_bookings_30d"`
+	LastBookingAt *time.Time `json:"last_booking_at,omitempty"`
 }
 
 // findDispatchCandidatesTx resolves provider eligibility using the caller's
@@ -45,7 +49,9 @@ func findDispatchCandidatesTx(ctx context.Context, tx pgx.Tx, tenantID, category
 			UNION ALL
 			SELECT c.id,c.parent_id,c.enabled FROM service_categories c JOIN ancestors a ON c.id=a.parent_id
 		)
-		SELECT p.id,p.identity_id,p.display_name
+		SELECT p.id,p.identity_id,p.display_name,
+			(SELECT count(*)::int FROM provider_bookings b WHERE b.provider_id=p.id AND b.created_at>=now()-interval '30 days') AS recent_bookings_30d,
+			(SELECT max(b.created_at) FROM provider_bookings b WHERE b.provider_id=p.id) AS last_booking_at
 		FROM provider_profiles p
 		JOIN provider_skills ps ON ps.provider_id=p.id AND ps.category_id=$1 AND ps.verified_at IS NOT NULL
 		JOIN provider_service_areas sa ON sa.provider_id=p.id AND sa.active=true
@@ -69,7 +75,7 @@ func findDispatchCandidatesTx(ctx context.Context, tx pgx.Tx, tenantID, category
 			WHERE b.provider_id=p.id AND b.status='booked'
 			  AND tstzrange(b.start_at,b.end_at,'[)') && tstzrange($6,$7,'[)')
 		  )
-		ORDER BY p.id
+		ORDER BY recent_bookings_30d ASC,last_booking_at ASC NULLS FIRST,p.id
 	`, categoryID, country, region, city, area, startAt, endAt, tenantID)
 	if err != nil {
 		return nil, err
@@ -78,7 +84,7 @@ func findDispatchCandidatesTx(ctx context.Context, tx pgx.Tx, tenantID, category
 	candidates := make([]DispatchCandidate, 0)
 	for rows.Next() {
 		var candidate DispatchCandidate
-		if err = rows.Scan(&candidate.ProviderID, &candidate.IdentityID, &candidate.DisplayName); err != nil {
+		if err = rows.Scan(&candidate.ProviderID, &candidate.IdentityID, &candidate.DisplayName, &candidate.RecentBookings30d, &candidate.LastBookingAt); err != nil {
 			return nil, err
 		}
 		candidates = append(candidates, candidate)
