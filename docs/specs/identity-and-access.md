@@ -1,7 +1,7 @@
 # M1 — Identity and Access Specification
 
 **Feature IDs:** IDENT-001–IDENT-009  
-**Status:** core identity implementation exists. IDENT-006/007 persistence, provider-neutral service ports and authenticated privacy HTTP/OpenAPI are in Draft PR #1092; production policy/provider configuration and feature acceptance remain pending. The IDENT-008/009 module-private slices are on `main` through merged PRs #518 and #520; their shared persistence/API integration is in Draft PR #781.
+**Status:** core identity implementation exists. IDENT-006/007 persistence, provider-neutral service ports and authenticated privacy HTTP/OpenAPI are in Draft PR #1096; production policy/provider configuration and feature acceptance remain pending. The IDENT-008/009 module-private slices are on `main` through merged PRs #518 and #520; their shared persistence/API integration is in Draft PR #781.
 
 ## Ownership
 
@@ -25,7 +25,7 @@ Primary integrated implementation:
 
 ## Public boundary
 
-The integrated HTTP authentication surface includes OTP request/verification, session refresh/revoke, `/v1/auth/me`, and authenticated device registration/list/revocation at `/v1/auth/devices`. Draft PR #1092 adds authenticated `/v1/auth/privacy/exports`, `/v1/auth/privacy/deletions`, `/v1/auth/privacy/requests/{request_id}` and `/v1/auth/privacy/exports/{request_id}` routes; they derive the subject only from the verified principal and fail closed unless explicit policy, module adapters and private encrypted storage are injected. Internal module callers use `Store.ResolveActor` / `Store.ListIdentityRoles` and pass an `Actor` into module operations.
+The integrated HTTP authentication surface includes OTP request/verification, session refresh/revoke, `/v1/auth/me`, and authenticated device registration/list/revocation at `/v1/auth/devices`. Draft PR #1096 adds authenticated `/v1/auth/privacy/exports`, `/v1/auth/privacy/deletions`, `/v1/auth/privacy/requests/{request_id}` and `/v1/auth/privacy/exports/{request_id}` routes; they derive the subject only from the verified principal and fail closed unless explicit policy, module adapters and private encrypted storage are injected. Internal module callers use `Store.ResolveActor` / `Store.ListIdentityRoles` and pass an `Actor` into module operations.
 
 No endpoint may accept a tenant or role from an untrusted request and use it without resolving a matching membership. Test-only OTP endpoints must remain unreachable outside test mode.
 
@@ -69,8 +69,8 @@ Additional required device trust/step-up tests: client-claim spoofing, missing p
 ## Open gaps
 
 - Session-bound device inventory and revocation were delivered by PR #175. Registration binds to the authenticated session and identity; refresh rotation preserves binding; revocation invalidates bound sessions. This is not hardware attestation or trusted-device proof. IDENT-005 remains unaccepted until maintainer evidence review.
-- IDENT-006 has a provider-neutral implementation slice in Draft PR #1092: subject-scoped idempotent request persistence, per-class outcomes, append-only audit, encrypted-storage port, authenticated HTTP/OpenAPI, bounded deterministic export and retryable deletion. It is not production-ready or accepted: module adapters, explicit adopter policy, a real private encrypted storage provider, expiry cleanup and backup/restore coordination remain unconfigured; routes fail closed when dependencies are absent.
-- IDENT-007 has provider-neutral proof verification, one-use nonce persistence, transaction-aware `ConsumeDeviceProofTx`, device-revocation invalidation and a deterministic offline verifier test in Draft PR #1092. It is not production-ready or accepted: no attestation provider, action-specific adopter policy, sensitive-action declarations, step-up factor, risk threshold or assurance level is supplied. Missing verifier/policy remains NOT-VERIFIED and fail-closed.
+- IDENT-006 has a provider-neutral implementation slice in Draft PR #1096: subject-scoped idempotent request persistence, per-class outcomes, append-only audit, encrypted-storage port, authenticated HTTP/OpenAPI, bounded deterministic export and retryable deletion. It is not production-ready or accepted: module adapters, explicit adopter policy, a real private encrypted storage provider, expiry cleanup and backup/restore coordination remain unconfigured; routes fail closed when dependencies are absent.
+- IDENT-007 has provider-neutral proof verification, one-use nonce persistence, transaction-aware `ConsumeDeviceProofTx`, device-revocation invalidation and a deterministic offline verifier test in Draft PR #1096. It is not production-ready or accepted: no attestation provider, action-specific adopter policy, sensitive-action declarations, step-up factor, risk threshold or assurance level is supplied. Missing verifier/policy remains NOT-VERIFIED and fail-closed.
 
 - IDENT-008 saved-address/geocoding and IDENT-009 external-identity provider flows are not integrated end-to-end on `main`; the shared integration is in progress in PR #781.
 - Define explicit membership administration and revocation lifecycle.
@@ -131,9 +131,9 @@ The API records a closed set of aggregate authentication/security outcomes: OTP 
 The in-process counters are exposed at GET /internal/metrics only to loopback callers inside the API container. The endpoint is not a public monitoring API and returns 404 to non-loopback callers. Operators may inspect it through a local container exec/session; an external metrics exporter or monitoring service is not configured by this change. Telemetry is best-effort and must never alter authentication or authorization outcomes. Existing structured HTTP request logs continue to omit raw paths, query strings, headers and bodies.
 
 
-## IDENT-006 / IDENT-007 implementation slice — Draft PR #1092
+## IDENT-006 / IDENT-007 implementation slice — Draft PR #1096
 
-The #232 coordinator allocated migration 083 and the exact shared route/OpenAPI paths to #233. Draft PR #1092 now contains:
+The #232 coordinator allocated migration 083 and the exact shared route/OpenAPI paths to #233. Draft PR #1096 now contains:
 
 - Migration 083, migration-runner registration and isolated PostgreSQL coverage for subject-scoped privacy requests, class outcomes, legal-basis references, encrypted-artifact metadata, one-use device-proof nonce hashes and append-only privacy audit events.
 - Idempotency keys are hashed before persistence; request fingerprints bind request type, inventory version, policy version and class dispositions. Raw export payloads, assertions, access tokens and encryption key material are not stored in these tables.
