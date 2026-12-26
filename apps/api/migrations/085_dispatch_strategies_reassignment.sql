@@ -139,10 +139,15 @@ BEGIN
     IF NEW.id IS DISTINCT FROM OLD.id OR NEW.round_id IS DISTINCT FROM OLD.round_id
        OR NEW.order_id IS DISTINCT FROM OLD.order_id OR NEW.provider_id IS DISTINCT FROM OLD.provider_id
        OR NEW.start_at IS DISTINCT FROM OLD.start_at OR NEW.end_at IS DISTINCT FROM OLD.end_at
-       OR NEW.timezone IS DISTINCT FROM OLD.timezone OR NEW.expires_at IS DISTINCT FROM OLD.expires_at
+       OR NEW.timezone IS DISTINCT FROM OLD.timezone
+       OR (NEW.expires_at IS DISTINCT FROM OLD.expires_at AND NOT (
+           OLD.status='pending' AND NEW.status='offered'
+           AND NEW.expires_at>now()
+           AND NEW.expires_at<=(SELECT expires_at FROM dispatch_rounds WHERE id=OLD.round_id)
+       ))
        OR NEW.created_at IS DISTINCT FROM OLD.created_at
        OR NEW.strategy_position IS DISTINCT FROM OLD.strategy_position THEN
-        RAISE EXCEPTION 'dispatch offer details are immutable';
+        RAISE EXCEPTION 'dispatch offer details are immutable except one-time activation expiry';
     END IF;
     IF (OLD.status='offered' AND NEW.status IN ('accepted','declined','expired','superseded'))
        OR (OLD.status='pending' AND NEW.status IN ('offered','expired','superseded')) THEN
@@ -167,6 +172,56 @@ CREATE TABLE dispatch_round_candidate_evidence (
 );
 CREATE INDEX dispatch_round_candidate_evidence_order_idx
     ON dispatch_round_candidate_evidence(tenant_id,order_id,round_id,candidate_position);
+
+CREATE TABLE dispatch_round_customer_selections (
+    id text PRIMARY KEY,
+    tenant_id text NOT NULL,
+    round_id text NOT NULL REFERENCES dispatch_rounds(id) ON DELETE RESTRICT,
+    order_id text NOT NULL REFERENCES orders(id) ON DELETE RESTRICT,
+    provider_id text NOT NULL REFERENCES provider_profiles(id) ON DELETE RESTRICT,
+    selected_by_identity_id text NOT NULL REFERENCES phone_identities(id) ON DELETE RESTRICT,
+    selected_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE(round_id)
+);
+CREATE INDEX dispatch_round_customer_selections_order_idx
+    ON dispatch_round_customer_selections(tenant_id,order_id,selected_at DESC);
+
+CREATE FUNCTION validate_dispatch_round_customer_selection()
+RETURNS trigger LANGUAGE plpgsql AS $fn$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM dispatch_rounds r
+        JOIN orders o ON o.id=r.order_id
+        JOIN dispatch_offers off ON off.round_id=r.id AND off.order_id=r.order_id
+        WHERE r.id=NEW.round_id AND r.order_id=NEW.order_id
+          AND o.tenant_id=NEW.tenant_id
+          AND o.customer_id=NEW.selected_by_identity_id
+          AND r.strategy_type='customer_choice'
+          AND r.expires_at>NEW.selected_at
+          AND off.provider_id=NEW.provider_id
+          AND off.status='pending' AND off.expires_at>NEW.selected_at
+    ) THEN
+        RAISE EXCEPTION 'customer selection must bind the order owner to an eligible pending choice in an active customer-choice round';
+    END IF;
+    RETURN NEW;
+END $fn$;
+CREATE TRIGGER dispatch_round_customer_selection_guard
+    BEFORE INSERT ON dispatch_round_customer_selections
+    FOR EACH ROW EXECUTE FUNCTION validate_dispatch_round_customer_selection();
+
+CREATE FUNCTION reject_dispatch_round_customer_selection_mutation()
+RETURNS trigger LANGUAGE plpgsql AS $fn$
+BEGIN
+    RAISE EXCEPTION 'dispatch customer selections are append-only';
+END $fn$;
+CREATE TRIGGER dispatch_round_customer_selections_immutable
+    BEFORE UPDATE OR DELETE ON dispatch_round_customer_selections
+    FOR EACH ROW EXECUTE FUNCTION reject_dispatch_round_customer_selection_mutation();
+CREATE TRIGGER dispatch_round_customer_selections_no_truncate
+    BEFORE TRUNCATE ON dispatch_round_customer_selections
+    FOR EACH STATEMENT EXECUTE FUNCTION reject_dispatch_round_customer_selection_mutation();
+REVOKE UPDATE, DELETE, TRUNCATE ON dispatch_round_customer_selections FROM PUBLIC;
 
 CREATE FUNCTION validate_dispatch_candidate_evidence()
 RETURNS trigger LANGUAGE plpgsql AS $fn$
