@@ -11359,6 +11359,227 @@
           }
         }
       }
+    },
+    "/v1/auth/privacy/exports": {
+      "post": {
+        "summary": "Create or replay an authenticated subject privacy export request",
+        "operationId": "create_identity_privacy_export",
+        "tags": [
+          "Identity"
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Caller-supplied idempotency key. It is hashed before persistence and is never stored in raw form.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Request accepted; inspect its per-class state for completion or blocked work.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyRequestResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Required export policy, adapter inventory, or private encrypted storage is not configured."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/auth/privacy/deletions": {
+      "post": {
+        "summary": "Create or replay an authenticated subject privacy deletion request",
+        "operationId": "create_identity_privacy_deletion",
+        "tags": [
+          "Identity"
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Caller-supplied idempotency key. It is hashed before persistence and is never stored in raw form.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Request accepted; blocked or partial outcomes remain retryable and are not represented as complete.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyRequestResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "A complete versioned deletion policy and every owning adapter are required."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/auth/privacy/requests/{request_id}": {
+      "get": {
+        "summary": "Read a privacy request owned by the authenticated identity",
+        "operationId": "get_identity_privacy_request",
+        "tags": [
+          "Identity"
+        ],
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Subject-scoped request status and bounded per-class outcomes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyRequestResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/auth/privacy/exports/{request_id}": {
+      "get": {
+        "summary": "Download an unexpired privacy export for the authenticated subject",
+        "operationId": "download_identity_privacy_export",
+        "tags": [
+          "Identity"
+        ],
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authenticated, non-cacheable JSON export. The private storage reference and encryption key reference are never returned.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Private encrypted export storage is not configured."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -16594,6 +16815,146 @@
         "properties": {
           "valid": {
             "type": "boolean"
+          }
+        }
+      },
+      "PrivacyRequestClass": {
+        "type": "object",
+        "required": [
+          "data_class",
+          "disposition",
+          "status"
+        ],
+        "properties": {
+          "data_class": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "disposition": {
+            "type": "string",
+            "enum": [
+              "export",
+              "delete",
+              "anonymize",
+              "retain"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "completed",
+              "retained",
+              "blocked",
+              "failed"
+            ]
+          },
+          "record_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "content_sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "reason_category": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "legal_basis_ref": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "Opaque bounded reference; no free-form legal narrative or personal payload."
+          }
+        }
+      },
+      "PrivacyRequest": {
+        "type": "object",
+        "required": [
+          "id",
+          "subject_identity_id",
+          "actor_identity_id",
+          "type",
+          "inventory_version",
+          "policy_version",
+          "state",
+          "created_at",
+          "updated_at",
+          "classes"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "subject_identity_id": {
+            "type": "string"
+          },
+          "actor_identity_id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "export",
+              "deletion"
+            ]
+          },
+          "inventory_version": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "policy_version": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "processing",
+              "blocked",
+              "partial",
+              "completed",
+              "failed"
+            ]
+          },
+          "result_sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "failure_reason_category": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "completed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "classes": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/PrivacyRequestClass"
+            }
+          }
+        }
+      },
+      "PrivacyRequestResponse": {
+        "type": "object",
+        "required": [
+          "request"
+        ],
+        "properties": {
+          "request": {
+            "$ref": "#/components/schemas/PrivacyRequest"
           }
         }
       }
