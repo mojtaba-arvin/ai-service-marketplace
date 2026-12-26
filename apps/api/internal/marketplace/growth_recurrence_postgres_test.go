@@ -387,8 +387,7 @@ func TestGrowthRecurrencePersistenceAndOccurrenceLeasePostgres(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create second package version for new subscriptions: %v", err)
 	}
-	retryPublished, err := store.PublishServicePackageVersion(ctx, operator, pkg.ID, retryDraft.ID,
-		retryDraft.ContentSHA256, "growth-package-version-publish-v2")
+	retryPublished, err := store.PublishServicePackageVersion(ctx, operator, retryDraft.ID, "growth-package-version-publish-v2")
 	if err != nil {
 		t.Fatalf("publish second package version for new subscriptions: %v", err)
 	}
