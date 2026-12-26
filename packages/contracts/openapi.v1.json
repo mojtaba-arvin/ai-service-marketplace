@@ -1388,7 +1388,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Object"
+                  "$ref": "#/components/schemas/DispatchOrderResponse"
                 }
               }
             }
@@ -12359,6 +12359,128 @@
           }
         ]
       }
+    },
+    "/v1/orders/{order_id}/dispatch/choices": {
+      "get": {
+        "summary": "List provider choices for a customer-choice dispatch round",
+        "operationId": "list_customer_dispatch_choices",
+        "tags": [
+          "Marketplace"
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Available provider choices",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DispatchCustomerChoicesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      },
+      "post": {
+        "summary": "Select one provider from an active customer-choice dispatch round",
+        "operationId": "select_customer_dispatch_choice",
+        "tags": [
+          "Marketplace"
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DispatchCustomerChoiceInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Provider selected and a single offer activated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DispatchCustomerChoiceResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -18268,6 +18390,165 @@
           "financial_adjustment": {
             "type": "string",
             "const": "none"
+          }
+        }
+      },
+      "DispatchOffer": {
+        "type": "object",
+        "required": [
+          "id",
+          "round_id",
+          "order_id",
+          "provider_id",
+          "start_at",
+          "end_at",
+          "timezone",
+          "status",
+          "expires_at",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "round_id": {
+            "type": "string"
+          },
+          "order_id": {
+            "type": "string"
+          },
+          "provider_id": {
+            "type": "string"
+          },
+          "start_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "offered",
+              "accepted",
+              "declined",
+              "expired",
+              "superseded"
+            ]
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DispatchOrderResponse": {
+        "type": "object",
+        "required": [
+          "offers",
+          "strategy_type",
+          "customer_choice_required"
+        ],
+        "properties": {
+          "offers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DispatchOffer"
+            }
+          },
+          "strategy_type": {
+            "type": "string",
+            "enum": [
+              "broadcast",
+              "sequential",
+              "customer_choice"
+            ]
+          },
+          "customer_choice_required": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DispatchChoice": {
+        "type": "object",
+        "required": [
+          "offer_id",
+          "provider_id",
+          "display_name",
+          "position",
+          "expires_at"
+        ],
+        "properties": {
+          "offer_id": {
+            "type": "string"
+          },
+          "provider_id": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DispatchCustomerChoicesResponse": {
+        "type": "object",
+        "required": [
+          "choices"
+        ],
+        "properties": {
+          "choices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DispatchChoice"
+            }
+          }
+        }
+      },
+      "DispatchCustomerChoiceInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "provider_id"
+        ],
+        "properties": {
+          "provider_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        }
+      },
+      "DispatchCustomerChoiceResponse": {
+        "type": "object",
+        "required": [
+          "offer",
+          "choice_selected"
+        ],
+        "properties": {
+          "offer": {
+            "$ref": "#/components/schemas/DispatchOffer"
+          },
+          "choice_selected": {
+            "type": "boolean",
+            "const": true
           }
         }
       }
