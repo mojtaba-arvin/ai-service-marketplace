@@ -26,7 +26,7 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	pool,err:=pgxpool.New(ctx,dsn)
 	if err!=nil { t.Fatal(err) }
 	defer pool.Close()
-	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","003_sessions.sql","004_catalog.sql","005_pricing.sql","006_provider_eligibility.sql","007_market_config.sql","026_market_config_audit.sql","008_catalog_localization.sql","015_order_schedule.sql","022_identity_memberships.sql","052_identity_membership_lifecycle.sql","023_order_tenant_scope.sql","025_auth_devices.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","016_cancellation_policy.sql","017_provider_availability.sql","018_dispatch_offers.sql","049_professional_offline_commands.sql","051_professional_offline_command_key_ring.sql","064_identity_address_book.sql","072_provider_market_memberships.sql","073_provider_service_area_lifecycle.sql","075_professional_availability_schedules.sql","076_provider_lifecycle_traffic_class.sql"} {
+	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","003_sessions.sql","004_catalog.sql","005_pricing.sql","006_provider_eligibility.sql","007_market_config.sql","026_market_config_audit.sql","008_catalog_localization.sql","015_order_schedule.sql","022_identity_memberships.sql","052_identity_membership_lifecycle.sql","023_order_tenant_scope.sql","025_auth_devices.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","016_cancellation_policy.sql","017_provider_availability.sql","018_dispatch_offers.sql","049_professional_offline_commands.sql","051_professional_offline_command_key_ring.sql","064_identity_address_book.sql","072_provider_market_memberships.sql","073_provider_service_area_lifecycle.sql","075_professional_availability_schedules.sql","076_provider_lifecycle_traffic_class.sql","085_dispatch_strategies_reassignment.sql"} {
 		migration,readErr:=os.ReadFile(filepath.Join("..","..","migrations",name))
 		if readErr!=nil { t.Fatal(readErr) }
 		if _,err=execMigrationScript(ctx, pool, migration); err!=nil { t.Fatalf("apply %s: %v",name,err) }
@@ -64,6 +64,36 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	category,err:=store.CreateCategory(ctx,nil,fmt.Sprintf("offers-%d",time.Now().UnixNano()),"Offers")
 	if err!=nil { t.Fatal(err) }
 	if _,err=pool.Exec(ctx,`INSERT INTO market_category_visibility(market_code,category_id,visible) VALUES('OM',$1,true)`,category.ID);err!=nil { t.Fatal(err) }
+	configV1,configErr:=store.SetDispatchStrategyConfig(ctx,operator,DispatchStrategyConfigInput{
+		MarketCode:"OM",CategoryID:category.ID,StrategyType:DispatchStrategySequential,
+		FanoutLimit:3,OfferTTLSeconds:300,CustomerChoiceTTLSeconds:600,
+	})
+	if configErr!=nil || configV1.Version!=1 || configV1.Status!="active" {
+		t.Fatalf("create first immutable dispatch strategy version: %#v %v",configV1,configErr)
+	}
+	activeConfig,configErr:=store.GetActiveDispatchStrategyConfig(ctx,operator,"OM",category.ID)
+	if configErr!=nil || activeConfig.ID!=configV1.ID || activeConfig.StrategyType!=DispatchStrategySequential {
+		t.Fatalf("read active dispatch strategy version: %#v %v",activeConfig,configErr)
+	}
+	configV2,configErr:=store.SetDispatchStrategyConfig(ctx,operator,DispatchStrategyConfigInput{
+		MarketCode:"OM",CategoryID:category.ID,StrategyType:DispatchStrategyCustomerChoice,
+		FanoutLimit:5,OfferTTLSeconds:300,CustomerChoiceTTLSeconds:900,
+	})
+	if configErr!=nil || configV2.Version!=2 || configV2.Status!="active" {
+		t.Fatalf("replace dispatch strategy with a new immutable version: %#v %v",configV2,configErr)
+	}
+	var supersededStatus string
+	if err=pool.QueryRow(ctx,`SELECT status FROM dispatch_strategy_configs WHERE id=$1`,configV1.ID).Scan(&supersededStatus);err!=nil || supersededStatus!="superseded" {
+		t.Fatalf("prior strategy version must be retained as superseded: status=%q err=%v",supersededStatus,err)
+	}
+	var strategyAuditCount int
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM dispatch_strategy_config_audit WHERE tenant_id=$1`,operator.TenantID).Scan(&strategyAuditCount);err!=nil || strategyAuditCount!=3 {
+		t.Fatalf("strategy config audit should contain create/supersede/create, got %d err=%v",strategyAuditCount,err)
+	}
+	if _,err=pool.Exec(ctx,`UPDATE dispatch_strategy_configs SET fanout_limit=9 WHERE id=$1`,configV2.ID);err==nil {
+		t.Fatal("published dispatch strategy version must reject in-place edits")
+	}
+
 	menu,err:=store.CreatePriceMenu(ctx,category.ID,"dispatch-service")
 	if err!=nil { t.Fatal(err) }
 	if _,err=store.CreatePriceVersion(ctx,menu.ID,3000,"OMR"); err!=nil { t.Fatal(err) }
