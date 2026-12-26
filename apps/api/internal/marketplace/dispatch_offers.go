@@ -92,7 +92,7 @@ func (s *Store) CreateDispatchOffers(ctx context.Context,actor Actor,orderID str
 		seen[id]=true
 	}
 	now:=time.Now().UTC()
-	if expiresAt.Before(now.Add(time.Minute)) || expiresAt.After(now.Add(30*time.Minute)) { return nil,ErrDispatchOfferExpired }
+	if expiresAt.Before(now.Add(30*time.Second)) || expiresAt.After(now.Add(30*time.Minute)) { return nil,ErrDispatchOfferExpired }
 	var requestedTenantID string
 	err:=s.DB.QueryRow(ctx,`SELECT tenant_id FROM orders WHERE id=$1`,orderID).Scan(&requestedTenantID)
 	if errors.Is(err,pgx.ErrNoRows) { return nil,ErrOrderNotFound }
