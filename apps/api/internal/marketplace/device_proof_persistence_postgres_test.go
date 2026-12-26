@@ -3,6 +3,7 @@ package marketplace
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"encoding/hex"
 	"fmt"
 	"strings"
@@ -162,7 +163,7 @@ func TestVerifyBoundDeviceProofUsesDeterministicOfflineVerifier(t *testing.T) {
 	if err!=nil || !verified.Verified || !strings.HasPrefix(verified.EvidenceRef,"offline-verifier:") {
 		t.Fatalf("offline verifier did not produce bound proof: verified=%+v err=%v",verified,err)
 	}
-	if _,err=VerifyBoundDeviceProof(ctx,policy,challenge,[]byte("offline-proof-v1"),verifier,store,now); err!=ErrDeviceProofReplay {
+	if _,err=VerifyBoundDeviceProof(ctx,policy,challenge,[]byte("offline-proof-v1"),verifier,store,now); !errors.Is(err,ErrDeviceProofReplay) {
 		t.Fatalf("one-use proof replay should be rejected, got %v",err)
 	}
 	if _,err=VerifyBoundDeviceProof(ctx,policy,challenge,[]byte("offline-proof-v1"),nil,store,now); err!=ErrDeviceProofRejected {
