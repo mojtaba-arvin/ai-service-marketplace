@@ -237,7 +237,7 @@ func (s *Store) CreateScheduledOrderForSubscriptionOccurrenceWithContext(ctx con
 	var storedScheduledAt time.Time
 	var leaseExpiresAt *time.Time
 	err = tx.QueryRow(ctx, `
-		SELECT idempotency_key,scheduled_at,status,lease_owner,lease_expires_at
+		SELECT idempotency_key,scheduled_at,status,COALESCE(lease_owner, ''),lease_expires_at
 		FROM growth_occurrences
 		WHERE id=$1 AND tenant_id=$2 AND subscription_id=$3
 		FOR UPDATE
