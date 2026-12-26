@@ -90,16 +90,16 @@ CREATE TRIGGER dispatch_strategy_config_guard
     FOR EACH ROW EXECUTE FUNCTION guard_dispatch_strategy_config();
 
 CREATE FUNCTION reject_dispatch_strategy_config_truncate()
-RETURNS trigger LANGUAGE plpgsql AS $
+RETURNS trigger LANGUAGE plpgsql AS $fn$
 BEGIN
     RAISE EXCEPTION 'dispatch strategy configurations cannot be truncated';
-END $;
+END $fn$;
 CREATE TRIGGER dispatch_strategy_configs_no_truncate
     BEFORE TRUNCATE ON dispatch_strategy_configs
     FOR EACH STATEMENT EXECUTE FUNCTION reject_dispatch_strategy_config_truncate();
 
 CREATE FUNCTION validate_dispatch_strategy_audit_insert()
-RETURNS trigger LANGUAGE plpgsql AS $
+RETURNS trigger LANGUAGE plpgsql AS $fn$
 BEGIN
     IF NOT EXISTS (
         SELECT 1 FROM dispatch_strategy_configs c
@@ -110,7 +110,7 @@ BEGIN
         RAISE EXCEPTION 'dispatch strategy audit must match its immutable configuration version';
     END IF;
     RETURN NEW;
-END $;
+END $fn$;
 CREATE TRIGGER dispatch_strategy_config_audit_insert_guard
     BEFORE INSERT ON dispatch_strategy_config_audit
     FOR EACH ROW EXECUTE FUNCTION validate_dispatch_strategy_audit_insert();
@@ -169,7 +169,7 @@ CREATE INDEX dispatch_round_candidate_evidence_order_idx
     ON dispatch_round_candidate_evidence(tenant_id,order_id,round_id,candidate_position);
 
 CREATE FUNCTION validate_dispatch_candidate_evidence()
-RETURNS trigger LANGUAGE plpgsql AS $
+RETURNS trigger LANGUAGE plpgsql AS $fn$
 BEGIN
     IF NOT EXISTS (
         SELECT 1
@@ -190,7 +190,7 @@ BEGIN
         RAISE EXCEPTION 'candidate evidence must reference its exact strategy version';
     END IF;
     RETURN NEW;
-END $;
+END $fn$;
 CREATE TRIGGER dispatch_round_candidate_evidence_insert_guard
     BEFORE INSERT ON dispatch_round_candidate_evidence
     FOR EACH ROW EXECUTE FUNCTION validate_dispatch_candidate_evidence();
