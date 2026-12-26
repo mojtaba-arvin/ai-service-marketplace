@@ -89,6 +89,32 @@ CREATE TRIGGER dispatch_strategy_config_guard
     BEFORE UPDATE OR DELETE ON dispatch_strategy_configs
     FOR EACH ROW EXECUTE FUNCTION guard_dispatch_strategy_config();
 
+CREATE FUNCTION reject_dispatch_strategy_config_truncate()
+RETURNS trigger LANGUAGE plpgsql AS $
+BEGIN
+    RAISE EXCEPTION 'dispatch strategy configurations cannot be truncated';
+END $;
+CREATE TRIGGER dispatch_strategy_configs_no_truncate
+    BEFORE TRUNCATE ON dispatch_strategy_configs
+    FOR EACH STATEMENT EXECUTE FUNCTION reject_dispatch_strategy_config_truncate();
+
+CREATE FUNCTION validate_dispatch_strategy_audit_insert()
+RETURNS trigger LANGUAGE plpgsql AS $
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM dispatch_strategy_configs c
+        WHERE c.id=NEW.config_id AND c.tenant_id=NEW.tenant_id
+          AND c.version=NEW.version AND c.status='active'
+          AND (NEW.action<>'created' OR c.created_by_identity_id=NEW.actor_identity_id)
+    ) THEN
+        RAISE EXCEPTION 'dispatch strategy audit must match its immutable configuration version';
+    END IF;
+    RETURN NEW;
+END $;
+CREATE TRIGGER dispatch_strategy_config_audit_insert_guard
+    BEFORE INSERT ON dispatch_strategy_config_audit
+    FOR EACH ROW EXECUTE FUNCTION validate_dispatch_strategy_audit_insert();
+
 ALTER TABLE dispatch_rounds
     ADD COLUMN strategy_config_id text REFERENCES dispatch_strategy_configs(id) ON DELETE RESTRICT,
     ADD COLUMN strategy_type text NOT NULL DEFAULT 'broadcast'
@@ -141,6 +167,33 @@ CREATE TABLE dispatch_round_candidate_evidence (
 );
 CREATE INDEX dispatch_round_candidate_evidence_order_idx
     ON dispatch_round_candidate_evidence(tenant_id,order_id,round_id,candidate_position);
+
+CREATE FUNCTION validate_dispatch_candidate_evidence()
+RETURNS trigger LANGUAGE plpgsql AS $
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM dispatch_rounds r
+        JOIN orders o ON o.id=r.order_id
+        WHERE r.id=NEW.round_id AND r.order_id=NEW.order_id
+          AND o.tenant_id=NEW.tenant_id
+          AND r.strategy_version=NEW.strategy_version
+          AND r.strategy_config_id IS NOT DISTINCT FROM NEW.strategy_config_id
+    ) THEN
+        RAISE EXCEPTION 'candidate evidence must match its tenant-scoped immutable dispatch round';
+    END IF;
+    IF NEW.strategy_config_id IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM dispatch_strategy_configs c
+        WHERE c.id=NEW.strategy_config_id AND c.tenant_id=NEW.tenant_id
+          AND c.version=NEW.strategy_version
+    ) THEN
+        RAISE EXCEPTION 'candidate evidence must reference its exact strategy version';
+    END IF;
+    RETURN NEW;
+END $;
+CREATE TRIGGER dispatch_round_candidate_evidence_insert_guard
+    BEFORE INSERT ON dispatch_round_candidate_evidence
+    FOR EACH ROW EXECUTE FUNCTION validate_dispatch_candidate_evidence();
 
 CREATE FUNCTION reject_dispatch_candidate_evidence_mutation()
 RETURNS trigger LANGUAGE plpgsql AS $$
