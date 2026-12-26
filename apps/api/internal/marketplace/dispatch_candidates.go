@@ -3,6 +3,7 @@ package marketplace
 import (
 	"context"
 	"errors"
+	"sort"
 	"strings"
 	"time"
 
@@ -75,7 +76,7 @@ func findDispatchCandidatesTx(ctx context.Context, tx pgx.Tx, tenantID, category
 			WHERE b.provider_id=p.id AND b.status='booked'
 			  AND tstzrange(b.start_at,b.end_at,'[)') && tstzrange($6,$7,'[)')
 		  )
-		ORDER BY recent_bookings_30d ASC,last_booking_at ASC NULLS FIRST,p.id
+		ORDER BY p.id
 	`, categoryID, country, region, city, area, startAt, endAt, tenantID)
 	if err != nil {
 		return nil, err
@@ -93,6 +94,22 @@ func findDispatchCandidatesTx(ctx context.Context, tx pgx.Tx, tenantID, category
 		return nil, err
 	}
 	return candidates, nil
+}
+
+
+func sortDispatchCandidatesByFairness(candidates []DispatchCandidate) {
+	sort.SliceStable(candidates,func(i,j int) bool {
+		left,right:=candidates[i],candidates[j]
+		if left.RecentBookings30d!=right.RecentBookings30d {
+			return left.RecentBookings30d<right.RecentBookings30d
+		}
+		if left.LastBookingAt==nil && right.LastBookingAt!=nil { return true }
+		if left.LastBookingAt!=nil && right.LastBookingAt==nil { return false }
+		if left.LastBookingAt!=nil && right.LastBookingAt!=nil && !left.LastBookingAt.Equal(*right.LastBookingAt) {
+			return left.LastBookingAt.Before(*right.LastBookingAt)
+		}
+		return left.ProviderID<right.ProviderID
+	})
 }
 
 func (s *Store) FindDispatchCandidates(ctx context.Context, actor Actor, categoryID, country, region, city, area string,
@@ -139,6 +156,7 @@ func (s *Store) FindDispatchCandidates(ctx context.Context, actor Actor, categor
 			}
 		}
 	}
+	sortDispatchCandidatesByFairness(candidates)
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
@@ -265,6 +283,7 @@ func (s *Store) FindDispatchCandidatesForOrder(ctx context.Context, actor Actor,
 			}
 		}
 	}
+	sortDispatchCandidatesByFairness(candidates)
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
