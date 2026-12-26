@@ -106,7 +106,7 @@ func main() {
 	} else if unavailable := trustRuntime.UnavailablePolicyCount(); unavailable > 0 {
 		log.Printf("TRUST-008 has %d restricted market/locale policies unavailable; dispatch remains fail-closed for their categories", unavailable)
 	}
-	store := &marketplace.Store{DB: pool, TrustRuntime: trustRuntime, ConsentPolicies: consentPolicies}
+	store := &marketplace.Store{DB: pool, TrustRuntime: trustRuntime, ConsentService: consentService}
 	referralService, err := marketplace.NewGrowthReferralAttributor(pool)
 	if err != nil { log.Fatalf("configure referral service: %v", err) }
 	appEnv := os.Getenv("APP_ENV")
