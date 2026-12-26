@@ -3,8 +3,8 @@ package marketplace
 import (
 	"context"
 	"errors"
-	"net/http"
 	"mime"
+	"net/http"
 
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/trust/verification"
 )
