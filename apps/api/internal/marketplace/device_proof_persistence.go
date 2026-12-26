@@ -6,6 +6,8 @@ import (
 	"errors"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"github.com/jackc/pgx/v5"
 )
 
@@ -30,7 +32,8 @@ func (s *Store) ConsumeDeviceProofTx(ctx context.Context, tx pgx.Tx, challenge D
 		verified.Nonce != challenge.Nonce || verified.IdentityID != challenge.IdentityID ||
 		verified.SessionID != challenge.SessionID || verified.DeviceID != challenge.DeviceID ||
 		verified.Action != challenge.Action || verified.PolicyVersion != challenge.PolicyVersion ||
-		verified.Purpose != challenge.Purpose || !verified.Verified || verified.EvidenceRef == "" {
+		verified.Purpose != challenge.Purpose || verified.ProviderID != challenge.ProviderID || verified.ProofType != challenge.ProofType ||
+		!verified.Verified || verified.EvidenceRef == "" {
 		return ErrDeviceProofRejected
 	}
 	now := time.Now().UTC()
@@ -54,9 +57,13 @@ func (s *Store) ConsumeDeviceProofTx(ctx context.Context, tx pgx.Tx, challenge D
 	`, nonceHash[:], challenge.IdentityID, challenge.SessionID, challenge.DeviceID,
 		string(challenge.Purpose), challenge.Action, challenge.PolicyVersion,
 		verified.ProviderID, verified.ProofType, verified.VerifiedAt, verified.ExpiresAt, verified.EvidenceRef)
-	if err != nil { return ErrDeviceProofReplay }
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" { return ErrDeviceProofReplay }
+		return err
+	}
 	if challenge.Purpose == DeviceProofPurposeTrust {
-		_, err = tx.Exec(ctx, `
+		tag, trustErr := tx.Exec(ctx, `
 			INSERT INTO auth_device_trust(device_id,identity_id,provider_id,proof_type,policy_version,evidence_ref,verified_at,expires_at)
 			VALUES($1,$2,$3,$4,$5,$6,$7,$8)
 			ON CONFLICT(device_id) DO UPDATE SET provider_id=EXCLUDED.provider_id,
@@ -66,6 +73,8 @@ func (s *Store) ConsumeDeviceProofTx(ctx context.Context, tx pgx.Tx, challenge D
 			WHERE auth_device_trust.identity_id=EXCLUDED.identity_id
 		`, challenge.DeviceID, challenge.IdentityID, verified.ProviderID, verified.ProofType,
 			verified.PolicyVersion, verified.EvidenceRef, verified.VerifiedAt, verified.ExpiresAt)
+		if trustErr != nil { return trustErr }
+		if tag.RowsAffected() != 1 { return ErrDeviceProofContext }
 	}
-	return err
+	return nil
 }
