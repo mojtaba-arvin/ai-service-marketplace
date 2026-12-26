@@ -328,13 +328,12 @@ func (s *Store) RecordPrivacyClassOutcome(ctx context.Context, subjectIdentityID
 	defer tx.Rollback(ctx)
 	var requestType PrivacyRequestType
 	var policyVersion string
-	var requestState string
 	var actorIdentityID string
 	err = tx.QueryRow(ctx, `
-		SELECT request_type,policy_version,state,actor_identity_id
+		SELECT request_type,policy_version,actor_identity_id
 		FROM identity_privacy_requests
 		WHERE id=$1 AND subject_identity_id=$2 FOR UPDATE
-	`, requestID, subjectIdentityID).Scan(&requestType, &policyVersion, &requestState, &actorIdentityID)
+	`, requestID, subjectIdentityID).Scan(&requestType, &policyVersion, &actorIdentityID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrPrivacyRequestNotFound
 	}
