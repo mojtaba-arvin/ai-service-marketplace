@@ -167,12 +167,15 @@ func (s *Store) trustConsentCurrentByIDTx(
 		Locale: record.Locale, Purpose: purpose,
 	}
 	required, err := s.ConsentService.Require(ctx, scope, record.SubjectIdentityID)
-	if errors.Is(err, consent.ErrPolicyUnavailable) || errors.Is(err, consent.ErrConsentRequired) ||
-		errors.Is(err, consent.ErrNotFound) || required.ID != *record.ConsentID {
-		return false, nil
-	}
 	if err != nil {
+		if errors.Is(err, consent.ErrPolicyUnavailable) || errors.Is(err, consent.ErrConsentRequired) ||
+			errors.Is(err, consent.ErrNotFound) {
+			return false, nil
+		}
 		return false, err
+	}
+	if required.ID != *record.ConsentID {
+		return false, nil
 	}
 	policy, err := s.ConsentService.CurrentPolicy(ctx, scope)
 	if errors.Is(err, consent.ErrPolicyUnavailable) {
