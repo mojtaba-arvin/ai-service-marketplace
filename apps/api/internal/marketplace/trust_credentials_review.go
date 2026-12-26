@@ -262,7 +262,7 @@ func (s *Store) ReadTrustCredentialEvidence(ctx context.Context, actor Actor, cr
 		return "", nil, err
 	}
 	now := time.Now().UTC()
-	if deletionState == "deleted" || (retentionExpiresAt != nil && !retentionExpiresAt.After(now) && !legalHold) {
+	if deletionState != "active" || (retentionExpiresAt != nil && !retentionExpiresAt.After(now) && !legalHold) {
 		if err = insertTrustEvidenceAccessEvent(ctx, tx, evidenceID, credentialID, actor.TenantID, actor.SubjectID, "read", "denied", "evidence_retention_elapsed"); err != nil {
 			return "", nil, err
 		}
@@ -271,7 +271,7 @@ func (s *Store) ReadTrustCredentialEvidence(ctx context.Context, actor Actor, cr
 		}
 		return "", nil, ErrTrustEvidenceNotAvailable
 	}
-	ciphertext, storageErr := evidence.Storage.Get(ctx, evidenceID)
+	ciphertext, storageErr := evidence.Storage.Get(ctx, evidenceID, evidence.MaxBytes)
 	if storageErr != nil {
 		outcome := "failed"
 		if errors.Is(storageErr, os.ErrNotExist) {
