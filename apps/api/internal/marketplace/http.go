@@ -29,6 +29,7 @@ type Handler struct {
  TestModeRole Role
  B2BCredentials *b2bintegration.CredentialService
  Evidence *EvidenceService
+ Privacy *PrivacyService
  SupportEscalationTemplates ApprovedTemplateResolver
  OTPCode string
  TestMode bool
@@ -57,6 +58,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request) {
  if strings.HasPrefix(r.URL.Path,"/v1/auth/") { w.Header().Set("Cache-Control","no-store") }
  if r.URL.Path==b2bCredentialRoute||strings.HasPrefix(r.URL.Path,b2bCredentialRoute+"/") { w.Header().Set("Cache-Control","no-store");w.Header().Set("Pragma","no-cache") }
  if !h.enforceCookieCSRF(w,r) { return }
+ if h.serveIdentityPrivacy(w,r) { return }
  if h.serveNotificationPreferences(w,r) { return }
  if h.serveConsent(w,r) { return }
  if h.serveB2BCredentials(w,r) { return }

@@ -81,11 +81,18 @@ func TestPrivacyRequestPostgresExportLifecycleAndSubjectBinding(t *testing.T) {
 	}
 	artifact, err := store.GetPrivacyExportArtifact(ctx, identityID, request.ID)
 	if err != nil {
-		t.Fatalf("retrieve artifact metadata: %v", err)
+		t.Fatalf("read artifact metadata: %v", err)
 	}
 	if artifact.StorageRef != "private-object://exports/one" || artifact.EncryptionKeyRef != "kms-key-ref-v1" ||
-		artifact.ContentSHA256 != digest || artifact.SizeBytes != 128 || artifact.RetrievedAt == nil {
-		t.Fatalf("unexpected artifact metadata: %+v", artifact)
+		artifact.ContentSHA256 != digest || artifact.SizeBytes != 128 || artifact.RetrievedAt != nil {
+		t.Fatalf("unexpected artifact metadata before retrieval: %+v", artifact)
+	}
+	if err = store.RecordPrivacyExportArtifactRetrieved(ctx, identityID, request.ID); err != nil {
+		t.Fatalf("record verified artifact retrieval: %v", err)
+	}
+	artifact, err = store.GetPrivacyExportArtifact(ctx, identityID, request.ID)
+	if err != nil || artifact.RetrievedAt == nil {
+		t.Fatalf("retrieval timestamp was not recorded: artifact=%+v err=%v", artifact, err)
 	}
 	if _, err = store.GetPrivacyExportArtifact(ctx, "privacy-other", request.ID); !errors.Is(err, ErrPrivacyExportIncomplete) {
 		t.Fatalf("cross-subject artifact retrieval should fail closed, got %v", err)

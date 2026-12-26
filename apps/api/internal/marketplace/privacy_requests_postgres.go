@@ -539,25 +539,18 @@ func (s *Store) GetPrivacyExportArtifact(ctx context.Context, subjectIdentityID,
 	if s == nil || s.DB == nil || strings.TrimSpace(subjectIdentityID) == "" || strings.TrimSpace(requestID) == "" {
 		return PrivacyExportArtifact{}, ErrPrivacyExportIncomplete
 	}
-	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
-	if err != nil {
-		return PrivacyExportArtifact{}, err
-	}
-	defer tx.Rollback(ctx)
 	var artifact PrivacyExportArtifact
 	var digest []byte
-	var policyVersion, actorIdentityID string
-	err = tx.QueryRow(ctx, `
+	err := s.DB.QueryRow(ctx, `
 		SELECT a.request_id,a.storage_ref,a.encryption_key_ref,a.content_sha256,
-			a.size_bytes,a.expires_at,a.retrieved_at,r.policy_version,r.actor_identity_id
+			a.size_bytes,a.expires_at,a.retrieved_at
 		FROM identity_privacy_export_artifacts a
 		JOIN identity_privacy_requests r ON r.id=a.request_id
 		WHERE a.request_id=$1 AND a.subject_identity_id=$2
 			AND r.subject_identity_id=$2 AND r.state='completed' AND a.expires_at>now()
-		FOR UPDATE OF a
 	`, requestID, subjectIdentityID).Scan(&artifact.RequestID, &artifact.StorageRef,
 		&artifact.EncryptionKeyRef, &digest, &artifact.SizeBytes, &artifact.ExpiresAt,
-		&artifact.RetrievedAt, &policyVersion, &actorIdentityID)
+		&artifact.RetrievedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return PrivacyExportArtifact{}, ErrPrivacyExportIncomplete
 	}
@@ -565,20 +558,46 @@ func (s *Store) GetPrivacyExportArtifact(ctx context.Context, subjectIdentityID,
 		return PrivacyExportArtifact{}, err
 	}
 	artifact.ContentSHA256 = hex.EncodeToString(digest)
-	err = tx.QueryRow(ctx, `
-		UPDATE identity_privacy_export_artifacts SET retrieved_at=COALESCE(retrieved_at,now())
-		WHERE request_id=$1 RETURNING retrieved_at
-	`, requestID).Scan(&artifact.RetrievedAt)
-	if err != nil {
-		return PrivacyExportArtifact{}, err
-	}
-	if err = appendPrivacyRequestEvent(ctx, tx, requestID, actorIdentityID,
-		"export_artifact_retrieved", "completed", "", policyVersion, ""); err != nil {
-		return PrivacyExportArtifact{}, err
-	}
-	if err = tx.Commit(ctx); err != nil {
-		return PrivacyExportArtifact{}, err
-	}
 	return artifact, nil
 }
 
+// RecordPrivacyExportArtifactRetrieved appends a successful subject-authorized
+// retrieval event only after the storage adapter has returned and the service
+// has verified the plaintext digest.
+func (s *Store) RecordPrivacyExportArtifactRetrieved(ctx context.Context, subjectIdentityID, requestID string) error {
+	if s == nil || s.DB == nil || strings.TrimSpace(subjectIdentityID) == "" || strings.TrimSpace(requestID) == "" {
+		return ErrPrivacyExportIncomplete
+	}
+	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	var policyVersion, actorIdentityID string
+	err = tx.QueryRow(ctx, `
+		SELECT r.policy_version,r.actor_identity_id
+		FROM identity_privacy_export_artifacts a
+		JOIN identity_privacy_requests r ON r.id=a.request_id
+		WHERE a.request_id=$1 AND a.subject_identity_id=$2
+			AND r.subject_identity_id=$2 AND r.state='completed' AND a.expires_at>now()
+		FOR UPDATE OF a
+	`, requestID, subjectIdentityID).Scan(&policyVersion, &actorIdentityID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrPrivacyExportIncomplete
+	}
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `
+		UPDATE identity_privacy_export_artifacts SET retrieved_at=COALESCE(retrieved_at,now())
+		WHERE request_id=$1
+	`, requestID)
+	if err != nil {
+		return err
+	}
+	if err = appendPrivacyRequestEvent(ctx, tx, requestID, actorIdentityID,
+		"export_artifact_retrieved", "completed", "", policyVersion, ""); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
