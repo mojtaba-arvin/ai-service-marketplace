@@ -128,9 +128,14 @@ const (
 type ProviderResult struct {
 	Outcome Outcome
 	EvidenceRef string
+	ConsentEvidenceRef string
 	ProviderReference string
 	CheckedAt time.Time
 	ExpiresAt time.Time
+	// EvidenceBytes are transient provider report bytes. The application boundary
+	// must scan, encrypt, and persist them before accepting EvidenceRef. They are
+	// never serialized or returned by an API.
+	EvidenceBytes []byte `json:"-"`
 }
 
 type Adapter interface {
@@ -156,6 +161,7 @@ type Event struct {
 	From Status
 	To Status
 	EvidenceRef string
+	ConsentEvidenceRef string
 	ProviderReference string
 }
 
@@ -263,6 +269,7 @@ func (s Service) RunCheck(ctx context.Context, policy Policy, requirement Requir
 		Status: status,
 		ProviderOutcome: result.Outcome,
 		EvidenceRef: result.EvidenceRef,
+		ConsentEvidenceRef: request.ConsentEvidenceRef,
 		ProviderReference: result.ProviderReference,
 		CheckedAt: result.CheckedAt,
 		ExpiresAt: result.ExpiresAt,
@@ -272,6 +279,7 @@ func (s Service) RunCheck(ctx context.Context, policy Policy, requirement Requir
 			At: result.CheckedAt,
 			To: status,
 			EvidenceRef: result.EvidenceRef,
+			ConsentEvidenceRef: request.ConsentEvidenceRef,
 			ProviderReference: result.ProviderReference,
 		}},
 	}
@@ -324,6 +332,7 @@ func AdvanceCredential(credential Credential, now time.Time) (Credential, error)
 		From: credential.Status,
 		To: nextStatus,
 		EvidenceRef: credential.EvidenceRef,
+		ConsentEvidenceRef: credential.ConsentEvidenceRef,
 		ProviderReference: credential.ProviderReference,
 	})
 	return next, nil
@@ -380,6 +389,7 @@ func Review(credential Credential, reviewerRef, reason string, decision ReviewDe
 		From: from,
 		To: next.Status,
 		EvidenceRef: credential.EvidenceRef,
+		ConsentEvidenceRef: credential.ConsentEvidenceRef,
 		ProviderReference: credential.ProviderReference,
 	})
 	return next, nil
@@ -437,6 +447,7 @@ func EvaluateDispatch(policy Policy, credentials []Credential, now time.Time) er
 		if credential.Status != StatusVerified ||
 			(credential.ProviderOutcome != OutcomeClear && credential.ProviderOutcome != OutcomeAdverse && credential.ProviderOutcome != OutcomeFailed) ||
 			!validPrivateReference(credential.EvidenceRef) ||
+			(requirement.ConsentMode == ConsentRequired && !validPrivateReference(credential.ConsentEvidenceRef)) ||
 			credential.ProviderReference == "" || strings.TrimSpace(credential.ProviderReference) != credential.ProviderReference ||
 			credential.CheckedAt.IsZero() || credential.CheckedAt.After(now) ||
 			credential.ExpiresAt.IsZero() || !credential.ExpiresAt.After(credential.CheckedAt) ||
