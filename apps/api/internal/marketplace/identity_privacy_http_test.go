@@ -42,25 +42,45 @@ func (a *privacyHTTPTestAdapter) ApplySubjectDisposition(_ context.Context, requ
 
 type privacyHTTPTestStorage struct {
 	objects map[string][]byte
+	metadata map[string]PrivacyStoredArtifact
+	failAfterStore bool
+	storageRefOverride string
 }
 
 func (s *privacyHTTPTestStorage) PutEncrypted(_ context.Context, subjectID, requestID string, plaintext []byte, expiresAt time.Time) (PrivacyStoredArtifact, error) {
 	if s.objects == nil {
 		s.objects = make(map[string][]byte)
 	}
+	if s.metadata == nil {
+		s.metadata = make(map[string]PrivacyStoredArtifact)
+	}
+	if existing, ok := s.metadata[requestID]; ok {
+		return existing, nil
+	}
 	s.objects[requestID] = append([]byte(nil), plaintext...)
 	digest := sha256.Sum256(plaintext)
-	return PrivacyStoredArtifact{
-		StorageRef: "private-object://" + requestID,
+	storageRef := "private-object://" + requestID
+	if s.storageRefOverride != "" {
+		storageRef = s.storageRefOverride
+	}
+	stored := PrivacyStoredArtifact{
+		StorageRef: storageRef,
 		EncryptionKeyRef: "kms-key-ref-test",
 		ContentSHA256: hex.EncodeToString(digest[:]),
 		SizeBytes: int64(len(plaintext) + 32),
 		ExpiresAt: expiresAt,
-	}, nil
+	}
+	s.metadata[requestID] = stored
+	if s.failAfterStore {
+		s.failAfterStore = false
+		return PrivacyStoredArtifact{}, errors.New("simulated lost storage acknowledgement")
+	}
+	return stored, nil
 }
 
 func (s *privacyHTTPTestStorage) GetDecrypted(_ context.Context, subjectID, requestID, storageRef, keyRef string) ([]byte, error) {
-	if storageRef != "private-object://"+requestID || keyRef != "kms-key-ref-test" {
+	metadata, ok := s.metadata[requestID]
+	if !ok || storageRef != metadata.StorageRef || keyRef != metadata.EncryptionKeyRef {
 		return nil, ErrPrivacyExportIncomplete
 	}
 	payload, ok := s.objects[requestID]
@@ -82,7 +102,7 @@ func newPrivacyHTTPTestHandler(t *testing.T, profileAdapter, ledgerAdapter *priv
 	if err != nil {
 		t.Fatal(err)
 	}
-	storage := &privacyHTTPTestStorage{objects: make(map[string][]byte)}
+	storage := &privacyHTTPTestStorage{objects: make(map[string][]byte), metadata: make(map[string]PrivacyStoredArtifact)}
 	service := &PrivacyService{
 		Store: store,
 		Registry: registry,
@@ -185,7 +205,85 @@ func TestIdentityPrivacyHTTPFailsClosedWithoutPolicyOrStorage(t *testing.T) {
 	if response.Code != http.StatusServiceUnavailable {
 		t.Fatalf("unconfigured privacy service must fail closed, got %d %s", response.Code, response.Body.String())
 	}
-	if !errors.Is(ErrPrivacyPolicyMissing, ErrPrivacyPolicyMissing) {
-		t.Fatal("privacy policy sentinel is not stable")
+}
+
+func TestPrivacyServiceExportRetriesAfterLostStorageAcknowledgement(t *testing.T) {
+	profile := &privacyHTTPTestAdapter{
+		class: "identity.profile",
+		records: []PrivacyExportRecord{{
+			DataClass: "identity.profile", RecordRef: "profile:1", SchemaVersion: "1",
+			SubjectIdentityID: "test-customer", Payload: json.RawMessage(`{"display_name":"private"}`),
+		}},
+	}
+	ledger := &privacyHTTPTestAdapter{class: "finance.ledger"}
+	handler, store, ctx := newPrivacyHTTPTestHandler(t, profile, ledger)
+	storage := handler.Privacy.ExportStorage.(*privacyHTTPTestStorage)
+	storage.failAfterStore = true
+	first, err := handler.Privacy.RequestExport(ctx, "test-customer", "privacy-export-retry-001")
+	if !errors.Is(err, ErrPrivacyExportIncomplete) || first.State != "processing" {
+		t.Fatalf("lost storage acknowledgement should leave a retryable request: request=%+v err=%v", first, err)
+	}
+	second, err := handler.Privacy.RequestExport(ctx, "test-customer", "privacy-export-retry-001")
+	if err != nil || second.ID != first.ID || second.State != "completed" {
+		t.Fatalf("same request did not retry idempotently: first=%+v second=%+v err=%v", first, second, err)
+	}
+	artifact, err := store.GetPrivacyExportArtifact(ctx, "test-customer", second.ID)
+	if err != nil || artifact.ContentSHA256 == "" {
+		t.Fatalf("retry did not persist verified artifact metadata: artifact=%+v err=%v", artifact, err)
+	}
+}
+
+func TestPrivacyServiceDeletionRetriesBlockedAdapters(t *testing.T) {
+	profile := &privacyHTTPTestAdapter{class: "identity.profile"}
+	ledger := &privacyHTTPTestAdapter{class: "finance.ledger", applyErr: errors.New("provider unavailable")}
+	handler, _, ctx := newPrivacyHTTPTestHandler(t, profile, ledger)
+	first, err := handler.Privacy.RequestDeletion(ctx, "test-customer", "privacy-delete-retry-001")
+	if !errors.Is(err, ErrPrivacyDeletionIncomplete) || first.State != "blocked" {
+		t.Fatalf("provider outage should leave a blocked retryable request: request=%+v err=%v", first, err)
+	}
+	ledger.applyErr = nil
+	second, err := handler.Privacy.RequestDeletion(ctx, "test-customer", "privacy-delete-retry-001")
+	if err != nil || second.ID != first.ID || second.State != "completed" {
+		t.Fatalf("deletion did not resume after adapter recovery: first=%+v second=%+v err=%v", first, second, err)
+	}
+}
+
+func TestBuildSubjectPrivacyExportSortsRecordsAndRejectsCredentialFields(t *testing.T) {
+	adapter := &privacyHTTPTestAdapter{
+		class: "identity.profile",
+		records: []PrivacyExportRecord{
+			{DataClass:"identity.profile",RecordRef:"record-b",SchemaVersion:"1",SubjectIdentityID:"subject-1",Payload:json.RawMessage(`{"display_name":"B"}`)},
+			{DataClass:"identity.profile",RecordRef:"record-a",SchemaVersion:"1",SubjectIdentityID:"subject-1",Payload:json.RawMessage(`{"display_name":"A"}`)},
+		},
+	}
+	inventory := PrivacyDataInventory{Version:"inventory-v1",Classes:[]string{"identity.profile"}}
+	registry, err := NewPrivacyAdapterRegistry([]PrivacyDataAdapter{adapter}, inventory)
+	if err != nil { t.Fatal(err) }
+	now := time.Now().UTC()
+	first, err := BuildSubjectPrivacyExport(context.Background(),"subject-1",registry,PrivacyExportLimits{MaxRecords:10,MaxPayloadBytes:4096},now)
+	if err != nil { t.Fatal(err) }
+	if first.Records[0].RecordRef!="record-a" || first.Records[1].RecordRef!="record-b" {
+		t.Fatalf("export records are not deterministic: %+v",first.Records)
+	}
+	adapter.records[0],adapter.records[1]=adapter.records[1],adapter.records[0]
+	second, err := BuildSubjectPrivacyExport(context.Background(),"subject-1",registry,PrivacyExportLimits{MaxRecords:10,MaxPayloadBytes:4096},now)
+	if err != nil || first.ContentSHA256!=second.ContentSHA256 {
+		t.Fatalf("adapter ordering changed canonical export digest: first=%s second=%s err=%v",first.ContentSHA256,second.ContentSHA256,err)
+	}
+	adapter.records[0].Payload=json.RawMessage(`{"credentials":{"refresh_token":"must-not-export"}}`)
+	if _,err=BuildSubjectPrivacyExport(context.Background(),"subject-1",registry,PrivacyExportLimits{MaxRecords:10,MaxPayloadBytes:4096},now); !errors.Is(err,ErrPrivacyExportIncomplete) {
+		t.Fatalf("credential-bearing export payload must fail closed, got %v",err)
+	}
+}
+
+func TestPrivacyServiceRejectsPublicExportStorageReferences(t *testing.T) {
+	profile := &privacyHTTPTestAdapter{class:"identity.profile"}
+	ledger := &privacyHTTPTestAdapter{class:"finance.ledger"}
+	handler, _, ctx := newPrivacyHTTPTestHandler(t,profile,ledger)
+	storage:=handler.Privacy.ExportStorage.(*privacyHTTPTestStorage)
+	storage.storageRefOverride="https://public.example/export?signature=secret"
+	request,err:=handler.Privacy.RequestExport(ctx,"test-customer","privacy-export-public-ref-001")
+	if !errors.Is(err,ErrPrivacyExportIncomplete) || request.State!="processing" {
+		t.Fatalf("public/presigned storage reference must not be persisted: request=%+v err=%v",request,err)
 	}
 }

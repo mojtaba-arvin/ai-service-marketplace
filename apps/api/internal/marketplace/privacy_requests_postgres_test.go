@@ -94,7 +94,7 @@ func TestPrivacyRequestPostgresExportLifecycleAndSubjectBinding(t *testing.T) {
 	if err != nil || artifact.RetrievedAt == nil {
 		t.Fatalf("retrieval timestamp was not recorded: artifact=%+v err=%v", artifact, err)
 	}
-	if _, err = store.GetPrivacyExportArtifact(ctx, "privacy-other", request.ID); !errors.Is(err, ErrPrivacyExportIncomplete) {
+	if _, err = store.GetPrivacyExportArtifact(ctx, "privacy-other", request.ID); !errors.Is(err, ErrPrivacyRequestNotFound) {
 		t.Fatalf("cross-subject artifact retrieval should fail closed, got %v", err)
 	}
 	final, err := store.GetPrivacyRequest(ctx, identityID, request.ID)

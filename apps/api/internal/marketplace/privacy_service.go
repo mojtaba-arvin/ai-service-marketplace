@@ -63,7 +63,11 @@ func (s *PrivacyService) RequestExport(ctx context.Context, subjectIdentityID, i
 	}
 
 	now := time.Now().UTC()
-	bundle, buildErr := BuildSubjectPrivacyExport(ctx, subjectIdentityID, s.Registry, s.ExportLimits, now)
+	bundleCreatedAt := request.CreatedAt.UTC()
+	if bundleCreatedAt.IsZero() {
+		return request, ErrPrivacyExportIncomplete
+	}
+	bundle, buildErr := BuildSubjectPrivacyExport(ctx, subjectIdentityID, s.Registry, s.ExportLimits, bundleCreatedAt)
 	if buildErr != nil {
 		current, _ := s.Store.GetPrivacyRequest(ctx, subjectIdentityID, request.ID)
 		for _, class := range current.Classes {
@@ -84,6 +88,7 @@ func (s *PrivacyService) RequestExport(ctx context.Context, subjectIdentityID, i
 				records = append(records, record)
 			}
 		}
+		sort.Slice(records, func(i, j int) bool { return records[i].RecordRef < records[j].RecordRef })
 		encodedRecords, encodeErr := json.Marshal(records)
 		if encodeErr != nil {
 			return request, ErrPrivacyExportIncomplete
@@ -105,6 +110,9 @@ func (s *PrivacyService) RequestExport(ctx context.Context, subjectIdentityID, i
 	if err != nil {
 		return request, ErrPrivacyExportIncomplete
 	}
+	if int64(len(payload)) > s.ExportLimits.MaxPayloadBytes {
+		return request, ErrPrivacyExportIncomplete
+	}
 	artifactDigest := sha256.Sum256(payload)
 	contentSHA256 := hex.EncodeToString(artifactDigest[:])
 	requestedExpiry := now.Add(s.ExportArtifactTTL)
@@ -112,9 +120,8 @@ func (s *PrivacyService) RequestExport(ctx context.Context, subjectIdentityID, i
 		return request, ErrPrivacyPolicyMissing
 	}
 	stored, storageErr := s.ExportStorage.PutEncrypted(ctx, subjectIdentityID, request.ID, payload, requestedExpiry)
-	if storageErr != nil || strings.TrimSpace(stored.StorageRef) == "" ||
-		strings.TrimSpace(stored.EncryptionKeyRef) == "" || len(stored.StorageRef) > 200 ||
-		len(stored.EncryptionKeyRef) > 120 || stored.ContentSHA256 != contentSHA256 ||
+	if storageErr != nil || !validPrivacyStorageReference(stored.StorageRef) ||
+		!validPrivacyKeyReference(stored.EncryptionKeyRef) || stored.ContentSHA256 != contentSHA256 ||
 		stored.SizeBytes <= 0 || !stored.ExpiresAt.After(now) || stored.ExpiresAt.After(requestedExpiry) {
 		current, _ := s.Store.GetPrivacyRequest(ctx, subjectIdentityID, request.ID)
 		return current, ErrPrivacyExportIncomplete
@@ -204,8 +211,22 @@ func (s *PrivacyService) RequestDeletion(ctx context.Context, subjectIdentityID,
 	return current, nil
 }
 
+func validPrivacyStorageReference(ref string) bool {
+	value := strings.TrimSpace(ref)
+	lower := strings.ToLower(value)
+	return value != "" && len(value) <= 200 && !strings.ContainsAny(value, "?# \t\r\n") &&
+		!strings.HasPrefix(lower, "http://") && !strings.HasPrefix(lower, "https://")
+}
+
+func validPrivacyKeyReference(ref string) bool {
+	value := strings.TrimSpace(ref)
+	lower := strings.ToLower(value)
+	return value != "" && len(value) <= 120 && !strings.ContainsAny(value, "?# \t\r\n") &&
+		!strings.HasPrefix(lower, "http://") && !strings.HasPrefix(lower, "https://")
+}
+
 func (s *PrivacyService) DownloadExport(ctx context.Context, subjectIdentityID, requestID string) ([]byte, error) {
-	if s == nil || s.Store == nil || s.ExportStorage == nil {
+	if s == nil || s.Store == nil || s.ExportStorage == nil || s.ExportLimits.MaxPayloadBytes <= 0 {
 		return nil, ErrPrivacyPolicyMissing
 	}
 	artifact, err := s.Store.GetPrivacyExportArtifact(ctx, subjectIdentityID, requestID)
@@ -214,6 +235,9 @@ func (s *PrivacyService) DownloadExport(ctx context.Context, subjectIdentityID, 
 	}
 	plaintext, err := s.ExportStorage.GetDecrypted(ctx, subjectIdentityID, requestID, artifact.StorageRef, artifact.EncryptionKeyRef)
 	if err != nil {
+		return nil, ErrPrivacyExportIncomplete
+	}
+	if len(plaintext) == 0 || int64(len(plaintext)) > s.ExportLimits.MaxPayloadBytes {
 		return nil, ErrPrivacyExportIncomplete
 	}
 	digest := sha256.Sum256(plaintext)

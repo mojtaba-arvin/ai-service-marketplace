@@ -177,6 +177,9 @@ func BuildSubjectPrivacyExport(ctx context.Context, subjectIdentityID string, re
 		if err != nil {
 			return PrivacyExportBundle{}, fmt.Errorf("%w: %s", ErrPrivacyExportIncomplete, class)
 		}
+		records = append([]PrivacyExportRecord(nil), records...)
+		sort.Slice(records, func(i, j int) bool { return records[i].RecordRef < records[j].RecordRef })
+		lastRecordRef := ""
 		for _, record := range records {
 			totalPayloadBytes += int64(len(record.Payload))
 			if len(bundle.Records) >= limits.MaxRecords || totalPayloadBytes > limits.MaxPayloadBytes {
@@ -184,9 +187,12 @@ func BuildSubjectPrivacyExport(ctx context.Context, subjectIdentityID string, re
 			}
 			if record.DataClass != class || record.SubjectIdentityID != subjectIdentityID ||
 				strings.TrimSpace(record.RecordRef) == "" || len(record.RecordRef) > 200 ||
-				strings.TrimSpace(record.SchemaVersion) == "" || len(record.SchemaVersion) > 40 || !json.Valid(record.Payload) {
-				return PrivacyExportBundle{}, fmt.Errorf("%w: adapter returned an invalid or out-of-scope record for %s", ErrPrivacyExportIncomplete, class)
+				strings.TrimSpace(record.SchemaVersion) == "" || len(record.SchemaVersion) > 40 ||
+				!json.Valid(record.Payload) || privacyExportPayloadContainsCredentialField(record.Payload) ||
+				record.RecordRef == lastRecordRef {
+				return PrivacyExportBundle{}, fmt.Errorf("%w: adapter returned an invalid, duplicate, secret-bearing or out-of-scope record for %s", ErrPrivacyExportIncomplete, class)
 			}
+			lastRecordRef = record.RecordRef
 			bundle.Records = append(bundle.Records, record)
 		}
 		bundle.Classes = append(bundle.Classes, PrivacyExportClassManifest{DataClass: class, RecordCount: len(records), Status: "complete"})
@@ -203,6 +209,44 @@ func BuildSubjectPrivacyExport(ctx context.Context, subjectIdentityID string, re
 	digest := sha256.Sum256(encoded)
 	bundle.ContentSHA256 = hex.EncodeToString(digest[:])
 	return bundle, nil
+}
+
+
+func privacyExportPayloadContainsCredentialField(payload json.RawMessage) bool {
+	var value any
+	if json.Unmarshal(payload, &value) != nil {
+		return true
+	}
+	return privacyValueContainsCredentialField(value)
+}
+
+func privacyValueContainsCredentialField(value any) bool {
+	switch current := value.(type) {
+	case map[string]any:
+		for key, child := range current {
+			normalized := strings.ToLower(strings.NewReplacer("_", "", "-", "", " ", "").Replace(key))
+			if strings.Contains(normalized, "secret") || strings.Contains(normalized, "password") ||
+				strings.Contains(normalized, "privatekey") || strings.Contains(normalized, "encryptionkey") ||
+				strings.Contains(normalized, "assertion") || strings.Contains(normalized, "accesstoken") ||
+				strings.Contains(normalized, "refreshtoken") || strings.Contains(normalized, "sessiontoken") ||
+				strings.Contains(normalized, "otp") || strings.Contains(normalized, "apikey") ||
+				strings.Contains(normalized, "authorizationheader") || strings.Contains(normalized, "biometric") ||
+				normalized == "token" || normalized == "tokendigest" || normalized == "tokenhash" ||
+				normalized == "idtoken" {
+				return true
+			}
+			if privacyValueContainsCredentialField(child) {
+				return true
+			}
+		}
+	case []any:
+		for _, child := range current {
+			if privacyValueContainsCredentialField(child) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // ApplySubjectPrivacyPolicy preflights every adapter before invoking any

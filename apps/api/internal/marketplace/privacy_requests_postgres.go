@@ -552,6 +552,15 @@ func (s *Store) GetPrivacyExportArtifact(ctx context.Context, subjectIdentityID,
 		&artifact.EncryptionKeyRef, &digest, &artifact.SizeBytes, &artifact.ExpiresAt,
 		&artifact.RetrievedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
+		var requestExists bool
+		if lookupErr := s.DB.QueryRow(ctx, `
+			SELECT EXISTS(SELECT 1 FROM identity_privacy_requests WHERE id=$1 AND subject_identity_id=$2)
+		`, requestID, subjectIdentityID).Scan(&requestExists); lookupErr != nil {
+			return PrivacyExportArtifact{}, lookupErr
+		}
+		if !requestExists {
+			return PrivacyExportArtifact{}, ErrPrivacyRequestNotFound
+		}
 		return PrivacyExportArtifact{}, ErrPrivacyExportIncomplete
 	}
 	if err != nil {

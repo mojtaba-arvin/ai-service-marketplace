@@ -3,7 +3,9 @@ package marketplace
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
+	"strings"
 	"os"
 	"path/filepath"
 	"testing"
@@ -12,6 +14,33 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+
+type deterministicOfflineDeviceProofVerifier struct {
+	now time.Time
+}
+
+func (v deterministicOfflineDeviceProofVerifier) Verify(_ context.Context, challenge DeviceProofChallenge, assertion []byte) (DeviceProofVerification, error) {
+	if string(assertion) != "offline-proof-v1" {
+		return DeviceProofVerification{}, ErrDeviceProofRejected
+	}
+	digest := sha256.Sum256(assertion)
+	return DeviceProofVerification{
+		Purpose: challenge.Purpose,
+		Verified: true,
+		IdentityID: challenge.IdentityID,
+		SessionID: challenge.SessionID,
+		DeviceID: challenge.DeviceID,
+		Action: challenge.Action,
+		Nonce: challenge.Nonce,
+		PolicyVersion: challenge.PolicyVersion,
+		ProviderID: challenge.ProviderID,
+		ProofType: challenge.ProofType,
+		VerifiedAt: v.now,
+		ExpiresAt: v.now.Add(30*time.Second),
+		EvidenceRef: "offline-verifier:" + hex.EncodeToString(digest[:]),
+	}, nil
+}
 
 func deviceProofPostgresFixture(t *testing.T) (*pgxpool.Pool, context.Context, string, string, string) {
 	t.Helper()
@@ -112,5 +141,31 @@ func TestConsumeDeviceProofTxRollsBackNonceWithOwningMutation(t *testing.T) {
 	if err = tx.Rollback(ctx); err != nil { t.Fatal(err) }
 	if err = store.ConsumeDeviceProof(ctx, challenge, verified); err != nil {
 		t.Fatalf("rolled-back proof nonce should be reusable with the protected mutation retry: %v", err)
+	}
+}
+
+func TestVerifyBoundDeviceProofUsesDeterministicOfflineVerifier(t *testing.T) {
+	pool, ctx, identityID, sessionID, deviceID := deviceProofPostgresFixture(t)
+	store := &Store{DB:pool}
+	now := time.Now().UTC()
+	challenge, _ := deviceProofFixture(identityID,sessionID,deviceID,"nonce-offline-verifier",now)
+	challenge.ProviderID="offline-test-verifier"
+	challenge.ProofType="offline-proof-v1"
+	policy:=DeviceProofPolicy{
+		Version:challenge.PolicyVersion,
+		Actions:map[string]DeviceProofRequirement{
+			challenge.Action:{Purpose:challenge.Purpose,ProviderID:challenge.ProviderID,ProofType:challenge.ProofType,MaxAge:time.Minute},
+		},
+	}
+	verifier:=deterministicOfflineDeviceProofVerifier{now:now}
+	verified,err:=VerifyBoundDeviceProof(ctx,policy,challenge,[]byte("offline-proof-v1"),verifier,store,now)
+	if err!=nil || !verified.Verified || !strings.HasPrefix(verified.EvidenceRef,"offline-verifier:") {
+		t.Fatalf("offline verifier did not produce bound proof: verified=%+v err=%v",verified,err)
+	}
+	if _,err=VerifyBoundDeviceProof(ctx,policy,challenge,[]byte("offline-proof-v1"),verifier,store,now); err!=ErrDeviceProofReplay {
+		t.Fatalf("one-use proof replay should be rejected, got %v",err)
+	}
+	if _,err=VerifyBoundDeviceProof(ctx,policy,challenge,[]byte("offline-proof-v1"),nil,store,now); err!=ErrDeviceProofRejected {
+		t.Fatalf("missing production verifier must fail closed, got %v",err)
 	}
 }
