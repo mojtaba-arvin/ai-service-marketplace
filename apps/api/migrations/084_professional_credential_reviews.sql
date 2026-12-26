@@ -290,3 +290,52 @@ END $$;
 CREATE TRIGGER trust_credential_evidence_identity_immutable
     BEFORE UPDATE ON trust_credential_evidence
     FOR EACH ROW EXECUTE FUNCTION prevent_trust_credential_evidence_identity_reassignment();
+
+CREATE FUNCTION validate_trust_credential_subject_and_consent()
+RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    expected_tenant text;
+    expected_identity text;
+    consent_tenant text;
+BEGIN
+    SELECT tenant_id, identity_id INTO expected_tenant, expected_identity
+    FROM provider_profiles WHERE id = NEW.provider_id;
+    IF expected_tenant IS NULL
+       OR expected_tenant IS DISTINCT FROM NEW.tenant_id
+       OR expected_identity IS DISTINCT FROM NEW.subject_identity_id THEN
+        RAISE EXCEPTION 'trust credential subject must match its tenant-owned provider profile';
+    END IF;
+    IF NEW.consent_id IS NOT NULL THEN
+        SELECT tenant_id INTO consent_tenant FROM consent_grants WHERE id = NEW.consent_id;
+        IF consent_tenant IS NULL OR consent_tenant IS DISTINCT FROM NEW.tenant_id THEN
+            RAISE EXCEPTION 'trust credential consent must belong to the same tenant';
+        END IF;
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE TRIGGER trust_credential_evidence_subject_scope
+    BEFORE INSERT ON trust_credential_evidence
+    FOR EACH ROW EXECUTE FUNCTION validate_trust_credential_subject_and_consent();
+
+CREATE TRIGGER trust_credential_review_subject_scope
+    BEFORE INSERT ON trust_credential_reviews
+    FOR EACH ROW EXECUTE FUNCTION validate_trust_credential_subject_and_consent();
+
+CREATE FUNCTION validate_trust_credential_event_consent_tenant()
+RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    consent_tenant text;
+BEGIN
+    IF NEW.consent_id IS NOT NULL THEN
+        SELECT tenant_id INTO consent_tenant FROM consent_grants WHERE id = NEW.consent_id;
+        IF consent_tenant IS NULL OR consent_tenant IS DISTINCT FROM NEW.tenant_id THEN
+            RAISE EXCEPTION 'trust credential event consent must belong to the same tenant';
+        END IF;
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE TRIGGER trust_credential_event_consent_scope
+    BEFORE INSERT ON trust_credential_events
+    FOR EACH ROW EXECUTE FUNCTION validate_trust_credential_event_consent_tenant();
