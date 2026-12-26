@@ -396,40 +396,75 @@ func (s *Store) ExpireDispatchOffers(ctx context.Context,limit int) (int,error) 
 	tx,err:=s.DB.BeginTx(ctx,pgx.TxOptions{})
 	if err!=nil { return 0,err }
 	defer tx.Rollback(ctx)
-	rows,err:=tx.Query(ctx,`
-		WITH expired AS (
-			SELECT off.id,off.order_id,o.tenant_id,off.round_id,off.status FROM dispatch_offers off
-			JOIN orders o ON o.id=off.order_id
-			WHERE off.status IN ('offered','pending') AND off.expires_at<=now()
-			ORDER BY off.expires_at,off.id FOR UPDATE OF off SKIP LOCKED LIMIT $1
-		)
-		UPDATE dispatch_offers off SET status='expired',decided_at=now()
-		FROM expired e WHERE off.id=e.id
-		RETURNING off.id,off.order_id,e.tenant_id,e.round_id,e.status
+	roundRows,err:=tx.Query(ctx,`
+		SELECT DISTINCT round_id FROM dispatch_offers
+		WHERE status IN ('offered','pending') AND expires_at<=now()
+		ORDER BY round_id LIMIT $1
 	`,limit)
 	if err!=nil { return 0,err }
+	roundIDs:=make([]string,0,limit)
+	for roundRows.Next() {
+		var roundID string
+		if err=roundRows.Scan(&roundID);err!=nil { roundRows.Close(); return 0,err }
+		roundIDs=append(roundIDs,roundID)
+	}
+	if err=roundRows.Err();err!=nil { roundRows.Close(); return 0,err }
+	roundRows.Close()
 	type expiredOffer struct { id,orderID,tenantID,roundID,previousStatus string }
-	expired:=make([]expiredOffer,0)
-	for rows.Next() {
-		var item expiredOffer
-		if err=rows.Scan(&item.id,&item.orderID,&item.tenantID,&item.roundID,&item.previousStatus); err!=nil { rows.Close(); return 0,err }
-		expired=append(expired,item)
+	expired:=make([]expiredOffer,0,limit)
+	for _,roundID:=range roundIDs {
+		var orderID,tenantID,lockedRoundID string
+		err=tx.QueryRow(ctx,`
+			SELECT o.id,o.tenant_id FROM orders o JOIN dispatch_rounds r ON r.order_id=o.id
+			WHERE r.id=$1 FOR UPDATE OF o
+		`,roundID).Scan(&orderID,&tenantID)
+		if errors.Is(err,pgx.ErrNoRows) { continue }
+		if err!=nil { return 0,err }
+		err=tx.QueryRow(ctx,`SELECT id FROM dispatch_rounds WHERE id=$1 FOR UPDATE`,roundID).Scan(&lockedRoundID)
+		if errors.Is(err,pgx.ErrNoRows) { continue }
+		if err!=nil { return 0,err }
+		remaining:=limit-len(expired)
+		if remaining<=0 { break }
+		rows,queryErr:=tx.Query(ctx,`
+			WITH due AS (
+				SELECT off.id,off.order_id,o.tenant_id,off.round_id,off.status
+				FROM dispatch_offers off JOIN orders o ON o.id=off.order_id
+				WHERE off.round_id=$1 AND off.status IN ('offered','pending') AND off.expires_at<=now()
+				ORDER BY off.expires_at,off.id
+				FOR UPDATE OF off SKIP LOCKED LIMIT $2
+			)
+			UPDATE dispatch_offers off SET status='expired',decided_at=now()
+			FROM due d WHERE off.id=d.id
+			RETURNING off.id,off.order_id,d.tenant_id,d.round_id,d.status
+		`,roundID,remaining)
+		if queryErr!=nil { return 0,queryErr }
+		batch:=make([]expiredOffer,0,remaining)
+		for rows.Next() {
+			var item expiredOffer
+			if queryErr=rows.Scan(&item.id,&item.orderID,&item.tenantID,&item.roundID,&item.previousStatus);queryErr!=nil {
+				rows.Close()
+				return 0,queryErr
+			}
+			batch=append(batch,item)
+		}
+		if queryErr=rows.Err();queryErr!=nil { rows.Close(); return 0,queryErr }
+		rows.Close()
+		for _,item:=range batch {
+			payload,marshalErr:=json.Marshal(map[string]any{"offer_id":item.id,"order_id":item.orderID,"previous_status":item.previousStatus})
+			if marshalErr!=nil { return 0,marshalErr }
+			eventID,idErr:=newID()
+			if idErr!=nil { return 0,idErr }
+			if _,err=outbox.AppendDomainEvent(ctx,tx,outbox.DomainEvent{
+				ID:eventID,Type:"dispatch.offer_expired",Version:1,OccurredAt:time.Now().UTC(),TenantID:item.tenantID,
+				Aggregate:outbox.EventAggregate{Type:"dispatch_offer",ID:item.id},Data:payload,
+			});err!=nil { return 0,err }
+		}
+		expired=append(expired,batch...)
+		if len(batch)>0 {
+			if err=s.advanceSequentialDispatchRoundTx(ctx,tx,roundID);err!=nil { return 0,err }
+		}
+		if len(expired)>=limit { break }
 	}
-	if err=rows.Err(); err!=nil { rows.Close(); return 0,err }
-	rows.Close()
-	for _,item:=range expired {
-		payload,marshalErr:=json.Marshal(map[string]any{"offer_id":item.id,"order_id":item.orderID,"previous_status":item.previousStatus})
-		if marshalErr!=nil { return 0,marshalErr }
-		eventID,idErr:=newID()
-		if idErr!=nil { return 0,idErr }
-		if _,err=outbox.AppendDomainEvent(ctx,tx,outbox.DomainEvent{ID:eventID,Type:"dispatch.offer_expired",Version:1,OccurredAt:time.Now().UTC(),TenantID:item.tenantID,Aggregate:outbox.EventAggregate{Type:"dispatch_offer",ID:item.id},Data:payload}); err!=nil { return 0,err }
-	}
-	advancedRounds:=make(map[string]bool)
-	for _,item:=range expired {
-		if advancedRounds[item.roundID] { continue }
-		advancedRounds[item.roundID]=true
-		if err=s.advanceSequentialDispatchRoundTx(ctx,tx,item.roundID);err!=nil { return 0,err }
-	}
-	if err=tx.Commit(ctx); err!=nil { return 0,err }
+	if err=tx.Commit(ctx);err!=nil { return 0,err }
 	return len(expired),nil
 }
