@@ -274,8 +274,14 @@ func LoadRuntime(ctx context.Context, db marketconfig.Queryer, raw string, adapt
 		var err error
 		adapterConfigs := make([]marketconfig.AdapterConfig, 0, len(config.Adapters))
 		for _, adapter := range config.Adapters {
-			market, ok := policyMarkets[policyKey{market: adapter.MarketID, locale: adapter.Locale}]
-			if !ok || market.PolicyVersion != adapter.PolicyVersion {
+			marketAvailable := false
+			for key, market := range policyMarkets {
+				if key.market == adapter.MarketID && key.locale == adapter.Locale && market.PolicyVersion == adapter.PolicyVersion {
+					marketAvailable = true
+					break
+				}
+			}
+			if !marketAvailable {
 				continue
 			}
 			adapterConfigs = append(adapterConfigs, marketconfig.AdapterConfig{
