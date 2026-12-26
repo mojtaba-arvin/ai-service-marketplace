@@ -16,8 +16,8 @@ type DispatchCandidate struct {
 	ProviderID string `json:"provider_id"`
 	IdentityID string `json:"identity_id"`
 	DisplayName string `json:"display_name"`
-	RecentBookings30d int `json:"recent_bookings_30d"`
-	LastBookingAt *time.Time `json:"last_booking_at,omitempty"`
+	RecentBookings30d int `json:"-"`
+	LastBookingAt *time.Time `json:"-"`
 }
 
 // findDispatchCandidatesTx resolves provider eligibility using the caller's
