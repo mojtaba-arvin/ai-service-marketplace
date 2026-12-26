@@ -22,7 +22,7 @@ The schema is PostgreSQL-first. Other modules must use application interfaces or
 
 ## Public HTTP surface
 
-Current browser/API surfaces provide initial catalog, customer order, professional offer and operator workflows. They are not the full customer/professional product surfaces described in Product Scope. The current route registration is `Handler.serveMVP` in `mvp_http.go`. Contract changes must update the OpenAPI artifact and E2E coverage together.
+Current browser/API surfaces provide initial catalog, customer order, professional offer and operator workflows. They are not the full customer/professional product surfaces described in Product Scope. The route surface is registered by `Handler.ServeHTTP` in `http.go`, with the existing MVP handlers in `mvp_http.go` and dedicated dispatch handlers in their owning files. Contract changes must update the OpenAPI artifact and E2E coverage together.
 
 ### Professional assigned-order projection (PRO-001 / DISP-003)
 
@@ -30,6 +30,18 @@ Current browser/API surfaces provide initial catalog, customer order, profession
 
 Legacy assigned orders without a dispatch-assignment row remain visible, but omit both identifiers. Clients must not enqueue offline assignment mutations for those rows because no authoritative assignment context is available. The endpoint never accepts provider or tenant identity from the request; active membership, provider identity and tenant scope remain server-derived. The response schema is `ProfessionalOrderList` in `packages/contracts/openapi.v1.json`.
 
+### Dispatch strategy, customer choice and reassignment (DISP-004)
+
+- Operator strategy configuration is immutable and versioned per tenant + market + service category. Each replacement writes a supersede audit record; each dispatch round pins its exact configuration ID, strategy type and version.
+- `POST /v1/operator/orders/{order_id}/dispatch` snapshots eligible candidates and immutable evidence, then creates a bounded round:
+  - **broadcast** activates and notifies all selected candidates;
+  - **sequential** activates only the first candidate; later candidates remain pending and are revalidated for eligibility, availability, capacity and trust before activation after a decline or expiry;
+  - **customer_choice** keeps all candidates pending and exposes them only to the authenticated order owner.
+- `GET /v1/orders/{order_id}/dispatch/choices` returns active customer-choice candidates to the order owner. `POST` on the same path records one immutable selection per round, activates only the selected provider offer, and supersedes the other choices. The selection is tenant-scoped and the database trigger verifies the order owner and pending candidate.
+- `POST /v1/operator/orders/{order_id}/reassign` handles timeout, cancellation or delay. It inserts a durable release record, cancels the previous provider booking, releases the old assignment, supersedes outstanding offers and clears the order's provider binding in one transaction. Reassignment is bounded to three releases per order.
+- A replacement provider's acceptance creates its booking and assignment and binds the order in one transaction. Historical assignments and release records are retained; partial unique indexes permit at most one active booking and assignment.
+- Reassignment is not a financial action: it never creates a refund, credit or ledger posting. Any financial adjustment remains a separate, explicit finance workflow.
+- Outbox events for selection, offer activation, release and round exhaustion are committed with their corresponding state transitions. The OpenAPI artifact defines the customer-choice, operator dispatch and reassignment contracts.
 ### Inspection quote HTTP lifecycle (PRICE-002 / PRICE-003)
 
 - `POST /v1/professional/orders/{order_id}/quotes` creates an immutable inspection quote only for the active, verified professional currently assigned to the order, with a verified skill for the order's service category. The request requires an `Idempotency-Key`, bounded scope, an expiry 1 minute to 7 days in the future, 1–50 validated line items and up to 10 opaque evidence references.
