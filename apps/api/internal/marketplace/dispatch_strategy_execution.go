@@ -13,16 +13,16 @@ import (
 // advanceSequentialDispatchRoundTx activates exactly one next candidate while
 // holding the round lock. Eligibility and trust are rechecked at activation time.
 func (s *Store) advanceSequentialDispatchRoundTx(ctx context.Context, tx pgx.Tx, roundID string) error {
-	var strategyType,tenantID,country,region,city,area string
+	var strategyType,tenantID,orderID,country,region,city,area string
 	var strategyConfigID *string
-	var roundExpiresAt,scheduledAt time.Time
+	var roundExpiresAt time.Time
 	var priceVersionID *string
 	err:=tx.QueryRow(ctx,`
-		SELECT r.strategy_type,r.strategy_config_id,r.expires_at,o.tenant_id,o.country_code,
-			o.region_code,o.city_code,o.area_code,o.scheduled_at,o.price_version_id
+		SELECT r.strategy_type,r.strategy_config_id,r.expires_at,o.tenant_id,r.order_id,o.country_code,
+			o.region_code,o.city_code,o.area_code,o.price_version_id
 		FROM dispatch_rounds r JOIN orders o ON o.id=r.order_id
 		WHERE r.id=$1 FOR UPDATE OF r,o
-	`,roundID).Scan(&strategyType,&strategyConfigID,&roundExpiresAt,&tenantID,&country,&region,&city,&area,&scheduledAt,&priceVersionID)
+	`,roundID).Scan(&strategyType,&strategyConfigID,&roundExpiresAt,&tenantID,&orderID,&country,&region,&city,&area,&priceVersionID)
 	if errors.Is(err,pgx.ErrNoRows) { return ErrDispatchRoundNotFound }
 	if err!=nil { return err }
 	if strategyType!=string(DispatchStrategySequential) { return nil }
@@ -49,7 +49,7 @@ func (s *Store) advanceSequentialDispatchRoundTx(ctx context.Context, tx pgx.Tx,
 			FROM dispatch_offers
 			WHERE round_id=$1 AND status='pending' AND expires_at>now()
 			ORDER BY strategy_position,id
-			FOR UPDATE LIMIT 1
+			LIMIT 1 FOR UPDATE
 		`,roundID).Scan(&offerID,&providerID,&startAt,&endAt,&timezone)
 		if errors.Is(err,pgx.ErrNoRows) {
 			var alreadyExhausted bool
@@ -95,7 +95,7 @@ func (s *Store) advanceSequentialDispatchRoundTx(ctx context.Context, tx pgx.Tx,
 		`,offerID,offerExpiresAt)
 		if updateErr!=nil { return updateErr }
 		if tag.RowsAffected()!=1 { return ErrDispatchOfferUnavailable }
-		payload,marshalErr:=json.Marshal(map[string]any{"offer_id":offerID,"order_id":roundID,"provider_id":providerID,"expires_at":offerExpiresAt})
+		payload,marshalErr:=json.Marshal(map[string]any{"offer_id":offerID,"order_id":orderID,"provider_id":providerID,"expires_at":offerExpiresAt})
 		if marshalErr!=nil { return marshalErr }
 		eventID,idErr:=newID()
 		if idErr!=nil { return idErr }
