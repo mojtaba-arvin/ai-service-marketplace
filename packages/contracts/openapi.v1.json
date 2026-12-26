@@ -11630,6 +11630,14 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Trust policy, provider, private evidence or database service is unavailable.",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
           }
         }
       },
@@ -11790,6 +11798,14 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Trust policy, provider, private evidence or database service is unavailable.",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
           }
         }
       }
@@ -11855,6 +11871,14 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Trust policy, provider, private evidence or database service is unavailable.",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
           }
         }
       }
@@ -12025,6 +12049,14 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Trust policy, provider, private evidence or database service is unavailable.",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
           }
         }
       }
@@ -12112,6 +12144,14 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Trust policy, provider, private evidence or database service is unavailable.",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
           }
         }
       }
@@ -17508,7 +17548,8 @@
           "category_id": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 120
+            "maxLength": 120,
+            "pattern": "^[a-z0-9][a-z0-9._:-]{0,119}$"
           },
           "check_id": {
             "type": "string",
