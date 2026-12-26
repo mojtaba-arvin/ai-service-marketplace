@@ -39,6 +39,21 @@ class ConsumerBranchNamePolicyTests(unittest.TestCase):
         self.assertTrue(is_valid_branch_name("ci/issue-581-maintainer-authorized-workflow-change-path"))
         self.assertFalse(is_valid_branch_name("ci/issue-582-maintainer-authorized-workflow-change-path"))
 
+    def test_rejects_malformed_execution_refs(self) -> None:
+        for name in (
+            "WORK/issue-233-execution",
+            "work/issue_233-execution",
+            "work/issue-233-execution ",
+            " work/issue-233-execution",
+            "work//issue-233-execution",
+            "work/issue-233-execution/extra",
+            "work/issue-233-execution\\n",
+            "work/issue-233-recovery-0",
+            "work/issue-233-recovery-01",
+        ):
+            with self.subTest(name=name):
+                self.assertFalse(is_valid_branch_name(name))
+
     def test_accepts_default_branch(self) -> None:
         self.assertTrue(is_valid_branch_name("main"))
 
