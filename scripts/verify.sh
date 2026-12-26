@@ -22,6 +22,7 @@ python3 scripts/align_ci.py --self-test
 
 echo "==> Testing trusted maintainer authorization policy (offline fixtures only)"
 python3 scripts/test_work_item_guard_authorization.py
+python3 scripts/test_feature_acceptance_guard.py
 python3 scripts/test_branch_maintenance_policy.py
 python3 scripts/test_bootstrap_adoption_authorization.py
 python3 scripts/test_template_update_authorization.py
