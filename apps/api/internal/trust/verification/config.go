@@ -172,7 +172,7 @@ func LoadRuntime(ctx context.Context, db marketconfig.Queryer, raw string, adapt
 	}
 
 	policies := make([]Policy, 0, len(config.Policies))
-	policyMarkets := make(map[string]marketconfig.Config)
+	policyMarkets := make(map[policyKey]marketconfig.Config)
 	policyKeys := make(map[policyKey]struct{})
 	for _, item := range config.Policies {
 		if !identifierPattern.MatchString(item.TenantRef) ||
