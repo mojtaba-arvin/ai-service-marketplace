@@ -64,7 +64,7 @@ CREATE TABLE trust_credential_evidence (
     updated_at timestamptz NOT NULL DEFAULT now(),
     CHECK (
         (deletion_state = 'pending' AND deletion_claim_token IS NOT NULL AND deletion_claimed_until IS NOT NULL)
-        OR (deletion_state <> 'pending')
+        OR (deletion_state <> 'pending' AND deletion_claim_token IS NULL AND deletion_claimed_until IS NULL)
     ),
     CHECK ((deletion_state = 'deleted') = (deleted_at IS NOT NULL))
 );
@@ -133,7 +133,7 @@ CREATE TABLE trust_credential_events (
     reason text NOT NULL DEFAULT '',
     from_status text CHECK (from_status IS NULL OR from_status IN ('verified','review_required','failed','revoked','recheck_due','expired')),
     to_status text NOT NULL CHECK (to_status IN ('verified','review_required','failed','revoked','recheck_due','expired')),
-    evidence_id text REFERENCES trust_credential_evidence(id) ON DELETE RESTRICT,
+    evidence_id text NOT NULL REFERENCES trust_credential_evidence(id) ON DELETE RESTRICT,
     provider_reference text,
     consent_id text REFERENCES consent_grants(id) ON DELETE RESTRICT,
     consent_policy_version text,
@@ -144,6 +144,10 @@ CREATE TABLE trust_credential_events (
         (action IN ('approve','reject','revoke') AND from_status IS NOT NULL AND actor_kind = 'operator' AND actor_identity_id IS NOT NULL AND length(btrim(reason)) > 0)
         OR
         (action IN ('recheck_due','expired') AND from_status IS NOT NULL AND actor_kind = 'system')
+    ),
+    CHECK (
+        (consent_id IS NULL AND consent_policy_version IS NULL)
+        OR (consent_id IS NOT NULL AND consent_policy_version IS NOT NULL)
     )
 );
 
