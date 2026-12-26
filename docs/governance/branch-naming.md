@@ -11,6 +11,8 @@ Use the repository branch-lifecycle contract exactly:
 
 The issue number is the stable identity. Do not add title, agent, date, session or task slugs to ordinary execution refs.
 
+Before creating a ref, the implementation Issue must reserve the exact `Branch: work/issue-N-execution` and `Base: main` values. Recovery reservations must use the exact unused `work/issue-N-recovery-K` value on the same Issue and include evidence that the primary ref is unrecoverable. The Issue title's Conventional Commit type is not encoded in the ordinary execution ref.
+
 ## Generated Bootstrap transaction refs
 
 The Bootstrap template/adoption workflows create source-addressed branches. Accept only these exact generated shapes:
