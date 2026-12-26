@@ -469,7 +469,7 @@ func TestGrowthRecurrencePersistenceAndOccurrenceLeasePostgres(t *testing.T) {
 
 	// An occurrence that became due while paused, but has no durable occurrence
 	// record, is skipped to the first future instant after resume.
-	skipEnrolled, err := store.EnrollServicePackage(ctx, customer, published.ID, "growth-skip-subscription-enroll", time.Now().UTC().Add(time.Hour))
+	skipEnrolled, err := store.EnrollServicePackage(ctx, customer, retryPublished.ID, "growth-skip-subscription-enroll", time.Now().UTC().Add(time.Hour))
 	if err != nil {
 		t.Fatalf("enroll skip-test subscription: %v", err)
 	}
@@ -479,7 +479,7 @@ func TestGrowthRecurrencePersistenceAndOccurrenceLeasePostgres(t *testing.T) {
 	skipApprovedAt := time.Now().UTC().Truncate(time.Microsecond)
 	skipAnchorAt := skipApprovedAt.Add(-24*time.Hour + time.Second)
 	skipPolicy := policy
-	skipPolicy.Reference = "package-version-" + published.ID + "-pause-skip"
+	skipPolicy.Reference = "package-version-" + retryPublished.ID + "-pause-skip"
 	if _, _, err = repository.CreatePolicy(ctx, tenantID, skipEnrolled.Subscription.ID, customerID, skipPolicy, skipAnchorAt, skipApprovedAt); err != nil {
 		t.Fatalf("create pause-skip recurrence policy: %v", err)
 	}
