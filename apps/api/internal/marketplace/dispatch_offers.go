@@ -102,7 +102,11 @@ func (s *Store) CreateDispatchOffers(ctx context.Context,actor Actor,orderID str
 	candidates,err:=s.FindDispatchCandidatesForOrder(ctx,actor,orderID,time.Time{},time.Time{})
 	if err!=nil { return nil,err }
 	eligibleSet:=make(map[string]bool,len(candidates))
-	for _,candidate:=range candidates { eligibleSet[candidate.ProviderID]=true }
+	candidateByID:=make(map[string]DispatchCandidate,len(candidates))
+	for _,candidate:=range candidates {
+		eligibleSet[candidate.ProviderID]=true
+		candidateByID[candidate.ProviderID]=candidate
+	}
 	for _,id:=range providerIDs { if !eligibleSet[id] { return nil,ErrProviderUnavailable } }
 
 	tx,err:=s.DB.BeginTx(ctx,pgx.TxOptions{})
@@ -199,7 +203,13 @@ func (s *Store) CreateDispatchOffers(ctx context.Context,actor Actor,orderID str
 	for position,providerID:=range providerIDs {
 		evidenceID,genErr:=newID()
 		if genErr!=nil { return nil,genErr }
-		evidence,marshalErr:=json.Marshal(map[string]any{"eligible":true,"strategy_type":strategyType,"candidate_position":position+1,"checked_at":now})
+		candidate:=candidateByID[providerID]
+		evidence,marshalErr:=json.Marshal(map[string]any{
+			"eligible":true,"strategy_type":strategyType,"candidate_position":position+1,"checked_at":now,
+			"ranking_policy_version":dispatchRankingPolicyVersion,
+			"recent_bookings_30d":candidate.RecentBookings30d,
+			"last_booking_at":candidate.LastBookingAt,
+		})
 		if marshalErr!=nil { return nil,marshalErr }
 		if _,err=tx.Exec(ctx,`
 			INSERT INTO dispatch_round_candidate_evidence
