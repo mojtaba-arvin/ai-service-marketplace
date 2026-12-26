@@ -95,10 +95,10 @@ type Consent struct {
 	RevokedAt *time.Time
 }
 
-func (c Consent) valid(subjectRef, purpose, policyVersion string, now time.Time) bool {
+func (c Consent) valid(subjectRef, purpose string, now time.Time) bool {
 	return c.SubjectRef == subjectRef && subjectRef != "" &&
 		c.Purpose == purpose && purpose != "" &&
-		c.PolicyVersion == policyVersion &&
+		c.PolicyVersion != "" && strings.TrimSpace(c.PolicyVersion) == c.PolicyVersion &&
 		c.EvidenceRef != "" && validPrivateReference(c.EvidenceRef) &&
 		!c.GrantedAt.IsZero() && !c.GrantedAt.After(now) &&
 		(c.RevokedAt == nil || c.RevokedAt.After(now))
@@ -212,7 +212,7 @@ func (s Service) RunCheck(ctx context.Context, policy Policy, requirement Requir
 		return Credential{}, ErrInvalidPolicy
 	}
 	if requirement.ConsentMode == ConsentRequired {
-		if consent == nil || !consent.valid(subjectRef, requirement.CheckID, policy.PolicyVersion, now) {
+		if consent == nil || !consent.valid(subjectRef, requirement.CheckID, now) {
 			return Credential{}, ErrConsentRequired
 		}
 	}
