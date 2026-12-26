@@ -12,10 +12,16 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/consent"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/outbox"
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/trust/verification"
 )
 
-type Store struct { DB *pgxpool.Pool }
+type Store struct {
+	DB *pgxpool.Pool
+	TrustRuntime *verification.Runtime
+	ConsentPolicies consent.PolicyResolver
+}
 
 type Order struct {
 	ID string `json:"id"`
