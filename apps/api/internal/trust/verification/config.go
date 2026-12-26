@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -42,10 +44,18 @@ type PolicyConfig struct {
 	Requirements []RequirementConfig `json:"requirements"`
 }
 
+type AdapterConfig struct {
+	MarketID string `json:"market_id"`
+	Locale string `json:"locale"`
+	PolicyVersion string `json:"policy_version"`
+	Adapter string `json:"adapter"`
+	Capabilities []string `json:"capabilities"`
+}
+
 type RuntimeConfig struct {
 	RiskBindings []RiskBinding `json:"risk_bindings"`
 	Policies []PolicyConfig `json:"policies"`
-	Adapters []marketconfig.AdapterConfig `json:"adapters"`
+	Adapters []AdapterConfig `json:"adapters"`
 }
 
 type policyKey struct {
@@ -138,7 +148,7 @@ func LoadRuntime(ctx context.Context, db marketconfig.Queryer, raw string, adapt
 	if err := decoder.Decode(&config); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalidRuntimeConfig, err)
 	}
-	if decoder.Decode(new(any)) == nil {
+	if err := decoder.Decode(new(any)); err != io.EOF {
 		return nil, fmt.Errorf("%w: trailing JSON value", ErrInvalidRuntimeConfig)
 	}
 
@@ -243,9 +253,14 @@ func LoadRuntime(ctx context.Context, db marketconfig.Queryer, raw string, adapt
 		for _, cfg := range availableMarketConfigs {
 			unique[cfg.MarketID+"\x00"+cfg.Locale] = cfg
 		}
+		keys := make([]string, 0, len(unique))
+		for key := range unique {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
 		configs := make([]marketconfig.Config, 0, len(unique))
-		for _, cfg := range unique {
-			configs = append(configs, cfg)
+		for _, key := range keys {
+			configs = append(configs, unique[key])
 		}
 		var err error
 		registry, err = marketconfig.New(configs)
@@ -257,7 +272,17 @@ func LoadRuntime(ctx context.Context, db marketconfig.Queryer, raw string, adapt
 	var matrix *marketconfig.Matrix
 	if registry != nil && len(config.Adapters) > 0 {
 		var err error
-		matrix, err = marketconfig.NewMatrix(registry, config.Adapters)
+		adapterConfigs := make([]marketconfig.AdapterConfig, 0, len(config.Adapters))
+		for _, adapter := range config.Adapters {
+			adapterConfigs = append(adapterConfigs, marketconfig.AdapterConfig{
+				MarketID: adapter.MarketID,
+				Locale: adapter.Locale,
+				PolicyVersion: adapter.PolicyVersion,
+				Adapter: adapter.Adapter,
+				Capabilities: append([]string(nil), adapter.Capabilities...),
+			})
+		}
+		matrix, err = marketconfig.NewMatrix(registry, adapterConfigs)
 		if err != nil {
 			return nil, fmt.Errorf("%w: adapter capability matrix: %v", ErrInvalidRuntimeConfig, err)
 		}
