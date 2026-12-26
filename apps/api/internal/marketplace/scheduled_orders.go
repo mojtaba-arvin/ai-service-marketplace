@@ -81,7 +81,7 @@ func (s *Store) CreateScheduledOrderWithAddressAndAnswers(ctx context.Context, a
 // immutable price version approved in the customer's subscription snapshot.
 // It revalidates current market/catalog eligibility but never substitutes the
 // menu's latest active price version. Growth recurrence workers must use
-// CreateScheduledOrderForSubscriptionOccurrence to serialize subscription state with order creation.
+// CreateScheduledOrderForSubscriptionOccurrenceWithContext to serialize subscription state and the pinned context with order creation.
 func (s *Store) CreateScheduledOrderFromSubscription(ctx context.Context, actor Actor, idempotencyKey, menuID, priceVersionID string,
  scheduledAt time.Time, country, region, city, area, savedAddressID string, answersJSON []byte) (Order, bool, error) {
 	priceVersionID = strings.TrimSpace(priceVersionID)
@@ -99,7 +99,7 @@ func (s *Store) createScheduledOrderWithPriceVersionAndAddressAndAnswers(ctx con
 	}
 	defer tx.Rollback(ctx)
 	order, created, err := s.createScheduledOrderWithTx(ctx, tx, actor, idempotencyKey, menuID, pinnedPriceVersionID,
-		scheduledAt, country, region, city, area, savedAddressID, answersJSON, true, nil)
+		scheduledAt, country, region, city, area, savedAddressID, answersJSON, true, nil, "", false, nil, "", "", "")
 	if err != nil {
 		return Order{}, false, err
 	}
@@ -110,7 +110,8 @@ func (s *Store) createScheduledOrderWithPriceVersionAndAddressAndAnswers(ctx con
 }
 
 func (s *Store) createScheduledOrderWithTx(ctx context.Context, tx pgx.Tx, actor Actor, idempotencyKey, menuID, pinnedPriceVersionID string,
- scheduledAt time.Time, country, region, city, area, savedAddressID string, answersJSON []byte, allowCreate bool, referralFingerprint []byte) (Order, bool, error) {
+ scheduledAt time.Time, country, region, city, area, savedAddressID string, answersJSON []byte, allowCreate bool, referralFingerprint []byte,
+ pinnedFormVersionID string, pinFormVersion bool, expectedAddressSnapshot []byte, contextOrderID, geographyCatalogVersion, growthOccurrenceID string) (Order, bool, error) {
 	var err error
 
 	if actor.Role!=RoleCustomer || actor.SubjectID=="" || actor.TenantID=="" {
@@ -127,30 +128,42 @@ func (s *Store) createScheduledOrderWithTx(ctx context.Context, tx pgx.Tx, actor
 	now:=time.Now().UTC()
 	scheduledAt=scheduledAt.UTC().Truncate(time.Microsecond)
 	if idempotencyKey=="" || len(idempotencyKey)>200 || menuID=="" ||
-		scheduledAt.Before(now.Add(30*time.Minute)) || scheduledAt.After(now.Add(90*24*time.Hour)) ||
+		(contextOrderID == "" && scheduledAt.Before(now.Add(30*time.Minute))) ||
+		scheduledAt.After(now.Add(90*24*time.Hour)) ||
 		!validOrderArea(country,region,city,area) || len(answersJSON)>16*1024 {
 		return Order{},false,ErrInvalidOrderRequest
 	}
  canonicalAnswers,canonicalErr:=canonicalFormAnswers(answersJSON)
  if canonicalErr!=nil{return Order{},false,ErrServiceFormAnswersInvalid}
+ if growthOccurrenceID == "" && (contextOrderID != "" || geographyCatalogVersion != "") {
+  return Order{}, false, ErrInvalidOrderRequest
+ }
 
 
 	var prior Order
 	var priorMenuID string
- var priorAnswers *string
- var priorSavedAddressID *string
+	var priorAnswers *string
+	var priorSavedAddressID *string
 	var priorReferralFingerprint []byte
+	var priorFormVersionID, priorContextOrderID, priorCatalogVersion, priorGrowthOccurrenceID string
+	var priorAddressSnapshot []byte
 	err=tx.QueryRow(ctx,`
 		SELECT o.id,o.customer_id,o.amount_minor,o.currency,o.status,o.price_version_id,v.menu_id,
-			o.scheduled_at,o.country_code,o.region_code,o.city_code,o.area_code,a.answers::text,o.saved_address_id,o.referral_token_fingerprint
+			o.scheduled_at,o.country_code,o.region_code,o.city_code,o.area_code,a.answers::text,o.saved_address_id,o.referral_token_fingerprint,
+			COALESCE(a.form_version_id,''),o.order_address_snapshot,
+			COALESCE(to_jsonb(o)->>'fulfillment_context_order_id',''),COALESCE(to_jsonb(o)->>'geography_catalog_version',''),COALESCE(to_jsonb(o)->>'growth_occurrence_id','')
 		FROM orders o JOIN service_price_versions v ON v.id=o.price_version_id
- LEFT JOIN order_service_form_answers a ON a.order_id=o.id
+		LEFT JOIN order_service_form_answers a ON a.order_id=o.id
 		WHERE o.customer_id=$1 AND o.idempotency_key=$2 AND o.tenant_id=$3
 	`,actor.SubjectID,idempotencyKey,actor.TenantID).Scan(&prior.ID,&prior.CustomerID,&prior.AmountMinor,&prior.Currency,
 		&prior.Status,&prior.PriceVersionID,&priorMenuID,&prior.ScheduledAt,&prior.CountryCode,
-		&prior.RegionCode,&prior.CityCode,&prior.AreaCode,&priorAnswers,&priorSavedAddressID,&priorReferralFingerprint)
+		&prior.RegionCode,&prior.CityCode,&prior.AreaCode,&priorAnswers,&priorSavedAddressID,&priorReferralFingerprint,
+		&priorFormVersionID,&priorAddressSnapshot,&priorContextOrderID,&priorCatalogVersion,&priorGrowthOccurrenceID)
 	if err==nil {
-		if !bytes.Equal(priorReferralFingerprint, referralFingerprint) || !sameScheduledOrder(prior,menuID,scheduledAt,country,region,city,area,priorMenuID) || !samePinnedPriceVersion(prior,pinnedPriceVersionID) || !sameFormAnswers(priorAnswers,canonicalAnswers) || !sameSavedAddressID(priorSavedAddressID,savedAddressID) {
+		if !bytes.Equal(priorReferralFingerprint, referralFingerprint) || !sameScheduledOrder(prior,menuID,scheduledAt,country,region,city,area,priorMenuID) || !samePinnedPriceVersion(prior,pinnedPriceVersionID) || !sameFormAnswers(priorAnswers,canonicalAnswers) || !sameSavedAddressID(priorSavedAddressID,savedAddressID) ||
+			(pinFormVersion && priorFormVersionID != pinnedFormVersionID) ||
+			(expectedAddressSnapshot != nil && !bytes.Equal(priorAddressSnapshot, expectedAddressSnapshot)) ||
+			priorContextOrderID != contextOrderID || priorCatalogVersion != geographyCatalogVersion || priorGrowthOccurrenceID != growthOccurrenceID {
 			return Order{},false,ErrOrderIdempotencyConflict
 		}
 		return prior,false,nil
@@ -217,71 +230,148 @@ func (s *Store) createScheduledOrderWithTx(ctx context.Context, tx pgx.Tx, actor
 	if err!=nil { return Order{},false,err }
 	if !marketVisible { return Order{},false,ErrPriceUnavailable }
 
- // Resolve the active questionnaire only for a new order; replays above retain
- // their original version even if a newer form has since been published.
+ // Resolve the exact approved questionnaire for recurring context orders.
+ // Ordinary one-off orders continue to use the current published version.
  var formID string
  var formSchema []byte
  var formVersion int
  var serviceCode,locale string
- err=tx.QueryRow(ctx,`
-  SELECT f.id,f.schema,f.version_no,m.service_code,f.locale
-  FROM markets mk JOIN service_form_versions f ON f.market_code=mk.code AND f.locale=mk.default_locale
-   AND f.menu_id=$1 AND f.status='published'
-  JOIN service_price_menus m ON m.id=f.menu_id
-  WHERE mk.code=$2 AND mk.enabled=true
- `,menuID,country).Scan(&formID,&formSchema,&formVersion,&serviceCode,&locale)
- if errors.Is(err,pgx.ErrNoRows) {
-  if len(canonicalAnswers)>0{return Order{},false,ErrServiceFormAnswersInvalid}
-  err=nil
- } else if err!=nil { return Order{},false,err
+ if pinFormVersion {
+  if pinnedFormVersionID == "" {
+   var anyPublishedForm bool
+   err=tx.QueryRow(ctx,`
+    SELECT EXISTS (
+     SELECT 1 FROM service_form_versions f
+     JOIN markets mk ON mk.code=f.market_code
+     WHERE f.menu_id=$1 AND f.market_code=$2 AND f.locale=mk.default_locale
+       AND f.status IN ('published','retired')
+    )
+   `,menuID,country).Scan(&anyPublishedForm)
+   if err!=nil{return Order{},false,err}
+   if anyPublishedForm || len(canonicalAnswers)>0{return Order{},false,ErrRecurringFulfillmentContextStale}
+  } else {
+   err=tx.QueryRow(ctx,`
+    SELECT f.id,f.schema,f.version_no,m.service_code,f.locale
+    FROM markets mk JOIN service_form_versions f ON f.market_code=mk.code AND f.locale=mk.default_locale
+     AND f.menu_id=$1 AND f.id=$3 AND f.status IN ('published','retired')
+    JOIN service_price_menus m ON m.id=f.menu_id
+    WHERE mk.code=$2 AND mk.enabled=true
+   `,menuID,country,pinnedFormVersionID).Scan(&formID,&formSchema,&formVersion,&serviceCode,&locale)
+   if errors.Is(err,pgx.ErrNoRows){return Order{},false,ErrRecurringFulfillmentContextStale}
+   if err!=nil{return Order{},false,err}
+   if len(canonicalAnswers)==0{return Order{},false,ErrServiceFormAnswersRequired}
+   definition,decodeErr:=decodeServiceFormSchema(formSchema,serviceCode,locale,formVersion)
+   if decodeErr!=nil{return Order{},false,fmt.Errorf("%w: pinned schema is invalid",ErrServiceFormAnswersInvalid)}
+   if validateErr:=serviceforms.ValidateAnswers(definition,canonicalAnswers);validateErr!=nil{return Order{},false,fmt.Errorf("%w: %v",ErrServiceFormAnswersInvalid,validateErr)}
+  }
  } else {
-  if len(canonicalAnswers)==0{return Order{},false,ErrServiceFormAnswersRequired}
-  definition,decodeErr:=decodeServiceFormSchema(formSchema,serviceCode,locale,formVersion)
-  if decodeErr!=nil{return Order{},false,fmt.Errorf("%w: published schema is invalid",ErrServiceFormAnswersInvalid)}
-  if validateErr:=serviceforms.ValidateAnswers(definition,canonicalAnswers);validateErr!=nil{return Order{},false,fmt.Errorf("%w: %v",ErrServiceFormAnswersInvalid,validateErr)}
+  err=tx.QueryRow(ctx,`
+   SELECT f.id,f.schema,f.version_no,m.service_code,f.locale
+   FROM markets mk JOIN service_form_versions f ON f.market_code=mk.code AND f.locale=mk.default_locale
+    AND f.menu_id=$1 AND f.status='published'
+   JOIN service_price_menus m ON m.id=f.menu_id
+   WHERE mk.code=$2 AND mk.enabled=true
+  `,menuID,country).Scan(&formID,&formSchema,&formVersion,&serviceCode,&locale)
+  if errors.Is(err,pgx.ErrNoRows) {
+   if len(canonicalAnswers)>0{return Order{},false,ErrServiceFormAnswersInvalid}
+   err=nil
+  } else if err!=nil { return Order{},false,err
+  } else {
+   if len(canonicalAnswers)==0{return Order{},false,ErrServiceFormAnswersRequired}
+   definition,decodeErr:=decodeServiceFormSchema(formSchema,serviceCode,locale,formVersion)
+   if decodeErr!=nil{return Order{},false,fmt.Errorf("%w: published schema is invalid",ErrServiceFormAnswersInvalid)}
+   if validateErr:=serviceforms.ValidateAnswers(definition,canonicalAnswers);validateErr!=nil{return Order{},false,fmt.Errorf("%w: %v",ErrServiceFormAnswersInvalid,validateErr)}
+  }
  }
  var addressSnapshot []byte
  if savedAddressID!="" {
-  err=tx.QueryRow(ctx,`
-   SELECT jsonb_build_object(
-    'id',id,'label',label,'address_line1',address_line1,'address_line2',address_line2,
-    'locality',locality,'region',region,'postal_code',postal_code,'country_code',country_code,
-    'formatted_address',formatted_address,'latitude',latitude,'longitude',longitude
-   )
-   FROM customer_addresses
-   WHERE id=$1 AND identity_id=$2 AND tenant_id=$3 AND market_code=$4 AND locale=$5
-   FOR SHARE
-  `,savedAddressID,actor.SubjectID,actor.TenantID,country,marketLocale).Scan(&addressSnapshot)
-  if errors.Is(err,pgx.ErrNoRows) { return Order{},false,ErrAddressNotFound }
-  if err!=nil { return Order{},false,err }
+  if expectedAddressSnapshot != nil {
+   var snapshotMatches bool
+   err=tx.QueryRow(ctx,`
+    SELECT jsonb_build_object(
+     'id',id,'label',label,'address_line1',address_line1,'address_line2',address_line2,
+     'locality',locality,'region',region,'postal_code',postal_code,'country_code',country_code,
+     'formatted_address',formatted_address,'latitude',latitude,'longitude',longitude
+    ) = $6::jsonb,
+    jsonb_build_object(
+     'id',id,'label',label,'address_line1',address_line1,'address_line2',address_line2,
+     'locality',locality,'region',region,'postal_code',postal_code,'country_code',country_code,
+     'formatted_address',formatted_address,'latitude',latitude,'longitude',longitude
+    )
+    FROM customer_addresses
+    WHERE id=$1 AND identity_id=$2 AND tenant_id=$3 AND market_code=$4 AND locale=$5
+    FOR SHARE
+   `,savedAddressID,actor.SubjectID,actor.TenantID,country,marketLocale,string(expectedAddressSnapshot)).Scan(&snapshotMatches,&addressSnapshot)
+   if errors.Is(err,pgx.ErrNoRows) { return Order{},false,ErrAddressNotFound }
+   if err!=nil { return Order{},false,err }
+   if !snapshotMatches { return Order{},false,ErrRecurringFulfillmentContextStale }
+  } else {
+   err=tx.QueryRow(ctx,`
+    SELECT jsonb_build_object(
+     'id',id,'label',label,'address_line1',address_line1,'address_line2',address_line2,
+     'locality',locality,'region',region,'postal_code',postal_code,'country_code',country_code,
+     'formatted_address',formatted_address,'latitude',latitude,'longitude',longitude
+    )
+    FROM customer_addresses
+    WHERE id=$1 AND identity_id=$2 AND tenant_id=$3 AND market_code=$4 AND locale=$5
+    FOR SHARE
+   `,savedAddressID,actor.SubjectID,actor.TenantID,country,marketLocale).Scan(&addressSnapshot)
+   if errors.Is(err,pgx.ErrNoRows) { return Order{},false,ErrAddressNotFound }
+   if err!=nil { return Order{},false,err }
+  }
  }
 	id,err:=newID()
 	if err!=nil { return Order{},false,err }
 	var createdID string
-	err=tx.QueryRow(ctx,`
-		INSERT INTO orders(id,customer_id,idempotency_key,amount_minor,currency,status,price_version_id,
-			scheduled_at,country_code,region_code,city_code,area_code,tenant_id,referral_token_fingerprint,saved_address_id,order_address_snapshot,order_address_snapshot_at)
-		VALUES($1,$2,$3,$4,$5,'requested',$6,$7,$8,$9,$10,$11,$12,$13,NULLIF($14,''),$15::jsonb,CASE WHEN $14='' THEN NULL ELSE now() END)
-		ON CONFLICT(customer_id,idempotency_key) DO NOTHING
-		RETURNING id
-	`,id,actor.SubjectID,idempotencyKey,version.AmountMinor,version.Currency,version.ID,
-		scheduledAt,country,region,city,area,actor.TenantID,referralFingerprint,savedAddressID,addressSnapshot).Scan(&createdID)
+	if growthOccurrenceID == "" {
+		err = tx.QueryRow(ctx,`
+			INSERT INTO orders(id,customer_id,idempotency_key,amount_minor,currency,status,price_version_id,
+				scheduled_at,country_code,region_code,city_code,area_code,tenant_id,referral_token_fingerprint,
+				saved_address_id,order_address_snapshot,order_address_snapshot_at)
+			VALUES($1,$2,$3,$4,$5,'requested',$6,$7,$8,$9,$10,$11,$12,$13,NULLIF($14,''),$15::jsonb,
+				CASE WHEN $14='' THEN NULL ELSE now() END)
+			ON CONFLICT(customer_id,idempotency_key) DO NOTHING
+			RETURNING id
+		`,id,actor.SubjectID,idempotencyKey,version.AmountMinor,version.Currency,version.ID,
+			scheduledAt,country,region,city,area,actor.TenantID,referralFingerprint,savedAddressID,addressSnapshot).Scan(&createdID)
+	} else {
+		err = tx.QueryRow(ctx,`
+			INSERT INTO orders(id,customer_id,idempotency_key,amount_minor,currency,status,price_version_id,
+				scheduled_at,country_code,region_code,city_code,area_code,tenant_id,referral_token_fingerprint,saved_address_id,order_address_snapshot,order_address_snapshot_at,
+				fulfillment_context_order_id,geography_catalog_version,growth_occurrence_id)
+			VALUES($1,$2,$3,$4,$5,'requested',$6,$7,$8,$9,$10,$11,$12,$13,NULLIF($14,''),$15::jsonb,
+				CASE WHEN $14='' THEN NULL ELSE now() END,NULLIF($16,''),NULLIF($17,''),NULLIF($18,''))
+			ON CONFLICT(customer_id,idempotency_key) DO NOTHING
+			RETURNING id
+		`,id,actor.SubjectID,idempotencyKey,version.AmountMinor,version.Currency,version.ID,
+			scheduledAt,country,region,city,area,actor.TenantID,referralFingerprint,savedAddressID,addressSnapshot,
+			contextOrderID,geographyCatalogVersion,growthOccurrenceID).Scan(&createdID)
+	}
 	if errors.Is(err,pgx.ErrNoRows) {
 		var existing Order
 		var existingMenuID string
-  var existingSavedAddressID *string
+		var existingSavedAddressID *string
 		var existingReferralFingerprint []byte
+		var existingFormVersionID, existingContextOrderID, existingCatalogVersion, existingGrowthOccurrenceID string
+		var existingAddressSnapshot []byte
 		err=tx.QueryRow(ctx,`
 			SELECT o.id,o.customer_id,o.amount_minor,o.currency,o.status,o.price_version_id,v.menu_id,
-				o.scheduled_at,o.country_code,o.region_code,o.city_code,o.area_code,o.saved_address_id,o.referral_token_fingerprint
+				o.scheduled_at,o.country_code,o.region_code,o.city_code,o.area_code,o.saved_address_id,o.referral_token_fingerprint,
+				COALESCE(a.form_version_id,''),o.order_address_snapshot,
+				COALESCE(to_jsonb(o)->>'fulfillment_context_order_id',''),COALESCE(to_jsonb(o)->>'geography_catalog_version',''),COALESCE(to_jsonb(o)->>'growth_occurrence_id','')
 			FROM orders o JOIN service_price_versions v ON v.id=o.price_version_id
+			LEFT JOIN order_service_form_answers a ON a.order_id=o.id
 			WHERE o.customer_id=$1 AND o.idempotency_key=$2 AND o.tenant_id=$3
 		`,actor.SubjectID,idempotencyKey,actor.TenantID).Scan(&existing.ID,&existing.CustomerID,&existing.AmountMinor,&existing.Currency,
 			&existing.Status,&existing.PriceVersionID,&existingMenuID,&existing.ScheduledAt,&existing.CountryCode,
-			&existing.RegionCode,&existing.CityCode,&existing.AreaCode,&existingSavedAddressID,&existingReferralFingerprint)
+			&existing.RegionCode,&existing.CityCode,&existing.AreaCode,&existingSavedAddressID,&existingReferralFingerprint,
+			&existingFormVersionID,&existingAddressSnapshot,&existingContextOrderID,&existingCatalogVersion,&existingGrowthOccurrenceID)
 		if errors.Is(err,pgx.ErrNoRows) { return Order{},false,ErrOrderIdempotencyConflict }
 		if err!=nil { return Order{},false,err }
-		if !bytes.Equal(existingReferralFingerprint, referralFingerprint) || !sameScheduledOrder(existing,menuID,scheduledAt,country,region,city,area,existingMenuID) || !samePinnedPriceVersion(existing,pinnedPriceVersionID) || !sameSavedAddressID(existingSavedAddressID,savedAddressID) {
+		if !bytes.Equal(existingReferralFingerprint, referralFingerprint) || !sameScheduledOrder(existing,menuID,scheduledAt,country,region,city,area,existingMenuID) || !samePinnedPriceVersion(existing,pinnedPriceVersionID) || !sameSavedAddressID(existingSavedAddressID,savedAddressID) ||
+			(pinFormVersion && existingFormVersionID != pinnedFormVersionID) ||
+			(expectedAddressSnapshot != nil && !bytes.Equal(existingAddressSnapshot, expectedAddressSnapshot)) ||
+			existingContextOrderID != contextOrderID || existingCatalogVersion != geographyCatalogVersion || existingGrowthOccurrenceID != growthOccurrenceID {
 			return Order{},false,ErrOrderIdempotencyConflict
 		}
 		return existing,false,nil
@@ -361,7 +451,7 @@ func (s *Store) CreateScheduledOrderForSubscriptionOccurrence(ctx context.Contex
 	}
 	order, created, err := s.createScheduledOrderWithTx(ctx, tx, actor, idempotencyKey,
 		pkg.PriceMenuID, subscription.PriceVersionID, scheduledAt, pkg.MarketCode,
-		region, city, area, savedAddressID, answersJSON, subscription.State == "active", nil)
+		region, city, area, savedAddressID, answersJSON, subscription.State == "active", nil, "", false, nil, "", "", "")
 	if err != nil {
 		return Order{}, false, err
 	}

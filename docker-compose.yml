@@ -37,5 +37,34 @@ services:
       timeout: 3s
       retries: 10
 
+  growth-recurrence-worker:
+    profiles: ["growth-recurrence"]
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    entrypoint: ["/app/growth-worker"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: ${GROWTH_DATABASE_URL:-postgres://marketplace:marketplace@postgres:5432/marketplace?sslmode=disable}
+      GROWTH_RECURRENCE_WORKER_ENABLED: "true"
+      GROWTH_RECURRENCE_WORKER_ID: ${GROWTH_RECURRENCE_WORKER_ID:-local-growth-worker}
+      GROWTH_RECURRENCE_WORKER_BATCH_SIZE: ${GROWTH_RECURRENCE_WORKER_BATCH_SIZE:-20}
+      GROWTH_RECURRENCE_WORKER_LEASE_SECONDS: ${GROWTH_RECURRENCE_WORKER_LEASE_SECONDS:-60}
+      GROWTH_RECURRENCE_WORKER_POLL_INTERVAL_SECONDS: ${GROWTH_RECURRENCE_WORKER_POLL_INTERVAL_SECONDS:-5}
+      GROWTH_CONSENT_POLICY_FILE: /run/config/growth-consent-policies.json
+      GEOGRAPHY_CATALOG_DIR: /run/geography
+    volumes:
+      - ${GROWTH_CONSENT_POLICY_FILE_HOST:-./secrets/growth-consent-policies.json}:/run/config/growth-consent-policies.json:ro
+      - ${GROWTH_GEOGRAPHY_CATALOG_DIR_HOST:-./secrets/geography}:/run/geography:ro
+    restart: unless-stopped
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD-SHELL", "kill -0 1"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+
 volumes:
   postgres_data:
