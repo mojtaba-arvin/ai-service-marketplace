@@ -621,4 +621,35 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 			}
 		}
 	}
+	// A reassignment release is durable and releases the active booking and assignment atomically.
+	var otherBookingID string
+	if err=pool.QueryRow(ctx,`SELECT id FROM provider_bookings WHERE order_id=$1 AND status='booked'`,otherOrder.ID).Scan(&otherBookingID);err!=nil { t.Fatal(err) }
+	releaseID,err:=newID()
+	if err!=nil { t.Fatal(err) }
+	var releasedAt time.Time
+	err=pool.QueryRow(ctx,`
+		INSERT INTO dispatch_assignment_releases
+			(id,assignment_id,booking_id,order_id,tenant_id,provider_id,reason,reason_detail,released_by_identity_id)
+		VALUES($1,$2,$3,$4,$5,$6,'delay','Provider delay requires a replacement assignment',$7)
+		RETURNING released_at
+	`,releaseID,otherAssignmentID,otherBookingID,otherOrder.ID,operator.TenantID,loserProviderID,operator.SubjectID).Scan(&releasedAt)
+	if err!=nil { t.Fatalf("record durable assignment release: %v",err) }
+	if _,err=pool.Exec(ctx,`UPDATE provider_bookings SET status='cancelled',updated_at=now() WHERE id=$1`,otherBookingID);err!=nil {
+		t.Fatalf("release booking only after durable release record: %v",err)
+	}
+	if _,err=pool.Exec(ctx,`UPDATE dispatch_assignments SET released_at=$2 WHERE id=$1`,otherAssignmentID,releasedAt);err!=nil {
+		t.Fatalf("release assignment only after durable release record: %v",err)
+	}
+	if _,err=pool.Exec(ctx,`UPDATE orders SET assigned_provider_id=NULL,updated_at=now() WHERE id=$1`,otherOrder.ID);err!=nil {
+		t.Fatalf("clear old provider only after assignment release: %v",err)
+	}
+	var activeAssignments,activeBookings int
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM dispatch_assignments WHERE order_id=$1 AND released_at IS NULL`,otherOrder.ID).Scan(&activeAssignments);err!=nil { t.Fatal(err) }
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM provider_bookings WHERE order_id=$1 AND status='booked'`,otherOrder.ID).Scan(&activeBookings);err!=nil { t.Fatal(err) }
+	if activeAssignments!=0 || activeBookings!=0 {
+		t.Fatalf("released assignment must not remain active: assignments=%d bookings=%d",activeAssignments,activeBookings)
+	}
+	if _,err=pool.Exec(ctx,`UPDATE dispatch_assignments SET released_at=now()+interval '1 second' WHERE id=$1`,otherAssignmentID);err==nil {
+		t.Fatal("released assignment timestamp must remain immutable")
+	}
 }
