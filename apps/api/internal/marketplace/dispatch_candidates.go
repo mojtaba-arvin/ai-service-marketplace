@@ -173,16 +173,15 @@ func (s *Store) FindDispatchCandidatesForOrder(ctx context.Context, actor Actor,
 
 	var customerID, country, region, city, area, status string
 	var priceVersionID *string
-	var assignedProviderID *string
 	var scheduledAt *time.Time
 	// A foreign-tenant ID and an unknown ID intentionally produce the same
 	// result. NULL tenant rows from legacy data are not eligible for dispatch.
 	err = tx.QueryRow(ctx, `
-		SELECT customer_id,price_version_id,country_code,region_code,city_code,area_code,scheduled_at,status,assigned_provider_id
+		SELECT customer_id,price_version_id,country_code,region_code,city_code,area_code,scheduled_at,status
 		FROM orders
 		WHERE id=$1 AND tenant_id=$2
 		FOR SHARE
-	`, orderID, actor.TenantID).Scan(&customerID, &priceVersionID, &country, &region, &city, &area, &scheduledAt, &status, &assignedProviderID)
+	`, orderID, actor.TenantID).Scan(&customerID, &priceVersionID, &country, &region, &city, &area, &scheduledAt, &status)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrOrderNotFound
 	}
@@ -192,11 +191,14 @@ func (s *Store) FindDispatchCandidatesForOrder(ctx context.Context, actor Actor,
 	if actor.Role == RoleCustomer && customerID != actor.SubjectID {
 		return nil, ErrForbidden
 	}
+	var activeBooking bool
+	if err=tx.QueryRow(ctx,`SELECT EXISTS(SELECT 1 FROM provider_bookings WHERE order_id=$1 AND status='booked')`,orderID).Scan(&activeBooking);err!=nil { return nil,err }
+	if activeBooking { return nil,ErrProviderUnavailable }
 	releasedForReassignment:=false
-	if status=="accepted" && assignedProviderID==nil {
+	if status=="accepted" {
 		if err=tx.QueryRow(ctx,`SELECT EXISTS(SELECT 1 FROM dispatch_assignment_releases WHERE order_id=$1 AND tenant_id=$2)`,orderID,actor.TenantID).Scan(&releasedForReassignment);err!=nil { return nil,err }
 	}
-	if (status!="requested" && !releasedForReassignment) || assignedProviderID!=nil || priceVersionID==nil || scheduledAt==nil ||
+	if (status!="requested" && !releasedForReassignment) || priceVersionID==nil || scheduledAt==nil ||
 		country=="" || region=="" || city=="" || area=="" {
 		return nil,ErrProviderUnavailable
 	}
@@ -232,7 +234,7 @@ func (s *Store) FindDispatchCandidatesForOrder(ctx context.Context, actor Actor,
 		return nil, err
 	}
 	if releasedForReassignment {
-		rows,queryErr:=tx.Query(ctx,`SELECT provider_id FROM dispatch_assignments WHERE order_id=$1`,orderID)
+		rows,queryErr:=tx.Query(ctx,`SELECT provider_id FROM provider_bookings WHERE order_id=$1`,orderID)
 		if queryErr!=nil { return nil,queryErr }
 		previous:=make(map[string]bool)
 		for rows.Next() { var id string; if queryErr=rows.Scan(&id);queryErr!=nil { rows.Close(); return nil,queryErr }; previous[id]=true }
