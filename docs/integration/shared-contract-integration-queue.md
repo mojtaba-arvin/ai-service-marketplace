@@ -164,3 +164,18 @@ This section supersedes the pre-merge migration-067 checkpoint above. Earlier ch
 - Re-read the live migration directory and runner, fixtures, grants/action allowlists, route registry, OpenAPI, active PRs and dependency graph before any subsequent shared integration allocation.
 
 No feature acceptance flag, production credential, live external sink, tax default, payment movement, Trust qualification, or dispatch eligibility is authorized by this reconciliation.
+
+
+## Active shared-path allocation — migration 084 / TRUST-008 (#235) — 2026-12-26
+
+Issue #235 owns the active serialized integration transaction on `work/issue-235-execution` from `main`; PR #1108 carries the implementation. Migration 084 is the next registered migration after #233 / 083 and is exclusively allocated to this issue.
+
+Exclusive shared paths:
+- `apps/api/migrations/084_professional_credential_reviews.sql`
+- `apps/api/cmd/migrate/main.go` and `apps/api/cmd/migrate/main_test.go`
+- `apps/api/cmd/api/main.go` and `apps/api/internal/marketplace/http.go`
+- `apps/api/internal/marketplace/policy.go`, `operator_permissions.go`
+- `apps/api/internal/marketplace/dispatch_candidates.go`, `dispatch_offers.go`
+- `packages/contracts/openapi.v1.json` and `docs/specs/trust-and-safety.md`
+
+The module-private application, persistence, provider-neutral configuration, evidence and tests remain within #235's Trust ownership. No competing issue may edit these shared paths until PR #1108 merges. The allocation does not authorize feature acceptance, live provider credentials, legal-policy defaults, or production activation. After merge, verify the migration registration exactly once and release the shared-path allocation for subsequent work.
