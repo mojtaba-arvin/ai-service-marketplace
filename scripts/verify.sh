@@ -17,6 +17,11 @@ python3 scripts/validate-deployment-config.py --self-test
 echo "==> Testing commit identity policy validator"
 python3 scripts/check_commit_identity.py --self-test --self-test-only
 
+echo "==> Testing consumer branch-name policy and pre-tool diagnostics"
+python3 scripts/test_validate_branch_name.py
+python3 scripts/test_agent_branch_name_hook.py
+python3 scripts/validate_branch_name.py work/issue-1107-execution
+
 echo "==> Testing selective Align routing and provider fallback (offline fixtures only)"
 python3 scripts/align_ci.py --self-test
 
