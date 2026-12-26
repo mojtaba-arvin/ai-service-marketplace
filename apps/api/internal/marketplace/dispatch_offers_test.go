@@ -21,12 +21,17 @@ import (
 func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	dsn:=os.Getenv("TEST_DATABASE_URL")
 	if dsn=="" { t.Skip("TEST_DATABASE_URL is not configured") }
-	ctx,cancel:=context.WithTimeout(context.Background(),45*time.Second)
+	ctx,cancel:=context.WithTimeout(context.Background(),90*time.Second)
 	defer cancel()
 	pool,err:=pgxpool.New(ctx,dsn)
 	if err!=nil { t.Fatal(err) }
 	defer pool.Close()
-	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","003_sessions.sql","004_catalog.sql","005_pricing.sql","006_provider_eligibility.sql","007_market_config.sql","026_market_config_audit.sql","008_catalog_localization.sql","015_order_schedule.sql","022_identity_memberships.sql","052_identity_membership_lifecycle.sql","023_order_tenant_scope.sql","025_auth_devices.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","016_cancellation_policy.sql","017_provider_availability.sql","018_dispatch_offers.sql","049_professional_offline_commands.sql","051_professional_offline_command_key_ring.sql","064_identity_address_book.sql","072_provider_market_memberships.sql","073_provider_service_area_lifecycle.sql","075_professional_availability_schedules.sql","076_provider_lifecycle_traffic_class.sql"} {
+	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","003_sessions.sql","004_catalog.sql","005_pricing.sql","006_provider_eligibility.sql","007_market_config.sql","026_market_config_audit.sql","008_catalog_localization.sql","015_order_schedule.sql","022_identity_memberships.sql","052_identity_membership_lifecycle.sql","023_order_tenant_scope.sql","025_auth_devices.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","016_cancellation_policy.sql","017_provider_availability.sql","018_dispatch_offers.sql","049_professional_offline_commands.sql","051_professional_offline_command_key_ring.sql","064_identity_address_book.sql","072_provider_market_memberships.sql","073_provider_service_area_lifecycle.sql","075_professional_availability_schedules.sql","076_provider_lifecycle_traffic_class.sql","085_dispatch_strategies_reassignment.sql"} {
+		if name=="085_dispatch_strategies_reassignment.sql" {
+			var installed bool
+			if err=pool.QueryRow(ctx,`SELECT to_regclass('dispatch_strategy_configs') IS NOT NULL`).Scan(&installed);err!=nil { t.Fatal(err) }
+			if installed { continue }
+		}
 		migration,readErr:=os.ReadFile(filepath.Join("..","..","migrations",name))
 		if readErr!=nil { t.Fatal(readErr) }
 		if _,err=execMigrationScript(ctx, pool, migration); err!=nil { t.Fatalf("apply %s: %v",name,err) }
@@ -64,6 +69,36 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	category,err:=store.CreateCategory(ctx,nil,fmt.Sprintf("offers-%d",time.Now().UnixNano()),"Offers")
 	if err!=nil { t.Fatal(err) }
 	if _,err=pool.Exec(ctx,`INSERT INTO market_category_visibility(market_code,category_id,visible) VALUES('OM',$1,true)`,category.ID);err!=nil { t.Fatal(err) }
+	configV1,configErr:=store.SetDispatchStrategyConfig(ctx,operator,DispatchStrategyConfigInput{
+		MarketCode:"OM",CategoryID:category.ID,StrategyType:DispatchStrategySequential,
+		FanoutLimit:3,OfferTTLSeconds:300,CustomerChoiceTTLSeconds:600,
+	})
+	if configErr!=nil || configV1.Version!=1 || configV1.Status!="active" {
+		t.Fatalf("create first immutable dispatch strategy version: %#v %v",configV1,configErr)
+	}
+	activeConfig,configErr:=store.GetActiveDispatchStrategyConfig(ctx,operator,"OM",category.ID)
+	if configErr!=nil || activeConfig.ID!=configV1.ID || activeConfig.StrategyType!=DispatchStrategySequential {
+		t.Fatalf("read active dispatch strategy version: %#v %v",activeConfig,configErr)
+	}
+	configV2,configErr:=store.SetDispatchStrategyConfig(ctx,operator,DispatchStrategyConfigInput{
+		MarketCode:"OM",CategoryID:category.ID,StrategyType:DispatchStrategyBroadcast,
+		FanoutLimit:5,OfferTTLSeconds:300,CustomerChoiceTTLSeconds:900,
+	})
+	if configErr!=nil || configV2.Version!=2 || configV2.Status!="active" {
+		t.Fatalf("replace dispatch strategy with a new immutable version: %#v %v",configV2,configErr)
+	}
+	var supersededStatus string
+	if err=pool.QueryRow(ctx,`SELECT status FROM dispatch_strategy_configs WHERE id=$1`,configV1.ID).Scan(&supersededStatus);err!=nil || supersededStatus!="superseded" {
+		t.Fatalf("prior strategy version must be retained as superseded: status=%q err=%v",supersededStatus,err)
+	}
+	var strategyAuditCount int
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM dispatch_strategy_config_audit WHERE tenant_id=$1`,operator.TenantID).Scan(&strategyAuditCount);err!=nil || strategyAuditCount!=3 {
+		t.Fatalf("strategy config audit should contain create/supersede/create, got %d err=%v",strategyAuditCount,err)
+	}
+	if _,err=pool.Exec(ctx,`UPDATE dispatch_strategy_configs SET fanout_limit=9 WHERE id=$1`,configV2.ID);err==nil {
+		t.Fatal("published dispatch strategy version must reject in-place edits")
+	}
+
 	menu,err:=store.CreatePriceMenu(ctx,category.ID,"dispatch-service")
 	if err!=nil { t.Fatal(err) }
 	if _,err=store.CreatePriceVersion(ctx,menu.ID,3000,"OMR"); err!=nil { t.Fatal(err) }
@@ -85,10 +120,10 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	loc,err:=time.LoadLocation("Asia/Muscat")
 	if err!=nil { t.Fatal(err) }
 	base:=time.Now().In(loc).Add(3*time.Hour).Truncate(time.Minute)
-	if _,err=store.SetProviderAvailability(ctx,proA,providerA.ID,"available",base.Add(-time.Hour),base.Add(4*time.Hour),loc.String()); err!=nil { t.Fatal(err) }
-	if _,err=store.SetProviderAvailability(ctx,proB,providerB.ID,"available",base.Add(-time.Hour),base.Add(4*time.Hour),loc.String()); err!=nil { t.Fatal(err) }
+	if _,err=store.SetProviderAvailability(ctx,proA,providerA.ID,"available",base.Add(-time.Hour),base.Add(12*time.Hour),loc.String()); err!=nil { t.Fatal(err) }
+	if _,err=store.SetProviderAvailability(ctx,proB,providerB.ID,"available",base.Add(-time.Hour),base.Add(12*time.Hour),loc.String()); err!=nil { t.Fatal(err) }
 
-	if _,err=store.SetProviderAvailability(ctx,proNoMarketMembership,providerNoMarketMembership.ID,"available",base.Add(-time.Hour),base.Add(4*time.Hour),loc.String());err!=nil { t.Fatal(err) }
+	if _,err=store.SetProviderAvailability(ctx,proNoMarketMembership,providerNoMarketMembership.ID,"available",base.Add(-time.Hour),base.Add(12*time.Hour),loc.String());err!=nil { t.Fatal(err) }
 
 	suspendedOrder,createdSuspended,err:=store.CreateScheduledOrder(ctx,customer,"dispatch-unassigned-provider-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base.Add(2*time.Hour),"OM","muscat-region","muscat-city","al-khuwair")
 	if err!=nil || !createdSuspended { t.Fatalf("create suspended-provider order: %#v %v",suspendedOrder,err) }
@@ -119,6 +154,19 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	}
 	offers,err:=store.CreateDispatchOffers(ctx,operator,order.ID,[]string{providerA.ID,providerB.ID},2,expires)
 	if err!=nil || len(offers)!=2 { t.Fatalf("create two bounded offers: %#v %v",offers,err) }
+	var roundConfigID *string
+	var roundStrategyType string
+	var roundStrategyVersion int
+	if err=pool.QueryRow(ctx,`SELECT strategy_config_id,strategy_type,strategy_version FROM dispatch_rounds WHERE id=$1`,offers[0].RoundID).Scan(&roundConfigID,&roundStrategyType,&roundStrategyVersion);err!=nil {
+		t.Fatal(err)
+	}
+	if roundConfigID==nil || *roundConfigID!=configV2.ID || roundStrategyType!=string(DispatchStrategyBroadcast) || roundStrategyVersion!=configV2.Version {
+		t.Fatalf("dispatch round must pin exact active strategy version: config=%v type=%s version=%d",roundConfigID,roundStrategyType,roundStrategyVersion)
+	}
+	var candidateEvidenceCount int
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM dispatch_round_candidate_evidence WHERE round_id=$1`,offers[0].RoundID).Scan(&candidateEvidenceCount);err!=nil || candidateEvidenceCount!=2 {
+		t.Fatalf("round must retain immutable candidate evidence for every selected candidate: count=%d err=%v",candidateEvidenceCount,err)
+	}
 	for _,recipient := range []Actor{proA,proB} {
 		var notificationCount int
 		if err=pool.QueryRow(ctx,`
@@ -590,5 +638,203 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 				t.Fatalf("%s must be canonical and tenant-scoped: event=%+v err=%v",eventType,event,err)
 			}
 		}
+	}
+	// Reassignment release is durable, idempotent, and followed by a fresh transactional booking.
+	release,err:=store.ReleaseDispatchAssignment(ctx,operator,otherOrder.ID,"delay","Provider delay requires a replacement assignment")
+	if err!=nil || release.AssignmentID!=otherAssignmentID || release.ProviderID!=loserProviderID {
+		t.Fatalf("release accepted assignment: %#v %v",release,err)
+	}
+	type releaseRetryResult struct { release DispatchAssignmentRelease; err error }
+	releaseRetries:=make(chan releaseRetryResult,2)
+	var releaseRetryWG sync.WaitGroup
+	for i:=0;i<2;i++ {
+		releaseRetryWG.Add(1)
+		go func() {
+			defer releaseRetryWG.Done()
+			retry,retryErr:=store.ReleaseDispatchAssignment(ctx,operator,otherOrder.ID,"delay","concurrent retry after timeout release")
+			releaseRetries<-releaseRetryResult{release:retry,err:retryErr}
+		}()
+	}
+	releaseRetryWG.Wait()
+	close(releaseRetries)
+	for retry:=range releaseRetries {
+		if retry.err!=nil || retry.release.ID!=release.ID {
+			t.Fatalf("concurrent release retry must return the original immutable release: %#v %v",retry.release,retry.err)
+		}
+	}
+	var oldBookingStatus string
+	if err=pool.QueryRow(ctx,`SELECT status FROM provider_bookings WHERE id=$1`,release.BookingID).Scan(&oldBookingStatus);err!=nil || oldBookingStatus!="cancelled" {
+		t.Fatalf("old booking must be released in the same transaction: status=%q err=%v",oldBookingStatus,err)
+	}
+	var activeAssignments,activeBookings int
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM dispatch_assignments WHERE order_id=$1 AND released_at IS NULL`,otherOrder.ID).Scan(&activeAssignments);err!=nil { t.Fatal(err) }
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM provider_bookings WHERE order_id=$1 AND status='booked'`,otherOrder.ID).Scan(&activeBookings);err!=nil { t.Fatal(err) }
+	if activeAssignments!=0 || activeBookings!=0 {
+		t.Fatalf("released assignment must not remain active: assignments=%d bookings=%d",activeAssignments,activeBookings)
+	}
+	var unassignedProvider *string
+	if err=pool.QueryRow(ctx,`SELECT assigned_provider_id FROM orders WHERE id=$1`,otherOrder.ID).Scan(&unassignedProvider);err!=nil || unassignedProvider!=nil {
+		t.Fatalf("order provider binding must be cleared only after durable release: provider=%v err=%v",unassignedProvider,err)
+	}
+	var releaseEvents int
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE event_type='dispatch.assignment_released' AND aggregate_id=$1`,release.ID).Scan(&releaseEvents);err!=nil || releaseEvents!=1 {
+		t.Fatalf("release event must be emitted once: count=%d err=%v",releaseEvents,err)
+	}
+	candidates,err:=store.FindDispatchCandidatesForOrder(ctx,operator,otherOrder.ID,time.Time{},time.Time{})
+	if err!=nil || len(candidates)==0 {
+		t.Fatalf("reassignment must resolve fresh eligible candidates: %#v %v",candidates,err)
+	}
+	for _,candidate:=range candidates {
+		if candidate.ProviderID==loserProviderID {
+			t.Fatal("previously assigned provider must not be re-offered in the same order")
+		}
+	}
+	selected:=candidates[0]
+	reassignmentOffers,err:=store.CreateDispatchOffers(ctx,operator,otherOrder.ID,[]string{selected.ProviderID},1,time.Now().UTC().Add(5*time.Minute))
+	if err!=nil || len(reassignmentOffers)!=1 {
+		t.Fatalf("create a fresh offer after release: %#v %v",reassignmentOffers,err)
+	}
+	replacementActor:=Actor{Role:RoleProfessional,SubjectID:selected.IdentityID,TenantID:operator.TenantID}
+	replacementAssignment,err:=store.AcceptDispatchOffer(ctx,replacementActor,reassignmentOffers[0].ID)
+	if err!=nil || replacementAssignment.ProviderID!=selected.ProviderID {
+		t.Fatalf("replacement acceptance must reserve the new booking transactionally: %#v %v",replacementAssignment,err)
+	}
+	var currentProvider string
+	if err=pool.QueryRow(ctx,`SELECT assigned_provider_id FROM orders WHERE id=$1`,otherOrder.ID).Scan(&currentProvider);err!=nil || currentProvider!=selected.ProviderID {
+		t.Fatalf("order must point to the replacement provider: provider=%q want=%q err=%v",currentProvider,selected.ProviderID,err)
+	}
+	var currentBookingCount int
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM provider_bookings WHERE order_id=$1 AND status='booked'`,otherOrder.ID).Scan(&currentBookingCount);err!=nil || currentBookingCount!=1 {
+		t.Fatalf("exactly one replacement booking must be active: count=%d err=%v",currentBookingCount,err)
+	}
+	secondRelease,err:=store.ReleaseDispatchAssignment(ctx,operator,otherOrder.ID,"cancellation","customer cancelled after replacement provider accepted")
+	if err!=nil || secondRelease.ID==release.ID {
+		t.Fatalf("cancellation must release the current replacement assignment: %#v err=%v",secondRelease,err)
+	}
+	repeatedCancellation,err:=store.ReleaseDispatchAssignment(ctx,operator,otherOrder.ID,"cancellation","retry after cancellation release")
+	if err!=nil || repeatedCancellation.ID!=secondRelease.ID {
+		t.Fatalf("repeated cancellation release must be idempotent: %#v err=%v",repeatedCancellation,err)
+	}
+	var totalReleaseEvents int
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE event_type='dispatch.assignment_released' AND aggregate_id IN (SELECT id FROM dispatch_assignment_releases WHERE order_id=$1)`,otherOrder.ID).Scan(&totalReleaseEvents);err!=nil || totalReleaseEvents!=2 {
+		t.Fatalf("each actual release must emit one event and retries none: count=%d err=%v",totalReleaseEvents,err)
+	}
+
+	// Add a recent booking for provider A so the fair candidate order prefers the lower-load provider B.
+	fairnessLoadOrder,fairnessOrderCreated,err:=store.CreateScheduledOrder(ctx,customer,"dispatch-fairness-load-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base.Add(5*time.Hour),"OM","muscat-region","muscat-city","al-khuwair")
+	if err!=nil || !fairnessOrderCreated { t.Fatalf("create fairness load order: %#v %v",fairnessLoadOrder,err) }
+	fairnessLoadOffers,err:=store.CreateDispatchOffers(ctx,operator,fairnessLoadOrder.ID,[]string{providerA.ID},1,time.Now().UTC().Add(5*time.Minute))
+	if err!=nil || len(fairnessLoadOffers)!=1 { t.Fatalf("create fairness load offer: %#v %v",fairnessLoadOffers,err) }
+	if _,err=store.AcceptDispatchOffer(ctx,proA,fairnessLoadOffers[0].ID);err!=nil { t.Fatalf("accept fairness load offer: %v",err) }
+
+	// Sequential strategy activates only the first candidate and advances after decline.
+	sequentialConfig,err:=store.SetDispatchStrategyConfig(ctx,operator,DispatchStrategyConfigInput{
+		MarketCode:"OM",CategoryID:category.ID,StrategyType:DispatchStrategySequential,
+		FanoutLimit:2,OfferTTLSeconds:300,CustomerChoiceTTLSeconds:600,
+	})
+	if err!=nil || sequentialConfig.Version!=3 { t.Fatalf("publish sequential strategy v3: %#v %v",sequentialConfig,err) }
+	sequentialOrder,sequentialCreated,err:=store.CreateScheduledOrder(ctx,customer,"dispatch-sequential-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base.Add(7*time.Hour),"OM","muscat-region","muscat-city","al-khuwair")
+	if err!=nil || !sequentialCreated { t.Fatalf("create sequential order: %#v %v",sequentialOrder,err) }
+	rankedCandidates,err:=store.FindDispatchCandidatesForOrder(ctx,operator,sequentialOrder.ID,time.Time{},time.Time{})
+	if err!=nil || len(rankedCandidates)!=2 { t.Fatalf("resolve fair sequential candidates: %#v %v",rankedCandidates,err) }
+	if rankedCandidates[0].ProviderID!=providerB.ID || rankedCandidates[0].RecentBookings30d>rankedCandidates[1].RecentBookings30d ||
+		(rankedCandidates[0].LastBookingAt!=nil && rankedCandidates[1].LastBookingAt!=nil &&
+			!rankedCandidates[0].LastBookingAt.Before(*rankedCandidates[1].LastBookingAt)) {
+		t.Fatalf("oldest last-booking age must rank first and retain every eligible candidate: %#v",rankedCandidates)
+	}
+	providerIDs:=[]string{rankedCandidates[0].ProviderID,rankedCandidates[1].ProviderID}
+	sequentialOffers,err:=store.CreateDispatchOffers(ctx,operator,sequentialOrder.ID,providerIDs,2,time.Now().UTC().Add(10*time.Minute))
+	if err!=nil || len(sequentialOffers)!=2 { t.Fatalf("create sequential candidate queue: %#v %v",sequentialOffers,err) }
+	var rankingEvidenceRaw []byte
+	if err=pool.QueryRow(ctx,`SELECT eligibility_evidence FROM dispatch_round_candidate_evidence WHERE round_id=$1 AND provider_id=$2`,sequentialOffers[0].RoundID,providerA.ID).Scan(&rankingEvidenceRaw);err!=nil { t.Fatal(err) }
+	var rankingEvidence map[string]any
+	if err=json.Unmarshal(rankingEvidenceRaw,&rankingEvidence);err!=nil { t.Fatal(err) }
+	if rankingEvidence["ranking_policy_version"]!=dispatchRankingPolicyVersion || rankingEvidence["recent_bookings_30d"].(float64)<=0 {
+		t.Fatalf("candidate evidence must persist the fairness policy and load inputs: %#v",rankingEvidence)
+	}
+	if sequentialOffers[0].Status!="offered" || sequentialOffers[1].Status!="pending" {
+		t.Fatalf("sequential strategy must expose only its first offer: statuses=%q,%q",sequentialOffers[0].Status,sequentialOffers[1].Status)
+	}
+	var queuedNotificationCount int
+	if err=pool.QueryRow(ctx,`
+		SELECT count(*) FROM outbox_events
+		WHERE event_type='notification.requested' AND payload->'data'->>'recipient_id'=$1
+		  AND payload->'data'->'payload'->>'order_id'=$2
+	`,map[string]Actor{providerA.ID:proA,providerB.ID:proB}[sequentialOffers[1].ProviderID].SubjectID,sequentialOrder.ID).Scan(&queuedNotificationCount);err!=nil || queuedNotificationCount!=0 {
+		t.Fatalf("pending sequential candidate must not be notified before activation: count=%d err=%v",queuedNotificationCount,err)
+	}
+	providerActors:=map[string]Actor{providerA.ID:proA,providerB.ID:proB}
+	if err=store.DeclineDispatchOffer(ctx,providerActors[sequentialOffers[0].ProviderID],sequentialOffers[0].ID);err!=nil {
+		t.Fatalf("decline first sequential offer: %v",err)
+	}
+	var firstSequentialStatus,secondSequentialStatus string
+	if err=pool.QueryRow(ctx,`SELECT status FROM dispatch_offers WHERE id=$1`,sequentialOffers[0].ID).Scan(&firstSequentialStatus);err!=nil { t.Fatal(err) }
+	if err=pool.QueryRow(ctx,`SELECT status FROM dispatch_offers WHERE id=$1`,sequentialOffers[1].ID).Scan(&secondSequentialStatus);err!=nil { t.Fatal(err) }
+	if firstSequentialStatus!="declined" || secondSequentialStatus!="offered" {
+		t.Fatalf("decline must atomically advance to the next eligible candidate: statuses=%q,%q",firstSequentialStatus,secondSequentialStatus)
+	}
+	sequentialAssignment,err:=store.AcceptDispatchOffer(ctx,providerActors[sequentialOffers[1].ProviderID],sequentialOffers[1].ID)
+	if err!=nil || sequentialAssignment.ProviderID!=sequentialOffers[1].ProviderID {
+		t.Fatalf("second sequential provider must be able to accept after activation: %#v %v",sequentialAssignment,err)
+	}
+
+	// Customer-choice strategy exposes pending choices only to the order owner.
+	customerChoiceConfig,err:=store.SetDispatchStrategyConfig(ctx,operator,DispatchStrategyConfigInput{
+		MarketCode:"OM",CategoryID:category.ID,StrategyType:DispatchStrategyCustomerChoice,
+		FanoutLimit:2,OfferTTLSeconds:300,CustomerChoiceTTLSeconds:600,
+	})
+	if err!=nil || customerChoiceConfig.Version!=4 { t.Fatalf("publish customer-choice strategy v4: %#v %v",customerChoiceConfig,err) }
+	customerChoiceOrder,choiceOrderCreated,err:=store.CreateScheduledOrder(ctx,customer,"dispatch-customer-choice-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base.Add(10*time.Hour),"OM","muscat-region","muscat-city","al-khuwair")
+	if err!=nil || !choiceOrderCreated { t.Fatalf("create customer-choice order: %#v %v",customerChoiceOrder,err) }
+	customerChoiceOffers,err:=store.CreateDispatchOffers(ctx,operator,customerChoiceOrder.ID,providerIDs,2,time.Now().UTC().Add(10*time.Minute))
+	if err!=nil || len(customerChoiceOffers)!=2 { t.Fatalf("create customer-choice candidates: %#v %v",customerChoiceOffers,err) }
+	if customerChoiceOffers[0].Status!="pending" || customerChoiceOffers[1].Status!="pending" {
+		t.Fatalf("customer-choice candidates must remain pending until customer selection: %q,%q",customerChoiceOffers[0].Status,customerChoiceOffers[1].Status)
+	}
+	choices,err:=store.ListCustomerDispatchChoices(ctx,customer,customerChoiceOrder.ID)
+	if err!=nil || len(choices)!=2 { t.Fatalf("order owner must see both customer-choice candidates: %#v %v",choices,err) }
+	type customerChoiceResult struct { offer DispatchOffer; err error }
+	choiceResults:=make(chan customerChoiceResult,len(choices))
+	var choiceWG sync.WaitGroup
+	for _,choice:=range choices {
+		choice:=choice
+		choiceWG.Add(1)
+		go func() {
+			defer choiceWG.Done()
+			selected,selectErr:=store.SelectCustomerDispatchChoice(ctx,customer,customerChoiceOrder.ID,choice.ProviderID)
+			choiceResults<-customerChoiceResult{offer:selected,err:selectErr}
+		}()
+	}
+	choiceWG.Wait()
+	close(choiceResults)
+	choiceWins:=0
+	var selectedOffer DispatchOffer
+	for result:=range choiceResults {
+		if result.err==nil {
+			choiceWins++
+			selectedOffer=result.offer
+			continue
+		}
+		if !errors.Is(result.err,ErrDispatchChoiceAlreadySelected) && !errors.Is(result.err,ErrDispatchChoiceUnavailable) {
+			t.Fatalf("unexpected concurrent customer-choice result: %v",result.err)
+		}
+	}
+	selectedProviderID:=selectedOffer.ProviderID
+	if choiceWins!=1 || selectedOffer.Status!="offered" || selectedProviderID=="" {
+		t.Fatalf("concurrent customer choice must activate exactly one provider: wins=%d offer=%#v",choiceWins,selectedOffer)
+	}
+	if _,err=store.ListCustomerDispatchChoices(ctx,customer,customerChoiceOrder.ID);!errors.Is(err,ErrDispatchChoiceAlreadySelected) {
+		t.Fatalf("customer choice must be immutable after selection: %v",err)
+	}
+	var selectedRows,offeredChoices,supersededChoices int
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM dispatch_round_customer_selections WHERE order_id=$1`,customerChoiceOrder.ID).Scan(&selectedRows);err!=nil { t.Fatal(err) }
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM dispatch_offers WHERE order_id=$1 AND status='offered'`,customerChoiceOrder.ID).Scan(&offeredChoices);err!=nil { t.Fatal(err) }
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM dispatch_offers WHERE order_id=$1 AND status='superseded'`,customerChoiceOrder.ID).Scan(&supersededChoices);err!=nil { t.Fatal(err) }
+	if selectedRows!=1 || offeredChoices!=1 || supersededChoices!=1 {
+		t.Fatalf("customer choice must create one immutable selection and one active offer: selections=%d offered=%d superseded=%d",selectedRows,offeredChoices,supersededChoices)
+	}
+	customerChoiceAssignment,err:=store.AcceptDispatchOffer(ctx,providerActors[selectedProviderID],selectedOffer.ID)
+	if err!=nil || customerChoiceAssignment.ProviderID!=selectedProviderID {
+		t.Fatalf("selected customer-choice provider must accept the activated offer: %#v %v",customerChoiceAssignment,err)
 	}
 }

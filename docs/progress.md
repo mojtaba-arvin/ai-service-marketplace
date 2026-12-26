@@ -1,3 +1,13 @@
+## 2026-12-27 — DISP-004 dispatch strategy and reassignment
+
+- **Issue / PR:** #329 / draft PR #1112 (`work/issue-329-execution`).
+- **Implemented:** immutable versioned strategy configuration and audit; round-pinned strategy versions; immutable candidate evidence; aging-first fairness ranking (oldest last booking, then 30-day booking load, then stable provider ID); broadcast, sequential and customer-choice offer lifecycles; sequential advancement after decline/expiry with live eligibility and trust rechecks; order-owner-only customer choice with one immutable selection per round; transactional timeout/cancellation/delay release; bounded reassignment; transactional replacement booking and assignment.
+- **Persistence/API:** migration `085_dispatch_strategies_reassignment.sql`; customer-choice GET/POST contract in `packages/contracts/openapi.v1.json`; architecture decision `docs/adr/0013-dispatch-strategy-and-reassignment.md`; lifecycle specification in `docs/specs/marketplace-core.md`.
+- **Validation at implementation code head `bfbde82c9e0d9235a81abd4ed82421803b0d2e6c`:** CI run `52009551775` succeeded, including repository verification and race tests, Full Compose verification, PostgreSQL/browser integration, and production container image builds. CodeQL (Go, JavaScript/TypeScript, Python), dependency review, Work Item Guard, branch-name enforcement and commit-identity checks also passed. Mobile build jobs were correctly skipped because this change does not touch mobile targets.
+- **Branch cleanup:** temporary CI alias `ci/issue-329-rerun-002` was removed through the Gateway workflow; the subsequent Git ref read-back returned 404. The implementation branch remains until PR merge.
+- **Remaining:** rerun required checks after this progress-document update, merge PR #1112, verify the merged state on `main`, close #329, delete the implementation branch through Gateway and verify its removal. Then re-inventory the repository and continue with the next independent actionable issue; this PR does not mark W4 or the repository complete.
+
+---
 ## Current live snapshot — 2026-12-25 (main c32212ed65533361453880a4ce7a44fdff1286a5)
 
 This dated section supersedes the earlier December 25 snapshot below. It is based on a fresh one-page GitHub REST inventory and exact-head check-run reads at 2026-12-25 07:12 UTC. Historical records remain below unchanged.

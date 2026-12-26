@@ -71,6 +71,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request) {
  if h.serveProfessionalOfflineSync(w,r) { return }
  if h.serveSupportAgentPermissions(w,r) { return }
 	if h.serveDispatchForecast(w,r) { return }
+	if h.serveDispatchChoices(w,r) { return }
+	if h.serveDispatchStrategy(w,r) { return }
+	if h.serveDispatchReassignment(w,r) { return }
 	if h.serveDispatchCapacity(w,r) { return }
  if h.serveIdentityMemberships(w,r) { return }
  if h.serveIdentityAddressRoutes(w,r) { return }

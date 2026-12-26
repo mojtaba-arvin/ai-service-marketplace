@@ -1151,32 +1151,64 @@ func (h *Handler) operatorProviders(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) dispatchOrder(w http.ResponseWriter, r *http.Request) {
-    actor, err := h.actorForRole(r,RoleOperator)
-    if err != nil {
-        writeError(w,http.StatusForbidden,"operator membership is required")
-        return
-    }
-    parts := strings.Split(strings.Trim(r.URL.Path,"/"),"/")
-    if len(parts) != 5 {
-        writeError(w,http.StatusNotFound,"not found")
-        return
-    }
-    orderID := parts[3]
-    candidates, err := h.Store.FindDispatchCandidatesForOrder(r.Context(),actor,orderID,time.Time{},time.Time{})
-    if err != nil || len(candidates) == 0 {
-        writeError(w,http.StatusConflict,"no eligible professional is currently available")
-        return
-    }
-    limit := 3
-    if len(candidates) < limit { limit=len(candidates) }
-    providerIDs := make([]string,0,limit)
-    for i:=0;i<limit;i++ { providerIDs=append(providerIDs,candidates[i].ProviderID) }
-    offers, err := h.Store.CreateDispatchOffers(r.Context(),actor,orderID,providerIDs,limit,time.Now().UTC().Add(10*time.Minute))
-    if err != nil {
-        writeError(w,http.StatusConflict,err.Error())
-        return
-    }
-    writeJSON(w,http.StatusCreated,map[string]any{"offers":offers})
+	actor, err := h.actorForRole(r,RoleOperator)
+	if err != nil {
+		writeError(w,http.StatusForbidden,"operator membership is required")
+		return
+	}
+	parts := strings.Split(strings.Trim(r.URL.Path,"/"),"/")
+	if len(parts) != 5 {
+		writeError(w,http.StatusNotFound,"not found")
+		return
+	}
+	orderID := parts[3]
+	limit := 3
+	offerTTL := 10*time.Minute
+	choiceTTL := 15*time.Minute
+	strategyType := DispatchStrategyBroadcast
+	config, configErr := h.Store.GetActiveDispatchStrategyConfigForOrder(r.Context(),actor,orderID)
+	if configErr == nil {
+		limit = config.FanoutLimit
+		offerTTL = time.Duration(config.OfferTTLSeconds)*time.Second
+		choiceTTL = time.Duration(config.CustomerChoiceTTLSeconds)*time.Second
+		strategyType = config.StrategyType
+	} else if !errors.Is(configErr,ErrDispatchStrategyConfigNotFound) {
+		status:=http.StatusInternalServerError
+		if errors.Is(configErr,ErrForbidden) { status=http.StatusForbidden }
+		if errors.Is(configErr,ErrOrderNotFound) { status=http.StatusNotFound }
+		writeError(w,status,"could not resolve dispatch strategy")
+		return
+	}
+	candidates, err := h.Store.FindDispatchCandidatesForOrder(r.Context(),actor,orderID,time.Time{},time.Time{})
+	if err != nil || len(candidates) == 0 {
+		writeError(w,http.StatusConflict,"no eligible professional is currently available")
+		return
+	}
+	if len(candidates) < limit { limit=len(candidates) }
+	providerIDs := make([]string,0,limit)
+	for i:=0;i<limit;i++ { providerIDs=append(providerIDs,candidates[i].ProviderID) }
+	now:=time.Now().UTC()
+	roundTTL:=offerTTL
+	switch strategyType {
+	case DispatchStrategySequential:
+		roundTTL=offerTTL*time.Duration(len(providerIDs))
+		if roundTTL<2*time.Minute { roundTTL=2*time.Minute }
+	case DispatchStrategyCustomerChoice:
+		roundTTL=choiceTTL
+	}
+	if roundTTL>30*time.Minute { roundTTL=30*time.Minute }
+	offers, err := h.Store.CreateDispatchOffers(r.Context(),actor,orderID,providerIDs,limit,now.Add(roundTTL))
+	if err != nil {
+		status:=http.StatusConflict
+		if errors.Is(err,ErrForbidden) { status=http.StatusForbidden }
+		writeError(w,status,err.Error())
+		return
+	}
+	writeJSON(w,http.StatusCreated,map[string]any{
+		"offers":offers,
+		"strategy_type":strategyType,
+		"customer_choice_required":strategyType==DispatchStrategyCustomerChoice,
+	})
 }
 
 func (h *Handler) professionalQualification(w http.ResponseWriter, r *http.Request) {

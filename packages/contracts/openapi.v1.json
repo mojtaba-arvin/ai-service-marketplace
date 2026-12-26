@@ -1388,7 +1388,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Object"
+                  "$ref": "#/components/schemas/DispatchOrderResponse"
                 }
               }
             }
@@ -12163,6 +12163,324 @@
           }
         }
       }
+    },
+    "/v1/operator/dispatch/strategies": {
+      "get": {
+        "summary": "Read the active tenant-scoped dispatch strategy",
+        "operationId": "get_dispatch_strategy_config",
+        "tags": [
+          "Marketplace"
+        ],
+        "description": "Returns the active immutable strategy version for one market/category scope. Tenant identity is derived from the authenticated session. Requires an active operator and the existing explicit order:assign grant.",
+        "parameters": [
+          {
+            "name": "market_code",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 8,
+              "pattern": "^[A-Z]{2,8}$"
+            }
+          },
+          {
+            "name": "category_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Active strategy configuration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DispatchStrategyConfigResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      },
+      "post": {
+        "summary": "Create a new immutable dispatch strategy version",
+        "operationId": "set_dispatch_strategy_config",
+        "tags": [
+          "Marketplace"
+        ],
+        "description": "Replaces the active strategy for one tenant/market/category scope. Existing dispatch rounds remain pinned to their original strategy version. Every configuration version and supersession is recorded in append-only audit history. Requires an active operator and the existing explicit order:assign grant.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DispatchStrategyConfigInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "New strategy configuration version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DispatchStrategyConfigResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          }
+        ]
+      }
+    },
+    "/v1/operator/orders/{order_id}/reassign": {
+      "post": {
+        "summary": "Release an accepted provider assignment for bounded reassignment",
+        "operationId": "release_dispatch_assignment",
+        "tags": [
+          "Marketplace"
+        ],
+        "description": "Requires an active same-tenant operator and the existing order:assign grant. Records an immutable release reason, cancels the previous provider booking, releases the active assignment and clears the order's provider binding in one transaction. Reassignment attempts are bounded. This operation does not issue refunds or move funds.",
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DispatchAssignmentReleaseInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Assignment released; repeated requests for the same released assignment return the original release",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DispatchAssignmentReleaseResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/orders/{order_id}/dispatch/choices": {
+      "get": {
+        "summary": "List provider choices for a customer-choice dispatch round",
+        "operationId": "list_customer_dispatch_choices",
+        "tags": [
+          "Marketplace"
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Available provider choices",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DispatchCustomerChoicesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      },
+      "post": {
+        "summary": "Select one provider from an active customer-choice dispatch round",
+        "operationId": "select_customer_dispatch_choice",
+        "tags": [
+          "Marketplace"
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DispatchCustomerChoiceInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Provider selected and a single offer activated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DispatchCustomerChoiceResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -17860,6 +18178,379 @@
         "required": [
           "items"
         ]
+      },
+      "DispatchStrategyConfigInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "market_code",
+          "category_id",
+          "strategy_type",
+          "fanout_limit",
+          "offer_ttl_seconds",
+          "customer_choice_ttl_seconds"
+        ],
+        "properties": {
+          "market_code": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 8,
+            "pattern": "^[A-Z]{2,8}$"
+          },
+          "category_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "strategy_type": {
+            "type": "string",
+            "enum": [
+              "broadcast",
+              "sequential",
+              "customer_choice"
+            ]
+          },
+          "fanout_limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10
+          },
+          "offer_ttl_seconds": {
+            "type": "integer",
+            "minimum": 60,
+            "maximum": 1800
+          },
+          "customer_choice_ttl_seconds": {
+            "type": "integer",
+            "minimum": 60,
+            "maximum": 1800
+          }
+        }
+      },
+      "DispatchStrategyConfig": {
+        "type": "object",
+        "required": [
+          "id",
+          "tenant_id",
+          "market_code",
+          "category_id",
+          "strategy_type",
+          "version",
+          "fanout_limit",
+          "offer_ttl_seconds",
+          "customer_choice_ttl_seconds",
+          "status",
+          "created_by_identity_id",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "tenant_id": {
+            "type": "string"
+          },
+          "market_code": {
+            "type": "string"
+          },
+          "category_id": {
+            "type": "string"
+          },
+          "strategy_type": {
+            "type": "string",
+            "enum": [
+              "broadcast",
+              "sequential",
+              "customer_choice"
+            ]
+          },
+          "version": {
+            "type": "integer"
+          },
+          "fanout_limit": {
+            "type": "integer"
+          },
+          "offer_ttl_seconds": {
+            "type": "integer"
+          },
+          "customer_choice_ttl_seconds": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "superseded"
+            ]
+          },
+          "created_by_identity_id": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DispatchStrategyConfigResponse": {
+        "type": "object",
+        "required": [
+          "config"
+        ],
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/DispatchStrategyConfig"
+          }
+        }
+      },
+      "DispatchAssignmentReleaseInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reason",
+          "reason_detail"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "timeout",
+              "cancellation",
+              "delay"
+            ]
+          },
+          "reason_detail": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      },
+      "DispatchAssignmentRelease": {
+        "type": "object",
+        "required": [
+          "id",
+          "assignment_id",
+          "booking_id",
+          "order_id",
+          "provider_id",
+          "reason",
+          "reason_detail",
+          "released_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "assignment_id": {
+            "type": "string"
+          },
+          "booking_id": {
+            "type": "string"
+          },
+          "order_id": {
+            "type": "string"
+          },
+          "provider_id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "timeout",
+              "cancellation",
+              "delay"
+            ]
+          },
+          "reason_detail": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "released_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DispatchAssignmentReleaseResponse": {
+        "type": "object",
+        "required": [
+          "release",
+          "reassignment_started",
+          "financial_adjustment"
+        ],
+        "properties": {
+          "release": {
+            "$ref": "#/components/schemas/DispatchAssignmentRelease"
+          },
+          "reassignment_started": {
+            "type": "boolean",
+            "const": true
+          },
+          "financial_adjustment": {
+            "type": "string",
+            "const": "none"
+          }
+        }
+      },
+      "DispatchOffer": {
+        "type": "object",
+        "required": [
+          "id",
+          "round_id",
+          "order_id",
+          "provider_id",
+          "start_at",
+          "end_at",
+          "timezone",
+          "status",
+          "expires_at",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "round_id": {
+            "type": "string"
+          },
+          "order_id": {
+            "type": "string"
+          },
+          "provider_id": {
+            "type": "string"
+          },
+          "start_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "offered",
+              "accepted",
+              "declined",
+              "expired",
+              "superseded"
+            ]
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DispatchOrderResponse": {
+        "type": "object",
+        "required": [
+          "offers",
+          "strategy_type",
+          "customer_choice_required"
+        ],
+        "properties": {
+          "offers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DispatchOffer"
+            }
+          },
+          "strategy_type": {
+            "type": "string",
+            "enum": [
+              "broadcast",
+              "sequential",
+              "customer_choice"
+            ]
+          },
+          "customer_choice_required": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DispatchChoice": {
+        "type": "object",
+        "required": [
+          "offer_id",
+          "provider_id",
+          "display_name",
+          "position",
+          "expires_at"
+        ],
+        "properties": {
+          "offer_id": {
+            "type": "string"
+          },
+          "provider_id": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DispatchCustomerChoicesResponse": {
+        "type": "object",
+        "required": [
+          "choices"
+        ],
+        "properties": {
+          "choices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DispatchChoice"
+            }
+          }
+        }
+      },
+      "DispatchCustomerChoiceInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "provider_id"
+        ],
+        "properties": {
+          "provider_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        }
+      },
+      "DispatchCustomerChoiceResponse": {
+        "type": "object",
+        "required": [
+          "offer",
+          "choice_selected"
+        ],
+        "properties": {
+          "offer": {
+            "$ref": "#/components/schemas/DispatchOffer"
+          },
+          "choice_selected": {
+            "type": "boolean",
+            "const": true
+          }
+        }
       }
     },
     "responses": {

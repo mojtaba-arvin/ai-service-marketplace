@@ -24,6 +24,7 @@ const (
 	ActionQuoteApprove      Action = "quote:approve"
 	ActionQuoteAccept       Action = "quote:accept"
 	ActionDispatchOfferRespond Action = "dispatch:offer:respond"
+	ActionDispatchChoiceSelect Action = "dispatch:choice:select"
 	ActionProfileUpdate     Action = "profile:update"
 	ActionProviderVerify    Action = "provider:verify"
 	ActionTrustCredentialReview Action = "trust:credentials:review"
@@ -108,7 +109,7 @@ func Authorize(actor Actor, resource Resource, action Action) error {
 		switch action {
 		case ActionOrderCreate:
 			allowed = true
-		case ActionOrderRead, ActionOrderCancel, ActionQuoteApprove, ActionOrderApproveCompletion:
+		case ActionOrderRead, ActionOrderCancel, ActionQuoteApprove, ActionOrderApproveCompletion, ActionDispatchChoiceSelect:
 			allowed = resource.OwnerID != "" && resource.OwnerID == actor.SubjectID
 		}
 	case RoleProfessional:

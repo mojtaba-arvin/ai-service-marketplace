@@ -3,16 +3,21 @@ package marketplace
 import (
 	"context"
 	"errors"
+	"sort"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 )
 
+const dispatchRankingPolicyVersion = "oldest_last_booking_then_30d_load_v1"
+
 type DispatchCandidate struct {
 	ProviderID string `json:"provider_id"`
 	IdentityID string `json:"identity_id"`
 	DisplayName string `json:"display_name"`
+	RecentBookings30d int `json:"-"`
+	LastBookingAt *time.Time `json:"-"`
 }
 
 // findDispatchCandidatesTx resolves provider eligibility using the caller's
@@ -45,7 +50,9 @@ func findDispatchCandidatesTx(ctx context.Context, tx pgx.Tx, tenantID, category
 			UNION ALL
 			SELECT c.id,c.parent_id,c.enabled FROM service_categories c JOIN ancestors a ON c.id=a.parent_id
 		)
-		SELECT p.id,p.identity_id,p.display_name
+		SELECT p.id,p.identity_id,p.display_name,
+			(SELECT count(*)::int FROM provider_bookings b WHERE b.provider_id=p.id AND b.created_at>=now()-interval '30 days') AS recent_bookings_30d,
+			(SELECT max(b.created_at) FROM provider_bookings b WHERE b.provider_id=p.id) AS last_booking_at
 		FROM provider_profiles p
 		JOIN provider_skills ps ON ps.provider_id=p.id AND ps.category_id=$1 AND ps.verified_at IS NOT NULL
 		JOIN provider_service_areas sa ON sa.provider_id=p.id AND sa.active=true
@@ -78,7 +85,7 @@ func findDispatchCandidatesTx(ctx context.Context, tx pgx.Tx, tenantID, category
 	candidates := make([]DispatchCandidate, 0)
 	for rows.Next() {
 		var candidate DispatchCandidate
-		if err = rows.Scan(&candidate.ProviderID, &candidate.IdentityID, &candidate.DisplayName); err != nil {
+		if err = rows.Scan(&candidate.ProviderID, &candidate.IdentityID, &candidate.DisplayName, &candidate.RecentBookings30d, &candidate.LastBookingAt); err != nil {
 			return nil, err
 		}
 		candidates = append(candidates, candidate)
@@ -87,6 +94,22 @@ func findDispatchCandidatesTx(ctx context.Context, tx pgx.Tx, tenantID, category
 		return nil, err
 	}
 	return candidates, nil
+}
+
+
+func sortDispatchCandidatesByFairness(candidates []DispatchCandidate) {
+	sort.SliceStable(candidates,func(i,j int) bool {
+		left,right:=candidates[i],candidates[j]
+		if left.LastBookingAt==nil && right.LastBookingAt!=nil { return true }
+		if left.LastBookingAt!=nil && right.LastBookingAt==nil { return false }
+		if left.LastBookingAt!=nil && right.LastBookingAt!=nil && !left.LastBookingAt.Equal(*right.LastBookingAt) {
+			return left.LastBookingAt.Before(*right.LastBookingAt)
+		}
+		if left.RecentBookings30d!=right.RecentBookings30d {
+			return left.RecentBookings30d<right.RecentBookings30d
+		}
+		return left.ProviderID<right.ProviderID
+	})
 }
 
 func (s *Store) FindDispatchCandidates(ctx context.Context, actor Actor, categoryID, country, region, city, area string,
@@ -133,6 +156,7 @@ func (s *Store) FindDispatchCandidates(ctx context.Context, actor Actor, categor
 			}
 		}
 	}
+	sortDispatchCandidatesByFairness(candidates)
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
@@ -191,9 +215,16 @@ func (s *Store) FindDispatchCandidatesForOrder(ctx context.Context, actor Actor,
 	if actor.Role == RoleCustomer && customerID != actor.SubjectID {
 		return nil, ErrForbidden
 	}
-	if status != "requested" || priceVersionID == nil || scheduledAt == nil ||
-		country == "" || region == "" || city == "" || area == "" {
-		return nil, ErrProviderUnavailable
+	var activeBooking bool
+	if err=tx.QueryRow(ctx,`SELECT EXISTS(SELECT 1 FROM provider_bookings WHERE order_id=$1 AND status='booked')`,orderID).Scan(&activeBooking);err!=nil { return nil,err }
+	if activeBooking && status!="requested" { return nil,ErrProviderUnavailable }
+	releasedForReassignment:=false
+	if status=="accepted" {
+		if err=tx.QueryRow(ctx,`SELECT EXISTS(SELECT 1 FROM dispatch_assignment_releases WHERE order_id=$1 AND tenant_id=$2)`,orderID,actor.TenantID).Scan(&releasedForReassignment);err!=nil { return nil,err }
+	}
+	if (status!="requested" && !releasedForReassignment) || priceVersionID==nil || scheduledAt==nil ||
+		country=="" || region=="" || city=="" || area=="" {
+		return nil,ErrProviderUnavailable
 	}
 
 	// Resolve the immutable order price version and category in the same
@@ -226,6 +257,17 @@ func (s *Store) FindDispatchCandidatesForOrder(ctx context.Context, actor Actor,
 	if err != nil {
 		return nil, err
 	}
+	if releasedForReassignment {
+		rows,queryErr:=tx.Query(ctx,`SELECT provider_id FROM provider_bookings WHERE order_id=$1`,orderID)
+		if queryErr!=nil { return nil,queryErr }
+		previous:=make(map[string]bool)
+		for rows.Next() { var id string; if queryErr=rows.Scan(&id);queryErr!=nil { rows.Close(); return nil,queryErr }; previous[id]=true }
+		if queryErr=rows.Err();queryErr!=nil { rows.Close(); return nil,queryErr }
+		rows.Close()
+		filtered:=make([]DispatchCandidate,0,len(candidates))
+		for _,candidate:=range candidates { if !previous[candidate.ProviderID] { filtered=append(filtered,candidate) } }
+		candidates=filtered
+	}
 	marketID := strings.ToUpper(strings.TrimSpace(country))
 	if s.TrustRuntime != nil {
 		_, restricted, _ := s.TrustRuntime.Resolve(actor.TenantID, marketID, "", categoryID)
@@ -241,6 +283,7 @@ func (s *Store) FindDispatchCandidatesForOrder(ctx context.Context, actor Actor,
 			}
 		}
 	}
+	sortDispatchCandidatesByFairness(candidates)
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}

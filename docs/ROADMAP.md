@@ -35,6 +35,8 @@ Conversation/form/photo intake; structured extraction and clarifying questions; 
 Explainable eligibility/ranking; broadcast/sequential/customer-choice; expiry/timeout/reassignment; cancellation recovery; capacity controls; demand/supply shortage forecasts.
 **Gate:** concurrency, fairness policy, stale offers, reassignment and capacity invariants pass workload tests.
 
+**DISP-004 status (2026-12-27):** implemented in PR #1112 with versioned broadcast/sequential/customer-choice strategies, aging-first fairness evidence, transactional release/reassignment and customer-choice ownership. The implementation code head passed repository, Compose, PostgreSQL/browser, production-image and security checks; final post-documentation checks and merge remain pending.
+
 ### W5 — Payments, ledger and finance (M6)
 Immutable balanced ledger; idempotent posting/replay/reversals; escrow/holds; commissions/rewards/penalties/credits; PSP adapters; payouts/refunds/chargebacks; invoices/tax/reconciliation; explainable payment fraud.
 **Gate:** property-based balance tests, duplicate/timeout/replay recovery, reconciliation and maintainer review of automated finance evidence. Real funds remain disabled until adopter/provider/legal approvals.
