@@ -76,7 +76,7 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 		t.Fatalf("read active dispatch strategy version: %#v %v",activeConfig,configErr)
 	}
 	configV2,configErr:=store.SetDispatchStrategyConfig(ctx,operator,DispatchStrategyConfigInput{
-		MarketCode:"OM",CategoryID:category.ID,StrategyType:DispatchStrategyCustomerChoice,
+		MarketCode:"OM",CategoryID:category.ID,StrategyType:DispatchStrategyBroadcast,
 		FanoutLimit:5,OfferTTLSeconds:300,CustomerChoiceTTLSeconds:900,
 	})
 	if configErr!=nil || configV2.Version!=2 || configV2.Status!="active" {
