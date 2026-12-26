@@ -583,4 +583,16 @@ func TestGrowthRecurrencePersistenceAndOccurrenceLeasePostgres(t *testing.T) {
 	if err != nil || !foundAfterEdit || replayedAfterEdit.ID != order.ID {
 		t.Fatalf("existing occurrence must remain replayable after context edit: %#v found=%v err=%v", replayedAfterEdit, foundAfterEdit, err)
 	}
+	if _, err = store.CancelServiceSubscription(ctx, customer, enrolled.Subscription.ID,
+		"growth-cancel-after-created-order-"+seedID, "customer requested cancellation"); err != nil {
+		t.Fatalf("cancel subscription after committed order: %v", err)
+	}
+	replayedAfterCancel, foundAfterCancel, err := store.FindExistingScheduledOrderForOccurrence(
+		ctx, customer, enrolled.Subscription.ID, occurrence.ID, occurrence.IdempotencyKey, occurrence.ScheduledAt,
+		contextOrder.ID, catalogVersion,
+	)
+	if err != nil || !foundAfterCancel || replayedAfterCancel.ID != order.ID {
+		t.Fatalf("committed occurrence order must remain replayable after cancellation: %#v found=%v err=%v",
+			replayedAfterCancel, foundAfterCancel, err)
+	}
 }
