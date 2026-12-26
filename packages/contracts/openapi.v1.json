@@ -11969,6 +11969,14 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Trust policy, provider, private evidence or database service is unavailable.",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
           }
         }
       }
