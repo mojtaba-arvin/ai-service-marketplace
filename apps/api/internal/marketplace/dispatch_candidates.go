@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-const dispatchRankingPolicyVersion = "least_recent_bookings_30d_v1"
+const dispatchRankingPolicyVersion = "oldest_last_booking_then_30d_load_v1"
 
 type DispatchCandidate struct {
 	ProviderID string `json:"provider_id"`
@@ -100,13 +100,13 @@ func findDispatchCandidatesTx(ctx context.Context, tx pgx.Tx, tenantID, category
 func sortDispatchCandidatesByFairness(candidates []DispatchCandidate) {
 	sort.SliceStable(candidates,func(i,j int) bool {
 		left,right:=candidates[i],candidates[j]
-		if left.RecentBookings30d!=right.RecentBookings30d {
-			return left.RecentBookings30d<right.RecentBookings30d
-		}
 		if left.LastBookingAt==nil && right.LastBookingAt!=nil { return true }
 		if left.LastBookingAt!=nil && right.LastBookingAt==nil { return false }
 		if left.LastBookingAt!=nil && right.LastBookingAt!=nil && !left.LastBookingAt.Equal(*right.LastBookingAt) {
 			return left.LastBookingAt.Before(*right.LastBookingAt)
+		}
+		if left.RecentBookings30d!=right.RecentBookings30d {
+			return left.RecentBookings30d<right.RecentBookings30d
 		}
 		return left.ProviderID<right.ProviderID
 	})
