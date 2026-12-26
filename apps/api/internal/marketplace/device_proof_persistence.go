@@ -58,7 +58,9 @@ func (s *Store) ConsumeDeviceProofTx(ctx context.Context, tx pgx.Tx, challenge D
 		  AND s.id=$3 AND s.revoked_at IS NULL AND s.refresh_expires_at>now()
 		FOR UPDATE OF d,s
 	`, challenge.DeviceID, challenge.IdentityID, challenge.SessionID).Scan(&active)
-	if err != nil || !active { return ErrDeviceProofContext }
+	if errors.Is(err, pgx.ErrNoRows) { return ErrDeviceProofContext }
+	if err != nil { return err }
+	if !active { return ErrDeviceProofContext }
 	nonceHash := sha256.Sum256([]byte(challenge.Nonce))
 	_, err = tx.Exec(ctx, `
 		INSERT INTO auth_device_proof_uses
