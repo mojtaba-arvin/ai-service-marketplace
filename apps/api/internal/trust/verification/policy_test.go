@@ -67,6 +67,10 @@ func TestRunCheckUsesExactMarketCapabilityAndMinimizedRequest(t *testing.T) {
 	if adapter.request.SubjectRef != "subject:123" || adapter.request.ConsentEvidenceRef == "" {
 		t.Fatalf("provider request did not carry opaque subject and consent references: %+v", adapter.request)
 	}
+	if credential.ConsentEvidenceRef != adapter.request.ConsentEvidenceRef ||
+		len(credential.Events) != 1 || credential.Events[0].ConsentEvidenceRef != adapter.request.ConsentEvidenceRef {
+		t.Fatalf("credential and event must preserve opaque consent provenance: credential=%+v events=%+v", credential, credential.Events)
+	}
 	if adapter.request.IdempotencyKey != "idempotency-123" || adapter.request.PolicyVersion != policy.PolicyVersion {
 		t.Fatalf("provider request lost idempotency or policy provenance: %+v", adapter.request)
 	}
@@ -125,6 +129,11 @@ func TestAdverseResultRequiresHumanReviewAndBlocksDispatch(t *testing.T) {
 	}
 	if err := EvaluateDispatch(policy, []Credential{approved}, now); err != nil {
 		t.Fatalf("approved credential should be dispatchable: %v", err)
+	}
+	missingConsent := approved
+	missingConsent.ConsentEvidenceRef = ""
+	if err := EvaluateDispatch(policy, []Credential{missingConsent}, now); !errors.Is(err, ErrCredentialNotDispatchable) {
+		t.Fatalf("missing consent provenance should be denied: %v", err)
 	}
 	missingReviewer := approved
 	missingReviewer.ReviewerRef = ""
