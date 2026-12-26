@@ -119,7 +119,11 @@ func (s *Store) CreateDispatchOffers(ctx context.Context,actor Actor,orderID str
 	if errors.Is(err,pgx.ErrNoRows) { return nil,ErrOrderNotFound }
 	if err!=nil { return nil,err }
 	if orderTenantID != actor.TenantID { return nil,ErrForbidden }
-	if status!="requested" || scheduledAt==nil || priceVersionID==nil || assignedProviderID!=nil { return nil,ErrOrderAlreadyAssigned }
+	releasedForReassignment:=false
+	if status=="accepted" && assignedProviderID==nil {
+		if err=tx.QueryRow(ctx,`SELECT EXISTS(SELECT 1 FROM dispatch_assignment_releases WHERE order_id=$1 AND tenant_id=$2)`,orderID,actor.TenantID).Scan(&releasedForReassignment);err!=nil { return nil,err }
+	}
+	if (status!="requested" && !releasedForReassignment) || scheduledAt==nil || priceVersionID==nil || assignedProviderID!=nil { return nil,ErrOrderAlreadyAssigned }
 	var activeRound bool
 	err=tx.QueryRow(ctx,`
 		SELECT EXISTS(SELECT 1 FROM dispatch_offers WHERE order_id=$1 AND status='offered' AND expires_at>now())
@@ -153,6 +157,9 @@ func (s *Store) CreateDispatchOffers(ctx context.Context,actor Actor,orderID str
 	endAt:=scheduledAt.Add(30*time.Minute).UTC().Truncate(time.Microsecond)
 	providerIdentityByID:=make(map[string]string,len(providerIDs))
 	for _,providerID:=range providerIDs {
+		var previouslyAssigned bool
+		if checkErr:=tx.QueryRow(ctx,`SELECT EXISTS(SELECT 1 FROM dispatch_assignments WHERE order_id=$1 AND provider_id=$2)`,orderID,providerID).Scan(&previouslyAssigned);checkErr!=nil { return nil,checkErr }
+		if previouslyAssigned { return nil,ErrProviderUnavailable }
 		ok,checkErr:=dispatchProviderEligibleTx(ctx,tx,actor.TenantID,providerID,categoryID,country,region,city,area,startAt,endAt)
 		if checkErr!=nil { return nil,checkErr }
 		if !ok { return nil,ErrProviderUnavailable }
@@ -260,7 +267,11 @@ func (s *Store) AcceptDispatchOffer(ctx context.Context,actor Actor,offerID stri
 	if err=Authorize(actor,Resource{TenantID:providerTenant,OwnerID:providerIdentity},ActionDispatchOfferRespond); err!=nil {
 		return DispatchAssignment{},err
 	}
-	if orderStatus!="requested" || assignedProviderID!=nil { return DispatchAssignment{},ErrOrderAlreadyAssigned }
+	releasedForReassignment:=false
+	if orderStatus=="accepted" && assignedProviderID==nil {
+		if err=tx.QueryRow(ctx,`SELECT EXISTS(SELECT 1 FROM dispatch_assignment_releases WHERE order_id=$1 AND tenant_id=$2)`,orderID,orderTenantID).Scan(&releasedForReassignment);err!=nil { return DispatchAssignment{},err }
+	}
+	if (orderStatus!="requested" && !releasedForReassignment) || assignedProviderID!=nil { return DispatchAssignment{},ErrOrderAlreadyAssigned }
 	if offerStatus!="offered" { return DispatchAssignment{},ErrDispatchOfferUnavailable }
 	now := time.Now().UTC()
 	if !now.Before(expiresAt) { return DispatchAssignment{},ErrDispatchOfferExpired }
@@ -309,7 +320,7 @@ func (s *Store) AcceptDispatchOffer(ctx context.Context,actor Actor,offerID stri
 	}
 	updated,err:=tx.Exec(ctx,`
 		UPDATE orders SET status='accepted',assigned_provider_id=$2,updated_at=now()
-		WHERE id=$1 AND status='requested' AND assigned_provider_id IS NULL
+		WHERE id=$1 AND status IN ('requested','accepted') AND assigned_provider_id IS NULL
 	`,orderID,providerID)
 	if err!=nil { return DispatchAssignment{},err }
 	if updated.RowsAffected()!=1 { return DispatchAssignment{},ErrOrderAlreadyAssigned }
