@@ -157,7 +157,7 @@ func (s *Store) trustConsentCurrentByIDTx(
 	purpose string,
 	now time.Time,
 ) (bool, error) {
-	if s.ConsentPolicies == nil || record.ConsentID == nil ||
+	if s.ConsentService == nil || record.ConsentID == nil ||
 		record.ConsentPolicyVersion == nil || record.ConsentDocumentSHA256 == nil ||
 		record.ConsentGrantedAt == nil {
 		return false, nil
@@ -166,7 +166,11 @@ func (s *Store) trustConsentCurrentByIDTx(
 		TenantID: record.TenantID, MarketID: record.MarketID,
 		Locale: record.Locale, Purpose: purpose,
 	}
-	policy, err := s.ConsentPolicies.ResolveCurrent(ctx, scope)
+	required, err := s.ConsentService.Require(ctx, scope, record.SubjectIdentityID)
+	if err != nil || required.ID != *record.ConsentID {
+		return false, nil
+	}
+	policy, err := s.ConsentService.CurrentPolicy(ctx, scope)
 	if err != nil {
 		return false, nil
 	}
