@@ -18,7 +18,10 @@ const (
 	DispatchStrategyCustomerChoice DispatchStrategyType = "customer_choice"
 )
 
-var ErrDispatchStrategyConfig = errors.New("invalid dispatch strategy configuration")
+var (
+	ErrDispatchStrategyConfig = errors.New("invalid dispatch strategy configuration")
+	ErrDispatchStrategyConfigNotFound = errors.New("active dispatch strategy configuration not found")
+)
 
 type DispatchStrategyConfig struct {
 	ID string `json:"id"`
@@ -202,6 +205,7 @@ func (s *Store) GetActiveDispatchStrategyConfig(ctx context.Context, actor Actor
 		return DispatchStrategyConfig{},ErrForbidden
 	}
 	result,err := getActiveDispatchStrategyConfigTx(ctx,tx,actor.TenantID,marketCode,categoryID)
+	if errors.Is(err, pgx.ErrNoRows) { return DispatchStrategyConfig{}, ErrDispatchStrategyConfigNotFound }
 	if err != nil { return DispatchStrategyConfig{},err }
 	if err = tx.Commit(ctx); err != nil { return DispatchStrategyConfig{},err }
 	return result,nil
