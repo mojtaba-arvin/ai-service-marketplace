@@ -342,7 +342,7 @@ func (s *Store) AcceptDispatchOffer(ctx context.Context,actor Actor,offerID stri
 	if updated.RowsAffected()!=1 { return DispatchAssignment{},ErrOrderAlreadyAssigned }
 	if _,err=tx.Exec(ctx,`
 		UPDATE dispatch_offers SET status='superseded',decided_at=now()
-		WHERE order_id=$1 AND id<>$2 AND status='offered'
+		WHERE order_id=$1 AND id<>$2 AND status IN ('offered','pending')
 	`,orderID,offerID); err!=nil { return DispatchAssignment{},err }
 	payload,marshalErr:=json.Marshal(map[string]any{"order_id":orderID,"provider_id":providerID,"assignment_id":assignment.ID,"offer_id":offerID})
 	if marshalErr!=nil { return DispatchAssignment{},marshalErr }
