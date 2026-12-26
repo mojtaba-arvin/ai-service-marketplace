@@ -148,11 +148,11 @@ CREATE TABLE trust_credential_events (
     FOREIGN KEY (credential_id, tenant_id) REFERENCES trust_credential_reviews(id, tenant_id) ON DELETE RESTRICT,
     FOREIGN KEY (evidence_id, tenant_id) REFERENCES trust_credential_evidence(id, tenant_id) ON DELETE RESTRICT,
     CHECK (
-        (action = 'provider_result' AND from_status IS NULL AND actor_kind = 'provider_adapter')
+        (action = 'provider_result' AND from_status IS NULL AND actor_kind = 'provider_adapter' AND actor_identity_id IS NULL)
         OR
         (action IN ('approve','reject','revoke') AND from_status IS NOT NULL AND actor_kind = 'operator' AND actor_identity_id IS NOT NULL AND length(btrim(reason)) > 0)
         OR
-        (action IN ('recheck_due','expired') AND from_status IS NOT NULL AND actor_kind = 'system')
+        (action IN ('recheck_due','expired') AND from_status IS NOT NULL AND actor_kind = 'system' AND actor_identity_id IS NULL)
     ),
     CHECK (
         (consent_id IS NULL AND consent_policy_version IS NULL)
@@ -231,3 +231,62 @@ END $$;
 CREATE TRIGGER trust_credential_state_change_requires_event
     BEFORE UPDATE ON trust_credential_reviews
     FOR EACH ROW EXECUTE FUNCTION require_trust_credential_event_for_state_change();
+
+CREATE FUNCTION prevent_trust_credential_identity_reassignment()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.id IS DISTINCT FROM OLD.id
+       OR NEW.tenant_id IS DISTINCT FROM OLD.tenant_id
+       OR NEW.provider_id IS DISTINCT FROM OLD.provider_id
+       OR NEW.subject_identity_id IS DISTINCT FROM OLD.subject_identity_id
+       OR NEW.market_code IS DISTINCT FROM OLD.market_code
+       OR NEW.locale IS DISTINCT FROM OLD.locale
+       OR NEW.policy_version IS DISTINCT FROM OLD.policy_version
+       OR NEW.service_risk IS DISTINCT FROM OLD.service_risk
+       OR NEW.check_id IS DISTINCT FROM OLD.check_id
+       OR NEW.adapter_id IS DISTINCT FROM OLD.adapter_id
+       OR NEW.provider_outcome IS DISTINCT FROM OLD.provider_outcome
+       OR NEW.evidence_id IS DISTINCT FROM OLD.evidence_id
+       OR NEW.provider_reference IS DISTINCT FROM OLD.provider_reference
+       OR NEW.consent_id IS DISTINCT FROM OLD.consent_id
+       OR NEW.consent_policy_version IS DISTINCT FROM OLD.consent_policy_version
+       OR NEW.consent_document_sha256 IS DISTINCT FROM OLD.consent_document_sha256
+       OR NEW.consent_granted_at IS DISTINCT FROM OLD.consent_granted_at
+       OR NEW.checked_at IS DISTINCT FROM OLD.checked_at
+       OR NEW.expires_at IS DISTINCT FROM OLD.expires_at
+       OR NEW.review_due_at IS DISTINCT FROM OLD.review_due_at
+       OR NEW.idempotency_key IS DISTINCT FROM OLD.idempotency_key
+       OR NEW.request_sha256 IS DISTINCT FROM OLD.request_sha256
+       OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+        RAISE EXCEPTION 'trust credential identity and provider evidence are immutable';
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE TRIGGER trust_credential_identity_immutable
+    BEFORE UPDATE ON trust_credential_reviews
+    FOR EACH ROW EXECUTE FUNCTION prevent_trust_credential_identity_reassignment();
+
+CREATE FUNCTION prevent_trust_credential_evidence_identity_reassignment()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.id IS DISTINCT FROM OLD.id
+       OR NEW.tenant_id IS DISTINCT FROM OLD.tenant_id
+       OR NEW.provider_id IS DISTINCT FROM OLD.provider_id
+       OR NEW.subject_identity_id IS DISTINCT FROM OLD.subject_identity_id
+       OR NEW.market_code IS DISTINCT FROM OLD.market_code
+       OR NEW.locale IS DISTINCT FROM OLD.locale
+       OR NEW.policy_version IS DISTINCT FROM OLD.policy_version
+       OR NEW.service_risk IS DISTINCT FROM OLD.service_risk
+       OR NEW.check_id IS DISTINCT FROM OLD.check_id
+       OR NEW.media_type IS DISTINCT FROM OLD.media_type
+       OR NEW.size_bytes IS DISTINCT FROM OLD.size_bytes
+       OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+        RAISE EXCEPTION 'trust credential evidence identity is immutable';
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE TRIGGER trust_credential_evidence_identity_immutable
+    BEFORE UPDATE ON trust_credential_evidence
+    FOR EACH ROW EXECUTE FUNCTION prevent_trust_credential_evidence_identity_reassignment();
