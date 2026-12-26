@@ -66,6 +66,24 @@ The policy registry is deployment input. The repository does not ship legal
 text, invent a consent purpose, or enable a consent policy by default. An
 invalid or absent registry prevents the enabled worker from starting.
 
+The geography directory must contain a valid market JSON catalog for every
+current recurrence policy market, and each approved locale must be listed in
+that catalog. The repository intentionally ships only the catalog schema and
+operator guidance, not real-world country/region/city/area data. Missing or
+invalid catalogs prevent worker startup.
+
+For Docker Compose, copy `.env.example` to `.env`, provide the adopter-managed
+consent policy file and geography directory through
+`GROWTH_CONSENT_POLICY_FILE_HOST` and `GROWTH_GEOGRAPHY_CATALOG_DIR_HOST`, then
+start the opt-in profile with:
+
+```sh
+docker compose --profile growth-recurrence up --build growth-recurrence-worker
+```
+
+The profile is not enabled by default. Do not commit the consent registry,
+legal policy text, customer data, or adopter geography datasets.
+
 ## Retry policy
 
 Recurring order creation uses the explicit, versioned
