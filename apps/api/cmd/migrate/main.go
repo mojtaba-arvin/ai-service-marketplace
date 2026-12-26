@@ -98,6 +98,7 @@ var migrationFiles = []string{
 	"082_growth_recurrence_pause_resume.sql",
 	"083_identity_privacy_device_trust.sql",
 	"084_professional_credential_reviews.sql",
+	"085_dispatch_strategies_reassignment.sql",
 }
 
 const advisoryLockID int64 = 824713921734
