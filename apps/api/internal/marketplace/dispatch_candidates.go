@@ -173,15 +173,16 @@ func (s *Store) FindDispatchCandidatesForOrder(ctx context.Context, actor Actor,
 
 	var customerID, country, region, city, area, status string
 	var priceVersionID *string
+	var assignedProviderID *string
 	var scheduledAt *time.Time
 	// A foreign-tenant ID and an unknown ID intentionally produce the same
 	// result. NULL tenant rows from legacy data are not eligible for dispatch.
 	err = tx.QueryRow(ctx, `
-		SELECT customer_id,price_version_id,country_code,region_code,city_code,area_code,scheduled_at,status
+		SELECT customer_id,price_version_id,country_code,region_code,city_code,area_code,scheduled_at,status,assigned_provider_id
 		FROM orders
 		WHERE id=$1 AND tenant_id=$2
 		FOR SHARE
-	`, orderID, actor.TenantID).Scan(&customerID, &priceVersionID, &country, &region, &city, &area, &scheduledAt, &status)
+	`, orderID, actor.TenantID).Scan(&customerID, &priceVersionID, &country, &region, &city, &area, &scheduledAt, &status, &assignedProviderID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrOrderNotFound
 	}
@@ -191,9 +192,13 @@ func (s *Store) FindDispatchCandidatesForOrder(ctx context.Context, actor Actor,
 	if actor.Role == RoleCustomer && customerID != actor.SubjectID {
 		return nil, ErrForbidden
 	}
-	if status != "requested" || priceVersionID == nil || scheduledAt == nil ||
-		country == "" || region == "" || city == "" || area == "" {
-		return nil, ErrProviderUnavailable
+	releasedForReassignment:=false
+	if status=="accepted" && assignedProviderID==nil {
+		if err=tx.QueryRow(ctx,`SELECT EXISTS(SELECT 1 FROM dispatch_assignment_releases WHERE order_id=$1 AND tenant_id=$2)`,orderID,actor.TenantID).Scan(&releasedForReassignment);err!=nil { return nil,err }
+	}
+	if (status!="requested" && !releasedForReassignment) || assignedProviderID!=nil || priceVersionID==nil || scheduledAt==nil ||
+		country=="" || region=="" || city=="" || area=="" {
+		return nil,ErrProviderUnavailable
 	}
 
 	// Resolve the immutable order price version and category in the same
@@ -225,6 +230,17 @@ func (s *Store) FindDispatchCandidatesForOrder(ctx context.Context, actor Actor,
 		country, region, city, area, startAt, endAt)
 	if err != nil {
 		return nil, err
+	}
+	if releasedForReassignment {
+		rows,queryErr:=tx.Query(ctx,`SELECT provider_id FROM dispatch_assignments WHERE order_id=$1`,orderID)
+		if queryErr!=nil { return nil,queryErr }
+		previous:=make(map[string]bool)
+		for rows.Next() { var id string; if queryErr=rows.Scan(&id);queryErr!=nil { rows.Close(); return nil,queryErr }; previous[id]=true }
+		if queryErr=rows.Err();queryErr!=nil { rows.Close(); return nil,queryErr }
+		rows.Close()
+		filtered:=make([]DispatchCandidate,0,len(candidates))
+		for _,candidate:=range candidates { if !previous[candidate.ProviderID] { filtered=append(filtered,candidate) } }
+		candidates=filtered
 	}
 	marketID := strings.ToUpper(strings.TrimSpace(country))
 	if s.TrustRuntime != nil {
