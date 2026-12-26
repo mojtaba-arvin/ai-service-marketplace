@@ -1,0 +1,35 @@
+# Consumer branch naming policy
+
+This policy is specific to ai-service-marketplace. It is consumed by scripts/branch_name_policy.py together with scripts/validate_branch_name.py. The Bootstrap default no-slug pattern is not the consumer policy.
+
+## New issue-backed execution
+
+Use the repository branch-lifecycle contract exactly:
+
+- Primary execution ref: work/issue-N-execution
+- Recovery ref: work/issue-N-recovery-K, only when the primary ref is demonstrably unrecoverable and the recovery is recorded against the same issue.
+
+The issue number is the stable identity. Do not add title, agent, date, session or task slugs to ordinary execution refs.
+
+## Generated Bootstrap transaction refs
+
+The Bootstrap template/adoption workflows create source-addressed branches. Accept only these exact generated shapes:
+
+- chore/issue-N-bootstrap-update-SOURCE_SHA12
+- chore/issue-N-template-update-SOURCE_SHA12
+- feat/issue-N-bootstrap-adoption-SOURCE_SHA12
+
+SOURCE_SHA12 is exactly the first 12 lowercase hexadecimal characters of the source commit. These patterns permit naming only; they do not authorize protected-path changes. The Work Item Guard and the repository's trusted authorization helpers remain the sole protected-path gate.
+
+## Existing legacy refs
+
+The following open work refs remain accepted until their linked PRs are merged, closed or otherwise retired:
+
+- chore/issue-962-template-update-0-2-23
+- docs/issue-1019-accept-price-004
+
+Do not create new refs using these legacy suffix forms.
+
+## Validation boundary
+
+The local validator checks syntax only. Issue linkage, source provenance, protected paths, owner authorization, merge policy and branch deletion are validated separately. An accepted branch name never grants write authority or bypasses Gateway GH-005 for deletion.
