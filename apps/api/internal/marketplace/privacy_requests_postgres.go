@@ -341,7 +341,7 @@ func (s *Store) RecordPrivacyClassOutcome(ctx context.Context, subjectIdentityID
 	if err != nil {
 		return err
 	}
-	if requestState == "completed" || requestState == "failed" {
+	if requestState == "completed" {
 		return ErrPrivacyRequestStateConflict
 	}
 	var disposition PrivacyDisposition
@@ -360,11 +360,14 @@ func (s *Store) RecordPrivacyClassOutcome(ctx context.Context, subjectIdentityID
 	if err != nil {
 		return err
 	}
-	if classState != "pending" {
+	if classState == "completed" || classState == "retained" {
 		if classState == outcome.Status && equalOptionalPrivacyInt(currentRecordCount, outcome.RecordCount) &&
 			equalPrivacyDigest(currentDigest, digest) && currentReason == outcome.ReasonCategory {
 			return tx.Commit(ctx)
 		}
+		return ErrPrivacyRequestStateConflict
+	}
+	if classState != "pending" && classState != "blocked" && classState != "failed" {
 		return ErrPrivacyRequestStateConflict
 	}
 	if requestType == PrivacyRequestTypeExport {
@@ -413,10 +416,8 @@ func (s *Store) RecordPrivacyClassOutcome(ctx context.Context, subjectIdentityID
 			nextState = "processing" // encrypted artifact publication is a separate required step
 		} else if completed > 0 {
 			nextState = "partial"
-		} else if blocked > 0 {
+		} else {
 			nextState = "blocked"
-		} else if failed > 0 {
-			nextState = "failed"
 		}
 	} else if completed > 0 || blocked > 0 || failed > 0 {
 		nextState = "partial"
@@ -477,6 +478,7 @@ func (s *Store) RecordPrivacyExportArtifact(ctx context.Context, subjectIdentity
 	if err = tx.QueryRow(ctx, "SELECT now()").Scan(&databaseNow); err != nil {
 		return err
 	}
+	expiresAt = expiresAt.UTC().Truncate(time.Microsecond)
 	if !expiresAt.After(databaseNow) {
 		return ErrPrivacyExportIncomplete
 	}
