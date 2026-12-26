@@ -120,7 +120,28 @@ func (r *Runtime) UnavailablePolicyCount() int {
 			count++
 		}
 	}
-	return count
+	// A risk binding with no policy at all is still a restricted scope that
+	// cannot be served. Count each tenant/market/risk scope once so startup
+	// diagnostics do not imply that an empty policy list is healthy.
+	missing := make(map[string]struct{})
+	for bindingKey, risk := range r.riskByCategory {
+		parts := strings.Split(bindingKey, "\x00")
+		if len(parts) != 3 {
+			continue
+		}
+		scopeKey := parts[0] + "\x00" + parts[1] + "\x00" + risk
+		hasPolicy := false
+		for key := range r.policies {
+			if key.tenant == parts[0] && key.market == parts[1] && key.risk == risk {
+				hasPolicy = true
+				break
+			}
+		}
+		if !hasPolicy {
+			missing[scopeKey] = struct{}{}
+		}
+	}
+	return count + len(missing)
 }
 
 func riskBindingKey(tenantRef, marketID, categoryID string) string {
