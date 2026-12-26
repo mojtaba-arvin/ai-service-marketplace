@@ -323,7 +323,7 @@ func (s *Store) currentTrustConsentTx(
 	err = tx.QueryRow(ctx, `
 		SELECT id,tenant_id,subject_identity_id,market_id,locale,purpose,policy_version,
 			policy_published_at,document_sha256,grant_actor_identity_id,grant_source,
-			granted_at,revoked_at,revoked_by_identity_id,revocation_reason
+			granted_at,revoked_at,COALESCE(revoked_by_identity_id,''),COALESCE(revocation_reason,'')
 		FROM consent_grants
 		WHERE tenant_id=$1 AND subject_identity_id=$2 AND market_id=$3 AND locale=$4
 		  AND purpose=$5 AND revoked_at IS NULL
@@ -333,8 +333,8 @@ func (s *Store) currentTrustConsentTx(
 	`, actor.TenantID, actor.SubjectID, marketID, locale, purpose).Scan(
 		&current.ID, &current.TenantID, &current.SubjectID, &current.MarketID, &current.Locale,
 		&current.Purpose, &current.PolicyVersion, &current.PolicyPublishedAt,
-		&current.DocumentSHA256, &current.GrantActorIdentityID, &current.GrantSource,
-		&current.GrantedAt, &current.RevokedAt, &current.RevokedByIdentityID, &current.RevocationReason,
+		&current.DocumentSHA256, &current.GrantActorID, &current.GrantSource,
+		&current.GrantedAt, &current.RevokedAt, &current.RevokedBy, &current.RevocationReason,
 	)
 	if err != nil || !current.ActiveFor(scope, actor.SubjectID, policy, now) {
 		return consent.Consent{}, verification.Consent{}, ErrTrustConsentRequired
