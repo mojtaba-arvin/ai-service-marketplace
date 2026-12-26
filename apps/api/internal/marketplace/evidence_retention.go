@@ -485,6 +485,15 @@ func (w *EvidenceDeletionWorker) RunTrustOnce(ctx context.Context) (int, error) 
 		eligible := !legalHold && expiry != nil && !expiry.After(w.workerNow()) &&
 			leaseUntil != nil && leaseUntil.After(w.workerNow())
 		if !eligible {
+			if _, beginErr = confirmTx.Exec(ctx, `
+				UPDATE trust_credential_evidence
+				SET deletion_state='active',deletion_claim_token=NULL,
+				    deletion_claimed_until=NULL,updated_at=now()
+				WHERE id=$1 AND tenant_id=$2 AND deletion_state='pending' AND deletion_claim_token=$3
+			`, claim.id, claim.tenant, claim.token); beginErr != nil {
+				_ = confirmTx.Rollback(ctx)
+				return done, beginErr
+			}
 			if beginErr = insertSystemTrustEvidenceAccessEvent(ctx, confirmTx, claim.id, claim.tenant,
 				"deletion_failed", "failed", "state_conflict"); beginErr != nil {
 				_ = confirmTx.Rollback(ctx)
@@ -539,7 +548,7 @@ func (w *EvidenceDeletionWorker) RunTrustOnce(ctx context.Context) (int, error) 
 			}
 			_, failErr = failTx.Exec(ctx, `
 				UPDATE trust_credential_evidence
-				SET deletion_claim_token=NULL,deletion_claimed_until=NULL,
+				SET deletion_state='active',deletion_claim_token=NULL,deletion_claimed_until=NULL,
 				    deletion_error_category='storage_failure',updated_at=now()
 				WHERE id=$1 AND tenant_id=$2 AND deletion_state='pending' AND deletion_claim_token=$3
 			`, claim.id, claim.tenant, claim.token)
