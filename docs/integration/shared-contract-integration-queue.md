@@ -166,11 +166,11 @@ This section supersedes the pre-merge migration-067 checkpoint above. Earlier ch
 No feature acceptance flag, production credential, live external sink, tax default, payment movement, Trust qualification, or dispatch eligibility is authorized by this reconciliation.
 
 
-## Active shared-path allocation — migration 084 / TRUST-008 (#235) — 2026-12-26
+## Completed shared-path allocation — migration 084 / TRUST-008 (#235) — 2026-12-26
 
-Issue #235 owns the active serialized integration transaction on `work/issue-235-execution` from `main`; PR #1108 carries the implementation. Migration 084 is the next registered migration after #233 / 083 and is exclusively allocated to this issue.
+**Status: Completed.** PR #1108 merged to `main` at `d3eedba7eeb3ca77b06f6b5b794554f313b1dbb7`. The migration runner registers `084_professional_credential_reviews.sql` exactly once, and the migration is present on the default branch. The source branch was automatically deleted by the repository's delete-on-merge setting.
 
-Exclusive shared paths:
+The completed exclusive shared paths were:
 - `apps/api/migrations/084_professional_credential_reviews.sql`
 - `apps/api/cmd/migrate/main.go` and `apps/api/cmd/migrate/main_test.go`
 - `apps/api/cmd/api/main.go` and `apps/api/internal/marketplace/http.go`
@@ -178,4 +178,15 @@ Exclusive shared paths:
 - `apps/api/internal/marketplace/dispatch_candidates.go`, `dispatch_offers.go`
 - `packages/contracts/openapi.v1.json` and `docs/specs/trust-and-safety.md`
 
-The module-private application, persistence, provider-neutral configuration, evidence and tests remain within #235's Trust ownership. No competing issue may edit these shared paths until PR #1108 merges. The allocation does not authorize feature acceptance, live provider credentials, legal-policy defaults, or production activation. After merge, verify the migration registration exactly once and release the shared-path allocation for subsequent work.
+The module-private Trust application, persistence, provider-neutral configuration, encrypted evidence, retention/key-rotation integration and tests were merged in the same PR. Exact-head Go race, PostgreSQL/browser/backup-restore E2E, full Compose, production image, CodeQL, dependency review, Work Item Guard, branch-name and commit-identity checks passed.
+
+The allocation is now released; no active #235 reservation remains. The merge does not authorize feature acceptance, live provider credentials, legal-policy defaults, production provider activation, or host-side retention/key rotation. Those remain separate adopter/operational acceptance boundaries.
+
+
+## Next serialized shared-path reservations — 2026-12-26
+
+The #232 coordinator allocation records the next two migrations after the completed 084 transaction:
+- **Migration 085 / #329** — Dispatch-owned strategy configuration, reassignment state and Dispatch-owned HTTP/API paths. Reserved branch: `work/issue-329-execution`. It may begin after 084 is merged and released; all existing tenant, provider eligibility, consent and authorization gates remain mandatory.
+- **Migration 086 / #313** — Market-scoped feature-flag configuration and the initial admin route shell. Reserved branch: `work/issue-313-execution`. It follows #329/085 and must not reuse migration 034.
+
+These are sequential reservations, not parallel permission to edit shared migration-runner, OpenAPI or route-registry paths. #714 / Professional Academy persistence has no migration allocation yet; submit its proposal to #232 after the existing reservations are reconciled. No feature acceptance fields or production activation are implied.
