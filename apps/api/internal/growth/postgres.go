@@ -55,6 +55,28 @@ func CancelSubscriptionOccurrencesTx(ctx context.Context, tx pgx.Tx, tenantID, s
 	if tx == nil || strings.TrimSpace(tenantID) == "" || strings.TrimSpace(subscriptionID) == "" {
 		return ErrInvalidOccurrenceFailure
 	}
+	var occurrenceTableExists, policyTableExists, orderLinkColumnExists bool
+	if err := tx.QueryRow(ctx, `
+		SELECT
+			to_regclass('growth_occurrences') IS NOT NULL,
+			to_regclass('growth_recurrence_policies') IS NOT NULL,
+			EXISTS (
+				SELECT 1 FROM information_schema.columns
+				WHERE table_schema=current_schema()
+				  AND table_name='orders'
+				  AND column_name='growth_occurrence_id'
+			)
+	`).Scan(&occurrenceTableExists, &policyTableExists, &orderLinkColumnExists); err != nil {
+		return fmt.Errorf("inspect Growth occurrence schema: %w", err)
+	}
+	if !occurrenceTableExists && !policyTableExists && !orderLinkColumnExists {
+		// Pricing subscriptions are valid without Growth recurrence being installed.
+		// There can be no Growth occurrence to terminalize in this schema.
+		return nil
+	}
+	if !occurrenceTableExists || !policyTableExists || !orderLinkColumnExists {
+		return ErrOccurrenceSchemaIncomplete
+	}
 	_, err := tx.Exec(ctx, `
 		UPDATE growth_occurrences occurrence
 		SET status = 'terminal_failed',
