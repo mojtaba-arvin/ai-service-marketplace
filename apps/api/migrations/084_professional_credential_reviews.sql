@@ -42,7 +42,7 @@ ALTER TABLE operator_permission_events
 CREATE TABLE trust_credential_evidence (
     id text PRIMARY KEY CHECK (id ~ '^[0-9a-f]{32}$'),
     tenant_id text NOT NULL CHECK (length(btrim(tenant_id)) BETWEEN 1 AND 120),
-    provider_id text NOT NULL REFERENCES provider_profiles(id) ON DELETE RESTRICT,
+    provider_id text NOT NULL,
     subject_identity_id text NOT NULL REFERENCES phone_identities(id) ON DELETE RESTRICT,
     market_code text NOT NULL REFERENCES markets(code) ON DELETE RESTRICT,
     locale text NOT NULL CHECK (locale ~ '^[a-z]{2,3}(-[A-Z]{2})?$'),
@@ -62,6 +62,9 @@ CREATE TABLE trust_credential_evidence (
     deleted_at timestamptz,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (id, tenant_id),
+    FOREIGN KEY (provider_id, tenant_id) REFERENCES provider_profiles(id, tenant_id) ON DELETE RESTRICT,
+    FOREIGN KEY (market_code, locale) REFERENCES market_locales(market_code, locale) ON DELETE RESTRICT,
     CHECK (
         (deletion_state = 'pending' AND deletion_claim_token IS NOT NULL AND deletion_claimed_until IS NOT NULL)
         OR (deletion_state <> 'pending' AND deletion_claim_token IS NULL AND deletion_claimed_until IS NULL)
@@ -76,7 +79,7 @@ CREATE INDEX trust_credential_evidence_retention_idx
 CREATE TABLE trust_credential_reviews (
     id text PRIMARY KEY CHECK (id ~ '^[0-9a-f]{32}$'),
     tenant_id text NOT NULL CHECK (length(btrim(tenant_id)) BETWEEN 1 AND 120),
-    provider_id text NOT NULL REFERENCES provider_profiles(id) ON DELETE RESTRICT,
+    provider_id text NOT NULL,
     subject_identity_id text NOT NULL REFERENCES phone_identities(id) ON DELETE RESTRICT,
     market_code text NOT NULL REFERENCES markets(code) ON DELETE RESTRICT,
     locale text NOT NULL CHECK (locale ~ '^[a-z]{2,3}(-[A-Z]{2})?$'),
@@ -86,7 +89,7 @@ CREATE TABLE trust_credential_reviews (
     adapter_id text NOT NULL CHECK (adapter_id ~ '^[a-z][a-z0-9._-]{0,63}$'),
     status text NOT NULL CHECK (status IN ('verified','review_required','failed','revoked','recheck_due','expired')),
     provider_outcome text NOT NULL CHECK (provider_outcome IN ('clear','adverse','failed')),
-    evidence_id text NOT NULL REFERENCES trust_credential_evidence(id) ON DELETE RESTRICT,
+    evidence_id text NOT NULL,
     provider_reference text NOT NULL CHECK (length(btrim(provider_reference)) BETWEEN 1 AND 512),
     consent_id text REFERENCES consent_grants(id) ON DELETE RESTRICT,
     consent_policy_version text,
@@ -101,6 +104,10 @@ CREATE TABLE trust_credential_reviews (
     request_sha256 text NOT NULL CHECK (request_sha256 ~ '^[0-9a-f]{64}$'),
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (id, tenant_id),
+    FOREIGN KEY (provider_id, tenant_id) REFERENCES provider_profiles(id, tenant_id) ON DELETE RESTRICT,
+    FOREIGN KEY (market_code, locale) REFERENCES market_locales(market_code, locale) ON DELETE RESTRICT,
+    FOREIGN KEY (evidence_id, tenant_id) REFERENCES trust_credential_evidence(id, tenant_id) ON DELETE RESTRICT,
     UNIQUE (tenant_id, subject_identity_id, idempotency_key),
     CHECK (expires_at > checked_at),
     CHECK (review_due_at > checked_at AND review_due_at <= expires_at),
@@ -125,7 +132,7 @@ CREATE INDEX trust_credential_reviews_provider_idx
 
 CREATE TABLE trust_credential_events (
     id text PRIMARY KEY CHECK (id ~ '^[0-9a-f]{32}$'),
-    credential_id text NOT NULL REFERENCES trust_credential_reviews(id) ON DELETE RESTRICT,
+    credential_id text NOT NULL,
     tenant_id text NOT NULL CHECK (length(btrim(tenant_id)) BETWEEN 1 AND 120),
     action text NOT NULL CHECK (action IN ('provider_result','approve','reject','revoke','recheck_due','expired')),
     actor_kind text NOT NULL CHECK (actor_kind IN ('provider_adapter','operator','system')),
@@ -133,11 +140,13 @@ CREATE TABLE trust_credential_events (
     reason text NOT NULL DEFAULT '',
     from_status text CHECK (from_status IS NULL OR from_status IN ('verified','review_required','failed','revoked','recheck_due','expired')),
     to_status text NOT NULL CHECK (to_status IN ('verified','review_required','failed','revoked','recheck_due','expired')),
-    evidence_id text NOT NULL REFERENCES trust_credential_evidence(id) ON DELETE RESTRICT,
+    evidence_id text NOT NULL,
     provider_reference text,
     consent_id text REFERENCES consent_grants(id) ON DELETE RESTRICT,
     consent_policy_version text,
     created_at timestamptz NOT NULL,
+    FOREIGN KEY (credential_id, tenant_id) REFERENCES trust_credential_reviews(id, tenant_id) ON DELETE RESTRICT,
+    FOREIGN KEY (evidence_id, tenant_id) REFERENCES trust_credential_evidence(id, tenant_id) ON DELETE RESTRICT,
     CHECK (
         (action = 'provider_result' AND from_status IS NULL AND actor_kind = 'provider_adapter')
         OR
@@ -156,8 +165,8 @@ CREATE INDEX trust_credential_events_history_idx
 
 CREATE TABLE trust_credential_evidence_access_events (
     id text PRIMARY KEY CHECK (id ~ '^[0-9a-f]{32}$'),
-    evidence_id text NOT NULL REFERENCES trust_credential_evidence(id) ON DELETE RESTRICT,
-    credential_id text REFERENCES trust_credential_reviews(id) ON DELETE RESTRICT,
+    evidence_id text NOT NULL,
+    credential_id text,
     tenant_id text NOT NULL CHECK (length(btrim(tenant_id)) BETWEEN 1 AND 120),
     actor_kind text NOT NULL CHECK (actor_kind IN ('operator','system')),
     actor_identity_id text REFERENCES phone_identities(id) ON DELETE RESTRICT,
@@ -165,6 +174,8 @@ CREATE TABLE trust_credential_evidence_access_events (
     outcome text NOT NULL CHECK (outcome IN ('success','denied','not_found','storage_missing','failed')),
     reason text NOT NULL DEFAULT '',
     created_at timestamptz NOT NULL DEFAULT now(),
+    FOREIGN KEY (evidence_id, tenant_id) REFERENCES trust_credential_evidence(id, tenant_id) ON DELETE RESTRICT,
+    FOREIGN KEY (credential_id, tenant_id) REFERENCES trust_credential_reviews(id, tenant_id) ON DELETE RESTRICT,
     CHECK (
         (actor_kind = 'operator' AND actor_identity_id IS NOT NULL)
         OR (actor_kind = 'system' AND actor_identity_id IS NULL)
