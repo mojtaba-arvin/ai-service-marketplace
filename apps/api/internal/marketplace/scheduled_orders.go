@@ -135,6 +135,9 @@ func (s *Store) createScheduledOrderWithTx(ctx context.Context, tx pgx.Tx, actor
 	}
  canonicalAnswers,canonicalErr:=canonicalFormAnswers(answersJSON)
  if canonicalErr!=nil{return Order{},false,ErrServiceFormAnswersInvalid}
+ if growthOccurrenceID == "" && (contextOrderID != "" || geographyCatalogVersion != "") {
+  return Order{}, false, ErrInvalidOrderRequest
+ }
 
 
 	var prior Order
@@ -148,7 +151,7 @@ func (s *Store) createScheduledOrderWithTx(ctx context.Context, tx pgx.Tx, actor
 		SELECT o.id,o.customer_id,o.amount_minor,o.currency,o.status,o.price_version_id,v.menu_id,
 			o.scheduled_at,o.country_code,o.region_code,o.city_code,o.area_code,a.answers::text,o.saved_address_id,o.referral_token_fingerprint,
 			COALESCE(a.form_version_id,''),o.order_address_snapshot,
-			COALESCE(o.fulfillment_context_order_id,''),COALESCE(o.geography_catalog_version,''),COALESCE(o.growth_occurrence_id,'')
+			COALESCE(to_jsonb(o)->>'fulfillment_context_order_id',''),COALESCE(to_jsonb(o)->>'geography_catalog_version',''),COALESCE(to_jsonb(o)->>'growth_occurrence_id','')
 		FROM orders o JOIN service_price_versions v ON v.id=o.price_version_id
 		LEFT JOIN order_service_form_answers a ON a.order_id=o.id
 		WHERE o.customer_id=$1 AND o.idempotency_key=$2 AND o.tenant_id=$3
@@ -320,15 +323,30 @@ func (s *Store) createScheduledOrderWithTx(ctx context.Context, tx pgx.Tx, actor
 	id,err:=newID()
 	if err!=nil { return Order{},false,err }
 	var createdID string
-	err=tx.QueryRow(ctx,`
-		INSERT INTO orders(id,customer_id,idempotency_key,amount_minor,currency,status,price_version_id,
-			scheduled_at,country_code,region_code,city_code,area_code,tenant_id,referral_token_fingerprint,saved_address_id,order_address_snapshot,order_address_snapshot_at,
-			fulfillment_context_order_id,geography_catalog_version,growth_occurrence_id)
-		VALUES($1,$2,$3,$4,$5,'requested',$6,$7,$8,$9,$10,$11,$12,$13,NULLIF($14,''),$15::jsonb,CASE WHEN $14='' THEN NULL ELSE now() END,NULLIF($16,''),NULLIF($17,''),NULLIF($18,''))
-		ON CONFLICT(customer_id,idempotency_key) DO NOTHING
-		RETURNING id
-	`,id,actor.SubjectID,idempotencyKey,version.AmountMinor,version.Currency,version.ID,
-		scheduledAt,country,region,city,area,actor.TenantID,referralFingerprint,savedAddressID,addressSnapshot,contextOrderID,geographyCatalogVersion,growthOccurrenceID).Scan(&createdID)
+	if growthOccurrenceID == "" {
+		err = tx.QueryRow(ctx,`
+			INSERT INTO orders(id,customer_id,idempotency_key,amount_minor,currency,status,price_version_id,
+				scheduled_at,country_code,region_code,city_code,area_code,tenant_id,referral_token_fingerprint,
+				saved_address_id,order_address_snapshot,order_address_snapshot_at)
+			VALUES($1,$2,$3,$4,$5,'requested',$6,$7,$8,$9,$10,$11,$12,$13,NULLIF($14,''),$15::jsonb,
+				CASE WHEN $14='' THEN NULL ELSE now() END)
+			ON CONFLICT(customer_id,idempotency_key) DO NOTHING
+			RETURNING id
+		`,id,actor.SubjectID,idempotencyKey,version.AmountMinor,version.Currency,version.ID,
+			scheduledAt,country,region,city,area,actor.TenantID,referralFingerprint,savedAddressID,addressSnapshot).Scan(&createdID)
+	} else {
+		err = tx.QueryRow(ctx,`
+			INSERT INTO orders(id,customer_id,idempotency_key,amount_minor,currency,status,price_version_id,
+				scheduled_at,country_code,region_code,city_code,area_code,tenant_id,referral_token_fingerprint,saved_address_id,order_address_snapshot,order_address_snapshot_at,
+				fulfillment_context_order_id,geography_catalog_version,growth_occurrence_id)
+			VALUES($1,$2,$3,$4,$5,'requested',$6,$7,$8,$9,$10,$11,$12,$13,NULLIF($14,''),$15::jsonb,
+				CASE WHEN $14='' THEN NULL ELSE now() END,NULLIF($16,''),NULLIF($17,''),NULLIF($18,''))
+			ON CONFLICT(customer_id,idempotency_key) DO NOTHING
+			RETURNING id
+		`,id,actor.SubjectID,idempotencyKey,version.AmountMinor,version.Currency,version.ID,
+			scheduledAt,country,region,city,area,actor.TenantID,referralFingerprint,savedAddressID,addressSnapshot,
+			contextOrderID,geographyCatalogVersion,growthOccurrenceID).Scan(&createdID)
+	}
 	if errors.Is(err,pgx.ErrNoRows) {
 		var existing Order
 		var existingMenuID string
@@ -340,7 +358,7 @@ func (s *Store) createScheduledOrderWithTx(ctx context.Context, tx pgx.Tx, actor
 			SELECT o.id,o.customer_id,o.amount_minor,o.currency,o.status,o.price_version_id,v.menu_id,
 				o.scheduled_at,o.country_code,o.region_code,o.city_code,o.area_code,o.saved_address_id,o.referral_token_fingerprint,
 				COALESCE(a.form_version_id,''),o.order_address_snapshot,
-				COALESCE(o.fulfillment_context_order_id,''),COALESCE(o.geography_catalog_version,''),COALESCE(o.growth_occurrence_id,'')
+				COALESCE(to_jsonb(o)->>'fulfillment_context_order_id',''),COALESCE(to_jsonb(o)->>'geography_catalog_version',''),COALESCE(to_jsonb(o)->>'growth_occurrence_id','')
 			FROM orders o JOIN service_price_versions v ON v.id=o.price_version_id
 			LEFT JOIN order_service_form_answers a ON a.order_id=o.id
 			WHERE o.customer_id=$1 AND o.idempotency_key=$2 AND o.tenant_id=$3
