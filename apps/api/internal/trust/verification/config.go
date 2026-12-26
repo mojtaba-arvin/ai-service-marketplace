@@ -274,6 +274,10 @@ func LoadRuntime(ctx context.Context, db marketconfig.Queryer, raw string, adapt
 		var err error
 		adapterConfigs := make([]marketconfig.AdapterConfig, 0, len(config.Adapters))
 		for _, adapter := range config.Adapters {
+			market, ok := policyMarkets[policyKey{market: adapter.MarketID, locale: adapter.Locale}]
+			if !ok || market.PolicyVersion != adapter.PolicyVersion {
+				continue
+			}
 			adapterConfigs = append(adapterConfigs, marketconfig.AdapterConfig{
 				MarketID: adapter.MarketID,
 				Locale: adapter.Locale,
@@ -282,9 +286,11 @@ func LoadRuntime(ctx context.Context, db marketconfig.Queryer, raw string, adapt
 				Capabilities: append([]string(nil), adapter.Capabilities...),
 			})
 		}
-		matrix, err = marketconfig.NewMatrix(registry, adapterConfigs)
-		if err != nil {
-			return nil, fmt.Errorf("%w: adapter capability matrix: %v", ErrInvalidRuntimeConfig, err)
+		if len(adapterConfigs) > 0 {
+			matrix, err = marketconfig.NewMatrix(registry, adapterConfigs)
+			if err != nil {
+				return nil, fmt.Errorf("%w: adapter capability matrix: %v", ErrInvalidRuntimeConfig, err)
+			}
 		}
 	}
 	runtime.Service = Service{Registry: registry, Matrix: matrix, Adapters: adapters}
