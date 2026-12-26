@@ -174,7 +174,7 @@ func (s *Store) StartTrustCredentialCheck(
 	var verificationConsent *verification.Consent
 	if requirement.ConsentMode == verification.ConsentRequired {
 		record, value, consentErr := s.currentTrustConsentTx(
-			ctx, tx, actor, request.MarketID, request.Locale, request.CheckID, policy.PolicyVersion, now,
+			ctx, tx, actor, request.MarketID, request.Locale, request.CheckID, now,
 		)
 		if consentErr != nil {
 			return ProfessionalCredentialView{}, consentErr
@@ -301,7 +301,7 @@ func (s *Store) currentTrustConsentTx(
 	ctx context.Context,
 	tx pgx.Tx,
 	actor Actor,
-	marketID, locale, purpose, policyVersion string,
+	marketID, locale, purpose string,
 	now time.Time,
 ) (consent.Consent, verification.Consent, error) {
 	if s.ConsentPolicies == nil {
@@ -309,7 +309,7 @@ func (s *Store) currentTrustConsentTx(
 	}
 	scope := consent.Scope{TenantID: actor.TenantID, MarketID: marketID, Locale: locale, Purpose: purpose}
 	policy, err := s.ConsentPolicies.ResolveCurrent(ctx, scope)
-	if err != nil || policy.Version != policyVersion {
+	if err != nil {
 		return consent.Consent{}, verification.Consent{}, ErrTrustConsentRequired
 	}
 	var current consent.Consent
