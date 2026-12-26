@@ -765,10 +765,35 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	}
 	choices,err:=store.ListCustomerDispatchChoices(ctx,customer,customerChoiceOrder.ID)
 	if err!=nil || len(choices)!=2 { t.Fatalf("order owner must see both customer-choice candidates: %#v %v",choices,err) }
-	selectedProviderID:=customerChoiceOffers[1].ProviderID
-	selectedOffer,err:=store.SelectCustomerDispatchChoice(ctx,customer,customerChoiceOrder.ID,selectedProviderID)
-	if err!=nil || selectedOffer.Status!="offered" || selectedOffer.ProviderID!=selectedProviderID {
-		t.Fatalf("customer selection must activate exactly the chosen provider offer: %#v %v",selectedOffer,err)
+	type customerChoiceResult struct { offer DispatchOffer; err error }
+	choiceResults:=make(chan customerChoiceResult,len(choices))
+	var choiceWG sync.WaitGroup
+	for _,choice:=range choices {
+		choice:=choice
+		choiceWG.Add(1)
+		go func() {
+			defer choiceWG.Done()
+			selected,selectErr:=store.SelectCustomerDispatchChoice(context.Background(),customer,customerChoiceOrder.ID,choice.ProviderID)
+			choiceResults<-customerChoiceResult{offer:selected,err:selectErr}
+		}()
+	}
+	choiceWG.Wait()
+	close(choiceResults)
+	choiceWins:=0
+	var selectedOffer DispatchOffer
+	for result:=range choiceResults {
+		if result.err==nil {
+			choiceWins++
+			selectedOffer=result.offer
+			continue
+		}
+		if !errors.Is(result.err,ErrDispatchChoiceAlreadySelected) && !errors.Is(result.err,ErrDispatchChoiceUnavailable) {
+			t.Fatalf("unexpected concurrent customer-choice result: %v",result.err)
+		}
+	}
+	selectedProviderID:=selectedOffer.ProviderID
+	if choiceWins!=1 || selectedOffer.Status!="offered" || selectedProviderID=="" {
+		t.Fatalf("concurrent customer choice must activate exactly one provider: wins=%d offer=%#v",choiceWins,selectedOffer)
 	}
 	if _,err=store.ListCustomerDispatchChoices(ctx,customer,customerChoiceOrder.ID);!errors.Is(err,ErrDispatchChoiceAlreadySelected) {
 		t.Fatalf("customer choice must be immutable after selection: %v",err)
