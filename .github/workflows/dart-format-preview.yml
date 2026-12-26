@@ -1,6 +1,22 @@
 name: Dart format preview
 
+run-name: Dart formatter / ${{ inputs.gateway_request_id || github.run_id }}
+
 on:
+  workflow_dispatch:
+    inputs:
+      gateway_request_id:
+        description: Correlation ID injected by the protected Gateway
+        type: string
+        required: true
+      target_ref:
+        description: Existing PR branch to format
+        type: string
+        required: true
+      expected_head_sha:
+        description: Exact branch head SHA to guard against stale formatting
+        type: string
+        required: true
   workflow_run:
     workflows:
       - CI
@@ -66,3 +82,60 @@ jobs:
             ${{ runner.temp }}/metadata.txt
           if-no-files-found: error
           retention-days: 7
+
+
+  # Write-enabled formatter path; exact-head verification prevents stale branch updates.
+  apply:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - name: Check out the exact requested branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_ref }}
+          fetch-depth: 0
+      - name: Verify the expected branch head
+        env:
+          EXPECTED_HEAD_SHA: ${{ inputs.expected_head_sha }}
+          TARGET_REF: ${{ inputs.target_ref }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$TARGET_REF" =~ ^(feature|fix)/issue-[1-9][0-9]*-[a-z0-9]+(-[a-z0-9]+)*$ ]] || {
+            echo "Formatter writes are restricted to issue-scoped feature/fix branches." >&2
+            exit 1
+          }
+          actual="$(git rev-parse HEAD)"
+          [[ "$actual" == "$EXPECTED_HEAD_SHA" ]] || {
+            echo "Requested branch head changed; refusing to format a stale revision." >&2
+            exit 1
+          }
+          pr_json="$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=$GITHUB_REPOSITORY_OWNER:$TARGET_REF")"
+          python3 -c 'import json,os,sys; p=json.load(sys.stdin); expected=os.environ["EXPECTED_HEAD_SHA"]; sys.exit(0 if len(p)==1 and p[0]["head"]["sha"]==expected else 1)' <<< "$pr_json" || {
+            echo "Target ref must be the exact head of one open PR; refusing to push." >&2
+            exit 1
+          }
+      - name: Set up pinned Flutter SDK
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.0'
+          channel: stable
+      - name: Format and commit only Dart formatting changes
+        env:
+          TARGET_REF: ${{ inputs.target_ref }}
+        run: |
+          set -euo pipefail
+          dart format --output=write apps/mobile-customer apps/mobile-pro
+          if git diff --quiet -- apps/mobile-customer apps/mobile-pro; then
+            echo "No formatting changes were required."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- apps/mobile-customer apps/mobile-pro
+          git commit -m "test(mobile): format flutter test sources"
+          git push origin "HEAD:$TARGET_REF"

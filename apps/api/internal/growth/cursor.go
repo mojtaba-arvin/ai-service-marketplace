@@ -117,3 +117,69 @@ func (c *ScheduleCursor) AdvanceAfter(occurrence Occurrence) error {
 	c.NextOrdinal++
 	return nil
 }
+
+
+// FirstOrdinalAfter returns the first recurrence ordinal strictly after the
+// supplied instant. Exponential search followed by binary search keeps resume
+// reconciliation bounded even after a long pause.
+func (c ScheduleCursor) FirstOrdinalAfter(after time.Time) (uint64, time.Time, error) {
+	if c.NextOrdinal == 0 || c.NextOrdinal > maxOccurrenceOrdinal {
+		return 0, time.Time{}, ErrCursorExhausted
+	}
+	after = after.UTC()
+	currentAt, err := c.Policy.OccurrenceAt(c.AnchorAt, int64(c.NextOrdinal))
+	if err != nil {
+		return 0, time.Time{}, err
+	}
+	if currentAt.After(after) {
+		return c.NextOrdinal, currentAt, nil
+	}
+
+	low := c.NextOrdinal
+	high := low
+	step := uint64(1)
+	for {
+		if high == maxOccurrenceOrdinal {
+			return 0, time.Time{}, ErrCursorExhausted
+		}
+		if step > maxOccurrenceOrdinal-high {
+			high = maxOccurrenceOrdinal
+		} else {
+			high += step
+		}
+		candidate, candidateErr := c.Policy.OccurrenceAt(c.AnchorAt, int64(high))
+		if candidateErr != nil {
+			return 0, time.Time{}, candidateErr
+		}
+		if candidate.After(after) {
+			break
+		}
+		low = high
+		if high == maxOccurrenceOrdinal {
+			return 0, time.Time{}, ErrCursorExhausted
+		}
+		if step > maxOccurrenceOrdinal/2 {
+			step = maxOccurrenceOrdinal
+		} else {
+			step *= 2
+		}
+	}
+
+	for low+1 < high {
+		mid := low + (high-low)/2
+		candidate, candidateErr := c.Policy.OccurrenceAt(c.AnchorAt, int64(mid))
+		if candidateErr != nil {
+			return 0, time.Time{}, candidateErr
+		}
+		if candidate.After(after) {
+			high = mid
+		} else {
+			low = mid
+		}
+	}
+	nextAt, err := c.Policy.OccurrenceAt(c.AnchorAt, int64(high))
+	if err != nil {
+		return 0, time.Time{}, err
+	}
+	return high, nextAt, nil
+}

@@ -1,13 +1,14 @@
-// ignore_for_file: deprecated_member_use
-
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../api/marketplace_api.dart';
 import '../auth/auth_repository.dart';
 import '../catalog/catalog_repository.dart';
 import '../professional/professional_repository.dart';
+import '../professional/professional_market_repository.dart';
+import '../professional/professional_availability_repository.dart';
+import '../professional/professional_management_view.dart';
 import '../offline/professional_offline_queue.dart';
 
 class ProfessionalApp extends StatefulWidget {
@@ -35,9 +36,6 @@ class _ProfessionalAppState extends State<ProfessionalApp>
   final _phone = TextEditingController();
   final _otp = TextEditingController();
   final _displayName = TextEditingController();
-  final _region = TextEditingController();
-  final _city = TextEditingController();
-  final _area = TextEditingController();
   final _availableFrom = TextEditingController();
   final _availableUntil = TextEditingController();
   final _formKey = GlobalKey<FormState>();
@@ -60,6 +58,11 @@ class _ProfessionalAppState extends State<ProfessionalApp>
   bool _restoring = true;
   bool _busy = false;
   bool _qualificationComplete = false;
+  bool _qualificationMembershipActive = false;
+  bool? _qualificationMarketEnabled;
+  String? _qualificationRegionCode;
+  String? _qualificationCityCode;
+  String? _qualificationAreaCode;
   bool _profileLoaded = false;
   bool _appResumed = true;
   Timer? _pollTimer;
@@ -89,9 +92,6 @@ class _ProfessionalAppState extends State<ProfessionalApp>
     _phone.dispose();
     _otp.dispose();
     _displayName.dispose();
-    _region.dispose();
-    _city.dispose();
-    _area.dispose();
     _availableFrom.dispose();
     _availableUntil.dispose();
     for (final controller in _noteControllers.values) {
@@ -223,6 +223,8 @@ class _ProfessionalAppState extends State<ProfessionalApp>
     ProfessionalProfile? profile;
     List<ProfessionalOffer> offers = const [];
     List<ProfessionalWorkOrder> orders = const [];
+    var qualificationMembershipActive = false;
+    bool? qualificationMarketEnabled;
     if (isProfessional) {
       profile = await widget.professionals.profile();
       if (profile != null) {
@@ -238,14 +240,35 @@ class _ProfessionalAppState extends State<ProfessionalApp>
               ),
             )
             .toList(growable: false);
+        if (!profile.qualificationComplete && catalog != null) {
+          final memberships = await ProfessionalMarketRepository(
+            api: widget.api,
+          ).memberships();
+          for (final membership in memberships) {
+            if (membership.marketCode == catalog.market.toUpperCase()) {
+              qualificationMarketEnabled = membership.marketEnabled;
+              qualificationMembershipActive =
+                  membership.active && membership.marketEnabled;
+              break;
+            }
+          }
+        }
       }
     }
     if (!mounted) return;
+    final qualificationMarketChanged = _catalog?.market != catalog?.market;
     setState(() {
       _authenticated = true;
       _catalog = catalog;
       _profile = profile;
       _qualificationComplete = profile?.qualificationComplete ?? false;
+      _qualificationMembershipActive = qualificationMembershipActive;
+      _qualificationMarketEnabled = qualificationMarketEnabled;
+      if (qualificationMarketChanged || !qualificationMembershipActive) {
+        _qualificationRegionCode = null;
+        _qualificationCityCode = null;
+        _qualificationAreaCode = null;
+      }
       _profileLoaded = true;
       _offers = offers;
       _orders = orders;
@@ -271,8 +294,38 @@ class _ProfessionalAppState extends State<ProfessionalApp>
     });
   }
 
+  Future<void> _enrollQualificationMarket() async {
+    final market = _catalog?.market;
+    if (market == null || market.isEmpty) {
+      setState(() => _error = 'No configured market candidate is available.');
+      return;
+    }
+    await _run(() async {
+      final membership = await ProfessionalMarketRepository(api: widget.api)
+          .enroll(market);
+      if (!membership.active || !membership.marketEnabled) {
+        throw StateError(
+          'The configured market is not enabled for enrollment.',
+        );
+      }
+      _qualificationMarketEnabled = membership.marketEnabled;
+      _qualificationMembershipActive =
+          membership.active && membership.marketEnabled;
+      _notice = 'Market enrollment confirmed. Select your service area from its catalog.';
+    });
+  }
+
   Future<void> _submitQualification() async {
     if (!_formKey.currentState!.validate()) return;
+    if (!_qualificationMembershipActive ||
+        _qualificationRegionCode == null ||
+        _qualificationCityCode == null ||
+        _qualificationAreaCode == null) {
+      setState(
+        () => _error = 'Enroll in the configured market and select a complete catalog-backed service area first.',
+      );
+      return;
+    }
     final catalog = _catalog;
     final categoryId = _selectedCategoryId;
     if (catalog == null || categoryId == null) {
@@ -288,9 +341,9 @@ class _ProfessionalAppState extends State<ProfessionalApp>
       await widget.professionals.submitQualification(
         categoryId: categoryId,
         countryCode: catalog.market,
-        regionCode: _region.text,
-        cityCode: _city.text,
-        areaCode: _area.text,
+        regionCode: _qualificationRegionCode!,
+        cityCode: _qualificationCityCode!,
+        areaCode: _qualificationAreaCode!,
         availableFrom: from,
         availableUntil: until,
         timezone: catalog.timezone,
@@ -581,6 +634,7 @@ class _ProfessionalAppState extends State<ProfessionalApp>
       'Assigned work',
       'Offline queue',
       'Profile',
+      'Management',
       'Account',
     ];
     return Scaffold(
@@ -607,6 +661,14 @@ class _ProfessionalAppState extends State<ProfessionalApp>
                 _ordersView(),
                 _offlineQueueView(),
                 _profileView(),
+                ProfessionalManagementView(
+                  markets: ProfessionalMarketRepository(api: widget.api),
+                  availability: ProfessionalAvailabilityRepository(
+                    api: widget.api,
+                  ),
+                  configuredMarketCode: _catalog?.market ?? '',
+                  configuredTimezone: _catalog?.timezone ?? '',
+                ),
                 _accountView(),
               ],
             ),
@@ -630,6 +692,10 @@ class _ProfessionalAppState extends State<ProfessionalApp>
                 NavigationDestination(
                   icon: Icon(Icons.person_outline),
                   label: 'Profile',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.tune_outlined),
+                  label: 'Manage',
                 ),
                 NavigationDestination(
                   icon: Icon(Icons.settings_outlined),
@@ -702,7 +768,7 @@ class _ProfessionalAppState extends State<ProfessionalApp>
         ),
         const SizedBox(height: 8),
         const Text(
-          'Choose a published service category and enter the service-area codes used by the launch market. The server remains authoritative for qualification and dispatch eligibility.',
+          'Choose a published service category and select a region, city and area from the configured market catalog. The server remains authoritative for qualification and dispatch eligibility.',
         ),
         Form(
           key: _formKey,
@@ -728,27 +794,39 @@ class _ProfessionalAppState extends State<ProfessionalApp>
                     ? 'Choose a published service category.'
                     : null,
               ),
-              TextFormField(
-                controller: _region,
-                decoration: const InputDecoration(labelText: 'Region code'),
-                validator: _required,
+              FilledButton.tonal(
+                onPressed:
+                    _busy ||
+                        _qualificationMembershipActive ||
+                        _qualificationMarketEnabled == false
+                    ? null
+                    : _enrollQualificationMarket,
+                child: Text(
+                  _qualificationMembershipActive
+                      ? 'Market enrollment confirmed'
+                      : _qualificationMarketEnabled == false
+                      ? 'Market ${catalog?.market ?? ''} is disabled'
+                      : 'Enroll in ${catalog?.market ?? 'configured market'}',
+                ),
               ),
-              TextFormField(
-                controller: _city,
-                decoration: const InputDecoration(labelText: 'City code'),
-                validator: _required,
-              ),
-              TextFormField(
-                controller: _area,
-                decoration: const InputDecoration(labelText: 'Area code'),
-                validator: _required,
+              ProfessionalGeographySelector(
+                markets: ProfessionalMarketRepository(api: widget.api),
+                marketCode: catalog?.market ?? '',
+                enabled: _qualificationMembershipActive,
+                onChanged: (region, city, area) {
+                  setState(() {
+                    _qualificationRegionCode = region;
+                    _qualificationCityCode = city;
+                    _qualificationAreaCode = area;
+                  });
+                },
               ),
               TextFormField(
                 controller: _availableFrom,
                 decoration: InputDecoration(
                   labelText:
                       'Available from (ISO-8601 with UTC offset; market timezone ' +
-                      (catalog?.timezone ?? 'UTC') +
+                      (catalog?.timezone ?? 'not available') +
                       ')',
                 ),
                 validator: _validDate,
@@ -765,11 +843,22 @@ class _ProfessionalAppState extends State<ProfessionalApp>
         ),
         const SizedBox(height: 12),
         FilledButton(
-          onPressed: _busy || catalog == null || catalog.items.isEmpty
+          onPressed:
+              _busy ||
+                  catalog == null ||
+                  catalog.items.isEmpty ||
+                  !_qualificationMembershipActive ||
+                  _qualificationRegionCode == null ||
+                  _qualificationCityCode == null ||
+                  _qualificationAreaCode == null
               ? null
               : _submitQualification,
           child: const Text('Submit qualification'),
         ),
+        if (_qualificationMarketEnabled == false)
+          Text(
+            'Market ${catalog?.market ?? ''} is disabled. Enrollment is unavailable.',
+          ),
         if (catalog == null || catalog.items.isEmpty)
           const Text(
             'Published service categories are unavailable. Refresh and retry before submitting.',
@@ -778,9 +867,6 @@ class _ProfessionalAppState extends State<ProfessionalApp>
       ],
     );
   }
-
-  String? _required(String? value) =>
-      value == null || value.trim().isEmpty ? 'This field is required.' : null;
 
   String? _validDate(String? value) {
     if (value == null || value.trim().isEmpty)
@@ -1139,7 +1225,7 @@ class _ProfessionalAppState extends State<ProfessionalApp>
         ),
         const SizedBox(height: 12),
         const Text(
-          'Qualification and initial availability are server-managed. The current public API does not expose editing or listing individual availability windows.',
+          'Manage market enrollment, service areas and availability from the Management tab. Qualification and dispatch eligibility remain server-managed.',
         ),
       ],
     );

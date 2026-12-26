@@ -32,6 +32,7 @@ type MarketConfig struct {
 	Enabled       bool     `json:"enabled"`
 	Version       int      `json:"version"`
 	Locales       []string `json:"locales"`
+	TrafficClass  string   `json:"traffic_class"`
 }
 
 const platformTenantID = "platform"
@@ -41,9 +42,9 @@ const platformTenantID = "platform"
 func loadMarketConfigTx(ctx context.Context, tx pgx.Tx, code string) (*MarketConfig, error) {
 	var config MarketConfig
 	err := tx.QueryRow(ctx, `
-		SELECT code,default_locale,currency,timezone,policy_version,enabled,version
+		SELECT code,default_locale,currency,timezone,policy_version,enabled,version,COALESCE(traffic_class,'')
 		FROM markets WHERE code=$1 FOR UPDATE
-	`, code).Scan(&config.Code,&config.DefaultLocale,&config.Currency,&config.Timezone,&config.PolicyVersion,&config.Enabled,&config.Version)
+	`, code).Scan(&config.Code,&config.DefaultLocale,&config.Currency,&config.Timezone,&config.PolicyVersion,&config.Enabled,&config.Version,&config.TrafficClass)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -81,6 +82,7 @@ func (s *Store) SaveMarket(ctx context.Context, actor Actor, config MarketConfig
 	config.Currency=strings.ToUpper(strings.TrimSpace(config.Currency))
 	config.Timezone=strings.TrimSpace(config.Timezone)
 	config.PolicyVersion=strings.TrimSpace(config.PolicyVersion)
+	if config.TrafficClass != "" && !validTrafficClass(config.TrafficClass) { return MarketConfig{},ErrInvalidTrafficClass }
 	// Market definitions are global, not tenant-owned. Authorization is checked
 	// against the platform tenant in the same transaction as the configuration write.
 	if !marketCodePattern.MatchString(config.Code) || !marketLocalePattern.MatchString(config.DefaultLocale) ||
@@ -106,15 +108,22 @@ func (s *Store) SaveMarket(ctx context.Context, actor Actor, config MarketConfig
 	}
 	before,err:=loadMarketConfigTx(ctx,tx,config.Code)
 	if err!=nil { return MarketConfig{},fmt.Errorf("read previous market config: %w",err) }
+	if before == nil {
+		if !validTrafficClass(config.TrafficClass) { return MarketConfig{},ErrInvalidTrafficClass }
+	} else {
+		if config.TrafficClass == "" { config.TrafficClass = before.TrafficClass }
+		if config.TrafficClass != before.TrafficClass { return MarketConfig{},ErrTrafficClassImmutable }
+	}
 	err=tx.QueryRow(ctx,`
-		INSERT INTO markets(code,default_locale,currency,timezone,policy_version,enabled)
-		VALUES($1,$2,$3,$4,$5,$6)
+		INSERT INTO markets(code,default_locale,currency,timezone,policy_version,enabled,traffic_class)
+		VALUES($1,$2,$3,$4,$5,$6,NULLIF($7,''))
 		ON CONFLICT(code) DO UPDATE SET
 			default_locale=EXCLUDED.default_locale,currency=EXCLUDED.currency,
 			timezone=EXCLUDED.timezone,policy_version=EXCLUDED.policy_version,
-			enabled=EXCLUDED.enabled,version=markets.version+1,updated_at=now()
+			enabled=EXCLUDED.enabled,traffic_class=EXCLUDED.traffic_class,
+			version=markets.version+1,updated_at=now()
 		RETURNING version
-	`,config.Code,config.DefaultLocale,config.Currency,config.Timezone,config.PolicyVersion,config.Enabled).Scan(&config.Version)
+	`,config.Code,config.DefaultLocale,config.Currency,config.Timezone,config.PolicyVersion,config.Enabled,config.TrafficClass).Scan(&config.Version)
 	if err!=nil { return MarketConfig{},fmt.Errorf("save market: %w",err) }
 	localeList:=make([]string,0,len(locales))
 	for locale:=range locales { localeList=append(localeList,locale) }
@@ -143,6 +152,14 @@ func (s *Store) SaveMarket(ctx context.Context, actor Actor, config MarketConfig
 	}
 	afterJSON,err:=json.Marshal(config)
 	if err!=nil { return MarketConfig{},fmt.Errorf("encode new market config: %w",err) }
+	if before == nil {
+		auditID, auditErr := newID()
+		if auditErr != nil { return MarketConfig{},auditErr }
+		if _,auditErr = tx.Exec(ctx, `
+			INSERT INTO market_traffic_class_audit(id,market_code,actor_identity_id,previous_traffic_class,new_traffic_class)
+			VALUES($1,$2,$3,NULL,$4)
+		`, auditID, config.Code, actor.SubjectID, config.TrafficClass); auditErr != nil { return MarketConfig{},fmt.Errorf("append initial market traffic class audit: %w",auditErr) }
+	}
 	if _,err=tx.Exec(ctx,`
 		INSERT INTO market_config_audit(
 			market_code,actor_tenant_id,actor_subject_id,actor_role,action,
@@ -159,9 +176,9 @@ func (s *Store) GetMarket(ctx context.Context, code string) (MarketConfig,error)
 	code=strings.ToUpper(strings.TrimSpace(code))
 	var config MarketConfig
 	err:=s.DB.QueryRow(ctx,`
-		SELECT code,default_locale,currency,timezone,policy_version,enabled,version
+		SELECT code,default_locale,currency,timezone,policy_version,enabled,version,COALESCE(traffic_class,'')
 		FROM markets WHERE code=$1
-	`,code).Scan(&config.Code,&config.DefaultLocale,&config.Currency,&config.Timezone,&config.PolicyVersion,&config.Enabled,&config.Version)
+	`,code).Scan(&config.Code,&config.DefaultLocale,&config.Currency,&config.Timezone,&config.PolicyVersion,&config.Enabled,&config.Version,&config.TrafficClass)
 	if errors.Is(err,pgx.ErrNoRows) { return MarketConfig{},ErrMarketUnavailable }
 	if err!=nil { return MarketConfig{},err }
 	if !config.Enabled { return MarketConfig{},ErrMarketUnavailable }

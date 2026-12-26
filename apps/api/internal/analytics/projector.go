@@ -15,6 +15,16 @@ import (
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/outbox"
 )
 
+func projectionEnvelopeErrorCode(domain outbox.DomainEvent) string {
+	if domain.Version != 1 {
+		return "unsupported_schema_version"
+	}
+	if outbox.ValidateDomainEvent(domain) != nil {
+		return "invalid_domain_event"
+	}
+	return ""
+}
+
 type Projector struct {
 	DB *pgxpool.Pool
 	ConsumerName string
@@ -38,13 +48,16 @@ var requiredEventDataFields = map[string][]string{
 	"provider.activated":{"provider_id"},
 	"provider.deactivated":{"provider_id"},
 	"provider.revoked":{"provider_id"},
+	"provider.service_area_changed":{"provider_id","service_area_id","action","region_code","city_code","area_code"},
+	"provider.service_area_baseline":{"provider_id","service_area_id","baseline_id","source_revision","catalog_version","catalog_revision","baseline_at","source_updated_at","region_code","city_code","area_code"},
+	"provider.service_area_coverage_attested":{"baseline_id","source_revision","catalog_version","catalog_revision","baseline_at"},
 	"dispatch.offer_created":{"offer_id","order_id","provider_id","expires_at"},
 	"dispatch.offer_declined":{"offer_id","order_id","provider_id"},
 	"dispatch.offer_expired":{"offer_id","order_id"},
 }
 
 var eventDataFields = map[string]map[string]struct{}{
-	"order.created": set("order_id","status","price_version_id","scheduled_at","service_form_version_id"),
+	"order.created": set("order_id","status","price_version_id","scheduled_at","service_form_version_id","regional_dimensions_status","region_code","city_code","area_code"),
 	"order.state_changed": set("order_id","from","to"),
 	"order.provider_assigned": set("order_id","provider_id","assignment_id","offer_id"),
 	"order.cancelled": set("order_id","from","to","cancellation_id"),
@@ -54,6 +67,9 @@ var eventDataFields = map[string]map[string]struct{}{
 	"provider.activated": set("provider_id"),
 	"provider.deactivated": set("provider_id"),
 	"provider.revoked": set("provider_id"),
+	"provider.service_area_changed": set("provider_id","service_area_id","action","region_code","city_code","area_code","active","version","previous_region_code","previous_city_code","previous_area_code","previous_active","previous_version"),
+	"provider.service_area_baseline": set("provider_id","service_area_id","baseline_id","source_revision","catalog_version","catalog_revision","baseline_at","source_updated_at","region_code","city_code","area_code","active","version"),
+	"provider.service_area_coverage_attested": set("baseline_id","source_revision","catalog_version","catalog_revision","baseline_at","source_high_watermark","expected_area_count"),
 	"dispatch.offer_created": set("offer_id","order_id","provider_id","expires_at"),
 	"dispatch.offer_declined": set("offer_id","order_id","provider_id"),
 	"dispatch.offer_expired": set("offer_id","order_id"),
@@ -71,6 +87,152 @@ func (p Projector) Consumer() outbox.Consumer {
 	return outbox.Consumer{DB:p.DB,Name:p.ConsumerName,Handler:p.Handle}
 }
 
+func providerServiceAreaEventErrorCode(domain outbox.DomainEvent) string {
+	if domain.Aggregate.Type != "provider_service_area" || strings.TrimSpace(domain.Aggregate.ID) == "" {
+		return "invalid_provider_service_area_aggregate"
+	}
+	var data providerSupplyEventData
+	if err := json.Unmarshal(domain.Data, &data); err != nil {
+		return "invalid_provider_service_area_data"
+	}
+	if reason := providerServiceAreaEventDataErrorCode(data); reason != "" {
+		return reason
+	}
+	if data.ServiceAreaID != domain.Aggregate.ID {
+		return "provider_service_area_identity_mismatch"
+	}
+	return ""
+}
+
+
+var (
+    providerServiceAreaBaselineIDPattern = regexp.MustCompile("^psa-[a-f0-9]{32}$")
+    providerServiceAreaSHA256Pattern = regexp.MustCompile("^[a-f0-9]{64}$")
+)
+
+type providerServiceAreaBaselineProjectionData struct {
+    ProviderID string `json:"provider_id"`
+    ServiceAreaID string `json:"service_area_id"`
+    BaselineID string `json:"baseline_id"`
+    SourceRevision string `json:"source_revision"`
+    CatalogVersion string `json:"catalog_version"`
+    CatalogRevision string `json:"catalog_revision"`
+    BaselineAt time.Time `json:"baseline_at"`
+    SourceUpdatedAt time.Time `json:"source_updated_at"`
+    RegionCode string `json:"region_code"`
+    CityCode string `json:"city_code"`
+    AreaCode string `json:"area_code"`
+    Active *bool `json:"active"`
+    Version *int `json:"version"`
+}
+
+type providerServiceAreaCoverageProjectionData struct {
+    BaselineID string `json:"baseline_id"`
+    SourceRevision string `json:"source_revision"`
+    CatalogVersion string `json:"catalog_version"`
+    CatalogRevision string `json:"catalog_revision"`
+    BaselineAt time.Time `json:"baseline_at"`
+    SourceHighWatermark *time.Time `json:"source_high_watermark"`
+    ExpectedAreaCount *int `json:"expected_area_count"`
+}
+
+func providerServiceAreaBaselineProjectionErrorCode(domain outbox.DomainEvent) string {
+    if domain.Aggregate.Type != "provider_service_area_baseline" || strings.TrimSpace(domain.Aggregate.ID) == "" {
+        return "invalid_provider_service_area_baseline_aggregate"
+    }
+    var data providerServiceAreaBaselineProjectionData
+    if err := json.Unmarshal(domain.Data,&data); err != nil {
+        return "invalid_provider_service_area_baseline_data"
+    }
+    if strings.TrimSpace(data.ProviderID)=="" || len(data.ProviderID)>120 ||
+        strings.TrimSpace(data.ServiceAreaID)=="" || len(data.ServiceAreaID)>120 ||
+        data.ServiceAreaID!=domain.Aggregate.ID {
+        return "invalid_provider_service_area_baseline_identity"
+    }
+    if !providerServiceAreaBaselineIDPattern.MatchString(data.BaselineID) ||
+        !providerServiceAreaSHA256Pattern.MatchString(data.SourceRevision) ||
+        !providerServiceAreaSHA256Pattern.MatchString(data.CatalogRevision) ||
+        strings.TrimSpace(data.CatalogVersion)=="" || len(data.CatalogVersion)>120 {
+        return "invalid_provider_service_area_baseline_revision"
+    }
+    if data.BaselineAt.IsZero() || !data.BaselineAt.Equal(domain.OccurredAt) ||
+        data.SourceUpdatedAt.IsZero() || data.SourceUpdatedAt.After(data.BaselineAt) {
+        return "invalid_provider_service_area_baseline_time"
+    }
+    if data.Active==nil || data.Version==nil || *data.Version<1 {
+        return "invalid_provider_service_area_baseline_state"
+    }
+    for _,code := range []string{data.RegionCode,data.CityCode,data.AreaCode} {
+        if strings.TrimSpace(code)!=code || !geographyNodeCodePattern.MatchString(code) {
+            return "invalid_provider_service_area_baseline_geography"
+        }
+    }
+    return ""
+}
+
+func providerServiceAreaCoverageProjectionErrorCode(domain outbox.DomainEvent) string {
+    if domain.Aggregate.Type != "provider_service_area_coverage" || strings.TrimSpace(domain.Aggregate.ID) == "" {
+        return "invalid_provider_service_area_coverage_aggregate"
+    }
+    var data providerServiceAreaCoverageProjectionData
+    if err := json.Unmarshal(domain.Data,&data); err != nil {
+        return "invalid_provider_service_area_coverage_data"
+    }
+    if !providerServiceAreaBaselineIDPattern.MatchString(data.BaselineID) || data.BaselineID!=domain.Aggregate.ID ||
+        !providerServiceAreaSHA256Pattern.MatchString(data.SourceRevision) ||
+        !providerServiceAreaSHA256Pattern.MatchString(data.CatalogRevision) ||
+        strings.TrimSpace(data.CatalogVersion)=="" || len(data.CatalogVersion)>120 {
+        return "invalid_provider_service_area_coverage_revision"
+    }
+    if data.BaselineAt.IsZero() || !data.BaselineAt.Equal(domain.OccurredAt) ||
+        data.ExpectedAreaCount==nil || *data.ExpectedAreaCount<0 || *data.ExpectedAreaCount>10000 {
+        return "invalid_provider_service_area_coverage_count_or_time"
+    }
+    if data.SourceHighWatermark!=nil && (data.SourceHighWatermark.IsZero() || data.SourceHighWatermark.After(data.BaselineAt)) {
+        return "invalid_provider_service_area_coverage_high_watermark"
+    }
+    return ""
+}
+
+func orderCreatedRegionalDataErrorCode(raw json.RawMessage) (bool,string) {
+	var data map[string]json.RawMessage
+	if err:=json.Unmarshal(raw,&data);err!=nil { return false,"invalid_order_created_data" }
+	var scheduledAt string
+	if err:=json.Unmarshal(data["scheduled_at"],&scheduledAt);err!=nil {
+		return false,"invalid_order_scheduled_at"
+	}
+	if _,err:=time.Parse(time.RFC3339Nano,scheduledAt);err!=nil {
+		return false,"invalid_order_scheduled_at"
+	}
+	regionRaw,hasRegion:=data["region_code"]
+	cityRaw,hasCity:=data["city_code"]
+	areaRaw,hasArea:=data["area_code"]
+	hasAny:=hasRegion||hasCity||hasArea
+	statusRaw,hasStatus:=data["regional_dimensions_status"]
+	if !hasStatus {
+		if hasAny { return false,"missing_regional_dimensions_status" }
+		return false,""
+	}
+	var status string
+	if err:=json.Unmarshal(statusRaw,&status);err!=nil { return false,"invalid_regional_dimensions_status" }
+	switch status {
+	case "catalog_unavailable","node_unavailable":
+		if hasAny { return false,"unvalidated_regional_dimensions_present" }
+		return false,""
+	case "validated":
+		if !hasRegion||!hasCity||!hasArea { return false,"incomplete_regional_dimensions" }
+		for key,rawValue:=range map[string]json.RawMessage{"region_code":regionRaw,"city_code":cityRaw,"area_code":areaRaw} {
+			var value string
+			if err:=json.Unmarshal(rawValue,&value);err!=nil || value!=strings.TrimSpace(value) || !geographyNodeCodePattern.MatchString(value) {
+				return false,"invalid_"+key
+			}
+		}
+		return true,""
+	default:
+		return false,"invalid_regional_dimensions_status"
+	}
+}
+
 func (p Projector) Handle(ctx context.Context,tx pgx.Tx,event outbox.Event) error {
 	if strings.TrimSpace(p.GenerationID)=="" { return errors.New("analytics generation ID is required") }
 	var domain outbox.DomainEvent
@@ -80,11 +242,8 @@ func (p Projector) Handle(ctx context.Context,tx pgx.Tx,event outbox.Event) erro
 	if strings.TrimSpace(p.TenantID)!="" && strings.TrimSpace(domain.TenantID)!="" && strings.TrimSpace(domain.TenantID)!=strings.TrimSpace(p.TenantID) {
 		return errors.New("analytics event tenant does not match projection tenant")
 	}
-	if outbox.ValidateDomainEvent(domain)!=nil {
-		return p.quarantine(ctx,tx,event,"invalid_domain_event")
-	}
-	if domain.Version!=1 {
-		return p.quarantine(ctx,tx,event,"unsupported_schema_version")
+	if reason:=projectionEnvelopeErrorCode(domain); reason!="" {
+		return p.quarantine(ctx,tx,event,reason)
 	}
 	if domain.Type!=event.EventType || domain.Aggregate.Type!=event.AggregateType || domain.Aggregate.ID!=event.AggregateID {
 		return p.quarantine(ctx,tx,event,"outbox_envelope_mismatch")
@@ -140,6 +299,39 @@ func (p Projector) Handle(ctx context.Context,tx pgx.Tx,event outbox.Event) erro
 		var providerID string
 		if json.Unmarshal(fields["provider_id"],&providerID)!=nil || providerID=="" || providerID!=domain.Aggregate.ID {
 			return p.quarantine(ctx,tx,event,"provider_identity_mismatch")
+		}
+	}
+
+	if domain.Type == "provider.service_area_changed" {
+		if marketCode == "" || trafficClass == "" {
+			return p.quarantine(ctx, tx, event, "missing_provider_supply_metadata")
+		}
+		if reason := providerServiceAreaEventErrorCode(domain); reason != "" {
+			return p.quarantine(ctx, tx, event, reason)
+		}
+	}
+
+	if domain.Type == "provider.service_area_baseline" {
+		if marketCode == "" || trafficClass == "" {
+			return p.quarantine(ctx, tx, event, "missing_provider_supply_metadata")
+		}
+		if reason := providerServiceAreaBaselineProjectionErrorCode(domain); reason != "" {
+			return p.quarantine(ctx, tx, event, reason)
+		}
+	}
+
+	if domain.Type == "provider.service_area_coverage_attested" {
+		if marketCode == "" || trafficClass == "" {
+			return p.quarantine(ctx, tx, event, "missing_provider_supply_metadata")
+		}
+		if reason := providerServiceAreaCoverageProjectionErrorCode(domain); reason != "" {
+			return p.quarantine(ctx, tx, event, reason)
+		}
+	}
+
+	if domain.Type=="order.created" {
+		if _,reason:=orderCreatedRegionalDataErrorCode(domain.Data);reason!="" {
+			return p.quarantine(ctx,tx,event,reason)
 		}
 	}
 

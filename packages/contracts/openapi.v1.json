@@ -8691,15 +8691,7 @@
             }
           },
           {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": false,
-            "description": "Required when geocoder_id is supplied; the same key is reused for safe provider retries.",
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200
-            }
+            "$ref": "#/components/parameters/IdempotencyKey"
           }
         ],
         "requestBody": {
@@ -8713,8 +8705,18 @@
           }
         },
         "responses": {
+          "200": {
+            "description": "Idempotent replay receipt. No address content is re-read or returned.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedAddressCommandReceiptResponse"
+                }
+              }
+            }
+          },
           "201": {
-            "description": "Created address",
+            "description": "Created address; an identical replay returns a non-PII receipt with HTTP 200.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8731,6 +8733,9 @@
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
           },
           "422": {
             "$ref": "#/components/responses/Unprocessable"
@@ -8784,15 +8789,7 @@
             }
           },
           {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": false,
-            "description": "Required when geocoder_id is supplied; the same key is reused for safe provider retries.",
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200
-            }
+            "$ref": "#/components/parameters/IdempotencyKey"
           }
         ],
         "requestBody": {
@@ -8807,11 +8804,21 @@
         },
         "responses": {
           "200": {
-            "description": "Updated address",
+            "description": "Updated address response. On an identical Idempotency-Key replay, the response body is the minimal receipt described by x-idempotency-replay; address content is not re-read or returned.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SavedAddressResponse"
+                }
+              }
+            },
+            "x-idempotency-replay": {
+              "status": 200,
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/SavedAddressCommandReceiptResponse"
+                  }
                 }
               }
             }
@@ -8879,11 +8886,27 @@
               "type": "string",
               "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
           }
         ],
         "responses": {
+          "200": {
+            "description": "Idempotent replay receipt. No address content is re-read or returned.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedAddressCommandReceiptResponse"
+                }
+              }
+            }
+          },
           "204": {
             "description": "Address deleted"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -8947,18 +8970,34 @@
               "type": "string",
               "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
           }
         ],
         "responses": {
           "200": {
-            "description": "Default address selected",
+            "description": "Default selection response. On an identical Idempotency-Key replay, the response body is the minimal receipt described by x-idempotency-replay.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DefaultSavedAddressResponse"
                 }
               }
+            },
+            "x-idempotency-replay": {
+              "status": 200,
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/SavedAddressCommandReceiptResponse"
+                  }
+                }
+              }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -10751,6 +10790,796 @@
         },
         "operationId": "pauseProfessionalAvailability"
       }
+    },
+    "/v1/platform/markets/{market_code}/traffic-class": {
+      "get": {
+        "tags": [
+          "Platform configuration"
+        ],
+        "summary": "Read platform-owned market traffic classification",
+        "operationId": "getPlatformMarketTrafficClass",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "market_code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 8,
+              "pattern": "^[A-Z]{2,8}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current classification; null means the legacy market remains unclassified and emits no provider-supply facts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketTrafficClassResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Market configuration storage is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Requires an active platform operator membership and the market:configure grant. The classification is global market configuration; tenant, professional, and client identities cannot read it through this platform route."
+      },
+      "put": {
+        "tags": [
+          "Platform configuration"
+        ],
+        "summary": "Set a market traffic classification once",
+        "operationId": "setPlatformMarketTrafficClass",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "market_code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 8,
+              "pattern": "^[A-Z]{2,8}$"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarketTrafficClassRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Classification set or idempotently confirmed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketTrafficClassResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "description": "Unsupported traffic classification.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Market configuration storage is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Requires an active platform operator membership and the market:configure grant. Allowed values are production, demo, and test. Existing NULL classifications may be set once; an already configured market cannot be reclassified. New markets must provide traffic_class in their market configuration; there is no production default."
+      }
+    },
+    "/v1/notification-preferences": {
+      "get": {
+        "summary": "Read the authenticated customer's or professional's exact-scope transactional notification preference",
+        "operationId": "get_transactional_notification_preference",
+        "tags": [
+          "Notifications"
+        ],
+        "parameters": [
+          {
+            "name": "market_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z]{2,8}$"
+            }
+          },
+          {
+            "name": "locale",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "configured=false and preference=null means no explicit preference; no default opt-in is applied.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransactionalNotificationPreference"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      },
+      "put": {
+        "summary": "Set the authenticated customer's or professional's exact-scope transactional notification preference",
+        "operationId": "set_transactional_notification_preference",
+        "tags": [
+          "Notifications"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransactionalNotificationPreferenceInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Explicit transactional preference persisted for the authenticated recipient.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransactionalNotificationPreference"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/operator/dispatch/capacity": {
+      "post": {
+        "summary": "Open or close a tenant-scoped service-region capacity window",
+        "operationId": "set_dispatch_capacity_scope",
+        "tags": [
+          "Marketplace"
+        ],
+        "description": "Requires an active same-tenant operator and the explicit dispatch:capacity:manage grant. Tenant identity is derived from the authenticated session. Every versioned change records an append-only audit event. The expected_version is zero for creation and the current version for updates. Region, city and area codes must form an active hierarchical path in the market geography catalog.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DispatchCapacityScopeInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Capacity scope updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DispatchCapacityScopeResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Capacity scope created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DispatchCapacityScopeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "description": "Service region, city or area is unavailable in the active market geography catalog"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Capacity schema is not installed yet"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          }
+        ]
+      },
+      "get": {
+        "summary": "List capacity scopes for the authenticated operator tenant",
+        "operationId": "list_dispatch_capacity_scopes",
+        "tags": [
+          "Marketplace"
+        ],
+        "description": "Returns at most 100 scopes for the authenticated operator tenant. Tenant identity is derived from the session; an optional market_code narrows the result. Requires the explicit dispatch:capacity:manage grant.",
+        "parameters": [
+          {
+            "name": "market_code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 8,
+              "pattern": "^[A-Z]{2,8}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tenant-scoped capacity scopes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DispatchCapacityScopeListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Capacity schema is not installed yet"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/growth/referrals/tokens": {
+      "post": {
+        "summary": "Issue a tenant-scoped referral token",
+        "operationId": "create_referral_token",
+        "tags": [
+          "Growth"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReferralTokenCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Token created; raw token is returned once.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferralTokenCreated"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "503": {
+            "description": "Growth referral service unavailable."
+          }
+        }
+      }
+    },
+    "/v1/growth/referrals/tokens/{token_id}": {
+      "delete": {
+        "summary": "Disable an owned referral token",
+        "operationId": "disable_referral_token",
+        "tags": [
+          "Growth"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "token_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Token disabled."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "description": "Growth referral service unavailable."
+          }
+        }
+      }
+    },
+    "/v1/growth/referrals/validate": {
+      "post": {
+        "summary": "Validate a referral token for the authenticated customer",
+        "operationId": "validate_referral_token",
+        "tags": [
+          "Growth"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReferralTokenValidate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Token is valid for this tenant and customer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferralTokenValidation"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "description": "Token is unknown, expired, disabled or self-referral.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferralTokenValidation"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Growth referral service unavailable."
+          }
+        }
+      }
+    },
+    "/v1/auth/privacy/exports": {
+      "post": {
+        "summary": "Create or replay an authenticated subject privacy export request",
+        "operationId": "create_identity_privacy_export",
+        "tags": [
+          "Identity"
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Caller-supplied idempotency key. It is hashed before persistence and is never stored in raw form.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Request accepted; inspect its per-class state for completion or blocked work.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyRequestResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Required export policy, adapter inventory, or private encrypted storage is not configured."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/auth/privacy/deletions": {
+      "post": {
+        "summary": "Create or replay an authenticated subject privacy deletion request",
+        "operationId": "create_identity_privacy_deletion",
+        "tags": [
+          "Identity"
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Caller-supplied idempotency key. It is hashed before persistence and is never stored in raw form.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Request accepted; blocked or partial outcomes remain retryable and are not represented as complete.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyRequestResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "A complete versioned deletion policy and every owning adapter are required."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/auth/privacy/requests/{request_id}": {
+      "get": {
+        "summary": "Read a privacy request owned by the authenticated identity",
+        "operationId": "get_identity_privacy_request",
+        "tags": [
+          "Identity"
+        ],
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Subject-scoped request status and bounded per-class outcomes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyRequestResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/auth/privacy/exports/{request_id}": {
+      "get": {
+        "summary": "Download an unexpired privacy export for the authenticated subject",
+        "operationId": "download_identity_privacy_export",
+        "tags": [
+          "Identity"
+        ],
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authenticated, non-cacheable JSON export. The private storage reference and encryption key reference are never returned.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Private encrypted export storage is not configured."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -10837,6 +11666,13 @@
           "saved_address_id": {
             "type": "string",
             "description": "Optional owned saved address to snapshot atomically into the order."
+          },
+          "referral_token": {
+            "type": "string",
+            "minLength": 43,
+            "maxLength": 43,
+            "pattern": "^[A-Za-z0-9_-]{43}$",
+            "description": "Optional tenant-scoped referral token. The request idempotency fingerprint includes this value; changing it on replay conflicts."
           }
         }
       },
@@ -15619,6 +16455,508 @@
             "description": "0 when no schedule exists."
           }
         }
+      },
+      "MarketTrafficClassRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "traffic_class"
+        ],
+        "properties": {
+          "traffic_class": {
+            "type": "string",
+            "enum": [
+              "production",
+              "demo",
+              "test"
+            ]
+          }
+        }
+      },
+      "MarketTrafficClassResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "market_code",
+          "traffic_class"
+        ],
+        "properties": {
+          "market_code": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 8,
+            "pattern": "^[A-Z]{2,8}$"
+          },
+          "traffic_class": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "production",
+              "demo",
+              "test",
+              null
+            ]
+          }
+        }
+      },
+      "SavedAddressCommandReceipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "address_id",
+          "replayed"
+        ],
+        "properties": {
+          "address_id": {
+            "type": "string",
+            "description": "Opaque saved-address identifier."
+          },
+          "replayed": {
+            "type": "boolean",
+            "description": "True when this response is an idempotent replay."
+          }
+        }
+      },
+      "SavedAddressCommandReceiptResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "receipt"
+        ],
+        "properties": {
+          "receipt": {
+            "$ref": "#/components/schemas/SavedAddressCommandReceipt"
+          }
+        }
+      },
+      "TransactionalNotificationPreferenceInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "market_id",
+          "locale",
+          "enabled"
+        ],
+        "properties": {
+          "market_id": {
+            "type": "string",
+            "pattern": "^[A-Z]{2,8}$"
+          },
+          "locale": {
+            "type": "string",
+            "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "TransactionalNotificationPreference": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "market_id",
+          "locale",
+          "configured",
+          "preference"
+        ],
+        "properties": {
+          "market_id": {
+            "type": "string",
+            "pattern": "^[A-Z]{2,8}$"
+          },
+          "locale": {
+            "type": "string",
+            "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$"
+          },
+          "configured": {
+            "type": "boolean"
+          },
+          "preference": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Null until an explicit preference is stored; no default opt-in or opt-out is inferred."
+          }
+        }
+      },
+      "DispatchCapacityScopeInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "market_code",
+          "category_id",
+          "region_code",
+          "city_code",
+          "area_code",
+          "open",
+          "effective_from",
+          "effective_until",
+          "reason",
+          "expected_version"
+        ],
+        "properties": {
+          "market_code": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 8,
+            "pattern": "^[A-Z]{2,8}$"
+          },
+          "category_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "region_code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$"
+          },
+          "city_code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$"
+          },
+          "area_code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$"
+          },
+          "open": {
+            "type": "boolean"
+          },
+          "effective_from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "effective_until": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "DispatchCapacityScopeResponse": {
+        "type": "object",
+        "required": [
+          "scope"
+        ],
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/DispatchCapacityScope"
+          }
+        }
+      },
+      "DispatchCapacityScope": {
+        "type": "object",
+        "required": [
+          "id",
+          "tenant_id",
+          "market_code",
+          "category_id",
+          "region_code",
+          "city_code",
+          "area_code",
+          "status",
+          "effective_from",
+          "effective_until",
+          "reason",
+          "version",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "tenant_id": {
+            "type": "string"
+          },
+          "market_code": {
+            "type": "string"
+          },
+          "category_id": {
+            "type": "string"
+          },
+          "region_code": {
+            "type": "string",
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$"
+          },
+          "city_code": {
+            "type": "string",
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$"
+          },
+          "area_code": {
+            "type": "string",
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "closed"
+            ]
+          },
+          "effective_from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "effective_until": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DispatchCapacityScopeListResponse": {
+        "type": "object",
+        "required": [
+          "scopes"
+        ],
+        "properties": {
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DispatchCapacityScope"
+            }
+          }
+        }
+      },
+      "ReferralTokenCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expires_at"
+        ],
+        "properties": {
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Explicit future expiry; no implicit lifetime is applied."
+          }
+        }
+      },
+      "ReferralTokenCreated": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "token_id",
+          "token",
+          "expires_at"
+        ],
+        "properties": {
+          "token_id": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string",
+            "minLength": 43,
+            "maxLength": 43,
+            "pattern": "^[A-Za-z0-9_-]{43}$",
+            "description": "Opaque token returned once; only its digest is stored."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ReferralTokenValidate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 43,
+            "maxLength": 43,
+            "pattern": "^[A-Za-z0-9_-]{43}$"
+          }
+        }
+      },
+      "ReferralTokenValidation": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "valid"
+        ],
+        "properties": {
+          "valid": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PrivacyRequestClass": {
+        "type": "object",
+        "required": [
+          "data_class",
+          "disposition",
+          "status"
+        ],
+        "properties": {
+          "data_class": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "disposition": {
+            "type": "string",
+            "enum": [
+              "export",
+              "delete",
+              "anonymize",
+              "retain"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "completed",
+              "retained",
+              "blocked",
+              "failed"
+            ]
+          },
+          "record_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "content_sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "reason_category": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "legal_basis_ref": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "Opaque bounded reference; no free-form legal narrative or personal payload."
+          }
+        }
+      },
+      "PrivacyRequest": {
+        "type": "object",
+        "required": [
+          "id",
+          "subject_identity_id",
+          "actor_identity_id",
+          "type",
+          "inventory_version",
+          "policy_version",
+          "state",
+          "created_at",
+          "updated_at",
+          "classes"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "subject_identity_id": {
+            "type": "string"
+          },
+          "actor_identity_id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "export",
+              "deletion"
+            ]
+          },
+          "inventory_version": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "policy_version": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "processing",
+              "blocked",
+              "partial",
+              "completed",
+              "failed"
+            ]
+          },
+          "result_sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "failure_reason_category": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "completed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "classes": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/PrivacyRequestClass"
+            }
+          }
+        }
+      },
+      "PrivacyRequestResponse": {
+        "type": "object",
+        "required": [
+          "request"
+        ],
+        "properties": {
+          "request": {
+            "$ref": "#/components/schemas/PrivacyRequest"
+          }
+        }
       }
     },
     "responses": {
@@ -15712,7 +17050,8 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 200
-        }
+        },
+        "description": "Required for every saved-address create, update, delete and default mutation. Reusing a key with a different request returns HTTP 409."
       },
       "SessionTransport": {
         "name": "X-Session-Transport",

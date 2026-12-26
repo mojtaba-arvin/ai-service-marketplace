@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/growth"
 )
 
 var (
@@ -27,6 +28,7 @@ var (
 	ErrServicePackageIdempotencyConflict = errors.New("service package idempotency key reused with different request")
 	ErrServiceSubscriptionNotFound = errors.New("service subscription not found")
 	ErrServiceSubscriptionStateConflict = errors.New("service subscription state conflict")
+	ErrServiceSubscriptionCancelled = errors.New("service subscription has been cancelled")
 	ErrServiceSubscriptionIdempotencyConflict = errors.New("service subscription idempotency key reused with different request")
 	ErrServiceSubscriptionSnapshotConflict = errors.New("customer approval does not match the presented subscription snapshot")
 	ErrServiceSubscriptionApprovalExpired = errors.New("service subscription approval window expired")
@@ -959,6 +961,11 @@ func transitionServiceSubscription(ctx context.Context, store *Store, actor Acto
 	`, current.ID, targetState, transitionID, actor.TenantID)
 	if err != nil {
 		return ServiceSubscriptionCommandResult{}, err
+	}
+	if targetState == "cancelled" {
+		if err = growth.CancelSubscriptionOccurrencesTx(ctx, tx, actor.TenantID, current.ID); err != nil {
+			return ServiceSubscriptionCommandResult{}, err
+		}
 	}
 	result, err := loadServiceSubscriptionTx(ctx, tx, current.ID, actor.TenantID, false)
 	if err != nil {

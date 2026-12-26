@@ -19,12 +19,13 @@ const (
 	IntervalYear  IntervalUnit = "year"
 )
 
+const ConsentPurposeRecurringServiceFulfillment = "recurring_service_fulfillment"
+
 var (
 	ErrInvalidRecurrencePolicy = errors.New("invalid recurrence policy")
 	ErrNonexistentLocalTime    = errors.New("recurrence resolves to a nonexistent local wall-clock time")
-	consentMarketPattern       = regexp.MustCompile(`^[A-Z]{2,8}$`)
-	consentLocalePattern       = regexp.MustCompile(`^[a-z]{2,3}(-[A-Z]{2})?$`)
-	consentPurposePattern      = regexp.MustCompile(`^[a-z][a-z0-9._-]{0,63}$`)
+	consentMarketPattern       = regexp.MustCompile("^[A-Z]{2,8}$")
+	consentLocalePattern       = regexp.MustCompile("^[a-z]{2,3}(-[A-Z]{2})?$")
 )
 
 // ConsentScope is part of the customer-approved recurrence policy. TenantID is
@@ -39,7 +40,7 @@ type ConsentScope struct {
 func (s ConsentScope) validate() bool {
 	return consentMarketPattern.MatchString(s.MarketID) &&
 		consentLocalePattern.MatchString(s.Locale) &&
-		consentPurposePattern.MatchString(s.Purpose)
+		s.Purpose == ConsentPurposeRecurringServiceFulfillment
 }
 
 // RecurrencePolicy is an immutable, explicitly versioned customer-approved
@@ -52,6 +53,8 @@ type RecurrencePolicy struct {
 	IntervalCount int          `json:"interval_count"`
 	TimeZone      string       `json:"time_zone"`
 	Consent       ConsentScope `json:"consent"`
+	FulfillmentContextOrderID string `json:"fulfillment_context_order_id"`
+	GeographyCatalogVersion string `json:"geography_catalog_version"`
 }
 
 func (p RecurrencePolicy) Validate() error {

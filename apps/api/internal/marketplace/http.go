@@ -12,6 +12,7 @@ import (
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/marketplace/b2bintegration"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/adapters"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/marketconfig"
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/messaging/notifications"
 )
 
 type SecurityTelemetry interface {
@@ -22,9 +23,13 @@ type OTPDelivery interface { SendOTP(ctx context.Context,phone,code,idempotencyK
 
 type Handler struct {
  Store *Store
+ Referrals ReferralAttributor
  Consent *consent.Service
+ NotificationPreferences notifications.TransactionalPreferenceStore
+ TestModeRole Role
  B2BCredentials *b2bintegration.CredentialService
  Evidence *EvidenceService
+ Privacy *PrivacyService
  SupportEscalationTemplates ApprovedTemplateResolver
  OTPCode string
  TestMode bool
@@ -53,6 +58,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request) {
  if strings.HasPrefix(r.URL.Path,"/v1/auth/") { w.Header().Set("Cache-Control","no-store") }
  if r.URL.Path==b2bCredentialRoute||strings.HasPrefix(r.URL.Path,b2bCredentialRoute+"/") { w.Header().Set("Cache-Control","no-store");w.Header().Set("Pragma","no-cache") }
  if !h.enforceCookieCSRF(w,r) { return }
+ if h.serveIdentityPrivacy(w,r) { return }
+ if h.serveNotificationPreferences(w,r) { return }
  if h.serveConsent(w,r) { return }
  if h.serveB2BCredentials(w,r) { return }
  if h.serveIncidentEvidence(w,r) { return }
@@ -62,9 +69,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request) {
  if h.serveSupportEscalation(w,r) { return }
  if h.serveProfessionalOfflineSync(w,r) { return }
  if h.serveSupportAgentPermissions(w,r) { return }
+	if h.serveDispatchForecast(w,r) { return }
+	if h.serveDispatchCapacity(w,r) { return }
  if h.serveIdentityMemberships(w,r) { return }
  if h.serveIdentityAddressRoutes(w,r) { return }
  if h.serveSupportTeams(w,r) { return }
+ if h.servePlatformMarketTrafficClass(w,r) { return }
  if h.serveMVP(w,r) { return }
  switch {
  case r.Method==http.MethodGet&&r.URL.Path=="/healthz":

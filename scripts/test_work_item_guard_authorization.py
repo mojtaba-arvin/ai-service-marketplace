@@ -17,6 +17,7 @@ from work_item_guard_authorization import (
     FORMATTER_PREVIEW_PR,
     BRANCH_MAINTENANCE_PATH,
     authorized_paths,
+    parse_issue_scoped_authorization,
     protected_paths,
 )
 
@@ -137,6 +138,76 @@ class AuthorizationTests(unittest.TestCase):
             )
         self.assertEqual(result, [])
         authorize.assert_not_called()
+
+    def test_parse_issue_scoped_authorization_requires_matching_issue_pr_sha_and_paths(self) -> None:
+        protected = [".github/workflows/bootstrap-cancel-closed-pr-runs.yml"]
+        pr_body = """Refs #1005
+Protected-Path-Authorization: v1
+Protected-Path-Issue: #1005
+Protected-Path-Base-SHA: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+Protected-Path-Head-SHA: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+Protected-Path-Paths: .github/workflows/bootstrap-cancel-closed-pr-runs.yml
+"""
+        issue_body = """Protected-Path-Authorization: v1
+Protected-Path-PR: #1006
+Protected-Path-Base-SHA: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+Protected-Path-Head-SHA: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+Protected-Path-Paths: .github/workflows/bootstrap-cancel-closed-pr-runs.yml
+"""
+        self.assertEqual(
+            parse_issue_scoped_authorization(
+                pr_body, issue_body, pr_number=1006,
+                head_ref="work/issue-1005-execution", protected=protected,
+                base_sha="a" * 40, head_sha="b" * 40,
+            ),
+            1005,
+        )
+
+    def test_parse_issue_scoped_authorization_rejects_mismatched_or_broad_paths(self) -> None:
+        protected = [".github/workflows/bootstrap-cancel-closed-pr-runs.yml"]
+        pr_body = """Refs #1005
+Protected-Path-Authorization: v1
+Protected-Path-Issue: #1005
+Protected-Path-Base-SHA: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+Protected-Path-Head-SHA: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+Protected-Path-Paths: .github/workflows/bootstrap-cancel-closed-pr-runs.yml;*
+"""
+        issue_body = """Protected-Path-Authorization: v1
+Protected-Path-PR: #1006
+Protected-Path-Base-SHA: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+Protected-Path-Head-SHA: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+Protected-Path-Paths: .github/workflows/bootstrap-cancel-closed-pr-runs.yml;*
+"""
+        self.assertIsNone(
+            parse_issue_scoped_authorization(
+                pr_body, issue_body, pr_number=1006,
+                head_ref="work/issue-1005-execution", protected=protected,
+                base_sha="a" * 40, head_sha="b" * 40,
+            )
+        )
+
+    def test_parse_issue_scoped_authorization_rejects_wrong_branch_issue(self) -> None:
+        pr_body = """Refs #1005
+Protected-Path-Authorization: v1
+Protected-Path-Issue: #1005
+Protected-Path-Base-SHA: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+Protected-Path-Head-SHA: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+Protected-Path-Paths: .github/workflows/bootstrap-cancel-closed-pr-runs.yml
+"""
+        issue_body = """Protected-Path-Authorization: v1
+Protected-Path-PR: #1006
+Protected-Path-Base-SHA: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+Protected-Path-Head-SHA: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+Protected-Path-Paths: .github/workflows/bootstrap-cancel-closed-pr-runs.yml
+"""
+        self.assertIsNone(
+            parse_issue_scoped_authorization(
+                pr_body, issue_body, pr_number=1006,
+                head_ref="work/issue-1004-execution",
+                protected=[".github/workflows/bootstrap-cancel-closed-pr-runs.yml"],
+                base_sha="a" * 40, head_sha="b" * 40,
+            )
+        )
 
     def test_exact_owner_authorization_allows_only_the_allowlisted_paths(self) -> None:
         self.assertEqual(self.authorize(self.allowed), sorted(self.allowed))

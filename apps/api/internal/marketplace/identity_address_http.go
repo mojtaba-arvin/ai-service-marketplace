@@ -72,8 +72,10 @@ func savedAddressHTTPStatus(err error) int {
 		return http.StatusForbidden
 	case errors.Is(err, ErrAddressNotFound):
 		return http.StatusNotFound
-	case errors.Is(err, ErrAddressReferenced):
+	case errors.Is(err, ErrAddressReferenced), errors.Is(err, ErrSavedAddressIdempotencyConflict):
 		return http.StatusConflict
+	case errors.Is(err, ErrSavedAddressIdempotencyKeyRequired):
+		return http.StatusBadRequest
 	case errors.Is(err, ErrInvalidAddress), errors.Is(err, marketconfig.ErrUnknownMarket),
 		errors.Is(err, marketconfig.ErrInvalidConfig):
 		return http.StatusUnprocessableEntity
@@ -148,16 +150,36 @@ func (h *Handler) serveCustomerAddresses(w http.ResponseWriter, r *http.Request,
 				writeError(w, http.StatusBadRequest, "invalid saved address payload")
 				return
 			}
+			idempotencyKey := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
+			if idempotencyKey == "" {
+				writeError(w, http.StatusBadRequest, "Idempotency-Key is required")
+				return
+			}
+			replay, found, lookupErr := h.Store.LookupSavedAddressCommand(r.Context(), actor, registry, market, locale,
+				"create", "", idempotencyKey, input.GeocoderID, input.SavedAddressInput)
+			if lookupErr != nil {
+				writeError(w, savedAddressHTTPStatus(lookupErr), "saved address could not be created")
+				return
+			}
+			if found {
+				writeJSON(w, http.StatusOK, map[string]any{"receipt": replay.Receipt})
+				return
+			}
 			geocoded, ok := h.savedAddressGeocode(w, r, market, locale, input.SavedAddressInput, input.GeocoderID)
 			if !ok {
 				return
 			}
-			item, createErr := h.Store.CreateSavedAddress(r.Context(), actor, registry, market, locale, input.SavedAddressInput, geocoded)
+			result, createErr := h.Store.MutateSavedAddress(r.Context(), actor, registry, market, locale,
+				"create", "", idempotencyKey, input.GeocoderID, input.SavedAddressInput, geocoded)
 			if createErr != nil {
 				writeError(w, savedAddressHTTPStatus(createErr), "saved address could not be created")
 				return
 			}
-			writeJSON(w, http.StatusCreated, map[string]any{"address": item})
+			if result.Replayed {
+				writeJSON(w, http.StatusOK, map[string]any{"receipt": result.Receipt})
+				return
+			}
+			writeJSON(w, result.StatusCode, map[string]any{"address": result.Address})
 			return
 		default:
 			writeError(w, http.StatusNotFound, "not found")
@@ -176,20 +198,51 @@ func (h *Handler) serveCustomerAddresses(w http.ResponseWriter, r *http.Request,
 				writeError(w, http.StatusBadRequest, "invalid saved address payload")
 				return
 			}
+			idempotencyKey := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
+			if idempotencyKey == "" {
+				writeError(w, http.StatusBadRequest, "Idempotency-Key is required")
+				return
+			}
+			replay, found, lookupErr := h.Store.LookupSavedAddressCommand(r.Context(), actor, registry, market, locale,
+				"update", addressID, idempotencyKey, input.GeocoderID, input.SavedAddressInput)
+			if lookupErr != nil {
+				writeError(w, savedAddressHTTPStatus(lookupErr), "saved address could not be updated")
+				return
+			}
+			if found {
+				writeJSON(w, http.StatusOK, map[string]any{"receipt": replay.Receipt})
+				return
+			}
 			geocoded, ok := h.savedAddressGeocode(w, r, market, locale, input.SavedAddressInput, input.GeocoderID)
 			if !ok {
 				return
 			}
-			item, updateErr := h.Store.UpdateSavedAddress(r.Context(), actor, registry, market, locale, addressID, input.SavedAddressInput, geocoded)
+			result, updateErr := h.Store.MutateSavedAddress(r.Context(), actor, registry, market, locale,
+				"update", addressID, idempotencyKey, input.GeocoderID, input.SavedAddressInput, geocoded)
 			if updateErr != nil {
 				writeError(w, savedAddressHTTPStatus(updateErr), "saved address could not be updated")
 				return
 			}
-			writeJSON(w, http.StatusOK, map[string]any{"address": item})
+			if result.Replayed {
+				writeJSON(w, http.StatusOK, map[string]any{"receipt": result.Receipt})
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"address": result.Address})
 			return
 		case r.Method == http.MethodDelete:
-			if deleteErr := h.Store.DeleteSavedAddress(r.Context(), actor, registry, market, locale, addressID); deleteErr != nil {
+			idempotencyKey := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
+			if idempotencyKey == "" {
+				writeError(w, http.StatusBadRequest, "Idempotency-Key is required")
+				return
+			}
+			result, deleteErr := h.Store.MutateSavedAddress(r.Context(), actor, registry, market, locale,
+				"delete", addressID, idempotencyKey, "", SavedAddressInput{}, nil)
+			if deleteErr != nil {
 				writeError(w, savedAddressHTTPStatus(deleteErr), "saved address could not be deleted")
+				return
+			}
+			if result.Replayed {
+				writeJSON(w, http.StatusOK, map[string]any{"receipt": result.Receipt})
 				return
 			}
 			w.WriteHeader(http.StatusNoContent)
@@ -197,8 +250,19 @@ func (h *Handler) serveCustomerAddresses(w http.ResponseWriter, r *http.Request,
 		}
 	}
 	if len(parts) == 5 && parts[3] != "" && parts[4] == "default" && r.Method == http.MethodPost {
-		if err = h.Store.SetDefaultSavedAddress(r.Context(), actor, registry, market, locale, parts[3]); err != nil {
-			writeError(w, savedAddressHTTPStatus(err), "default saved address could not be changed")
+		idempotencyKey := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
+		if idempotencyKey == "" {
+			writeError(w, http.StatusBadRequest, "Idempotency-Key is required")
+			return
+		}
+		result, defaultErr := h.Store.MutateSavedAddress(r.Context(), actor, registry, market, locale,
+			"default", parts[3], idempotencyKey, "", SavedAddressInput{}, nil)
+		if defaultErr != nil {
+			writeError(w, savedAddressHTTPStatus(defaultErr), "default saved address could not be changed")
+			return
+		}
+		if result.Replayed {
+			writeJSON(w, http.StatusOK, map[string]any{"receipt": result.Receipt})
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]bool{"is_default": true})

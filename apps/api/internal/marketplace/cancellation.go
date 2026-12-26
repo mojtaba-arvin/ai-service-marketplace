@@ -180,15 +180,35 @@ func (s *Store) CancelOrder(ctx context.Context,actor Actor,orderID,idempotencyK
 	if _,err=tx.Exec(ctx,`UPDATE orders SET status='cancelled',updated_at=now() WHERE id=$1 AND status=$2`,orderID,status); err!=nil {
 		return OrderCancellation{},err
 	}
+	var bookedProviderIdentity, bookedProviderBookingID string
+	providerErr := tx.QueryRow(ctx,`
+		SELECT b.id,p.identity_id
+		FROM provider_bookings b
+		JOIN provider_profiles p ON p.id=b.provider_id AND p.tenant_id=$2
+		WHERE b.order_id=$1 AND b.status='booked'
+		ORDER BY b.id
+		LIMIT 1
+		FOR SHARE OF b,p
+	`,orderID,actor.TenantID).Scan(&bookedProviderBookingID,&bookedProviderIdentity)
+	if providerErr != nil && !errors.Is(providerErr,pgx.ErrNoRows) {
+		return OrderCancellation{},providerErr
+	}
 	bookingTag,err:=tx.Exec(ctx,`UPDATE provider_bookings SET status='cancelled',updated_at=now() WHERE order_id=$1 AND status='booked'`,orderID)
 	if err!=nil { return OrderCancellation{},err }
+	locale,hasLocale,localeErr:=defaultNotificationLocaleTx(ctx,tx,*countryCode)
+	if localeErr!=nil { return OrderCancellation{},localeErr }
 	if bookingTag.RowsAffected()>0 {
-		bookingPayload,marshalErr:=json.Marshal(map[string]any{"order_id":orderID,"cancellation_id":id,"status":"cancelled"})
+		bookingPayload,marshalErr:=json.Marshal(map[string]any{"booking_id":bookedProviderBookingID,"order_id":orderID,"cancellation_id":id,"status":"cancelled"})
 		if marshalErr!=nil { return OrderCancellation{},marshalErr }
 		eventID,idErr:=newID()
 		if idErr!=nil { return OrderCancellation{},idErr }
 		if _,err=outbox.AppendDomainEvent(ctx,tx,outbox.DomainEvent{ID:eventID,Type:"provider.booking_cancelled",Version:1,OccurredAt:time.Now().UTC(),TenantID:actor.TenantID,Aggregate:outbox.EventAggregate{Type:"order",ID:orderID},Data:bookingPayload}); err!=nil {
 			return OrderCancellation{},err
+		}
+		if hasLocale && bookedProviderIdentity!="" {
+			if err=appendTransactionalNotification(ctx,tx,actor.TenantID,bookedProviderIdentity,*countryCode,locale,"provider.booking_cancellation",bookingPayload); err!=nil {
+				return OrderCancellation{},err
+			}
 		}
 	}
 	payload,marshalErr:=json.Marshal(map[string]any{"order_id":orderID,"from":status,"to":"cancelled","cancellation_id":id})
@@ -197,6 +217,13 @@ func (s *Store) CancelOrder(ctx context.Context,actor Actor,orderID,idempotencyK
 	if err!=nil { return OrderCancellation{},err }
 	if _,err=outbox.AppendDomainEvent(ctx,tx,outbox.DomainEvent{ID:eventID,Type:"order.cancelled",Version:1,OccurredAt:time.Now().UTC(),TenantID:actor.TenantID,Aggregate:outbox.EventAggregate{Type:"order",ID:orderID},Data:payload}); err!=nil {
 		return OrderCancellation{},err
+	}
+	if hasLocale {
+		notificationPayload,notificationErr:=json.Marshal(map[string]any{"order_id":orderID,"cancellation_id":id,"status":"cancelled"})
+		if notificationErr!=nil { return OrderCancellation{},notificationErr }
+		if err=appendTransactionalNotification(ctx,tx,actor.TenantID,customerID,*countryCode,locale,"order.cancellation",notificationPayload); err!=nil {
+			return OrderCancellation{},err
+		}
 	}
 	if err=tx.Commit(ctx); err!=nil { return OrderCancellation{},err }
 	return cancellation,nil

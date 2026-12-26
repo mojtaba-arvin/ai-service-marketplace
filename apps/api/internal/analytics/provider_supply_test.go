@@ -2,6 +2,7 @@ package analytics
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 )
@@ -109,4 +110,114 @@ func TestBuildProviderSupplySnapshotRejectsUnknownSourceMetadata(t *testing.T) {
 func TestBuildProviderSupplySnapshotRejectsInvalidInput(t *testing.T) {
 	_,err:=BuildProviderSupplySnapshot("","OM",time.Now(),true,false,0,nil)
 	if !errors.Is(err,ErrProviderSupplySnapshotInput) { t.Fatalf("missing tenant must be rejected: %v",err) }
+}
+
+
+func TestBuildRegionalProviderSupplySnapshotDeduplicatesAndTracksServiceAreaLifecycle(t *testing.T) {
+	base:=time.Date(2026,12,1,0,0,0,0,time.UTC)
+	baselineAt:=base.Add(2*time.Minute)
+	sourceUpdatedAt:=base.Add(time.Minute)
+	catalogRevision:=strings.Repeat("a",64)
+	baselineData:=providerSupplyEventData{
+		ProviderID:"provider-a",ServiceAreaID:"sa-1",RegionCode:"region-1",CityCode:"city-1",AreaCode:"area-1",
+		Active:true,Version:1,CatalogVersion:"geo-v1",CatalogRevision:catalogRevision,
+		BaselineAt:&baselineAt,SourceUpdatedAt:&sourceUpdatedAt,
+	}
+	baselineEvent:=RegionalProviderSupplyEvent{
+		ID:"baseline-row-1",TenantID:"tenant-1",MarketCode:"OM",TrafficClass:"production",
+		Type:"provider.service_area_baseline",OccurredAt:baselineAt,Data:baselineData,
+	}
+	sourceRevision,sourceHighWatermark,err:=providerSupplyBaselineSourceRevision(
+		"tenant-1","OM","production","geo-v1",catalogRevision,[]RegionalProviderSupplyEvent{baselineEvent},
+	)
+	if err!=nil{t.Fatal(err)}
+	baselineID:=providerSupplyBaselineID("tenant-1","OM",sourceRevision)
+	baselineEvent.Data.BaselineID=baselineID
+	baselineEvent.Data.SourceRevision=sourceRevision
+	attestation:=&RegionalProviderSupplyCoverageAttestation{
+		EventID:"coverage-marker-1",BaselineID:baselineID,SourceRevision:sourceRevision,
+		CatalogVersion:"geo-v1",CatalogRevision:catalogRevision,BaselineAt:baselineAt,
+		SourceHighWatermark:sourceHighWatermark,ExpectedAreaCount:1,
+	}
+	prev:=providerSupplyEventData{RegionCode:"region-1",CityCode:"city-1",AreaCode:"area-1",Active:true,Version:1}
+	prevInactive:=providerSupplyEventData{RegionCode:"region-2",CityCode:"city-2",AreaCode:"area-2",Active:false,Version:3}
+	makeLifecycle:=func(id,typ string,at time.Time)RegionalProviderSupplyEvent{
+		return RegionalProviderSupplyEvent{ID:id,TenantID:"tenant-1",MarketCode:"OM",TrafficClass:"production",Type:typ,OccurredAt:at,
+			Data:providerSupplyEventData{ProviderID:"provider-a"}}
+	}
+	makeArea:=func(id,action,region,city,area string,active bool,version int,at time.Time,previous *providerSupplyEventData)RegionalProviderSupplyEvent{
+		d:=providerSupplyEventData{ProviderID:"provider-a",ServiceAreaID:"sa-1",Action:action,RegionCode:region,CityCode:city,AreaCode:area,Active:active,Version:version}
+		if previous!=nil{d.PreviousRegionCode=previous.RegionCode;d.PreviousCityCode=previous.CityCode;d.PreviousAreaCode=previous.AreaCode;d.PreviousActive=&previous.Active;d.PreviousVersion=&previous.Version}
+		return RegionalProviderSupplyEvent{ID:id,TenantID:"tenant-1",MarketCode:"OM",TrafficClass:"production",Type:"provider.service_area_changed",OccurredAt:at,Data:d}
+	}
+	events:=[]RegionalProviderSupplyEvent{
+		makeLifecycle("v","provider.verified",base),makeLifecycle("a","provider.activated",base.Add(time.Minute)),
+		baselineEvent,
+		makeArea("move","updated","region-2","city-2","area-2",true,2,base.Add(3*time.Minute),&prev),
+		makeArea("deactivate","deactivated","region-2","city-2","area-2",false,3,base.Add(4*time.Minute),func()*providerSupplyEventData{x:=providerSupplyEventData{RegionCode:"region-2",CityCode:"city-2",AreaCode:"area-2",Active:true,Version:2};return &x}()),
+		makeArea("reactivate","reactivated","region-2","city-2","area-2",true,4,base.Add(5*time.Minute),&prevInactive),
+	}
+	old,err:=BuildRegionalProviderSupplySnapshot("tenant-1","OM","production","region-1","","",base.Add(time.Hour),true,false,0,attestation,events)
+	if err!=nil||old.Status!="available"||old.SourceCoverageStatus!="attested"||old.VerifiedActiveCount!=0{
+		t.Fatalf("moved provider must leave old region: %+v err=%v",old,err)
+	}
+	current,err:=BuildRegionalProviderSupplySnapshot("tenant-1","OM","production","region-2","","",base.Add(time.Hour),true,false,0,attestation,events)
+	if err!=nil||current.Status!="available"||current.VerifiedActiveCount!=1{
+		t.Fatalf("reactivated provider must count in new region: %+v err=%v",current,err)
+	}
+	emptyRegion,err:=BuildRegionalProviderSupplySnapshot("tenant-1","OM","production","region-3","","",base.Add(time.Hour),true,false,0,attestation,events)
+	if err!=nil||emptyRegion.Status!="available"||emptyRegion.VerifiedActiveCount!=0{
+		t.Fatalf("an attested market with no rows in this region must produce an available zero: %+v err=%v",emptyRegion,err)
+	}
+	closed,err:=BuildRegionalProviderSupplySnapshot("tenant-1","OM","production","region-2","","",base.Add(4*time.Minute+time.Second),true,false,0,attestation,events)
+	if err!=nil||closed.VerifiedActiveCount!=0{t.Fatalf("deactivation must remove regional supply: %+v err=%v",closed,err)}
+	unattested,err:=BuildRegionalProviderSupplySnapshot("tenant-1","OM","production","region-2","","",base.Add(time.Hour),true,false,0,nil,events)
+	if err!=nil||unattested.Status!="incomplete"||unattested.SourceCoverageStatus!="unattested"||unattested.VerifiedActiveCount!=1{
+		t.Fatalf("unattested source must expose provisional count as incomplete: %+v err=%v",unattested,err)}
+}
+
+func TestBuildRegionalProviderSupplySnapshotZeroRowBaselineIsUnavailable(t *testing.T) {
+	at:=time.Date(2026,12,1,0,0,0,0,time.UTC)
+	catalogRevision:=strings.Repeat("b",64)
+	sourceRevision,highWatermark,err:=providerSupplyBaselineSourceRevision("tenant-1","OM","production","geo-v1",catalogRevision,nil)
+	if err!=nil{t.Fatal(err)}
+	attestation:=&RegionalProviderSupplyCoverageAttestation{
+		EventID:"coverage-empty",BaselineID:providerSupplyBaselineID("tenant-1","OM",sourceRevision),
+		SourceRevision:sourceRevision,CatalogVersion:"geo-v1",CatalogRevision:catalogRevision,
+		BaselineAt:at,SourceHighWatermark:highWatermark,ExpectedAreaCount:0,
+	}
+	got,err:=BuildRegionalProviderSupplySnapshot("tenant-1","OM","production","region-1","","",at.Add(time.Hour),true,false,0,attestation,nil)
+	if err!=nil||got.Status!="unavailable"||got.SourceCoverageStatus!="attested"||
+		got.ExpectedAreaCount!=0||got.ObservedBaselineAreaCount!=0||got.VerifiedActiveCount!=0 {
+		t.Fatalf("zero-row baseline must be explicit but unavailable: %+v err=%v",got,err)
+	}
+}
+
+func TestBuildRegionalProviderSupplySnapshotRejectsBaselineRowCountMismatch(t *testing.T) {
+	at:=time.Date(2026,12,1,0,0,0,0,time.UTC)
+	updatedAt:=at.Add(-time.Minute)
+	catalogRevision:=strings.Repeat("c",64)
+	row:=RegionalProviderSupplyEvent{
+		ID:"baseline-row",TenantID:"tenant-1",MarketCode:"OM",TrafficClass:"production",
+		Type:"provider.service_area_baseline",OccurredAt:at,
+		Data:providerSupplyEventData{
+			ProviderID:"provider-a",ServiceAreaID:"sa-1",RegionCode:"region-1",CityCode:"city-1",AreaCode:"area-1",
+			Active:true,Version:1,CatalogVersion:"geo-v1",CatalogRevision:catalogRevision,
+			BaselineAt:&at,SourceUpdatedAt:&updatedAt,
+		},
+	}
+	revision,highWatermark,err:=providerSupplyBaselineSourceRevision("tenant-1","OM","production","geo-v1",catalogRevision,[]RegionalProviderSupplyEvent{row})
+	if err!=nil{t.Fatal(err)}
+	baselineID:=providerSupplyBaselineID("tenant-1","OM",revision)
+	row.Data.BaselineID=baselineID
+	row.Data.SourceRevision=revision
+	attestation:=&RegionalProviderSupplyCoverageAttestation{
+		EventID:"coverage-mismatch",BaselineID:baselineID,SourceRevision:revision,
+		CatalogVersion:"geo-v1",CatalogRevision:catalogRevision,BaselineAt:at,
+		SourceHighWatermark:highWatermark,ExpectedAreaCount:2,
+	}
+	got,err:=BuildRegionalProviderSupplySnapshot("tenant-1","OM","production","region-1","","",at.Add(time.Hour),true,false,0,attestation,[]RegionalProviderSupplyEvent{row})
+	if err!=nil||got.Status!="incomplete"||got.SourceCoverageStatus!="unattested"||got.SourceCoverageGapCount==0 {
+		t.Fatalf("baseline row-count mismatch must remain unattested: %+v err=%v",got,err)
+	}
 }

@@ -119,3 +119,65 @@ func TestScheduleCursorRejectsOrdinalOutsidePostgresBigint(t *testing.T) {
 		t.Fatalf("out-of-range ordinal error = %v, want ErrCursorExhausted", err)
 	}
 }
+
+
+func TestScheduleCursorFirstOrdinalAfterFindsFirstFutureWithoutCatchUp(t *testing.T) {
+	cursor := ScheduleCursor{
+		SubscriptionID: "subscription-1",
+		Policy: RecurrencePolicy{
+			Reference: "package-version-17",
+			Version: 1,
+			IntervalUnit: IntervalDay,
+			IntervalCount: 1,
+			TimeZone: "UTC",
+			Consent: testConsentScope(),
+		},
+		AnchorAt: time.Date(2026, time.January, 1, 9, 0, 0, 0, time.UTC),
+		NextOrdinal: 1,
+	}
+	resumedAt := cursor.AnchorAt.AddDate(0, 0, 10000).Add(time.Hour)
+	ordinal, nextAt, err := cursor.FirstOrdinalAfter(resumedAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ordinal != 10001 {
+		t.Fatalf("first future ordinal = %d, want 10001", ordinal)
+	}
+	if !nextAt.After(resumedAt) {
+		t.Fatalf("next occurrence %s is not after resume %s", nextAt, resumedAt)
+	}
+	previous, err := cursor.Policy.OccurrenceAt(cursor.AnchorAt, int64(ordinal-1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if previous.After(resumedAt) {
+		t.Fatalf("ordinal %d was skipped despite being after resume: %s", ordinal-1, previous)
+	}
+}
+
+func TestScheduleCursorFirstOrdinalAfterKeepsAlreadyFutureCursor(t *testing.T) {
+	cursor := ScheduleCursor{
+		SubscriptionID: "subscription-1",
+		Policy: RecurrencePolicy{
+			Reference: "package-version-17",
+			Version: 1,
+			IntervalUnit: IntervalWeek,
+			IntervalCount: 1,
+			TimeZone: "UTC",
+			Consent: testConsentScope(),
+		},
+		AnchorAt: time.Date(2026, time.January, 1, 9, 0, 0, 0, time.UTC),
+		NextOrdinal: 4,
+	}
+	current, err := cursor.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ordinal, nextAt, err := cursor.FirstOrdinalAfter(current.ScheduledAt.Add(-time.Second))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ordinal != cursor.NextOrdinal || !nextAt.Equal(current.ScheduledAt) {
+		t.Fatalf("future cursor changed: ordinal=%d next=%s", ordinal, nextAt)
+	}
+}
