@@ -224,13 +224,22 @@ func (s *Store) ReviewTrustCredential(ctx context.Context, actor Actor, credenti
 	`, record.ID, string(updated.Status), actor.SubjectID, updated.DecisionReason, now, actor.TenantID); err != nil {
 		return OperatorCredentialView{}, err
 	}
+	var evidenceAvailable bool
+	if err = tx.QueryRow(ctx, `
+		SELECT deletion_state <> 'deleted' AND
+			(retention_expires_at IS NULL OR retention_expires_at > now() OR legal_hold)
+		FROM trust_credential_evidence
+		WHERE id=$1 AND tenant_id=$2
+	`, record.EvidenceID, actor.TenantID).Scan(&evidenceAvailable); err != nil {
+		return OperatorCredentialView{}, err
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return OperatorCredentialView{}, err
 	}
 	record.Status = updated.Status
 	record.ReviewerIdentityID = &actor.SubjectID
 	record.DecisionReason = updated.DecisionReason
-	return operatorCredentialView(record, true), nil
+	return operatorCredentialView(record, evidenceAvailable), nil
 }
 
 func (s *Store) ReadTrustCredentialEvidence(ctx context.Context, actor Actor, credentialID string, evidence *EvidenceService) (string, []byte, error) {
