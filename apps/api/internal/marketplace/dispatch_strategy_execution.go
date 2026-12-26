@@ -13,8 +13,9 @@ import (
 // advanceSequentialDispatchRoundTx activates exactly one next candidate while
 // holding the round lock. Eligibility and trust are rechecked at activation time.
 func (s *Store) advanceSequentialDispatchRoundTx(ctx context.Context, tx pgx.Tx, roundID string) error {
-	var strategyType,tenantID,orderID,country,region,city,area string
+	var strategyType,tenantID,orderID,orderStatus,country,region,city,area string
 	var strategyConfigID *string
+	var assignedProviderID *string
 	var roundExpiresAt time.Time
 	var priceVersionID *string
 	var lockedOrderID string
@@ -25,14 +26,21 @@ func (s *Store) advanceSequentialDispatchRoundTx(ctx context.Context, tx pgx.Tx,
 	if errors.Is(err,pgx.ErrNoRows) { return ErrDispatchRoundNotFound }
 	if err!=nil { return err }
 	err=tx.QueryRow(ctx,`
-		SELECT r.strategy_type,r.strategy_config_id,r.expires_at,o.tenant_id,r.order_id,o.country_code,
+		SELECT r.strategy_type,r.strategy_config_id,r.expires_at,o.tenant_id,r.order_id,o.status,o.assigned_provider_id,o.country_code,
 			o.region_code,o.city_code,o.area_code,o.price_version_id
 		FROM dispatch_rounds r JOIN orders o ON o.id=r.order_id
 		WHERE r.id=$1 FOR UPDATE OF r
-	`,roundID).Scan(&strategyType,&strategyConfigID,&roundExpiresAt,&tenantID,&orderID,&country,&region,&city,&area,&priceVersionID)
+	`,roundID).Scan(&strategyType,&strategyConfigID,&roundExpiresAt,&tenantID,&orderID,&orderStatus,&assignedProviderID,&country,&region,&city,&area,&priceVersionID)
 	if errors.Is(err,pgx.ErrNoRows) { return ErrDispatchRoundNotFound }
 	if err!=nil { return err }
 	if strategyType!=string(DispatchStrategySequential) { return nil }
+	if assignedProviderID!=nil { return nil }
+	if orderStatus!="requested" && orderStatus!="accepted" { return nil }
+	if orderStatus=="accepted" {
+		var released bool
+		if err=tx.QueryRow(ctx,`SELECT EXISTS(SELECT 1 FROM dispatch_assignment_releases WHERE order_id=$1 AND tenant_id=$2)`,orderID,tenantID).Scan(&released);err!=nil { return err }
+		if !released { return nil }
+	}
 	now:=time.Now().UTC()
 	if !now.Before(roundExpiresAt) { return nil }
 	if priceVersionID==nil { return ErrProviderUnavailable }
