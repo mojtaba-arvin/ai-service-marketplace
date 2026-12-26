@@ -541,7 +541,7 @@ func TestGrowthRecurrencePersistenceAndOccurrenceLeasePostgres(t *testing.T) {
 	if _, _, err = store.CreateScheduledOrderForSubscriptionOccurrenceWithContext(
 		ctx, customer, skipEnrolled.Subscription.ID, cancelOccurrence.ID, "cancel-worker",
 		"growth-cancelled-order-"+seedID, cancelOccurrence.ScheduledAt, resolvedContext,
-	); err != marketplace.ErrGrowthOccurrenceLeaseLost {
+	); err != ErrGrowthOccurrenceLeaseLost {
 		t.Fatalf("cancelled occurrence must not create an order: %v", err)
 	}
 
