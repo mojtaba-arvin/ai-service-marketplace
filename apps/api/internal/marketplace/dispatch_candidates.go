@@ -57,8 +57,7 @@ func findDispatchCandidatesTx(ctx context.Context, tx pgx.Tx, tenantID, category
 			UNION ALL
 			SELECT c.id,c.parent_id,c.enabled FROM service_categories c JOIN ancestors a ON c.id=a.parent_id
 		)
-		SELECT p.id,p.identity_id,p.display_name,
-			(SELECT max(b.created_at) FROM provider_bookings b WHERE b.provider_id=p.id) AS last_booking_at
+		SELECT p.id,p.identity_id,p.display_name
 		FROM provider_profiles p
 		JOIN provider_skills ps ON ps.provider_id=p.id AND ps.category_id=$1 AND ps.verified_at IS NOT NULL
 		JOIN provider_service_areas sa ON sa.provider_id=p.id AND sa.active=true
@@ -91,7 +90,7 @@ func findDispatchCandidatesTx(ctx context.Context, tx pgx.Tx, tenantID, category
 	candidates := make([]DispatchCandidate, 0)
 	for rows.Next() {
 		var candidate DispatchCandidate
-		if err = rows.Scan(&candidate.ProviderID, &candidate.IdentityID, &candidate.DisplayName, &candidate.LastBookingAt); err != nil {
+		if err = rows.Scan(&candidate.ProviderID, &candidate.IdentityID, &candidate.DisplayName); err != nil {
 			return nil, err
 		}
 		candidates = append(candidates, candidate)
