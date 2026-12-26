@@ -41,7 +41,8 @@ func (s *Store) ListCustomerDispatchChoices(ctx context.Context, actor Actor, or
 	`,orderID,actor.SubjectID).Scan(&tenantID,&status,&assignedProviderID)
 	if errors.Is(err,pgx.ErrNoRows) { return nil,ErrOrderNotFound }
 	if err!=nil { return nil,err }
-	if tenantID!=actor.TenantID || assignedProviderID!=nil { return nil,ErrForbidden }
+	if tenantID!=actor.TenantID { return nil,ErrForbidden }
+	if assignedProviderID!=nil { return nil,ErrDispatchChoiceUnavailable }
 	releasedForReassignment:=false
 	if status=="accepted" {
 		if err=tx.QueryRow(ctx,`SELECT EXISTS(SELECT 1 FROM dispatch_assignment_releases WHERE order_id=$1 AND tenant_id=$2)`,orderID,tenantID).Scan(&releasedForReassignment);err!=nil { return nil,err }
@@ -101,7 +102,8 @@ func (s *Store) SelectCustomerDispatchChoice(ctx context.Context, actor Actor, o
 	`,orderID,actor.SubjectID).Scan(&tenantID,&status,&assignedProviderID,&country,&region,&city,&area,&priceVersionID)
 	if errors.Is(err,pgx.ErrNoRows) { return DispatchOffer{},ErrOrderNotFound }
 	if err!=nil { return DispatchOffer{},err }
-	if tenantID!=actor.TenantID || assignedProviderID!=nil { return DispatchOffer{},ErrForbidden }
+	if tenantID!=actor.TenantID { return DispatchOffer{},ErrForbidden }
+	if assignedProviderID!=nil { return DispatchOffer{},ErrDispatchChoiceUnavailable }
 	releasedForReassignment:=false
 	if status=="accepted" {
 		if err=tx.QueryRow(ctx,`SELECT EXISTS(SELECT 1 FROM dispatch_assignment_releases WHERE order_id=$1 AND tenant_id=$2)`,orderID,tenantID).Scan(&releasedForReassignment);err!=nil { return DispatchOffer{},err }
