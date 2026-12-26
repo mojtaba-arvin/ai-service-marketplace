@@ -381,30 +381,21 @@ func TestGrowthRecurrencePersistenceAndOccurrenceLeasePostgres(t *testing.T) {
 	// A pause suspends a claimed occurrence without consuming an attempt.
 	// Releasing after a rapid resume is also safe because the transition audit
 	// proves that the order-creation attempt lost the pause race.
-	var activePriceVersionID *string
-	var packageVersionPriceID, packageVersionStatus string
-	var categoryEnabled, marketEnabled, marketVisible bool
-	if err = pool.QueryRow(ctx, `
-		SELECT menu.active_version_id, package_version.price_version_id, package_version.status,
-		       category.enabled, market.enabled, visibility.visible
-		FROM service_price_menus menu
-		JOIN service_categories category ON category.id=menu.category_id
-		JOIN markets market ON market.code=$2
-		JOIN market_category_visibility visibility ON visibility.market_code=market.code AND visibility.category_id=category.id
-		JOIN service_package_versions package_version ON package_version.id=$3
-		WHERE menu.id=$1
-	`, menuID, marketCode, published.ID).Scan(&activePriceVersionID, &packageVersionPriceID, &packageVersionStatus,
-		&categoryEnabled, &marketEnabled, &marketVisible); err != nil {
-		t.Fatalf("inspect package price availability before second enrollment: %v", err)
+	retryDraft, err := store.CreateServicePackageVersionDraft(ctx, operator, pkg.ID, newActivePriceVersionID,
+		"growth-package-version-v2", "month", 1,
+		[]ServicePackageEntitlement{{Code: "cleaning-visits", Quantity: 1, Unit: "visit"}})
+	if err != nil {
+		t.Fatalf("create second package version for new subscriptions: %v", err)
 	}
-	actualActiveVersion := "<null>"
-	if activePriceVersionID != nil { actualActiveVersion = *activePriceVersionID }
-	if activePriceVersionID == nil || actualActiveVersion != packageVersionPriceID || packageVersionPriceID != published.PriceVersionID ||
-		packageVersionStatus != "published" || !categoryEnabled || !marketEnabled || !marketVisible {
-		t.Fatalf("package price availability changed after first subscription: active_version=%s package_version_price=%s published_price=%s fixture_price=%s package_status=%s category_enabled=%v market_enabled=%v visible=%v",
-			actualActiveVersion, packageVersionPriceID, published.PriceVersionID, priceVersionID, packageVersionStatus, categoryEnabled, marketEnabled, marketVisible)
+	retryPublished, err := store.PublishServicePackageVersion(ctx, operator, pkg.ID, retryDraft.ID,
+		retryDraft.ContentSHA256, "growth-package-version-publish-v2")
+	if err != nil {
+		t.Fatalf("publish second package version for new subscriptions: %v", err)
 	}
-	pauseRetryEnrolled, err := store.EnrollServicePackage(ctx, customer, published.ID, "growth-pause-retry-enroll", time.Now().UTC().Add(time.Hour))
+	if retryPublished.PriceVersionID != newActivePriceVersionID {
+		t.Fatalf("second package version price = %q, want current menu version %q", retryPublished.PriceVersionID, newActivePriceVersionID)
+	}
+	pauseRetryEnrolled, err := store.EnrollServicePackage(ctx, customer, retryPublished.ID, "growth-pause-retry-enroll", time.Now().UTC().Add(time.Hour))
 	if err != nil {
 		t.Fatalf("enroll pause-retry subscription: %v", err)
 	}
