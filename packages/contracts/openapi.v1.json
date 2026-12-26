@@ -11692,6 +11692,14 @@
           "409": {
             "$ref": "#/components/responses/Conflict"
           },
+          "413": {
+            "description": "Request body exceeds 1 MiB.",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          },
           "422": {
             "$ref": "#/components/responses/Unprocessable"
           },
@@ -12001,6 +12009,14 @@
           "409": {
             "$ref": "#/components/responses/Conflict"
           },
+          "413": {
+            "description": "Request body exceeds 1 MiB.",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          },
           "422": {
             "$ref": "#/components/responses/Unprocessable"
           },
@@ -12079,6 +12095,14 @@
           },
           "409": {
             "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "description": "Request body exceeds 1 MiB.",
+            "content": {
+              "application/json": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
           },
           "422": {
             "$ref": "#/components/responses/Unprocessable"
