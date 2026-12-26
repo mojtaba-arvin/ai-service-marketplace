@@ -534,14 +534,13 @@ func TestGrowthRecurrencePersistenceAndOccurrenceLeasePostgres(t *testing.T) {
 		"growth-cancel-subscription-"+seedID, "customer requested cancellation"); err != nil {
 		t.Fatalf("cancel recurring subscription: %v", err)
 	}
-	var cancelledStatus, cancelledError string
-	var cancelledLeaseOwner *string
-	if err = pool.QueryRow(ctx, `SELECT status,last_error_code,lease_owner FROM growth_occurrences WHERE id=$1`,
+	var cancelledStatus, cancelledError, cancelledLeaseOwner string
+	if err = pool.QueryRow(ctx, `SELECT status,last_error_code,COALESCE(lease_owner, '') FROM growth_occurrences WHERE id=$1`,
 		cancelOccurrence.ID).Scan(&cancelledStatus, &cancelledError, &cancelledLeaseOwner); err != nil {
 		t.Fatal(err)
 	}
-	if cancelledStatus != "terminal_failed" || cancelledError != "subscription_cancelled" || cancelledLeaseOwner != nil {
-		t.Fatalf("cancelled occurrence = %q/%q/%v, want terminal_failed/subscription_cancelled/no lease",
+	if cancelledStatus != "terminal_failed" || cancelledError != "subscription_cancelled" || cancelledLeaseOwner != "" {
+		t.Fatalf("cancelled occurrence = %q/%q/%q, want terminal_failed/subscription_cancelled/no lease",
 			cancelledStatus, cancelledError, cancelledLeaseOwner)
 	}
 	var cancelledOrderCount int
