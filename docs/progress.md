@@ -1760,6 +1760,6 @@ The five open PRs at this snapshot are #1006, #1024, #1029, #1031 and #1082. The
 
 ### Machine-maintained state and completion boundary
 
-- Issue #873 remains machine-maintained; do not edit it manually. At snapshot time it still contained the pre-merge #287 branch entry (generated at `2026-12-26T00:44:16.514972Z`); post-merge refresh runs #51873754760 and #51873755414 were queued/pending and require terminal read-back before treating the index as current.
-- Post-merge main CI #51873753548 and Security #51873753555 were queued at snapshot time; verify their terminal conclusions before claiming post-merge main validation.
+- Issue #873 remains machine-maintained; do not edit it manually. Post-merge refresh runs #51873754760 and #51873808516 completed successfully. Read-back generated at `2026-12-26T00:54:42.229117Z` confirms #287 is absent, #1087 is present, all branch/issue/PR coverage flags are true, `unlinked_branches=[]`, and the six non-default branch inventory matches the GitHub listing. This read-back predates creation of PR #1088 at 00:54:59Z; a subsequent canonical refresh must capture #1088 before the index is called fully current.
+- Post-merge main CI #51873753548 and Security #51873753555 were still running at this read-back; verify their terminal conclusions before claiming post-merge main validation.
 - This snapshot records the completed #287 implementation and the remaining branch dispositions; it is not a declaration that the entire M1–M14 product backlog is complete. Open roadmap, integration and adopter-policy Issues remain separately dependency-ordered. No feature acceptance, external data approval or production activation is inferred.
