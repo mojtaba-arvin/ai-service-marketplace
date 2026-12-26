@@ -218,10 +218,10 @@ func (s *Store) StartTrustCredentialCheck(
 	if err != nil {
 		return ProfessionalCredentialView{}, err
 	}
+	// Credential evidence has no inherited retention default. An authorized
+	// operator must set an explicit market/adopter retention date through the
+	// separately permissioned evidence lifecycle endpoint.
 	var retentionExpiresAt any
-	if evidence.RetentionDays > 0 {
-		retentionExpiresAt = now.AddDate(0, 0, evidence.RetentionDays)
-	}
 	if _, err = tx.Exec(ctx, `
 		INSERT INTO trust_credential_evidence (
 			id,tenant_id,provider_id,subject_identity_id,market_code,locale,policy_version,
