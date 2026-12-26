@@ -197,10 +197,20 @@ BEGIN
         WHERE r.id=NEW.round_id AND r.order_id=NEW.order_id
           AND o.tenant_id=NEW.tenant_id
           AND o.customer_id=NEW.selected_by_identity_id
+          AND o.assigned_provider_id IS NULL
+          AND (o.status='requested' OR (o.status='accepted' AND EXISTS (
+              SELECT 1 FROM dispatch_assignment_releases rel
+              WHERE rel.order_id=o.id AND rel.tenant_id=o.tenant_id
+          )))
           AND r.strategy_type='customer_choice'
           AND r.expires_at>NEW.selected_at
           AND off.provider_id=NEW.provider_id
           AND off.status='pending' AND off.expires_at>NEW.selected_at
+          AND EXISTS (
+              SELECT 1 FROM dispatch_round_candidate_evidence evidence
+              WHERE evidence.round_id=r.id AND evidence.order_id=r.order_id
+                AND evidence.provider_id=NEW.provider_id
+          )
     ) THEN
         RAISE EXCEPTION 'customer selection must bind the order owner to an eligible pending choice in an active customer-choice round';
     END IF;
