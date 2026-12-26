@@ -33,7 +33,7 @@ Legacy assigned orders without a dispatch-assignment row remain visible, but omi
 ### Dispatch strategy, customer choice and reassignment (DISP-004)
 
 - Operator strategy configuration is immutable and versioned per tenant + market + service category. Each replacement writes a supersede audit record; each dispatch round pins its exact configuration ID, strategy type and version.
-- `POST /v1/operator/orders/{order_id}/dispatch` applies hard eligibility gates first, ranks the remaining candidates by 30-day booking load (ascending), oldest last-booking timestamp and stable provider ID, and snapshots the ranking-policy version and load inputs as immutable evidence before creating a bounded round:
+- `POST /v1/operator/orders/{order_id}/dispatch` applies hard eligibility gates first, ranks the remaining candidates by oldest last-booking timestamp (never-booked providers first), then 30-day booking load and stable provider ID, and snapshots the ranking-policy version and load inputs as immutable evidence before creating a bounded round:
   - **broadcast** activates and notifies all selected candidates;
   - **sequential** activates only the first candidate; later candidates remain pending and are revalidated for eligibility, availability, capacity and trust before activation after a decline or expiry;
   - **customer_choice** keeps all candidates pending and exposes them only to the authenticated order owner.
