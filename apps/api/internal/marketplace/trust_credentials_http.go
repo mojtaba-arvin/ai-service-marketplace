@@ -43,7 +43,7 @@ func (h *Handler) serveTrustCredentials(w http.ResponseWriter, r *http.Request) 
 			return true
 		case http.MethodPost:
 			var request TrustCredentialCheckRequest
-			if err = decodeTrustCredentialJSON(r, &request); err != nil {
+			if err = decodeTrustCredentialJSON(w, r, &request); err != nil {
 				writeError(w, http.StatusBadRequest, "invalid trust credential check request")
 				return true
 			}
@@ -126,7 +126,7 @@ func (h *Handler) serveTrustCredentials(w http.ResponseWriter, r *http.Request) 
 			return true
 		}
 		var update TrustCredentialEvidenceLifecycleUpdate
-		if err = decodeTrustCredentialJSON(r, &update); err != nil {
+		if err = decodeTrustCredentialJSON(w, r, &update); err != nil {
 			writeError(w, http.StatusBadRequest, "invalid evidence lifecycle request")
 			return true
 		}
@@ -148,7 +148,7 @@ func (h *Handler) serveTrustCredentials(w http.ResponseWriter, r *http.Request) 
 			Decision string `json:"decision"`
 			Reason string `json:"reason"`
 		}
-		if err = decodeTrustCredentialJSON(r, &input); err != nil {
+		if err = decodeTrustCredentialJSON(w, r, &input); err != nil {
 			writeError(w, http.StatusBadRequest, "invalid credential review request")
 			return true
 		}
@@ -170,11 +170,11 @@ func (h *Handler) serveTrustCredentials(w http.ResponseWriter, r *http.Request) 
 	return true
 }
 
-func decodeTrustCredentialJSON(r *http.Request, target any) error {
+func decodeTrustCredentialJSON(w http.ResponseWriter, r *http.Request, target any) error {
 	if r.Body == nil {
 		return io.EOF
 	}
-	decoder := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 1<<20))
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(target); err != nil {
 		return err
