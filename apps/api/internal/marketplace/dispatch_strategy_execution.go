@@ -17,11 +17,18 @@ func (s *Store) advanceSequentialDispatchRoundTx(ctx context.Context, tx pgx.Tx,
 	var strategyConfigID *string
 	var roundExpiresAt time.Time
 	var priceVersionID *string
+	var lockedOrderID string
 	err:=tx.QueryRow(ctx,`
+		SELECT o.id FROM orders o JOIN dispatch_rounds r ON r.order_id=o.id
+		WHERE r.id=$1 FOR UPDATE OF o
+	`,roundID).Scan(&lockedOrderID)
+	if errors.Is(err,pgx.ErrNoRows) { return ErrDispatchRoundNotFound }
+	if err!=nil { return err }
+	err=tx.QueryRow(ctx,`
 		SELECT r.strategy_type,r.strategy_config_id,r.expires_at,o.tenant_id,r.order_id,o.country_code,
 			o.region_code,o.city_code,o.area_code,o.price_version_id
 		FROM dispatch_rounds r JOIN orders o ON o.id=r.order_id
-		WHERE r.id=$1 FOR UPDATE OF r,o
+		WHERE r.id=$1 FOR UPDATE OF r
 	`,roundID).Scan(&strategyType,&strategyConfigID,&roundExpiresAt,&tenantID,&orderID,&country,&region,&city,&area,&priceVersionID)
 	if errors.Is(err,pgx.ErrNoRows) { return ErrDispatchRoundNotFound }
 	if err!=nil { return err }
