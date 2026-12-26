@@ -168,7 +168,7 @@ No feature acceptance flag, production credential, live external sink, tax defau
 
 ## Completed shared-path allocation — migration 084 / TRUST-008 (#235) — 2026-12-26
 
-<badge>Completed</badge> PR #1108 merged to `main` at `d3eedba7eeb3ca77b06f6b5b794554f313b1dbb7`. The migration runner registers `084_professional_credential_reviews.sql` exactly once, and the migration is present on the default branch. The source branch was automatically deleted by the repository's delete-on-merge setting.
+**Status: Completed.** PR #1108 merged to `main` at `d3eedba7eeb3ca77b06f6b5b794554f313b1dbb7`. The migration runner registers `084_professional_credential_reviews.sql` exactly once, and the migration is present on the default branch. The source branch was automatically deleted by the repository's delete-on-merge setting.
 
 The completed exclusive shared paths were:
 - `apps/api/migrations/084_professional_credential_reviews.sql`
