@@ -314,11 +314,15 @@ func (s *Store) currentTrustConsentTx(
 	marketID, locale, purpose string,
 	now time.Time,
 ) (consent.Consent, verification.Consent, error) {
-	if s.ConsentPolicies == nil {
+	if s.ConsentService == nil {
 		return consent.Consent{}, verification.Consent{}, ErrTrustConsentRequired
 	}
 	scope := consent.Scope{TenantID: actor.TenantID, MarketID: marketID, Locale: locale, Purpose: purpose}
-	policy, err := s.ConsentPolicies.ResolveCurrent(ctx, scope)
+	required, err := s.ConsentService.Require(ctx, scope, actor.SubjectID)
+	if err != nil {
+		return consent.Consent{}, verification.Consent{}, ErrTrustConsentRequired
+	}
+	policy, err := s.ConsentService.CurrentPolicy(ctx, scope)
 	if err != nil {
 		return consent.Consent{}, verification.Consent{}, ErrTrustConsentRequired
 	}
@@ -339,7 +343,7 @@ func (s *Store) currentTrustConsentTx(
 		&current.DocumentSHA256, &current.GrantActorID, &current.GrantSource,
 		&current.GrantedAt, &current.RevokedAt, &current.RevokedBy, &current.RevocationReason,
 	)
-	if err != nil || !current.ActiveFor(scope, actor.SubjectID, policy, now) {
+	if err != nil || current.ID != required.ID || !current.ActiveFor(scope, actor.SubjectID, policy, now) {
 		return consent.Consent{}, verification.Consent{}, ErrTrustConsentRequired
 	}
 	return current, verification.Consent{
