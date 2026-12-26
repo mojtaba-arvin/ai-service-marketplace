@@ -272,12 +272,18 @@ func rankDispatchCandidatesTx(ctx context.Context,tx pgx.Tx,orderID,tenantID,mar
 
 	bookingCounts:=make(map[string]int,len(candidates))
 	rows,err:=tx.Query(ctx,`
-		SELECT provider_id,count(*)::int FROM provider_bookings
-		WHERE provider_id=ANY($1) AND created_at>=now()-($2::int*interval '1 day')
-		GROUP BY provider_id
-	`,providerIDs,config.FairnessLookbackDays)
+		SELECT b.provider_id,count(*)::int,max(b.created_at)
+		FROM provider_bookings b
+		JOIN orders o ON o.id=b.order_id
+		JOIN service_price_versions v ON v.id=o.price_version_id
+		JOIN service_price_menus m ON m.id=v.menu_id
+		WHERE b.provider_id=ANY($1) AND b.status='booked'
+		  AND o.tenant_id=$2 AND o.country_code=$3 AND m.category_id=$4
+		  AND b.created_at>=now()-($5::int*interval '1 day')
+		GROUP BY b.provider_id
+	`,providerIDs,tenantID,strings.ToUpper(strings.TrimSpace(marketCode)),categoryID,config.FairnessLookbackDays)
 	if err!=nil { return nil,err }
-	for rows.Next() { var id string; var count int; if err=rows.Scan(&id,&count);err!=nil { rows.Close();return nil,err }; bookingCounts[id]=count }
+	for rows.Next() { var id string; var count int; var last *time.Time; if err=rows.Scan(&id,&count,&last);err!=nil { rows.Close();return nil,err }; bookingCounts[id]=count; for i:=range candidates { if candidates[i].ProviderID==id { candidates[i].LastBookingAt=last; break } } }
 	if err=rows.Err();err!=nil { rows.Close();return nil,err }; rows.Close()
 
 	type exposure struct { count int; last *time.Time }
