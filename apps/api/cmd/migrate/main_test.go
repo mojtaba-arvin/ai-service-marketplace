@@ -261,6 +261,11 @@ func TestTrustCredentialMigrationCreatesAuditedTablesAndGrants(t *testing.T) {
 		"trust_credential_events_immutable",
 		"trust_credential_evidence_access_events_immutable",
 		"trust_credential_state_change_requires_event",
+		"trust_credential_identity_immutable",
+		"trust_credential_evidence_identity_immutable",
+		"trust_credential_evidence_subject_scope",
+		"trust_credential_review_subject_scope",
+		"trust_credential_event_consent_scope",
 	} {
 		var exists bool
 		if err := pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE t.tgname=$1 AND n.nspname=current_schema() AND NOT t.tgisinternal)", trigger).Scan(&exists); err != nil {
