@@ -223,6 +223,55 @@ func TestMigrationFilesMatchDisk(t *testing.T) {
 	}
 }
 
+func TestTrustCredentialMigrationCreatesAuditedTablesAndGrants(t *testing.T) {
+	pool, _ := migrationTestPool(t)
+	ctx := migrationTestContext(t)
+	if err := runWithPool(ctx, pool, migrationFiles, migrationDirectory(t)); err != nil {
+		t.Fatalf("apply migrations: %v", err)
+	}
+
+	for _, table := range []string{
+		"trust_credential_reviews",
+		"trust_credential_evidence",
+		"trust_credential_events",
+		"trust_credential_evidence_access_events",
+	} {
+		var exists bool
+		if err := pool.QueryRow(ctx, "SELECT to_regclass($1) IS NOT NULL", table).Scan(&exists); err != nil {
+			t.Fatalf("check %s: %v", table, err)
+		}
+		if !exists {
+			t.Fatalf("migration did not create %s", table)
+		}
+	}
+
+	for _, constraint := range []string{"operator_action_grants_action_check", "operator_permission_events_action_check"} {
+		var definition string
+		if err := pool.QueryRow(ctx, "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname=$1", constraint).Scan(&definition); err != nil {
+			t.Fatalf("read %s: %v", constraint, err)
+		}
+		for _, action := range []string{"trust:credentials:review", "trust:evidence:manage"} {
+			if !strings.Contains(definition, action) {
+				t.Fatalf("%s does not allow %s: %s", constraint, action, definition)
+			}
+		}
+	}
+
+	for _, trigger := range []string{
+		"trust_credential_events_immutable",
+		"trust_credential_evidence_access_events_immutable",
+		"trust_credential_state_change_requires_event",
+	} {
+		var exists bool
+		if err := pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname=$1 AND NOT tgisinternal)", trigger).Scan(&exists); err != nil {
+			t.Fatalf("check trigger %s: %v", trigger, err)
+		}
+		if !exists {
+			t.Fatalf("migration did not create trigger %s", trigger)
+		}
+	}
+}
+
 func TestRunRejectsModifiedAppliedMigration(t *testing.T) {
 	pool, _ := migrationTestPool(t)
 	ctx := migrationTestContext(t)
