@@ -59,8 +59,14 @@ func CancelSubscriptionOccurrencesTx(ctx context.Context, tx pgx.Tx, tenantID, s
 	var occurrenceTableExists, policyTableExists, orderLinkColumnExists bool
 	if err := tx.QueryRow(ctx, `
 		SELECT
-			to_regclass('growth_occurrences') IS NOT NULL,
-			to_regclass('growth_recurrence_policies') IS NOT NULL,
+			EXISTS (
+				SELECT 1 FROM information_schema.tables
+				WHERE table_schema=current_schema() AND table_name='growth_occurrences'
+			),
+			EXISTS (
+				SELECT 1 FROM information_schema.tables
+				WHERE table_schema=current_schema() AND table_name='growth_recurrence_policies'
+			),
 			EXISTS (
 				SELECT 1 FROM information_schema.columns
 				WHERE table_schema=current_schema()
