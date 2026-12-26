@@ -46,10 +46,10 @@ type TrustCredentialEventView struct {
 }
 
 type TrustCredentialEvidenceLifecycleUpdate struct {
-	RetentionExpiresAt *time.Time
-	ClearRetention bool
-	LegalHold *bool
-	Reason string
+	RetentionExpiresAt *time.Time `json:"retention_expires_at"`
+	ClearRetention bool `json:"clear_retention"`
+	LegalHold *bool `json:"legal_hold"`
+	Reason string `json:"reason"`
 }
 
 func (s *Store) ListTrustCredentialReviews(ctx context.Context, actor Actor, status string) ([]OperatorCredentialView, error) {
@@ -306,8 +306,9 @@ func (s *Store) ReadTrustCredentialEvidence(ctx context.Context, actor Actor, cr
 }
 
 func (s *Store) UpdateTrustCredentialEvidenceLifecycle(ctx context.Context, actor Actor, credentialID string, update TrustCredentialEvidenceLifecycleUpdate) error {
+	update.Reason = strings.TrimSpace(update.Reason)
 	if s == nil || s.DB == nil || actor.Role != RoleOperator ||
-		strings.TrimSpace(update.Reason) == "" || len(update.Reason) > 1000 ||
+		update.Reason == "" || len(update.Reason) > 1000 ||
 		(update.RetentionExpiresAt != nil && update.ClearRetention) ||
 		(update.RetentionExpiresAt == nil && !update.ClearRetention && update.LegalHold == nil) {
 		return ErrForbidden
