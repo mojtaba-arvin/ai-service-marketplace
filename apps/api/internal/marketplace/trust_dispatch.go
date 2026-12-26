@@ -201,3 +201,26 @@ func (s *Store) trustConsentCurrentByIDTx(
 	}
 	return current.ActiveFor(scope, record.SubjectIdentityID, policy, now), nil
 }
+
+func (s *Store) filterTrustDispatchCandidatesTx(
+	ctx context.Context,
+	tx pgx.Tx,
+	tenantID, marketID, locale, categoryID string,
+	candidates []DispatchCandidate,
+) ([]DispatchCandidate, error) {
+	filtered := make([]DispatchCandidate, 0, len(candidates))
+	now := time.Now().UTC()
+	for _, candidate := range candidates {
+		eligible, err := s.trustDispatchEligibleTx(
+			ctx, tx, tenantID, candidate.ProviderID, candidate.IdentityID,
+			marketID, locale, categoryID, now,
+		)
+		if err != nil {
+			return nil, err
+		}
+		if eligible {
+			filtered = append(filtered, candidate)
+		}
+	}
+	return filtered, nil
+}
