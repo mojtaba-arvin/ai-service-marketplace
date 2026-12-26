@@ -120,10 +120,10 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	loc,err:=time.LoadLocation("Asia/Muscat")
 	if err!=nil { t.Fatal(err) }
 	base:=time.Now().In(loc).Add(3*time.Hour).Truncate(time.Minute)
-	if _,err=store.SetProviderAvailability(ctx,proA,providerA.ID,"available",base.Add(-time.Hour),base.Add(4*time.Hour),loc.String()); err!=nil { t.Fatal(err) }
-	if _,err=store.SetProviderAvailability(ctx,proB,providerB.ID,"available",base.Add(-time.Hour),base.Add(4*time.Hour),loc.String()); err!=nil { t.Fatal(err) }
+	if _,err=store.SetProviderAvailability(ctx,proA,providerA.ID,"available",base.Add(-time.Hour),base.Add(12*time.Hour),loc.String()); err!=nil { t.Fatal(err) }
+	if _,err=store.SetProviderAvailability(ctx,proB,providerB.ID,"available",base.Add(-time.Hour),base.Add(12*time.Hour),loc.String()); err!=nil { t.Fatal(err) }
 
-	if _,err=store.SetProviderAvailability(ctx,proNoMarketMembership,providerNoMarketMembership.ID,"available",base.Add(-time.Hour),base.Add(4*time.Hour),loc.String());err!=nil { t.Fatal(err) }
+	if _,err=store.SetProviderAvailability(ctx,proNoMarketMembership,providerNoMarketMembership.ID,"available",base.Add(-time.Hour),base.Add(12*time.Hour),loc.String());err!=nil { t.Fatal(err) }
 
 	suspendedOrder,createdSuspended,err:=store.CreateScheduledOrder(ctx,customer,"dispatch-unassigned-provider-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base.Add(2*time.Hour),"OM","muscat-region","muscat-city","al-khuwair")
 	if err!=nil || !createdSuspended { t.Fatalf("create suspended-provider order: %#v %v",suspendedOrder,err) }
@@ -694,4 +694,74 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 		t.Fatalf("exactly one replacement booking must be active: count=%d err=%v",currentBookingCount,err)
 	}
 
+	// Sequential strategy activates only the first candidate and advances after decline.
+	sequentialConfig,err:=store.SetDispatchStrategyConfig(ctx,operator,DispatchStrategyConfigInput{
+		MarketCode:"OM",CategoryID:category.ID,StrategyType:DispatchStrategySequential,
+		FanoutLimit:2,OfferTTLSeconds:300,CustomerChoiceTTLSeconds:600,
+	})
+	if err!=nil || sequentialConfig.Version!=3 { t.Fatalf("publish sequential strategy v3: %#v %v",sequentialConfig,err) }
+	sequentialOrder,sequentialCreated,err:=store.CreateScheduledOrder(ctx,customer,"dispatch-sequential-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base.Add(6*time.Hour),"OM","muscat-region","muscat-city","al-khuwair")
+	if err!=nil || !sequentialCreated { t.Fatalf("create sequential order: %#v %v",sequentialOrder,err) }
+	sequentialOffers,err:=store.CreateDispatchOffers(ctx,operator,sequentialOrder.ID,[]string{providerA.ID,providerB.ID},2,time.Now().UTC().Add(10*time.Minute))
+	if err!=nil || len(sequentialOffers)!=2 { t.Fatalf("create sequential candidate queue: %#v %v",sequentialOffers,err) }
+	if sequentialOffers[0].Status!="offered" || sequentialOffers[1].Status!="pending" {
+		t.Fatalf("sequential strategy must expose only its first offer: statuses=%q,%q",sequentialOffers[0].Status,sequentialOffers[1].Status)
+	}
+	var queuedNotificationCount int
+	if err=pool.QueryRow(ctx,`
+		SELECT count(*) FROM outbox_events
+		WHERE event_type='notification.requested' AND payload->'data'->>'recipient_id'=$1
+		  AND payload->'data'->'payload'->>'order_id'=$2
+	`,map[string]Actor{providerA.ID:proA,providerB.ID:proB}[sequentialOffers[1].ProviderID].SubjectID,sequentialOrder.ID).Scan(&queuedNotificationCount);err!=nil || queuedNotificationCount!=0 {
+		t.Fatalf("pending sequential candidate must not be notified before activation: count=%d err=%v",queuedNotificationCount,err)
+	}
+	providerActors:=map[string]Actor{providerA.ID:proA,providerB.ID:proB}
+	if err=store.DeclineDispatchOffer(ctx,providerActors[sequentialOffers[0].ProviderID],sequentialOffers[0].ID);err!=nil {
+		t.Fatalf("decline first sequential offer: %v",err)
+	}
+	var firstSequentialStatus,secondSequentialStatus string
+	if err=pool.QueryRow(ctx,`SELECT status FROM dispatch_offers WHERE id=$1`,sequentialOffers[0].ID).Scan(&firstSequentialStatus);err!=nil { t.Fatal(err) }
+	if err=pool.QueryRow(ctx,`SELECT status FROM dispatch_offers WHERE id=$1`,sequentialOffers[1].ID).Scan(&secondSequentialStatus);err!=nil { t.Fatal(err) }
+	if firstSequentialStatus!="declined" || secondSequentialStatus!="offered" {
+		t.Fatalf("decline must atomically advance to the next eligible candidate: statuses=%q,%q",firstSequentialStatus,secondSequentialStatus)
+	}
+	sequentialAssignment,err:=store.AcceptDispatchOffer(ctx,providerActors[sequentialOffers[1].ProviderID],sequentialOffers[1].ID)
+	if err!=nil || sequentialAssignment.ProviderID!=sequentialOffers[1].ProviderID {
+		t.Fatalf("second sequential provider must be able to accept after activation: %#v %v",sequentialAssignment,err)
+	}
+
+	// Customer-choice strategy exposes pending choices only to the order owner.
+	customerChoiceConfig,err:=store.SetDispatchStrategyConfig(ctx,operator,DispatchStrategyConfigInput{
+		MarketCode:"OM",CategoryID:category.ID,StrategyType:DispatchStrategyCustomerChoice,
+		FanoutLimit:2,OfferTTLSeconds:300,CustomerChoiceTTLSeconds:600,
+	})
+	if err!=nil || customerChoiceConfig.Version!=4 { t.Fatalf("publish customer-choice strategy v4: %#v %v",customerChoiceConfig,err) }
+	customerChoiceOrder,choiceOrderCreated,err:=store.CreateScheduledOrder(ctx,customer,"dispatch-customer-choice-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base.Add(8*time.Hour),"OM","muscat-region","muscat-city","al-khuwair")
+	if err!=nil || !choiceOrderCreated { t.Fatalf("create customer-choice order: %#v %v",customerChoiceOrder,err) }
+	customerChoiceOffers,err:=store.CreateDispatchOffers(ctx,operator,customerChoiceOrder.ID,[]string{providerA.ID,providerB.ID},2,time.Now().UTC().Add(10*time.Minute))
+	if err!=nil || len(customerChoiceOffers)!=2 { t.Fatalf("create customer-choice candidates: %#v %v",customerChoiceOffers,err) }
+	if customerChoiceOffers[0].Status!="pending" || customerChoiceOffers[1].Status!="pending" {
+		t.Fatalf("customer-choice candidates must remain pending until customer selection: %q,%q",customerChoiceOffers[0].Status,customerChoiceOffers[1].Status)
+	}
+	choices,err:=store.ListCustomerDispatchChoices(ctx,customer,customerChoiceOrder.ID)
+	if err!=nil || len(choices)!=2 { t.Fatalf("order owner must see both customer-choice candidates: %#v %v",choices,err) }
+	selectedProviderID:=customerChoiceOffers[1].ProviderID
+	selectedOffer,err:=store.SelectCustomerDispatchChoice(ctx,customer,customerChoiceOrder.ID,selectedProviderID)
+	if err!=nil || selectedOffer.Status!="offered" || selectedOffer.ProviderID!=selectedProviderID {
+		t.Fatalf("customer selection must activate exactly the chosen provider offer: %#v %v",selectedOffer,err)
+	}
+	if _,err=store.ListCustomerDispatchChoices(ctx,customer,customerChoiceOrder.ID);!errors.Is(err,ErrDispatchChoiceAlreadySelected) {
+		t.Fatalf("customer choice must be immutable after selection: %v",err)
+	}
+	var selectedRows,offeredChoices,supersededChoices int
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM dispatch_round_customer_selections WHERE order_id=$1`,customerChoiceOrder.ID).Scan(&selectedRows);err!=nil { t.Fatal(err) }
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM dispatch_offers WHERE order_id=$1 AND status='offered'`,customerChoiceOrder.ID).Scan(&offeredChoices);err!=nil { t.Fatal(err) }
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM dispatch_offers WHERE order_id=$1 AND status='superseded'`,customerChoiceOrder.ID).Scan(&supersededChoices);err!=nil { t.Fatal(err) }
+	if selectedRows!=1 || offeredChoices!=1 || supersededChoices!=1 {
+		t.Fatalf("customer choice must create one immutable selection and one active offer: selections=%d offered=%d superseded=%d",selectedRows,offeredChoices,supersededChoices)
+	}
+	customerChoiceAssignment,err:=store.AcceptDispatchOffer(ctx,providerActors[selectedProviderID],selectedOffer.ID)
+	if err!=nil || customerChoiceAssignment.ProviderID!=selectedProviderID {
+		t.Fatalf("selected customer-choice provider must accept the activated offer: %#v %v",customerChoiceAssignment,err)
+	}
 }
