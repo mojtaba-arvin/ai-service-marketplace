@@ -720,9 +720,9 @@
     "nature": [
       "DX"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Not implemented. Retained in the complete M1–M14 product backlog; delivery is dependency- and risk-ordered, not deferred outside product scope. maintainer verification evidence is required before passes can become true."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Not implemented. Retained in the complete M1–M14 product backlog; delivery is dependency- and risk-ordered, not deferred outside product scope. maintainer verification evidence is required before passes can become true.\n\nMaintainer-accepted 2026-12-26 in Issue #1051 for the bounded AN-001 canonical event-schema/validator CI contract. PR #1050 merged at 8740698dee2793fab96dbd7601dbb0a691dc3f09; exact head 2159cc6a66588150490c43e8133a7efdfd3212fa. Exact-head CI #51448187831, Security #51448187766, Work Item Guard #51448179614, and Commit Identity #51448187796 passed. The merged change adds the canonical v1 JSON Schema/example, checks the schema's compatibility-critical structure against the Go validator, requires a positive generic envelope version, preserves additive optional-field compatibility, and makes consumers explicitly quarantine or skip unsupported versions. Current main c52785e5dd95ebe99d90b9641aed065b24266df0 retains the schema, example, Go contract tests, `ValidateDomainEvent`, and consumer-specific `projectionEnvelopeErrorCode`; the tests are still present in `apps/api/internal/outbox/schema_contract_test.go`. This acceptance is limited to the canonical event schema/validator CI contract. It does not claim full legacy producer adoption, external sink/client compatibility, analytics source coverage, or production analytics readiness. MSG-001 and ORDER-002 implementation dependencies are present in main; their separate feature acceptance flags remain unchanged."
   },
   {
     "id": "AN-002",
