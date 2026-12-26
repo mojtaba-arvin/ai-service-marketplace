@@ -141,6 +141,9 @@ func TestLoadRuntimeMissingPolicyOrAdapterFailsClosed(t *testing.T) {
 	if !restricted || available {
 		t.Fatalf("missing policy must be restricted/unavailable, got restricted=%v available=%v", restricted, available)
 	}
+	if runtime.UnavailablePolicyCount() != 1 {
+		t.Fatalf("missing policy must be reported in startup diagnostics, count=%d", runtime.UnavailablePolicyCount())
+	}
 
 	config = validRuntimeConfig()
 	runtime, err = LoadRuntime(
