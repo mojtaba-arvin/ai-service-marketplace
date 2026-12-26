@@ -194,16 +194,9 @@ func (s *Store) StartTrustCredentialCheck(
 		}
 	}
 	service.Adapters = wrappedAdapters
-	credential, err := service.RunCheck(ctx, policy, verification.Request{
-		SubjectRef: actor.SubjectID,
-		MarketID: request.MarketID,
-		Locale: request.Locale,
-		PolicyVersion: policy.PolicyVersion,
-		ServiceRisk: policy.ServiceRisk,
-		CheckID: requirement.CheckID,
-		IdempotencyKey: idempotencyKey,
-		Consent: verificationConsent,
-	}, now)
+	credential, err := service.RunCheck(
+		ctx, policy, requirement, actor.SubjectID, idempotencyKey, verificationConsent, now,
+	)
 	if err != nil {
 		if staged.ID != "" {
 			_ = evidence.deleteStagedTrustCredentialEvidence(ctx, staged.ID)
