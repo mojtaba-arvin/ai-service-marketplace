@@ -634,27 +634,18 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 			}
 		}
 	}
-	// A reassignment release is durable and releases the active booking and assignment atomically.
-	var otherBookingID string
-	if err=pool.QueryRow(ctx,`SELECT id FROM provider_bookings WHERE order_id=$1 AND status='booked'`,otherOrder.ID).Scan(&otherBookingID);err!=nil { t.Fatal(err) }
-	releaseID,err:=newID()
-	if err!=nil { t.Fatal(err) }
-	var releasedAt time.Time
-	err=pool.QueryRow(ctx,`
-		INSERT INTO dispatch_assignment_releases
-			(id,assignment_id,booking_id,order_id,tenant_id,provider_id,reason,reason_detail,released_by_identity_id)
-		VALUES($1,$2,$3,$4,$5,$6,'delay','Provider delay requires a replacement assignment',$7)
-		RETURNING released_at
-	`,releaseID,otherAssignmentID,otherBookingID,otherOrder.ID,operator.TenantID,loserProviderID,operator.SubjectID).Scan(&releasedAt)
-	if err!=nil { t.Fatalf("record durable assignment release: %v",err) }
-	if _,err=pool.Exec(ctx,`UPDATE provider_bookings SET status='cancelled',updated_at=now() WHERE id=$1`,otherBookingID);err!=nil {
-		t.Fatalf("release booking only after durable release record: %v",err)
+	// Reassignment release is durable, idempotent, and followed by a fresh transactional booking.
+	release,err:=store.ReleaseDispatchAssignment(ctx,operator,otherOrder.ID,"delay","Provider delay requires a replacement assignment")
+	if err!=nil || release.AssignmentID!=otherAssignmentID || release.ProviderID!=loserProviderID {
+		t.Fatalf("release accepted assignment: %#v %v",release,err)
 	}
-	if _,err=pool.Exec(ctx,`UPDATE dispatch_assignments SET released_at=$2 WHERE id=$1`,otherAssignmentID,releasedAt);err!=nil {
-		t.Fatalf("release assignment only after durable release record: %v",err)
+	repeatedRelease,err:=store.ReleaseDispatchAssignment(ctx,operator,otherOrder.ID,"delay","Provider delay requires a replacement assignment")
+	if err!=nil || repeatedRelease.ID!=release.ID {
+		t.Fatalf("repeated release must return the original immutable release: %#v %v",repeatedRelease,err)
 	}
-	if _,err=pool.Exec(ctx,`UPDATE orders SET assigned_provider_id=NULL,updated_at=now() WHERE id=$1`,otherOrder.ID);err!=nil {
-		t.Fatalf("clear old provider only after assignment release: %v",err)
+	var oldBookingStatus string
+	if err=pool.QueryRow(ctx,`SELECT status FROM provider_bookings WHERE id=$1`,release.BookingID).Scan(&oldBookingStatus);err!=nil || oldBookingStatus!="cancelled" {
+		t.Fatalf("old booking must be released in the same transaction: status=%q err=%v",oldBookingStatus,err)
 	}
 	var activeAssignments,activeBookings int
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM dispatch_assignments WHERE order_id=$1 AND released_at IS NULL`,otherOrder.ID).Scan(&activeAssignments);err!=nil { t.Fatal(err) }
@@ -662,7 +653,40 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	if activeAssignments!=0 || activeBookings!=0 {
 		t.Fatalf("released assignment must not remain active: assignments=%d bookings=%d",activeAssignments,activeBookings)
 	}
-	if _,err=pool.Exec(ctx,`UPDATE dispatch_assignments SET released_at=now()+interval '1 second' WHERE id=$1`,otherAssignmentID);err==nil {
-		t.Fatal("released assignment timestamp must remain immutable")
+	var unassignedProvider *string
+	if err=pool.QueryRow(ctx,`SELECT assigned_provider_id FROM orders WHERE id=$1`,otherOrder.ID).Scan(&unassignedProvider);err!=nil || unassignedProvider!=nil {
+		t.Fatalf("order provider binding must be cleared only after durable release: provider=%v err=%v",unassignedProvider,err)
 	}
+	var releaseEvents int
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE event_type='dispatch.assignment_released' AND aggregate_id=$1`,release.ID).Scan(&releaseEvents);err!=nil || releaseEvents!=1 {
+		t.Fatalf("release event must be emitted once: count=%d err=%v",releaseEvents,err)
+	}
+	candidates,err:=store.FindDispatchCandidatesForOrder(ctx,operator,otherOrder.ID,time.Time{},time.Time{})
+	if err!=nil || len(candidates)==0 {
+		t.Fatalf("reassignment must resolve fresh eligible candidates: %#v %v",candidates,err)
+	}
+	for _,candidate:=range candidates {
+		if candidate.ProviderID==loserProviderID {
+			t.Fatal("previously assigned provider must not be re-offered in the same order")
+		}
+	}
+	selected:=candidates[0]
+	reassignmentOffers,err:=store.CreateDispatchOffers(ctx,operator,otherOrder.ID,[]string{selected.ProviderID},1,time.Now().UTC().Add(5*time.Minute))
+	if err!=nil || len(reassignmentOffers)!=1 {
+		t.Fatalf("create a fresh offer after release: %#v %v",reassignmentOffers,err)
+	}
+	replacementActor:=Actor{Role:RoleProfessional,SubjectID:selected.IdentityID,TenantID:operator.TenantID}
+	replacementAssignment,err:=store.AcceptDispatchOffer(ctx,replacementActor,reassignmentOffers[0].ID)
+	if err!=nil || replacementAssignment.ProviderID!=selected.ProviderID {
+		t.Fatalf("replacement acceptance must reserve the new booking transactionally: %#v %v",replacementAssignment,err)
+	}
+	var currentProvider string
+	if err=pool.QueryRow(ctx,`SELECT assigned_provider_id FROM orders WHERE id=$1`,otherOrder.ID).Scan(&currentProvider);err!=nil || currentProvider!=selected.ProviderID {
+		t.Fatalf("order must point to the replacement provider: provider=%q want=%q err=%v",currentProvider,selected.ProviderID,err)
+	}
+	var currentBookingCount int
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM provider_bookings WHERE order_id=$1 AND status='booked'`,otherOrder.ID).Scan(&currentBookingCount);err!=nil || currentBookingCount!=1 {
+		t.Fatalf("exactly one replacement booking must be active: count=%d err=%v",currentBookingCount,err)
+	}
+
 }
