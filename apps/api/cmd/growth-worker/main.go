@@ -88,6 +88,26 @@ func loadConsentRegistry(path string, now time.Time) (*consent.Registry, error) 
 	if err != nil {
 		return nil, fmt.Errorf("validate approved consent policy registry: %w", err)
 	}
+	catalogDirectory := marketplace.GeographyCatalogDirectory()
+	for _, policy := range document.Policies {
+		if !policy.Current || policy.Purpose != growth.ConsentPurposeRecurringServiceFulfillment {
+			continue
+		}
+		catalog, catalogErr := marketplace.LoadGeographyCatalog(catalogDirectory, policy.MarketID)
+		if catalogErr != nil {
+			return nil, fmt.Errorf("load geography catalog for recurrence market %s: %w", policy.MarketID, catalogErr)
+		}
+		localeSupported := false
+		for _, locale := range catalog.SupportedLocales {
+			if locale == policy.Locale {
+				localeSupported = true
+				break
+			}
+		}
+		if !localeSupported {
+			return nil, fmt.Errorf("geography catalog for recurrence market %s does not support approved locale %s", policy.MarketID, policy.Locale)
+		}
+	}
 	return registry, nil
 }
 
