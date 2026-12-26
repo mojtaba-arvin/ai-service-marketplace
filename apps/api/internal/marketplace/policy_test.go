@@ -15,6 +15,8 @@ func TestAuthorizeRolePermissions(t *testing.T) {
 	}{
 		{"customer creates order", Actor{"customer-1", "tenant-a", RoleCustomer}, Resource{TenantID: "tenant-a"}, ActionOrderCreate, true},
 		{"customer reads own order", Actor{"customer-1", "tenant-a", RoleCustomer}, Resource{"tenant-a", "customer-1", "pro-1"}, ActionOrderRead, true},
+		{"customer selects own dispatch choice", Actor{"customer-1", "tenant-a", RoleCustomer}, Resource{"tenant-a", "customer-1", ""}, ActionDispatchChoiceSelect, true},
+		{"customer cannot select another order choice", Actor{"customer-1", "tenant-a", RoleCustomer}, Resource{"tenant-a", "customer-2", ""}, ActionDispatchChoiceSelect, false},
 		{"customer cannot read another order", Actor{"customer-1", "tenant-a", RoleCustomer}, Resource{"tenant-a", "customer-2", "pro-1"}, ActionOrderRead, false},
 		{"customer cannot accept order", Actor{"customer-1", "tenant-a", RoleCustomer}, Resource{"tenant-a", "customer-1", "pro-1"}, ActionOrderAccept, false},
 		{"professional reads assigned order", Actor{"pro-1", "tenant-a", RoleProfessional}, Resource{"tenant-a", "customer-1", "pro-1"}, ActionOrderRead, true},
