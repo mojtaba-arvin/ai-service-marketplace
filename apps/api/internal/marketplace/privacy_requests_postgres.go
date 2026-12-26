@@ -341,9 +341,6 @@ func (s *Store) RecordPrivacyClassOutcome(ctx context.Context, subjectIdentityID
 	if err != nil {
 		return err
 	}
-	if requestState == "completed" {
-		return ErrPrivacyRequestStateConflict
-	}
 	var disposition PrivacyDisposition
 	var classState string
 	var currentRecordCount *int
