@@ -87,6 +87,8 @@ func (s *Store) SelectCustomerDispatchChoice(ctx context.Context, actor Actor, o
 		strings.TrimSpace(orderID)=="" || strings.TrimSpace(providerID)=="" {
 		return DispatchOffer{},ErrForbidden
 	}
+	orderID=strings.TrimSpace(orderID)
+	providerID=strings.TrimSpace(providerID)
 	tx,err:=s.DB.BeginTx(ctx,pgx.TxOptions{})
 	if err!=nil { return DispatchOffer{},err }
 	defer tx.Rollback(ctx)
