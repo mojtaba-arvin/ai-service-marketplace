@@ -47,7 +47,7 @@ func (s *Store) ConsumeDeviceProofTx(ctx context.Context, tx pgx.Tx, challenge D
 	now := time.Now().UTC()
 	if verified.VerifiedAt.IsZero() || !verified.ExpiresAt.After(now) ||
 		verified.ExpiresAt.After(challenge.ExpiresAt) || verified.VerifiedAt.After(now) ||
-		!challenge.ExpiresAt.After(now) || verified.ExpiresAt.Before(verified.VerifiedAt) {
+		!challenge.ExpiresAt.After(now) || !verified.ExpiresAt.After(verified.VerifiedAt) {
 		return ErrDeviceProofRejected
 	}
 	var active bool
