@@ -12482,6 +12482,209 @@
         ]
       }
     },
+    "/v1/operator/feature-flags": {
+      "get": {
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Read effective operator feature flags for the platform, market or category scope",
+        "operationId": "listOperatorFeatureFlags",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "market_code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 8,
+              "pattern": "^[A-Za-z0-9]{2,8}$"
+            }
+          },
+          {
+            "name": "category_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current values, effective source and optimistic-concurrency versions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeatureFlagListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "description": "Requires the persisted platform market:configure grant. Tenant identity is resolved from the authenticated platform operator session. Reads are direct and uncached."
+      },
+      "post": {
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Create or update a versioned operator feature flag setting",
+        "operationId": "writeOperatorFeatureFlag",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeatureFlagWriteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Setting and immutable audit event committed atomically.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeatureFlagWriteResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "description": "Requires the persisted platform market:configure grant. The authenticated session supplies tenant and actor identity; clients cannot choose tenant_id or actor_id. expected_version is mandatory. A reason is mandatory and setting plus audit event commit in one transaction."
+      }
+    },
+    "/v1/operator/feature-flags/audit": {
+      "get": {
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Read immutable feature flag audit history for the selected scope and its inherited scopes",
+        "operationId": "listOperatorFeatureFlagAudit",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "key",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "catalog.featured_content",
+                "dispatch.customer_choice",
+                "growth.recurring_services",
+                "growth.referral_attribution",
+                "analytics.provider_supply"
+              ]
+            }
+          },
+          {
+            "name": "market_code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 8,
+              "pattern": "^[A-Za-z0-9]{2,8}$"
+            }
+          },
+          {
+            "name": "category_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Append-only audit events, newest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeatureFlagAuditResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "description": "Requires the persisted platform market:configure grant. Tenant and actor identity are resolved from the authenticated session."
+      }
+    },
     "/v1/operator/dispatch/ranking": {
       "get": {
         "summary": "Read the active tenant-scoped dispatch ranking policy",
@@ -18672,6 +18875,325 @@
           "choice_selected": {
             "type": "boolean",
             "const": true
+          }
+        }
+      },
+      "FeatureFlagTarget": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "tenant_id"
+        ],
+        "properties": {
+          "tenant_id": {
+            "type": "string"
+          },
+          "market_code": {
+            "type": "string"
+          },
+          "category_id": {
+            "type": "string"
+          }
+        }
+      },
+      "FeatureFlagTargetInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "market_code": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 8,
+            "pattern": "^[A-Za-z0-9]{2,8}$"
+          },
+          "category_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        }
+      },
+      "FeatureFlagResolution": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key",
+          "target",
+          "effective",
+          "source_scope",
+          "source_target",
+          "source_version",
+          "inherited"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "target": {
+            "$ref": "#/components/schemas/FeatureFlagTarget"
+          },
+          "effective": {
+            "type": "boolean"
+          },
+          "source_scope": {
+            "type": "string",
+            "enum": [
+              "registry_default",
+              "tenant",
+              "market",
+              "category"
+            ]
+          },
+          "source_target": {
+            "$ref": "#/components/schemas/FeatureFlagTarget"
+          },
+          "source_version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "inherited": {
+            "type": "boolean"
+          }
+        }
+      },
+      "OperatorFeatureFlagView": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key",
+          "owner",
+          "description",
+          "safe_default",
+          "supports_market",
+          "supports_category",
+          "resolution",
+          "target_version"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "safe_default": {
+            "type": "boolean"
+          },
+          "supports_market": {
+            "type": "boolean"
+          },
+          "supports_category": {
+            "type": "boolean"
+          },
+          "resolution": {
+            "$ref": "#/components/schemas/FeatureFlagResolution"
+          },
+          "target_value": {
+            "type": "boolean"
+          },
+          "target_version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "FeatureFlagListResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "tenant_id",
+          "scope",
+          "flags"
+        ],
+        "properties": {
+          "tenant_id": {
+            "type": "string"
+          },
+          "market_code": {
+            "type": "string"
+          },
+          "category_id": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "tenant",
+              "market",
+              "category"
+            ]
+          },
+          "flags": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OperatorFeatureFlagView"
+            }
+          }
+        }
+      },
+      "FeatureFlagAuditEvent": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "tenant_id",
+          "actor_id",
+          "key",
+          "target",
+          "after_value",
+          "previous_version",
+          "new_version",
+          "reason",
+          "created_at"
+        ],
+        "properties": {
+          "tenant_id": {
+            "type": "string"
+          },
+          "actor_id": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "target": {
+            "$ref": "#/components/schemas/FeatureFlagTarget"
+          },
+          "before_value": {
+            "type": "boolean"
+          },
+          "after_value": {
+            "type": "boolean"
+          },
+          "previous_version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "new_version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "FeatureFlagAuditResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key",
+          "events"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeatureFlagAuditEvent"
+            }
+          }
+        }
+      },
+      "FeatureFlagWriteRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key",
+          "value",
+          "expected_version",
+          "reason"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "enum": [
+              "catalog.featured_content",
+              "dispatch.customer_choice",
+              "growth.recurring_services",
+              "growth.referral_attribution",
+              "analytics.provider_supply"
+            ]
+          },
+          "market_code": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 8,
+            "pattern": "^[A-Za-z0-9]{2,8}$"
+          },
+          "category_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "value": {
+            "type": "boolean"
+          },
+          "expected_version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      },
+      "FeatureFlagSetting": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key",
+          "target",
+          "value",
+          "version"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "target": {
+            "$ref": "#/components/schemas/FeatureFlagTarget"
+          },
+          "value": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          }
+        }
+      },
+      "FeatureFlagWriteResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "setting",
+          "audit"
+        ],
+        "properties": {
+          "setting": {
+            "$ref": "#/components/schemas/FeatureFlagSetting"
+          },
+          "audit": {
+            "$ref": "#/components/schemas/FeatureFlagAuditEvent"
           }
         }
       },

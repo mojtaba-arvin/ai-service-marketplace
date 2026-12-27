@@ -85,9 +85,9 @@
     "components": {
       "github-repository-bootstrap": {
         "repository": "mojtaba-arvin/github-repository-bootstrap",
-        "version": "1.1.0",
+        "version": "1.1.3",
         "channel": "stable",
-        "commit": "2941d6ea642a717bf51eaed95445a0fcec71df23",
+        "commit": "80f02e80e00934e672d614608c3f5565108ccd50",
         "contracts": {
           "manifest_schemas": [
             2
@@ -348,8 +348,9 @@
       },
       "docs/architecture/agent-skill-host-compatibility.md": {
         "owner": "bootstrap-managed",
-        "sha256": "0ac0b7aecfe8ae20bd490c21afe24540096e112073a57b885177180b2c939449",
-        "source_path": "docs/architecture/agent-skill-host-compatibility.md"
+        "sha256": "5dcf0a86050c50eede94f764c1d61206e51581bdc622763b1ded4ddfe6d412bf",
+        "source_path": "docs/architecture/agent-skill-host-compatibility.md",
+        "source_sha256": "0ac0b7aecfe8ae20bd490c21afe24540096e112073a57b885177180b2c939449"
       },
       "docs/architecture/bootstrap-adoption-architecture.md": {
         "owner": "bootstrap-managed",
@@ -487,8 +488,9 @@
       },
       "docs/architecture/canonical-contracts.md": {
         "owner": "bootstrap-managed",
-        "sha256": "9083294a37d1b380116e7607222be22437e91a5b3cdcf9173d43fe48bef32147",
-        "source_path": "docs/architecture/canonical-contracts.md"
+        "sha256": "17712f7f1497c1c4be55d7ec54fb3371eb8d7a55944cf98d01e3f0b688d95811",
+        "source_path": "docs/architecture/canonical-contracts.md",
+        "source_sha256": "9083294a37d1b380116e7607222be22437e91a5b3cdcf9173d43fe48bef32147"
       },
       "docs/architecture/pending-work-recovery.md": {
         "owner": "bootstrap-managed",
@@ -590,8 +592,9 @@
       },
       "scripts/agent_branch_name_hook.py": {
         "owner": "bootstrap-managed",
-        "sha256": "464ebd6cf57f57fffb21a8779499f43b162153da4cb9a8530e38cdd6b66f3feb",
-        "source_path": "scripts/agent_branch_name_hook.py"
+        "sha256": "5cbfc16fb46f6210fed7807bafd533d87da9abff83355ece8dd9e28098bf8f04",
+        "source_path": "scripts/agent_branch_name_hook.py",
+        "source_sha256": "464ebd6cf57f57fffb21a8779499f43b162153da4cb9a8530e38cdd6b66f3feb"
       },
       "scripts/branch_name_policy.py": {
         "owner": "bootstrap-managed",
@@ -619,34 +622,9 @@
   "applied_state": {
     "status": "APPLIED",
     "source_repository": "mojtaba-arvin/github-repository-bootstrap",
-    "source_commit": "75fb12ba67215479cb8a706900b64f2b5318c1fc",
-    "destination_base_sha": "72cf2704b62f7d8a4c3a7b5c87ae95c2f4487511",
-    "operations": [
-      {
-        "path": ".github/hooks/branch-name-enforcement.json",
-        "action": "create",
-        "status": "applied",
-        "expected_sha256": "376e430de468b0f2712c3d55812a06b5e39e43b6813f5d157d7b85c85fa41c20"
-      },
-      {
-        "path": ".github/workflows/branch-name-enforcement.yml",
-        "action": "create",
-        "status": "applied",
-        "expected_sha256": "9a2cb0746287a6dbd1a2ebea6e689cc672d61ce1a52d66800ab2963cca37cf92"
-      },
-      {
-        "path": "bootstrap-manifest.schema.json",
-        "action": "replace",
-        "status": "applied",
-        "expected_sha256": "e0c5b2a57c88752431afe28dcf162d3daac5ed69697dd83dff0e4d62d0be384c"
-      },
-      {
-        "path": "docs/architecture/template-maintenance.md",
-        "action": "replace",
-        "status": "applied",
-        "expected_sha256": "e74238b2c4aebf15cf3efc999af398c4e7259def42cda754b162c50eccb27665"
-      }
-    ]
+    "source_commit": "944e2a687ca46dd47eab3f801056e1f9c04024bc",
+    "destination_base_sha": "12378dc2a08c2304cb937a646e1cdfd941ef0c7f",
+    "operations": []
   },
   "migration_state": {
     "history": []

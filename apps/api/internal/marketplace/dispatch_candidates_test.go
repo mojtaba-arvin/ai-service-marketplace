@@ -43,7 +43,7 @@ func TestDispatchCandidatesRequireAllEligibilityAndAvailabilityGatesPostgres(t *
 	capacitySchema,readErr:=os.ReadFile(filepath.Join("..","..","migrations","080_dispatch_capacity_controls.sql"))
 	if readErr!=nil { t.Fatal(readErr) }
 	if _,err=execMigrationScript(ctx,pool,capacitySchema);err!=nil { t.Fatalf("apply dispatch capacity test schema: %v",err) }
-	for _,name:=range []string{"085_dispatch_strategies_reassignment.sql","086_dispatch_ranking_configs.sql"} {
+	for _,name:=range []string{"085_dispatch_strategies_reassignment.sql","087_dispatch_reassignment_release_guard.sql","088_dispatch_ranking_configs.sql"} {
 		raw,readErr:=os.ReadFile(filepath.Join("..","..","migrations",name));if readErr!=nil { t.Fatal(readErr) }
 		if _,err=execMigrationScript(ctx,pool,raw);err!=nil { t.Fatalf("apply %s: %v",name,err) }
 	}

@@ -1,11 +1,11 @@
 ## 2026-12-27 — DISP-006 configured ranking and fairness
 
-- **Issue:** #331 (feat(dispatch): rank eligible providers with fair explainable signals); implementation branch is being reconciled to the canonical work/issue-331-execution reservation.
+- **Issue / PR:** #331 / Draft PR #1113 on `work/issue-331-execution`.
 - **Implementation:** tenant/market/category-scoped immutable ranking configurations; append-only create/supersede audit; tenant-scoped outbox event; ranking version pinning; verified-skill, availability-slack, booking-load and offer-exposure evidence; starvation/concentration controls; deterministic bounded exploration; stable provider-ID fallback when no policy is configured.
-- **Safety boundary:** ranking executes after the existing eligibility/trust filters and cannot widen candidate eligibility. Distance and quality weights are constrained to zero because canonical provider-coordinate and trusted review evidence sources are not currently available. Missing legacy exposure timestamps are disclosed and disable unsupported starvation inference.
-- **Verification in progress:** added unit coverage for configuration validation, deterministic exploration hash and no-config fallback; extended the PostgreSQL dispatch lifecycle test to apply migration 086, configure a policy and verify versioned evidence. Exact-head CI has not yet run for this branch; no merge or feature acceptance is claimed.
-- **Architecture:** see ADR 0014 and the DISP-006 section in docs/specs/marketplace-core.md.
-- **Remaining:** validate exact-head Go/PostgreSQL/security workflows, repair any failures, merge only after all gates pass, close #331 after main read-back, and remove redundant source refs through Gateway GH-005 with exact-SHA verification.
+- **Safety boundary:** ranking executes after the existing eligibility/trust filters and cannot widen candidate eligibility. Distance and quality weights remain zero because canonical provider-coordinate and trusted review evidence sources are unavailable. Missing legacy exposure timestamps are disclosed and disable unsupported starvation inference.
+- **Migration order:** #313 merged migration 086; #1120 merged migration 087; DISP-006 ranking is migration 088. The branch is being reconciled to that mainline before final CI.
+- **CI triage:** added the missing dispatch-offers schema prerequisite to the candidate fixture; made the wrong-recipient test independent of ranking order; applied the durable-release guard migration in the lifecycle fixture. No production authorization or database guard was bypassed.
+- **Remaining:** exact-head Go/PostgreSQL/security workflows, repair any failures, merge only after all gates pass, close #331 after main read-back, and remove redundant refs through Gateway GH-005 with exact-SHA verification.
 
 ---
 
@@ -1784,3 +1784,16 @@ The five open PRs at this snapshot are #1006, #1024, #1029, #1031 and #1082. The
 - Issue #873 remains machine-maintained; do not edit it manually. Post-merge refresh runs #51873754760 and #51873808516 completed successfully. Read-back generated at `2026-12-26T00:54:42.229117Z` confirms #287 is absent, #1087 is present, all branch/issue/PR coverage flags are true, `unlinked_branches=[]`, and the six non-default branch inventory matches the GitHub listing. This read-back predates creation of PR #1088 at 00:54:59Z; a subsequent canonical refresh must capture #1088 before the index is called fully current.
 - Post-merge main CI #51873753548 and Security #51873753555 were still running at this read-back; verify their terminal conclusions before claiming post-merge main validation.
 - This snapshot records the completed #287 implementation and the remaining branch dispositions; it is not a declaration that the entire M1–M14 product backlog is complete. Open roadmap, integration and adopter-policy Issues remain separately dependency-ordered. No feature acceptance, external data approval or production activation is inferred.
+
+
+## Current repository state — 2026-12-27
+
+This section supersedes the older inventory snapshot above; the older snapshot is retained as historical evidence.
+
+- **ADMIN-002 / #313:** implementation merged in PR #1116 (main commit `15806a87ee85198f19a52d5341b67b1e13ee75d7`). PR-head Repository Verification, Full Compose, PostgreSQL/browser integration, production-image and Security checks passed. Feature acceptance remains false until #1119 adds the exact-head admin-console build lane and the lockfile-backed `npm ci` / `npm run build` evidence is recorded.
+- **Bootstrap manifest:** issue #1114 merged in PR #1118. Earlier PR attempts #1115 and #1117 were closed as superseded; their branch refs contain no unique content and are awaiting Gateway GH-005 batch cleanup.
+- **DISP-004 reassignment guard:** exact-head testing exposed a stale migration-017 trigger function when migration-085 tables already exist. Issue #1120 adds idempotent migration 087 to reinstall the durable release-record condition; no database guard or test was bypassed.
+- **DISP-006 / #331:** PR #1113 remains Draft. It must include main's migration 086, #1120's migration 087, and its own ranking migration 088 before exact-head CI and merge.
+- **Gateway:** the target repository was qualified through its pinned Gateway v0.4.0 GH-022 flow. Required permissions for GH-005 branch deletion were verified: contents write; administration, pull_requests, issues and actions read. Batch cleanup is deferred until every replacement PR and linked issue is terminal.
+- **Remaining external data gate:** #1070 still requires an authoritative nationwide Oman Block polygon dataset and canonical BlockNumberCode crosswalk with provenance and usage terms. No geography was fabricated and no contact details were invented.
+- This is not a declaration that the 95-feature roadmap is complete. Remaining open issues and feature dependencies must continue to be reconciled in dependency order; `feature_list.json` acceptance remains evidence-driven.

@@ -1,7 +1,6 @@
 // Client navigation only: this registry never mounts API handlers or authorizes requests.
-// ADMIN-002 owns the initial shell; downstream feature pages compose here instead of
-// creating a second client router. The Go operator route registry and its single
-// mvp_http.go hook are separate shared integration work coordinated by Issue #232.
+// ADMIN-002 extends the existing shell; server authorization remains in the Go operator
+// route registry registered through the single mvp_http.go hook.
 export type AdminRouteId = "overview" | "feature-flags" | "markets";
 
 export interface AdminRoute {

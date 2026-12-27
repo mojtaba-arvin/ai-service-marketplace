@@ -35,9 +35,9 @@ Conversation/form/photo intake; structured extraction and clarifying questions; 
 Explainable eligibility/ranking; broadcast/sequential/customer-choice; expiry/timeout/reassignment; cancellation recovery; capacity controls; demand/supply shortage forecasts.
 **Gate:** concurrency, fairness policy, stale offers, reassignment and capacity invariants pass workload tests.
 
-**DISP-006 status (2026-12-27):** implementation is in progress on Issue #331. Versioned tenant/market/category ranking configuration, explainable skill/availability/fairness signals, bounded deterministic exploration, and migration 086 are present on the issue branch. Acceptance remains pending exact-head PostgreSQL tests, security/CI review and merge. Distance and quality signals remain disabled until canonical source data exists; no default weights or thresholds are invented.
+**DISP-006 status (2026-12-27):** implementation is in progress on Issue #331 / Draft PR #1113. Tenant/market/category-scoped ranking configuration, explainable skill/availability/fairness signals, bounded deterministic exploration and versioned candidate evidence are implemented on the issue branch. Migration sequencing is now #313/086, #1120/087, DISP-006/088. Acceptance remains pending exact-head PostgreSQL, security/CI verification and merge. Distance and quality weights remain disabled until canonical source data exists; no default weights or thresholds are invented.
 
-**DISP-004 status (2026-12-27):** implemented in PR #1112 with versioned broadcast/sequential/customer-choice strategies, aging-first fairness evidence, transactional release/reassignment and customer-choice ownership. The implementation code head passed repository, Compose, PostgreSQL/browser, production-image and security checks; final post-documentation checks and merge remain pending.
+**DISP-004 status (2026-12-27):** core strategies and transactional reassignment shipped in merged PR #1112. Exact-head tests exposed a stale migration-017 provider-booking trigger when migration-085 tables already exist; follow-up #1120 adds idempotent migration 087 to reinstall the durable release-record guard. DISP-006 ranking in #331 remains Draft and is sequenced for migration 088 after #313/086 and #1120/087.
 
 ### W5 — Payments, ledger and finance (M6)
 Immutable balanced ledger; idempotent posting/replay/reversals; escrow/holds; commissions/rewards/penalties/credits; PSP adapters; payouts/refunds/chargebacks; invoices/tax/reconciliation; explainable payment fraud.
@@ -49,7 +49,7 @@ KYC/credentials/background checks; periodic review/blocklists; SOS/trip sharing/
 
 ### W7 — Admin, operations and growth (M9–M10)
 Guarded order state machine and work queues; people/market/finance/dispute management; pricing/campaign/policy/feature flags; step-up approvals; operations/supply/finance dashboards; SEO/content/referral/coupons/attribution/A-B/lifecycle.
-**Gate:** operator actions are permissioned, auditable and measurable.
+**Gate:** operator actions are permissioned, auditable and measurable. ADMIN-002 implementation merged in PR #1116; feature acceptance remains pending on #1119's exact-head lockfile-backed admin build lane and recorded acceptance evidence.
 
 ### W8 — B2B and subscriptions (M11)
 Organizations/memberships/properties; maintenance contracts/recurring work; consumption reporting/consolidated invoices; building-manager APIs/webhooks.

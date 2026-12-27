@@ -382,6 +382,9 @@ func (h *Handler) serveMVP(w http.ResponseWriter, r *http.Request) bool {
     if h.TestMode {
         return false
     }
+    if h.serveOperatorAdminRoutes(w, r) {
+        return true
+    }
     path := r.URL.Path
     switch {
     case r.Method == http.MethodPost && path == "/v1/growth/referrals/tokens":
@@ -552,7 +555,12 @@ func (h *Handler) serveMVP(w http.ResponseWriter, r *http.Request) bool {
 
 func (h *Handler) platformOperatorForRequest(r *http.Request)(Actor,error){
  principal,err:=h.principal(r);if err!=nil{return Actor{},err}
- if h.TestMode{return Actor{SubjectID:principal.IdentityID,TenantID:platformTenantID,Role:RoleOperator},nil}
+ if h.TestMode {
+		if h.TestModeRole != "" && h.TestModeRole != RoleOperator {
+			return Actor{}, ErrForbidden
+		}
+		return Actor{SubjectID: principal.IdentityID, TenantID: platformTenantID, Role: RoleOperator}, nil
+	}
  return h.Store.ResolveActor(r.Context(),principal.IdentityID,platformTenantID,RoleOperator)
 }
 func (h *Handler) createServiceFormDraft(w http.ResponseWriter,r *http.Request){

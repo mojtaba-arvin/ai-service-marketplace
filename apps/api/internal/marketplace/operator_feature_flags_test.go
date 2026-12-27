@@ -2,6 +2,7 @@ package marketplace
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 )
@@ -244,9 +245,30 @@ func TestFeatureFlagTargetRequiresMarketForCategory(t *testing.T) {
 	}
 }
 
-func TestProductionFeatureFlagRegistryStartsEmptyUntilOwnerApproval(t *testing.T) {
-	if keys := operatorFeatureFlagRegistry.Keys(); len(keys) != 0 {
-		t.Fatalf("unapproved production keys must not be registered: %#v", keys)
+func TestProductionFeatureFlagRegistryContainsOnlyMaintainerApprovedSafeKeys(t *testing.T) {
+	want := []string{
+		"analytics.provider_supply",
+		"catalog.featured_content",
+		"dispatch.customer_choice",
+		"growth.recurring_services",
+		"growth.referral_attribution",
+	}
+	keys := operatorFeatureFlagRegistry.Keys()
+	if len(keys) != len(want) {
+		t.Fatalf("production registry keys=%#v; want %#v", keys, want)
+	}
+	for i, key := range want {
+		if keys[i] != key {
+			t.Fatalf("production registry keys=%#v; want %#v", keys, want)
+		}
+		definition, ok := operatorFeatureFlagRegistry.Lookup(key)
+		if !ok || definition.SafeDefault || !definition.SupportsMarket || !definition.SupportsCategory ||
+			definition.ApprovedBy != "maintainer" || !strings.Contains(definition.ApprovalRef, "Issue #313") {
+			t.Fatalf("production flag %q is not fail-closed and maintainer-approved: %#v", key, definition)
+		}
+	}
+	if _, ok := operatorFeatureFlagRegistry.Lookup("catalog.unapproved_dynamic_key"); ok {
+		t.Fatal("request or database data must not extend the code-owned flag registry")
 	}
 }
 
