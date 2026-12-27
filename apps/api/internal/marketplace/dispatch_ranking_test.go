@@ -2,6 +2,7 @@ package marketplace
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -82,5 +83,21 @@ func TestRankDispatchCandidatesWithoutConfigFailsClosedToStableOrder(t *testing.
 			candidate.RankingEvidence["reason"] != "no_ranking_configuration" {
 			t.Fatalf("no-config fallback must not claim configured ranking evidence: %#v", candidate)
 		}
+	}
+}
+
+func TestDispatchRankingConfigInputDecodesSnakeCaseJSON(t *testing.T) {
+	var input DispatchRankingConfigInput
+	payload := []byte(`{"market_code":"OM","category_id":"home-cleaning","skill_fit_weight_bps":2500,"availability_weight_bps":2500,"fairness_weight_bps":5000,"fairness_lookback_days":30,"exposure_window_days":30,"starvation_days":14,"max_offers_per_provider":10,"max_bookings_per_provider":10,"max_concentration_bps":8000,"exploration_rate_bps":100,"max_exploration_candidates":2,"availability_max_slack_minutes":60}`)
+	if err := json.Unmarshal(payload, &input); err != nil {
+		t.Fatalf("decode public ranking config contract: %v", err)
+	}
+	if input.MarketCode != "OM" || input.CategoryID != "home-cleaning" ||
+		input.SkillFitWeightBps != 2500 || input.AvailabilityWeightBps != 2500 ||
+		input.FairnessWeightBps != 5000 || input.MaxExplorationCandidates != 2 {
+		t.Fatalf("snake_case API fields were not mapped to the input: %#v", input)
+	}
+	if err := validateDispatchRankingConfig(input); err != nil {
+		t.Fatalf("decoded public ranking config should satisfy validation: %v", err)
 	}
 }
