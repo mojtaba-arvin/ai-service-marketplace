@@ -24,6 +24,7 @@ type OTPDelivery interface { SendOTP(ctx context.Context,phone,code,idempotencyK
 type Handler struct {
  Store *Store
  InvoicePolicyResolver InvoicePolicyResolver
+ InvoiceCorrectionEvidenceResolver InvoiceCorrectionEvidenceResolver
  Referrals ReferralAttributor
  Consent *consent.Service
  NotificationPreferences notifications.TransactionalPreferenceStore
