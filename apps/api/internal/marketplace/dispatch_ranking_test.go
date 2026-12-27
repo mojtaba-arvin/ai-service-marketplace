@@ -1,0 +1,85 @@
+package marketplace
+
+import (
+	"context"
+	"errors"
+	"testing"
+)
+
+func validDispatchRankingConfigInput() DispatchRankingConfigInput {
+	return DispatchRankingConfigInput{
+		MarketCode: "OM", CategoryID: "home-cleaning",
+		SkillFitWeightBps: 0, AvailabilityWeightBps: 0, FairnessWeightBps: 10000,
+		FairnessLookbackDays: 30, ExposureWindowDays: 30, StarvationDays: 14,
+		MaxOffersPerProvider: 10, MaxBookingsPerProvider: 10, MaxConcentrationBps: 8000,
+		ExplorationRateBps: 0, MaxExplorationCandidates: 0, AvailabilityMaxSlackMinutes: 60,
+	}
+}
+
+func TestValidateDispatchRankingConfig(t *testing.T) {
+	if err := validateDispatchRankingConfig(validDispatchRankingConfigInput()); err != nil {
+		t.Fatalf("valid explicit ranking config rejected: %v", err)
+	}
+
+	tests := []struct {
+		name   string
+		mutate func(*DispatchRankingConfigInput)
+	}{
+		{"empty market", func(in *DispatchRankingConfigInput) { in.MarketCode = " " }},
+		{"empty category", func(in *DispatchRankingConfigInput) { in.CategoryID = " " }},
+		{"distance signal without source", func(in *DispatchRankingConfigInput) { in.DistanceWeightBps = 1; in.FairnessWeightBps-- }},
+		{"quality signal without source", func(in *DispatchRankingConfigInput) { in.QualityWeightBps = 1; in.FairnessWeightBps-- }},
+		{"weights do not sum to ten thousand", func(in *DispatchRankingConfigInput) { in.FairnessWeightBps-- }},
+		{"negative weight", func(in *DispatchRankingConfigInput) { in.SkillFitWeightBps = -1 }},
+		{"lookback out of range", func(in *DispatchRankingConfigInput) { in.FairnessLookbackDays = 366 }},
+		{"exposure window out of range", func(in *DispatchRankingConfigInput) { in.ExposureWindowDays = 0 }},
+		{"starvation threshold out of range", func(in *DispatchRankingConfigInput) { in.StarvationDays = 0 }},
+		{"offer cap out of range", func(in *DispatchRankingConfigInput) { in.MaxOffersPerProvider = 101 }},
+		{"booking cap out of range", func(in *DispatchRankingConfigInput) { in.MaxBookingsPerProvider = 0 }},
+		{"concentration out of range", func(in *DispatchRankingConfigInput) { in.MaxConcentrationBps = 10001 }},
+		{"exploration rate without candidate cap", func(in *DispatchRankingConfigInput) { in.ExplorationRateBps = 100; in.MaxExplorationCandidates = 0 }},
+		{"candidate cap without exploration rate", func(in *DispatchRankingConfigInput) { in.MaxExplorationCandidates = 1 }},
+		{"exploration candidate cap too large", func(in *DispatchRankingConfigInput) { in.ExplorationRateBps = 100; in.MaxExplorationCandidates = 11 }},
+		{"availability slack out of range", func(in *DispatchRankingConfigInput) { in.AvailabilityMaxSlackMinutes = 1441 }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			input := validDispatchRankingConfigInput()
+			tt.mutate(&input)
+			if err := validateDispatchRankingConfig(input); !errors.Is(err, ErrDispatchRankingConfig) {
+				t.Fatalf("invalid config must fail closed with ErrDispatchRankingConfig, got %v", err)
+			}
+		})
+	}
+}
+
+func TestDispatchExplorationHashIsDeterministicAndBounded(t *testing.T) {
+	first := dispatchExplorationHashBps("order-1", "provider-1", 3)
+	if first < 0 || first >= 10000 {
+		t.Fatalf("exploration hash outside basis-point range: %d", first)
+	}
+	if got := dispatchExplorationHashBps("order-1", "provider-1", 3); got != first {
+		t.Fatalf("same order/provider/policy version must yield a stable hash: %d != %d", got, first)
+	}
+	if got := dispatchExplorationHashBps("order-1", "provider-1", 4); got == first {
+		t.Fatal("a new policy version must change the deterministic exploration input")
+	}
+}
+
+func TestRankDispatchCandidatesWithoutConfigFailsClosedToStableOrder(t *testing.T) {
+	candidates := []DispatchCandidate{{ProviderID: "provider-z"}, {ProviderID: "provider-a"}, {ProviderID: "provider-m"}}
+	got, err := rankDispatchCandidatesTx(context.Background(), nil, "order-1", "tenant-1", "OM", "category-1", 
+		time.Time{}, time.Time{}, candidates, nil)
+	if err != nil {
+		t.Fatalf("no-config fallback must remain available: %v", err)
+	}
+	if len(got) != 3 || got[0].ProviderID != "provider-a" || got[1].ProviderID != "provider-m" || got[2].ProviderID != "provider-z" {
+		t.Fatalf("no-config fallback must use deterministic provider ID order: %#v", got)
+	}
+	for _, candidate := range got {
+		if candidate.RankingVersion != 0 || candidate.RankingConfigID != nil ||
+			candidate.RankingEvidence["reason"] != "no_ranking_configuration" {
+			t.Fatalf("no-config fallback must not claim configured ranking evidence: %#v", candidate)
+		}
+	}
+}
