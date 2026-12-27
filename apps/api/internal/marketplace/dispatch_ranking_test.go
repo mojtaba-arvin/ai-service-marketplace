@@ -30,6 +30,7 @@ func TestValidateDispatchRankingConfig(t *testing.T) {
 		{"empty market", func(in *DispatchRankingConfigInput) { in.MarketCode = " " }},
 		{"empty category", func(in *DispatchRankingConfigInput) { in.CategoryID = " " }},
 		{"distance signal without source", func(in *DispatchRankingConfigInput) { in.DistanceWeightBps = 1; in.FairnessWeightBps-- }},
+		{"skill fit is only a hard eligibility gate", func(in *DispatchRankingConfigInput) { in.SkillFitWeightBps = 1; in.FairnessWeightBps-- }},
 		{"quality signal without source", func(in *DispatchRankingConfigInput) { in.QualityWeightBps = 1; in.FairnessWeightBps-- }},
 		{"weights do not sum to ten thousand", func(in *DispatchRankingConfigInput) { in.FairnessWeightBps-- }},
 		{"negative weight", func(in *DispatchRankingConfigInput) { in.SkillFitWeightBps = -1 }},
@@ -88,13 +89,13 @@ func TestRankDispatchCandidatesWithoutConfigFailsClosedToStableOrder(t *testing.
 
 func TestDispatchRankingConfigInputDecodesSnakeCaseJSON(t *testing.T) {
 	var input DispatchRankingConfigInput
-	payload := []byte(`{"market_code":"OM","category_id":"home-cleaning","skill_fit_weight_bps":2500,"availability_weight_bps":2500,"fairness_weight_bps":5000,"fairness_lookback_days":30,"exposure_window_days":30,"starvation_days":14,"max_offers_per_provider":10,"max_bookings_per_provider":10,"max_concentration_bps":8000,"exploration_rate_bps":100,"max_exploration_candidates":2,"availability_max_slack_minutes":60}`)
+	payload := []byte(`{"market_code":"OM","category_id":"home-cleaning","skill_fit_weight_bps":0,"availability_weight_bps":2500,"fairness_weight_bps":7500,"fairness_lookback_days":30,"exposure_window_days":30,"starvation_days":14,"max_offers_per_provider":10,"max_bookings_per_provider":10,"max_concentration_bps":8000,"exploration_rate_bps":100,"max_exploration_candidates":2,"availability_max_slack_minutes":60}`)
 	if err := json.Unmarshal(payload, &input); err != nil {
 		t.Fatalf("decode public ranking config contract: %v", err)
 	}
 	if input.MarketCode != "OM" || input.CategoryID != "home-cleaning" ||
-		input.SkillFitWeightBps != 2500 || input.AvailabilityWeightBps != 2500 ||
-		input.FairnessWeightBps != 5000 || input.MaxExplorationCandidates != 2 {
+		input.SkillFitWeightBps != 0 || input.AvailabilityWeightBps != 2500 ||
+		input.FairnessWeightBps != 7500 || input.MaxExplorationCandidates != 2 {
 		t.Fatalf("snake_case API fields were not mapped to the input: %#v", input)
 	}
 	if err := validateDispatchRankingConfig(input); err != nil {
@@ -106,6 +107,7 @@ func TestDispatchStarvationPriorityRequiresCompleteExposureHistory(t *testing.T)
 	now := time.Date(2026, 12, 27, 0, 0, 0, 0, time.UTC)
 	oldOffer := now.Add(-48 * time.Hour)
 	recentOffer := now.Add(-2 * time.Hour)
+	outsideExposureWindowButNotStarved := now.Add(-45 * 24 * time.Hour)
 	tests := []struct {
 		name string
 		lastOfferAt *time.Time
@@ -117,10 +119,15 @@ func TestDispatchStarvationPriorityRequiresCompleteExposureHistory(t *testing.T)
 		{name: "recent exposure", lastOfferAt: &recentOffer, complete: true, want: false},
 		{name: "unknown legacy exposure disables inference for never exposed", lastOfferAt: nil, complete: false, want: false},
 		{name: "unknown legacy exposure disables inference for old exposure", lastOfferAt: &oldOffer, complete: false, want: false},
+		{name: "last offer outside exposure count window but within starvation threshold", lastOfferAt: &outsideExposureWindowButNotStarved, complete: true, want: false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := dispatchStarvationPriority(tt.lastOfferAt, now, 1, tt.complete); got != tt.want {
+			starvationDays := 1
+			if tt.lastOfferAt == &outsideExposureWindowButNotStarved {
+				starvationDays = 60
+			}
+			if got := dispatchStarvationPriority(tt.lastOfferAt, now, starvationDays, tt.complete); got != tt.want {
 				t.Fatalf("dispatchStarvationPriority() = %v, want %v", got, tt.want)
 			}
 		})

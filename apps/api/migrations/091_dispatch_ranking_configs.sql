@@ -26,7 +26,7 @@ CREATE TABLE dispatch_ranking_configs (
     superseded_by_identity_id text REFERENCES phone_identities(id) ON DELETE RESTRICT,
     superseded_at timestamptz,
     UNIQUE(tenant_id,market_code,category_id,version),
-    CHECK (distance_weight_bps=0 AND quality_weight_bps=0),
+    CHECK (distance_weight_bps=0 AND skill_fit_weight_bps=0 AND quality_weight_bps=0),
     CHECK (distance_weight_bps+skill_fit_weight_bps+quality_weight_bps+availability_weight_bps+fairness_weight_bps=10000),
     CHECK ((exploration_rate_bps=0 AND max_exploration_candidates=0)
         OR (exploration_rate_bps>0 AND max_exploration_candidates>0)),

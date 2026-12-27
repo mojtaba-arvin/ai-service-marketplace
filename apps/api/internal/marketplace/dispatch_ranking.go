@@ -77,7 +77,7 @@ func validateDispatchRankingConfig(in DispatchRankingConfigInput) error {
 		in.QualityWeightBps < 0 || in.QualityWeightBps > 10000 ||
 		in.AvailabilityWeightBps < 0 || in.AvailabilityWeightBps > 10000 ||
 		in.FairnessWeightBps < 0 || in.FairnessWeightBps > 10000 ||
-		weights != 10000 || in.DistanceWeightBps != 0 || in.QualityWeightBps != 0 ||
+		weights != 10000 || in.DistanceWeightBps != 0 || in.SkillFitWeightBps != 0 || in.QualityWeightBps != 0 ||
 		in.FairnessLookbackDays < 1 || in.FairnessLookbackDays > 365 ||
 		in.ExposureWindowDays < 1 || in.ExposureWindowDays > 365 ||
 		in.StarvationDays < 1 || in.StarvationDays > 365 ||
@@ -243,8 +243,8 @@ func (s *Store) GetActiveDispatchRankingConfigForOrder(ctx context.Context,actor
 	return result,nil
 }
 
-func dispatchStarvationPriority(lastOfferAt *time.Time, now time.Time, starvationDays int, exposureHistoryComplete bool) bool {
-	if !exposureHistoryComplete { return false }
+func dispatchStarvationPriority(lastOfferAt *time.Time, now time.Time, starvationDays int, starvationHistoryComplete bool) bool {
+	if !starvationHistoryComplete { return false }
 	if lastOfferAt==nil { return true }
 	return now.Sub(*lastOfferAt)>=time.Duration(starvationDays)*24*time.Hour
 }
@@ -266,6 +266,7 @@ func rankDispatchCandidatesTx(ctx context.Context,tx pgx.Tx,orderID,tenantID,mar
 				"ranking_policy_version":"stable_provider_id_v1","ranking_config_id":nil,"ranking_version":0,
 				"score_bps":0,"reason":"no_ranking_configuration",
 				"distance":map[string]any{"available":false,"weight_bps":0,"reason":"provider_coordinates_not_modelled"},
+				"skill_fit":map[string]any{"available":false,"weight_bps":0,"reason":"verified_skill_is_hard_eligibility_gate_not_rank_signal"},
 				"quality":map[string]any{"available":false,"weight_bps":0,"reason":"review_evidence_not_available"},
 			}
 			candidates[i].RankingVersion=0
@@ -293,44 +294,83 @@ func rankDispatchCandidatesTx(ctx context.Context,tx pgx.Tx,orderID,tenantID,mar
 	for rows.Next() { var id string; var count int; var last *time.Time; if err=rows.Scan(&id,&count,&last);err!=nil { rows.Close();return nil,err }; bookingCounts[id]=count; for i:=range candidates { if candidates[i].ProviderID==id { candidates[i].LastBookingAt=last; break } } }
 	if err=rows.Err();err!=nil { rows.Close();return nil,err }; rows.Close()
 
-	type exposure struct { count int; last *time.Time }
-	exposures:=make(map[string]exposure,len(candidates))
-	rows,err=tx.Query(ctx,`
-		SELECT off.provider_id,count(*)::int,max(off.offered_at)
+	starvationHistoryDays := config.StarvationDays
+	if config.ExposureWindowDays > starvationHistoryDays {
+		starvationHistoryDays = config.ExposureWindowDays
+	}
+
+	type exposure struct {
+		count int
+		last  *time.Time
+	}
+	exposures := make(map[string]exposure, len(candidates))
+	rows, err := tx.Query(ctx, `
+		SELECT off.provider_id,
+		       count(*) FILTER (
+		           WHERE off.offered_at >= now()-($4::int*interval '1 day')
+	       )::int,
+	       max(off.offered_at)
 		FROM dispatch_offers off
 		JOIN orders o ON o.id=off.order_id
 		JOIN service_price_versions v ON v.id=o.price_version_id
 		JOIN service_price_menus m ON m.id=v.menu_id
 		WHERE o.tenant_id=$1 AND o.country_code=$2 AND m.category_id=$3
-		  AND off.offered_at>=now()-($4::int*interval '1 day')
+		  AND off.offered_at >= now()-($5::int*interval '1 day')
 		GROUP BY off.provider_id
-	`,tenantID,strings.ToUpper(strings.TrimSpace(marketCode)),categoryID,config.ExposureWindowDays)
-	if err!=nil { return nil,err }
-	for rows.Next() { var id string; var count int; var last *time.Time; if err=rows.Scan(&id,&count,&last);err!=nil { rows.Close();return nil,err }; exposures[id]=exposure{count:count,last:last} }
-	if err=rows.Err();err!=nil { rows.Close();return nil,err }; rows.Close()
+	`, tenantID, strings.ToUpper(strings.TrimSpace(marketCode)), categoryID,
+		config.ExposureWindowDays, starvationHistoryDays)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var id string
+		var count int
+		var last *time.Time
+		if err = rows.Scan(&id, &count, &last); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		exposures[id] = exposure{count: count, last: last}
+	}
+	if err = rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	rows.Close()
 
 	var totalExposures int
-	if err=tx.QueryRow(ctx,`
+	if err = tx.QueryRow(ctx, `
 		SELECT count(*)::int FROM dispatch_offers off
 		JOIN orders o ON o.id=off.order_id
 		JOIN service_price_versions v ON v.id=o.price_version_id
 		JOIN service_price_menus m ON m.id=v.menu_id
 		WHERE o.tenant_id=$1 AND o.country_code=$2 AND m.category_id=$3
 		  AND off.offered_at>=now()-($4::int*interval '1 day')
-	`,tenantID,strings.ToUpper(strings.TrimSpace(marketCode)),categoryID,config.ExposureWindowDays).Scan(&totalExposures);err!=nil { return nil,err }
+	`, tenantID, strings.ToUpper(strings.TrimSpace(marketCode)), categoryID,
+		config.ExposureWindowDays).Scan(&totalExposures); err != nil {
+		return nil, err
+	}
 
-	var unknownLegacyExposure bool
-	if err=tx.QueryRow(ctx,`
-		SELECT EXISTS(
-			SELECT 1 FROM dispatch_offers off
+	var unknownExposureWindow, unknownStarvationWindow bool
+	if err = tx.QueryRow(ctx, `
+		WITH unknown_legacy_exposure AS (
+			SELECT off.created_at
+			FROM dispatch_offers off
 			JOIN orders o ON o.id=off.order_id
 			JOIN service_price_versions v ON v.id=o.price_version_id
 			JOIN service_price_menus m ON m.id=v.menu_id
 			WHERE o.tenant_id=$1 AND o.country_code=$2 AND m.category_id=$3
 			  AND off.offered_at IS NULL AND off.status IN ('expired','superseded')
-			  AND off.created_at>=now()-($4::int*interval '1 day')
 		)
-	`,tenantID,strings.ToUpper(strings.TrimSpace(marketCode)),categoryID,config.ExposureWindowDays).Scan(&unknownLegacyExposure);err!=nil { return nil,err }
+		SELECT
+			EXISTS(SELECT 1 FROM unknown_legacy_exposure WHERE created_at>=now()-($4::int*interval '1 day')),
+			EXISTS(SELECT 1 FROM unknown_legacy_exposure WHERE created_at>=now()-($5::int*interval '1 day'))
+	`, tenantID, strings.ToUpper(strings.TrimSpace(marketCode)), categoryID,
+		config.ExposureWindowDays, starvationHistoryDays).Scan(&unknownExposureWindow, &unknownStarvationWindow); err != nil {
+		return nil, err
+	}
+	exposureHistoryComplete := !unknownExposureWindow
+	starvationHistoryComplete := !unknownStarvationWindow
 
 	availabilitySlack:=make(map[string]int,len(candidates))
 	rows,err=tx.Query(ctx,`
@@ -343,16 +383,6 @@ func rankDispatchCandidatesTx(ctx context.Context,tx pgx.Tx,orderID,tenantID,mar
 	for rows.Next() { var id string; var slack int; if err=rows.Scan(&id,&slack);err!=nil { rows.Close();return nil,err }; availabilitySlack[id]=slack }
 	if err=rows.Err();err!=nil { rows.Close();return nil,err }; rows.Close()
 
-	skillVerifiedAt:=make(map[string]time.Time,len(candidates))
-	rows,err=tx.Query(ctx,`
-		SELECT provider_id,max(verified_at) FROM provider_skills
-		WHERE category_id=$1 AND provider_id=ANY($2) AND verified_at IS NOT NULL
-		GROUP BY provider_id
-	`,categoryID,providerIDs)
-	if err!=nil { return nil,err }
-	for rows.Next() { var id string; var verified time.Time; if err=rows.Scan(&id,&verified);err!=nil { rows.Close();return nil,err }; skillVerifiedAt[id]=verified }
-	if err=rows.Err();err!=nil { rows.Close();return nil,err }; rows.Close()
-
 	type explorationCandidate struct { index int; hash int; providerID string }
 	explorationCandidates:=make([]explorationCandidate,0,len(candidates))
 	for i:=range candidates {
@@ -362,24 +392,21 @@ func rankDispatchCandidatesTx(ctx context.Context,tx pgx.Tx,orderID,tenantID,mar
 		candidate.OfferExposureCount=exposureData.count
 		candidate.LastOfferAt=exposureData.last
 		if last,ok:=availabilitySlack[candidate.ProviderID];ok { value:=last;candidate.AvailabilitySlackMinutes=&value } else { candidate.AvailabilitySlackMinutes=nil }
-		starvationPriority:=dispatchStarvationPriority(candidate.LastOfferAt,now,config.StarvationDays,!unknownLegacyExposure)
+		starvationPriority := dispatchStarvationPriority(candidate.LastOfferAt, now, config.StarvationDays, starvationHistoryComplete)
 		candidate.StarvationPriority=starvationPriority
 		hashBps:=dispatchExplorationHashBps(orderID,candidate.ProviderID,config.Version)
 		candidate.ExplorationHashBps=hashBps
-		if config.ExplorationRateBps>0 && hashBps<config.ExplorationRateBps {
+		if exposureHistoryComplete && config.ExplorationRateBps > 0 && hashBps < config.ExplorationRateBps {
 			explorationCandidates=append(explorationCandidates,explorationCandidate{index:i,hash:hashBps,providerID:candidate.ProviderID})
 		}
 
-		skillScore:=10000
-		skillObserved,skillOK:=skillVerifiedAt[candidate.ProviderID]
-		if !skillOK { skillScore=0 }
 		availabilityScore:=0
 		availabilityOK:=candidate.AvailabilitySlackMinutes!=nil
 		if availabilityOK { availabilityScore=minInt(10000,*candidate.AvailabilitySlackMinutes*10000/config.AvailabilityMaxSlackMinutes) }
 		bookingScore:=10000-minInt(10000,candidate.RecentBookings*10000/config.MaxBookingsPerProvider)
 		fairnessScore:=bookingScore
 		concentrationBps:=0
-		exposureAvailable:=!unknownLegacyExposure
+		exposureAvailable:=exposureHistoryComplete
 		if exposureAvailable {
 			offerScore:=10000-minInt(10000,candidate.OfferExposureCount*10000/config.MaxOffersPerProvider)
 			fairnessScore=(bookingScore+offerScore)/2
@@ -389,7 +416,6 @@ func rankDispatchCandidatesTx(ctx context.Context,tx pgx.Tx,orderID,tenantID,mar
 			}
 		}
 		weightedSum,weightSum:=0,0
-		if skillOK { weightedSum+=skillScore*config.SkillFitWeightBps;weightSum+=config.SkillFitWeightBps }
 		if availabilityOK { weightedSum+=availabilityScore*config.AvailabilityWeightBps;weightSum+=config.AvailabilityWeightBps }
 		weightedSum+=fairnessScore*config.FairnessWeightBps
 		weightSum+=config.FairnessWeightBps
@@ -406,16 +432,18 @@ func rankDispatchCandidatesTx(ctx context.Context,tx pgx.Tx,orderID,tenantID,mar
 			},
 			"distance":map[string]any{"available":false,"weight_bps":0,"reason":"provider_coordinates_not_modelled"},
 			"quality":map[string]any{"available":false,"weight_bps":0,"reason":"review_evidence_not_available"},
-			"skill_fit":map[string]any{"available":skillOK,"value_bps":skillScore,"weight_bps":config.SkillFitWeightBps,"source":"provider_skills.verified_at","verified_at":skillObserved},
+			"skill_fit":map[string]any{"available":false,"weight_bps":0,"reason":"verified_skill_is_hard_eligibility_gate_not_rank_signal"},
 			"availability":map[string]any{"available":availabilityOK,"value_bps":availabilityScore,"weight_bps":config.AvailabilityWeightBps,"source":"provider_availability_windows","slack_minutes":candidate.AvailabilitySlackMinutes,"observed_at":now,"missing_reason":func() string { if availabilityOK{return ""};return "availability_window_not_found" }()},
 			"fairness":map[string]any{"available":true,"value_bps":fairnessScore,"weight_bps":config.FairnessWeightBps,
 				"source":"provider_bookings.created_at+dispatch_offers.offered_at","booking_count":candidate.RecentBookings,
 				"last_booking_at":candidate.LastBookingAt,"offer_exposure_count":candidate.OfferExposureCount,
 				"last_offer_at":candidate.LastOfferAt,"exposure_history_complete":exposureAvailable,
+				"starvation_history_complete":starvationHistoryComplete,
 				"exposure_missing_reason":func() string { if exposureAvailable{return ""};return "legacy_expired_or_superseded_offer_exposure_unknown" }(),
+				"starvation_missing_reason":func() string { if starvationHistoryComplete{return ""};return "legacy_expired_or_superseded_offer_exposure_unknown" }(),
 				"concentration_bps":concentrationBps,"max_concentration_bps":config.MaxConcentrationBps,
 				"starvation_priority":starvationPriority,"observed_at":now},
-			"exploration":map[string]any{"hash_bps":hashBps,"rate_bps":config.ExplorationRateBps,"selected":false,"max_candidates":config.MaxExplorationCandidates},
+			"exploration":map[string]any{"available":exposureHistoryComplete,"missing_reason":func() string { if exposureHistoryComplete{return ""};return "legacy_exposure_history_incomplete" }(),"hash_bps":hashBps,"rate_bps":config.ExplorationRateBps,"selected":false,"max_candidates":config.MaxExplorationCandidates},
 		}
 	}
 	sort.Slice(explorationCandidates,func(i,j int) bool {

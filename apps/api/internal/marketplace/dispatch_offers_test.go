@@ -49,7 +49,7 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 		if _,err=execMigrationScript(ctx, pool, migration); err!=nil { t.Fatalf("apply %s: %v",name,err) }
 	}
 	store:=&Store{DB:pool}
-	ids:=make([]string,5)
+	ids:=make([]string,6)
 	for i:=range ids {
 		ids[i],err=newID()
 		if err!=nil { t.Fatal(err) }
@@ -61,7 +61,8 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	proB:=Actor{SubjectID:ids[2],TenantID:"market-dispatch",Role:RoleProfessional}
 	operator:=Actor{SubjectID:ids[3],TenantID:"market-dispatch",Role:RoleOperator}
 	proNoMarketMembership:=Actor{SubjectID:ids[4],TenantID:"market-dispatch",Role:RoleProfessional}
-	for _,actor:=range []Actor{customer,proA,proB,operator} {
+	proC:=Actor{SubjectID:ids[5],TenantID:"market-dispatch",Role:RoleProfessional}
+	for _,actor:=range []Actor{customer,proA,proB,operator,proC} {
 		if err=store.EnsureIdentityMembership(ctx,actor.SubjectID,actor.TenantID,actor.Role);err!=nil { t.Fatal(err) }
 	}
 	marketOperator:=Actor{SubjectID:ids[3],TenantID:platformTenantID,Role:RoleOperator}
@@ -823,8 +824,8 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 		t.Fatalf("candidate evidence row must pin the exact ranking version: id=%q version=%d err=%v",pinnedConfigID,pinnedVersion,err)
 	}
 	rankingConfigV2,err:=store.SetDispatchRankingConfig(ctx,operator,DispatchRankingConfigInput{
-		MarketCode:"OM",CategoryID:category.ID,SkillFitWeightBps:1000,AvailabilityWeightBps:1000,FairnessWeightBps:8000,
-		FairnessLookbackDays:30,ExposureWindowDays:30,StarvationDays:14,MaxOffersPerProvider:10,MaxBookingsPerProvider:10,
+		MarketCode:"OM",CategoryID:category.ID,SkillFitWeightBps:0,AvailabilityWeightBps:1000,FairnessWeightBps:9000,
+		FairnessLookbackDays:30,ExposureWindowDays:30,StarvationDays:60,MaxOffersPerProvider:10,MaxBookingsPerProvider:10,
 		MaxConcentrationBps:1,ExplorationRateBps:10000,MaxExplorationCandidates:1,AvailabilityMaxSlackMinutes:60,
 	})
 	if err!=nil || rankingConfigV2.Version!=2 || rankingConfigV2.Status!="active" { t.Fatalf("replace ranking policy with immutable v2: %#v %v",rankingConfigV2,err) }
@@ -847,7 +848,32 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	}
 	if explorationSelected!=1 { t.Fatalf("exploration must remain bounded to one candidate, selected=%d",explorationSelected) }
 	if concentrationPenalized==0 { t.Fatal("skewed offer exposure did not exercise the concentration guardrail") }
-	// The pure starvation regression covers never-exposed providers; this integration path below proves incomplete legacy history is explicitly surfaced.
+
+	// A last offer outside the 30-day exposure-count window still participates in
+	// the independently configured 60-day starvation window.
+	providerC:=createProvider(proC,"Starvation History Provider")
+	if _,err=store.SetProviderAvailability(ctx,proC,providerC.ID,"available",base.Add(-time.Hour),base.Add(24*time.Hour),loc.String());err!=nil { t.Fatal(err) }
+	starvationOrder,starvationOrderCreated,err:=store.CreateScheduledOrder(ctx,customer,"dispatch-starvation-history-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base.Add(13*time.Hour),"OM","muscat-region","muscat-city","al-khuwair")
+	if err!=nil || !starvationOrderCreated { t.Fatalf("create starvation history order: %#v %v",starvationOrder,err) }
+	historyNow:=time.Now().UTC()
+	lastOfferAt:=historyNow.Add(-45*24*time.Hour)
+	historyRoundID,err:=newID();if err!=nil { t.Fatal(err) }
+	historyOfferID,err:=newID();if err!=nil { t.Fatal(err) }
+	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_rounds(id,order_id,round_no,fanout_limit,offer_count,expires_at,created_by_identity_id) VALUES($1,$2,1,1,1,$3,$4)`,historyRoundID,starvationOrder.ID,historyNow.Add(time.Hour),operator.SubjectID);err!=nil { t.Fatal(err) }
+	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_offers(id,round_id,order_id,provider_id,start_at,end_at,timezone,status,expires_at,decided_at,offered_at) VALUES($1,$2,$3,$4,$5,$6,'Asia/Muscat','accepted',$7,$8,$9)`,historyOfferID,historyRoundID,starvationOrder.ID,providerC.ID,base.Add(12*time.Hour),base.Add(14*time.Hour),historyNow.Add(time.Hour),historyNow,lastOfferAt);err!=nil { t.Fatal(err) }
+	historyCandidates,err:=store.FindDispatchCandidatesForOrder(ctx,operator,starvationOrder.ID,time.Time{},time.Time{})
+	if err!=nil { t.Fatal(err) }
+	var historyCandidate *DispatchCandidate
+	for i:=range historyCandidates { if historyCandidates[i].ProviderID==providerC.ID { historyCandidate=&historyCandidates[i];break } }
+	if historyCandidate==nil || historyCandidate.LastOfferAt==nil || historyCandidate.StarvationPriority {
+		t.Fatalf("an offer 45 days ago must not imply starvation under a 60-day threshold: %#v",historyCandidate)
+	}
+	if age:=historyNow.Sub(*historyCandidate.LastOfferAt);age<44*24*time.Hour || age>46*24*time.Hour {
+		t.Fatalf("starvation history query must retain the 45-day offer outside the 30-day exposure-count window: age=%s candidate=%#v",age,historyCandidate)
+	}
+
+	// Unknown legacy exposure disables exposure-dependent concentration, starvation,
+	// and exploration inference rather than treating missing history as zero.
 	legacyRoundID,err:=newID();if err!=nil { t.Fatal(err) }
 	legacyOfferID,err:=newID();if err!=nil { t.Fatal(err) }
 	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_rounds(id,order_id,round_no,fanout_limit,offer_count,expires_at,created_by_identity_id) VALUES($1,$2,1,1,1,now()+interval '5 minutes',$3)`,legacyRoundID,explorationOrder.ID,operator.SubjectID);err!=nil { t.Fatal(err) }
@@ -855,13 +881,15 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	unknownHistoryTx,err:=pool.Begin(ctx);if err!=nil { t.Fatal(err) }
 	unknownHistory,unknownHistoryErr:=rankDispatchCandidatesTx(ctx,unknownHistoryTx,"unknown-history-regression",operator.TenantID,"OM",category.ID,base.Add(11*time.Hour),base.Add(12*time.Hour),[]DispatchCandidate{{ProviderID:providerNoMarketMembership.ID}},&rankingConfigV2)
 	_ = unknownHistoryTx.Rollback(ctx)
-	if unknownHistoryErr!=nil || len(unknownHistory)!=1 || unknownHistory[0].StarvationPriority { t.Fatalf("unknown legacy exposure must disable starvation inference: %#v %v",unknownHistory,unknownHistoryErr) }
+	if unknownHistoryErr!=nil || len(unknownHistory)!=1 || unknownHistory[0].StarvationPriority || unknownHistory[0].ExplorationSelected { t.Fatalf("unknown legacy exposure must disable starvation and exploration inference: %#v %v",unknownHistory,unknownHistoryErr) }
 	unknownFairness,ok:=unknownHistory[0].RankingEvidence["fairness"].(map[string]any)
-	if !ok || unknownFairness["exposure_history_complete"]!=false || unknownFairness["starvation_priority"]!=false || unknownFairness["exposure_missing_reason"]!="legacy_expired_or_superseded_offer_exposure_unknown" { t.Fatalf("unknown-history evidence must disclose the exact missing source: %#v",unknownHistory[0].RankingEvidence) }
+	if !ok || unknownFairness["exposure_history_complete"]!=false || unknownFairness["starvation_history_complete"]!=false || unknownFairness["starvation_priority"]!=false || unknownFairness["exposure_missing_reason"]!="legacy_expired_or_superseded_offer_exposure_unknown" { t.Fatalf("unknown-history evidence must disclose the exact missing source: %#v",unknownHistory[0].RankingEvidence) }
+	unknownExploration,ok:=unknownHistory[0].RankingEvidence["exploration"].(map[string]any)
+	if !ok || unknownExploration["available"]!=false || unknownExploration["selected"]!=false || unknownExploration["missing_reason"]!="legacy_exposure_history_incomplete" { t.Fatalf("unknown exposure history must disable exploration and explain why: %#v",unknownHistory[0].RankingEvidence) }
 	type rankingUpdateResult struct { config DispatchRankingConfig; err error }
 	updates:=make(chan rankingUpdateResult,2)
 	inputs:=[]DispatchRankingConfigInput{
-		{MarketCode:"OM",CategoryID:category.ID,SkillFitWeightBps:2000,AvailabilityWeightBps:0,FairnessWeightBps:8000,FairnessLookbackDays:30,ExposureWindowDays:30,StarvationDays:14,MaxOffersPerProvider:10,MaxBookingsPerProvider:10,MaxConcentrationBps:8000,AvailabilityMaxSlackMinutes:60},
+		{MarketCode:"OM",CategoryID:category.ID,SkillFitWeightBps:0,AvailabilityWeightBps:0,FairnessWeightBps:10000,FairnessLookbackDays:30,ExposureWindowDays:30,StarvationDays:14,MaxOffersPerProvider:10,MaxBookingsPerProvider:10,MaxConcentrationBps:8000,AvailabilityMaxSlackMinutes:60},
 		{MarketCode:"OM",CategoryID:category.ID,SkillFitWeightBps:0,AvailabilityWeightBps:2000,FairnessWeightBps:8000,FairnessLookbackDays:30,ExposureWindowDays:30,StarvationDays:14,MaxOffersPerProvider:10,MaxBookingsPerProvider:10,MaxConcentrationBps:8000,AvailabilityMaxSlackMinutes:60},
 	}
 	var rankingWG sync.WaitGroup
