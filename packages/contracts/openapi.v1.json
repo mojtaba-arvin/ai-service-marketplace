@@ -13358,7 +13358,7 @@
             }
           }
         },
-        "description": "Requires finance:invoice:correct. The API resolves the latest invoice version for the same tenant/order and appends the next version. Financial corrections require compensating journal evidence. Original snapshots are never modified."
+        "description": "Requires finance:invoice:correct. The API resolves the latest invoice version for the same tenant/order and appends the next version. Financial corrections require compensating journal evidence. Original snapshots are never modified. Financial corrections additionally require an injected trusted evidence resolver that verifies the exact compensating journals; without it the operation is unavailable."
       }
     }
   },
