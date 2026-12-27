@@ -167,6 +167,8 @@ func writeAcademyError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, ErrForbidden):
 		writeError(w, http.StatusForbidden, "Academy operation is not authorized")
+	case errors.Is(err, ErrAcademyAssessmentNotFound):
+		writeError(w, http.StatusNotFound, "Academy assessment not found")
 	case errors.Is(err, ErrAcademyInput):
 		writeError(w, http.StatusBadRequest, "invalid Academy input or unavailable assessment")
 	case errors.Is(err, ErrAcademyAttemptConflict):
