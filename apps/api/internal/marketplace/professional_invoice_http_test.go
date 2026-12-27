@@ -91,23 +91,22 @@ func TestProfessionalInvoiceHTTPAssignmentScopedRequestAndRead(t *testing.T) {
 		}
 	}
 
-	category, err := store.CreateCategory(ctx, nil, "professional-invoice-http-"+suffix, "Professional Invoice HTTP")
-	if err != nil {
+	categoryID, menuID, priceID := "professional-invoice-category-"+suffix, "professional-invoice-menu-"+suffix, "professional-invoice-price-"+suffix
+	serviceCode := "professional-invoice-service-" + suffix
+	if _, err := store.DB.Exec(ctx, "INSERT INTO service_categories(id,slug,display_name) VALUES($1,$2,'Professional Invoice HTTP')", categoryID, "professional-invoice-category-"+suffix); err != nil {
 		t.Fatal(err)
 	}
-	menu, err := store.CreatePriceMenu(ctx, category.ID, "professional-invoice-service-"+suffix)
-	if err != nil {
+	if _, err := store.DB.Exec(ctx, "INSERT INTO service_price_menus(id,category_id,service_code) VALUES($1,$2,$3)", menuID, categoryID, serviceCode); err != nil {
 		t.Fatal(err)
 	}
-	price, err := store.CreatePriceVersion(ctx, menu.ID, 5000, "OMR")
-	if err != nil {
+	if _, err := store.DB.Exec(ctx, "INSERT INTO service_price_versions(id,menu_id,version_no,amount_minor,currency) VALUES($1,$2,1,5000,'OMR')", priceID, menuID); err != nil {
 		t.Fatal(err)
 	}
 	makeOrder := func(orderSuffix string, assigned bool) string {
 		t.Helper()
 		customer := seedOrderPaymentAttributionCustomer(t, ctx, store.DB, tenant)
 		orderID := seedOrderPaymentAttributionOrder(t, ctx, store.DB, tenant, customer.SubjectID, "requested", "OM", "OMR", 5000)
-		if _, updateErr := store.DB.Exec(ctx, "UPDATE orders SET price_version_id=$2 WHERE id=$1", orderID, price.ID); updateErr != nil {
+		if _, updateErr := store.DB.Exec(ctx, "UPDATE orders SET price_version_id=$2 WHERE id=$1", orderID, priceID); updateErr != nil {
 			t.Fatal(updateErr)
 		}
 		if assigned {
@@ -125,7 +124,7 @@ func TestProfessionalInvoiceHTTPAssignmentScopedRequestAndRead(t *testing.T) {
 	unassignedOrderID := makeOrder(suffix+"-unassigned", false)
 	unattributedCustomer := seedOrderPaymentAttributionCustomer(t, ctx, store.DB, tenant)
 	unattributedOrderID := seedOrderPaymentAttributionOrder(t, ctx, store.DB, tenant, unattributedCustomer.SubjectID, "requested", "OM", "OMR", 5000)
-	if _, err := store.DB.Exec(ctx, "UPDATE orders SET price_version_id=$2 WHERE id=$1", unattributedOrderID, price.ID); err != nil {
+	if _, err := store.DB.Exec(ctx, "UPDATE orders SET price_version_id=$2 WHERE id=$1", unattributedOrderID, priceID); err != nil {
 		t.Fatal(err)
 	}
 	assignProfessionalInvoiceOrder(t, ctx, store, tenant, unattributedOrderID, providerID, suffix+"-unattributed", now)
