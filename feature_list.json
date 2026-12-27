@@ -1749,7 +1749,7 @@
     ],
     "passes": false,
     "verified_by": null,
-    "notes": "Implementation is in PR #1129. Exact-head implementation evidence is available (Repository Verification with Go race tests, PostgreSQL/browser integration, production API image and Full Compose passed in CI #52173983699; CodeQL/dependency review and branch/identity guards passed). Keep acceptance false until PR #1129 is merged and the exact main SHA passes post-merge verification; no production provider or real-world credential issuance is enabled."
+    "notes": "Added during full-product gap decomposition on 2026-11-23. not implemented or maintainer-accepted."
   },
   {
     "id": "PRO-002",
