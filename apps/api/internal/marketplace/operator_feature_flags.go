@@ -42,7 +42,7 @@ var (
 
 // FeatureFlagDefinition is code-owned metadata. Approval fields are required so
 // a production key cannot be introduced without an owning capability decision.
-// The production registry remains empty until those decisions are recorded.
+// The closed production inventory is populated only from the maintainer-approved contract.
 type FeatureFlagValueType string
 
 const FeatureFlagValueBoolean FeatureFlagValueType = "boolean"
@@ -110,11 +110,47 @@ func (r FeatureFlagRegistry) Keys() []string {
 	return keys
 }
 
-// No production feature keys are registered until their capability owners
-// approve the initial inventory. Unknown keys therefore fail closed.
-var operatorFeatureFlagRegistry = FeatureFlagRegistry{
-	definitions: map[string]FeatureFlagDefinition{},
-}
+// This closed inventory was selected by the maintainer in Issue #313's
+// 2026-12-25 safe-flag contract. New keys require a separate capability decision;
+// request payloads and database rows can never extend this registry.
+var operatorFeatureFlagRegistry = func() FeatureFlagRegistry {
+	registry, err := NewFeatureFlagRegistry([]FeatureFlagDefinition{
+		{
+			Key: "catalog.featured_content", ValueType: FeatureFlagValueBoolean, ValidationRule: FeatureFlagValidationBoolean,
+			Owner: "catalog", Description: "Controls whether featured catalog content is exposed to customers.",
+			SafeDefault: false, SupportsMarket: true, SupportsCategory: true,
+			ApprovedBy: "maintainer", ApprovalRef: "Issue #313: maintainer-directed safe flag contract (2026-12-25)",
+		},
+		{
+			Key: "dispatch.customer_choice", ValueType: FeatureFlagValueBoolean, ValidationRule: FeatureFlagValidationBoolean,
+			Owner: "dispatch", Description: "Controls whether eligible customers may choose among dispatch offers.",
+			SafeDefault: false, SupportsMarket: true, SupportsCategory: true,
+			ApprovedBy: "maintainer", ApprovalRef: "Issue #313: maintainer-directed safe flag contract (2026-12-25)",
+		},
+		{
+			Key: "growth.recurring_services", ValueType: FeatureFlagValueBoolean, ValidationRule: FeatureFlagValidationBoolean,
+			Owner: "growth", Description: "Controls whether recurring service scheduling is available.",
+			SafeDefault: false, SupportsMarket: true, SupportsCategory: true,
+			ApprovedBy: "maintainer", ApprovalRef: "Issue #313: maintainer-directed safe flag contract (2026-12-25)",
+		},
+		{
+			Key: "growth.referral_attribution", ValueType: FeatureFlagValueBoolean, ValidationRule: FeatureFlagValidationBoolean,
+			Owner: "growth", Description: "Controls referral attribution and reward eligibility.",
+			SafeDefault: false, SupportsMarket: true, SupportsCategory: true,
+			ApprovedBy: "maintainer", ApprovalRef: "Issue #313: maintainer-directed safe flag contract (2026-12-25)",
+		},
+		{
+			Key: "analytics.provider_supply", ValueType: FeatureFlagValueBoolean, ValidationRule: FeatureFlagValidationBoolean,
+			Owner: "analytics", Description: "Controls provider-supply analytics read models and views.",
+			SafeDefault: false, SupportsMarket: true, SupportsCategory: true,
+			ApprovedBy: "maintainer", ApprovalRef: "Issue #313: maintainer-directed safe flag contract (2026-12-25)",
+		},
+	})
+	if err != nil {
+		panic(err)
+	}
+	return registry
+}()
 
 type FeatureFlagTarget struct {
 	TenantID   string `json:"tenant_id"`

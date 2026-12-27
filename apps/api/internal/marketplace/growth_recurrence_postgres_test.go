@@ -22,6 +22,11 @@ func applyGrowthRecurrenceTestMigrations(t *testing.T, ctx context.Context, pool
 		if entry.IsDir() || filepath.Ext(entry.Name()) != ".sql" {
 			continue
 		}
+		if entry.Name() == "086_operator_feature_flags.sql" {
+			var featureFlagSchemaInstalled bool
+			if err = pool.QueryRow(ctx, "SELECT to_regclass('operator_feature_flag_settings') IS NOT NULL").Scan(&featureFlagSchemaInstalled); err != nil { t.Fatal(err) }
+			if featureFlagSchemaInstalled { continue }
+		}
 		if entry.Name() == "085_dispatch_strategies_reassignment.sql" {
 			var strategySchemaInstalled bool
 			if err = pool.QueryRow(ctx, `SELECT to_regclass('dispatch_strategy_configs') IS NOT NULL`).Scan(&strategySchemaInstalled); err != nil {
