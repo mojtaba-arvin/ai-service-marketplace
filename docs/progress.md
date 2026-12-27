@@ -1818,3 +1818,18 @@ This section supersedes the older inventory snapshot above; the older snapshot i
 - PRO-001 acceptance is recorded in `feature_list.json` on the dedicated `docs/issue-341-acceptance` branch, preserving the original notes and appending exact PR/main CI evidence. Parent #341 remains open until this acceptance PR merges.
 - Gateway GH-022 was requalified against current Gateway main SHA `20a0bc5c631aaefdae73c22352028cab4b0e4545` (runtime 0.8.3); the target's pinned 0.4.0 consumer contract and App installation permissions were verified. The implementation source ref was already absent after merge.
 - No production provider, real-world credential issuance, jurisdictional policy, tax default or external adopter configuration was enabled or inferred.
+
+## PRO-001 acceptance closeout and FIN-007 invoice HTTP implementation — 2026-12-28
+
+### PRO-001 / issue #341
+- PR #1130 merged into `main` at `f4be4b09de5d5308aaca99b0b7523878158b6429`; the acceptance issue #341 closed through the PR's close reference.
+- Source branch `docs/issue-341-acceptance` was automatically deleted by repository merge policy; the live branch inventory returned only `main`.
+- The merge commit's exact-head Actions checks were still running at the initial post-merge inspection. Do not treat the documentation merge as final verification until the main checks conclude successfully.
+
+### FIN-007 / issue #753
+- Coordinator issue #232 re-read the live base, migration directory/runner, route registry, OpenAPI and open-PR/branch inventory. Main contained migrations 001–092, all registered exactly once; there was no active shared-path PR.
+- #232 recorded the exclusive shared HTTP/OpenAPI allocation in comment 8131851590. No new migration or permission identifier was allocated.
+- Implementation branch: `work/issue-753-execution`, based on `f4be4b09de5d5308aaca99b0b7523878158b6429`.
+- PR #1132 adds tenant-scoped issue/read/correction/export routes, derives source values from the immutable order/price/payment attribution records, appends corrections, bounds export, and returns a privacy-safe projection.
+- The API requires an injected adopter-approved `InvoicePolicyResolver`. Without it, issuance/correction remain unavailable; no issuer, jurisdiction, category, tax rate or legal default is invented. Adopter configuration #503 remains a hard release gate.
+- PostgreSQL/HTTP regression tests, OpenAPI and Finance/integration documentation are included. Exact-head PR checks and review are pending; do not close #753 or delete the implementation branch before merge and successful main verification.

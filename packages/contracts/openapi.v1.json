@@ -13055,6 +13055,317 @@
           }
         }
       }
+    },
+    "/v1/operator/invoices": {
+      "get": {
+        "tags": [
+          "Finance"
+        ],
+        "summary": "Export a bounded list of immutable invoice snapshots",
+        "operationId": "listOperatorInvoices",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "X-Tenant-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "description": "Selects tenant context only. The authenticated identity's active operator membership and explicit Finance grant are verified server-side; this header is never authorization evidence. Omitted values use the configured default tenant."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tenant-scoped invoice snapshots.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InvoiceSnapshot"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "description": "Requires finance:invoice:export. Tenant scope is derived from the authenticated active operator membership. Export is bounded to 1–100 records; internal payment/journal IDs and raw tax approval/rate data are not included."
+      },
+      "post": {
+        "tags": [
+          "Finance"
+        ],
+        "summary": "Create an immutable invoice snapshot from a verified order capture",
+        "operationId": "createOperatorInvoice",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          },
+          {
+            "name": "X-Tenant-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "description": "Selects tenant context only. The authenticated identity's active operator membership and explicit Finance grant are verified server-side; this header is never authorization evidence. Omitted values use the configured default tenant."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceIssueRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Immutable invoice snapshot created or replayed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceSnapshot"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Approved issuer or tax policy is not configured.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Requires finance:invoice:issue. The API derives tenant, customer, order amount, currency, immutable price version, payment operation and journal attribution from persisted records. Client-supplied tenant/source references are rejected. An explicit adopter-approved issuer/tax policy resolver is mandatory; no issuer, tax category, rate or legal default is inferred."
+      }
+    },
+    "/v1/operator/invoices/{invoice_id}": {
+      "get": {
+        "tags": [
+          "Finance"
+        ],
+        "summary": "Read one tenant-scoped immutable invoice snapshot",
+        "operationId": "getOperatorInvoice",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "invoice_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "X-Tenant-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "description": "Selects tenant context only. The authenticated identity's active operator membership and explicit Finance grant are verified server-side; this header is never authorization evidence. Omitted values use the configured default tenant."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Privacy-safe invoice snapshot projection.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceSnapshot"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "description": "Requires finance:invoice:read. Cross-tenant identifiers are indistinguishable from missing invoices. The response omits raw tax rates, approval references, approver identities, payment/journal IDs and request hashes."
+      }
+    },
+    "/v1/operator/invoices/{invoice_id}/corrections": {
+      "post": {
+        "tags": [
+          "Finance"
+        ],
+        "summary": "Append a correction as the next immutable invoice version",
+        "operationId": "createOperatorInvoiceCorrection",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          },
+          {
+            "name": "invoice_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "X-Tenant-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "description": "Selects tenant context only. The authenticated identity's active operator membership and explicit Finance grant are verified server-side; this header is never authorization evidence. Omitted values use the configured default tenant."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceCorrectionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Immutable correction snapshot created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceSnapshot"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Approved issuer or tax policy is not configured.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Requires finance:invoice:correct. The API resolves the latest invoice version for the same tenant/order and appends the next version. Financial corrections require compensating journal evidence. Original snapshots are never modified. Financial corrections additionally require an injected trusted evidence resolver that verifies the exact compensating journals; without it the operation is unavailable."
+      }
     }
   },
   "components": {
@@ -20001,6 +20312,216 @@
             }
           }
         }
+      },
+      "InvoiceIssueRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "order_id",
+          "idempotency_key"
+        ],
+        "properties": {
+          "order_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        }
+      },
+      "InvoiceCorrectionRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "idempotency_key",
+          "reason"
+        ],
+        "properties": {
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "financial_correction": {
+            "type": "boolean",
+            "default": false
+          },
+          "compensating_journal_ids": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        }
+      },
+      "InvoiceLineResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "source_line_id",
+          "position",
+          "description",
+          "quantity",
+          "unit_minor",
+          "line_minor",
+          "currency"
+        ],
+        "properties": {
+          "source_line_id": {
+            "type": "string"
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "description": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "unit_minor": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "line_minor": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          }
+        }
+      },
+      "InvoiceTaxComponentResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "component_code",
+          "tax_minor",
+          "currency"
+        ],
+        "properties": {
+          "component_code": {
+            "type": "string"
+          },
+          "tax_minor": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          }
+        }
+      },
+      "InvoiceSnapshot": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "version",
+          "status",
+          "issued_at",
+          "issuer_reference",
+          "tenant_id",
+          "customer_reference",
+          "source_order_id",
+          "price_version_id",
+          "currency",
+          "lines",
+          "subtotal_minor",
+          "tax_components",
+          "tax_total_minor",
+          "total_minor",
+          "financial_correction"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "snapshot"
+            ]
+          },
+          "issued_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "issuer_reference": {
+            "type": "string"
+          },
+          "tenant_id": {
+            "type": "string"
+          },
+          "customer_reference": {
+            "type": "string"
+          },
+          "source_order_id": {
+            "type": "string"
+          },
+          "price_version_id": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InvoiceLineResponse"
+            }
+          },
+          "subtotal_minor": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "tax_components": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InvoiceTaxComponentResponse"
+            }
+          },
+          "tax_total_minor": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total_minor": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "correction_of_id": {
+            "type": "string"
+          },
+          "correction_reason": {
+            "type": "string"
+          },
+          "financial_correction": {
+            "type": "boolean"
+          }
+        }
       }
     },
     "responses": {
@@ -20166,6 +20687,10 @@
     {
       "name": "Consent",
       "description": "Tenant-scoped, purpose-specific consent policy, grant and revocation lifecycle."
+    },
+    {
+      "name": "Finance",
+      "description": "Tenant-scoped immutable invoice lifecycle and privacy-safe Finance API projections."
     }
   ]
 }

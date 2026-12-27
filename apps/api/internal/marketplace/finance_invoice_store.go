@@ -8,9 +8,11 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 var ErrInvoiceNotFound = errors.New("invoice snapshot not found")
+var ErrInvoiceCorrectionConflict = errors.New("invoice correction version changed concurrently")
 
 // CreateInvoiceTaxRuleRevision stores only an explicitly approved adopter
 // revision. PostgreSQL enforces sequential versions, non-overlapping effective
@@ -366,6 +368,15 @@ func (s *Store) createInvoiceSnapshot(
 		record.IdempotencyKey, requestHash, nullableInvoiceString(record.CorrectionOfID),
 		record.CorrectionReason, record.FinancialCorrection, actor.SubjectID, record.IssuedAt.UTC())
 	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			switch pgErr.ConstraintName {
+			case "finance_invoices_tenant_id_order_id_version_key":
+				return InvoiceRecord{}, ErrInvoiceCorrectionConflict
+			case "finance_invoices_tenant_id_issuer_reference_idempotency_key_key":
+				return InvoiceRecord{}, ErrInvoiceIdempotencyConflict
+			}
+		}
 		return InvoiceRecord{}, err
 	}
 
@@ -458,6 +469,56 @@ func (s *Store) GetInvoiceSnapshot(ctx context.Context, actor Actor, invoiceID s
 		return InvoiceRecord{}, err
 	}
 	record, err := getInvoiceSnapshotTx(ctx, tx, actor.TenantID, invoiceID)
+	if err != nil {
+		return InvoiceRecord{}, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return InvoiceRecord{}, err
+	}
+	return record, nil
+}
+
+// GetLatestInvoiceSnapshotForCorrection resolves the current immutable
+// version for the order referenced by an existing invoice. It requires the
+// correction grant and keeps the entire lookup tenant-scoped.
+func (s *Store) GetLatestInvoiceSnapshotForCorrection(ctx context.Context, actor Actor, invoiceID string) (InvoiceRecord, error) {
+	if actor.Role != RoleOperator || actor.TenantID == "" || strings.TrimSpace(invoiceID) == "" {
+		return InvoiceRecord{}, ErrInvoiceNotFound
+	}
+	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return InvoiceRecord{}, err
+	}
+	defer tx.Rollback(ctx)
+	if err = authorizeOperatorTx(ctx, tx, actor, Resource{TenantID: actor.TenantID}, ActionFinanceInvoiceCorrect); err != nil {
+		return InvoiceRecord{}, err
+	}
+	var orderID string
+	err = tx.QueryRow(ctx, `
+		SELECT order_id FROM finance_invoices
+		WHERE id=$1 AND tenant_id=$2
+	`, invoiceID, actor.TenantID).Scan(&orderID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return InvoiceRecord{}, ErrInvoiceNotFound
+	}
+	if err != nil {
+		return InvoiceRecord{}, err
+	}
+	var latestID string
+	err = tx.QueryRow(ctx, `
+		SELECT id FROM finance_invoices
+		WHERE tenant_id=$1 AND order_id=$2
+		ORDER BY version DESC
+		LIMIT 1
+		FOR SHARE
+	`, actor.TenantID, orderID).Scan(&latestID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return InvoiceRecord{}, ErrInvoiceNotFound
+	}
+	if err != nil {
+		return InvoiceRecord{}, err
+	}
+	record, err := getInvoiceSnapshotTx(ctx, tx, actor.TenantID, latestID)
 	if err != nil {
 		return InvoiceRecord{}, err
 	}
