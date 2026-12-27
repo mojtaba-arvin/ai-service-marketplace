@@ -94,8 +94,13 @@ func (h *Handler) requestProfessionalInvoice(w http.ResponseWriter, r *http.Requ
 		writeInvoiceError(w, err)
 		return
 	}
+	invoiceID, err := newID()
+	if err != nil {
+		writeInvoiceError(w, err)
+		return
+	}
 	input := InvoiceBuildInput{
-		ID: newID(), TenantID: actor.TenantID, IssuerReference: issuerReference,
+		ID: invoiceID, TenantID: actor.TenantID, IssuerReference: issuerReference,
 		CustomerReference: source.CustomerReference, SourceOrderID: source.OrderID,
 		PriceVersionID: source.PriceVersionID, Version: 1, IssuedAt: at,
 		IdempotencyKey: request.IdempotencyKey, Currency: source.OrderCurrency,
