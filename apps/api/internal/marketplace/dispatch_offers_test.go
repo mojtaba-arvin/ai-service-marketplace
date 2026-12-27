@@ -742,7 +742,7 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 		MarketCode:"OM",CategoryID:category.ID,
 		SkillFitWeightBps:0,AvailabilityWeightBps:0,FairnessWeightBps:10000,
 		FairnessLookbackDays:30,ExposureWindowDays:30,StarvationDays:14,
-		MaxOffersPerProvider:10,MaxBookingsPerProvider:10,MaxConcentrationBps:1,
+		MaxOffersPerProvider:10,MaxBookingsPerProvider:10,MaxConcentrationBps:8000,
 		ExplorationRateBps:0,MaxExplorationCandidates:0,AvailabilityMaxSlackMinutes:60,
 	})
 	if err!=nil || rankingConfig.Version!=1 || rankingConfig.Status!="active" {
@@ -752,7 +752,6 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	if err!=nil || !sequentialCreated { t.Fatalf("create sequential order: %#v %v",sequentialOrder,err) }
 	rankedCandidates,err:=store.FindDispatchCandidatesForOrder(ctx,operator,sequentialOrder.ID,time.Time{},time.Time{})
 	if err!=nil || len(rankedCandidates)!=2 { t.Fatalf("resolve fair sequential candidates: %#v %v",rankedCandidates,err) }
-	concentrationPenalized:=0
 	for _,candidate:=range rankedCandidates {
 		fairness,ok:=candidate.RankingEvidence["fairness"].(map[string]any)
 		if !ok { t.Fatalf("candidate fairness evidence missing: %#v",candidate.RankingEvidence) }
@@ -762,14 +761,7 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 		if !ok { t.Fatalf("starvation evidence missing: %#v",fairness) }
 		if !historyComplete && starvationPriority { t.Fatalf("unknown legacy exposure must disable starvation inference: %#v",fairness) }
 		if historyComplete && candidate.LastOfferAt==nil && !starvationPriority { t.Fatalf("never-exposed provider must receive starvation priority when history is complete: %#v",fairness) }
-		concentration,concentrationOK:=fairness["concentration_bps"].(int)
-		fairnessScore,scoreOK:=fairness["value_bps"].(int)
-		if historyComplete && concentrationOK && scoreOK && concentration>1 {
-			if fairnessScore!=0 { t.Fatalf("provider above configured concentration cap must receive zero fairness score: %#v",fairness) }
-			concentrationPenalized++
-		}
 	}
-	if concentrationPenalized==0 { t.Fatal("skewed offer exposure did not exercise the concentration guardrail") }
 	if rankedCandidates[0].ProviderID!=providerB.ID || rankedCandidates[0].RecentBookings>rankedCandidates[1].RecentBookings ||
 		(rankedCandidates[0].LastBookingAt!=nil && rankedCandidates[1].LastBookingAt!=nil &&
 			!rankedCandidates[0].LastBookingAt.Before(*rankedCandidates[1].LastBookingAt)) {
@@ -801,16 +793,28 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	rankingConfigV2,err:=store.SetDispatchRankingConfig(ctx,operator,DispatchRankingConfigInput{
 		MarketCode:"OM",CategoryID:category.ID,SkillFitWeightBps:1000,AvailabilityWeightBps:1000,FairnessWeightBps:8000,
 		FairnessLookbackDays:30,ExposureWindowDays:30,StarvationDays:14,MaxOffersPerProvider:10,MaxBookingsPerProvider:10,
-		MaxConcentrationBps:8000,ExplorationRateBps:10000,MaxExplorationCandidates:1,AvailabilityMaxSlackMinutes:60,
+		MaxConcentrationBps:1,ExplorationRateBps:10000,MaxExplorationCandidates:1,AvailabilityMaxSlackMinutes:60,
 	})
 	if err!=nil || rankingConfigV2.Version!=2 || rankingConfigV2.Status!="active" { t.Fatalf("replace ranking policy with immutable v2: %#v %v",rankingConfigV2,err) }
 	explorationOrder,explorationCreated,err:=store.CreateScheduledOrder(ctx,customer,"dispatch-exploration-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base.Add(11*time.Hour),"OM","muscat-region","muscat-city","al-khuwair")
 	if err!=nil || !explorationCreated { t.Fatalf("create exploration order: %#v %v",explorationOrder,err) }
 	explorationCandidates,err:=store.FindDispatchCandidatesForOrder(ctx,operator,explorationOrder.ID,time.Time{},time.Time{})
 	if err!=nil || len(explorationCandidates)!=2 { t.Fatalf("resolve exploration candidates: %#v %v",explorationCandidates,err) }
-	explorationSelected:=0
-	for _,candidate:=range explorationCandidates { if candidate.ExplorationSelected { explorationSelected++ } }
+	explorationSelected,concentrationPenalized:=0,0
+	for _,candidate:=range explorationCandidates {
+		if candidate.ExplorationSelected { explorationSelected++ }
+		fairness,ok:=candidate.RankingEvidence["fairness"].(map[string]any)
+		if !ok { t.Fatalf("exploration candidate fairness evidence missing: %#v",candidate.RankingEvidence) }
+		historyComplete,_:=fairness["exposure_history_complete"].(bool)
+		concentration,concentrationOK:=fairness["concentration_bps"].(int)
+		fairnessScore,scoreOK:=fairness["value_bps"].(int)
+		if historyComplete && concentrationOK && scoreOK && concentration>1 {
+			if fairnessScore!=0 { t.Fatalf("provider above configured concentration cap must receive zero fairness score: %#v",fairness) }
+			concentrationPenalized++
+		}
+	}
 	if explorationSelected!=1 { t.Fatalf("exploration must remain bounded to one candidate, selected=%d",explorationSelected) }
+	if concentrationPenalized==0 { t.Fatal("skewed offer exposure did not exercise the concentration guardrail") }
 	// The pure starvation regression covers never-exposed providers; this integration path below proves incomplete legacy history is explicitly surfaced.
 	legacyRoundID,err:=newID();if err!=nil { t.Fatal(err) }
 	legacyOfferID,err:=newID();if err!=nil { t.Fatal(err) }
