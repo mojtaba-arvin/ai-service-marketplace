@@ -1747,9 +1747,9 @@
       "WF",
       "SEC"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Added during full-product gap decomposition on 2026-11-23. not implemented or maintainer-accepted."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Added during full-product gap decomposition on 2026-11-23. not implemented or maintainer-accepted.\n\nAccepted 2026-12-28 under the maintainer's explicit repository-maintenance delegation. Evidence: implementation PR #1129 merged at main SHA a8c5928976f8617e30e96fe46fb791b57ebee33c; exact PR-head CI #52174833286 and post-merge main CI #52175411791 passed Repository Verification (Go race), PostgreSQL/browser/backup-restore E2E, production API image, Full Compose and aggregate verify. Security #52174833395 and #52175411634 passed CodeQL (Go/JS/Python) and dependency review. The branch-policy consistency fix PR #1131 merged at main SHA 4e88ca1401d0a2ade90cc867edcd107b38ffdb31; its exact-head CI #52176535065 and Security #52176535094 passed. Publisher access requires the dedicated academy:publish grant; module and assessment versions are immutable; professional reads/submissions revalidate active tenant membership; attempt allocation and idempotent replay are serialized; correct answers and raw responses are not exposed or persisted. Passing attempts create Trust review-required evidence only; Trust remains the sole authority for review, expiry and revocation. Restricted-category candidate selection, offer creation and offer acceptance all revalidate Trust eligibility. No production provider or real-world credential issuance was enabled."
   },
   {
     "id": "PRO-002",
