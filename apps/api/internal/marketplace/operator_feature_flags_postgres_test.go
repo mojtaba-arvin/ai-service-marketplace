@@ -81,6 +81,14 @@ func TestOperatorFeatureFlagPostgresLifecycleAuthorizationAndAudit(t *testing.T)
 		t.Fatalf("select enabled service category: %v", err)
 	}
 
+	if _, err = pool.Exec(ctx, `
+		INSERT INTO market_category_visibility(market_code,category_id,visible)
+		VALUES($1,$2,true)
+		ON CONFLICT(market_code,category_id) DO UPDATE SET visible=true
+	`, marketCode, categoryID); err != nil {
+		t.Fatalf("make test category visible in market: %v", err)
+	}
+
 	tenantTarget := FeatureFlagTarget{TenantID: platformTenantID}
 	marketTarget := FeatureFlagTarget{TenantID: platformTenantID, MarketCode: marketCode}
 	categoryTarget := FeatureFlagTarget{TenantID: platformTenantID, MarketCode: marketCode, CategoryID: categoryID}
