@@ -206,11 +206,12 @@ func (s *Store) SetOperatorFeatureFlag(ctx context.Context, actor Actor, mutatio
 		SELECT id, value, version FROM operator_feature_flag_settings
 		WHERE tenant_id=$1 AND flag_key=$2 AND scope_key=$3 FOR UPDATE
 	`, target.TenantID, mutation.Key, scopeKey).Scan(&settingID, &currentValue, &currentVersion)
+	missingSetting := errors.Is(err, pgx.ErrNoRows)
 	beforeValue := (*bool)(nil)
 	if err == nil {
 		value := currentValue
 		beforeValue = &value
-	} else if !errors.Is(err, pgx.ErrNoRows) {
+	} else if !missingSetting {
 		return FeatureFlagSetting{}, FeatureFlagAuditEvent{}, err
 	}
 	nextVersion, err := ValidateFeatureFlagMutation(operatorFeatureFlagRegistry, currentVersion, mutation)
@@ -218,7 +219,7 @@ func (s *Store) SetOperatorFeatureFlag(ctx context.Context, actor Actor, mutatio
 		return FeatureFlagSetting{}, FeatureFlagAuditEvent{}, err
 	}
 	now := time.Now().UTC()
-	if errors.Is(err, pgx.ErrNoRows) {
+	if missingSetting {
 		settingID, err = newID()
 		if err != nil {
 			return FeatureFlagSetting{}, FeatureFlagAuditEvent{}, err
@@ -334,7 +335,8 @@ func (s *Store) ListOperatorFeatureFlagAudit(ctx context.Context, actor Actor, k
 			rows.Close()
 			return nil, err
 		}
-		if scopeValue == "" {
+		_, eventScope, normalizeErr := event.Target.normalized()
+		if normalizeErr != nil || string(eventScope) != scopeValue {
 			rows.Close()
 			return nil, ErrFeatureFlagInvalidInput
 		}
