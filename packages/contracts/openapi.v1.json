@@ -13366,6 +13366,211 @@
         },
         "description": "Requires finance:invoice:correct. The API resolves the latest invoice version for the same tenant/order and appends the next version. Financial corrections require compensating journal evidence. Original snapshots are never modified. Financial corrections additionally require an injected trusted evidence resolver that verifies the exact compensating journals; without it the operation is unavailable."
       }
+    },
+    "/v1/professional/invoice-requests": {
+      "post": {
+        "tags": [
+          "Professional",
+          "Finance"
+        ],
+        "summary": "Request a Finance-owned invoice snapshot for the currently assigned order",
+        "operationId": "createProfessionalInvoiceRequest",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfessionalInvoiceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Finance-owned immutable professional invoice request snapshot.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceSnapshot"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Approved issuer/tax policy or source attribution is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "The authenticated professional must have an active, verified provider profile currently assigned to the exact order in the configured tenant. Finance derives customer, price, amount, currency and successful capture attribution from persisted records. Issuer and tax classification/basis come only from the injected adopter policy resolver. This creates a Finance-owned request snapshot, not legal invoice issuance; no tenant-wide Finance operator permission is granted. Missing #503 policy or source attribution fails closed."
+      }
+    },
+    "/v1/professional/invoices": {
+      "get": {
+        "tags": [
+          "Professional",
+          "Finance"
+        ],
+        "summary": "List immutable invoice snapshots for currently assigned orders",
+        "operationId": "listProfessionalInvoices",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Snapshots and linked correction versions for the professional's currently assigned orders.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InvoiceSnapshot"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Invoice storage is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Returns only invoices whose source orders are currently assigned to the authenticated professional, with an active and verified provider profile in the configured tenant. Linked corrections/credit-note snapshots are read-only and appear as immutable versions. This is not a tenant-wide Finance export."
+      }
+    },
+    "/v1/professional/invoices/{invoice_id}": {
+      "get": {
+        "tags": [
+          "Professional",
+          "Finance"
+        ],
+        "summary": "Read an immutable invoice snapshot for a currently assigned order",
+        "operationId": "getProfessionalInvoice",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "invoice_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Privacy-safe immutable invoice snapshot projection.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceSnapshot"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Invoice storage is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Access is limited to the currently assigned professional for the exact source order. Cross-tenant and unassigned invoice identifiers are indistinguishable from missing records. The response omits raw tax rates, approval references, approver identities, payment/journal IDs and request hashes."
+      }
     }
   },
   "components": {
@@ -20522,6 +20727,26 @@
             "type": "boolean"
           }
         }
+      },
+      "ProfessionalInvoiceRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "order_id",
+          "idempotency_key"
+        ],
+        "properties": {
+          "order_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        }
       }
     },
     "responses": {
@@ -20691,6 +20916,10 @@
     {
       "name": "Finance",
       "description": "Tenant-scoped immutable invoice lifecycle and privacy-safe Finance API projections."
+    },
+    {
+      "name": "Professional",
+      "description": "Assignment-scoped professional CRM operations."
     }
   ]
 }
