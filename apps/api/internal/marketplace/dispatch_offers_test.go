@@ -557,7 +557,7 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	expiredAt:=time.Now().UTC().Add(-time.Minute)
 	decidedAfterExpiry:=time.Now().UTC()
 	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_rounds(id,order_id,round_no,fanout_limit,offer_count,expires_at,created_by_identity_id) VALUES($1,$2,1,1,1,$3,$4)`,expiredRoundID,expiredOrder.ID,time.Now().UTC().Add(time.Hour),operator.SubjectID);err!=nil { t.Fatal(err) }
-	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_offers(id,round_id,order_id,provider_id,start_at,end_at,timezone,status,expires_at,decided_at) VALUES($1,$2,$3,$4,$5,$6,'Asia/Muscat','accepted',$7,$8)`,expiredOfferID,expiredRoundID,expiredOrder.ID,assignedProvider,base.Add(3*time.Hour),base.Add(210*time.Minute),expiredAt,decidedAfterExpiry);err!=nil { t.Fatal(err) }
+	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_offers(id,round_id,order_id,provider_id,start_at,end_at,timezone,status,expires_at,decided_at,offered_at) VALUES($1,$2,$3,$4,$5,$6,'Asia/Muscat','accepted',$7,$8,$9)`,expiredOfferID,expiredRoundID,expiredOrder.ID,assignedProvider,base.Add(3*time.Hour),base.Add(210*time.Minute),expiredAt,decidedAfterExpiry,expiredAt.Add(-time.Hour));err!=nil { t.Fatal(err) }
 	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_assignments(id,order_id,provider_id,offer_id) VALUES($1,$2,$3,$4)`,expiredAssignmentID,expiredOrder.ID,assignedProvider,expiredOfferID);err!=nil { t.Fatal(err) }
 	if _,err=pool.Exec(ctx,`UPDATE orders SET status='accepted',assigned_provider_id=$2,updated_at=now() WHERE id=$1`,expiredOrder.ID,assignedProvider);err!=nil { t.Fatalf("assign deliberately expired offer fixture: %v",err) }
 	expiredCommandKey,err:=professionaloffline.NewIdempotencyKey()
