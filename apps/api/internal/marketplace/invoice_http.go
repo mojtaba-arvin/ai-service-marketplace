@@ -151,12 +151,13 @@ func writeInvoiceError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusForbidden, "finance invoice action is not authorized")
 	case errors.Is(err, ErrInvoiceNotFound):
 		writeError(w, http.StatusNotFound, "invoice snapshot not found")
-	case errors.Is(err, ErrInvoicePolicyUnavailable), errors.Is(err, ErrInvoiceCorrectionEvidenceUnavailable):
+	case errors.Is(err, ErrInvoicePolicyUnavailable), errors.Is(err, ErrInvoiceCorrectionEvidenceUnavailable),
+		errors.Is(err, ErrInvoiceTaxConfigurationMissing):
 		writeError(w, http.StatusServiceUnavailable, "approved invoice issuer, tax policy or correction evidence is unavailable")
 	case errors.Is(err, ErrInvoiceIdempotencyConflict):
 		writeError(w, http.StatusConflict, "invoice idempotency key conflicts with an earlier request")
-	case errors.Is(err, ErrInvoiceTaxConfigurationMissing), errors.Is(err, ErrInvoiceTaxConfigurationAmbiguous),
-		errors.Is(err, ErrInvoiceTaxConfigurationInvalid), errors.Is(err, ErrInvoiceSourceMismatch):
+	case errors.Is(err, ErrInvoiceTaxConfigurationAmbiguous), errors.Is(err, ErrInvoiceTaxConfigurationInvalid),
+		errors.Is(err, ErrInvoiceSourceMismatch):
 		writeError(w, http.StatusConflict, "invoice source or approved tax configuration is not eligible")
 	case errors.Is(err, ErrInvoiceInvalid):
 		writeError(w, http.StatusBadRequest, "invalid invoice request")
