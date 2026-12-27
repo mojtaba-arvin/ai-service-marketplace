@@ -206,6 +206,59 @@ func TestRunRollsBackFailedMigrationAndCanRetry(t *testing.T) {
 	}
 }
 
+
+func TestAcademyMigrationsCreateImmutableTablesAndPublisherGrant(t *testing.T) {
+	pool, _ := migrationTestPool(t)
+	ctx := migrationTestContext(t)
+	if err := runWithPool(ctx, pool, migrationFiles, migrationDirectory(t)); err != nil {
+		t.Fatalf("apply migrations: %v", err)
+	}
+
+	for _, table := range []string{
+		"academy_modules",
+		"academy_module_versions",
+		"academy_assessments",
+		"academy_assessment_skills",
+		"academy_assessment_questions",
+		"academy_attempts",
+	} {
+		var exists bool
+		if err := pool.QueryRow(ctx, "SELECT to_regclass($1) IS NOT NULL", table).Scan(&exists); err != nil {
+			t.Fatalf("check %s: %v", table, err)
+		}
+		if !exists {
+			t.Fatalf("migration did not create %s", table)
+		}
+	}
+
+	for _, constraint := range []string{"operator_action_grants_action_check", "operator_permission_events_action_check"} {
+		var definition string
+		if err := pool.QueryRow(ctx, "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname=$1 AND connamespace=current_schema()::regnamespace", constraint).Scan(&definition); err != nil {
+			t.Fatalf("read %s: %v", constraint, err)
+		}
+		if !strings.Contains(definition, "academy:publish") {
+			t.Fatalf("%s does not allow academy:publish: %s", constraint, definition)
+		}
+	}
+
+	for _, trigger := range []string{
+		"academy_modules_immutable",
+		"academy_module_versions_immutable",
+		"academy_assessments_immutable",
+		"academy_assessment_skills_immutable",
+		"academy_assessment_questions_immutable",
+		"academy_attempts_immutable",
+	} {
+		var exists bool
+		if err := pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE t.tgname=$1 AND n.nspname=current_schema() AND NOT t.tgisinternal)", trigger).Scan(&exists); err != nil {
+			t.Fatalf("check trigger %s: %v", trigger, err)
+		}
+		if !exists {
+			t.Fatalf("migration did not create trigger %s", trigger)
+		}
+	}
+}
+
 func TestMigrationFilesMatchDisk(t *testing.T) {
 	dir := migrationDirectory(t)
 	entries, err := os.ReadDir(dir)
@@ -250,7 +303,7 @@ func TestTrustCredentialMigrationCreatesAuditedTablesAndGrants(t *testing.T) {
 		if err := pool.QueryRow(ctx, "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname=$1 AND connamespace=current_schema()::regnamespace", constraint).Scan(&definition); err != nil {
 			t.Fatalf("read %s: %v", constraint, err)
 		}
-		for _, action := range []string{"trust:credentials:review", "trust:evidence:manage"} {
+		for _, action := range []string{"trust:credentials:review", "trust:evidence:manage", "academy:publish"} {
 			if !strings.Contains(definition, action) {
 				t.Fatalf("%s does not allow %s: %s", constraint, action, definition)
 			}

@@ -29,6 +29,7 @@ const (
 	ActionProviderVerify    Action = "provider:verify"
 	ActionTrustCredentialReview Action = "trust:credentials:review"
 	ActionTrustEvidenceManage Action = "trust:evidence:manage"
+	ActionAcademyPublish Action = "academy:publish"
 	ActionCaseRead          Action = "case:read"
 	ActionIncidentReview    Action = "incident:review"
 	ActionIncidentEvidenceManage Action = "incident:evidence:manage"
