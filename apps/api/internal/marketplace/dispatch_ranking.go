@@ -243,6 +243,12 @@ func (s *Store) GetActiveDispatchRankingConfigForOrder(ctx context.Context,actor
 	return result,nil
 }
 
+func dispatchStarvationPriority(lastOfferAt *time.Time, now time.Time, starvationDays int, exposureHistoryComplete bool) bool {
+	if !exposureHistoryComplete { return false }
+	if lastOfferAt==nil { return true }
+	return now.Sub(*lastOfferAt)>=time.Duration(starvationDays)*24*time.Hour
+}
+
 func dispatchExplorationHashBps(orderID,providerID string,version int) int {
 	sum:=sha256.Sum256([]byte(fmt.Sprintf("%s|%s|%d",orderID,providerID,version)))
 	return int(binary.BigEndian.Uint64(sum[:8])%10000)
@@ -356,10 +362,7 @@ func rankDispatchCandidatesTx(ctx context.Context,tx pgx.Tx,orderID,tenantID,mar
 		candidate.OfferExposureCount=exposureData.count
 		candidate.LastOfferAt=exposureData.last
 		if last,ok:=availabilitySlack[candidate.ProviderID];ok { value:=last;candidate.AvailabilitySlackMinutes=&value } else { candidate.AvailabilitySlackMinutes=nil }
-		starvationPriority:=false
-		if !unknownLegacyExposure {
-			starvationPriority=candidate.LastOfferAt==nil || now.Sub(*candidate.LastOfferAt)>=time.Duration(config.StarvationDays)*24*time.Hour
-		}
+		starvationPriority:=dispatchStarvationPriority(candidate.LastOfferAt,now,config.StarvationDays,!unknownLegacyExposure)
 		candidate.StarvationPriority=starvationPriority
 		hashBps:=dispatchExplorationHashBps(orderID,candidate.ProviderID,config.Version)
 		candidate.ExplorationHashBps=hashBps
