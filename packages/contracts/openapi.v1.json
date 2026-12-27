@@ -19346,7 +19346,9 @@
             "type": "integer"
           },
           "skill_fit_weight_bps": {
-            "type": "integer"
+            "type": "integer",
+            "const": 0,
+            "description": "Reserved until a differentiated skill-fit signal exists; verified skill remains a hard eligibility gate."
           },
           "quality_weight_bps": {
             "type": "integer"
