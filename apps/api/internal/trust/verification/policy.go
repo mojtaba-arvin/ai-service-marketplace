@@ -26,35 +26,7 @@ var (
 	ErrInvalidReview = errors.New("invalid credential review")
 )
 
-var identifierPattern = regexp.MustCompile(`^[a-z][a-z0-9._-]{0,63}// Package verification contains provider-neutral credential review rules.
-// Persistence, HTTP registration, and operator authorization remain at the owning
-// application boundary; this package never stores raw identity documents.
-package verification
-
-import (
-	"context"
-	"errors"
-	"fmt"
-	"regexp"
-	"strings"
-	"time"
-
-	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/marketconfig"
-)
-
-var (
-	ErrInvalidPolicy = errors.New("invalid credential verification policy")
-	ErrConsentRequired = errors.New("valid consent evidence is required")
-	ErrProviderUnavailable = errors.New("configured verification provider is unavailable")
-	ErrInvalidProviderResult = errors.New("invalid verification provider result")
-	ErrCredentialNotDispatchable = errors.New("credential is not eligible for restricted dispatch")
-	ErrCredentialExpired = errors.New("credential evidence has expired")
-	ErrCredentialReviewDue = errors.New("credential review is due")
-	ErrReviewUnauthorized = errors.New("authorized human review is required")
-	ErrInvalidReview = errors.New("invalid credential review")
-)
-
-)
+var identifierPattern = regexp.MustCompile(`^[a-z][a-z0-9._-]{0,63}$`)
 
 const (
 	AcademyAssessmentAdapterID = "academy_assessment"
@@ -469,16 +441,8 @@ func EvaluateDispatch(policy Policy, credentials []Credential, now time.Time) er
 		if !identifierPattern.MatchString(requirement.CheckID) ||
 			!identifierPattern.MatchString(requirement.AdapterID) ||
 			!identifierPattern.MatchString(requirement.Capability) ||
-			requirement.RecheckAfter <= 0 || requirement.ExpiresAfter < 0 ||
-			(requirement.CategoryID != "" && !categoryIDPattern.MatchString(requirement.CategoryID)) ||
+			requirement.RecheckAfter <= 0 ||
 			(requirement.ConsentMode != ConsentRequired && requirement.ConsentMode != ConsentNotRequired) {
-			return ErrInvalidPolicy
-		}
-		if requirement.AdapterID == AcademyAssessmentAdapterID &&
-			(!categoryIDPattern.MatchString(requirement.CategoryID) ||
-				requirement.CheckID != AcademyCheckID(requirement.CategoryID) ||
-				requirement.Capability != AcademyAssessmentCapability ||
-				requirement.ExpiresAfter <= 0 || !requirement.RequiresReview) {
 			return ErrInvalidPolicy
 		}
 		if _, exists := seenRequirements[requirement.CheckID]; exists {
