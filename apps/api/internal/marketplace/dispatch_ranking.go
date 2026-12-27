@@ -133,6 +133,7 @@ func (s *Store) SetDispatchRankingConfig(ctx context.Context,actor Actor,in Disp
 	if err!=nil { return DispatchRankingConfig{},err }
 	defer tx.Rollback(ctx)
 	if err=authorizeOperatorTx(ctx,tx,actor,Resource{TenantID:actor.TenantID},ActionOrderAssign);err!=nil { return DispatchRankingConfig{},err }
+	if _,err=tx.Exec(ctx,`SELECT pg_advisory_xact_lock(hashtextextended($1,0))`,actor.TenantID+"|"+in.MarketCode+"|"+in.CategoryID);err!=nil { return DispatchRankingConfig{},err }
 	var enabled bool
 	if err=tx.QueryRow(ctx,`
 		SELECT m.enabled AND c.enabled FROM markets m CROSS JOIN service_categories c
