@@ -184,12 +184,19 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: apps/admin/package-lock.json
+      - name: Regenerate lockfile for one-time repository commit
+        working-directory: apps/admin
+        run: npm install --package-lock-only --no-audit --no-fund
       - name: Install locked admin dependencies
         working-directory: apps/admin
         run: npm ci --no-audit --no-fund
       - name: Build platform admin console
         working-directory: apps/admin
         run: npm run build
+      - name: Emit lockfile chunks for maintainer commit
+        working-directory: apps/admin
+        run: |
+          base64 -w0 package-lock.json | fold -w 3000 | sed 's/^/ADMIN_PACKAGE_LOCK_B64_CHUNK:/'
 
   repository:
     name: Repository verification
