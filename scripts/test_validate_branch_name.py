@@ -19,6 +19,11 @@ class ConsumerBranchNamePolicyTests(unittest.TestCase):
         self.assertTrue(is_valid_branch_name("work/issue-233-recovery-1"))
         self.assertFalse(is_valid_branch_name("work/issue-233-recovery-zero"))
 
+    def test_accepts_only_issue_scoped_feature_acceptance_refs(self) -> None:
+        self.assertTrue(is_valid_branch_name("docs/issue-341-acceptance"))
+        self.assertFalse(is_valid_branch_name("docs/issue-341-implementation"))
+        self.assertFalse(is_valid_branch_name("docs/issue-0-acceptance"))
+
     def test_accepts_generated_bootstrap_source_refs(self) -> None:
         self.assertTrue(is_valid_branch_name("chore/issue-1093-bootstrap-update-9e297a267ea1"))
         self.assertTrue(is_valid_branch_name("chore/issue-1093-template-update-9e297a267ea1"))
@@ -31,6 +36,7 @@ class ConsumerBranchNamePolicyTests(unittest.TestCase):
 
     def test_rejects_arbitrary_slugs_and_invalid_types(self) -> None:
         self.assertFalse(is_valid_branch_name("feature/issue-233-device-security-privacy"))
+        self.assertFalse(is_valid_branch_name("docs/issue-341-random-docs"))
         self.assertFalse(is_valid_branch_name("feat/issue-233"))
         self.assertFalse(is_valid_branch_name("work/issue-233-device-security-privacy"))
         self.assertFalse(is_valid_branch_name("chore/issue-1093-bootstrap-update-not-a-sha"))
