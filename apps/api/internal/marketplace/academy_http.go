@@ -102,7 +102,7 @@ func (h *Handler) serveProfessionalAcademy(w http.ResponseWriter, r *http.Reques
 			writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 			return true
 		}
-		projection, getErr := h.Store.GetAcademyAssessment(r.Context(), actor.TenantID, parts[0], version)
+		projection, getErr := h.Store.GetAcademyAssessment(r.Context(), actor, parts[0], version)
 		if getErr != nil {
 			writeAcademyError(w, getErr)
 			return true
