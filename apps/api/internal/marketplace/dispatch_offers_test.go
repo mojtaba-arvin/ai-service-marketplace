@@ -26,7 +26,7 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	pool,err:=pgxpool.New(ctx,dsn)
 	if err!=nil { t.Fatal(err) }
 	defer pool.Close()
-	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","003_sessions.sql","004_catalog.sql","005_pricing.sql","006_provider_eligibility.sql","007_market_config.sql","026_market_config_audit.sql","008_catalog_localization.sql","015_order_schedule.sql","022_identity_memberships.sql","052_identity_membership_lifecycle.sql","023_order_tenant_scope.sql","025_auth_devices.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","016_cancellation_policy.sql","017_provider_availability.sql","018_dispatch_offers.sql","049_professional_offline_commands.sql","051_professional_offline_command_key_ring.sql","064_identity_address_book.sql","072_provider_market_memberships.sql","073_provider_service_area_lifecycle.sql","075_professional_availability_schedules.sql","076_provider_lifecycle_traffic_class.sql","085_dispatch_strategies_reassignment.sql","087_dispatch_reassignment_release_guard.sql"} {
+	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","003_sessions.sql","004_catalog.sql","005_pricing.sql","006_provider_eligibility.sql","007_market_config.sql","026_market_config_audit.sql","008_catalog_localization.sql","015_order_schedule.sql","022_identity_memberships.sql","052_identity_membership_lifecycle.sql","023_order_tenant_scope.sql","025_auth_devices.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","016_cancellation_policy.sql","017_provider_availability.sql","018_dispatch_offers.sql","049_professional_offline_commands.sql","051_professional_offline_command_key_ring.sql","064_identity_address_book.sql","072_provider_market_memberships.sql","073_provider_service_area_lifecycle.sql","075_professional_availability_schedules.sql","076_provider_lifecycle_traffic_class.sql","085_dispatch_strategies_reassignment.sql","087_dispatch_reassignment_release_guard.sql","088_dispatch_assignment_release_guard.sql"} {
 		if name=="085_dispatch_strategies_reassignment.sql" {
 			var installed bool
 			if err=pool.QueryRow(ctx,`SELECT to_regclass('dispatch_strategy_configs') IS NOT NULL`).Scan(&installed);err!=nil { t.Fatal(err) }
@@ -639,10 +639,27 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 			}
 		}
 	}
+	// Assignment facts remain append-only. A release timestamp without its durable
+	// release row, a fact mutation, and deletion must all be rejected.
+	if _,err=pool.Exec(ctx,`UPDATE dispatch_assignments SET released_at=now() WHERE id=$1`,otherAssignmentID);err==nil {
+		t.Fatal("assignment release timestamp must require a matching durable release row")
+	}
+	if _,err=pool.Exec(ctx,`UPDATE dispatch_assignments SET provider_id=$2 WHERE id=$1`,otherAssignmentID,loserProviderID);err==nil {
+		t.Fatal("dispatch assignment provider facts must remain immutable")
+	}
+	if _,err=pool.Exec(ctx,`DELETE FROM dispatch_assignments WHERE id=$1`,otherAssignmentID);err==nil {
+		t.Fatal("dispatch assignments must not be deleted")
+	}
 	// Reassignment release is durable, idempotent, and followed by a fresh transactional booking.
 	release,err:=store.ReleaseDispatchAssignment(ctx,operator,otherOrder.ID,"delay","Provider delay requires a replacement assignment")
 	if err!=nil || release.AssignmentID!=otherAssignmentID || release.ProviderID!=loserProviderID {
 		t.Fatalf("release accepted assignment: %#v %v",release,err)
+	}
+	if _,err=pool.Exec(ctx,`UPDATE dispatch_assignments SET released_at=NULL WHERE id=$1`,release.AssignmentID);err==nil {
+		t.Fatal("a durable assignment release timestamp must not be cleared")
+	}
+	if _,err=pool.Exec(ctx,`UPDATE dispatch_assignments SET released_at=$2 WHERE id=$1`,release.AssignmentID,release.ReleasedAt.Add(time.Second));err==nil {
+		t.Fatal("a durable assignment release timestamp must not be changed")
 	}
 	type releaseRetryResult struct { release DispatchAssignmentRelease; err error }
 	releaseRetries:=make(chan releaseRetryResult,2)
