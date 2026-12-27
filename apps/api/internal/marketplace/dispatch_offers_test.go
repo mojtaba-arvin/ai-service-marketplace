@@ -736,6 +736,29 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	if err!=nil || repeatedCancellation.ID!=secondRelease.ID {
 		t.Fatalf("repeated cancellation release must be idempotent: %#v err=%v",repeatedCancellation,err)
 	}
+
+	// An older release for the same provider must not authorize clearing a newer active assignment.
+	staleRoundID,err:=newID()
+	if err!=nil { t.Fatal(err) }
+	staleOfferID,err:=newID()
+	if err!=nil { t.Fatal(err) }
+	staleAssignmentID,err:=newID()
+	if err!=nil { t.Fatal(err) }
+	var staleRoundNo int
+	if err=pool.QueryRow(ctx,`SELECT COALESCE(MAX(round_no),0)+1 FROM dispatch_rounds WHERE order_id=$1`,otherOrder.ID).Scan(&staleRoundNo);err!=nil { t.Fatal(err) }
+	staleExpiry:=time.Now().UTC().Add(10*time.Minute)
+	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_rounds (id,order_id,round_no,fanout_limit,offer_count,expires_at,created_by_identity_id) VALUES($1,$2,$3,1,1,$4,$5)`,staleRoundID,otherOrder.ID,staleRoundNo,staleExpiry,operator.SubjectID);err!=nil { t.Fatal(err) }
+	staleStart:=time.Now().UTC().Add(time.Hour)
+	staleEnd:=staleStart.Add(time.Hour)
+	staleDecided:=time.Now().UTC()
+	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_offers (id,round_id,order_id,provider_id,start_at,end_at,timezone,status,expires_at,decided_at) VALUES($1,$2,$3,$4,$5,$6,'UTC','accepted',$7,$8)`,staleOfferID,staleRoundID,otherOrder.ID,selected.ProviderID,staleStart,staleEnd,staleExpiry,staleDecided);err!=nil { t.Fatal(err) }
+	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_assignments (id,order_id,provider_id,offer_id) VALUES($1,$2,$3,$4)`,staleAssignmentID,otherOrder.ID,selected.ProviderID,staleOfferID);err!=nil { t.Fatal(err) }
+	if _,err=pool.Exec(ctx,`UPDATE orders SET assigned_provider_id=$2 WHERE id=$1`,otherOrder.ID,selected.ProviderID);err!=nil {
+		t.Fatalf("fresh assignment must be accepted before stale-release guard test: %v",err)
+	}
+	if _,err=pool.Exec(ctx,`UPDATE orders SET assigned_provider_id=NULL WHERE id=$1`,otherOrder.ID);err==nil {
+		t.Fatal("a prior release must not authorize unassignment while a newer assignment for the same provider is active")
+	}
 	var totalReleaseEvents int
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE event_type='dispatch.assignment_released' AND aggregate_id IN (SELECT id FROM dispatch_assignment_releases WHERE order_id=$1)`,otherOrder.ID).Scan(&totalReleaseEvents);err!=nil || totalReleaseEvents!=2 {
 		t.Fatalf("each actual release must emit one event and retries none: count=%d err=%v",totalReleaseEvents,err)
