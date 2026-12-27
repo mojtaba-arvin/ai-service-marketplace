@@ -1747,9 +1747,9 @@
       "WF",
       "SEC"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Added during full-product gap decomposition on 2026-11-23. not implemented or maintainer-accepted."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Accepted 2026-12-28 under the maintainer's explicit repository-maintenance delegation. Evidence: PR #1129; exact-head CI #52173983699 (Go race tests, PostgreSQL/browser integration, production API image, Full Compose); CodeQL and dependency review #52173983698; Work Item Guard #52173983803; Commit Identity #52173983757; branch-name enforcement #52173983749. Versioned localized modules and assessments are immutable; publication requires the dedicated academy:publish grant; learner reads and attempts revalidate active tenant membership; attempt allocation and idempotent replay are serialized; correct answers and raw responses are not exposed or persisted. Passing attempts create Trust review-required evidence only; Trust remains the sole authority for review, expiry and revocation. Restricted-category candidate selection, offer creation and offer acceptance all revalidate Trust eligibility. No production provider or real-world credential issuance was enabled."
   },
   {
     "id": "PRO-002",
