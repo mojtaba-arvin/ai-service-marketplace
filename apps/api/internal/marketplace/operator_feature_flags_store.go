@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 type OperatorFeatureFlagView struct {
@@ -233,11 +234,15 @@ func (s *Store) SetOperatorFeatureFlag(ctx context.Context, actor Actor, mutatio
 			nullableString(target.MarketCode), nullableString(target.CategoryID), mutation.Value,
 			nextVersion, actor.SubjectID, strings.TrimSpace(mutation.Reason), now)
 	} else {
-		_, err = tx.Exec(ctx, `
+		var tag pgconn.CommandTag
+		tag, err = tx.Exec(ctx, `
 			UPDATE operator_feature_flag_settings
 			SET value=$1,version=$2,updated_by_identity_id=$3,last_reason=$4,updated_at=$5
 			WHERE id=$6 AND version=$7
 		`, mutation.Value, nextVersion, actor.SubjectID, strings.TrimSpace(mutation.Reason), now, settingID, currentVersion)
+		if err == nil && tag.RowsAffected() != 1 {
+			err = ErrFeatureFlagVersionConflict
+		}
 	}
 	if err != nil {
 		return FeatureFlagSetting{}, FeatureFlagAuditEvent{}, err
