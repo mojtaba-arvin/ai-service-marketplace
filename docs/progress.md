@@ -1,11 +1,10 @@
 ## 2026-12-27 — DISP-006 configured ranking and fairness
 
 - **Issue / PR:** #331 / Draft PR #1113 on `work/issue-331-execution`.
-- **Implementation:** tenant/market/category-scoped immutable ranking configurations; append-only create/supersede audit; tenant-scoped outbox event; ranking version pinning; verified-skill, availability-slack, booking-load and offer-exposure evidence; starvation/concentration controls; deterministic bounded exploration; stable provider-ID fallback when no policy is configured.
-- **Safety boundary:** ranking executes after the existing eligibility/trust filters and cannot widen candidate eligibility. Distance and quality weights remain zero because canonical provider-coordinate and trusted review evidence sources are unavailable. Missing legacy exposure timestamps are disclosed and disable unsupported starvation inference.
-- **Migration order:** #313 merged migration 086; #1120 merged migration 087; DISP-006 ranking is migration 088. The branch now includes main commit `a28a4522df502da678b32b6c7bb49384f0907583` and ranking migration 088; exact-head CI is pending.
-- **CI triage:** added the missing dispatch-offers schema prerequisite to the candidate fixture; made the wrong-recipient test independent of ranking order; applied the durable-release guard migration in the lifecycle fixture. No production authorization or database guard was bypassed.
-- **Remaining:** exact-head Go/PostgreSQL/security workflows, repair any failures, merge only after all gates pass, close #331 after main read-back, and remove redundant refs through Gateway GH-005 with exact-SHA verification.
+- **Migration order:** #313/086, #1120/087 and #1123/088 are merged. DISP-006 ranking is migration 089.
+- **Implementation:** tenant/market/category-scoped immutable ranking configuration; append-only create/supersede audit; tenant-scoped outbox; ranking version pinning; verified-skill, availability-slack, booking-load and offer-exposure evidence; starvation/concentration controls; deterministic bounded exploration; stable provider-ID fallback.
+- **Safety boundary:** ranking runs after eligibility/trust filters and cannot widen candidate eligibility. Distance and quality weights remain zero without canonical provider-coordinate and trusted review evidence.
+- **Test reconciliation:** candidate fixture includes the dispatch-round schema prerequisite; release lifecycle fixture applies durable booking and assignment guards (087/088); ranking migration is 089. Exact-head CI is pending.
 
 ---
 
