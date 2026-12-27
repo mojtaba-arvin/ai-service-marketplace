@@ -47,15 +47,34 @@ func TestOperatorAdminRouteRegistryRejectsDuplicateMethodPath(t *testing.T) {
 }
 
 func TestOperatorFeatureFlagRoutesRequireAuthenticatedPlatformOperator(t *testing.T) {
-	handler := &Handler{}
 	for _, path := range []string{"/v1/operator/feature-flags", "/v1/operator/feature-flags/audit"} {
 		request := httptest.NewRequest(http.MethodGet, path, nil)
 		response := httptest.NewRecorder()
-		if !handler.serveOperatorAdminRoutes(response, request) {
+		if !(&Handler{}).serveOperatorAdminRoutes(response, request) {
 			t.Fatalf("registered route %s was not handled", path)
 		}
+		if response.Code != http.StatusUnauthorized {
+			t.Fatalf("anonymous request to %s returned %d; want 401", path, response.Code)
+		}
+
+		customerHandler := &Handler{TestMode: true, TestModeRole: RoleCustomer}
+		request = httptest.NewRequest(http.MethodGet, path, nil)
+		request.Header.Set("Authorization", "Bearer test-session")
+		response = httptest.NewRecorder()
+		if !customerHandler.serveOperatorAdminRoutes(response, request) {
+			t.Fatalf("registered route %s was not handled for authenticated customer", path)
+		}
 		if response.Code != http.StatusForbidden {
-			t.Fatalf("anonymous request to %s returned %d; want 403", path, response.Code)
+			t.Fatalf("authenticated customer request to %s returned %d; want 403", path, response.Code)
 		}
 	}
+
+	operatorHandler := &Handler{TestMode: true, TestModeRole: RoleOperator}
+	request := httptest.NewRequest(http.MethodGet, "/v1/operator/feature-flags", nil)
+	request.Header.Set("Authorization", "Bearer test-session")
+	actor, err := operatorHandler.platformOperatorForRequest(request)
+	if err != nil || actor.Role != RoleOperator || actor.TenantID != platformTenantID {
+		t.Fatalf("platform operator test identity was not accepted: actor=%#v err=%v", actor, err)
+	}
 }
+
