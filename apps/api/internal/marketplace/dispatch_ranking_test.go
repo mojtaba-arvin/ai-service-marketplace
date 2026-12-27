@@ -101,3 +101,28 @@ func TestDispatchRankingConfigInputDecodesSnakeCaseJSON(t *testing.T) {
 		t.Fatalf("decoded public ranking config should satisfy validation: %v", err)
 	}
 }
+
+func TestDispatchStarvationPriorityRequiresCompleteExposureHistory(t *testing.T) {
+	now := time.Date(2026, 12, 27, 0, 0, 0, 0, time.UTC)
+	oldOffer := now.Add(-48 * time.Hour)
+	recentOffer := now.Add(-2 * time.Hour)
+	tests := []struct {
+		name string
+		lastOfferAt *time.Time
+		complete bool
+		want bool
+	}{
+		{name: "never exposed with complete history", lastOfferAt: nil, complete: true, want: true},
+		{name: "old exposure with complete history", lastOfferAt: &oldOffer, complete: true, want: true},
+		{name: "recent exposure", lastOfferAt: &recentOffer, complete: true, want: false},
+		{name: "unknown legacy exposure disables inference for never exposed", lastOfferAt: nil, complete: false, want: false},
+		{name: "unknown legacy exposure disables inference for old exposure", lastOfferAt: &oldOffer, complete: false, want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := dispatchStarvationPriority(tt.lastOfferAt, now, 24, tt.complete); got != tt.want {
+				t.Fatalf("dispatchStarvationPriority() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
