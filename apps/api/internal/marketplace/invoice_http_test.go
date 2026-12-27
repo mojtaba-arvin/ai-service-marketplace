@@ -219,6 +219,15 @@ func TestFinanceInvoicesHTTPUsesApprovedPolicyAndTenantScopedStore(t *testing.T)
 	if invalidFinancialCorrection.Code != http.StatusBadRequest {
 		t.Fatalf("financial correction without compensating journals must be rejected: status=%d", invalidFinancialCorrection.Code)
 	}
+	financialEvidenceUnavailable := call(handler, http.MethodPost, invoiceAPIBase+"/"+record.ID+"/corrections", tokens.AccessToken, map[string]any{
+		"idempotency_key": "invoice-http-unverified-financial-correction-"+suffix,
+		"reason": "compensation evidence must be verified",
+		"financial_correction": true,
+		"compensating_journal_ids": []string{"unverified-journal-"+suffix},
+	})
+	if financialEvidenceUnavailable.Code != http.StatusServiceUnavailable {
+		t.Fatalf("financial correction without trusted evidence resolver must fail closed: status=%d body=%s", financialEvidenceUnavailable.Code, financialEvidenceUnavailable.Body.String())
+	}
 
 	var count int
 	if err = pool.QueryRow(ctx, "SELECT count(*) FROM finance_invoices WHERE tenant_id=$1 AND order_id=$2", tenant, orderID).Scan(&count); err != nil {
