@@ -1,5 +1,5 @@
 CREATE TABLE IF NOT EXISTS academy_modules (
-    tenant_id text NOT NULL REFERENCES tenants(id) ON DELETE RESTRICT,
+    tenant_id text NOT NULL CHECK (length(btrim(tenant_id)) BETWEEN 1 AND 120),
     id text NOT NULL CHECK (id ~ '^[0-9a-f]{32}$'),
     created_by_identity_id text NOT NULL REFERENCES phone_identities(id) ON DELETE RESTRICT,
     created_at timestamptz NOT NULL DEFAULT now(),
@@ -7,7 +7,7 @@ CREATE TABLE IF NOT EXISTS academy_modules (
 );
 
 CREATE TABLE IF NOT EXISTS academy_module_versions (
-    tenant_id text NOT NULL,
+    tenant_id text NOT NULL CHECK (length(btrim(tenant_id)) BETWEEN 1 AND 120),
     id text NOT NULL CHECK (id ~ '^[0-9a-f]{32}$'),
     module_id text NOT NULL,
     version bigint NOT NULL CHECK (version > 0),
@@ -28,7 +28,7 @@ CREATE INDEX IF NOT EXISTS academy_module_versions_tenant_locale_published_idx
     ON academy_module_versions (tenant_id, locale, published_at DESC);
 
 CREATE TABLE IF NOT EXISTS academy_assessments (
-    tenant_id text NOT NULL,
+    tenant_id text NOT NULL CHECK (length(btrim(tenant_id)) BETWEEN 1 AND 120),
     id text NOT NULL CHECK (id ~ '^[0-9a-f]{32}$'),
     version bigint NOT NULL CHECK (version > 0),
     module_id text NOT NULL,
@@ -49,7 +49,7 @@ CREATE INDEX IF NOT EXISTS academy_assessments_tenant_module_published_idx
     ON academy_assessments (tenant_id, module_id, published_at DESC);
 
 CREATE TABLE IF NOT EXISTS academy_assessment_skills (
-    tenant_id text NOT NULL,
+    tenant_id text NOT NULL CHECK (length(btrim(tenant_id)) BETWEEN 1 AND 120),
     assessment_id text NOT NULL,
     assessment_version bigint NOT NULL,
     category_id text NOT NULL CHECK (length(btrim(category_id)) BETWEEN 1 AND 120 AND category_id = btrim(category_id)),
@@ -64,7 +64,7 @@ CREATE INDEX IF NOT EXISTS academy_assessment_skills_category_idx
     ON academy_assessment_skills (category_id, tenant_id, assessment_id, assessment_version);
 
 CREATE TABLE IF NOT EXISTS academy_assessment_questions (
-    tenant_id text NOT NULL,
+    tenant_id text NOT NULL CHECK (length(btrim(tenant_id)) BETWEEN 1 AND 120),
     assessment_id text NOT NULL,
     assessment_version bigint NOT NULL,
     question_id text NOT NULL CHECK (length(btrim(question_id)) BETWEEN 1 AND 120 AND question_id = btrim(question_id)),
@@ -85,7 +85,7 @@ CREATE TABLE IF NOT EXISTS academy_assessment_questions (
 
 CREATE TABLE IF NOT EXISTS academy_attempts (
     id text PRIMARY KEY CHECK (id ~ '^[0-9a-f]{32}$'),
-    tenant_id text NOT NULL REFERENCES tenants(id) ON DELETE RESTRICT,
+    tenant_id text NOT NULL CHECK (length(btrim(tenant_id)) BETWEEN 1 AND 120),
     professional_identity_id text NOT NULL REFERENCES phone_identities(id) ON DELETE RESTRICT,
     assessment_id text NOT NULL,
     assessment_version bigint NOT NULL,
