@@ -256,7 +256,7 @@ func (s *Store) invoiceSourceForOperator(
 	var customerID, priceVersionID, orderCurrency, marketCode string
 	var priceCurrency, serviceCode, attributionID, paymentOperationID, journalID, attributionCurrency, attributionMarket string
 	var orderAmount, priceAmount, attributedAmount int64
-	err = tx.QueryRow(ctx, `
+	rows, err := tx.Query(ctx, `
 		SELECT o.customer_id,o.price_version_id,o.amount_minor,o.currency,o.country_code::text,
 		       v.amount_minor,v.currency,m.service_code,
 		       a.id,a.operation_id,a.journal_id,a.amount_minor,a.currency,a.market_code
@@ -265,18 +265,38 @@ func (s *Store) invoiceSourceForOperator(
 		JOIN service_price_menus m ON m.id=v.menu_id
 		JOIN payment_order_attributions a ON a.tenant_id=o.tenant_id AND a.order_id=o.id
 		WHERE o.id=$1 AND o.tenant_id=$2
+		ORDER BY a.created_at,a.id
+		LIMIT 2
 		FOR SHARE OF o,v,m,a
-	`, orderID, actor.TenantID).Scan(
+	`, orderID, actor.TenantID)
+	if err != nil {
+		return InvoiceSourceSnapshot{}, "", "", "", "", err
+	}
+	if !rows.Next() {
+		rows.Close()
+		if rows.Err() != nil {
+			return InvoiceSourceSnapshot{}, "", "", "", "", rows.Err()
+		}
+		return InvoiceSourceSnapshot{}, "", "", "", "", ErrInvoiceSourceMismatch
+	}
+	err = rows.Scan(
 		&customerID, &priceVersionID, &orderAmount, &orderCurrency, &marketCode,
 		&priceAmount, &priceCurrency, &serviceCode,
 		&attributionID, &paymentOperationID, &journalID, &attributedAmount, &attributionCurrency, &attributionMarket,
 	)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return InvoiceSourceSnapshot{}, "", "", "", "", ErrInvoiceSourceMismatch
-	}
 	if err != nil {
+		rows.Close()
 		return InvoiceSourceSnapshot{}, "", "", "", "", err
 	}
+	if rows.Next() {
+		rows.Close()
+		return InvoiceSourceSnapshot{}, "", "", "", "", ErrInvoiceSourceMismatch
+	}
+	if err = rows.Err(); err != nil {
+		rows.Close()
+		return InvoiceSourceSnapshot{}, "", "", "", "", err
+	}
+	rows.Close()
 	if customerID == "" || priceVersionID == "" || serviceCode == "" || marketCode == "" ||
 		orderAmount <= 0 || orderAmount != priceAmount || orderAmount != attributedAmount ||
 		orderCurrency != priceCurrency || orderCurrency != attributionCurrency ||
