@@ -208,7 +208,7 @@ func (s *Store) GetAcademyAssessment(ctx context.Context, tenantID, assessmentID
 		&assessment.PassThresholdBasisPoints,&assessment.MaxAttempts,&assessment.ContentDigest,&assessment.PublishedAt,&assessment.PublishedBy,
 		&module.ID,&module.Locale,&module.Title,&module.Content,&module.ContentDigest,&module.PublishedAt,&module.PublishedBy,
 	)
-	if errors.Is(err,pgx.ErrNoRows){return AcademyAssessmentProjection{},ErrAcademyInput}
+	if errors.Is(err,pgx.ErrNoRows){return AcademyAssessmentProjection{},ErrAcademyAssessmentNotFound}
 	if err!=nil{return AcademyAssessmentProjection{},err}
 	module.ModuleID=assessment.ModuleID;module.Version=assessment.ModuleVersion
 	rows,err:=s.DB.Query(ctx,`SELECT category_id FROM academy_assessment_skills WHERE tenant_id=$1 AND assessment_id=$2 AND assessment_version=$3 ORDER BY category_id`,tenantID,assessmentID,version)
@@ -299,7 +299,7 @@ func (s *Store) getAcademyAssessmentTx(ctx context.Context,tx pgx.Tx,tenantID,as
 	`,tenantID,assessmentID,version).Scan(&assessment.ID,&assessment.ModuleID,&assessment.ModuleVersion,&assessment.Version,
 		&assessment.PassThresholdBasisPoints,&assessment.MaxAttempts,&assessment.ContentDigest,&assessment.PublishedAt,&assessment.PublishedBy,
 		&module.ID,&module.Locale,&module.Title,&module.Content,&module.ContentDigest,&module.PublishedAt,&module.PublishedBy)
-	if errors.Is(err,pgx.ErrNoRows){return AcademyAssessmentProjection{},ErrAcademyInput};if err!=nil{return AcademyAssessmentProjection{},err}
+	if errors.Is(err,pgx.ErrNoRows){return AcademyAssessmentProjection{},ErrAcademyAssessmentNotFound};if err!=nil{return AcademyAssessmentProjection{},err}
 	module.ModuleID=assessment.ModuleID;module.Version=assessment.ModuleVersion
 	rows,err:=tx.Query(ctx,`SELECT category_id FROM academy_assessment_skills WHERE tenant_id=$1 AND assessment_id=$2 AND assessment_version=$3 ORDER BY category_id`,tenantID,assessmentID,version)
 	if err!=nil{return AcademyAssessmentProjection{},err}
