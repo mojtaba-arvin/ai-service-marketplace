@@ -13082,6 +13082,17 @@
               "maximum": 100,
               "default": 50
             }
+          },
+          {
+            "name": "X-Tenant-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "description": "Selects tenant context only. The authenticated identity's active operator membership and explicit Finance grant are verified server-side; this header is never authorization evidence. Omitted values use the configured default tenant."
           }
         ],
         "responses": {
@@ -13130,6 +13141,17 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/CSRFToken"
+          },
+          {
+            "name": "X-Tenant-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "description": "Selects tenant context only. The authenticated identity's active operator membership and explicit Finance grant are verified server-side; this header is never authorization evidence. Omitted values use the configured default tenant."
           }
         ],
         "requestBody": {
@@ -13206,6 +13228,17 @@
               "type": "string",
               "minLength": 1
             }
+          },
+          {
+            "name": "X-Tenant-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "description": "Selects tenant context only. The authenticated identity's active operator membership and explicit Finance grant are verified server-side; this header is never authorization evidence. Omitted values use the configured default tenant."
           }
         ],
         "responses": {
@@ -13262,6 +13295,17 @@
               "type": "string",
               "minLength": 1
             }
+          },
+          {
+            "name": "X-Tenant-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "description": "Selects tenant context only. The authenticated identity's active operator membership and explicit Finance grant are verified server-side; this header is never authorization evidence. Omitted values use the configured default tenant."
           }
         ],
         "requestBody": {
