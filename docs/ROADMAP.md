@@ -97,3 +97,8 @@ Implementation scope for parent Issue #640 is complete across the identity found
 - **Identity/session foundation (#226):** closed and integrated.
 
 No universal retention duration, jurisdictional policy, production scheduler, external monitoring provider, or feature acceptance state is inferred. The implementation is complete; production cleanup remains explicitly adopter-controlled.
+
+
+### Professional Academy (PRO-ACADEMY / #714)
+
+The Academy implementation is being integrated through coordinator-allocated migrations 074 and 092. The module publishes immutable localized module/assessment versions; learner submissions are idempotent and concurrency-safe, persist answer digests only, and emit passing evidence to Trust for human review. Academy results do not set feature acceptance, mutate provider skills, or independently authorize dispatch. See [Professional Academy specification](specs/professional-academy.md). Exact-head CI, PostgreSQL/browser integration and post-merge validation are required before the outcome is considered delivered.
