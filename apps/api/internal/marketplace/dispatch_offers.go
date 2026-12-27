@@ -88,6 +88,7 @@ func (s *Store) CreateDispatchOffers(ctx context.Context,actor Actor,orderID str
 	if maxFanout<1 || maxFanout>10 || len(providerIDs)<1 || len(providerIDs)>maxFanout || len(providerIDs)>10 {
 		return nil,ErrInvalidDispatchFanout
 	}
+	providerIDs=append([]string(nil),providerIDs...)
 	seen:=make(map[string]bool,len(providerIDs))
 	for _,id:=range providerIDs {
 		if strings.TrimSpace(id)=="" || seen[id] { return nil,ErrInvalidDispatchFanout }
