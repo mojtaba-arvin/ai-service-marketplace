@@ -441,8 +441,16 @@ func EvaluateDispatch(policy Policy, credentials []Credential, now time.Time) er
 		if !identifierPattern.MatchString(requirement.CheckID) ||
 			!identifierPattern.MatchString(requirement.AdapterID) ||
 			!identifierPattern.MatchString(requirement.Capability) ||
-			requirement.RecheckAfter <= 0 ||
+			requirement.RecheckAfter <= 0 || requirement.ExpiresAfter < 0 ||
+			(requirement.CategoryID != "" && !categoryIDPattern.MatchString(requirement.CategoryID)) ||
 			(requirement.ConsentMode != ConsentRequired && requirement.ConsentMode != ConsentNotRequired) {
+			return ErrInvalidPolicy
+		}
+		if requirement.AdapterID == AcademyAssessmentAdapterID &&
+			(!categoryIDPattern.MatchString(requirement.CategoryID) ||
+				requirement.CheckID != AcademyCheckID(requirement.CategoryID) ||
+				requirement.Capability != AcademyAssessmentCapability ||
+				requirement.ExpiresAfter <= 0 || !requirement.RequiresReview) {
 			return ErrInvalidPolicy
 		}
 		if _, exists := seenRequirements[requirement.CheckID]; exists {
@@ -474,7 +482,8 @@ func EvaluateDispatch(policy Policy, credentials []Credential, now time.Time) er
 			credential.AdapterID != requirement.AdapterID {
 			return ErrCredentialNotDispatchable
 		}
-		if credential.Status != StatusVerified ||
+		if credential.RequiresReview != requirement.RequiresReview ||
+			credential.Status != StatusVerified ||
 			(credential.ProviderOutcome != OutcomeClear && credential.ProviderOutcome != OutcomeAdverse && credential.ProviderOutcome != OutcomeFailed) ||
 			!validPrivateReference(credential.EvidenceRef) ||
 			(requirement.ConsentMode == ConsentRequired && !validPrivateReference(credential.ConsentEvidenceRef)) ||

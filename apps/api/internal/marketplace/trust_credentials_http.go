@@ -188,7 +188,7 @@ func decodeTrustCredentialJSON(w http.ResponseWriter, r *http.Request, target an
 
 func writeTrustCredentialError(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, ErrForbidden), errors.Is(err, verification.ErrReviewUnauthorized), errors.Is(err, ErrTrustConsentRequired):
+	case errors.Is(err, ErrForbidden), errors.Is(err, ErrTrustCredentialInternalSource), errors.Is(err, verification.ErrReviewUnauthorized), errors.Is(err, ErrTrustConsentRequired):
 		writeError(w, http.StatusForbidden, "trust credential operation is not authorized or required consent is unavailable")
 	case errors.Is(err, ErrTrustCredentialNotFound):
 		writeError(w, http.StatusNotFound, "trust credential not found")

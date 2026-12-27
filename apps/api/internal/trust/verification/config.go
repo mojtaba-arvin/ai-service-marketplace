@@ -169,6 +169,29 @@ func (r *Runtime) UnavailablePolicyCount() int {
 		}
 		if !hasPolicy {
 			missing[scopeKey] = struct{}{}
+			continue
+		}
+		if binding.AcademyAssessmentRequired {
+			hasAcademyRequirement := false
+			for key, resolved := range r.policies {
+				if key.tenant != parts[0] || key.market != parts[1] || key.risk != risk {
+					continue
+				}
+				for _, requirement := range resolved.Policy.Requirements {
+					if requirement.AdapterID == AcademyAssessmentAdapterID &&
+						requirement.CategoryID == parts[2] &&
+						requirement.CheckID == AcademyCheckID(parts[2]) {
+						hasAcademyRequirement = true
+						break
+					}
+				}
+				if hasAcademyRequirement {
+					break
+				}
+			}
+			if !hasAcademyRequirement {
+				missing[scopeKey] = struct{}{}
+			}
 		}
 	}
 	return count + len(missing)

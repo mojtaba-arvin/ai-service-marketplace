@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -66,7 +67,7 @@ func (a academyAssessmentAdapter) Check(ctx context.Context, request verificatio
 	if a.DB == nil || request.TenantRef == "" || request.SubjectRef == "" ||
 		request.MarketID == "" || request.Locale == "" || request.CategoryID == "" ||
 		request.CheckID != verification.AcademyCheckID(request.CategoryID) ||
-		request.CheckedAt.IsZero() {
+		request.PolicyVersion == "" || request.ServiceRisk == "" || request.CheckedAt.IsZero() {
 		return verification.ProviderResult{}, verification.ErrInvalidProviderResult
 	}
 	parts := strings.Split(request.IdempotencyKey, ":")
@@ -85,7 +86,7 @@ func (a academyAssessmentAdapter) Check(ctx context.Context, request verificatio
 	}
 
 	var evidence academyAssessmentEvidence
-	var assessmentPublishedAt, modulePublishedAt, submittedAt string
+	var assessmentPublishedAt, modulePublishedAt, submittedAt time.Time
 	err := a.DB.QueryRow(ctx, `
 		SELECT
 			a.id,a.tenant_id,a.professional_identity_id,a.attempt_number,
@@ -108,6 +109,7 @@ func (a academyAssessmentAdapter) Check(ctx context.Context, request verificatio
 		  AND a.pass_threshold_basis_points=ass.pass_threshold_basis_points
 		  AND a.assessment_content_sha256=ass.content_sha256
 		  AND a.submitted_at <= $5 AND ass.published_at <= $5 AND mv.published_at <= $5
+		  AND a.submitted_at >= ass.published_at AND a.submitted_at >= mv.published_at
 		  AND a.question_count=(
 			SELECT count(*) FROM academy_assessment_questions q
 			WHERE q.tenant_id=a.tenant_id AND q.assessment_id=a.assessment_id
@@ -133,9 +135,9 @@ func (a academyAssessmentAdapter) Check(ctx context.Context, request verificatio
 	evidence.MarketID = request.MarketID
 	evidence.Locale = request.Locale
 	evidence.CategoryID = request.CategoryID
-	evidence.AssessmentPublishedAt = assessmentPublishedAt
-	evidence.ModulePublishedAt = modulePublishedAt
-	evidence.SubmittedAt = submittedAt
+	evidence.AssessmentPublishedAt = assessmentPublishedAt.UTC().Format(time.RFC3339Nano)
+	evidence.ModulePublishedAt = modulePublishedAt.UTC().Format(time.RFC3339Nano)
+	evidence.SubmittedAt = submittedAt.UTC().Format(time.RFC3339Nano)
 	evidence.TrustPolicyVersion = request.PolicyVersion
 	evidence.ServiceRisk = request.ServiceRisk
 	evidence.CheckID = request.CheckID
