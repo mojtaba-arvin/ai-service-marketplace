@@ -246,6 +246,92 @@ func (s *Store) CreateProfessionalInvoiceRequest(
 	return s.createInvoiceSnapshot(ctx, actor, input, sourceAttributionID, paymentOperationID, sourceJournalID, true)
 }
 
+// invoiceSourceForProfessional derives the invoice source only for the
+// active, verified professional currently assigned to the exact order. The
+// subsequent CreateProfessionalInvoiceRequest call rechecks assignment and
+// source invariants in its own transaction before persisting the snapshot.
+func (s *Store) invoiceSourceForProfessional(
+	ctx context.Context,
+	actor Actor,
+	orderID string,
+) (InvoiceSourceSnapshot, string, string, string, string, error) {
+	orderID = strings.TrimSpace(orderID)
+	if actor.Role != RoleProfessional || strings.TrimSpace(actor.SubjectID) == "" ||
+		strings.TrimSpace(actor.TenantID) == "" || orderID == "" {
+		return InvoiceSourceSnapshot{}, "", "", "", "", ErrForbidden
+	}
+	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return InvoiceSourceSnapshot{}, "", "", "", "", err
+	}
+	defer tx.Rollback(ctx)
+
+	var customerID, priceVersionID, orderCurrency, marketCode string
+	var priceCurrency, serviceCode string
+	var orderAmount, priceAmount int64
+	err = tx.QueryRow(ctx, `
+		SELECT o.customer_id,o.price_version_id,o.amount_minor,o.currency,o.country_code::text,
+		       v.amount_minor,v.currency,m.service_code
+		FROM orders o
+		JOIN provider_profiles p
+		  ON p.id=o.assigned_provider_id AND p.identity_id=$3 AND p.tenant_id=o.tenant_id
+		 AND p.active=true AND p.verified_at IS NOT NULL
+		JOIN service_price_versions v ON v.id=o.price_version_id
+		JOIN service_price_menus m ON m.id=v.menu_id
+		WHERE o.id=$1 AND o.tenant_id=$2
+		FOR SHARE OF o,p,v,m
+	`, orderID, actor.TenantID, actor.SubjectID).Scan(
+		&customerID, &priceVersionID, &orderAmount, &orderCurrency, &marketCode,
+		&priceAmount, &priceCurrency, &serviceCode,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return InvoiceSourceSnapshot{}, "", "", "", "", ErrForbidden
+	}
+	if err != nil {
+		return InvoiceSourceSnapshot{}, "", "", "", "", err
+	}
+
+	var attributionID, paymentOperationID, journalID, attributionCurrency, attributionMarket string
+	var attributedAmount int64
+	err = tx.QueryRow(ctx, `
+		SELECT id,operation_id,journal_id,amount_minor,currency,market_code
+		FROM payment_order_attributions
+		WHERE tenant_id=$1 AND order_id=$2
+		FOR SHARE
+	`, actor.TenantID, orderID).Scan(
+		&attributionID, &paymentOperationID, &journalID, &attributedAmount,
+		&attributionCurrency, &attributionMarket,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return InvoiceSourceSnapshot{}, "", "", "", "", ErrInvoiceSourceMismatch
+	}
+	if err != nil {
+		return InvoiceSourceSnapshot{}, "", "", "", "", err
+	}
+	if customerID == "" || priceVersionID == "" || serviceCode == "" || marketCode == "" ||
+		orderAmount <= 0 || orderAmount != priceAmount || orderAmount != attributedAmount ||
+		orderCurrency != priceCurrency || orderCurrency != attributionCurrency ||
+		marketCode != attributionMarket || attributionID == "" || paymentOperationID == "" || journalID == "" {
+		return InvoiceSourceSnapshot{}, "", "", "", "", ErrInvoiceSourceMismatch
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return InvoiceSourceSnapshot{}, "", "", "", "", err
+	}
+	source := InvoiceSourceSnapshot{
+		TenantID: actor.TenantID, CustomerReference: customerID, OrderID: orderID,
+		PriceVersionID: priceVersionID, OrderAmountMinor: orderAmount, OrderCurrency: orderCurrency,
+		PriceAmountMinor: priceAmount, PriceCurrency: priceCurrency,
+		LedgerBillableAmountMinor: attributedAmount, LedgerCurrency: attributionCurrency,
+		LedgerSemantics: InvoiceLedgerSemanticsVerifiedOrderCaptureBillable,
+		LedgerJournalIDs: []string{journalID}, PaymentOperationIDs: []string{paymentOperationID},
+		Lines: []InvoiceLineInput{{
+			SourceLineID: priceVersionID, Position: 0, Description: serviceCode,
+			Quantity: 1, UnitMinor: priceAmount, Currency: priceCurrency,
+		}},
+	}
+	return source, marketCode, attributionID, paymentOperationID, journalID, nil
+}
+
 func (s *Store) createInvoiceSnapshot(
 	ctx context.Context,
 	actor Actor,
