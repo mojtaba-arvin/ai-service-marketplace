@@ -26,7 +26,7 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	pool,err:=pgxpool.New(ctx,dsn)
 	if err!=nil { t.Fatal(err) }
 	defer pool.Close()
-	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","003_sessions.sql","004_catalog.sql","005_pricing.sql","006_provider_eligibility.sql","007_market_config.sql","026_market_config_audit.sql","008_catalog_localization.sql","015_order_schedule.sql","022_identity_memberships.sql","052_identity_membership_lifecycle.sql","023_order_tenant_scope.sql","025_auth_devices.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","016_cancellation_policy.sql","017_provider_availability.sql","018_dispatch_offers.sql","049_professional_offline_commands.sql","051_professional_offline_command_key_ring.sql","064_identity_address_book.sql","072_provider_market_memberships.sql","073_provider_service_area_lifecycle.sql","075_professional_availability_schedules.sql","076_provider_lifecycle_traffic_class.sql","085_dispatch_strategies_reassignment.sql","087_dispatch_reassignment_release_guard.sql","088_dispatch_assignment_release_guard.sql","089_order_provider_release_guard.sql"} {
+	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","003_sessions.sql","004_catalog.sql","005_pricing.sql","006_provider_eligibility.sql","007_market_config.sql","026_market_config_audit.sql","008_catalog_localization.sql","015_order_schedule.sql","022_identity_memberships.sql","052_identity_membership_lifecycle.sql","023_order_tenant_scope.sql","025_auth_devices.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","016_cancellation_policy.sql","017_provider_availability.sql","018_dispatch_offers.sql","049_professional_offline_commands.sql","051_professional_offline_command_key_ring.sql","064_identity_address_book.sql","072_provider_market_memberships.sql","073_provider_service_area_lifecycle.sql","075_professional_availability_schedules.sql","076_provider_lifecycle_traffic_class.sql","085_dispatch_strategies_reassignment.sql","087_dispatch_reassignment_release_guard.sql","088_dispatch_assignment_release_guard.sql","089_order_provider_release_guard.sql","090_order_provider_release_guard_hardening.sql"} {
 		if name=="085_dispatch_strategies_reassignment.sql" {
 			var installed bool
 			if err=pool.QueryRow(ctx,`SELECT to_regclass('dispatch_strategy_configs') IS NOT NULL`).Scan(&installed);err!=nil { t.Fatal(err) }
@@ -735,6 +735,29 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	repeatedCancellation,err:=store.ReleaseDispatchAssignment(ctx,operator,otherOrder.ID,"cancellation","retry after cancellation release")
 	if err!=nil || repeatedCancellation.ID!=secondRelease.ID {
 		t.Fatalf("repeated cancellation release must be idempotent: %#v err=%v",repeatedCancellation,err)
+	}
+
+	// An older release for the same provider must not authorize clearing a newer active assignment.
+	staleRoundID,err:=newID()
+	if err!=nil { t.Fatal(err) }
+	staleOfferID,err:=newID()
+	if err!=nil { t.Fatal(err) }
+	staleAssignmentID,err:=newID()
+	if err!=nil { t.Fatal(err) }
+	var staleRoundNo int
+	if err=pool.QueryRow(ctx,`SELECT COALESCE(MAX(round_no),0)+1 FROM dispatch_rounds WHERE order_id=$1`,otherOrder.ID).Scan(&staleRoundNo);err!=nil { t.Fatal(err) }
+	staleExpiry:=time.Now().UTC().Add(10*time.Minute)
+	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_rounds (id,order_id,round_no,fanout_limit,offer_count,expires_at,created_by_identity_id) VALUES($1,$2,$3,1,1,$4,$5)`,staleRoundID,otherOrder.ID,staleRoundNo,staleExpiry,operator.SubjectID);err!=nil { t.Fatal(err) }
+	staleStart:=time.Now().UTC().Add(time.Hour)
+	staleEnd:=staleStart.Add(time.Hour)
+	staleDecided:=time.Now().UTC()
+	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_offers (id,round_id,order_id,provider_id,start_at,end_at,timezone,status,expires_at,decided_at) VALUES($1,$2,$3,$4,$5,$6,'UTC','accepted',$7,$8)`,staleOfferID,staleRoundID,otherOrder.ID,selected.ProviderID,staleStart,staleEnd,staleExpiry,staleDecided);err!=nil { t.Fatal(err) }
+	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_assignments (id,order_id,provider_id,offer_id) VALUES($1,$2,$3,$4)`,staleAssignmentID,otherOrder.ID,selected.ProviderID,staleOfferID);err!=nil { t.Fatal(err) }
+	if _,err=pool.Exec(ctx,`UPDATE orders SET assigned_provider_id=$2 WHERE id=$1`,otherOrder.ID,selected.ProviderID);err!=nil {
+		t.Fatalf("fresh assignment must be accepted before stale-release guard test: %v",err)
+	}
+	if _,err=pool.Exec(ctx,`UPDATE orders SET assigned_provider_id=NULL WHERE id=$1`,otherOrder.ID);err==nil {
+		t.Fatal("a prior release must not authorize unassignment while a newer assignment for the same provider is active")
 	}
 	var totalReleaseEvents int
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE event_type='dispatch.assignment_released' AND aggregate_id IN (SELECT id FROM dispatch_assignment_releases WHERE order_id=$1)`,otherOrder.ID).Scan(&totalReleaseEvents);err!=nil || totalReleaseEvents!=2 {
