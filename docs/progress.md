@@ -1,3 +1,14 @@
+## 2026-12-27 — DISP-006 configured ranking and fairness
+
+- **Issue:** #331 (feat(dispatch): rank eligible providers with fair explainable signals); implementation branch is being reconciled to the canonical work/issue-331-execution reservation.
+- **Implementation:** tenant/market/category-scoped immutable ranking configurations; append-only create/supersede audit; tenant-scoped outbox event; ranking version pinning; verified-skill, availability-slack, booking-load and offer-exposure evidence; starvation/concentration controls; deterministic bounded exploration; stable provider-ID fallback when no policy is configured.
+- **Safety boundary:** ranking executes after the existing eligibility/trust filters and cannot widen candidate eligibility. Distance and quality weights are constrained to zero because canonical provider-coordinate and trusted review evidence sources are not currently available. Missing legacy exposure timestamps are disclosed and disable unsupported starvation inference.
+- **Verification in progress:** added unit coverage for configuration validation, deterministic exploration hash and no-config fallback; extended the PostgreSQL dispatch lifecycle test to apply migration 086, configure a policy and verify versioned evidence. Exact-head CI has not yet run for this branch; no merge or feature acceptance is claimed.
+- **Architecture:** see ADR 0014 and the DISP-006 section in docs/specs/marketplace-core.md.
+- **Remaining:** validate exact-head Go/PostgreSQL/security workflows, repair any failures, merge only after all gates pass, close #331 after main read-back, and remove redundant source refs through Gateway GH-005 with exact-SHA verification.
+
+---
+
 ## 2026-12-27 — DISP-004 dispatch strategy and reassignment
 
 - **Issue / PR:** #329 / draft PR #1112 (`work/issue-329-execution`).
