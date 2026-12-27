@@ -67,7 +67,13 @@ func validateFeatureFlagTargetTx(ctx context.Context, tx pgx.Tx, target FeatureF
 		}
 	}
 	if scope == FeatureFlagScopeCategory {
-		err := tx.QueryRow(ctx, `SELECT enabled FROM service_categories WHERE id=$1`, target.CategoryID).Scan(&categoryAvailable)
+		err := tx.QueryRow(ctx, `
+			SELECT c.enabled AND visibility.visible
+			FROM service_categories c
+			JOIN market_category_visibility visibility
+			  ON visibility.category_id=c.id AND visibility.market_code=$1
+			WHERE c.id=$2
+		`, target.MarketCode, target.CategoryID).Scan(&categoryAvailable)
 		if errors.Is(err, pgx.ErrNoRows) || (err == nil && !categoryAvailable) {
 			return false, false, ErrFeatureFlagTargetUnavailable
 		}
