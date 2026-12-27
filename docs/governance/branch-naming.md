@@ -13,6 +13,10 @@ The issue number is the stable identity. Do not add title, agent, date, session 
 
 Before creating a ref, the implementation Issue must reserve the exact `Branch: work/issue-N-execution` and `Base: main` values. Recovery reservations must use the exact unused `work/issue-N-recovery-K` value on the same Issue and include evidence that the primary ref is unrecoverable. The Issue title's Conventional Commit type is not encoded in the ordinary execution ref.
 
+## Feature acceptance documentation refs
+
+Use `docs/issue-N-acceptance` only for a feature-inventory acceptance update after the implementation PR is merged and exact-main validation evidence exists. The branch must be linked to the parent issue and limited to `feature_list.json` plus the corresponding progress, roadmap and specification evidence. Work Item Guard remains mandatory; this pattern does not authorize application-code or migration changes and does not permit general-purpose documentation branches.
+
 ## Generated Bootstrap transaction refs
 
 The Bootstrap template/adoption workflows create source-addressed branches. Accept only these exact generated shapes:
@@ -29,7 +33,7 @@ The exact ref `ci/issue-581-maintainer-authorized-workflow-change-path` is reser
 
 ## Existing legacy refs
 
-The following open work refs remain accepted until their linked PRs are merged, closed or otherwise retired:
+The following historical refs remain accepted only until their linked PRs are merged, closed or otherwise retired. Do not create new refs using their legacy suffix forms:
 
 - chore/issue-962-template-update-0-2-23
 - docs/issue-1019-accept-price-004
