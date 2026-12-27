@@ -316,7 +316,7 @@ func LoadRuntime(ctx context.Context, db marketconfig.Queryer, raw string, adapt
 	for key := range policyKeys {
 		matchedRisk := false
 		for bindingKey, risk := range runtime.riskByCategory {
-			if risk != key.risk {
+			if risk.ServiceRisk != key.risk {
 				continue
 			}
 			parts := strings.Split(bindingKey, "\x00")
