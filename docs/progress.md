@@ -4,7 +4,7 @@
 - **Migration order:** #313/086 and durable release-guard migrations 087–090 are merged on `main`; DISP-006 ranking is migration 091.
 - **Implementation:** tenant/market/category-scoped immutable ranking configuration; append-only create/supersede audit; tenant-scoped outbox; ranking version pinning; verified-skill, availability-slack, booking-load and offer-exposure evidence; starvation/concentration controls; deterministic bounded exploration; stable provider-ID fallback.
 - **Safety boundary:** ranking runs only after hard eligibility and Trust filters and cannot widen the candidate set. Distance and quality weights remain zero until canonical provider-coordinate and trusted review evidence exist; no implicit weights or fairness thresholds are introduced.
-- **Test reconciliation:** candidate fixture applies the dispatch-round prerequisite before strategy migration 085; dispatch-offer fixture applies release guards 087–090 before ranking migration 091; growth recurrence fixture skips already-installed 086 and 091 schemas. Exact-head CI is pending.
+- **Test reconciliation:** candidate and dispatch-offer fixtures apply release guards 089/090 before ranking migration 091; the offer fixture preserves durable release assertions and records decision timestamps for expired offers while leaving legacy exposure time unknown; growth recurrence fixture preserves the 086 skip and skips 091 only when its schema is already installed. Exact-head CI is pending.
 
 ---
 

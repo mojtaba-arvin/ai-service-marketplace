@@ -844,7 +844,7 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	legacyRoundID,err:=newID();if err!=nil { t.Fatal(err) }
 	legacyOfferID,err:=newID();if err!=nil { t.Fatal(err) }
 	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_rounds(id,order_id,round_no,fanout_limit,offer_count,expires_at,created_by_identity_id) VALUES($1,$2,1,1,1,now()+interval '5 minutes',$3)`,legacyRoundID,explorationOrder.ID,operator.SubjectID);err!=nil { t.Fatal(err) }
-	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_offers(id,round_id,order_id,provider_id,start_at,end_at,timezone,expires_at,status,strategy_position) VALUES($1,$2,$3,$4,$5,$6,'Asia/Muscat',now()-interval '1 minute','expired',1)`,legacyOfferID,legacyRoundID,explorationOrder.ID,providerNoMarketMembership.ID,base.Add(11*time.Hour),base.Add(12*time.Hour));err!=nil { t.Fatal(err) }
+	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_offers(id,round_id,order_id,provider_id,start_at,end_at,timezone,expires_at,status,strategy_position,decided_at) VALUES($1,$2,$3,$4,$5,$6,'Asia/Muscat',now()-interval '1 minute','expired',1,now())`,legacyOfferID,legacyRoundID,explorationOrder.ID,providerNoMarketMembership.ID,base.Add(11*time.Hour),base.Add(12*time.Hour));err!=nil { t.Fatal(err) }
 	unknownHistoryTx,err:=pool.Begin(ctx);if err!=nil { t.Fatal(err) }
 	unknownHistory,unknownHistoryErr:=rankDispatchCandidatesTx(ctx,unknownHistoryTx,"unknown-history-regression",operator.TenantID,"OM",category.ID,base.Add(11*time.Hour),base.Add(12*time.Hour),[]DispatchCandidate{{ProviderID:providerNoMarketMembership.ID}},&rankingConfigV2)
 	_ = unknownHistoryTx.Rollback(ctx)
