@@ -12,6 +12,7 @@ import (
 )
 
 var ErrInvoiceNotFound = errors.New("invoice snapshot not found")
+var ErrInvoiceCorrectionConflict = errors.New("invoice correction version changed concurrently")
 
 // CreateInvoiceTaxRuleRevision stores only an explicitly approved adopter
 // revision. PostgreSQL enforces sequential versions, non-overlapping effective
