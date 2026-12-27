@@ -134,14 +134,14 @@ CREATE TRIGGER dispatch_ranking_config_audit_insert_guard
 
 ALTER TABLE dispatch_rounds
     ADD COLUMN ranking_config_id text REFERENCES dispatch_ranking_configs(id) ON DELETE RESTRICT,
-    ADD COLUMN ranking_version integer NOT NULL DEFAULT 0 CHECK (ranking_version>=0),
+    ADD COLUMN ranking_version integer NOT NULL DEFAULT 0,
     ADD CONSTRAINT dispatch_rounds_ranking_version_check
         CHECK ((ranking_config_id IS NULL AND ranking_version=0)
             OR (ranking_config_id IS NOT NULL AND ranking_version>0));
 
 ALTER TABLE dispatch_round_candidate_evidence
     ADD COLUMN ranking_config_id text REFERENCES dispatch_ranking_configs(id) ON DELETE RESTRICT,
-    ADD COLUMN ranking_version integer NOT NULL DEFAULT 0 CHECK (ranking_version>=0),
+    ADD COLUMN ranking_version integer NOT NULL DEFAULT 0,
     ADD CONSTRAINT dispatch_candidate_evidence_ranking_version_check
         CHECK ((ranking_config_id IS NULL AND ranking_version=0)
             OR (ranking_config_id IS NOT NULL AND ranking_version>0));
