@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +15,15 @@ import (
 
 func TestFinanceInvoicesHTTPUsesApprovedPolicyAndTenantScopedStore(t *testing.T) {
 	pool, ctx := newFinanceApplicationPool(t)
+	for _, name := range []string{"003_sessions.sql", "025_auth_devices.sql"} {
+		migration, readErr := os.ReadFile(filepath.Join("..", "..", "migrations", name))
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		if _, err := execMigrationScript(ctx, pool, migration); err != nil {
+			t.Fatalf("apply %s: %v", name, err)
+		}
+	}
 	applyInvoiceStoreMigrations(t, pool, ctx)
 	store := &Store{DB: pool}
 	tenant := platformTenantID
