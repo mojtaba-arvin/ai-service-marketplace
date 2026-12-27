@@ -176,7 +176,7 @@ func (s *Store) SelectCustomerDispatchChoice(ctx context.Context, actor Actor, o
 		VALUES($1,$2,$3,$4,$5,$6)
 	`,selectionID,tenantID,roundID,orderID,providerID,actor.SubjectID);err!=nil { return DispatchOffer{},err }
 	tag,err:=tx.Exec(ctx,`
-		UPDATE dispatch_offers SET status='offered',expires_at=$2
+		UPDATE dispatch_offers SET status='offered',expires_at=$2,offered_at=now()
 		WHERE id=$1 AND status='pending'
 	`,offer.ID,offerExpiresAt)
 	if err!=nil { return DispatchOffer{},err }

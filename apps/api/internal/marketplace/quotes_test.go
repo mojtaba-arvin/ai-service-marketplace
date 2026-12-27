@@ -75,9 +75,9 @@ func TestInspectionQuoteRequiresCustomerApprovalPostgres(t *testing.T) {
 	now:=time.Now().UTC()
 	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_rounds(id,order_id,round_no,fanout_limit,offer_count,expires_at,created_by_identity_id)
 		VALUES($1,$2,1,1,1,$3,$4)`,roundID,order.ID,now.Add(time.Hour),operator.SubjectID); err!=nil { t.Fatal(err) }
-	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_offers(id,round_id,order_id,provider_id,start_at,end_at,timezone,status,expires_at,decided_at)
-		VALUES($1,$2,$3,$4,$5,$6,'UTC','accepted',$7,$8)`,
-		offerID,roundID,order.ID,provider.ID,now,now.Add(time.Hour),now.Add(time.Hour),now); err!=nil { t.Fatal(err) }
+	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_offers(id,round_id,order_id,provider_id,start_at,end_at,timezone,status,expires_at,decided_at,offered_at)
+		VALUES($1,$2,$3,$4,$5,$6,'UTC','accepted',$7,$8,$9)`,
+		offerID,roundID,order.ID,provider.ID,now,now.Add(time.Hour),now.Add(time.Hour),now,now); err!=nil { t.Fatal(err) }
 	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_assignments(id,order_id,provider_id,offer_id) VALUES($1,$2,$3,$4)`,
 		assignmentID,order.ID,provider.ID,offerID); err!=nil { t.Fatal(err) }
 	if _,err=pool.Exec(ctx,`UPDATE orders SET assigned_provider_id=$2 WHERE id=$1`,order.ID,provider.ID); err!=nil { t.Fatal(err) }

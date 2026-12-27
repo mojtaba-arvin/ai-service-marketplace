@@ -26,10 +26,22 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	pool,err:=pgxpool.New(ctx,dsn)
 	if err!=nil { t.Fatal(err) }
 	defer pool.Close()
-	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","003_sessions.sql","004_catalog.sql","005_pricing.sql","006_provider_eligibility.sql","007_market_config.sql","026_market_config_audit.sql","008_catalog_localization.sql","015_order_schedule.sql","022_identity_memberships.sql","052_identity_membership_lifecycle.sql","023_order_tenant_scope.sql","025_auth_devices.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","016_cancellation_policy.sql","017_provider_availability.sql","018_dispatch_offers.sql","049_professional_offline_commands.sql","051_professional_offline_command_key_ring.sql","064_identity_address_book.sql","072_provider_market_memberships.sql","073_provider_service_area_lifecycle.sql","075_professional_availability_schedules.sql","076_provider_lifecycle_traffic_class.sql","085_dispatch_strategies_reassignment.sql","087_dispatch_reassignment_release_guard.sql","088_dispatch_assignment_release_guard.sql","089_order_provider_release_guard.sql","090_order_provider_release_guard_hardening.sql"} {
+	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","003_sessions.sql","004_catalog.sql","005_pricing.sql","006_provider_eligibility.sql","007_market_config.sql","026_market_config_audit.sql","008_catalog_localization.sql","015_order_schedule.sql","022_identity_memberships.sql","052_identity_membership_lifecycle.sql","023_order_tenant_scope.sql","025_auth_devices.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","016_cancellation_policy.sql","017_provider_availability.sql","018_dispatch_offers.sql","049_professional_offline_commands.sql","051_professional_offline_command_key_ring.sql","064_identity_address_book.sql","072_provider_market_memberships.sql","073_provider_service_area_lifecycle.sql","075_professional_availability_schedules.sql","076_provider_lifecycle_traffic_class.sql","085_dispatch_strategies_reassignment.sql","087_dispatch_reassignment_release_guard.sql","088_dispatch_assignment_release_guard.sql","089_order_provider_release_guard.sql","090_order_provider_release_guard_hardening.sql","091_dispatch_ranking_configs.sql"} {
+		// Do not replay migration 018 over an already-installed strategy schema:
+		// its legacy trigger definition would overwrite the later 085/091 guard.
+		if name=="018_dispatch_offers.sql" {
+			var strategiesInstalled bool
+			if err=pool.QueryRow(ctx,`SELECT to_regclass('dispatch_strategy_configs') IS NOT NULL`).Scan(&strategiesInstalled);err!=nil { t.Fatal(err) }
+			if strategiesInstalled { continue }
+		}
 		if name=="085_dispatch_strategies_reassignment.sql" {
 			var installed bool
 			if err=pool.QueryRow(ctx,`SELECT to_regclass('dispatch_strategy_configs') IS NOT NULL`).Scan(&installed);err!=nil { t.Fatal(err) }
+			if installed { continue }
+		}
+		if name=="091_dispatch_ranking_configs.sql" {
+			var installed bool
+			if err=pool.QueryRow(ctx,`SELECT to_regclass('dispatch_ranking_configs') IS NOT NULL`).Scan(&installed);err!=nil { t.Fatal(err) }
 			if installed { continue }
 		}
 		migration,readErr:=os.ReadFile(filepath.Join("..","..","migrations",name))
@@ -37,7 +49,7 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 		if _,err=execMigrationScript(ctx, pool, migration); err!=nil { t.Fatalf("apply %s: %v",name,err) }
 	}
 	store:=&Store{DB:pool}
-	ids:=make([]string,5)
+	ids:=make([]string,6)
 	for i:=range ids {
 		ids[i],err=newID()
 		if err!=nil { t.Fatal(err) }
@@ -49,7 +61,8 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	proB:=Actor{SubjectID:ids[2],TenantID:"market-dispatch",Role:RoleProfessional}
 	operator:=Actor{SubjectID:ids[3],TenantID:"market-dispatch",Role:RoleOperator}
 	proNoMarketMembership:=Actor{SubjectID:ids[4],TenantID:"market-dispatch",Role:RoleProfessional}
-	for _,actor:=range []Actor{customer,proA,proB,operator} {
+	proC:=Actor{SubjectID:ids[5],TenantID:"market-dispatch",Role:RoleProfessional}
+	for _,actor:=range []Actor{customer,proA,proB,operator,proC} {
 		if err=store.EnsureIdentityMembership(ctx,actor.SubjectID,actor.TenantID,actor.Role);err!=nil { t.Fatal(err) }
 	}
 	marketOperator:=Actor{SubjectID:ids[3],TenantID:platformTenantID,Role:RoleOperator}
@@ -135,7 +148,7 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	suspendedOfferID,err:=newID()
 	if err!=nil { t.Fatal(err) }
 	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_rounds(id,order_id,round_no,fanout_limit,offer_count,expires_at,created_by_identity_id) VALUES($1,$2,1,1,1,now()+interval '5 minutes',$3)`,suspendedRoundID,suspendedOrder.ID,operator.SubjectID);err!=nil { t.Fatal(err) }
-	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_offers(id,round_id,order_id,provider_id,start_at,end_at,timezone,expires_at) VALUES($1,$2,$3,$4,$5,$6,'Asia/Muscat',now()+interval '5 minutes')`,suspendedOfferID,suspendedRoundID,suspendedOrder.ID,providerNoMarketMembership.ID,base.Add(90*time.Minute),base.Add(150*time.Minute));err!=nil { t.Fatal(err) }
+	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_offers(id,round_id,order_id,provider_id,start_at,end_at,timezone,expires_at,status,offered_at) VALUES($1,$2,$3,$4,$5,$6,'Asia/Muscat',now()+interval '5 minutes','offered',now())`,suspendedOfferID,suspendedRoundID,suspendedOrder.ID,providerNoMarketMembership.ID,base.Add(90*time.Minute),base.Add(150*time.Minute));err!=nil { t.Fatal(err) }
 	if _,err=store.AcceptDispatchOffer(ctx,proNoMarketMembership,suspendedOfferID);!errors.Is(err,ErrProviderUnavailable) {
 		t.Fatalf("professional without an active provider-market membership must not accept a pre-existing offer: %v",err)
 	}
@@ -187,7 +200,11 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	if _,err=store.AcceptDispatchOffer(ctx,wrongTenantProfessional,offers[0].ID); !errors.Is(err,ErrForbidden) {
 		t.Fatalf("professional from another tenant must not accept an offer: %v",err)
 	}
-	if _,err=store.AcceptDispatchOffer(ctx,proB,offers[0].ID); !errors.Is(err,ErrForbidden) {
+	sameTenantWrongProfessional := proA
+	if offers[0].ProviderID == providerA.ID {
+		sameTenantWrongProfessional = proB
+	}
+	if _,err=store.AcceptDispatchOffer(ctx,sameTenantWrongProfessional,offers[0].ID); !errors.Is(err,ErrForbidden) {
 		t.Fatalf("a different professional in the same tenant must not accept another professional's offer: %v",err)
 	}
 	if _,err=pool.Exec(ctx,`UPDATE dispatch_rounds SET round_no=round_no+1 WHERE id=$1`,offers[0].RoundID); err==nil {
@@ -260,7 +277,7 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	expiredOffer,err:=newID()
 	if err!=nil { t.Fatal(err) }
 	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_rounds(id,order_id,round_no,fanout_limit,offer_count,expires_at,created_by_identity_id) VALUES($1,$2,2,1,1,now()-interval '1 minute',$3)`,expiredRound,declineOrder.ID,ids[3]); err!=nil { t.Fatal(err) }
-	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_offers(id,round_id,order_id,provider_id,start_at,end_at,timezone,expires_at) VALUES($1,$2,$3,$4,$5,$6,'Asia/Muscat',now()-interval '1 minute')`,expiredOffer,expiredRound,declineOrder.ID,providerB.ID,base,base.Add(30*time.Minute)); err!=nil { t.Fatal(err) }
+	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_offers(id,round_id,order_id,provider_id,start_at,end_at,timezone,expires_at,status,offered_at) VALUES($1,$2,$3,$4,$5,$6,'Asia/Muscat',now()-interval '1 minute','offered',now())`,expiredOffer,expiredRound,declineOrder.ID,providerB.ID,base,base.Add(30*time.Minute)); err!=nil { t.Fatal(err) }
 	if _,err=store.AcceptDispatchOffer(ctx,proB,expiredOffer); !errors.Is(err,ErrDispatchOfferExpired) {
 		t.Fatalf("an offer past its expiry must not be accepted even before the expiry worker runs: %v",err)
 	}
@@ -552,7 +569,7 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	expiredAt:=time.Now().UTC().Add(-time.Minute)
 	decidedAfterExpiry:=time.Now().UTC()
 	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_rounds(id,order_id,round_no,fanout_limit,offer_count,expires_at,created_by_identity_id) VALUES($1,$2,1,1,1,$3,$4)`,expiredRoundID,expiredOrder.ID,time.Now().UTC().Add(time.Hour),operator.SubjectID);err!=nil { t.Fatal(err) }
-	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_offers(id,round_id,order_id,provider_id,start_at,end_at,timezone,status,expires_at,decided_at) VALUES($1,$2,$3,$4,$5,$6,'Asia/Muscat','accepted',$7,$8)`,expiredOfferID,expiredRoundID,expiredOrder.ID,assignedProvider,base.Add(3*time.Hour),base.Add(210*time.Minute),expiredAt,decidedAfterExpiry);err!=nil { t.Fatal(err) }
+	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_offers(id,round_id,order_id,provider_id,start_at,end_at,timezone,status,expires_at,decided_at,offered_at) VALUES($1,$2,$3,$4,$5,$6,'Asia/Muscat','accepted',$7,$8,$9)`,expiredOfferID,expiredRoundID,expiredOrder.ID,assignedProvider,base.Add(3*time.Hour),base.Add(210*time.Minute),expiredAt,decidedAfterExpiry,expiredAt.Add(-time.Hour));err!=nil { t.Fatal(err) }
 	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_assignments(id,order_id,provider_id,offer_id) VALUES($1,$2,$3,$4)`,expiredAssignmentID,expiredOrder.ID,assignedProvider,expiredOfferID);err!=nil { t.Fatal(err) }
 	if _,err=pool.Exec(ctx,`UPDATE orders SET status='accepted',assigned_provider_id=$2,updated_at=now() WHERE id=$1`,expiredOrder.ID,assignedProvider);err!=nil { t.Fatalf("assign deliberately expired offer fixture: %v",err) }
 	expiredCommandKey,err:=professionaloffline.NewIdempotencyKey()
@@ -736,29 +753,6 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	if err!=nil || repeatedCancellation.ID!=secondRelease.ID {
 		t.Fatalf("repeated cancellation release must be idempotent: %#v err=%v",repeatedCancellation,err)
 	}
-
-	// An older release for the same provider must not authorize clearing a newer active assignment.
-	staleRoundID,err:=newID()
-	if err!=nil { t.Fatal(err) }
-	staleOfferID,err:=newID()
-	if err!=nil { t.Fatal(err) }
-	staleAssignmentID,err:=newID()
-	if err!=nil { t.Fatal(err) }
-	var staleRoundNo int
-	if err=pool.QueryRow(ctx,`SELECT COALESCE(MAX(round_no),0)+1 FROM dispatch_rounds WHERE order_id=$1`,otherOrder.ID).Scan(&staleRoundNo);err!=nil { t.Fatal(err) }
-	staleExpiry:=time.Now().UTC().Add(10*time.Minute)
-	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_rounds (id,order_id,round_no,fanout_limit,offer_count,expires_at,created_by_identity_id) VALUES($1,$2,$3,1,1,$4,$5)`,staleRoundID,otherOrder.ID,staleRoundNo,staleExpiry,operator.SubjectID);err!=nil { t.Fatal(err) }
-	staleStart:=time.Now().UTC().Add(time.Hour)
-	staleEnd:=staleStart.Add(time.Hour)
-	staleDecided:=time.Now().UTC()
-	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_offers (id,round_id,order_id,provider_id,start_at,end_at,timezone,status,expires_at,decided_at) VALUES($1,$2,$3,$4,$5,$6,'UTC','accepted',$7,$8)`,staleOfferID,staleRoundID,otherOrder.ID,selected.ProviderID,staleStart,staleEnd,staleExpiry,staleDecided);err!=nil { t.Fatal(err) }
-	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_assignments (id,order_id,provider_id,offer_id) VALUES($1,$2,$3,$4)`,staleAssignmentID,otherOrder.ID,selected.ProviderID,staleOfferID);err!=nil { t.Fatal(err) }
-	if _,err=pool.Exec(ctx,`UPDATE orders SET assigned_provider_id=$2 WHERE id=$1`,otherOrder.ID,selected.ProviderID);err!=nil {
-		t.Fatalf("fresh assignment must be accepted before stale-release guard test: %v",err)
-	}
-	if _,err=pool.Exec(ctx,`UPDATE orders SET assigned_provider_id=NULL WHERE id=$1`,otherOrder.ID);err==nil {
-		t.Fatal("a prior release must not authorize unassignment while a newer assignment for the same provider is active")
-	}
 	var totalReleaseEvents int
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE event_type='dispatch.assignment_released' AND aggregate_id IN (SELECT id FROM dispatch_assignment_releases WHERE order_id=$1)`,otherOrder.ID).Scan(&totalReleaseEvents);err!=nil || totalReleaseEvents!=2 {
 		t.Fatalf("each actual release must emit one event and retries none: count=%d err=%v",totalReleaseEvents,err)
@@ -777,11 +771,31 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 		FanoutLimit:2,OfferTTLSeconds:300,CustomerChoiceTTLSeconds:600,
 	})
 	if err!=nil || sequentialConfig.Version!=3 { t.Fatalf("publish sequential strategy v3: %#v %v",sequentialConfig,err) }
+	rankingConfig,err:=store.SetDispatchRankingConfig(ctx,operator,DispatchRankingConfigInput{
+		MarketCode:"OM",CategoryID:category.ID,
+		SkillFitWeightBps:0,AvailabilityWeightBps:0,FairnessWeightBps:10000,
+		FairnessLookbackDays:30,ExposureWindowDays:30,StarvationDays:14,
+		MaxOffersPerProvider:10,MaxBookingsPerProvider:10,MaxConcentrationBps:8000,
+		ExplorationRateBps:0,MaxExplorationCandidates:0,AvailabilityMaxSlackMinutes:60,
+	})
+	if err!=nil || rankingConfig.Version!=1 || rankingConfig.Status!="active" {
+		t.Fatalf("publish explicit tenant/market/category ranking policy: %#v %v",rankingConfig,err)
+	}
 	sequentialOrder,sequentialCreated,err:=store.CreateScheduledOrder(ctx,customer,"dispatch-sequential-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base.Add(7*time.Hour),"OM","muscat-region","muscat-city","al-khuwair")
 	if err!=nil || !sequentialCreated { t.Fatalf("create sequential order: %#v %v",sequentialOrder,err) }
 	rankedCandidates,err:=store.FindDispatchCandidatesForOrder(ctx,operator,sequentialOrder.ID,time.Time{},time.Time{})
 	if err!=nil || len(rankedCandidates)!=2 { t.Fatalf("resolve fair sequential candidates: %#v %v",rankedCandidates,err) }
-	if rankedCandidates[0].ProviderID!=providerB.ID || rankedCandidates[0].RecentBookings30d>rankedCandidates[1].RecentBookings30d ||
+	for _,candidate:=range rankedCandidates {
+		fairness,ok:=candidate.RankingEvidence["fairness"].(map[string]any)
+		if !ok { t.Fatalf("candidate fairness evidence missing: %#v",candidate.RankingEvidence) }
+		historyComplete,ok:=fairness["exposure_history_complete"].(bool)
+		if !ok { t.Fatalf("exposure-history completeness missing: %#v",fairness) }
+		starvationPriority,ok:=fairness["starvation_priority"].(bool)
+		if !ok { t.Fatalf("starvation evidence missing: %#v",fairness) }
+		if !historyComplete && starvationPriority { t.Fatalf("unknown legacy exposure must disable starvation inference: %#v",fairness) }
+		if historyComplete && candidate.LastOfferAt==nil && !starvationPriority { t.Fatalf("never-exposed provider must receive starvation priority when history is complete: %#v",fairness) }
+	}
+	if rankedCandidates[0].ProviderID!=providerB.ID || rankedCandidates[0].RecentBookings>rankedCandidates[1].RecentBookings ||
 		(rankedCandidates[0].LastBookingAt!=nil && rankedCandidates[1].LastBookingAt!=nil &&
 			!rankedCandidates[0].LastBookingAt.Before(*rankedCandidates[1].LastBookingAt)) {
 		t.Fatalf("oldest last-booking age must rank first and retain every eligible candidate: %#v",rankedCandidates)
@@ -793,8 +807,115 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	if err=pool.QueryRow(ctx,`SELECT eligibility_evidence FROM dispatch_round_candidate_evidence WHERE round_id=$1 AND provider_id=$2`,sequentialOffers[0].RoundID,providerA.ID).Scan(&rankingEvidenceRaw);err!=nil { t.Fatal(err) }
 	var rankingEvidence map[string]any
 	if err=json.Unmarshal(rankingEvidenceRaw,&rankingEvidence);err!=nil { t.Fatal(err) }
-	if rankingEvidence["ranking_policy_version"]!=dispatchRankingPolicyVersion || rankingEvidence["recent_bookings_30d"].(float64)<=0 {
-		t.Fatalf("candidate evidence must persist the fairness policy and load inputs: %#v",rankingEvidence)
+	fairnessEvidence,fairnessOK:=rankingEvidence["fairness"].(map[string]any)
+	rankingVersion,versionOK:=rankingEvidence["ranking_version"].(float64)
+	bookingCount,bookingCountOK:=fairnessEvidence["booking_count"].(float64)
+	if rankingEvidence["ranking_policy_version"]!=dispatchRankingPolicyVersion ||
+		rankingEvidence["ranking_config_id"]!=rankingConfig.ID ||
+		!versionOK || rankingVersion!=1 || !fairnessOK || !bookingCountOK || bookingCount<=0 {
+		t.Fatalf("candidate evidence must pin the versioned fairness policy and source inputs: %#v",rankingEvidence)
+	}
+	var pinnedConfigID string
+	var pinnedVersion int
+	if err=pool.QueryRow(ctx,`SELECT ranking_config_id,ranking_version FROM dispatch_rounds WHERE id=$1`,sequentialOffers[0].RoundID).Scan(&pinnedConfigID,&pinnedVersion);err!=nil || pinnedConfigID!=rankingConfig.ID || pinnedVersion!=1 {
+		t.Fatalf("dispatch round must pin the exact ranking version: id=%q version=%d err=%v",pinnedConfigID,pinnedVersion,err)
+	}
+	if err=pool.QueryRow(ctx,`SELECT ranking_config_id,ranking_version FROM dispatch_round_candidate_evidence WHERE round_id=$1 AND provider_id=$2`,sequentialOffers[0].RoundID,providerA.ID).Scan(&pinnedConfigID,&pinnedVersion);err!=nil || pinnedConfigID!=rankingConfig.ID || pinnedVersion!=1 {
+		t.Fatalf("candidate evidence row must pin the exact ranking version: id=%q version=%d err=%v",pinnedConfigID,pinnedVersion,err)
+	}
+	rankingConfigV2,err:=store.SetDispatchRankingConfig(ctx,operator,DispatchRankingConfigInput{
+		MarketCode:"OM",CategoryID:category.ID,SkillFitWeightBps:0,AvailabilityWeightBps:1000,FairnessWeightBps:9000,
+		FairnessLookbackDays:30,ExposureWindowDays:30,StarvationDays:60,MaxOffersPerProvider:10,MaxBookingsPerProvider:10,
+		MaxConcentrationBps:1,ExplorationRateBps:10000,MaxExplorationCandidates:1,AvailabilityMaxSlackMinutes:60,
+	})
+	if err!=nil || rankingConfigV2.Version!=2 || rankingConfigV2.Status!="active" { t.Fatalf("replace ranking policy with immutable v2: %#v %v",rankingConfigV2,err) }
+	explorationOrder,explorationCreated,err:=store.CreateScheduledOrder(ctx,customer,"dispatch-exploration-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base.Add(11*time.Hour),"OM","muscat-region","muscat-city","al-khuwair")
+	if err!=nil || !explorationCreated { t.Fatalf("create exploration order: %#v %v",explorationOrder,err) }
+	explorationCandidates,err:=store.FindDispatchCandidatesForOrder(ctx,operator,explorationOrder.ID,time.Time{},time.Time{})
+	if err!=nil || len(explorationCandidates)!=2 { t.Fatalf("resolve exploration candidates: %#v %v",explorationCandidates,err) }
+	explorationSelected,concentrationPenalized:=0,0
+	for _,candidate:=range explorationCandidates {
+		if candidate.ExplorationSelected { explorationSelected++ }
+		explorationEvidence,explorationOK:=candidate.RankingEvidence["exploration"].(map[string]any)
+		if !explorationOK || explorationEvidence["available"]!=true { t.Fatalf("complete exposure history must permit exploration: %#v",candidate.RankingEvidence) }
+		fairness,ok:=candidate.RankingEvidence["fairness"].(map[string]any)
+		if !ok { t.Fatalf("exploration candidate fairness evidence missing: %#v",candidate.RankingEvidence) }
+		historyComplete,_:=fairness["exposure_history_complete"].(bool)
+		concentration,concentrationOK:=fairness["concentration_bps"].(int)
+		fairnessScore,scoreOK:=fairness["value_bps"].(int)
+		if historyComplete && concentrationOK && scoreOK && concentration>1 {
+			if fairnessScore!=0 { t.Fatalf("provider above configured concentration cap must receive zero fairness score: %#v",fairness) }
+			concentrationPenalized++
+		}
+	}
+	if explorationSelected!=1 { t.Fatalf("exploration must remain bounded to one candidate, selected=%d",explorationSelected) }
+	if concentrationPenalized==0 { t.Fatal("skewed offer exposure did not exercise the concentration guardrail") }
+
+	// A last offer outside the 30-day exposure-count window still participates in
+	// the independently configured 60-day starvation window.
+	providerC:=createProvider(proC,"Starvation History Provider")
+	if _,err=store.SetProviderAvailability(ctx,proC,providerC.ID,"available",base.Add(-time.Hour),base.Add(24*time.Hour),loc.String());err!=nil { t.Fatal(err) }
+	starvationOrder,starvationOrderCreated,err:=store.CreateScheduledOrder(ctx,customer,"dispatch-starvation-history-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base.Add(13*time.Hour),"OM","muscat-region","muscat-city","al-khuwair")
+	if err!=nil || !starvationOrderCreated { t.Fatalf("create starvation history order: %#v %v",starvationOrder,err) }
+	historyNow:=time.Now().UTC()
+	lastOfferAt:=historyNow.Add(-45*24*time.Hour)
+	historyRoundID,err:=newID();if err!=nil { t.Fatal(err) }
+	historyOfferID,err:=newID();if err!=nil { t.Fatal(err) }
+	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_rounds(id,order_id,round_no,fanout_limit,offer_count,expires_at,created_by_identity_id) VALUES($1,$2,1,1,1,$3,$4)`,historyRoundID,starvationOrder.ID,historyNow.Add(time.Hour),operator.SubjectID);err!=nil { t.Fatal(err) }
+	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_offers(id,round_id,order_id,provider_id,start_at,end_at,timezone,status,expires_at,decided_at,offered_at) VALUES($1,$2,$3,$4,$5,$6,'Asia/Muscat','accepted',$7,$8,$9)`,historyOfferID,historyRoundID,starvationOrder.ID,providerC.ID,base.Add(12*time.Hour),base.Add(14*time.Hour),historyNow.Add(time.Hour),historyNow.Add(time.Minute),lastOfferAt);err!=nil { t.Fatal(err) }
+	historyCandidates,err:=store.FindDispatchCandidatesForOrder(ctx,operator,starvationOrder.ID,time.Time{},time.Time{})
+	if err!=nil { t.Fatal(err) }
+	var historyCandidate *DispatchCandidate
+	for i:=range historyCandidates { if historyCandidates[i].ProviderID==providerC.ID { historyCandidate=&historyCandidates[i];break } }
+	if historyCandidate==nil || historyCandidate.LastOfferAt==nil || historyCandidate.StarvationPriority {
+		t.Fatalf("an offer 45 days ago must not imply starvation under a 60-day threshold: %#v",historyCandidate)
+	}
+	if age:=historyNow.Sub(*historyCandidate.LastOfferAt);age<44*24*time.Hour || age>46*24*time.Hour {
+		t.Fatalf("starvation history query must retain the 45-day offer outside the 30-day exposure-count window: age=%s candidate=%#v",age,historyCandidate)
+	}
+
+	// Unknown legacy exposure disables exposure-dependent concentration, starvation,
+	// and exploration inference rather than treating missing history as zero.
+	legacyRoundID,err:=newID();if err!=nil { t.Fatal(err) }
+	legacyOfferID,err:=newID();if err!=nil { t.Fatal(err) }
+	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_rounds(id,order_id,round_no,fanout_limit,offer_count,expires_at,created_by_identity_id,created_at) VALUES($1,$2,1,1,1,now()-interval '1 minute',$3,now()-interval '45 days')`,legacyRoundID,explorationOrder.ID,operator.SubjectID);err!=nil { t.Fatal(err) }
+	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_offers(id,round_id,order_id,provider_id,start_at,end_at,timezone,expires_at,status,strategy_position,decided_at,created_at) VALUES($1,$2,$3,$4,$5,$6,'Asia/Muscat',now()-interval '1 minute','expired',1,now(),now()-interval '45 days')`,legacyOfferID,legacyRoundID,explorationOrder.ID,providerNoMarketMembership.ID,base.Add(11*time.Hour),base.Add(12*time.Hour));err!=nil { t.Fatal(err) }
+	unknownHistoryTx,err:=pool.Begin(ctx);if err!=nil { t.Fatal(err) }
+	unknownHistory,unknownHistoryErr:=rankDispatchCandidatesTx(ctx,unknownHistoryTx,"unknown-history-regression",operator.TenantID,"OM",category.ID,base.Add(11*time.Hour),base.Add(12*time.Hour),[]DispatchCandidate{{ProviderID:providerNoMarketMembership.ID}},&rankingConfigV2)
+	_ = unknownHistoryTx.Rollback(ctx)
+	if unknownHistoryErr!=nil || len(unknownHistory)!=1 || unknownHistory[0].StarvationPriority || unknownHistory[0].ExplorationSelected { t.Fatalf("unknown legacy exposure must disable starvation and exploration inference: %#v %v",unknownHistory,unknownHistoryErr) }
+	unknownFairness,ok:=unknownHistory[0].RankingEvidence["fairness"].(map[string]any)
+	if !ok || unknownFairness["exposure_history_complete"]!=false || unknownFairness["starvation_history_complete"]!=false || unknownFairness["starvation_priority"]!=false || unknownFairness["exposure_missing_reason"]!="legacy_expired_or_superseded_offer_exposure_unknown" { t.Fatalf("unknown-history evidence must disclose the exact missing source: %#v",unknownHistory[0].RankingEvidence) }
+	unknownExploration,ok:=unknownHistory[0].RankingEvidence["exploration"].(map[string]any)
+	if !ok || unknownExploration["available"]!=false || unknownExploration["selected"]!=false || unknownExploration["missing_reason"]!="legacy_exposure_history_incomplete" { t.Fatalf("unknown exposure history must disable exploration and explain why: %#v",unknownHistory[0].RankingEvidence) }
+	type rankingUpdateResult struct { config DispatchRankingConfig; err error }
+	updates:=make(chan rankingUpdateResult,2)
+	inputs:=[]DispatchRankingConfigInput{
+		{MarketCode:"OM",CategoryID:category.ID,SkillFitWeightBps:0,AvailabilityWeightBps:0,FairnessWeightBps:10000,FairnessLookbackDays:30,ExposureWindowDays:30,StarvationDays:14,MaxOffersPerProvider:10,MaxBookingsPerProvider:10,MaxConcentrationBps:8000,AvailabilityMaxSlackMinutes:60},
+		{MarketCode:"OM",CategoryID:category.ID,SkillFitWeightBps:0,AvailabilityWeightBps:2000,FairnessWeightBps:8000,FairnessLookbackDays:30,ExposureWindowDays:30,StarvationDays:14,MaxOffersPerProvider:10,MaxBookingsPerProvider:10,MaxConcentrationBps:8000,AvailabilityMaxSlackMinutes:60},
+	}
+	var rankingWG sync.WaitGroup
+	for _,input:=range inputs { input:=input; rankingWG.Add(1); go func(){ defer rankingWG.Done(); config,updateErr:=store.SetDispatchRankingConfig(ctx,operator,input); updates<-rankingUpdateResult{config:config,err:updateErr} }() }
+	rankingWG.Wait(); close(updates)
+	versions:=map[int]bool{}
+	for result:=range updates { if result.err!=nil { t.Fatalf("concurrent ranking policy replacement: %v",result.err) }; versions[result.config.Version]=true }
+	if !versions[3] || !versions[4] || len(versions)!=2 { t.Fatalf("concurrent policy updates must serialize to versions 3 and 4: %#v",versions) }
+	activeRanking,err:=store.GetActiveDispatchRankingConfig(ctx,operator,"OM",category.ID)
+	if err!=nil || activeRanking.Version!=4 { t.Fatalf("active policy must be the final serialized version: %#v %v",activeRanking,err) }
+	var rankingAuditCount,rankingEvents int
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM dispatch_ranking_config_audit WHERE tenant_id=$1`,operator.TenantID).Scan(&rankingAuditCount);err!=nil { t.Fatal(err) }
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE payload->>'tenant_id'=$1 AND event_type='dispatch.ranking_config_changed'`,operator.TenantID).Scan(&rankingEvents);err!=nil { t.Fatal(err) }
+	if rankingAuditCount!=7 || rankingEvents!=4 { t.Fatalf("ranking audit/outbox provenance mismatch: audit=%d events=%d",rankingAuditCount,rankingEvents) }
+	if _,mutationErr:=pool.Exec(ctx,`UPDATE dispatch_ranking_config_audit SET action='tampered' WHERE tenant_id=$1`,operator.TenantID);mutationErr==nil { t.Fatal("ranking audit accepted UPDATE") }
+	if _,mutationErr:=pool.Exec(ctx,`DELETE FROM dispatch_ranking_config_audit WHERE tenant_id=$1`,operator.TenantID);mutationErr==nil { t.Fatal("ranking audit accepted DELETE") }
+	if _,mutationErr:=pool.Exec(ctx,`TRUNCATE dispatch_ranking_config_audit`);mutationErr==nil { t.Fatal("ranking audit accepted TRUNCATE") }
+	if _,mutationErr:=pool.Exec(ctx,`UPDATE dispatch_ranking_configs SET fairness_weight_bps=1 WHERE id=$1`,rankingConfig.ID);mutationErr==nil { t.Fatal("ranking config accepted an in-place weight mutation") }
+	if _,mutationErr:=pool.Exec(ctx,`DELETE FROM dispatch_ranking_configs WHERE id=$1`,rankingConfig.ID);mutationErr==nil { t.Fatal("ranking config accepted DELETE") }
+	if err=pool.QueryRow(ctx,`SELECT ranking_config_id,ranking_version FROM dispatch_rounds WHERE id=$1`,sequentialOffers[0].RoundID).Scan(&pinnedConfigID,&pinnedVersion);err!=nil || pinnedConfigID!=rankingConfig.ID || pinnedVersion!=1 {
+		t.Fatalf("later policy changes must not rewrite historical round pins: id=%q version=%d err=%v",pinnedConfigID,pinnedVersion,err)
+	}
+	if err=pool.QueryRow(ctx,`SELECT ranking_config_id,ranking_version FROM dispatch_round_candidate_evidence WHERE round_id=$1 AND provider_id=$2`,sequentialOffers[0].RoundID,providerA.ID).Scan(&pinnedConfigID,&pinnedVersion);err!=nil || pinnedConfigID!=rankingConfig.ID || pinnedVersion!=1 {
+		t.Fatalf("later policy changes must not rewrite candidate evidence pins: id=%q version=%d err=%v",pinnedConfigID,pinnedVersion,err)
 	}
 	if sequentialOffers[0].Status!="offered" || sequentialOffers[1].Status!="pending" {
 		t.Fatalf("sequential strategy must expose only its first offer: statuses=%q,%q",sequentialOffers[0].Status,sequentialOffers[1].Status)

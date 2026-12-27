@@ -1,3 +1,14 @@
+## 2026-12-27 — DISP-006 configured ranking and fairness
+
+- **Issue / PR:** #331 / Draft PR #1113 on `work/issue-331-execution`.
+- **Migration order:** #313/086 and durable release-guard migrations 087–090 are merged on `main`; DISP-006 ranking is migration 091.
+- **Implementation:** tenant/market/category-scoped immutable ranking configuration; append-only create/supersede audit; tenant-scoped outbox; ranking version pinning; availability-slack, booking-load and offer-exposure evidence; starvation/concentration controls; deterministic bounded exploration; stable provider-ID fallback.
+- **Safety boundary:** ranking runs only after hard eligibility and Trust filters and cannot widen the candidate set. Verified skill remains a hard gate, not a score; skill-fit, distance and quality weights remain zero until differentiated or canonical evidence exists. No implicit weights or fairness thresholds are introduced.
+- **History semantics:** exposure counts use the configured exposure window while last-offer history spans the longer of exposure and starvation windows. Missing legacy timestamps independently disable exposure scoring/exploration and starvation inference for the affected windows.
+- **Test reconciliation:** candidate and dispatch-offer fixtures apply release guards 089/090 before ranking migration 091; the offer fixture skips replay of migration 018 when the newer strategy schema is already installed, preserving the 085/091 guard; growth recurrence fixture preserves the 086 skip and skips 091 only when its schema is already installed. Exact-head CI is pending.
+
+---
+
 ## 2026-12-27 — DISP-004 dispatch strategy and reassignment
 
 - **Issue / PR:** #329 / draft PR #1112 (`work/issue-329-execution`).

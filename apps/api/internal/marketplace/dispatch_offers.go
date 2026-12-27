@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sort"
 	"strings"
 	"time"
 
@@ -87,6 +88,7 @@ func (s *Store) CreateDispatchOffers(ctx context.Context,actor Actor,orderID str
 	if maxFanout<1 || maxFanout>10 || len(providerIDs)<1 || len(providerIDs)>maxFanout || len(providerIDs)>10 {
 		return nil,ErrInvalidDispatchFanout
 	}
+	providerIDs=append([]string(nil),providerIDs...)
 	seen:=make(map[string]bool,len(providerIDs))
 	for _,id:=range providerIDs {
 		if strings.TrimSpace(id)=="" || seen[id] { return nil,ErrInvalidDispatchFanout }
@@ -161,6 +163,25 @@ func (s *Store) CreateDispatchOffers(ctx context.Context,actor Actor,orderID str
 	} else if !errors.Is(strategyErr,pgx.ErrNoRows) { return nil,strategyErr }
 	startAt:=scheduledAt.Add(-30*time.Minute).UTC().Truncate(time.Microsecond)
 	endAt:=scheduledAt.Add(30*time.Minute).UTC().Truncate(time.Microsecond)
+	rankingConfig,rankingErr:=getActiveDispatchRankingConfigTx(ctx,tx,orderTenantID,country,categoryID)
+	if rankingErr!=nil && !errors.Is(rankingErr,pgx.ErrNoRows) { return nil,rankingErr }
+	var rankingConfigPtr *DispatchRankingConfig
+	var rankingConfigID *string
+	var rankingVersion int
+	if rankingErr==nil {
+		rankingConfigPtr=&rankingConfig
+		rankingConfigID=&rankingConfig.ID
+		rankingVersion=rankingConfig.Version
+	}
+	candidates,err=rankDispatchCandidatesTx(ctx,tx,orderID,orderTenantID,country,categoryID,startAt,endAt,candidates,rankingConfigPtr)
+	if err!=nil { return nil,err }
+	candidateByID=make(map[string]DispatchCandidate,len(candidates))
+	rankingPosition:=make(map[string]int,len(candidates))
+	for index,candidate:=range candidates {
+		candidateByID[candidate.ProviderID]=candidate
+		rankingPosition[candidate.ProviderID]=index
+	}
+	sort.SliceStable(providerIDs,func(i,j int) bool { return rankingPosition[providerIDs[i]]<rankingPosition[providerIDs[j]] })
 	providerIdentityByID:=make(map[string]string,len(providerIDs))
 	for _,providerID:=range providerIDs {
 		var previouslyAssigned bool
@@ -195,27 +216,26 @@ func (s *Store) CreateDispatchOffers(ctx context.Context,actor Actor,orderID str
 	roundID,err:=newID()
 	if err!=nil { return nil,err }
 	_,err=tx.Exec(ctx,`
-		INSERT INTO dispatch_rounds(id,order_id,round_no,fanout_limit,offer_count,expires_at,created_by_identity_id,strategy_config_id,strategy_type,strategy_version)
-		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-	`,roundID,orderID,roundNo,maxFanout,len(providerIDs),expiresAt,actor.SubjectID,strategyConfigID,string(strategyType),strategyVersion)
+		INSERT INTO dispatch_rounds(id,order_id,round_no,fanout_limit,offer_count,expires_at,created_by_identity_id,strategy_config_id,strategy_type,strategy_version,ranking_config_id,ranking_version)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+	`,roundID,orderID,roundNo,maxFanout,len(providerIDs),expiresAt,actor.SubjectID,strategyConfigID,string(strategyType),strategyVersion,rankingConfigID,rankingVersion)
 	if err!=nil { return nil,err }
 	offers:=make([]DispatchOffer,0,len(providerIDs))
 	for position,providerID:=range providerIDs {
 		evidenceID,genErr:=newID()
 		if genErr!=nil { return nil,genErr }
 		candidate:=candidateByID[providerID]
-		evidence,marshalErr:=json.Marshal(map[string]any{
+		evidenceFields:=map[string]any{
 			"eligible":true,"strategy_type":strategyType,"candidate_position":position+1,"checked_at":now,
-			"ranking_policy_version":dispatchRankingPolicyVersion,
-			"recent_bookings_30d":candidate.RecentBookings30d,
-			"last_booking_at":candidate.LastBookingAt,
-		})
+		}
+		for key,value:=range candidate.RankingEvidence { evidenceFields[key]=value }
+		evidence,marshalErr:=json.Marshal(evidenceFields)
 		if marshalErr!=nil { return nil,marshalErr }
 		if _,err=tx.Exec(ctx,`
 			INSERT INTO dispatch_round_candidate_evidence
-				(id,tenant_id,round_id,order_id,strategy_config_id,strategy_version,provider_id,candidate_position,eligibility_evidence)
-			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb)
-		`,evidenceID,orderTenantID,roundID,orderID,strategyConfigID,strategyVersion,providerID,position+1,evidence);err!=nil { return nil,err }
+				(id,tenant_id,round_id,order_id,strategy_config_id,strategy_version,ranking_config_id,ranking_version,provider_id,candidate_position,eligibility_evidence)
+			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb)
+		`,evidenceID,orderTenantID,roundID,orderID,strategyConfigID,strategyVersion,rankingConfigID,rankingVersion,providerID,position+1,evidence);err!=nil { return nil,err }
 		id,genErr:=newID()
 		if genErr!=nil { return nil,genErr }
 		offerStatus:="offered"
@@ -232,8 +252,8 @@ func (s *Store) CreateDispatchOffers(ctx context.Context,actor Actor,orderID str
 		}
 		var offer DispatchOffer
 		err=tx.QueryRow(ctx,`
-			INSERT INTO dispatch_offers(id,round_id,order_id,provider_id,start_at,end_at,timezone,expires_at,status,strategy_position)
-			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+			INSERT INTO dispatch_offers(id,round_id,order_id,provider_id,start_at,end_at,timezone,expires_at,status,strategy_position,offered_at)
+			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,CASE WHEN $9='offered' THEN now() ELSE NULL END)
 			RETURNING id,round_id,order_id,provider_id,start_at,end_at,timezone,status,expires_at,created_at
 		`,id,roundID,orderID,providerID,startAt,endAt,timezone,offerExpiresAt,offerStatus,position+1).Scan(&offer.ID,&offer.RoundID,&offer.OrderID,
 			&offer.ProviderID,&offer.StartAt,&offer.EndAt,&offer.Timezone,&offer.Status,&offer.ExpiresAt,&offer.CreatedAt)

@@ -35,7 +35,7 @@ Conversation/form/photo intake; structured extraction and clarifying questions; 
 Explainable eligibility/ranking; broadcast/sequential/customer-choice; expiry/timeout/reassignment; cancellation recovery; capacity controls; demand/supply shortage forecasts.
 **Gate:** concurrency, fairness policy, stale offers, reassignment and capacity invariants pass workload tests.
 
-**DISP-004 status (2026-12-27):** core strategies and transactional reassignment shipped in merged PR #1112. Exact-head tests exposed a stale migration-017 provider-booking trigger when migration-085 tables already exist; follow-up #1120 adds idempotent migration 087 to reinstall the durable release-record guard. DISP-006 ranking in #331 remains Draft and is sequenced for migration 088 after #313/086 and #1120/087.
+**DISP-004 status (2026-12-27):** core strategies and transactional reassignment shipped in merged PR #1112. The durable release-guard sequence is now on `main` in migrations 087–090. DISP-006 ranking in #331 remains Draft in PR #1113 and uses migration 091 after the merged 086–090 migrations; exact-head validation is pending.
 
 ### W5 — Payments, ledger and finance (M6)
 Immutable balanced ledger; idempotent posting/replay/reversals; escrow/holds; commissions/rewards/penalties/credits; PSP adapters; payouts/refunds/chargebacks; invoices/tax/reconciliation; explainable payment fraud.

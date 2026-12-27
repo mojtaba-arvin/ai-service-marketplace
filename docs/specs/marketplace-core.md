@@ -208,3 +208,17 @@ A professional's market membership is a persisted provider-to-market relation, s
 ## Professional availability schedule authority
 
 Professional availability is managed through a provider-owned, versioned schedule with IANA timezone, weekly service-area windows, and local-date exceptions. The schedule API uses ETag/If-Match optimistic concurrency, idempotent identical retries, and append-only before/after audit snapshots. Active service-area ownership, enabled market, and provider market membership are checked on write and again when a new booking is created. Once a schedule exists it is authoritative; legacy one-off windows remain a compatibility fallback only for providers without a schedule. Pausing availability affects future bookings only and never mutates existing bookings. See `docs/operations/provider-availability.md` for the HTTP contract and DST policy.
+
+
+### Explainable ranking and fair offer distribution (DISP-006)
+
+- Operator configuration is exposed at GET/POST /v1/operator/dispatch/ranking. GET requires market_code and category_id; POST publishes a new immutable version under the authenticated tenant and existing order:assign grant. The public OpenAPI contract is in packages/contracts/openapi.v1.json.
+
+- Ranking runs only after the tenant, market, category ancestry, provider membership/verification, verified skill, exact service-area, availability, capacity, trust and authorization filters. It never expands the eligible candidate set.
+- Ranking policy is explicitly configured and versioned per tenant + market + service category. Each dispatch round and candidate evidence record pins the exact configuration ID/version.
+- With no active ranking configuration, candidates retain stable provider-ID order; no implicit weights or fairness thresholds are applied.
+- Current ranking signals are availability-window slack, booking load and offer exposure. Verified skill is a hard eligibility gate, not a score: the current provider_skills model contains only binary verification, so skill-fit weight remains zero alongside distance and quality until differentiated skill evidence and canonical data sources exist.
+- Fairness evidence records separate exposure-count and starvation-history completeness, concentration, booking/offer counts, starvation priority and bounded deterministic exploration. Missing legacy exposure timestamps disable the relevant concentration, starvation and exploration inference and are surfaced explicitly.
+- Ranking remains advisory. It cannot bypass hard eligibility, safety, authorization or capacity gates, and cannot perform punitive or financial actions.
+- Configuration replacement is audited and emits a tenant-scoped outbox event. Published versions are immutable; historical rounds retain their original ranking version.
+- See ADR 0014 and Issue #331 for the decision and acceptance contract.

@@ -12684,6 +12684,129 @@
         },
         "description": "Requires the persisted platform market:configure grant. Tenant and actor identity are resolved from the authenticated session."
       }
+    },
+    "/v1/operator/dispatch/ranking": {
+      "get": {
+        "summary": "Read the active tenant-scoped dispatch ranking policy",
+        "operationId": "get_dispatch_ranking_config",
+        "tags": [
+          "Marketplace"
+        ],
+        "description": "Returns the active immutable ranking version for one market/category scope. Tenant identity is derived from the authenticated session. Requires an active operator and the existing explicit order:assign grant. Distance and quality weights must remain zero until their canonical data sources are available.",
+        "parameters": [
+          {
+            "name": "market_code",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 8,
+              "pattern": "^[A-Z]{2,8}$"
+            }
+          },
+          {
+            "name": "category_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Active ranking configuration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DispatchRankingConfigResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      },
+      "post": {
+        "summary": "Create a new immutable dispatch ranking policy version",
+        "operationId": "set_dispatch_ranking_config",
+        "tags": [
+          "Marketplace"
+        ],
+        "description": "Replaces the active ranking policy for one tenant/market/category scope. Each dispatch round pins the exact configuration version. Weights must total 10000 basis points. Distance and quality weights are fixed at zero until canonical data sources exist. Requires an active operator and the existing explicit order:assign grant.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DispatchRankingConfigInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "New ranking configuration version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DispatchRankingConfigResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -19071,6 +19194,222 @@
           },
           "audit": {
             "$ref": "#/components/schemas/FeatureFlagAuditEvent"
+          }
+        }
+      },
+      "DispatchRankingConfigInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "market_code",
+          "category_id",
+          "distance_weight_bps",
+          "skill_fit_weight_bps",
+          "quality_weight_bps",
+          "availability_weight_bps",
+          "fairness_weight_bps",
+          "fairness_lookback_days",
+          "exposure_window_days",
+          "starvation_days",
+          "max_offers_per_provider",
+          "max_bookings_per_provider",
+          "max_concentration_bps",
+          "exploration_rate_bps",
+          "max_exploration_candidates",
+          "availability_max_slack_minutes"
+        ],
+        "properties": {
+          "market_code": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 8,
+            "pattern": "^[A-Z]{2,8}$"
+          },
+          "category_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "distance_weight_bps": {
+            "type": "integer",
+            "const": 0
+          },
+          "skill_fit_weight_bps": {
+            "type": "integer",
+            "const": 0,
+            "description": "Reserved until a differentiated skill-fit signal exists; verified skill remains a hard eligibility gate."
+          },
+          "quality_weight_bps": {
+            "type": "integer",
+            "const": 0
+          },
+          "availability_weight_bps": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000
+          },
+          "fairness_weight_bps": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000
+          },
+          "fairness_lookback_days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 365
+          },
+          "exposure_window_days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 365
+          },
+          "starvation_days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 365
+          },
+          "max_offers_per_provider": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "max_bookings_per_provider": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "max_concentration_bps": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000
+          },
+          "exploration_rate_bps": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000
+          },
+          "max_exploration_candidates": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10
+          },
+          "availability_max_slack_minutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1440
+          }
+        }
+      },
+      "DispatchRankingConfig": {
+        "type": "object",
+        "required": [
+          "id",
+          "tenant_id",
+          "market_code",
+          "category_id",
+          "version",
+          "distance_weight_bps",
+          "skill_fit_weight_bps",
+          "quality_weight_bps",
+          "availability_weight_bps",
+          "fairness_weight_bps",
+          "fairness_lookback_days",
+          "exposure_window_days",
+          "starvation_days",
+          "max_offers_per_provider",
+          "max_bookings_per_provider",
+          "max_concentration_bps",
+          "exploration_rate_bps",
+          "max_exploration_candidates",
+          "availability_max_slack_minutes",
+          "status",
+          "created_by_identity_id",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "tenant_id": {
+            "type": "string"
+          },
+          "market_code": {
+            "type": "string"
+          },
+          "category_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "distance_weight_bps": {
+            "type": "integer"
+          },
+          "skill_fit_weight_bps": {
+            "type": "integer",
+            "const": 0,
+            "description": "Reserved until a differentiated skill-fit signal exists; verified skill remains a hard eligibility gate."
+          },
+          "quality_weight_bps": {
+            "type": "integer"
+          },
+          "availability_weight_bps": {
+            "type": "integer"
+          },
+          "fairness_weight_bps": {
+            "type": "integer"
+          },
+          "fairness_lookback_days": {
+            "type": "integer"
+          },
+          "exposure_window_days": {
+            "type": "integer"
+          },
+          "starvation_days": {
+            "type": "integer"
+          },
+          "max_offers_per_provider": {
+            "type": "integer"
+          },
+          "max_bookings_per_provider": {
+            "type": "integer"
+          },
+          "max_concentration_bps": {
+            "type": "integer"
+          },
+          "exploration_rate_bps": {
+            "type": "integer"
+          },
+          "max_exploration_candidates": {
+            "type": "integer"
+          },
+          "availability_max_slack_minutes": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "superseded"
+            ]
+          },
+          "created_by_identity_id": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DispatchRankingConfigResponse": {
+        "type": "object",
+        "required": [
+          "config"
+        ],
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/DispatchRankingConfig"
           }
         }
       }
