@@ -4,7 +4,7 @@
 **Integration issue:** #714  
 **Shared-path coordinator:** #232  
 **Migrations:** 074 (Academy persistence), 092 (dedicated `academy:publish` grant)  
-**Status:** PR #1129 merged as `a8c5928976f8617e30e96fe46fb791b57ebee33c`; exact PR-head and post-merge main CI passed Repository Verification, Go race tests, PostgreSQL/browser/backup-restore E2E, production image builds, Full Compose, aggregate `verify`, CodeQL and dependency review. PRO-001 acceptance is recorded on the dedicated `docs/issue-341-acceptance` branch; parent #341 closes after that documentation PR merges.
+**Status:** PR #1129 merged as `a8c5928976f8617e30e96fe46fb791b57ebee33c`; exact PR-head and post-merge main CI passed Repository Verification, Go race tests, PostgreSQL/browser/backup-restore E2E, production image builds, Full Compose, aggregate `verify`, CodeQL and dependency review. PR #1131 merged the branch-policy consistency fix at main SHA `4e88ca1401d0a2ade90cc867edcd107b38ffdb31`, enabling the required `docs/issue-N-acceptance` pattern. PRO-001 acceptance is recorded on the dedicated `docs/issue-341-acceptance` branch; parent #341 closes after that documentation PR merges.
 
 ## Purpose and boundaries
 
