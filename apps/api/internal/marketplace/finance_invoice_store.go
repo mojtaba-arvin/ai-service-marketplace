@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 var ErrInvoiceNotFound = errors.New("invoice snapshot not found")
@@ -366,6 +367,15 @@ func (s *Store) createInvoiceSnapshot(
 		record.IdempotencyKey, requestHash, nullableInvoiceString(record.CorrectionOfID),
 		record.CorrectionReason, record.FinancialCorrection, actor.SubjectID, record.IssuedAt.UTC())
 	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			switch pgErr.ConstraintName {
+			case "finance_invoices_tenant_id_order_id_version_key":
+				return InvoiceRecord{}, ErrInvoiceCorrectionConflict
+			case "finance_invoices_tenant_id_issuer_reference_idempotency_key_key":
+				return InvoiceRecord{}, ErrInvoiceIdempotencyConflict
+			}
+		}
 		return InvoiceRecord{}, err
 	}
 
