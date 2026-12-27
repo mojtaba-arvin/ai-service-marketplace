@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/trust/verification"
 )
 
 type AcademyModulePublishRequest struct {
@@ -225,6 +226,7 @@ func (s *Store) SubmitAcademyAttempt(ctx context.Context, actor Actor, assessmen
 	`,actor.TenantID,actor.SubjectID,idempotencyKey).Scan(
 		&existing.ID,&existing.AssessmentID,&existing.AssessmentVersion,&existing.AttemptNumber,&existing.RequestHash,&existing.AnswerDigest,
 		&existing.CorrectCount,&existing.QuestionCount,&existing.ScoreBasisPoints,&existing.Passed,&existingSubmitted)
+	existing.IdempotencyKey = idempotencyKey
 	if err==nil{
 		candidate,scoreErr:=ScoreAcademyAttempt(projection.Assessment,AcademyAttemptInput{
 			ID:existing.ID,TenantID:actor.TenantID,ProfessionalIdentityID:actor.SubjectID,AssessmentID:assessmentID,
@@ -296,7 +298,7 @@ func (s *Store) academyAttemptResult(ctx context.Context,actor Actor,assessment 
 	for _,categoryID:=range assessment.SkillIDs{
 		key:=academyAttemptCredentialKey(attempt.ID,actor.TenantID,actor.SubjectID,submission.MarketID,submission.Locale,categoryID)
 		view,err:=s.startTrustCredentialCheck(ctx,actor,TrustCredentialCheckRequest{
-			MarketID:submission.MarketID,Locale:submission.Locale,CategoryID:categoryID,CheckID:trustAcademyCheckID(categoryID),
+			MarketID:submission.MarketID,Locale:submission.Locale,CategoryID:categoryID,CheckID:verification.AcademyCheckID(categoryID),
 		},key,evidence,true)
 		if err!=nil{continue}
 		result.TrustCredentialIDs=append(result.TrustCredentialIDs,view.ID)
@@ -305,6 +307,3 @@ func (s *Store) academyAttemptResult(ctx context.Context,actor Actor,assessment 
 	return result
 }
 
-func trustAcademyCheckID(categoryID string) string {
-	return academyTrustCheckID(categoryID)
-}
