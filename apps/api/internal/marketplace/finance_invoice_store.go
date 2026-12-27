@@ -265,6 +265,9 @@ func (s *Store) invoiceSourceForProfessional(
 		return InvoiceSourceSnapshot{}, "", "", "", "", err
 	}
 	defer tx.Rollback(ctx)
+	if err = authorizeMembershipTx(ctx, tx, actor, RoleProfessional); err != nil {
+		return InvoiceSourceSnapshot{}, "", "", "", "", err
+	}
 
 	var customerID, priceVersionID, orderCurrency, marketCode string
 	var priceCurrency, serviceCode string
@@ -578,6 +581,9 @@ func (s *Store) GetProfessionalInvoiceSnapshot(ctx context.Context, actor Actor,
 		return InvoiceRecord{}, err
 	}
 	defer tx.Rollback(ctx)
+	if err = authorizeMembershipTx(ctx, tx, actor, RoleProfessional); err != nil {
+		return InvoiceRecord{}, err
+	}
 	var matchedID string
 	err = tx.QueryRow(ctx, `
 		SELECT f.id
@@ -621,6 +627,9 @@ func (s *Store) ListProfessionalInvoiceSnapshots(ctx context.Context, actor Acto
 		return nil, err
 	}
 	defer tx.Rollback(ctx)
+	if err = authorizeMembershipTx(ctx, tx, actor, RoleProfessional); err != nil {
+		return nil, err
+	}
 	var providerID string
 	err = tx.QueryRow(ctx, `
 		SELECT id FROM provider_profiles
