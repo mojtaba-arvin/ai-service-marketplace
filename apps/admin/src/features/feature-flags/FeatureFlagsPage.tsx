@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   FeatureFlagApiError,
   listOperatorFeatureFlagAudit,
@@ -98,7 +98,7 @@ export default function FeatureFlagsPage() {
     void loadAudit();
   }, [loadAudit]);
 
-  function applyTarget(event: React.FormEvent<HTMLFormElement>) {
+  function applyTarget(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setNotice("");
     setError("");
