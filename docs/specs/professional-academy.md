@@ -4,7 +4,7 @@
 **Integration issue:** #714  
 **Shared-path coordinator:** #232  
 **Migrations:** 074 (Academy persistence), 092 (dedicated `academy:publish` grant)  
-**Status:** implementation in PR #1129; exact-head Repository Verification, PostgreSQL/browser integration, production image, Full Compose, CodeQL, dependency review and branch/identity guards passed on `7b217b2a084153935fde38363d8541f0c9e23fd7`; the updated PR head is undergoing a final exact-head rerun; feature acceptance remains false until post-merge main validation.
+**Status:** PR #1129 merged as `a8c5928976f8617e30e96fe46fb791b57ebee33c`; exact PR-head and post-merge main CI passed Repository Verification, Go race tests, PostgreSQL/browser/backup-restore E2E, production image builds, Full Compose, aggregate `verify`, CodeQL and dependency review. PRO-001 acceptance is recorded on the dedicated `docs/issue-341-acceptance` branch; parent #341 closes after that documentation PR merges.
 
 ## Purpose and boundaries
 
@@ -54,4 +54,4 @@ Trust evidence contains only provenance and digests: assessment/module versions 
 - Passing evidence becomes review-required only; missing Trust policy or evidence storage cannot make a provider dispatchable.
 - Dispatch continues to use Trust-reviewed credentials for restricted categories and does not query Academy attempts.
 - Exact-head Repository Verification, PostgreSQL/browser integration, production image builds, Full Compose, Security, Work Item Guard and post-merge main checks pass before closing #714.
-- `feature_list.json` acceptance remains false until the full end-to-end acceptance suite and maintainer evidence are recorded.
+- PRO-001 acceptance is recorded in `feature_list.json` on the dedicated `docs/issue-341-acceptance` branch after exact-main validation; it becomes canonical when that PR merges.
