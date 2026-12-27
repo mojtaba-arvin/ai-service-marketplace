@@ -212,6 +212,8 @@ Professional availability is managed through a provider-owned, versioned schedul
 
 ### Explainable ranking and fair offer distribution (DISP-006)
 
+- Operator configuration is exposed at GET/POST /v1/operator/dispatch/ranking. GET requires market_code and category_id; POST publishes a new immutable version under the authenticated tenant and existing order:assign grant. The public OpenAPI contract is in packages/contracts/openapi.v1.json.
+
 - Ranking runs only after the tenant, market, category ancestry, provider membership/verification, verified skill, exact service-area, availability, capacity, trust and authorization filters. It never expands the eligible candidate set.
 - Ranking policy is explicitly configured and versioned per tenant + market + service category. Each dispatch round and candidate evidence record pins the exact configuration ID/version.
 - With no active ranking configuration, candidates retain stable provider-ID order; no implicit weights or fairness thresholds are applied.
