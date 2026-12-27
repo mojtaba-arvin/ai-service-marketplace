@@ -33,6 +33,10 @@ func TestFinanceInvoicesHTTPUsesApprovedPolicyAndTenantScopedStore(t *testing.T)
 	if _, err := pool.Exec(ctx, "UPDATE orders SET price_version_id=$2 WHERE id=$1", orderID, priceID); err != nil {
 		t.Fatal(err)
 	}
+	unattributedOrderID := seedOrderPaymentAttributionOrder(t, ctx, pool, tenant, customer.SubjectID, "requested", "OM", "OMR", 1000)
+	if _, err := pool.Exec(ctx, "UPDATE orders SET price_version_id=$2 WHERE id=$1", unattributedOrderID, priceID); err != nil {
+		t.Fatal(err)
+	}
 	op, sourceJournalID := createSucceededOrderCapture(t, ctx, pool, store, customer, orderID,
 		"invoice-http-capture-"+suffix, "invoicehttpcapture"+suffix, 1000, "OMR")
 	attribution, err := store.AttributeSuccessfulOrderCapture(ctx, op.ID)
@@ -144,6 +148,12 @@ func TestFinanceInvoicesHTTPUsesApprovedPolicyAndTenantScopedStore(t *testing.T)
 	})
 	if denied.Code != http.StatusForbidden {
 		t.Fatalf("invoice issue without explicit grant status=%d body=%s", denied.Code, denied.Body.String())
+	}
+	unattributed := call(handler, http.MethodPost, invoiceAPIBase, tokens.AccessToken, map[string]string{
+		"order_id": unattributedOrderID, "idempotency_key": "invoice-unattributed-"+suffix,
+	})
+	if unattributed.Code != http.StatusConflict {
+		t.Fatalf("invoice issue without one verified successful capture attribution must fail closed: status=%d body=%s", unattributed.Code, unattributed.Body.String())
 	}
 	invalid := call(handler, http.MethodPost, invoiceAPIBase, tokens.AccessToken, map[string]any{
 		"order_id": orderID, "idempotency_key": "invoice-invalid-"+suffix, "tenant_id": tenant,
