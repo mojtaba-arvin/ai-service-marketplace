@@ -88,6 +88,12 @@ async function readResponse<T>(response: Response): Promise<T> {
   return payload as T;
 }
 
+function csrfToken(): string | undefined {
+  const entry = document.cookie.split(";").map((part) => part.trim()).find((part) => part.startsWith("marketplace_csrf="));
+  if (!entry) return undefined;
+  return decodeURIComponent(entry.slice("marketplace_csrf=".length));
+}
+
 function targetQuery(target: FeatureFlagTargetInput): string {
   const params = new URLSearchParams();
   if (target.marketCode?.trim()) params.set("market_code", target.marketCode.trim());
@@ -135,7 +141,8 @@ export async function writeOperatorFeatureFlag(input: {
     cache: "no-store",
     headers: {
       Accept: "application/json",
-      "Content-Type": "application/json"
+      "Content-Type": "application/json",
+      ...(csrfToken() ? { "X-CSRF-Token": csrfToken() as string } : {})
     },
     body: JSON.stringify({
       key: input.key,
