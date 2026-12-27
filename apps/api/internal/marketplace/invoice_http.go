@@ -156,6 +156,8 @@ func writeInvoiceError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusServiceUnavailable, "approved invoice issuer, tax policy or correction evidence is unavailable")
 	case errors.Is(err, ErrInvoiceIdempotencyConflict):
 		writeError(w, http.StatusConflict, "invoice idempotency key conflicts with an earlier request")
+	case errors.Is(err, ErrInvoiceCorrectionConflict):
+		writeError(w, http.StatusConflict, "invoice version changed; reload the latest snapshot before correcting")
 	case errors.Is(err, ErrInvoiceTaxConfigurationAmbiguous), errors.Is(err, ErrInvoiceTaxConfigurationInvalid),
 		errors.Is(err, ErrInvoiceSourceMismatch):
 		writeError(w, http.StatusConflict, "invoice source or approved tax configuration is not eligible")
