@@ -122,6 +122,21 @@ func TestFinanceInvoicesHTTPUsesApprovedPolicyAndTenantScopedStore(t *testing.T)
 	if disabledResponse.Code != http.StatusServiceUnavailable {
 		t.Fatalf("invoice issuance without an approved issuer/tax resolver must fail closed: status=%d body=%s", disabledResponse.Code, disabledResponse.Body.String())
 	}
+	missingTaxRuleHandler := &Handler{
+		Store: store, SessionPepper: pepper,
+		InvoicePolicyResolver: invoicePolicyResolverFunc(func(_ context.Context, _, _, _ string, _ int64, _ time.Time) (InvoiceIssuePolicy, error) {
+			return InvoiceIssuePolicy{
+				IssuerReference: "approved-issuer-http-"+suffix,
+				TaxInputs: []InvoiceTaxInput{{JurisdictionCode: "OM", TaxCategory: "unconfigured-category", ComponentCode: "vat"}},
+			}, nil
+		}),
+	}
+	missingTaxRule := call(missingTaxRuleHandler, http.MethodPost, invoiceAPIBase, tokens.AccessToken, map[string]string{
+		"order_id": orderID, "idempotency_key": "invoice-missing-tax-rule-"+suffix,
+	})
+	if missingTaxRule.Code != http.StatusServiceUnavailable {
+		t.Fatalf("invoice issuance without an exact approved tax rule must fail closed: status=%d body=%s", missingTaxRule.Code, missingTaxRule.Body.String())
+	}
 
 	denied := call(handler, http.MethodPost, invoiceAPIBase, unauthorizedTokens.AccessToken, map[string]string{
 		"order_id": orderID, "idempotency_key": "invoice-denied-"+suffix,
