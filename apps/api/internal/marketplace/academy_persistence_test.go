@@ -12,7 +12,8 @@ import (
 
 func TestProfessionalAcademyPersistencePrivacyIdempotencyAndConcurrencyPostgres(t *testing.T) {
 	pool,ctx:=openProviderMarketTestDB(t)
-	manager:=Actor{SubjectID:"academy-manager-"+newTestID(t),TenantID:"academy-tenant-a",Role:RoleOperator}
+	managerID:=newTestIdentity(t,ctx,pool)
+	manager:=Actor{SubjectID:managerID,TenantID:"academy-tenant-a",Role:RoleOperator}
 	if err:=ensureTestOperatorGrants(ctx,pool,manager,ActionOperatorPermissionsManage);err!=nil{t.Fatal(err)}
 	for _,name:=range []string{"074_professional_academy.sql","092_academy_publish_permission.sql"}{
 		raw,err:=os.ReadFile(filepath.Join("..","..","migrations",name));if err!=nil{t.Fatal(err)}
