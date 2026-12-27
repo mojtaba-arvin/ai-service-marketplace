@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -201,5 +200,4 @@ func TestFinanceInvoicesHTTPUsesApprovedPolicyAndTenantScopedStore(t *testing.T)
 	if count != 2 {
 		t.Fatalf("expected one initial and one correction snapshot, got %d", count)
 	}
-	_ = fmt.Sprintf("%s", suffix)
 }
