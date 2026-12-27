@@ -35,3 +35,13 @@ func TestOperatorAdminRouteRegistryMethodAndPathGuards(t *testing.T) {
 		t.Fatal("unknown operator path must remain available to other route owners")
 	}
 }
+
+func TestOperatorAdminRouteRegistryRejectsDuplicateMethodPath(t *testing.T) {
+	routes := []operatorAdminRoute{
+		{id: "test.one", owner: "test", issue: 1, method: http.MethodGet, path: "/v1/operator/test", handler: (*Handler).serveOperatorFeatureFlags},
+		{id: "test.two", owner: "test", issue: 2, method: http.MethodGet, path: "/v1/operator/test", handler: (*Handler).serveOperatorFeatureFlags},
+	}
+	if err := validateOperatorAdminRouteRegistry(routes); err == nil {
+		t.Fatal("duplicate method/path registrations must fail deterministically")
+	}
+}
