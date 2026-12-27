@@ -23,6 +23,7 @@ type OTPDelivery interface { SendOTP(ctx context.Context,phone,code,idempotencyK
 
 type Handler struct {
  Store *Store
+ InvoicePolicyResolver InvoicePolicyResolver
  Referrals ReferralAttributor
  Consent *consent.Service
  NotificationPreferences notifications.TransactionalPreferenceStore
@@ -66,6 +67,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request) {
  if h.serveB2BCredentials(w,r) { return }
  if h.serveIncidentEvidence(w,r) { return }
  if h.serveFinanceRules(w,r) { return }
+ if h.serveFinanceInvoices(w,r) { return }
  if h.servePublicGrowthContent(w,r) { return }
  if h.serveGrowthContent(w,r) { return }
  if h.serveSupportEscalation(w,r) { return }
