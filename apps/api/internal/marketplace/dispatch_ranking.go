@@ -304,7 +304,7 @@ func rankDispatchCandidatesTx(ctx context.Context,tx pgx.Tx,orderID,tenantID,mar
 		last  *time.Time
 	}
 	exposures := make(map[string]exposure, len(candidates))
-	rows, err := tx.Query(ctx, `
+	rows, err = tx.Query(ctx, `
 		SELECT off.provider_id,
 		       count(*) FILTER (
 		           WHERE off.offered_at >= now()-($4::int*interval '1 day')
