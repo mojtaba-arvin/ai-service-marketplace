@@ -35,9 +35,7 @@ Conversation/form/photo intake; structured extraction and clarifying questions; 
 Explainable eligibility/ranking; broadcast/sequential/customer-choice; expiry/timeout/reassignment; cancellation recovery; capacity controls; demand/supply shortage forecasts.
 **Gate:** concurrency, fairness policy, stale offers, reassignment and capacity invariants pass workload tests.
 
-**DISP-006 status (2026-12-27):** #313/086, #1120/087 and #1123/088 are merged. Issue #331 / Draft PR #1113 carries configured ranking and fairness as migration 089. Tenant/market/category-scoped immutable configuration, explainable signals, bounded deterministic exploration and versioned candidate evidence are implemented on the branch. Exact-head PostgreSQL/security/CI verification and merge remain pending; distance and quality weights remain disabled without canonical evidence.
-
-**DISP-004 status (2026-12-27):** core strategies and transactional reassignment shipped in merged PR #1112. Exact-head tests exposed a stale migration-017 provider-booking trigger when migration-085 tables already exist; follow-up #1120 adds idempotent migration 087 to reinstall the durable release-record guard. DISP-006 ranking in #331 remains Draft and is sequenced for migration 088 after #313/086 and #1120/087.
+**DISP-004 status (2026-12-27):** core strategies and transactional reassignment shipped in merged PR #1112. The durable release-guard sequence is now on `main` in migrations 087–090. DISP-006 ranking in #331 remains Draft in PR #1113 and uses migration 091 after the merged 086–090 migrations; exact-head validation is pending.
 
 ### W5 — Payments, ledger and finance (M6)
 Immutable balanced ledger; idempotent posting/replay/reversals; escrow/holds; commissions/rewards/penalties/credits; PSP adapters; payouts/refunds/chargebacks; invoices/tax/reconciliation; explainable payment fraud.
@@ -87,3 +85,15 @@ The repository has a Go/PostgreSQL modular-monolith foundation, customer/profess
 ## Project acceptance policy
 
 This project has no separate independent QA or acceptance role. The maintainer performs acceptance using code/implementation review, automated tests and evaluations, exact-head required CI/security checks, and recorded evidence. Do not create blockers or dependencies for an independent operator. This policy does not waive required tests, security gates, branch protection, or explicit adopter/legal/provider decisions.
+
+
+## Identity & privacy — IDENT-010 implementation status (2026-12-27)
+
+Implementation scope for parent Issue #640 is complete across the identity foundation and its child work:
+
+- **Authentication abuse telemetry (#661):** merged PR #673. Finite-label in-process counters cover OTP/session/device/authz outcomes and refresh-token replay; the Prometheus endpoint is loopback-only. No PII/high-cardinality labels, raw tokens, phone numbers, request bodies or authentication-decision changes.
+- **Adopter-governed retention and cleanup (#662):** merged PRs #880, #881, #882 and #929; migration 071 is registered. Policy evaluation fails closed without an explicit adopter policy. Preview is bounded/read-only/aggregate-only; the one-shot cleanup command requires explicit execution opt-in, uses bounded claims/leases and append-only outcomes, and rechecks dependencies under row locks.
+- **Device security and privacy lifecycle (#233):** merged PR #1096 for session-bound device inventory/revocation, privacy export/deletion and provider-neutral attestation/step-up contracts. Missing production policy/provider configuration remains NOT-VERIFIED and fail-closed.
+- **Identity/session foundation (#226):** closed and integrated.
+
+No universal retention duration, jurisdictional policy, production scheduler, external monitoring provider, or feature acceptance state is inferred. The implementation is complete; production cleanup remains explicitly adopter-controlled.

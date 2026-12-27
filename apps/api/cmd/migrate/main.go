@@ -102,7 +102,9 @@ var migrationFiles = []string{
 	"086_operator_feature_flags.sql",
 	"087_dispatch_reassignment_release_guard.sql",
 	"088_dispatch_assignment_release_guard.sql",
-	"089_dispatch_ranking_configs.sql",
+	"089_order_provider_release_guard.sql",
+	"090_order_provider_release_guard_hardening.sql",
+	"091_dispatch_ranking_configs.sql",
 }
 
 const advisoryLockID int64 = 824713921734
