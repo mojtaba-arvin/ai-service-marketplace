@@ -244,13 +244,13 @@ func (s *Store) SubmitAcademyAttempt(ctx context.Context, actor Actor, assessmen
 	now:=time.Now().UTC()
 	attempt,err:=ScoreAcademyAttempt(projection.Assessment,AcademyAttemptInput{
 		ID:id,TenantID:actor.TenantID,ProfessionalIdentityID:actor.SubjectID,AssessmentID:assessmentID,
-		AssessmentVersion:version,AttemptNumber:prior+1,IdempotencyKey:idempotencyKey,Answers:submission.Answers,SubmittedAt:now,
+		AssessmentVersion:version,AttemptNumber:prior+1,MarketID:submission.MarketID,Locale:submission.Locale,IdempotencyKey:idempotencyKey,Answers:submission.Answers,SubmittedAt:now,
 	},prior)
 	if err!=nil{return AcademyAttemptResult{},err}
 	if _,err=tx.Exec(ctx,`
-		INSERT INTO academy_attempts(id,tenant_id,professional_identity_id,assessment_id,assessment_version,attempt_number,idempotency_key,request_sha256,answer_sha256,assessment_content_sha256,pass_threshold_basis_points,correct_count,question_count,score_basis_points,passed,submitted_at)
-		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
-	`,attempt.ID,attempt.TenantID,attempt.ProfessionalIdentityID,attempt.AssessmentID,attempt.AssessmentVersion,
+		INSERT INTO academy_attempts(id,tenant_id,market_code,locale,professional_identity_id,assessment_id,assessment_version,attempt_number,idempotency_key,request_sha256,answer_sha256,assessment_content_sha256,pass_threshold_basis_points,correct_count,question_count,score_basis_points,passed,submitted_at)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
+	`,attempt.ID,attempt.TenantID,attempt.MarketID,attempt.Locale,attempt.ProfessionalIdentityID,attempt.AssessmentID,attempt.AssessmentVersion,
 		attempt.AttemptNumber,attempt.IdempotencyKey,attempt.RequestHash,attempt.AnswerDigest,projection.Assessment.ContentDigest,
 		projection.Assessment.PassThresholdBasisPoints,attempt.CorrectCount,attempt.QuestionCount,attempt.ScoreBasisPoints,attempt.Passed,attempt.SubmittedAt);err!=nil{return AcademyAttemptResult{},err}
 	if err=tx.Commit(ctx);err!=nil{return AcademyAttemptResult{},err}
