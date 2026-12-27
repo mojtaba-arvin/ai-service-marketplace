@@ -43,7 +43,6 @@ var operatorGrantableActions = map[Action]struct{}{
 	ActionOperatorAuditRead:           {},
 	ActionMarketConfigure:            {},
 	ActionCatalogManage:              {},
-	ActionAcademyPublish:              {},
 	ActionPolicyManage:               {},
 	ActionAnalyticsRead:              {},
 	ActionOperatorPermissionsManage:  {},
