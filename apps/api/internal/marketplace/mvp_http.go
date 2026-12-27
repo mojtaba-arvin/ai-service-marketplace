@@ -382,6 +382,9 @@ func (h *Handler) serveMVP(w http.ResponseWriter, r *http.Request) bool {
     if h.TestMode {
         return false
     }
+    if h.serveOperatorAdminRoutes(w, r) {
+        return true
+    }
     path := r.URL.Path
     switch {
     case r.Method == http.MethodPost && path == "/v1/growth/referrals/tokens":
