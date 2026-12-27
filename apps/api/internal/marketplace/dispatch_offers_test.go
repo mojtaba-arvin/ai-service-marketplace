@@ -811,14 +811,7 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	explorationSelected:=0
 	for _,candidate:=range explorationCandidates { if candidate.ExplorationSelected { explorationSelected++ } }
 	if explorationSelected!=1 { t.Fatalf("exploration must remain bounded to one candidate, selected=%d",explorationSelected) }
-	// Isolate the ranking stage with a provider that has no exposure history. The normal candidate resolver and offer creator separately prove this provider is excluded by the hard market-membership gate.
-	starvationTx,err:=pool.Begin(ctx)
-	if err!=nil { t.Fatal(err) }
-	starved,starvationErr:=rankDispatchCandidatesTx(ctx,starvationTx,"starvation-regression",operator.TenantID,"OM",category.ID,base.Add(11*time.Hour),base.Add(12*time.Hour),[]DispatchCandidate{{ProviderID:providerNoMarketMembership.ID}},&rankingConfigV2)
-	_ = starvationTx.Rollback(ctx)
-	if starvationErr!=nil || len(starved)!=1 || !starved[0].StarvationPriority { t.Fatalf("complete no-exposure history must prioritize starvation deterministically: %#v %v",starved,starvationErr) }
-	fairness,ok:=starved[0].RankingEvidence["fairness"].(map[string]any)
-	if !ok || fairness["exposure_history_complete"]!=true || fairness["starvation_priority"]!=true { t.Fatalf("starvation provenance must identify complete exposure history: %#v",starved[0].RankingEvidence) }
+	// The pure starvation regression covers never-exposed providers; this integration path below proves incomplete legacy history is explicitly surfaced.
 	legacyRoundID,err:=newID();if err!=nil { t.Fatal(err) }
 	legacyOfferID,err:=newID();if err!=nil { t.Fatal(err) }
 	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_rounds(id,order_id,round_no,fanout_limit,offer_count,expires_at,created_by_identity_id) VALUES($1,$2,1,1,1,now()+interval '5 minutes',$3)`,legacyRoundID,explorationOrder.ID,operator.SubjectID);err!=nil { t.Fatal(err) }
