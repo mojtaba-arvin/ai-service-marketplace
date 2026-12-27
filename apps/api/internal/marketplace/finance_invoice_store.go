@@ -467,6 +467,56 @@ func (s *Store) GetInvoiceSnapshot(ctx context.Context, actor Actor, invoiceID s
 	return record, nil
 }
 
+// GetLatestInvoiceSnapshotForCorrection resolves the current immutable
+// version for the order referenced by an existing invoice. It requires the
+// correction grant and keeps the entire lookup tenant-scoped.
+func (s *Store) GetLatestInvoiceSnapshotForCorrection(ctx context.Context, actor Actor, invoiceID string) (InvoiceRecord, error) {
+	if actor.Role != RoleOperator || actor.TenantID == "" || strings.TrimSpace(invoiceID) == "" {
+		return InvoiceRecord{}, ErrInvoiceNotFound
+	}
+	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return InvoiceRecord{}, err
+	}
+	defer tx.Rollback(ctx)
+	if err = authorizeOperatorTx(ctx, tx, actor, Resource{TenantID: actor.TenantID}, ActionFinanceInvoiceCorrect); err != nil {
+		return InvoiceRecord{}, err
+	}
+	var orderID string
+	err = tx.QueryRow(ctx, `
+		SELECT order_id FROM finance_invoices
+		WHERE id=$1 AND tenant_id=$2
+	`, invoiceID, actor.TenantID).Scan(&orderID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return InvoiceRecord{}, ErrInvoiceNotFound
+	}
+	if err != nil {
+		return InvoiceRecord{}, err
+	}
+	var latestID string
+	err = tx.QueryRow(ctx, `
+		SELECT id FROM finance_invoices
+		WHERE tenant_id=$1 AND order_id=$2
+		ORDER BY version DESC
+		LIMIT 1
+		FOR SHARE
+	`, actor.TenantID, orderID).Scan(&latestID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return InvoiceRecord{}, ErrInvoiceNotFound
+	}
+	if err != nil {
+		return InvoiceRecord{}, err
+	}
+	record, err := getInvoiceSnapshotTx(ctx, tx, actor.TenantID, latestID)
+	if err != nil {
+		return InvoiceRecord{}, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return InvoiceRecord{}, err
+	}
+	return record, nil
+}
+
 // ListInvoiceSnapshots is the bounded tenant export boundary. It does not
 // expose invoice tables to callers and requires a distinct export grant.
 func (s *Store) ListInvoiceSnapshots(ctx context.Context, actor Actor, limit int) ([]InvoiceRecord, error) {
