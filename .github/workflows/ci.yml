@@ -34,6 +34,7 @@ jobs:
       integration: ${{ steps.paths.outputs.integration }}
       api_image: ${{ steps.paths.outputs.api_image }}
       web_image: ${{ steps.paths.outputs.web_image }}
+      admin_build: ${{ steps.paths.outputs.admin_build }}
       images: ${{ steps.paths.outputs.images }}
       full_verify: ${{ steps.paths.outputs.full_verify }}
       mobile_customer: ${{ steps.paths.outputs.mobile_customer }}
@@ -61,6 +62,7 @@ jobs:
           integration=true
           api_image=true
           web_image=true
+          admin_build=true
           full_verify=false
           changed=""
           if [[ "$EVENT_NAME" != "workflow_dispatch" ]]; then
@@ -95,6 +97,7 @@ jobs:
               integration=false
               api_image=false
               web_image=false
+              admin_build=false
               while IFS= read -r path; do
                 [[ -z "$path" ]] && continue
                 case "$path" in
@@ -115,6 +118,11 @@ jobs:
                 case "$path" in
                   apps/web/*|.dockerignore|.github/workflows/ci.yml)
                     web_image=true
+                    ;;
+                esac
+                case "$path" in
+                  apps/admin/*|.github/workflows/ci.yml)
+                    admin_build=true
                     ;;
                 esac
               done <<< "$changed"
@@ -154,10 +162,42 @@ jobs:
           if [[ "$api_image" == "true" || "$web_image" == "true" ]]; then
             images=true
           fi
-          printf 'integration=%s\napi_image=%s\nweb_image=%s\nimages=%s\nfull_verify=%s\n' \
-            "$integration" "$api_image" "$web_image" "$images" "$full_verify" >> "$GITHUB_OUTPUT"
-          printf 'Integration: %s\nAPI image: %s\nWeb image: %s\nFull Compose verification: %s\n' \
-            "$integration" "$api_image" "$web_image" "$full_verify"
+          printf 'integration=%s\napi_image=%s\nweb_image=%s\nadmin_build=%s\nimages=%s\nfull_verify=%s\n' \
+            "$integration" "$api_image" "$web_image" "$admin_build" "$images" "$full_verify" >> "$GITHUB_OUTPUT"
+          printf 'Integration: %s\nAPI image: %s\nWeb image: %s\nAdmin build: %s\nFull Compose verification: %s\n' \
+            "$integration" "$api_image" "$web_image" "$admin_build" "$full_verify"
+
+  admin_build:
+    name: Platform admin build
+    needs: changes
+    if: needs.changes.outputs.admin_build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Generate the initial npm lockfile
+        working-directory: apps/admin
+        run: npm install --package-lock-only --no-audit --no-fund
+      - name: Install locked admin dependencies
+        working-directory: apps/admin
+        run: npm ci --no-audit --no-fund
+      - name: Build platform admin console
+        working-directory: apps/admin
+        run: npm run build
+      - name: Upload generated lockfile for repository commit
+        uses: actions/upload-artifact@v4
+        with:
+          name: admin-package-lock
+          path: apps/admin/package-lock.json
+          if-no-files-found: error
+          retention-days: 7
 
   repository:
     name: Repository verification
@@ -556,13 +596,15 @@ jobs:
   verify:
     name: verify
     if: always()
-    needs: [changes, repository, flutter_customer, flutter_professional, mobile_customer_android, mobile_customer_ios, mobile_professional_android, mobile_professional_ios, integration, images, full]
+    needs: [changes, repository, admin_build, flutter_customer, flutter_professional, mobile_customer_android, mobile_customer_ios, mobile_professional_android, mobile_professional_ios, integration, images, full]
     runs-on: ubuntu-latest
     steps:
       - name: Require all applicable verification lanes
         env:
           CHANGES_RESULT: ${{ needs.changes.result }}
           REPOSITORY_RESULT: ${{ needs.repository.result }}
+          ADMIN_RESULT: ${{ needs.admin_build.result }}
+          ADMIN_REQUIRED: ${{ needs.changes.outputs.admin_build }}
           INTEGRATION_RESULT: ${{ needs.integration.result }}
           INTEGRATION_REQUIRED: ${{ needs.changes.outputs.integration }}
           IMAGES_RESULT: ${{ needs.images.result }}
@@ -589,11 +631,18 @@ jobs:
           printf 'Customer native Android/iOS: %s / %s (required=%s)\n' "$MOBILE_CUSTOMER_ANDROID_RESULT" "$MOBILE_CUSTOMER_IOS_RESULT" "$MOBILE_CUSTOMER_NATIVE_REQUIRED"
           printf 'Professional native Android/iOS: %s / %s (required=%s)\n' "$MOBILE_PRO_ANDROID_RESULT" "$MOBILE_PRO_IOS_RESULT" "$MOBILE_PRO_NATIVE_REQUIRED"
           printf 'Repository verification: %s\n' "$REPOSITORY_RESULT"
+          printf 'Admin console build: %s (required=%s)\n' "$ADMIN_RESULT" "$ADMIN_REQUIRED"
           printf 'PostgreSQL/browser integration: %s (required=%s)\n' "$INTEGRATION_RESULT" "$INTEGRATION_REQUIRED"
           printf 'Production image builds: %s (required=%s)\n' "$IMAGES_RESULT" "$IMAGES_REQUIRED"
           printf 'Full Compose verification: %s (required=%s, manual=%s)\n' "$FULL_RESULT" "$FULL_REQUIRED" "$FULL_DISPATCHED"
           [[ "$CHANGES_RESULT" == "success" ]]
           [[ "$REPOSITORY_RESULT" == "success" ]]
+          if [[ "$ADMIN_REQUIRED" == "true" ]]; then
+            [[ "$ADMIN_RESULT" == "success" ]]
+          else
+            [[ "$ADMIN_RESULT" == "skipped" ]]
+            echo "Admin console build explicitly skipped: no apps/admin or CI workflow paths changed."
+          fi
           if [[ "$INTEGRATION_REQUIRED" == "true" ]]; then
             [[ "$INTEGRATION_RESULT" == "success" ]]
           else
