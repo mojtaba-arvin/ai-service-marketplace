@@ -42,7 +42,7 @@ var (
 
 // FeatureFlagDefinition is code-owned metadata. Approval fields are required so
 // a production key cannot be introduced without an owning capability decision.
-// The production registry remains empty until those decisions are recorded.
+// The closed production inventory is populated only from the maintainer-approved contract.
 type FeatureFlagValueType string
 
 const FeatureFlagValueBoolean FeatureFlagValueType = "boolean"
