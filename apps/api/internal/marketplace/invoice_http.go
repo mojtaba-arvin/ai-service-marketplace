@@ -158,7 +158,23 @@ func writeInvoiceError(w http.ResponseWriter, err error) {
 }
 
 func (h *Handler) invoiceActor(r *http.Request) (Actor, error) {
-	return h.platformOperatorForRequest(r)
+	principal, err := h.principal(r)
+	if err != nil {
+		return Actor{}, err
+	}
+	if h.Store == nil {
+		return Actor{}, ErrSessionInvalid
+	}
+	// X-Tenant-ID selects the authorization context only. ResolveActor verifies
+	// the authenticated identity's active operator membership in that tenant.
+	tenantID := strings.TrimSpace(r.Header.Get("X-Tenant-ID"))
+	if tenantID == "" {
+		tenantID = strings.TrimSpace(h.DefaultTenantID)
+	}
+	if tenantID == "" {
+		return Actor{}, ErrForbidden
+	}
+	return h.Store.ResolveActor(r.Context(), principal.IdentityID, tenantID, RoleOperator)
 }
 
 func (h *Handler) invoicePolicy(
