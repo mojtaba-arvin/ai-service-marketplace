@@ -12,6 +12,7 @@ import (
 )
 
 var (
+	ErrAcademyAssessmentNotFound = errors.New("academy assessment not found")
 	ErrAcademyInput = errors.New("invalid academy module or assessment")
 	ErrAcademyAttemptConflict = errors.New("assessment idempotency key reused with different content")
 	ErrAcademyAttemptLimit = errors.New("assessment attempt limit reached")
