@@ -26,10 +26,15 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	pool,err:=pgxpool.New(ctx,dsn)
 	if err!=nil { t.Fatal(err) }
 	defer pool.Close()
-	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","003_sessions.sql","004_catalog.sql","005_pricing.sql","006_provider_eligibility.sql","007_market_config.sql","026_market_config_audit.sql","008_catalog_localization.sql","015_order_schedule.sql","022_identity_memberships.sql","052_identity_membership_lifecycle.sql","023_order_tenant_scope.sql","025_auth_devices.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","016_cancellation_policy.sql","017_provider_availability.sql","018_dispatch_offers.sql","049_professional_offline_commands.sql","051_professional_offline_command_key_ring.sql","064_identity_address_book.sql","072_provider_market_memberships.sql","073_provider_service_area_lifecycle.sql","075_professional_availability_schedules.sql","076_provider_lifecycle_traffic_class.sql","085_dispatch_strategies_reassignment.sql"} {
+	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","003_sessions.sql","004_catalog.sql","005_pricing.sql","006_provider_eligibility.sql","007_market_config.sql","026_market_config_audit.sql","008_catalog_localization.sql","015_order_schedule.sql","022_identity_memberships.sql","052_identity_membership_lifecycle.sql","023_order_tenant_scope.sql","025_auth_devices.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","016_cancellation_policy.sql","017_provider_availability.sql","018_dispatch_offers.sql","049_professional_offline_commands.sql","051_professional_offline_command_key_ring.sql","064_identity_address_book.sql","072_provider_market_memberships.sql","073_provider_service_area_lifecycle.sql","075_professional_availability_schedules.sql","076_provider_lifecycle_traffic_class.sql","085_dispatch_strategies_reassignment.sql","086_dispatch_ranking_configs.sql"} {
 		if name=="085_dispatch_strategies_reassignment.sql" {
 			var installed bool
 			if err=pool.QueryRow(ctx,`SELECT to_regclass('dispatch_strategy_configs') IS NOT NULL`).Scan(&installed);err!=nil { t.Fatal(err) }
+			if installed { continue }
+		}
+		if name=="086_dispatch_ranking_configs.sql" {
+			var installed bool
+			if err=pool.QueryRow(ctx,`SELECT to_regclass('dispatch_ranking_configs') IS NOT NULL`).Scan(&installed);err!=nil { t.Fatal(err) }
 			if installed { continue }
 		}
 		migration,readErr:=os.ReadFile(filepath.Join("..","..","migrations",name))
@@ -733,11 +738,21 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 		FanoutLimit:2,OfferTTLSeconds:300,CustomerChoiceTTLSeconds:600,
 	})
 	if err!=nil || sequentialConfig.Version!=3 { t.Fatalf("publish sequential strategy v3: %#v %v",sequentialConfig,err) }
+	rankingConfig,err:=store.SetDispatchRankingConfig(ctx,operator,DispatchRankingConfigInput{
+		MarketCode:"OM",CategoryID:category.ID,
+		SkillFitWeightBps:0,AvailabilityWeightBps:0,FairnessWeightBps:10000,
+		FairnessLookbackDays:30,ExposureWindowDays:30,StarvationDays:14,
+		MaxOffersPerProvider:10,MaxBookingsPerProvider:10,MaxConcentrationBps:8000,
+		ExplorationRateBps:0,MaxExplorationCandidates:0,AvailabilityMaxSlackMinutes:60,
+	})
+	if err!=nil || rankingConfig.Version!=1 || rankingConfig.Status!="active" {
+		t.Fatalf("publish explicit tenant/market/category ranking policy: %#v %v",rankingConfig,err)
+	}
 	sequentialOrder,sequentialCreated,err:=store.CreateScheduledOrder(ctx,customer,"dispatch-sequential-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base.Add(7*time.Hour),"OM","muscat-region","muscat-city","al-khuwair")
 	if err!=nil || !sequentialCreated { t.Fatalf("create sequential order: %#v %v",sequentialOrder,err) }
 	rankedCandidates,err:=store.FindDispatchCandidatesForOrder(ctx,operator,sequentialOrder.ID,time.Time{},time.Time{})
 	if err!=nil || len(rankedCandidates)!=2 { t.Fatalf("resolve fair sequential candidates: %#v %v",rankedCandidates,err) }
-	if rankedCandidates[0].ProviderID!=providerB.ID || rankedCandidates[0].RecentBookings30d>rankedCandidates[1].RecentBookings30d ||
+	if rankedCandidates[0].ProviderID!=providerB.ID || rankedCandidates[0].RecentBookings>rankedCandidates[1].RecentBookings ||
 		(rankedCandidates[0].LastBookingAt!=nil && rankedCandidates[1].LastBookingAt!=nil &&
 			!rankedCandidates[0].LastBookingAt.Before(*rankedCandidates[1].LastBookingAt)) {
 		t.Fatalf("oldest last-booking age must rank first and retain every eligible candidate: %#v",rankedCandidates)
@@ -749,8 +764,12 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	if err=pool.QueryRow(ctx,`SELECT eligibility_evidence FROM dispatch_round_candidate_evidence WHERE round_id=$1 AND provider_id=$2`,sequentialOffers[0].RoundID,providerA.ID).Scan(&rankingEvidenceRaw);err!=nil { t.Fatal(err) }
 	var rankingEvidence map[string]any
 	if err=json.Unmarshal(rankingEvidenceRaw,&rankingEvidence);err!=nil { t.Fatal(err) }
-	if rankingEvidence["ranking_policy_version"]!=dispatchRankingPolicyVersion || rankingEvidence["recent_bookings_30d"].(float64)<=0 {
-		t.Fatalf("candidate evidence must persist the fairness policy and load inputs: %#v",rankingEvidence)
+	fairnessEvidence,ok:=rankingEvidence["fairness"].(map[string]any)
+	if rankingEvidence["ranking_policy_version"]!=dispatchRankingPolicyVersion ||
+		rankingEvidence["ranking_config_id"]!=rankingConfig.ID ||
+		rankingEvidence["ranking_version"].(float64)!=1 || !ok ||
+		fairnessEvidence["booking_count"].(float64)<=0 {
+		t.Fatalf("candidate evidence must pin the versioned fairness policy and source inputs: %#v",rankingEvidence)
 	}
 	if sequentialOffers[0].Status!="offered" || sequentialOffers[1].Status!="pending" {
 		t.Fatalf("sequential strategy must expose only its first offer: statuses=%q,%q",sequentialOffers[0].Status,sequentialOffers[1].Status)
