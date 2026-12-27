@@ -648,7 +648,7 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 			}
 		}
 	}
-	Assignment facts remain append-only. A release timestamp without its durable
+	// Assignment facts remain append-only. A release timestamp without its durable
 	// release row, a fact mutation, and deletion must all be rejected.
 	if _,err=pool.Exec(ctx,`UPDATE dispatch_assignments SET released_at=now() WHERE id=$1`,otherAssignmentID);err==nil {
 		t.Fatal("assignment release timestamp must require a matching durable release row")
