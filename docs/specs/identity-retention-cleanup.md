@@ -1,6 +1,6 @@
 # Identity retention and cleanup contract
 
-**Status:** design contract for Issue #662. This document does not enable deletion or claim that a cleanup worker is implemented.
+**Status:** normative design contract; implementation delivered by PRs #880, #881, #882 and #929. The bounded one-shot cleanup executor exists, but destructive execution remains disabled unless an explicit adopter policy and execution opt-in are supplied. No scheduler or default retention period is enabled.
 
 ## Policy ownership
 
@@ -99,6 +99,14 @@ go run ./cmd/identity-retention-preview
 
 Optionally set `IDENTITY_RETENTION_PREVIEW_LIMIT` to an integer from 1 through 10000; the default is 500 candidates per record class. This is only a scan bound, not a retention duration. The command exits non-zero if the database URL, policy path, policy document or limit is missing/invalid, and emits aggregate JSON only after a successful read-only preview. Use a database role restricted to the required SELECT permissions. The command cannot claim, mutate, audit or delete records.
 
+
+## Implementation evidence — Issue #662
+
+- Policy parser/evaluator: PR #880.
+- Read-only bounded aggregate preview: PR #881.
+- Explicit policy-file preview CLI: PR #882.
+- Bounded resumable claim/lease cleanup executor, append-only outcomes and migration 071: PR #929 (merged 2026-12-17).
+- Exact-head Repository Verification, PostgreSQL/browser/backup-restore E2E, Full Compose, production image builds, Security and Work Item Guard passed for the executor. The one-shot command is opt-in; no production scheduler or retention duration is enabled.
 
 ## Implementation checkpoint — Issue #662
 
