@@ -1805,3 +1805,11 @@ This section supersedes the older inventory snapshot above; the older snapshot i
 - Migration 071 is registered for the cleanup claim/lease and append-only outcome evidence. Destructive cleanup requires explicit adopter policy plus one-shot execution opt-in; no universal retention duration or production scheduler is enabled.
 - Exact-head evidence: #673 merge commit abc3966d49510562325c04717e12afe3883b3ad4 passed Repository Verification, PostgreSQL/browser integration, production image builds and CodeQL; #929 merge commit 8cb63050966ea63bb9c3662808c0c242091e1472 passed the documented exact-head gates; #1096 merge commit 742cad748aa4c2fc1602e4feddcafd504c0b0d71 passed verify and PostgreSQL/browser integration.
 - Implementation issue #640 is closed after child and dependency reconciliation. feature_list.json remains unchanged; maintainer feature acceptance is a separate evidence-based step.
+
+
+## 2026-12-28 — Professional Academy integration in progress
+
+- Coordinator #232 explicitly allocated #714's shared paths and migration 074 after #331 merged; a subsequent allocation amendment reserves migration 092 exclusively for the dedicated `academy:publish` grant constraint. These are valid recorded allocations, not pending owner decisions.
+- PR #1129 uses the authorized branch `work/issue-714-execution` based on exact main SHA `76396a90dce49cd7181de3b0bdaf0fbb01c29b0e`. The initial exact-head CI exposed a Trust configuration compile mismatch (`riskBinding` compared to `string`); the implementation now compares the configured `ServiceRisk` field.
+- The branch now includes immutable Academy persistence, publisher/learner routes, attempt idempotency/concurrency controls, market/locale-bound Trust evidence, OpenAPI paths and the Professional Academy spec. Passing Academy attempts only create Trust review-required evidence; dispatch and feature acceptance remain fail-closed.
+- Latest exact-head CI has been re-triggered after the implementation changes. This work remains IN PROGRESS until Go/race, PostgreSQL/browser integration, production image, Full Compose, Security, Work Item Guard, and post-merge main checks all pass. Do not close #714 or mark feature acceptance until that evidence is verified.
