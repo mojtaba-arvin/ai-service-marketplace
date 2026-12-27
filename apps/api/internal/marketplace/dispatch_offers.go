@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sort"
 	"strings"
 	"time"
 
@@ -174,7 +175,12 @@ func (s *Store) CreateDispatchOffers(ctx context.Context,actor Actor,orderID str
 	candidates,err=rankDispatchCandidatesTx(ctx,tx,orderID,orderTenantID,country,categoryID,startAt,endAt,candidates,rankingConfigPtr)
 	if err!=nil { return nil,err }
 	candidateByID=make(map[string]DispatchCandidate,len(candidates))
-	for _,candidate:=range candidates { candidateByID[candidate.ProviderID]=candidate }
+	rankingPosition:=make(map[string]int,len(candidates))
+	for index,candidate:=range candidates {
+		candidateByID[candidate.ProviderID]=candidate
+		rankingPosition[candidate.ProviderID]=index
+	}
+	sort.SliceStable(providerIDs,func(i,j int) bool { return rankingPosition[providerIDs[i]]<rankingPosition[providerIDs[j]] })
 	providerIdentityByID:=make(map[string]string,len(providerIDs))
 	for _,providerID:=range providerIDs {
 		var previouslyAssigned bool
