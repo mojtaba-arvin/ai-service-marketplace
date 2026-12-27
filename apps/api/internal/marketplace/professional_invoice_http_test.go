@@ -123,6 +123,12 @@ func TestProfessionalInvoiceHTTPAssignmentScopedRequestAndRead(t *testing.T) {
 	orderID := makeOrder(suffix+"-one", true)
 	secondOrderID := makeOrder(suffix+"-two", true)
 	unassignedOrderID := makeOrder(suffix+"-unassigned", false)
+	unattributedCustomer := seedOrderPaymentAttributionCustomer(t, ctx, store.DB, tenant)
+	unattributedOrderID := seedOrderPaymentAttributionOrder(t, ctx, store.DB, tenant, unattributedCustomer.SubjectID, "requested", "OM", "OMR", 5000)
+	if _, err := store.DB.Exec(ctx, "UPDATE orders SET price_version_id=$2 WHERE id=$1", unattributedOrderID, price.ID); err != nil {
+		t.Fatal(err)
+	}
+	assignProfessionalInvoiceOrder(t, ctx, store, tenant, unattributedOrderID, providerID, suffix+"-unattributed", now)
 
 	approver := seedFinanceApplicationOperator(t, ctx, store.DB, tenant, ActionFinanceTaxConfigApprove)
 	manager := seedFinanceApplicationOperator(t, ctx, store.DB, tenant, ActionFinanceTaxConfigManage)
@@ -303,6 +309,11 @@ func TestProfessionalInvoiceHTTPAssignmentScopedRequestAndRead(t *testing.T) {
 		map[string]string{"order_id": unassignedOrderID, "idempotency_key": "unassigned-" + suffix})
 	if unassigned.Code != http.StatusForbidden {
 		t.Fatalf("professional request for unassigned order status=%d body=%s", unassigned.Code, unassigned.Body.String())
+	}
+	unattributed := call(handler, http.MethodPost, professionalInvoiceRequestPath, professionalTokens.AccessToken,
+		map[string]string{"order_id": unattributedOrderID, "idempotency_key": "unattributed-" + suffix})
+	if unattributed.Code != http.StatusConflict {
+		t.Fatalf("professional request without successful capture attribution must fail closed: status=%d body=%s", unattributed.Code, unattributed.Body.String())
 	}
 	professionalCorrectionAttempt := call(handler, http.MethodPost, professionalInvoicesPath+"/"+first.ID+"/corrections", professionalTokens.AccessToken,
 		map[string]any{"idempotency_key": "not-allowed", "reason": "must be Finance-only"})
