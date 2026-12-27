@@ -93,6 +93,9 @@ func TestProfessionalAcademyPersistencePrivacyIdempotencyAndConcurrencyPostgres(
 	concurrentAssessmentInput.ModuleVersion=module.Version
 	concurrentAssessment,err:=store.PublishAcademyAssessment(ctx,operator,concurrentAssessmentInput)
 	if err!=nil{t.Fatalf("publish concurrency assessment: %v",err)}
+	if _,err=store.SubmitAcademyAttempt(ctx,professional,concurrentAssessment.ID,concurrentAssessment.Version,submission,"academy-replay-key",nil);!errors.Is(err,ErrAcademyAttemptConflict){
+		t.Fatalf("same idempotency key was reused across assessments: %v",err)
+	}
 	var wg sync.WaitGroup
 	results:=make(chan AcademyAttemptResult,2)
 	errs:=make(chan error,2)
