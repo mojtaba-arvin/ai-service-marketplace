@@ -43,6 +43,10 @@ func TestDispatchCandidatesRequireAllEligibilityAndAvailabilityGatesPostgres(t *
 	capacitySchema,readErr:=os.ReadFile(filepath.Join("..","..","migrations","080_dispatch_capacity_controls.sql"))
 	if readErr!=nil { t.Fatal(readErr) }
 	if _,err=execMigrationScript(ctx,pool,capacitySchema);err!=nil { t.Fatalf("apply dispatch capacity test schema: %v",err) }
+	for _,name:=range []string{"085_dispatch_strategies_reassignment.sql","086_dispatch_ranking_configs.sql"} {
+		raw,readErr:=os.ReadFile(filepath.Join("..","..","migrations",name));if readErr!=nil { t.Fatal(readErr) }
+		if _,err=execMigrationScript(ctx,pool,raw);err!=nil { t.Fatalf("apply %s: %v",name,err) }
+	}
 	if _,err=store.SaveMarket(ctx,marketOperator,MarketConfig{Code:"OM",DefaultLocale:"en",Currency:"OMR",Timezone:"Asia/Muscat",PolicyVersion:"dispatch-candidates-v1",Enabled:true,Locales:[]string{"en","ar"}}); err!=nil { t.Fatal(err) }
 	writeProviderServiceAreaCatalog(t,"OM")
 	category,err:=store.CreateCategory(ctx,nil,fmt.Sprintf("dispatch-%d",time.Now().UnixNano()),"Dispatch")
