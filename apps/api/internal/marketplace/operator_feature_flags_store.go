@@ -191,7 +191,7 @@ func (s *Store) SetOperatorFeatureFlag(ctx context.Context, actor Actor, mutatio
 	mutation.Target = target
 	mutation.ActorID = actor.SubjectID
 	mutation.ActorTenantID = actor.TenantID
-	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
+	tx, err := s.DB.Begin(ctx)
 	if err != nil {
 		return FeatureFlagSetting{}, FeatureFlagAuditEvent{}, err
 	}
@@ -297,7 +297,7 @@ func (s *Store) ListOperatorFeatureFlagAudit(ctx context.Context, actor Actor, k
 	if _, ok := operatorFeatureFlagRegistry.Lookup(key); !ok {
 		return nil, ErrFeatureFlagUnknownKey
 	}
-	tx, err := s.DB.Begin(ctx)
+	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
 	if err != nil {
 		return nil, err
 	}
