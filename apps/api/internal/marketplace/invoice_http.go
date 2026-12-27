@@ -148,7 +148,7 @@ func writeInvoiceError(w http.ResponseWriter, err error) {
 	case errors.Is(err, ErrSessionInvalid):
 		writeError(w, http.StatusUnauthorized, "authentication required")
 	case errors.Is(err, ErrForbidden), errors.Is(err, ErrMembershipNotFound):
-		writeError(w, http.StatusForbidden, "finance invoice action is not authorized")
+		writeError(w, http.StatusForbidden, "invoice action is not authorized")
 	case errors.Is(err, ErrInvoiceNotFound):
 		writeError(w, http.StatusNotFound, "invoice snapshot not found")
 	case errors.Is(err, ErrInvoicePolicyUnavailable), errors.Is(err, ErrInvoiceCorrectionEvidenceUnavailable),
@@ -190,6 +190,41 @@ func (h *Handler) invoiceActor(r *http.Request) (Actor, error) {
 	return h.Store.ResolveActor(r.Context(), principal.IdentityID, tenantID, RoleOperator)
 }
 
+func (h *Handler) invoicePolicyInputs(
+	ctx context.Context,
+	tenantID string,
+	source InvoiceSourceSnapshot,
+	marketCode string,
+	at time.Time,
+) (string, []InvoiceTaxInput, error) {
+	if h.InvoicePolicyResolver == nil {
+		return "", nil, ErrInvoicePolicyUnavailable
+	}
+	policy, err := h.InvoicePolicyResolver.ResolveInvoiceIssuePolicy(
+		ctx, tenantID, source, marketCode, at,
+	)
+	if err != nil {
+		return "", nil, err
+	}
+	if strings.TrimSpace(policy.IssuerReference) == "" || policy.IssuerReference != strings.TrimSpace(policy.IssuerReference) ||
+		len(policy.IssuerReference) > 200 || len(policy.TaxInputs) == 0 || len(policy.TaxInputs) > 100 {
+		return "", nil, ErrInvoicePolicyUnavailable
+	}
+	inputs := make([]InvoiceTaxInput, len(policy.TaxInputs))
+	for i, input := range policy.TaxInputs {
+		if strings.TrimSpace(input.JurisdictionCode) == "" || strings.TrimSpace(input.TaxCategory) == "" ||
+			strings.TrimSpace(input.ComponentCode) == "" || input.TaxableMinor < 0 ||
+			input.TaxableMinor > source.OrderAmountMinor {
+			return "", nil, ErrInvoicePolicyUnavailable
+		}
+		input.MarketID = marketCode
+		input.Currency = source.OrderCurrency
+		input.CalculatedAt = at.UTC()
+		inputs[i] = input
+	}
+	return policy.IssuerReference, inputs, nil
+}
+
 func (h *Handler) invoicePolicy(
 	ctx context.Context,
 	actor Actor,
@@ -198,36 +233,15 @@ func (h *Handler) invoicePolicy(
 	correction bool,
 	at time.Time,
 ) (string, []InvoiceTaxInput, []InvoiceTaxRule, error) {
-	if h.InvoicePolicyResolver == nil {
-		return "", nil, nil, ErrInvoicePolicyUnavailable
-	}
-	policy, err := h.InvoicePolicyResolver.ResolveInvoiceIssuePolicy(
-		ctx, actor.TenantID, source, marketCode, at,
-	)
+	issuerReference, inputs, err := h.invoicePolicyInputs(ctx, actor.TenantID, source, marketCode, at)
 	if err != nil {
 		return "", nil, nil, err
-	}
-	if strings.TrimSpace(policy.IssuerReference) == "" || policy.IssuerReference != strings.TrimSpace(policy.IssuerReference) ||
-		len(policy.IssuerReference) > 200 || len(policy.TaxInputs) == 0 || len(policy.TaxInputs) > 100 {
-		return "", nil, nil, ErrInvoicePolicyUnavailable
-	}
-	inputs := make([]InvoiceTaxInput, len(policy.TaxInputs))
-	for i, input := range policy.TaxInputs {
-		if strings.TrimSpace(input.JurisdictionCode) == "" || strings.TrimSpace(input.TaxCategory) == "" ||
-			strings.TrimSpace(input.ComponentCode) == "" || input.TaxableMinor < 0 ||
-			input.TaxableMinor > source.OrderAmountMinor {
-			return "", nil, nil, ErrInvoicePolicyUnavailable
-		}
-		input.MarketID = marketCode
-		input.Currency = source.OrderCurrency
-		input.CalculatedAt = at.UTC()
-		inputs[i] = input
 	}
 	rules, err := h.Store.ResolveInvoiceTaxRules(ctx, actor, inputs, correction)
 	if err != nil {
 		return "", nil, nil, err
 	}
-	return policy.IssuerReference, inputs, rules, nil
+	return issuerReference, inputs, rules, nil
 }
 
 // invoiceSourceForOperator derives every invoice source field from the
