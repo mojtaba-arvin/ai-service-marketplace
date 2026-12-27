@@ -35,6 +35,8 @@ Conversation/form/photo intake; structured extraction and clarifying questions; 
 Explainable eligibility/ranking; broadcast/sequential/customer-choice; expiry/timeout/reassignment; cancellation recovery; capacity controls; demand/supply shortage forecasts.
 **Gate:** concurrency, fairness policy, stale offers, reassignment and capacity invariants pass workload tests.
 
+**DISP-006 status (2026-12-27):** implementation is in progress on Issue #331. Versioned tenant/market/category ranking configuration, explainable skill/availability/fairness signals, bounded deterministic exploration, and migration 086 are present on the issue branch. Acceptance remains pending exact-head PostgreSQL tests, security/CI review and merge. Distance and quality signals remain disabled until canonical source data exists; no default weights or thresholds are invented.
+
 **DISP-004 status (2026-12-27):** implemented in PR #1112 with versioned broadcast/sequential/customer-choice strategies, aging-first fairness evidence, transactional release/reassignment and customer-choice ownership. The implementation code head passed repository, Compose, PostgreSQL/browser, production-image and security checks; final post-documentation checks and merge remain pending.
 
 ### W5 — Payments, ledger and finance (M6)
