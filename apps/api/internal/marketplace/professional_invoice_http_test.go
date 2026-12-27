@@ -66,7 +66,7 @@ func TestProfessionalInvoiceHTTPAssignmentScopedRequestAndRead(t *testing.T) {
 	applyInvoiceStoreMigrations(t, pool, ctx)
 
 	suffix := fmt.Sprint(time.Now().UnixNano())
-	tenant := "professional-invoice-http-" + suffix
+	tenant := platformTenantID
 	seedOrderPaymentAttributionMarket(t, ctx, store.DB, "OM", "OMR", true)
 
 	professionalID := newTestIdentity(t, ctx, store.DB)
