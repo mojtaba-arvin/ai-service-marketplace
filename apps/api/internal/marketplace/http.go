@@ -72,6 +72,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request) {
  if h.serveSupportAgentPermissions(w,r) { return }
 	if h.serveDispatchForecast(w,r) { return }
 	if h.serveDispatchChoices(w,r) { return }
+	if h.serveDispatchRanking(w,r) { return }
 	if h.serveDispatchStrategy(w,r) { return }
 	if h.serveDispatchReassignment(w,r) { return }
 	if h.serveDispatchCapacity(w,r) { return }
