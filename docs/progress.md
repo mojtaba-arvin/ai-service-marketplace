@@ -1786,3 +1786,11 @@ This section supersedes the older inventory snapshot above; the older snapshot i
 - **Gateway:** the target repository was qualified through its pinned Gateway v0.4.0 GH-022 flow. Required permissions for GH-005 branch deletion were verified: contents write; administration, pull_requests, issues and actions read. Batch cleanup is deferred until every replacement PR and linked issue is terminal.
 - **Remaining external data gate:** #1070 still requires an authoritative nationwide Oman Block polygon dataset and canonical BlockNumberCode crosswalk with provenance and usage terms. No geography was fabricated and no contact details were invented.
 - This is not a declaration that the 95-feature roadmap is complete. Remaining open issues and feature dependencies must continue to be reconciled in dependency order; `feature_list.json` acceptance remains evidence-driven.
+
+
+## 2026-12-27 — IDENT-010 implementation closure
+
+- Parent #640 acceptance is implemented by #661/#673 (privacy-safe abuse telemetry), #662/#880/#881/#882/#929 (adopter-governed retention preview and bounded resumable cleanup), #233/#1096 (device security and privacy lifecycle), and #226 (authentication/session foundation).
+- Migration 071 is registered for the cleanup claim/lease and append-only outcome evidence. Destructive cleanup requires explicit adopter policy plus one-shot execution opt-in; no universal retention duration or production scheduler is enabled.
+- Exact-head evidence: #673 merge commit abc3966d49510562325c04717e12afe3883b3ad4 passed Repository Verification, PostgreSQL/browser integration, production image builds and CodeQL; #929 merge commit 8cb63050966ea63bb9c3662808c0c242091e1472 passed the documented exact-head gates; #1096 merge commit 742cad748aa4c2fc1602e4feddcafd504c0b0d71 passed verify and PostgreSQL/browser integration.
+- Implementation issue #640 is closed after child and dependency reconciliation. feature_list.json remains unchanged; maintainer feature acceptance is a separate evidence-based step.
