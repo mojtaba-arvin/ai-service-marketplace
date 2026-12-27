@@ -37,6 +37,8 @@ type operatorFeatureFlagAuditResponse struct {
 
 func featureFlagHTTPStatus(err error) int {
 	switch {
+	case errors.Is(err, ErrSessionInvalid):
+		return http.StatusUnauthorized
 	case errors.Is(err, ErrForbidden):
 		return http.StatusForbidden
 	case errors.Is(err, ErrFeatureFlagVersionConflict):
@@ -57,6 +59,8 @@ func writeFeatureFlagError(w http.ResponseWriter, err error) {
 	message := "feature flag operation failed"
 	if status == http.StatusBadRequest {
 		message = err.Error()
+	} else if status == http.StatusUnauthorized {
+		message = "authenticated platform operator session required"
 	} else if status == http.StatusForbidden {
 		message = "platform market:configure authorization required"
 	} else if status == http.StatusConflict {
@@ -89,7 +93,7 @@ func (h *Handler) serveOperatorFeatureFlags(w http.ResponseWriter, r *http.Reque
 	w.Header().Add("Vary", "Cookie, Authorization")
 	actor, err := h.platformOperatorForRequest(r)
 	if err != nil {
-		writeError(w, http.StatusForbidden, "platform operator authorization required")
+		writeFeatureFlagError(w, err)
 		return
 	}
 	target, scope, err := featureFlagTargetFromQuery(actor, r, "market_code", "category_id")
