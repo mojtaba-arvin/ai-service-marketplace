@@ -90,3 +90,20 @@ PostgreSQL constraints and transition triggers enforce the allowed state graph, 
 Release requires an active customer membership, the existing order-completion state and the customer's persisted completion approval. Release and expiry serialize on the order and hold rows and create an immutable compensating journal reversal in the same transaction as the terminal hold-state update. `released` and `expired` describe application/ledger workflow state only; they do not assert that a payment provider released funds. Hold event history is append-only, and hold identities cannot be deleted.
 
 The escrow service is not wired to an HTTP endpoint, worker, or production provider in this increment. An adopter must explicitly inject the versioned policy resolver and provider before any authorization can be attempted.
+
+## FIN-007 authenticated invoice HTTP boundary (#753)
+
+The operator API exposes the immutable invoice lifecycle through:
+
+- `POST /v1/operator/invoices` — create from an order with a stable idempotency key.
+- `GET /v1/operator/invoices/{invoice_id}` — read one tenant-scoped snapshot.
+- `GET /v1/operator/invoices?limit=...` — bounded export (1–100 records).
+- `POST /v1/operator/invoices/{invoice_id}/corrections` — append the next immutable version.
+
+The API derives tenant, customer, order amount/currency, immutable price version, service line, successful capture attribution, payment operation and source journal from persisted records. It rejects client-supplied tenant/source identifiers and does not accept caller-supplied invoice totals or line amounts. Store authorization checks the exact Finance issue/read/correct/export grant. Corrections resolve the latest version for the same tenant/order; originals are never changed.
+
+The HTTP response is a privacy-safe projection: it omits raw tax rates, rule approval references, approver identities, payment/journal IDs, idempotency internals and request hashes. Export is bounded and every response is marked no-store.
+
+Issuer identity and tax classification remain adopter-owned. The handler requires an injected `InvoicePolicyResolver`; when it is absent or returns incomplete policy, issue/correction returns unavailable and fails closed. It does not invent an issuer reference, tax category, jurisdiction, rate, invoice numbering rule or legal wording. Approved tax rules are resolved through the existing Finance store. This is intentionally not production issuance and does not enable tax filing, payment capture or funds movement. #503 remains a release gate.
+
+Automated PostgreSQL/HTTP coverage exercises authentication, exact grants, source derivation, immutable correction versioning, exact idempotent replay, bounded export, missing policy and privacy-safe responses. The OpenAPI artifact describes the same request/response contract.
