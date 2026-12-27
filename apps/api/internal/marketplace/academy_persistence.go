@@ -241,8 +241,10 @@ func (s *Store) SubmitAcademyAttempt(ctx context.Context, actor Actor, assessmen
 		return AcademyAttemptResult{},ErrAcademyInput
 	}
 	tx,err:=s.DB.BeginTx(ctx,pgx.TxOptions{});if err!=nil{return AcademyAttemptResult{},err};defer tx.Rollback(ctx)
-	lockKey:=fmt.Sprintf("academy-attempt:%s:%s:%s:%d",actor.TenantID,actor.SubjectID,assessmentID,version)
-	if _,err=tx.Exec(ctx,`SELECT pg_advisory_xact_lock(hashtextextended($1,0))`,lockKey);err!=nil{return AcademyAttemptResult{},err}
+	idempotencyLockKey:=fmt.Sprintf("academy-idempotency:%s:%s:%s",actor.TenantID,actor.SubjectID,idempotencyKey)
+	if _,err=tx.Exec(ctx,`SELECT pg_advisory_xact_lock(hashtextextended($1,0))`,idempotencyLockKey);err!=nil{return AcademyAttemptResult{},err}
+	attemptLockKey:=fmt.Sprintf("academy-attempt:%s:%s:%s:%d",actor.TenantID,actor.SubjectID,assessmentID,version)
+	if _,err=tx.Exec(ctx,`SELECT pg_advisory_xact_lock(hashtextextended($1,0))`,attemptLockKey);err!=nil{return AcademyAttemptResult{},err}
 	projection,err:=s.getAcademyAssessmentTx(ctx,tx,actor.TenantID,assessmentID,version)
 	if err!=nil{return AcademyAttemptResult{},err}
 	var existing AcademyAssessmentAttempt
