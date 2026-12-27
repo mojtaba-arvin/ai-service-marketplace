@@ -194,6 +194,22 @@ func TestOperatorFeatureFlagPostgresLifecycleAuthorizationAndAudit(t *testing.T)
 		t.Fatalf("market override must not leak to another market: %#v", otherMarketView)
 	}
 
+	if _, err = store.ListOperatorFeatureFlags(ctx, operator, FeatureFlagTarget{
+		TenantID: platformTenantID, MarketCode: secondMarketCode, CategoryID: categoryID,
+	}); !errors.Is(err, ErrFeatureFlagTargetUnavailable) {
+		t.Fatalf("category without a visible market/category mapping must fail closed: %v", err)
+	}
+	if _, err = store.SaveMarket(ctx, operator, MarketConfig{
+		Code: strings.ToLower(secondMarketCode), DefaultLocale: "en", Currency: "OMR", Timezone: "Asia/Muscat",
+		PolicyVersion: "feature-flag-test-disabled", Enabled: false, Locales: []string{"en"},
+		TrafficClass: TrafficClassProduction,
+	}); err != nil {
+		t.Fatalf("disable secondary test market: %v", err)
+	}
+	if _, err = store.ListOperatorFeatureFlags(ctx, operator, otherMarketTarget); !errors.Is(err, ErrFeatureFlagTargetUnavailable) {
+		t.Fatalf("disabled market must dominate every feature flag override: %v", err)
+	}
+
 	if _, err = store.ListOperatorFeatureFlags(ctx, Actor{
 		SubjectID: operator.SubjectID, TenantID: "tenant-other", Role: RoleOperator,
 	}, FeatureFlagTarget{TenantID: "tenant-other", MarketCode: marketCode}); !errors.Is(err, ErrForbidden) {
