@@ -1,7 +1,6 @@
 package marketplace
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -9,27 +8,19 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 )
-
-func installAcademyMigrations(t *testing.T, ctx context.Context, pool interface{ Exec(context.Context,string,...any) (interface{},error) }) {
-	t.Helper()
-	for _, name := range []string{"074_professional_academy.sql","092_academy_publish_permission.sql"} {
-		raw, err := os.ReadFile(filepath.Join("..","..","migrations",name))
-		if err != nil { t.Fatal(err) }
-		_, err = execMigrationScript(ctx, pool.(*pgxpool.Pool), raw)
-		if err != nil { t.Fatalf("apply %s: %v",name,err) }
-	}
-}
 
 func TestProfessionalAcademyPersistencePrivacyIdempotencyAndConcurrencyPostgres(t *testing.T) {
 	pool,ctx:=openProviderMarketTestDB(t)
 	operator:=Actor{SubjectID:"academy-publisher-"+newTestID(t),TenantID:"academy-tenant-a",Role:RoleOperator}
-	if err:=ensureTestOperatorGrants(ctx,pool,operator,ActionAcademyPublish);err!=nil{t.Fatal(err)}
+	if err:=ensureTestOperatorGrants(ctx,pool,operator,ActionOperatorPermissionsManage);err!=nil{t.Fatal(err)}
 	for _,name:=range []string{"074_professional_academy.sql","092_academy_publish_permission.sql"}{
 		raw,err:=os.ReadFile(filepath.Join("..","..","migrations",name));if err!=nil{t.Fatal(err)}
 		if _,err=execMigrationScript(ctx,pool,raw);err!=nil{t.Fatalf("apply %s: %v",name,err)}
 	}
+	grantID:=newTestID(t)
+	if _,err:=pool.Exec(ctx,`INSERT INTO operator_action_grants(id,identity_id,tenant_id,action,granted_by_kind,grant_reason) VALUES($1,$2,$3,$4,'system_bootstrap','Academy publisher test grant')`,grantID,operator.SubjectID,operator.TenantID,string(ActionAcademyPublish));err!=nil{t.Fatal(err)}
+	if _,err:=pool.Exec(ctx,`INSERT INTO operator_permission_events(grant_id,tenant_id,identity_id,action,event_type,actor_kind,reason,after_state) VALUES($1,$2,$3,$4,'granted','system_bootstrap','Academy publisher test grant','{"active":true}'::jsonb)`,grantID,operator.TenantID,operator.SubjectID,string(ActionAcademyPublish));err!=nil{t.Fatal(err)}
 	categoryID:="academy-category-"+newTestID(t)
 	if _,err:=pool.Exec(ctx,`INSERT INTO service_categories(id,slug,display_name,enabled) VALUES($1,$2,'Academy category',true)`,categoryID,"academy-"+categoryID);err!=nil{t.Fatal(err)}
 
@@ -70,6 +61,7 @@ func TestProfessionalAcademyPersistencePrivacyIdempotencyAndConcurrencyPostgres(
 	}
 
 	professionalID:=newTestIdentity(t,ctx,pool)
+	if err:=store.EnsureIdentityMembership(ctx,professionalID,operator.TenantID,RoleProfessional);err!=nil{t.Fatal(err)}
 	professional:=Actor{SubjectID:professionalID,TenantID:operator.TenantID,Role:RoleProfessional}
 	submission:=AcademyAttemptSubmission{MarketID:"OM",Locale:"en",Answers:map[string]string{"q-1":"safe","q-2":"yes"}}
 	first,err:=store.SubmitAcademyAttempt(ctx,professional,assessment.ID,assessment.Version,submission,"academy-replay-key",nil)
