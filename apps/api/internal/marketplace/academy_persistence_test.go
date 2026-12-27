@@ -53,7 +53,7 @@ func TestProfessionalAcademyPersistencePrivacyIdempotencyAndConcurrencyPostgres(
 	if strings.Contains(string(learnerJSON),"correct_option_id")||strings.Contains(string(learnerJSON),"correctOptionByQuestion"){
 		t.Fatalf("learner projection exposed answer-key field: %s",learnerJSON)
 	}
-	if _,err=store.GetAcademyAssessment(ctx,"academy-tenant-foreign",assessment.ID,assessment.Version);!errors.Is(err,ErrAcademyInput){
+	if _,err=store.GetAcademyAssessment(ctx,"academy-tenant-foreign",assessment.ID,assessment.Version);!errors.Is(err,ErrAcademyAssessmentNotFound){
 		t.Fatalf("foreign tenant read was not hidden: %v",err)
 	}
 	if _,err=pool.Exec(ctx,`UPDATE academy_module_versions SET title='mutated' WHERE tenant_id=$1 AND id=$2`,operator.TenantID,module.ID);err==nil{
