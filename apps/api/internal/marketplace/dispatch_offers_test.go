@@ -867,7 +867,7 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	if err!=nil || activeRanking.Version!=4 { t.Fatalf("active policy must be the final serialized version: %#v %v",activeRanking,err) }
 	var rankingAuditCount,rankingEvents int
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM dispatch_ranking_config_audit WHERE tenant_id=$1`,operator.TenantID).Scan(&rankingAuditCount);err!=nil { t.Fatal(err) }
-	if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE tenant_id=$1 AND event_type='dispatch.ranking_config_changed'`,operator.TenantID).Scan(&rankingEvents);err!=nil { t.Fatal(err) }
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE payload->>'tenant_id'=$1 AND event_type='dispatch.ranking_config_changed'`,operator.TenantID).Scan(&rankingEvents);err!=nil { t.Fatal(err) }
 	if rankingAuditCount!=7 || rankingEvents!=4 { t.Fatalf("ranking audit/outbox provenance mismatch: audit=%d events=%d",rankingAuditCount,rankingEvents) }
 	if _,mutationErr:=pool.Exec(ctx,`UPDATE dispatch_ranking_config_audit SET action='tampered' WHERE tenant_id=$1`,operator.TenantID);mutationErr==nil { t.Fatal("ranking audit accepted UPDATE") }
 	if _,mutationErr:=pool.Exec(ctx,`DELETE FROM dispatch_ranking_config_audit WHERE tenant_id=$1`,operator.TenantID);mutationErr==nil { t.Fatal("ranking audit accepted DELETE") }
