@@ -48,22 +48,22 @@ type DispatchRankingConfig struct {
 }
 
 type DispatchRankingConfigInput struct {
-	MarketCode string
-	CategoryID string
-	DistanceWeightBps int
-	SkillFitWeightBps int
-	QualityWeightBps int
-	AvailabilityWeightBps int
-	FairnessWeightBps int
-	FairnessLookbackDays int
-	ExposureWindowDays int
-	StarvationDays int
-	MaxOffersPerProvider int
-	MaxBookingsPerProvider int
-	MaxConcentrationBps int
-	ExplorationRateBps int
-	MaxExplorationCandidates int
-	AvailabilityMaxSlackMinutes int
+	MarketCode string `json:"market_code"`
+	CategoryID string `json:"category_id"`
+	DistanceWeightBps int `json:"distance_weight_bps"`
+	SkillFitWeightBps int `json:"skill_fit_weight_bps"`
+	QualityWeightBps int `json:"quality_weight_bps"`
+	AvailabilityWeightBps int `json:"availability_weight_bps"`
+	FairnessWeightBps int `json:"fairness_weight_bps"`
+	FairnessLookbackDays int `json:"fairness_lookback_days"`
+	ExposureWindowDays int `json:"exposure_window_days"`
+	StarvationDays int `json:"starvation_days"`
+	MaxOffersPerProvider int `json:"max_offers_per_provider"`
+	MaxBookingsPerProvider int `json:"max_bookings_per_provider"`
+	MaxConcentrationBps int `json:"max_concentration_bps"`
+	ExplorationRateBps int `json:"exploration_rate_bps"`
+	MaxExplorationCandidates int `json:"max_exploration_candidates"`
+	AvailabilityMaxSlackMinutes int `json:"availability_max_slack_minutes"`
 }
 
 func validateDispatchRankingConfig(in DispatchRankingConfigInput) error {
