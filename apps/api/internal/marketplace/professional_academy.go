@@ -97,7 +97,7 @@ type AcademyAssessmentQuestionInput struct {
 	ID string `json:"id"`
 	Prompt string `json:"prompt"`
 	OptionIDs []string `json:"option_ids"`
-	CorrectOptionID string
+	CorrectOptionID string `json:"correct_option_id"`
 }
 
 type AcademyAssessmentInput struct {
