@@ -100,6 +100,7 @@ var migrationFiles = []string{
 	"084_professional_credential_reviews.sql",
 	"085_dispatch_strategies_reassignment.sql",
 	"086_operator_feature_flags.sql",
+	"087_dispatch_reassignment_release_guard.sql",
 }
 
 const advisoryLockID int64 = 824713921734
