@@ -58,7 +58,7 @@ func validateFeatureFlagTargetTx(ctx context.Context, tx pgx.Tx, target FeatureF
 	marketEnabled := false
 	categoryAvailable := false
 	if scope == FeatureFlagScopeMarket || scope == FeatureFlagScopeCategory {
-		err := tx.QueryRow(ctx, `SELECT enabled FROM markets WHERE code=$1`, target.MarketCode).Scan(&marketEnabled)
+		err := tx.QueryRow(ctx, `SELECT enabled FROM markets WHERE code=$1 FOR SHARE`, target.MarketCode).Scan(&marketEnabled)
 		if errors.Is(err, pgx.ErrNoRows) || (err == nil && !marketEnabled) {
 			return false, false, ErrFeatureFlagTargetUnavailable
 		}
@@ -73,6 +73,7 @@ func validateFeatureFlagTargetTx(ctx context.Context, tx pgx.Tx, target FeatureF
 			JOIN market_category_visibility visibility
 			  ON visibility.category_id=c.id AND visibility.market_code=$1
 			WHERE c.id=$2
+			FOR SHARE OF c, visibility
 		`, target.MarketCode, target.CategoryID).Scan(&categoryAvailable)
 		if errors.Is(err, pgx.ErrNoRows) || (err == nil && !categoryAvailable) {
 			return false, false, ErrFeatureFlagTargetUnavailable
@@ -95,7 +96,7 @@ func (s *Store) ListOperatorFeatureFlags(ctx context.Context, actor Actor, reque
 	if err = validateFeatureFlagActor(actor, target); err != nil {
 		return nil, err
 	}
-	tx, err := s.DB.Begin(ctx)
+	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
 	if err != nil {
 		return nil, err
 	}
@@ -190,7 +191,7 @@ func (s *Store) SetOperatorFeatureFlag(ctx context.Context, actor Actor, mutatio
 	mutation.Target = target
 	mutation.ActorID = actor.SubjectID
 	mutation.ActorTenantID = actor.TenantID
-	tx, err := s.DB.Begin(ctx)
+	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
 	if err != nil {
 		return FeatureFlagSetting{}, FeatureFlagAuditEvent{}, err
 	}
