@@ -89,7 +89,7 @@ func (a academyAssessmentAdapter) Check(ctx context.Context, request verificatio
 	var assessmentPublishedAt, modulePublishedAt, submittedAt time.Time
 	err := a.DB.QueryRow(ctx, `
 		SELECT
-			a.id,a.tenant_id,a.professional_identity_id,a.attempt_number,
+			a.id,a.tenant_id,a.professional_identity_id,a.market_code,a.locale,a.attempt_number,
 			a.assessment_id,a.assessment_version,a.assessment_content_sha256,
 			a.pass_threshold_basis_points,a.correct_count,a.question_count,a.score_basis_points,
 			a.answer_sha256,a.request_sha256,a.submitted_at,
@@ -110,13 +110,14 @@ func (a academyAssessmentAdapter) Check(ctx context.Context, request verificatio
 		  AND a.assessment_content_sha256=ass.content_sha256
 		  AND a.submitted_at <= $5 AND ass.published_at <= $5 AND mv.published_at <= $5
 		  AND a.submitted_at >= ass.published_at AND a.submitted_at >= mv.published_at
+		  AND a.market_code=$6 AND a.locale=$7
 		  AND a.question_count=(
 			SELECT count(*) FROM academy_assessment_questions q
 			WHERE q.tenant_id=a.tenant_id AND q.assessment_id=a.assessment_id
 			  AND q.assessment_version=a.assessment_version
 		  )
-	`, parts[1], request.TenantRef, request.SubjectRef, request.CategoryID, request.CheckedAt.UTC()).Scan(
-		&evidence.AttemptID,&evidence.TenantID,&evidence.ProfessionalIdentityID,&evidence.AttemptNumber,
+	`, parts[1], request.TenantRef, request.SubjectRef, request.CategoryID, request.CheckedAt.UTC(),request.MarketID,request.Locale).Scan(
+		&evidence.AttemptID,&evidence.TenantID,&evidence.ProfessionalIdentityID,&evidence.MarketID,&evidence.Locale,&evidence.AttemptNumber,
 		&evidence.AssessmentID,&evidence.AssessmentVersion,&evidence.AssessmentContentSHA256,
 		&evidence.PassThresholdBasisPoints,&evidence.CorrectCount,&evidence.QuestionCount,&evidence.ScoreBasisPoints,
 		&evidence.AnswerSHA256,&evidence.RequestSHA256,&submittedAt,
@@ -132,8 +133,6 @@ func (a academyAssessmentAdapter) Check(ctx context.Context, request verificatio
 
 	evidence.SchemaVersion = 1
 	evidence.Source = "professional-academy"
-	evidence.MarketID = request.MarketID
-	evidence.Locale = request.Locale
 	evidence.CategoryID = request.CategoryID
 	evidence.AssessmentPublishedAt = assessmentPublishedAt.UTC().Format(time.RFC3339Nano)
 	evidence.ModulePublishedAt = modulePublishedAt.UTC().Format(time.RFC3339Nano)
