@@ -2,7 +2,7 @@
 
 Tracking: [Issue #313](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/313)
 
-Status: implementation in progress on `feature/issue-313-market-feature-flags`. Keep `ADMIN-002.passes=false` until exact-head CI, PostgreSQL integration, security checks and maintainer acceptance review are complete. This specification records the maintainer-directed safe-flag contract added to Issue #313 on 2026-12-25 and supersedes the earlier tenant-owned proposal below.
+Status: implementation in progress on `work/issue-313-execution` (canonical issue execution ref; transferred from the prior feature-named branch without changing the implementation tree). Keep `ADMIN-002.passes=false` until exact-head CI, PostgreSQL integration, security checks and maintainer acceptance review are complete. This specification records the maintainer-directed safe-flag contract added to Issue #313 on 2026-12-25 and supersedes the earlier tenant-owned proposal below.
 
 ## Scope and target hierarchy
 
