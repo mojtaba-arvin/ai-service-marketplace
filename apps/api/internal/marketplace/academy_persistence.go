@@ -284,7 +284,7 @@ func (s *Store) SubmitAcademyAttempt(ctx context.Context, actor Actor, assessmen
 	if err==nil{
 		candidate,scoreErr:=ScoreAcademyAttempt(projection.Assessment,AcademyAttemptInput{
 			ID:existing.ID,TenantID:actor.TenantID,ProfessionalIdentityID:actor.SubjectID,AssessmentID:assessmentID,
-			AssessmentVersion:version,AttemptNumber:existing.AttemptNumber,IdempotencyKey:idempotencyKey,
+			AssessmentVersion:version,AttemptNumber:existing.AttemptNumber,MarketID:submission.MarketID,Locale:submission.Locale,IdempotencyKey:idempotencyKey,
 			Answers:submission.Answers,SubmittedAt:existingSubmitted,
 		},existing.AttemptNumber-1)
 		if scoreErr!=nil||CheckAcademyAttemptIdempotency(existing,candidate)!=nil{return AcademyAttemptResult{},ErrAcademyAttemptConflict}
