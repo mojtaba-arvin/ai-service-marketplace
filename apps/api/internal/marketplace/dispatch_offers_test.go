@@ -644,7 +644,7 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	if _,err=pool.Exec(ctx,`UPDATE dispatch_assignments SET released_at=now() WHERE id=$1`,otherAssignmentID);err==nil {
 		t.Fatal("assignment release timestamp must require a matching durable release row")
 	}
-	if _,err=pool.Exec(ctx,`UPDATE dispatch_assignments SET provider_id=$2 WHERE id=$1`,otherAssignmentID,providerIDs[0]);err==nil {
+	if _,err=pool.Exec(ctx,`UPDATE dispatch_assignments SET provider_id=$2 WHERE id=$1`,otherAssignmentID,loserProviderID);err==nil {
 		t.Fatal("dispatch assignment provider facts must remain immutable")
 	}
 	if _,err=pool.Exec(ctx,`DELETE FROM dispatch_assignments WHERE id=$1`,otherAssignmentID);err==nil {
