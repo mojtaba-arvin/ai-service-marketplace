@@ -651,7 +651,7 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 		t.Fatal("dispatch assignments must not be deleted")
 	}
 	// An accepted order cannot be unassigned without a durable release row.
-	if _,err=pool.Exec(ctx,`UPDATE orders SET assigned_provider_id=NULL WHERE id=$1`,orderID);err==nil {
+	if _,err=pool.Exec(ctx,`UPDATE orders SET assigned_provider_id=NULL WHERE id=$1`,otherOrder.ID);err==nil {
 		t.Fatal("order provider assignment must require durable release evidence before unassignment")
 	}
 	// Reassignment release is durable, idempotent, and followed by a fresh transactional booking.
