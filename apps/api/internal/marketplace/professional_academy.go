@@ -114,9 +114,9 @@ type AcademyAssessmentInput struct {
 }
 
 type AcademyAssessmentQuestion struct {
-	ID string
-	Prompt string
-	OptionIDs []string
+	ID string `json:"id"`
+	Prompt string `json:"prompt"`
+	OptionIDs []string `json:"option_ids"`
 }
 
 type AcademyAssessment struct {
