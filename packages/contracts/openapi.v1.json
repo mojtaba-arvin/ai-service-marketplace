@@ -12905,26 +12905,6 @@
       }
     },
     "/v1/professional/academy/assessments/{assessment_id}/{version}": {
-      "parameters": [
-        {
-          "name": "assessment_id",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string",
-            "pattern": "^[0-9a-f]{32}$"
-          }
-        },
-        {
-          "name": "version",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "integer",
-            "minimum": 1
-          }
-        }
-      ],
       "get": {
         "summary": "Read a published Academy assessment without its answer key",
         "operationId": "get_professional_academy_assessment",
@@ -12959,30 +12939,30 @@
           "500": {
             "$ref": "#/components/responses/ServerError"
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "assessment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ]
       }
     },
     "/v1/professional/academy/assessments/{assessment_id}/{version}/attempts": {
-      "parameters": [
-        {
-          "name": "assessment_id",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string",
-            "pattern": "^[0-9a-f]{32}$"
-          }
-        },
-        {
-          "name": "version",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "integer",
-            "minimum": 1
-          }
-        }
-      ],
       "post": {
         "summary": "Submit an idempotent Academy assessment attempt",
         "operationId": "submit_professional_academy_attempt",
@@ -12999,13 +12979,21 @@
         ],
         "parameters": [
           {
-            "name": "Idempotency-Key",
-            "in": "header",
+            "name": "assessment_id",
+            "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 120
+              "pattern": "^[0-9a-f]{32}$"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
             }
           }
         ],
