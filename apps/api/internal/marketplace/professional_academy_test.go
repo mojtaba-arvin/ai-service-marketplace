@@ -2,6 +2,8 @@ package marketplace
 
 import (
 	"errors"
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 )
@@ -158,5 +160,41 @@ func TestAcademyAttemptLimitAndInvalidAnswersFailClosed(t *testing.T) {
 	input.Answers["q-unknown"] = "x"
 	if _, err := ScoreAcademyAttempt(assessment, input, 0); !errors.Is(err, ErrAcademyInput) {
 		t.Fatalf("unknown question accepted: %v", err)
+	}
+}
+
+
+func TestAcademyLearnerProjectionNeverSerializesCorrectOptionField(t *testing.T) {
+	assessment := academyTestAssessment(t)
+	raw, err := json.Marshal(assessment)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "correct_option_id") || strings.Contains(string(raw), "correctOptionByQuestion") {
+		t.Fatalf("learner projection exposed private answer-key fields: %s", raw)
+	}
+}
+
+func TestAcademyAttemptIdempotencyBindsMarketAndLocale(t *testing.T) {
+	assessment := academyTestAssessment(t)
+	input := AcademyAttemptInput{
+		ID: "attempt-1", TenantID: "tenant-1", ProfessionalIdentityID: "professional-1",
+		AssessmentID: assessment.ID, AssessmentVersion: assessment.Version,
+		MarketID: "OM", Locale: "en-OM", AttemptNumber: 1, IdempotencyKey: "attempt-key-1",
+		Answers: map[string]string{"q-1": "a", "q-2": "d", "q-3": "e"},
+		SubmittedAt: time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC),
+	}
+	first, err := ScoreAcademyAttempt(assessment, input, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input.ID = "attempt-replay"
+	input.Locale = "ar-OM"
+	replay, err := ScoreAcademyAttempt(assessment, input, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !errors.Is(CheckAcademyAttemptIdempotency(first, replay), ErrAcademyAttemptConflict) {
+		t.Fatal("same idempotency key was accepted across a different locale")
 	}
 }
