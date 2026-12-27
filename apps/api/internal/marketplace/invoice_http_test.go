@@ -74,13 +74,14 @@ func TestFinanceInvoicesHTTPUsesApprovedPolicyAndTenantScopedStore(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	resolver := invoicePolicyResolverFunc(func(_ context.Context, tenantID, marketCode, currency string, subtotal int64, at time.Time) (InvoiceIssuePolicy, error) {
-		if tenantID != tenant || marketCode != "OM" || currency != "OMR" || subtotal != 1000 || at.IsZero() {
-			t.Fatalf("policy resolver received untrusted source context: tenant=%s market=%s currency=%s subtotal=%d", tenantID, marketCode, currency, subtotal)
+	resolver := invoicePolicyResolverFunc(func(_ context.Context, tenantID string, source InvoiceSourceSnapshot, marketCode string, at time.Time) (InvoiceIssuePolicy, error) {
+		if tenantID != tenant || marketCode != "OM" || source.OrderCurrency != "OMR" || source.OrderAmountMinor != 1000 ||
+			len(source.Lines) != 1 || source.Lines[0].Description != "invoice-http-service-"+suffix || at.IsZero() {
+			t.Fatalf("policy resolver received untrusted source context: tenant=%s market=%s source=%+v", tenantID, marketCode, source)
 		}
 		return InvoiceIssuePolicy{
 			IssuerReference: "approved-issuer-http-"+suffix,
-			TaxInputs: []InvoiceTaxInput{{JurisdictionCode: "OM", TaxCategory: "standard", ComponentCode: "vat"}},
+			TaxInputs: []InvoiceTaxInput{{JurisdictionCode: "OM", TaxCategory: "standard", ComponentCode: "vat", TaxableMinor: source.OrderAmountMinor}},
 		}, nil
 	})
 	handler := &Handler{Store: store, SessionPepper: pepper, InvoicePolicyResolver: resolver}
@@ -124,10 +125,10 @@ func TestFinanceInvoicesHTTPUsesApprovedPolicyAndTenantScopedStore(t *testing.T)
 	}
 	missingTaxRuleHandler := &Handler{
 		Store: store, SessionPepper: pepper,
-		InvoicePolicyResolver: invoicePolicyResolverFunc(func(_ context.Context, _, _, _ string, _ int64, _ time.Time) (InvoiceIssuePolicy, error) {
+		InvoicePolicyResolver: invoicePolicyResolverFunc(func(_ context.Context, _ string, source InvoiceSourceSnapshot, _ string, _ time.Time) (InvoiceIssuePolicy, error) {
 			return InvoiceIssuePolicy{
 				IssuerReference: "approved-issuer-http-"+suffix,
-				TaxInputs: []InvoiceTaxInput{{JurisdictionCode: "OM", TaxCategory: "unconfigured-category", ComponentCode: "vat"}},
+				TaxInputs: []InvoiceTaxInput{{JurisdictionCode: "OM", TaxCategory: "unconfigured-category", ComponentCode: "vat", TaxableMinor: source.OrderAmountMinor}},
 			}, nil
 		}),
 	}
