@@ -18,7 +18,10 @@ const (
 	invoiceMaxRequestBytes = 64 << 10
 )
 
-var ErrInvoicePolicyUnavailable = errors.New("approved invoice issuer and tax policy unavailable")
+var (
+	ErrInvoicePolicyUnavailable = errors.New("approved invoice issuer and tax policy unavailable")
+	ErrInvoiceCorrectionEvidenceUnavailable = errors.New("verified invoice correction evidence unavailable")
+)
 
 // InvoiceIssuePolicy is returned only by an explicitly configured adopter
 // policy resolver. It contains no default issuer, tax category, jurisdiction,
@@ -33,6 +36,13 @@ type InvoiceIssuePolicy struct {
 // invoice creation and correction.
 type InvoicePolicyResolver interface {
 	ResolveInvoiceIssuePolicy(ctx context.Context, tenantID, marketCode, currency string, subtotalMinor int64, at time.Time) (InvoiceIssuePolicy, error)
+}
+
+ // InvoiceCorrectionEvidenceResolver verifies that every supplied journal is
+ // an authorized compensating entry for the exact latest invoice. Financial
+ // corrections remain disabled when this trusted integration is absent.
+type InvoiceCorrectionEvidenceResolver interface {
+	VerifyInvoiceCompensation(ctx context.Context, actor Actor, invoice InvoiceRecord, journalIDs []string) error
 }
 
 type invoicePolicyResolverFunc func(context.Context, string, string, string, int64, time.Time) (InvoiceIssuePolicy, error)
@@ -141,8 +151,8 @@ func writeInvoiceError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusForbidden, "finance invoice action is not authorized")
 	case errors.Is(err, ErrInvoiceNotFound):
 		writeError(w, http.StatusNotFound, "invoice snapshot not found")
-	case errors.Is(err, ErrInvoicePolicyUnavailable):
-		writeError(w, http.StatusServiceUnavailable, "approved invoice issuer and tax policy are unavailable")
+	case errors.Is(err, ErrInvoicePolicyUnavailable), errors.Is(err, ErrInvoiceCorrectionEvidenceUnavailable):
+		writeError(w, http.StatusServiceUnavailable, "approved invoice issuer, tax policy or correction evidence is unavailable")
 	case errors.Is(err, ErrInvoiceIdempotencyConflict):
 		writeError(w, http.StatusConflict, "invoice idempotency key conflicts with an earlier request")
 	case errors.Is(err, ErrInvoiceTaxConfigurationMissing), errors.Is(err, ErrInvoiceTaxConfigurationAmbiguous),
@@ -417,6 +427,16 @@ func (h *Handler) serveFinanceInvoices(w http.ResponseWriter, r *http.Request) b
 		if latestErr != nil {
 			writeInvoiceError(w, latestErr)
 			return true
+		}
+		if input.FinancialCorrection {
+			if h.InvoiceCorrectionEvidenceResolver == nil {
+				writeInvoiceError(w, ErrInvoiceCorrectionEvidenceUnavailable)
+				return true
+			}
+			if evidenceErr := h.InvoiceCorrectionEvidenceResolver.VerifyInvoiceCompensation(r.Context(), actor, latest, input.CompensatingJournalIDs); evidenceErr != nil {
+				writeInvoiceError(w, evidenceErr)
+				return true
+			}
 		}
 		source, marketCode, attributionID, paymentID, journalID, sourceErr :=
 			h.Store.invoiceSourceForOperator(r.Context(), actor, latest.SourceOrderID, ActionFinanceInvoiceCorrect)
