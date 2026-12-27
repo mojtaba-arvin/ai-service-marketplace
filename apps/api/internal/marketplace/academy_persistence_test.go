@@ -12,25 +12,30 @@ import (
 
 func TestProfessionalAcademyPersistencePrivacyIdempotencyAndConcurrencyPostgres(t *testing.T) {
 	pool,ctx:=openProviderMarketTestDB(t)
-	operator:=Actor{SubjectID:"academy-publisher-"+newTestID(t),TenantID:"academy-tenant-a",Role:RoleOperator}
-	if err:=ensureTestOperatorGrants(ctx,pool,operator,ActionOperatorPermissionsManage);err!=nil{t.Fatal(err)}
+	manager:=Actor{SubjectID:"academy-manager-"+newTestID(t),TenantID:"academy-tenant-a",Role:RoleOperator}
+	if err:=ensureTestOperatorGrants(ctx,pool,manager,ActionOperatorPermissionsManage);err!=nil{t.Fatal(err)}
 	for _,name:=range []string{"074_professional_academy.sql","092_academy_publish_permission.sql"}{
 		raw,err:=os.ReadFile(filepath.Join("..","..","migrations",name));if err!=nil{t.Fatal(err)}
 		if _,err=execMigrationScript(ctx,pool,raw);err!=nil{t.Fatalf("apply %s: %v",name,err)}
 	}
-	grantID:=newTestID(t)
-	if _,err:=pool.Exec(ctx,`INSERT INTO operator_action_grants(id,identity_id,tenant_id,action,granted_by_kind,grant_reason) VALUES($1,$2,$3,$4,'system_bootstrap','Academy publisher test grant')`,grantID,operator.SubjectID,operator.TenantID,string(ActionAcademyPublish));err!=nil{t.Fatal(err)}
-	if _,err:=pool.Exec(ctx,`INSERT INTO operator_permission_events(grant_id,tenant_id,identity_id,action,event_type,actor_kind,reason,after_state) VALUES($1,$2,$3,$4,'granted','system_bootstrap','Academy publisher test grant','{"active":true}'::jsonb)`,grantID,operator.TenantID,operator.SubjectID,string(ActionAcademyPublish));err!=nil{t.Fatal(err)}
+	store:=&Store{DB:pool}
+	publisherID:=newTestIdentity(t,ctx,pool)
+	if err:=store.EnsureIdentityMembership(ctx,publisherID,manager.TenantID,RoleOperator);err!=nil{t.Fatal(err)}
+	publisher:=Actor{SubjectID:publisherID,TenantID:manager.TenantID,Role:RoleOperator}
+	if _,err:=store.GrantOperatorAction(ctx,manager,manager.TenantID,publisherID,ActionAcademyPublish,"Academy publisher test grant");err!=nil{t.Fatalf("grant academy publisher permission: %v",err)}
+	unauthorizedID:=newTestIdentity(t,ctx,pool)
+	if err:=store.EnsureIdentityMembership(ctx,unauthorizedID,manager.TenantID,RoleOperator);err!=nil{t.Fatal(err)}
+	unauthorized:=Actor{SubjectID:unauthorizedID,TenantID:manager.TenantID,Role:RoleOperator}
+	if _,err:=store.PublishAcademyModuleVersion(ctx,unauthorized,AcademyModulePublishRequest{Locale:"en",Title:"unauthorized",Content:"must not publish"});!errors.Is(err,ErrForbidden){t.Fatalf("operator without academy:publish grant was allowed: %v",err)}
 	categoryID:="academy-category-"+newTestID(t)
 	if _,err:=pool.Exec(ctx,`INSERT INTO service_categories(id,slug,display_name,enabled) VALUES($1,$2,'Academy category',true)`,categoryID,"academy-"+categoryID);err!=nil{t.Fatal(err)}
 
-	store:=&Store{DB:pool}
-	module,err:=store.PublishAcademyModuleVersion(ctx,operator,AcademyModulePublishRequest{
+	module,err:=store.PublishAcademyModuleVersion(ctx,publisher,AcademyModulePublishRequest{
 		Locale:"en",Title:"Safety foundations",Content:"Versioned module content",
 	})
 	if err!=nil{t.Fatalf("publish module: %v",err)}
 	if module.Version!=1||module.ModuleID==""||module.ContentDigest==""{t.Fatalf("unexpected module version: %#v",module)}
-	nextModule,err:=store.PublishAcademyModuleVersion(ctx,operator,AcademyModulePublishRequest{
+	nextModule,err:=store.PublishAcademyModuleVersion(ctx,publisher,AcademyModulePublishRequest{
 		ModuleID:module.ModuleID,Locale:"en",Title:"Safety foundations",Content:"Updated module content",
 	})
 	if err!=nil{t.Fatalf("publish module successor: %v",err)}
@@ -44,9 +49,9 @@ func TestProfessionalAcademyPersistencePrivacyIdempotencyAndConcurrencyPostgres(
 			{ID:"q-2",Prompt:"Choose the correct response",OptionIDs:[]string{"yes","no"},CorrectOptionID:"yes"},
 		},
 	}
-	assessment,err:=store.PublishAcademyAssessment(ctx,operator,publisherAssessment)
+	assessment,err:=store.PublishAcademyAssessment(ctx,publisher,publisherAssessment)
 	if err!=nil{t.Fatalf("publish assessment: %v",err)}
-	projection,err:=store.GetAcademyAssessment(ctx,operator.TenantID,assessment.ID,assessment.Version)
+	projection,err:=store.GetAcademyAssessment(ctx,publisher.TenantID,assessment.ID,assessment.Version)
 	if err!=nil{t.Fatalf("read learner assessment: %v",err)}
 	learnerJSON,err:=json.Marshal(projection.Assessment)
 	if err!=nil{t.Fatal(err)}
@@ -56,13 +61,13 @@ func TestProfessionalAcademyPersistencePrivacyIdempotencyAndConcurrencyPostgres(
 	if _,err=store.GetAcademyAssessment(ctx,"academy-tenant-foreign",assessment.ID,assessment.Version);!errors.Is(err,ErrAcademyAssessmentNotFound){
 		t.Fatalf("foreign tenant read was not hidden: %v",err)
 	}
-	if _,err=pool.Exec(ctx,`UPDATE academy_module_versions SET title='mutated' WHERE tenant_id=$1 AND id=$2`,operator.TenantID,module.ID);err==nil{
+	if _,err=pool.Exec(ctx,`UPDATE academy_module_versions SET title='mutated' WHERE tenant_id=$1 AND id=$2`,publisher.TenantID,module.ID);err==nil{
 		t.Fatal("published module version was mutable")
 	}
 
 	professionalID:=newTestIdentity(t,ctx,pool)
-	if err:=store.EnsureIdentityMembership(ctx,professionalID,operator.TenantID,RoleProfessional);err!=nil{t.Fatal(err)}
-	professional:=Actor{SubjectID:professionalID,TenantID:operator.TenantID,Role:RoleProfessional}
+	if err:=store.EnsureIdentityMembership(ctx,professionalID,publisher.TenantID,RoleProfessional);err!=nil{t.Fatal(err)}
+	professional:=Actor{SubjectID:professionalID,TenantID:publisher.TenantID,Role:RoleProfessional}
 	submission:=AcademyAttemptSubmission{MarketID:"OM",Locale:"en",Answers:map[string]string{"q-1":"safe","q-2":"yes"}}
 	first,err:=store.SubmitAcademyAttempt(ctx,professional,assessment.ID,assessment.Version,submission,"academy-replay-key",nil)
 	if err!=nil{t.Fatalf("submit first attempt: %v",err)}
@@ -91,7 +96,7 @@ func TestProfessionalAcademyPersistencePrivacyIdempotencyAndConcurrencyPostgres(
 
 	concurrentAssessmentInput:=publisherAssessment
 	concurrentAssessmentInput.ModuleVersion=module.Version
-	concurrentAssessment,err:=store.PublishAcademyAssessment(ctx,operator,concurrentAssessmentInput)
+	concurrentAssessment,err:=store.PublishAcademyAssessment(ctx,publisher,concurrentAssessmentInput)
 	if err!=nil{t.Fatalf("publish concurrency assessment: %v",err)}
 	if _,err=store.SubmitAcademyAttempt(ctx,professional,concurrentAssessment.ID,concurrentAssessment.Version,submission,"academy-replay-key",nil);!errors.Is(err,ErrAcademyAttemptConflict){
 		t.Fatalf("same idempotency key was reused across assessments: %v",err)
