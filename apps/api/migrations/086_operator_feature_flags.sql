@@ -1,6 +1,6 @@
 CREATE TABLE operator_feature_flag_settings (
     id text PRIMARY KEY,
-    tenant_id text NOT NULL,
+    tenant_id text NOT NULL CHECK (tenant_id='platform'),
     flag_key text NOT NULL CHECK (flag_key ~ '^[a-z][a-z0-9._-]{0,99}$'),
     scope text NOT NULL CHECK (scope IN ('tenant','market','category')),
     scope_key text NOT NULL,
@@ -28,7 +28,7 @@ CREATE INDEX operator_feature_flag_settings_target_idx
 CREATE TABLE operator_feature_flag_audit (
     id text PRIMARY KEY,
     setting_id text NOT NULL,
-    tenant_id text NOT NULL,
+    tenant_id text NOT NULL CHECK (tenant_id='platform'),
     flag_key text NOT NULL,
     scope text NOT NULL CHECK (scope IN ('tenant','market','category')),
     scope_key text NOT NULL,
