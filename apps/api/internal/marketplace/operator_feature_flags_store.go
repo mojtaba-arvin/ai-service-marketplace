@@ -263,7 +263,7 @@ func (s *Store) SetOperatorFeatureFlag(ctx context.Context, actor Actor, mutatio
 		BeforeValue: beforeValue, AfterValue: mutation.Value, PreviousVersion: currentVersion,
 		NewVersion: nextVersion, Reason: strings.TrimSpace(mutation.Reason), CreatedAt: now,
 	}
-	if err = ValidateFeatureFlagAuditEvent(event); err != nil {
+	if err = ValidateFeatureFlagAuditEvent(operatorFeatureFlagRegistry, event); err != nil {
 		return FeatureFlagSetting{}, FeatureFlagAuditEvent{}, err
 	}
 	_, err = tx.Exec(ctx, `
@@ -343,7 +343,7 @@ func (s *Store) ListOperatorFeatureFlagAudit(ctx context.Context, actor Actor, k
 			value := before.Bool
 			event.BeforeValue = &value
 		}
-		if err = ValidateFeatureFlagAuditEvent(event); err != nil {
+		if err = ValidateFeatureFlagAuditEvent(operatorFeatureFlagRegistry, event); err != nil {
 			rows.Close()
 			return nil, err
 		}
