@@ -193,45 +193,27 @@ func (s *Store) PublishAcademyAssessment(ctx context.Context, actor Actor, input
 	return assessment,nil
 }
 
-func (s *Store) GetAcademyAssessment(ctx context.Context, tenantID, assessmentID string, version int64) (AcademyAssessmentProjection,error) {
-	if s==nil||s.DB==nil||tenantID==""||!academyValidDBID(assessmentID)||version<1{return AcademyAssessmentProjection{},ErrAcademyInput}
-	var module AcademyModuleVersion
-	var assessment AcademyAssessment
-	err:=s.DB.QueryRow(ctx,`
-		SELECT a.id,a.module_id,a.module_version,a.version,a.pass_threshold_basis_points,a.max_attempts,a.content_sha256,a.published_at,a.published_by_identity_id,
-		       mv.id,mv.locale,mv.title,mv.content,mv.content_sha256,mv.published_at,mv.published_by_identity_id
-		FROM academy_assessments a
-		JOIN academy_module_versions mv ON mv.tenant_id=a.tenant_id AND mv.module_id=a.module_id AND mv.locale=a.module_locale AND mv.version=a.module_version
-		WHERE a.tenant_id=$1 AND a.id=$2 AND a.version=$3 AND a.published_at<=now() AND mv.published_at<=now()
-	`,tenantID,assessmentID,version).Scan(
-		&assessment.ID,&assessment.ModuleID,&assessment.ModuleVersion,&assessment.Version,
-		&assessment.PassThresholdBasisPoints,&assessment.MaxAttempts,&assessment.ContentDigest,&assessment.PublishedAt,&assessment.PublishedBy,
-		&module.ID,&module.Locale,&module.Title,&module.Content,&module.ContentDigest,&module.PublishedAt,&module.PublishedBy,
-	)
-	if errors.Is(err,pgx.ErrNoRows){return AcademyAssessmentProjection{},ErrAcademyAssessmentNotFound}
-	if err!=nil{return AcademyAssessmentProjection{},err}
-	module.ModuleID=assessment.ModuleID;module.Version=assessment.ModuleVersion
-	rows,err:=s.DB.Query(ctx,`SELECT category_id FROM academy_assessment_skills WHERE tenant_id=$1 AND assessment_id=$2 AND assessment_version=$3 ORDER BY category_id`,tenantID,assessmentID,version)
-	if err!=nil{return AcademyAssessmentProjection{},err}
-	for rows.Next(){var category string;if err=rows.Scan(&category);err!=nil{rows.Close();return AcademyAssessmentProjection{},err};assessment.SkillIDs=append(assessment.SkillIDs,category)}
-	if err=rows.Err();err!=nil{rows.Close();return AcademyAssessmentProjection{},err};rows.Close()
-	assessment.Questions=make([]AcademyAssessmentQuestion,0)
-	assessment.correctOptionByQuestion=make(map[string]string)
-	qrows,err:=s.DB.Query(ctx,`SELECT question_id,prompt,option_ids,correct_option_id FROM academy_assessment_questions WHERE tenant_id=$1 AND assessment_id=$2 AND assessment_version=$3 ORDER BY sort_order`,tenantID,assessmentID,version)
-	if err!=nil{return AcademyAssessmentProjection{},err}
-	defer qrows.Close()
-	for qrows.Next(){
-		var question AcademyAssessmentQuestion
-		var raw []byte
-		var correct string
-		if err=qrows.Scan(&question.ID,&question.Prompt,&raw,&correct);err!=nil{return AcademyAssessmentProjection{},err}
-		if err=json.Unmarshal(raw,&question.OptionIDs);err!=nil{return AcademyAssessmentProjection{},err}
-		assessment.Questions=append(assessment.Questions,question)
-		assessment.correctOptionByQuestion[question.ID]=correct
+func (s *Store) GetAcademyAssessment(ctx context.Context, actor Actor, assessmentID string, version int64) (AcademyAssessmentProjection, error) {
+	if s == nil || s.DB == nil || actor.Role != RoleProfessional || actor.SubjectID == "" ||
+		actor.TenantID == "" || !academyValidDBID(assessmentID) || version < 1 {
+		return AcademyAssessmentProjection{}, ErrAcademyInput
 	}
-	if err=qrows.Err();err!=nil{return AcademyAssessmentProjection{},err}
-	if len(assessment.Questions)==0{return AcademyAssessmentProjection{},ErrAcademyInput}
-	return AcademyAssessmentProjection{Module:module,Assessment:assessment},nil
+	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return AcademyAssessmentProjection{}, err
+	}
+	defer tx.Rollback(ctx)
+	if err = authorizeMembershipTx(ctx, tx, actor, RoleProfessional); err != nil {
+		return AcademyAssessmentProjection{}, err
+	}
+	projection, err := s.getAcademyAssessmentTx(ctx, tx, actor.TenantID, assessmentID, version)
+	if err != nil {
+		return AcademyAssessmentProjection{}, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return AcademyAssessmentProjection{}, err
+	}
+	return projection, nil
 }
 
 func (s *Store) SubmitAcademyAttempt(ctx context.Context, actor Actor, assessmentID string, version int64, submission AcademyAttemptSubmission, idempotencyKey string, evidence *EvidenceService) (AcademyAttemptResult,error) {
