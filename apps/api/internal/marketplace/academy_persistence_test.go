@@ -69,7 +69,12 @@ func TestProfessionalAcademyPersistencePrivacyIdempotencyAndConcurrencyPostgres(
 	professionalID:=newTestIdentity(t,ctx,pool)
 	if err:=store.EnsureIdentityMembership(ctx,professionalID,publisher.TenantID,RoleProfessional);err!=nil{t.Fatal(err)}
 	professional:=Actor{SubjectID:professionalID,TenantID:publisher.TenantID,Role:RoleProfessional}
+	unauthorizedProfessionalID:=newTestIdentity(t,ctx,pool)
+	unauthorizedProfessional:=Actor{SubjectID:unauthorizedProfessionalID,TenantID:publisher.TenantID,Role:RoleProfessional}
 	submission:=AcademyAttemptSubmission{MarketID:"OM",Locale:"en",Answers:map[string]string{"q-1":"safe","q-2":"yes"}}
+	if _,err=store.SubmitAcademyAttempt(ctx,unauthorizedProfessional,assessment.ID,assessment.Version,submission,"academy-no-membership",nil);!errors.Is(err,ErrForbidden){
+		t.Fatalf("professional without active tenant membership was allowed to submit: %v",err)
+	}
 	first,err:=store.SubmitAcademyAttempt(ctx,professional,assessment.ID,assessment.Version,submission,"academy-replay-key",nil)
 	if err!=nil{t.Fatalf("submit first attempt: %v",err)}
 	if !first.Passed||first.AttemptNumber!=1||first.TrustEvidenceStatus!="unavailable"{t.Fatalf("unexpected first attempt: %#v",first)}
