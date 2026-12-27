@@ -35,7 +35,7 @@ type InvoiceIssuePolicy struct {
 // issuer identity and tax classification. A nil resolver deliberately disables
 // invoice creation and correction.
 type InvoicePolicyResolver interface {
-	ResolveInvoiceIssuePolicy(ctx context.Context, tenantID, marketCode, currency string, subtotalMinor int64, at time.Time) (InvoiceIssuePolicy, error)
+	ResolveInvoiceIssuePolicy(ctx context.Context, tenantID string, source InvoiceSourceSnapshot, marketCode string, at time.Time) (InvoiceIssuePolicy, error)
 }
 
  // InvoiceCorrectionEvidenceResolver verifies that every supplied journal is
@@ -45,10 +45,10 @@ type InvoiceCorrectionEvidenceResolver interface {
 	VerifyInvoiceCompensation(ctx context.Context, actor Actor, invoice InvoiceRecord, journalIDs []string) error
 }
 
-type invoicePolicyResolverFunc func(context.Context, string, string, string, int64, time.Time) (InvoiceIssuePolicy, error)
+type invoicePolicyResolverFunc func(context.Context, string, InvoiceSourceSnapshot, string, time.Time) (InvoiceIssuePolicy, error)
 
-func (f invoicePolicyResolverFunc) ResolveInvoiceIssuePolicy(ctx context.Context, tenantID, marketCode, currency string, subtotalMinor int64, at time.Time) (InvoiceIssuePolicy, error) {
-	return f(ctx, tenantID, marketCode, currency, subtotalMinor, at)
+func (f invoicePolicyResolverFunc) ResolveInvoiceIssuePolicy(ctx context.Context, tenantID string, source InvoiceSourceSnapshot, marketCode string, at time.Time) (InvoiceIssuePolicy, error) {
+	return f(ctx, tenantID, source, marketCode, at)
 }
 
 type invoiceIssueRequest struct {
@@ -202,7 +202,7 @@ func (h *Handler) invoicePolicy(
 		return "", nil, nil, ErrInvoicePolicyUnavailable
 	}
 	policy, err := h.InvoicePolicyResolver.ResolveInvoiceIssuePolicy(
-		ctx, actor.TenantID, marketCode, source.OrderCurrency, source.OrderAmountMinor, at,
+		ctx, actor.TenantID, source, marketCode, at,
 	)
 	if err != nil {
 		return "", nil, nil, err
@@ -214,12 +214,12 @@ func (h *Handler) invoicePolicy(
 	inputs := make([]InvoiceTaxInput, len(policy.TaxInputs))
 	for i, input := range policy.TaxInputs {
 		if strings.TrimSpace(input.JurisdictionCode) == "" || strings.TrimSpace(input.TaxCategory) == "" ||
-			strings.TrimSpace(input.ComponentCode) == "" {
+			strings.TrimSpace(input.ComponentCode) == "" || input.TaxableMinor < 0 ||
+			input.TaxableMinor > source.OrderAmountMinor {
 			return "", nil, nil, ErrInvoicePolicyUnavailable
 		}
 		input.MarketID = marketCode
 		input.Currency = source.OrderCurrency
-		input.TaxableMinor = source.OrderAmountMinor
 		input.CalculatedAt = at.UTC()
 		inputs[i] = input
 	}
