@@ -31,7 +31,7 @@ type DispatchCandidate struct {
 // transaction. Authorization, order ownership/state and candidate reads must
 // remain in this transaction for order-scoped dispatch.
 func findDispatchCandidatesTx(ctx context.Context, tx pgx.Tx, tenantID, categoryID, country, region, city, area string,
-	startAt, endAt time.Time) ([]DispatchCandidate, error) {
+	startAt, endAt time.Time, requireVerifiedSkill bool) ([]DispatchCandidate, error) {
 	country = strings.ToUpper(strings.TrimSpace(country))
 	region = strings.TrimSpace(region)
 	city = strings.TrimSpace(city)
@@ -59,11 +59,12 @@ func findDispatchCandidatesTx(ctx context.Context, tx pgx.Tx, tenantID, category
 		)
 		SELECT p.id,p.identity_id,p.display_name
 		FROM provider_profiles p
-		JOIN provider_skills ps ON ps.provider_id=p.id AND ps.category_id=$1 AND ps.verified_at IS NOT NULL
+		JOIN provider_skills ps ON ps.provider_id=p.id AND ps.category_id=$1
 		JOIN provider_service_areas sa ON sa.provider_id=p.id AND sa.active=true
 		JOIN provider_market_memberships pm ON pm.provider_id=p.id AND pm.tenant_id=p.tenant_id AND pm.market_code=sa.market_code AND pm.active=true
 		JOIN markets m ON m.code=sa.market_code AND m.enabled=true
 		WHERE p.active=true AND p.verified_at IS NOT NULL AND p.tenant_id=$8
+		  AND (NOT $9::boolean OR ps.verified_at IS NOT NULL)
 		  AND sa.market_code=$2 AND sa.region_code=$3 AND sa.city_code=$4 AND sa.area_code=$5
 		  AND (SELECT COALESCE(bool_and(enabled),false) FROM ancestors)
 		  AND EXISTS (
@@ -82,7 +83,7 @@ func findDispatchCandidatesTx(ctx context.Context, tx pgx.Tx, tenantID, category
 			  AND tstzrange(b.start_at,b.end_at,'[)') && tstzrange($6,$7,'[)')
 		  )
 		ORDER BY p.id
-	`, categoryID, country, region, city, area, startAt, endAt, tenantID)
+	`, categoryID, country, region, city, area, startAt, endAt, tenantID, requireVerifiedSkill)
 	if err != nil {
 		return nil, err
 	}
@@ -127,23 +128,29 @@ func (s *Store) FindDispatchCandidates(ctx context.Context, actor Actor, categor
 			return nil, err
 		}
 	}
-	candidates, err := findDispatchCandidatesTx(ctx, tx, actor.TenantID, categoryID, country, region, city, area, startAt, endAt)
+	marketID := strings.ToUpper(strings.TrimSpace(country))
+	requireVerifiedSkill := true
+	restricted := false
+	locale := ""
+	if s.TrustRuntime != nil {
+		_, restricted, _ = s.TrustRuntime.Resolve(actor.TenantID, marketID, "", categoryID)
+	}
+	if restricted {
+		var localeErr error
+		locale, _, localeErr = defaultNotificationLocaleTx(ctx, tx, marketID)
+		if localeErr != nil {
+			return nil, localeErr
+		}
+		requireVerifiedSkill = false
+	}
+	candidates, err := findDispatchCandidatesTx(ctx, tx, actor.TenantID, categoryID, country, region, city, area, startAt, endAt, requireVerifiedSkill)
 	if err != nil {
 		return nil, err
 	}
-	marketID := strings.ToUpper(strings.TrimSpace(country))
-	if s.TrustRuntime != nil {
-		_, restricted, _ := s.TrustRuntime.Resolve(actor.TenantID, marketID, "", categoryID)
-		if restricted {
-			locale, _, localeErr := defaultNotificationLocaleTx(ctx, tx, marketID)
-			if localeErr != nil {
-				return nil, localeErr
-			}
-			candidates, err = s.filterTrustDispatchCandidatesTx(ctx, tx, actor.TenantID,
-				marketID, locale, categoryID, candidates)
-			if err != nil {
-				return nil, err
-			}
+	if restricted {
+		candidates, err = s.filterTrustDispatchCandidatesTx(ctx, tx, actor.TenantID, marketID, locale, categoryID, candidates)
+		if err != nil {
+			return nil, err
 		}
 	}
 	if _,err=rankDispatchCandidatesTx(ctx,tx,"",actor.TenantID,country,categoryID,startAt,endAt,candidates,nil);err!=nil { return nil,err }
@@ -242,8 +249,23 @@ func (s *Store) FindDispatchCandidatesForOrder(ctx context.Context, actor Actor,
 	if endAt.IsZero() {
 		endAt = scheduledAt.Add(30 * time.Minute)
 	}
+	marketID := strings.ToUpper(strings.TrimSpace(country))
+	requireVerifiedSkill := true
+	restricted := false
+	locale := ""
+	if s.TrustRuntime != nil {
+		_, restricted, _ = s.TrustRuntime.Resolve(actor.TenantID, marketID, "", categoryID)
+	}
+	if restricted {
+		var localeErr error
+		locale, _, localeErr = defaultNotificationLocaleTx(ctx, tx, marketID)
+		if localeErr != nil {
+			return nil, localeErr
+		}
+		requireVerifiedSkill = false
+	}
 	candidates, err := findDispatchCandidatesTx(ctx, tx, actor.TenantID, categoryID,
-		country, region, city, area, startAt, endAt)
+		country, region, city, area, startAt, endAt, requireVerifiedSkill)
 	if err != nil {
 		return nil, err
 	}
@@ -258,19 +280,10 @@ func (s *Store) FindDispatchCandidatesForOrder(ctx context.Context, actor Actor,
 		for _,candidate:=range candidates { if !previous[candidate.ProviderID] { filtered=append(filtered,candidate) } }
 		candidates=filtered
 	}
-	marketID := strings.ToUpper(strings.TrimSpace(country))
-	if s.TrustRuntime != nil {
-		_, restricted, _ := s.TrustRuntime.Resolve(actor.TenantID, marketID, "", categoryID)
-		if restricted {
-			locale, _, localeErr := defaultNotificationLocaleTx(ctx, tx, marketID)
-			if localeErr != nil {
-				return nil, localeErr
-			}
-			candidates, err = s.filterTrustDispatchCandidatesTx(ctx, tx, actor.TenantID,
-				marketID, locale, categoryID, candidates)
-			if err != nil {
-				return nil, err
-			}
+	if restricted {
+		candidates, err = s.filterTrustDispatchCandidatesTx(ctx, tx, actor.TenantID, marketID, locale, categoryID, candidates)
+		if err != nil {
+			return nil, err
 		}
 	}
 	rankingConfig,rankingErr:=getActiveDispatchRankingConfigTx(ctx,tx,actor.TenantID,marketID,categoryID)

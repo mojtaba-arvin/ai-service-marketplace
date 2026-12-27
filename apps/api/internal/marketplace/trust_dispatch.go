@@ -89,6 +89,7 @@ func (s *Store) trustDispatchEligibleTx(
 		}
 
 		credential := trustCredentialDomainRecord(record)
+		credential.RequiresReview = requirement.RequiresReview
 		advanced, advanceErr := verification.AdvanceCredential(credential, now)
 		if advanceErr != nil {
 			return false, nil

@@ -97,3 +97,8 @@ Implementation scope for parent Issue #640 is complete across the identity found
 - **Identity/session foundation (#226):** closed and integrated.
 
 No universal retention duration, jurisdictional policy, production scheduler, external monitoring provider, or feature acceptance state is inferred. The implementation is complete; production cleanup remains explicitly adopter-controlled.
+
+
+### Professional Academy (PRO-ACADEMY / #714)
+
+The Academy implementation is being integrated through coordinator-allocated migrations 074 and 092. The module publishes immutable localized module/assessment versions; learner submissions are idempotent and concurrency-safe, persist answer digests only, and emit passing evidence to Trust for human review. Academy results do not set feature acceptance, mutate provider skills, or independently authorize dispatch. See [Professional Academy specification](specs/professional-academy.md). Exact-head Repository Verification, PostgreSQL/browser integration, production image builds, Full Compose, CodeQL, dependency review, Work Item Guard, Commit Identity and branch-name checks passed on PR #1129 head `7b217b2a084153935fde38363d8541f0c9e23fd7`; PRO-001 acceptance remains false in `feature_list.json` until the merged main SHA passes post-merge verification; the updated PR head must pass its aggregate `verify` check before merge.

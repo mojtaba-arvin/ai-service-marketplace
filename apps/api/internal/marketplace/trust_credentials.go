@@ -21,6 +21,7 @@ var (
 	ErrTrustCredentialIdempotencyConflict = errors.New("idempotency key was reused for a different credential request")
 	ErrTrustCredentialNotFound = errors.New("trust credential not found")
 	ErrTrustConsentRequired = errors.New("current purpose-specific consent is required")
+	ErrTrustCredentialInternalSource = errors.New("Academy assessment evidence can only be submitted through the internal Academy flow")
 )
 
 type TrustCredentialCheckRequest struct {
@@ -80,6 +81,17 @@ func (s *Store) StartTrustCredentialCheck(
 	idempotencyKey string,
 	evidence *EvidenceService,
 ) (ProfessionalCredentialView, error) {
+	return s.startTrustCredentialCheck(ctx, actor, request, idempotencyKey, evidence, false)
+}
+
+func (s *Store) startTrustCredentialCheck(
+	ctx context.Context,
+	actor Actor,
+	request TrustCredentialCheckRequest,
+	idempotencyKey string,
+	evidence *EvidenceService,
+	internalAcademy bool,
+) (ProfessionalCredentialView, error) {
 	if s == nil || s.DB == nil || actor.Role != RoleProfessional ||
 		strings.TrimSpace(actor.SubjectID) == "" || strings.TrimSpace(actor.TenantID) == "" {
 		return ProfessionalCredentialView{}, ErrForbidden
@@ -106,6 +118,12 @@ func (s *Store) StartTrustCredentialCheck(
 	}
 	if !available {
 		return ProfessionalCredentialView{}, ErrTrustPolicyUnavailable
+	}
+	if requirement.AdapterID == verification.AcademyAssessmentAdapterID && !internalAcademy {
+		return ProfessionalCredentialView{}, ErrTrustCredentialInternalSource
+	}
+	if internalAcademy && requirement.AdapterID != verification.AcademyAssessmentAdapterID {
+		return ProfessionalCredentialView{}, ErrTrustCredentialInternalSource
 	}
 
 	requestHash, err := trustCredentialRequestHash(actor, request, policy, requirement)
@@ -378,11 +396,17 @@ func trustCredentialRequestHash(actor Actor, request TrustCredentialCheckRequest
 		AdapterID string `json:"adapter_id"`
 		Capability string `json:"capability"`
 		ConsentMode string `json:"consent_mode"`
+		RequirementCategoryID string `json:"requirement_category_id"`
+		RecheckAfter string `json:"recheck_after"`
+		ExpiresAfter string `json:"expires_after"`
+		RequiresReview bool `json:"requires_review"`
 	}{
 		TenantID: actor.TenantID, SubjectID: actor.SubjectID, MarketID: request.MarketID,
 		Locale: request.Locale, CategoryID: request.CategoryID, PolicyVersion: policy.PolicyVersion,
 		ServiceRisk: policy.ServiceRisk, CheckID: requirement.CheckID, AdapterID: requirement.AdapterID,
 		Capability: requirement.Capability, ConsentMode: string(requirement.ConsentMode),
+		RequirementCategoryID: requirement.CategoryID, RecheckAfter: requirement.RecheckAfter.String(),
+		ExpiresAfter: requirement.ExpiresAfter.String(), RequiresReview: requirement.RequiresReview,
 	}
 	raw, err := json.Marshal(payload)
 	if err != nil {
@@ -483,4 +507,28 @@ func trustCredentialErrorMessage(err error) string {
 		return ""
 	}
 	return fmt.Sprint(err)
+}
+
+func (s *Store) SubmitAcademyAssessmentEvidence(
+	ctx context.Context,
+	actor Actor,
+	attemptID, marketID, locale, categoryID string,
+	evidence *EvidenceService,
+) (ProfessionalCredentialView, error) {
+	if len(attemptID) != 32 || verification.AcademyCheckID(categoryID) == "" {
+		return ProfessionalCredentialView{}, ErrTrustCredentialIdempotencyConflict
+	}
+	for _, char := range attemptID {
+		if !((char >= '0' && char <= '9') || (char >= 'a' && char <= 'f')) {
+			return ProfessionalCredentialView{}, ErrTrustCredentialIdempotencyConflict
+		}
+	}
+	request := TrustCredentialCheckRequest{
+		MarketID: marketID,
+		Locale: locale,
+		CategoryID: categoryID,
+		CheckID: verification.AcademyCheckID(categoryID),
+	}
+	idempotencyKey := academyAttemptCredentialKey(attemptID, actor.TenantID, actor.SubjectID, marketID, locale, categoryID)
+	return s.startTrustCredentialCheck(ctx, actor, request, idempotencyKey, evidence, true)
 }

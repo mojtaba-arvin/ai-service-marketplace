@@ -12807,6 +12807,254 @@
           }
         ]
       }
+    },
+    "/v1/operator/academy/modules": {
+      "post": {
+        "summary": "Publish an immutable Academy module version",
+        "operationId": "publish_academy_module",
+        "tags": [
+          "Professional Academy"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcademyModulePublishRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Published module version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcademyModuleVersion"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/v1/operator/academy/assessments": {
+      "post": {
+        "summary": "Publish an immutable Academy assessment version",
+        "operationId": "publish_academy_assessment",
+        "tags": [
+          "Professional Academy"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcademyAssessmentPublishRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Published assessment version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcademyAssessment"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/v1/professional/academy/assessments/{assessment_id}/{version}": {
+      "get": {
+        "summary": "Read a published Academy assessment without its answer key",
+        "operationId": "get_professional_academy_assessment",
+        "tags": [
+          "Professional Academy"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Published assessment and module content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcademyAssessmentProjection"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "parameters": [
+          {
+            "name": "assessment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ]
+      }
+    },
+    "/v1/professional/academy/assessments/{assessment_id}/{version}/attempts": {
+      "post": {
+        "summary": "Submit an idempotent Academy assessment attempt",
+        "operationId": "submit_professional_academy_attempt",
+        "tags": [
+          "Professional Academy"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "assessment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcademyAttemptSubmission"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Original result returned for an identical retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcademyAttemptResult"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Scored attempt; passing results create only review-required Trust evidence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcademyAttemptResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -19410,6 +19658,347 @@
         "properties": {
           "config": {
             "$ref": "#/components/schemas/DispatchRankingConfig"
+          }
+        }
+      },
+      "AcademyModulePublishRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "locale",
+          "title",
+          "content"
+        ],
+        "properties": {
+          "module_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$"
+          },
+          "locale": {
+            "type": "string",
+            "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 240
+          },
+          "content": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000000
+          }
+        }
+      },
+      "AcademyModuleVersion": {
+        "type": "object",
+        "required": [
+          "id",
+          "module_id",
+          "version",
+          "locale",
+          "title",
+          "content",
+          "content_sha256",
+          "published_at",
+          "published_by_identity_id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "module_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "locale": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "content_sha256": {
+            "type": "string"
+          },
+          "published_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "published_by_identity_id": {
+            "type": "string"
+          }
+        }
+      },
+      "AcademyQuestionInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "prompt",
+          "option_ids",
+          "correct_option_id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "prompt": {
+            "type": "string",
+            "maxLength": 4000
+          },
+          "option_ids": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 20,
+            "items": {
+              "type": "string"
+            }
+          },
+          "correct_option_id": {
+            "type": "string"
+          }
+        }
+      },
+      "AcademyAssessmentPublishRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "module_id",
+          "module_locale",
+          "module_version",
+          "skill_ids",
+          "pass_threshold_basis_points",
+          "max_attempts",
+          "questions"
+        ],
+        "properties": {
+          "assessment_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$"
+          },
+          "module_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$"
+          },
+          "module_locale": {
+            "type": "string"
+          },
+          "module_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "skill_ids": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            }
+          },
+          "pass_threshold_basis_points": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000
+          },
+          "max_attempts": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "questions": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/AcademyQuestionInput"
+            }
+          }
+        }
+      },
+      "AcademyQuestion": {
+        "type": "object",
+        "required": [
+          "id",
+          "prompt",
+          "option_ids"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "option_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "AcademyAssessment": {
+        "type": "object",
+        "required": [
+          "id",
+          "module_id",
+          "module_version",
+          "version",
+          "skill_ids",
+          "pass_threshold_basis_points",
+          "max_attempts",
+          "questions",
+          "content_sha256",
+          "published_at",
+          "published_by_identity_id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "module_id": {
+            "type": "string"
+          },
+          "module_version": {
+            "type": "integer"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "skill_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "pass_threshold_basis_points": {
+            "type": "integer"
+          },
+          "max_attempts": {
+            "type": "integer"
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AcademyQuestion"
+            }
+          },
+          "content_sha256": {
+            "type": "string"
+          },
+          "published_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "published_by_identity_id": {
+            "type": "string"
+          }
+        }
+      },
+      "AcademyAssessmentProjection": {
+        "type": "object",
+        "required": [
+          "module",
+          "assessment"
+        ],
+        "properties": {
+          "module": {
+            "$ref": "#/components/schemas/AcademyModuleVersion"
+          },
+          "assessment": {
+            "$ref": "#/components/schemas/AcademyAssessment"
+          }
+        }
+      },
+      "AcademyAttemptSubmission": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "market_id",
+          "locale",
+          "answers"
+        ],
+        "properties": {
+          "market_id": {
+            "type": "string",
+            "pattern": "^[A-Z]{2,8}$"
+          },
+          "locale": {
+            "type": "string",
+            "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$"
+          },
+          "answers": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "AcademyAttemptResult": {
+        "type": "object",
+        "required": [
+          "id",
+          "assessment_id",
+          "assessment_version",
+          "attempt_number",
+          "correct_count",
+          "question_count",
+          "score_basis_points",
+          "passed",
+          "submitted_at",
+          "replayed",
+          "trust_evidence_status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "assessment_id": {
+            "type": "string"
+          },
+          "assessment_version": {
+            "type": "integer"
+          },
+          "attempt_number": {
+            "type": "integer"
+          },
+          "correct_count": {
+            "type": "integer"
+          },
+          "question_count": {
+            "type": "integer"
+          },
+          "score_basis_points": {
+            "type": "integer"
+          },
+          "passed": {
+            "type": "boolean"
+          },
+          "submitted_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "replayed": {
+            "type": "boolean"
+          },
+          "trust_evidence_status": {
+            "type": "string",
+            "enum": [
+              "not_applicable",
+              "unavailable",
+              "review_required"
+            ]
+          },
+          "trust_credential_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       }

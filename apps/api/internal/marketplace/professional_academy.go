@@ -12,6 +12,7 @@ import (
 )
 
 var (
+	ErrAcademyAssessmentNotFound = errors.New("academy assessment not found")
 	ErrAcademyInput = errors.New("invalid academy module or assessment")
 	ErrAcademyAttemptConflict = errors.New("assessment idempotency key reused with different content")
 	ErrAcademyAttemptLimit = errors.New("assessment attempt limit reached")
@@ -36,15 +37,15 @@ type AcademyModuleVersionInput struct {
 }
 
 type AcademyModuleVersion struct {
-	ID string
-	ModuleID string
-	Version int64
-	Locale string
-	Title string
-	Content string
-	ContentDigest string
-	PublishedAt time.Time
-	PublishedBy string
+	ID string `json:"id"`
+	ModuleID string `json:"module_id"`
+	Version int64 `json:"version"`
+	Locale string `json:"locale"`
+	Title string `json:"title"`
+	Content string `json:"content"`
+	ContentDigest string `json:"content_sha256"`
+	PublishedAt time.Time `json:"published_at"`
+	PublishedBy string `json:"published_by_identity_id"`
 }
 
 // BuildAcademyModuleVersion snapshots one immutable, publisher-attributed
@@ -94,10 +95,10 @@ func ValidateAcademyModuleSuccessor(previous, next AcademyModuleVersion) error {
 }
 
 type AcademyAssessmentQuestionInput struct {
-	ID string
-	Prompt string
-	OptionIDs []string
-	CorrectOptionID string
+	ID string `json:"id"`
+	Prompt string `json:"prompt"`
+	OptionIDs []string `json:"option_ids"`
+	CorrectOptionID string `json:"correct_option_id"`
 }
 
 type AcademyAssessmentInput struct {
@@ -114,23 +115,23 @@ type AcademyAssessmentInput struct {
 }
 
 type AcademyAssessmentQuestion struct {
-	ID string
-	Prompt string
-	OptionIDs []string
+	ID string `json:"id"`
+	Prompt string `json:"prompt"`
+	OptionIDs []string `json:"option_ids"`
 }
 
 type AcademyAssessment struct {
-	ID string
-	ModuleID string
-	ModuleVersion int64
-	Version int64
-	SkillIDs []string
-	PassThresholdBasisPoints int
-	MaxAttempts int
-	Questions []AcademyAssessmentQuestion
-	ContentDigest string
-	PublishedAt time.Time
-	PublishedBy string
+	ID string `json:"id"`
+	ModuleID string `json:"module_id"`
+	ModuleVersion int64 `json:"module_version"`
+	Version int64 `json:"version"`
+	SkillIDs []string `json:"skill_ids"`
+	PassThresholdBasisPoints int `json:"pass_threshold_basis_points"`
+	MaxAttempts int `json:"max_attempts"`
+	Questions []AcademyAssessmentQuestion `json:"questions"`
+	ContentDigest string `json:"content_sha256"`
+	PublishedAt time.Time `json:"published_at"`
+	PublishedBy string `json:"published_by_identity_id"`
 	correctOptionByQuestion map[string]string
 }
 
@@ -199,6 +200,8 @@ func BuildAcademyAssessment(input AcademyAssessmentInput) (AcademyAssessment, er
 }
 
 type AcademyAttemptInput struct {
+	MarketID string
+	Locale string
 	ID string
 	TenantID string
 	ProfessionalIdentityID string
@@ -211,6 +214,8 @@ type AcademyAttemptInput struct {
 }
 
 type AcademyAssessmentAttempt struct {
+	MarketID string
+	Locale string
 	ID string
 	TenantID string
 	ProfessionalIdentityID string
@@ -274,13 +279,15 @@ func ScoreAcademyAttempt(assessment AcademyAssessment, input AcademyAttemptInput
 	requestPayload, err := json.Marshal(struct {
 		TenantID string
 		ProfessionalIdentityID string
+		MarketID string
+		Locale string
 		AssessmentID string
 		AssessmentVersion int64
 		AssessmentDigest string
 		AttemptNumber int
 		IdempotencyKey string
 		AnswerDigest string
-	}{input.TenantID, input.ProfessionalIdentityID, assessment.ID, assessment.Version,
+	}{input.TenantID, input.ProfessionalIdentityID, input.MarketID, input.Locale, assessment.ID, assessment.Version,
 		assessment.ContentDigest, input.AttemptNumber, input.IdempotencyKey, hex.EncodeToString(answerDigest[:])})
 	if err != nil {
 		return AcademyAssessmentAttempt{}, fmt.Errorf("hash academy attempt: %w", err)
@@ -288,7 +295,7 @@ func ScoreAcademyAttempt(assessment AcademyAssessment, input AcademyAttemptInput
 	requestDigest := sha256.Sum256(requestPayload)
 	score := correctCount * 10000 / len(assessment.Questions)
 	return AcademyAssessmentAttempt{
-		ID: input.ID, TenantID: input.TenantID,
+		ID: input.ID, TenantID: input.TenantID, MarketID: input.MarketID, Locale: input.Locale,
 		ProfessionalIdentityID: input.ProfessionalIdentityID,
 		AssessmentID: assessment.ID, AssessmentVersion: assessment.Version,
 		AttemptNumber: input.AttemptNumber, IdempotencyKey: input.IdempotencyKey,

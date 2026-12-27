@@ -3,6 +3,8 @@ package verification
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,6 +27,12 @@ type RiskBinding struct {
 	MarketID string    `json:"market_id"`
 	ServiceRisk string `json:"service_risk"`
 	CategoryIDs []string `json:"category_ids"`
+	AcademyAssessmentRequired bool `json:"academy_assessment_required,omitempty"`
+}
+
+type riskBinding struct {
+	ServiceRisk string
+	AcademyAssessmentRequired bool
 }
 
 type RequirementConfig struct {
@@ -32,7 +40,10 @@ type RequirementConfig struct {
 	AdapterID string `json:"adapter_id"`
 	Capability string `json:"capability"`
 	ConsentMode ConsentMode `json:"consent_mode"`
+	CategoryID string `json:"category_id,omitempty"`
 	RecheckAfter string `json:"recheck_after"`
+	ExpiresAfter string `json:"expires_after,omitempty"`
+	RequiresReview bool `json:"requires_review,omitempty"`
 }
 
 type PolicyConfig struct {
@@ -78,7 +89,7 @@ type resolvedPolicy struct {
 // or provider defaults are supplied here.
 type Runtime struct {
 	Service Service
-	riskByCategory map[string]string
+	riskByCategory map[string]riskBinding
 	policies map[policyKey]resolvedPolicy
 }
 
@@ -86,15 +97,33 @@ func (r *Runtime) Resolve(tenantRef, marketID, locale, categoryID string) (Polic
 	if r == nil {
 		return Policy{}, false, true
 	}
-	risk, restricted := r.riskByCategory[riskBindingKey(tenantRef, marketID, categoryID)]
+	binding, restricted := r.riskByCategory[riskBindingKey(tenantRef, marketID, categoryID)]
 	if !restricted {
 		return Policy{}, false, true
 	}
-	resolved, ok := r.policies[policyKey{tenant: tenantRef, market: marketID, locale: locale, risk: risk}]
+	resolved, ok := r.policies[policyKey{tenant: tenantRef, market: marketID, locale: locale, risk: binding.ServiceRisk}]
 	if !ok {
 		return Policy{}, true, false
 	}
-	return resolved.Policy, true, resolved.Available
+
+	filtered := make([]Requirement, 0, len(resolved.Policy.Requirements))
+	academyRequirementFound := false
+	for _, requirement := range resolved.Policy.Requirements {
+		if requirement.CategoryID == "" || requirement.CategoryID == categoryID {
+			filtered = append(filtered, requirement)
+		}
+		if requirement.AdapterID == AcademyAssessmentAdapterID &&
+			requirement.CategoryID == categoryID &&
+			requirement.CheckID == AcademyCheckID(categoryID) {
+			academyRequirementFound = true
+		}
+	}
+	if len(filtered) == 0 || (binding.AcademyAssessmentRequired && !academyRequirementFound) {
+		return Policy{}, true, false
+	}
+	policy := resolved.Policy
+	policy.Requirements = filtered
+	return policy, true, resolved.Available
 }
 
 func (r *Runtime) Requirement(tenantRef, marketID, locale, categoryID, checkID string) (Policy, Requirement, bool, bool) {
@@ -103,7 +132,7 @@ func (r *Runtime) Requirement(tenantRef, marketID, locale, categoryID, checkID s
 		return policy, Requirement{}, restricted, available
 	}
 	for _, requirement := range policy.Requirements {
-		if requirement.CheckID == checkID {
+		if requirement.CheckID == checkID && (requirement.CategoryID == "" || requirement.CategoryID == categoryID) {
 			return policy, requirement, true, true
 		}
 	}
@@ -124,7 +153,8 @@ func (r *Runtime) UnavailablePolicyCount() int {
 	// cannot be served. Count each tenant/market/risk scope once so startup
 	// diagnostics do not imply that an empty policy list is healthy.
 	missing := make(map[string]struct{})
-	for bindingKey, risk := range r.riskByCategory {
+	for bindingKey, binding := range r.riskByCategory {
+		risk := binding.ServiceRisk
 		parts := strings.Split(bindingKey, "\x00")
 		if len(parts) != 3 {
 			continue
@@ -139,9 +169,40 @@ func (r *Runtime) UnavailablePolicyCount() int {
 		}
 		if !hasPolicy {
 			missing[scopeKey] = struct{}{}
+			continue
+		}
+		if binding.AcademyAssessmentRequired {
+			hasAcademyRequirement := false
+			for key, resolved := range r.policies {
+				if key.tenant != parts[0] || key.market != parts[1] || key.risk != risk {
+					continue
+				}
+				for _, requirement := range resolved.Policy.Requirements {
+					if requirement.AdapterID == AcademyAssessmentAdapterID &&
+						requirement.CategoryID == parts[2] &&
+						requirement.CheckID == AcademyCheckID(parts[2]) {
+						hasAcademyRequirement = true
+						break
+					}
+				}
+				if hasAcademyRequirement {
+					break
+				}
+			}
+			if !hasAcademyRequirement {
+				missing[scopeKey] = struct{}{}
+			}
 		}
 	}
 	return count + len(missing)
+}
+
+func AcademyCheckID(categoryID string) string {
+	if !categoryIDPattern.MatchString(categoryID) {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(categoryID))
+	return "academy_" + hex.EncodeToString(sum[:24])
 }
 
 func riskBindingKey(tenantRef, marketID, categoryID string) string {
@@ -156,7 +217,7 @@ func riskBindingKey(tenantRef, marketID, categoryID string) string {
 func LoadRuntime(ctx context.Context, db marketconfig.Queryer, raw string, adapters map[string]Adapter) (*Runtime, error) {
 	runtime := &Runtime{
 		Service: Service{Adapters: adapters},
-		riskByCategory: make(map[string]string),
+		riskByCategory: make(map[string]riskBinding),
 		policies: make(map[policyKey]resolvedPolicy),
 	}
 	if strings.TrimSpace(raw) == "" {
@@ -188,7 +249,7 @@ func LoadRuntime(ctx context.Context, db marketconfig.Queryer, raw string, adapt
 			if _, exists := runtime.riskByCategory[key]; exists {
 				return nil, fmt.Errorf("%w: duplicate category risk binding", ErrInvalidRuntimeConfig)
 			}
-			runtime.riskByCategory[key] = binding.ServiceRisk
+			runtime.riskByCategory[key] = riskBinding{ServiceRisk: binding.ServiceRisk, AcademyAssessmentRequired: binding.AcademyAssessmentRequired}
 		}
 	}
 
@@ -216,12 +277,29 @@ func LoadRuntime(ctx context.Context, db marketconfig.Queryer, raw string, adapt
 			if err != nil || interval <= 0 {
 				return nil, fmt.Errorf("%w: every recheck interval must be explicitly configured and positive", ErrInvalidRuntimeConfig)
 			}
+			var expiresAfter time.Duration
+			if strings.TrimSpace(configured.ExpiresAfter) != "" {
+				expiresAfter, err = time.ParseDuration(strings.TrimSpace(configured.ExpiresAfter))
+				if err != nil || expiresAfter <= 0 {
+					return nil, fmt.Errorf("%w: configured expiry must be explicitly positive", ErrInvalidRuntimeConfig)
+				}
+			}
+			if configured.AdapterID == AcademyAssessmentAdapterID &&
+				(!categoryIDPattern.MatchString(configured.CategoryID) ||
+					configured.CheckID != AcademyCheckID(configured.CategoryID) ||
+					configured.Capability != AcademyAssessmentCapability ||
+					expiresAfter <= 0 || !configured.RequiresReview) {
+				return nil, fmt.Errorf("%w: Academy checks require a category-scoped check ID, explicit expiry, and human review", ErrInvalidRuntimeConfig)
+			}
 			requirements = append(requirements, Requirement{
 				CheckID: configured.CheckID,
 				AdapterID: configured.AdapterID,
 				Capability: configured.Capability,
 				ConsentMode: configured.ConsentMode,
+				CategoryID: configured.CategoryID,
 				RecheckAfter: interval,
+				ExpiresAfter: expiresAfter,
+				RequiresReview: configured.RequiresReview,
 			})
 		}
 		policy := Policy{
@@ -238,7 +316,7 @@ func LoadRuntime(ctx context.Context, db marketconfig.Queryer, raw string, adapt
 	for key := range policyKeys {
 		matchedRisk := false
 		for bindingKey, risk := range runtime.riskByCategory {
-			if risk != key.risk {
+			if risk.ServiceRisk != key.risk {
 				continue
 			}
 			parts := strings.Split(bindingKey, "\x00")
