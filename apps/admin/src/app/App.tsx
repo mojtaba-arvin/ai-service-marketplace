@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { adminRoutes, resolveAdminRoute, type AdminRoute } from "./routes";
+import FeatureFlagsPage from "../features/feature-flags/FeatureFlagsPage";
 
 function useAdminRoute(): [AdminRoute, (path: string) => void] {
   const [pathname, setPathname] = useState(() => window.location.pathname);
@@ -107,25 +108,6 @@ function OverviewPage({ navigate }: { navigate: (path: string) => void }) {
   );
 }
 
-function FeatureFlagsPage() {
-  return (
-    <>
-      <div className="page-intro">
-        <div><p className="eyebrow">CONFIGURATION / ROLLOUT</p><h1>Feature flags</h1><p className="subtitle">Tenant-owned defaults with explicit market and category overrides.</p></div>
-        <span className="status-pill">Integration pending</span>
-      </div>
-      <section className="notice-panel" aria-live="polite">
-        <div className="notice-icon" aria-hidden="true">◈</div>
-        <div><p className="notice-title">No configuration has been loaded</p><p className="notice-body">The server-side feature-flag API, persisted grant and migration are not yet integrated. This page intentionally shows no sample values and exposes no write controls until authoritative data and authorization are available.</p><div className="notice-meta"><span>Read state: unavailable</span><span>Write state: disabled</span></div></div>
-      </section>
-      <section className="principle-grid">
-        <article><span>01</span><h3>Tenant isolated</h3><p>Tenant identity comes from the authenticated server session, never from a form field.</p></article>
-        <article><span>02</span><h3>Explicit precedence</h3><p>Category override, then market override, then the tenant default.</p></article>
-        <article><span>03</span><h3>Audited changes</h3><p>Version checks, a required reason and append-only audit must commit together.</p></article>
-      </section>
-    </>
-  );
-}
 
 function MarketsPage() {
   return (
