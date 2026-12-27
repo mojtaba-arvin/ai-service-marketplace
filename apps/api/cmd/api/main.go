@@ -97,7 +97,9 @@ func main() {
 	if strings.TrimSpace(os.Getenv("CONSENT_POLICIES_JSON")) == "" {
 		log.Printf("CONSENT_POLICIES_JSON is not configured; purpose-specific consent operations fail closed")
 	}
-	trustRuntime, err := verification.LoadRuntime(ctx, pool, os.Getenv("TRUST_VERIFICATION_CONFIG_JSON"), map[string]verification.Adapter{})
+	trustRuntime, err := verification.LoadRuntime(ctx, pool, os.Getenv("TRUST_VERIFICATION_CONFIG_JSON"), map[string]verification.Adapter{
+		"academy_assessment": marketplace.NewAcademyAssessmentAdapter(pool),
+	})
 	if err != nil {
 		log.Fatalf("configure trust credential verification: %v", err)
 	}

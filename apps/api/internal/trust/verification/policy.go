@@ -26,7 +26,40 @@ var (
 	ErrInvalidReview = errors.New("invalid credential review")
 )
 
-var identifierPattern = regexp.MustCompile(`^[a-z][a-z0-9._-]{0,63}$`)
+var identifierPattern = regexp.MustCompile(`^[a-z][a-z0-9._-]{0,63}// Package verification contains provider-neutral credential review rules.
+// Persistence, HTTP registration, and operator authorization remain at the owning
+// application boundary; this package never stores raw identity documents.
+package verification
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/marketconfig"
+)
+
+var (
+	ErrInvalidPolicy = errors.New("invalid credential verification policy")
+	ErrConsentRequired = errors.New("valid consent evidence is required")
+	ErrProviderUnavailable = errors.New("configured verification provider is unavailable")
+	ErrInvalidProviderResult = errors.New("invalid verification provider result")
+	ErrCredentialNotDispatchable = errors.New("credential is not eligible for restricted dispatch")
+	ErrCredentialExpired = errors.New("credential evidence has expired")
+	ErrCredentialReviewDue = errors.New("credential review is due")
+	ErrReviewUnauthorized = errors.New("authorized human review is required")
+	ErrInvalidReview = errors.New("invalid credential review")
+)
+
+)
+
+const (
+	AcademyAssessmentAdapterID = "academy_assessment"
+	AcademyAssessmentCapability = "academy-assessment"
+)
 
 type ConsentMode string
 
@@ -40,7 +73,10 @@ type Requirement struct {
 	AdapterID string
 	Capability string
 	ConsentMode ConsentMode
+	CategoryID string
 	RecheckAfter time.Duration
+	ExpiresAfter time.Duration
+	RequiresReview bool
 }
 
 type Policy struct {
@@ -71,8 +107,16 @@ func (p Policy) Validate(registry *marketconfig.Registry, matrix *marketconfig.M
 		if !identifierPattern.MatchString(requirement.CheckID) ||
 			!identifierPattern.MatchString(requirement.AdapterID) ||
 			!identifierPattern.MatchString(requirement.Capability) ||
-			requirement.RecheckAfter <= 0 ||
+			requirement.RecheckAfter <= 0 || requirement.ExpiresAfter < 0 ||
+			(requirement.CategoryID != "" && !categoryIDPattern.MatchString(requirement.CategoryID)) ||
 			(requirement.ConsentMode != ConsentRequired && requirement.ConsentMode != ConsentNotRequired) {
+			return ErrInvalidPolicy
+		}
+		if requirement.AdapterID == AcademyAssessmentAdapterID &&
+			(!categoryIDPattern.MatchString(requirement.CategoryID) ||
+				requirement.CheckID != AcademyCheckID(requirement.CategoryID) ||
+				requirement.Capability != AcademyAssessmentCapability ||
+				requirement.ExpiresAfter <= 0 || !requirement.RequiresReview) {
 			return ErrInvalidPolicy
 		}
 		if _, exists := seen[requirement.CheckID]; exists {
@@ -108,12 +152,15 @@ func (c Consent) valid(subjectRef, purpose string, now time.Time) bool {
 // adapters must not receive raw identity documents or unnecessary profile data.
 type Request struct {
 	IdempotencyKey string
+	TenantRef string
 	SubjectRef string
 	MarketID string
 	Locale string
+	CategoryID string
 	PolicyVersion string
 	ServiceRisk string
 	CheckID string
+	CheckedAt time.Time
 	ConsentEvidenceRef string
 }
 
@@ -167,6 +214,7 @@ type Event struct {
 type Credential struct {
 	TenantRef string
 	SubjectRef string
+	RequiresReview bool
 	MarketID string
 	Locale string
 	PolicyVersion string
@@ -222,12 +270,15 @@ func (s Service) RunCheck(ctx context.Context, policy Policy, requirement Requir
 	}
 	request := Request{
 		IdempotencyKey: idempotencyKey,
+		TenantRef: policy.TenantRef,
 		SubjectRef: subjectRef,
 		MarketID: policy.MarketID,
 		Locale: policy.Locale,
+		CategoryID: requirement.CategoryID,
 		PolicyVersion: policy.PolicyVersion,
 		ServiceRisk: policy.ServiceRisk,
 		CheckID: requirement.CheckID,
+		CheckedAt: now,
 	}
 	if consent != nil && requirement.ConsentMode == ConsentRequired {
 		request.ConsentEvidenceRef = consent.EvidenceRef
@@ -235,6 +286,9 @@ func (s Service) RunCheck(ctx context.Context, policy Policy, requirement Requir
 	result, err := adapter.Check(ctx, request)
 	if err != nil {
 		return Credential{}, err
+	}
+	if result.ExpiresAt.IsZero() && requirement.ExpiresAfter > 0 && !result.CheckedAt.IsZero() {
+		result.ExpiresAt = result.CheckedAt.Add(requirement.ExpiresAfter)
 	}
 	if requirement.ConsentMode == ConsentRequired && consent.GrantedAt.After(result.CheckedAt) {
 		return Credential{}, ErrConsentRequired
@@ -245,6 +299,9 @@ func (s Service) RunCheck(ctx context.Context, policy Policy, requirement Requir
 	status := StatusVerified
 	switch result.Outcome {
 	case OutcomeClear:
+		if requirement.RequiresReview {
+			status = StatusReviewRequired
+		}
 	case OutcomeAdverse:
 		status = StatusReviewRequired
 	case OutcomeFailed:
@@ -266,6 +323,7 @@ func (s Service) RunCheck(ctx context.Context, policy Policy, requirement Requir
 		ServiceRisk: policy.ServiceRisk,
 		CheckID: requirement.CheckID,
 		AdapterID: requirement.AdapterID,
+		RequiresReview: requirement.RequiresReview,
 		Status: status,
 		ProviderOutcome: result.Outcome,
 		EvidenceRef: result.EvidenceRef,
@@ -411,8 +469,16 @@ func EvaluateDispatch(policy Policy, credentials []Credential, now time.Time) er
 		if !identifierPattern.MatchString(requirement.CheckID) ||
 			!identifierPattern.MatchString(requirement.AdapterID) ||
 			!identifierPattern.MatchString(requirement.Capability) ||
-			requirement.RecheckAfter <= 0 ||
+			requirement.RecheckAfter <= 0 || requirement.ExpiresAfter < 0 ||
+			(requirement.CategoryID != "" && !categoryIDPattern.MatchString(requirement.CategoryID)) ||
 			(requirement.ConsentMode != ConsentRequired && requirement.ConsentMode != ConsentNotRequired) {
+			return ErrInvalidPolicy
+		}
+		if requirement.AdapterID == AcademyAssessmentAdapterID &&
+			(!categoryIDPattern.MatchString(requirement.CategoryID) ||
+				requirement.CheckID != AcademyCheckID(requirement.CategoryID) ||
+				requirement.Capability != AcademyAssessmentCapability ||
+				requirement.ExpiresAfter <= 0 || !requirement.RequiresReview) {
 			return ErrInvalidPolicy
 		}
 		if _, exists := seenRequirements[requirement.CheckID]; exists {
@@ -453,7 +519,7 @@ func EvaluateDispatch(policy Policy, credentials []Credential, now time.Time) er
 			credential.ExpiresAt.IsZero() || !credential.ExpiresAt.After(credential.CheckedAt) ||
 			credential.ReviewDueAt.IsZero() || !credential.ReviewDueAt.After(credential.CheckedAt) ||
 			credential.ReviewDueAt.After(credential.ExpiresAt) ||
-			((credential.ProviderOutcome == OutcomeAdverse || credential.ProviderOutcome == OutcomeFailed) &&
+			((credential.ProviderOutcome == OutcomeAdverse || credential.ProviderOutcome == OutcomeFailed || requirement.RequiresReview) &&
 				(credential.ReviewerRef == "" || strings.TrimSpace(credential.DecisionReason) == "")) {
 			return ErrCredentialNotDispatchable
 		}

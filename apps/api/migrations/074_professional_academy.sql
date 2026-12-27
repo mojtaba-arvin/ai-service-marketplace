@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS academy_module_versions (
     tenant_id text NOT NULL,
     id text NOT NULL CHECK (id ~ '^[0-9a-f]{32}$'),
     module_id text NOT NULL,
-    version integer NOT NULL CHECK (version > 0),
+    version bigint NOT NULL CHECK (version > 0),
     locale text NOT NULL CHECK (locale ~ '^[a-z]{2,3}(-[A-Z]{2})?$'),
     title text NOT NULL CHECK (length(btrim(title)) BETWEEN 1 AND 240),
     content text NOT NULL CHECK (length(content) BETWEEN 1 AND 1000000),
@@ -30,10 +30,10 @@ CREATE INDEX IF NOT EXISTS academy_module_versions_tenant_locale_published_idx
 CREATE TABLE IF NOT EXISTS academy_assessments (
     tenant_id text NOT NULL,
     id text NOT NULL CHECK (id ~ '^[0-9a-f]{32}$'),
-    version integer NOT NULL CHECK (version > 0),
+    version bigint NOT NULL CHECK (version > 0),
     module_id text NOT NULL,
     module_locale text NOT NULL CHECK (module_locale ~ '^[a-z]{2,3}(-[A-Z]{2})?$'),
-    module_version integer NOT NULL CHECK (module_version > 0),
+    module_version bigint NOT NULL CHECK (module_version > 0),
     pass_threshold_basis_points integer NOT NULL CHECK (pass_threshold_basis_points BETWEEN 1 AND 10000),
     max_attempts integer NOT NULL CHECK (max_attempts > 0),
     content_sha256 char(64) NOT NULL CHECK (content_sha256 ~ '^[0-9a-f]{64}$'),
@@ -51,8 +51,8 @@ CREATE INDEX IF NOT EXISTS academy_assessments_tenant_module_published_idx
 CREATE TABLE IF NOT EXISTS academy_assessment_skills (
     tenant_id text NOT NULL,
     assessment_id text NOT NULL,
-    assessment_version integer NOT NULL,
-    category_id text NOT NULL CHECK (length(btrim(category_id)) BETWEEN 1 AND 120),
+    assessment_version bigint NOT NULL,
+    category_id text NOT NULL CHECK (length(btrim(category_id)) BETWEEN 1 AND 120 AND category_id = btrim(category_id)),
     PRIMARY KEY (tenant_id, assessment_id, assessment_version, category_id),
     FOREIGN KEY (tenant_id, assessment_id, assessment_version)
         REFERENCES academy_assessments(tenant_id, id, version) ON DELETE RESTRICT,
@@ -66,14 +66,15 @@ CREATE INDEX IF NOT EXISTS academy_assessment_skills_category_idx
 CREATE TABLE IF NOT EXISTS academy_assessment_questions (
     tenant_id text NOT NULL,
     assessment_id text NOT NULL,
-    assessment_version integer NOT NULL,
-    question_id text NOT NULL CHECK (question_id ~ '^[a-z0-9][a-z0-9._:-]{0,119}$'),
+    assessment_version bigint NOT NULL,
+    question_id text NOT NULL CHECK (length(btrim(question_id)) BETWEEN 1 AND 120 AND question_id = btrim(question_id)),
     prompt text NOT NULL CHECK (length(btrim(prompt)) BETWEEN 1 AND 4000),
     option_ids jsonb NOT NULL CHECK (
-        jsonb_typeof(option_ids) = 'array'
-        AND jsonb_array_length(option_ids) BETWEEN 2 AND 20
+        CASE WHEN jsonb_typeof(option_ids) = 'array'
+        THEN jsonb_array_length(option_ids) BETWEEN 2 AND 20
+        ELSE false END
     ),
-    correct_option_id text NOT NULL CHECK (length(btrim(correct_option_id)) BETWEEN 1 AND 120),
+    correct_option_id text NOT NULL CHECK (length(btrim(correct_option_id)) BETWEEN 1 AND 120 AND correct_option_id = btrim(correct_option_id)),
     sort_order integer NOT NULL CHECK (sort_order > 0),
     PRIMARY KEY (tenant_id, assessment_id, assessment_version, question_id),
     UNIQUE (tenant_id, assessment_id, assessment_version, sort_order),
@@ -87,9 +88,9 @@ CREATE TABLE IF NOT EXISTS academy_attempts (
     tenant_id text NOT NULL REFERENCES tenants(id) ON DELETE RESTRICT,
     professional_identity_id text NOT NULL REFERENCES phone_identities(id) ON DELETE RESTRICT,
     assessment_id text NOT NULL,
-    assessment_version integer NOT NULL,
+    assessment_version bigint NOT NULL,
     attempt_number integer NOT NULL CHECK (attempt_number > 0),
-    idempotency_key text NOT NULL CHECK (length(idempotency_key) BETWEEN 1 AND 120),
+    idempotency_key text NOT NULL CHECK (length(idempotency_key) BETWEEN 1 AND 120 AND idempotency_key = btrim(idempotency_key)),
     request_sha256 char(64) NOT NULL CHECK (request_sha256 ~ '^[0-9a-f]{64}$'),
     answer_sha256 char(64) NOT NULL CHECK (answer_sha256 ~ '^[0-9a-f]{64}$'),
     assessment_content_sha256 char(64) NOT NULL CHECK (assessment_content_sha256 ~ '^[0-9a-f]{64}$'),
