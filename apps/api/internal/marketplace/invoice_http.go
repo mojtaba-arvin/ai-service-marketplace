@@ -431,7 +431,7 @@ func (h *Handler) serveFinanceInvoices(w http.ResponseWriter, r *http.Request) b
 			writeInvoiceError(w, createErr)
 			return true
 		}
-		writeJSON(w, http.StatusCreated, record)
+		writeJSON(w, http.StatusCreated, invoiceSnapshotDTO(record))
 		return true
 	}
 	writeError(w, http.StatusNotFound, "invoice route not found")
