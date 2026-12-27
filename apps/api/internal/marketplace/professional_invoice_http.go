@@ -100,11 +100,8 @@ func (h *Handler) requestProfessionalInvoice(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	input := InvoiceBuildInput{
-		ID: invoiceID, TenantID: actor.TenantID, IssuerReference: issuerReference,
-		CustomerReference: source.CustomerReference, SourceOrderID: source.OrderID,
-		PriceVersionID: source.PriceVersionID, Version: 1, IssuedAt: at,
-		IdempotencyKey: request.IdempotencyKey, Currency: source.OrderCurrency,
-		SubtotalMinor: source.OrderAmountMinor, Lines: source.Lines, TaxInputs: taxInputs, Source: source,
+		ID: invoiceID, IdempotencyKey: request.IdempotencyKey, Version: 1,
+		IssuedAt: at, IssuerReference: issuerReference, Source: source, TaxInputs: taxInputs,
 	}
 	record, err := h.Store.CreateProfessionalInvoiceRequest(
 		r.Context(), actor, input, attributionID, paymentOperationID, journalID,
