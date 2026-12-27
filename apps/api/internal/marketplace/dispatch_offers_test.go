@@ -192,7 +192,11 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	if _,err=store.AcceptDispatchOffer(ctx,wrongTenantProfessional,offers[0].ID); !errors.Is(err,ErrForbidden) {
 		t.Fatalf("professional from another tenant must not accept an offer: %v",err)
 	}
-	if _,err=store.AcceptDispatchOffer(ctx,proB,offers[0].ID); !errors.Is(err,ErrForbidden) {
+	sameTenantWrongProfessional := proA
+	if offers[0].ProviderID == providerA.ID {
+		sameTenantWrongProfessional = proB
+	}
+	if _,err=store.AcceptDispatchOffer(ctx,sameTenantWrongProfessional,offers[0].ID); !errors.Is(err,ErrForbidden) {
 		t.Fatalf("a different professional in the same tenant must not accept another professional's offer: %v",err)
 	}
 	if _,err=pool.Exec(ctx,`UPDATE dispatch_rounds SET round_no=round_no+1 WHERE id=$1`,offers[0].RoundID); err==nil {
