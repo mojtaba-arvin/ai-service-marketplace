@@ -3,7 +3,7 @@
 **Coordinator:** Issue #232  
 **Current protected main at allocation review (2026-12-28):** `main` — `f4be4b09de5d5308aaca99b0b7523878158b6429`  
 **Verified migration registry:** migrations 001–092 are present on main; `apps/api/cmd/migrate/main.go` registers all 92 exactly once. No new migration or runner entry is needed for the current Finance invoice HTTP slice.  
-**Exclusive shared-path allocation:** #753 owns the invoice HTTP registration in `apps/api/internal/marketplace/http.go` and the invoice paths/schemas in `packages/contracts/openapi.v1.json`, recorded in coordinator issue #232 comment 8131851590. Its module-private handler/store/tests and Finance docs are on `work/issue-753-execution` based on the exact main SHA above. No other open PR or non-default branch existed at allocation time.  
+**Exclusive shared-path allocation:** #753 owns the invoice HTTP registration in `apps/api/internal/marketplace/http.go` and the invoice paths/schemas in `packages/contracts/openapi.v1.json`, recorded in coordinator issue #232 comment 8131851590. Its module-private handler/store/tests and Finance docs are on `work/issue-753-execution` in PR #1132, based on the exact main SHA above. No other open PR or non-default branch existed at allocation time.  
 **Next allocation:** no subsequent shared route/OpenAPI/migration allocation is authorized until #753 merges and #232 re-reads the exact main SHA, migration directory/runner, fixtures, grants/action allowlists, route registry, OpenAPI and dependency graph.  
 **Policy:** one shared migration/HTTP registration/OpenAPI integration at a time; module-private work may proceed in parallel only outside coordinator-owned paths.
 
