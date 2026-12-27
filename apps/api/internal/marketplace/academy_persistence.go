@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
 	"strings"
 	"time"
 
@@ -13,56 +12,31 @@ import (
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/trust/verification"
 )
 
-var (
-	academyDBIDPattern = regexp.MustCompile(`^[0-9a-f]{32}package marketplace
 
-import (
-	"context"
-	"encoding/json"
-	"errors"
-	"fmt"
-	"regexp"
-	"strings"
-	"time"
+func academyValidDBID(value string) bool {
+	if len(value) != 32 { return false }
+	for _, r := range value {
+		if !((r >= '0' && r <= '9') || (r >= 'a' && r <= 'f')) { return false }
+	}
+	return true
+}
 
-	"github.com/jackc/pgx/v5"
-	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/trust/verification"
-)
+func academyValidLocale(value string) bool {
+	parts := strings.Split(value, "-")
+	if len(parts) < 1 || len(parts) > 2 || len(parts[0]) < 2 || len(parts[0]) > 3 { return false }
+	for _, r := range parts[0] { if r < 'a' || r > 'z' { return false } }
+	if len(parts) == 2 {
+		if len(parts[1]) != 2 { return false }
+		for _, r := range parts[1] { if r < 'A' || r > 'Z' { return false } }
+	}
+	return true
+}
 
-)
-	academyDBLocalePattern = regexp.MustCompile(`^[a-z]{2,3}(-[A-Z]{2})?package marketplace
-
-import (
-	"context"
-	"encoding/json"
-	"errors"
-	"fmt"
-	"regexp"
-	"strings"
-	"time"
-
-	"github.com/jackc/pgx/v5"
-	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/trust/verification"
-)
-
-)
-	academyDBMarketPattern = regexp.MustCompile(`^[A-Z]{2,8}package marketplace
-
-import (
-	"context"
-	"encoding/json"
-	"errors"
-	"fmt"
-	"regexp"
-	"strings"
-	"time"
-
-	"github.com/jackc/pgx/v5"
-	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/trust/verification"
-)
-
-)
-)
+func academyValidMarketCode(value string) bool {
+	if len(value) < 2 || len(value) > 8 { return false }
+	for _, r := range value { if r < 'A' || r > 'Z' { return false } }
+	return true
+}
 
 type AcademyModulePublishRequest struct {
 	ModuleID string `json:"module_id,omitempty"`
@@ -110,8 +84,7 @@ type AcademyAssessmentProjection struct {
 
 func (s *Store) PublishAcademyModuleVersion(ctx context.Context, actor Actor, input AcademyModulePublishRequest) (AcademyModuleVersion, error) {
 	if s == nil || s.DB == nil || actor.Role != RoleOperator || actor.SubjectID == "" || actor.TenantID == "" ||
-		strings.TrimSpace(input.Locale) != input.Locale || !academyDBLocalePattern.MatchString(input.Locale) ||
-		strings.TrimSpace(input.ModuleID) != input.ModuleID || (input.ModuleID != "" && !academyDBIDPattern.MatchString(input.ModuleID)) || strings.TrimSpace(input.Title) != input.Title ||
+		strings.TrimSpace(input.Locale) != input.Locale || !academyValidLocale(input.Locale) || strings.TrimSpace(input.Title) != input.Title ||
 		strings.TrimSpace(input.Content) != input.Content {
 		return AcademyModuleVersion{}, ErrAcademyInput
 	}
@@ -121,6 +94,7 @@ func (s *Store) PublishAcademyModuleVersion(ctx context.Context, actor Actor, in
 	if err = authorizeOperatorTx(ctx, tx, actor, Resource{TenantID: actor.TenantID}, ActionAcademyPublish); err != nil {
 		return AcademyModuleVersion{}, err
 	}
+	if input.ModuleID != "" && (!academyValidDBID(input.ModuleID) || strings.TrimSpace(input.ModuleID) != input.ModuleID) { return AcademyModuleVersion{}, ErrAcademyInput }
 	moduleID := strings.TrimSpace(input.ModuleID)
 	if moduleID == "" {
 		moduleID, err = newID()
@@ -161,9 +135,8 @@ func (s *Store) PublishAcademyModuleVersion(ctx context.Context, actor Actor, in
 
 func (s *Store) PublishAcademyAssessment(ctx context.Context, actor Actor, input AcademyAssessmentPublishRequest) (AcademyAssessment, error) {
 	if s == nil || s.DB == nil || actor.Role != RoleOperator || actor.SubjectID == "" || actor.TenantID == "" ||
-		strings.TrimSpace(input.ModuleID) != input.ModuleID || !academyDBIDPattern.MatchString(input.ModuleID) ||
-		strings.TrimSpace(input.ModuleLocale) != input.ModuleLocale || !academyDBLocalePattern.MatchString(input.ModuleLocale) ||
-		strings.TrimSpace(input.AssessmentID) != input.AssessmentID || (input.AssessmentID != "" && !academyDBIDPattern.MatchString(input.AssessmentID)) || input.ModuleVersion < 1 {
+		strings.TrimSpace(input.ModuleID) != input.ModuleID || !academyValidDBID(input.ModuleID) || strings.TrimSpace(input.ModuleLocale) != input.ModuleLocale || !academyValidLocale(input.ModuleLocale) ||
+		input.ModuleVersion < 1 {
 		return AcademyAssessment{}, ErrAcademyInput
 	}
 	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
@@ -182,6 +155,7 @@ func (s *Store) PublishAcademyAssessment(ctx context.Context, actor Actor, input
 		if errors.Is(err,pgx.ErrNoRows) { return AcademyAssessment{},ErrAcademyInput }
 		return AcademyAssessment{},err
 	}
+	if input.AssessmentID != "" && (!academyValidDBID(input.AssessmentID) || strings.TrimSpace(input.AssessmentID) != input.AssessmentID) { return AcademyAssessment{}, ErrAcademyInput }
 	assessmentID := strings.TrimSpace(input.AssessmentID)
 	if assessmentID == "" {
 		assessmentID,err = newID()
@@ -220,7 +194,7 @@ func (s *Store) PublishAcademyAssessment(ctx context.Context, actor Actor, input
 }
 
 func (s *Store) GetAcademyAssessment(ctx context.Context, tenantID, assessmentID string, version int64) (AcademyAssessmentProjection,error) {
-	if s==nil||s.DB==nil||tenantID==""||!academyDBIDPattern.MatchString(assessmentID)||version<1{return AcademyAssessmentProjection{},ErrAcademyInput}
+	if s==nil||s.DB==nil||tenantID==""||!academyValidDBID(assessmentID)||version<1{return AcademyAssessmentProjection{},ErrAcademyInput}
 	var module AcademyModuleVersion
 	var assessment AcademyAssessment
 	err:=s.DB.QueryRow(ctx,`
@@ -262,7 +236,7 @@ func (s *Store) GetAcademyAssessment(ctx context.Context, tenantID, assessmentID
 
 func (s *Store) SubmitAcademyAttempt(ctx context.Context, actor Actor, assessmentID string, version int64, submission AcademyAttemptSubmission, idempotencyKey string, evidence *EvidenceService) (AcademyAttemptResult,error) {
 	if s==nil||s.DB==nil||actor.Role!=RoleProfessional||actor.SubjectID==""||actor.TenantID==""||
-		!academyDBIDPattern.MatchString(assessmentID)||version<1||!academyDBMarketPattern.MatchString(submission.MarketID)||!academyDBLocalePattern.MatchString(submission.Locale)||strings.TrimSpace(idempotencyKey)!=idempotencyKey||len(idempotencyKey)<1||len(idempotencyKey)>120||
+		!academyValidDBID(assessmentID)||version<1||!academyValidMarketCode(submission.MarketID)||!academyValidLocale(submission.Locale)||strings.TrimSpace(idempotencyKey)!=idempotencyKey||len(idempotencyKey)<1||len(idempotencyKey)>120||
 		strings.TrimSpace(submission.MarketID)!=submission.MarketID||strings.TrimSpace(submission.Locale)!=submission.Locale {
 		return AcademyAttemptResult{},ErrAcademyInput
 	}
