@@ -4,7 +4,7 @@
 **Integration issue:** #714  
 **Shared-path coordinator:** #232  
 **Migrations:** 074 (Academy persistence), 092 (dedicated `academy:publish` grant)  
-**Status:** implementation in PR #1129; exact-head CI and integration validation pending.
+**Status:** implementation in PR #1129; exact-head Repository Verification, PostgreSQL/browser integration, production image, Full Compose, CodeQL, dependency review and branch/identity guards passed on `7b217b2a084153935fde38363d8541f0c9e23fd7`; aggregate `verify` and post-merge main validation pending.
 
 ## Purpose and boundaries
 
