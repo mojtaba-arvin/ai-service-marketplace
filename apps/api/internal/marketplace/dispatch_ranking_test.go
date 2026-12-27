@@ -109,25 +109,22 @@ func TestDispatchStarvationPriorityRequiresCompleteExposureHistory(t *testing.T)
 	recentOffer := now.Add(-2 * time.Hour)
 	outsideExposureWindowButNotStarved := now.Add(-45 * 24 * time.Hour)
 	tests := []struct {
-		name string
-		lastOfferAt *time.Time
-		complete bool
-		want bool
+		name           string
+		lastOfferAt    *time.Time
+		complete       bool
+		starvationDays int
+		want           bool
 	}{
-		{name: "never exposed with complete history", lastOfferAt: nil, complete: true, want: true},
-		{name: "old exposure with complete history", lastOfferAt: &oldOffer, complete: true, want: true},
-		{name: "recent exposure", lastOfferAt: &recentOffer, complete: true, want: false},
-		{name: "unknown legacy exposure disables inference for never exposed", lastOfferAt: nil, complete: false, want: false},
-		{name: "unknown legacy exposure disables inference for old exposure", lastOfferAt: &oldOffer, complete: false, want: false},
-		{name: "last offer outside exposure count window but within starvation threshold", lastOfferAt: &outsideExposureWindowButNotStarved, complete: true, want: false},
+		{name: "never exposed with complete history", lastOfferAt: nil, complete: true, starvationDays: 1, want: true},
+		{name: "old exposure with complete history", lastOfferAt: &oldOffer, complete: true, starvationDays: 1, want: true},
+		{name: "recent exposure", lastOfferAt: &recentOffer, complete: true, starvationDays: 1, want: false},
+		{name: "unknown legacy exposure disables inference for never exposed", lastOfferAt: nil, complete: false, starvationDays: 1, want: false},
+		{name: "unknown legacy exposure disables inference for old exposure", lastOfferAt: &oldOffer, complete: false, starvationDays: 1, want: false},
+		{name: "last offer outside exposure count window but within starvation threshold", lastOfferAt: &outsideExposureWindowButNotStarved, complete: true, starvationDays: 60, want: false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			starvationDays := 1
-			if tt.lastOfferAt == &outsideExposureWindowButNotStarved {
-				starvationDays = 60
-			}
-			if got := dispatchStarvationPriority(tt.lastOfferAt, now, starvationDays, tt.complete); got != tt.want {
+			if got := dispatchStarvationPriority(tt.lastOfferAt, now, tt.starvationDays, tt.complete); got != tt.want {
 				t.Fatalf("dispatchStarvationPriority() = %v, want %v", got, tt.want)
 			}
 		})

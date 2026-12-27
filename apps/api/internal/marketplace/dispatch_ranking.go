@@ -354,7 +354,7 @@ func rankDispatchCandidatesTx(ctx context.Context,tx pgx.Tx,orderID,tenantID,mar
 	var unknownExposureWindow, unknownStarvationWindow bool
 	if err = tx.QueryRow(ctx, `
 		WITH unknown_legacy_exposure AS (
-			SELECT off.created_at
+			SELECT COALESCE(off.decided_at, off.expires_at, off.created_at) AS exposure_upper_bound
 			FROM dispatch_offers off
 			JOIN orders o ON o.id=off.order_id
 			JOIN service_price_versions v ON v.id=o.price_version_id
@@ -363,8 +363,8 @@ func rankDispatchCandidatesTx(ctx context.Context,tx pgx.Tx,orderID,tenantID,mar
 			  AND off.offered_at IS NULL AND off.status IN ('expired','superseded')
 		)
 		SELECT
-			EXISTS(SELECT 1 FROM unknown_legacy_exposure WHERE created_at>=now()-($4::int*interval '1 day')),
-			EXISTS(SELECT 1 FROM unknown_legacy_exposure WHERE created_at>=now()-($5::int*interval '1 day'))
+			EXISTS(SELECT 1 FROM unknown_legacy_exposure WHERE exposure_upper_bound>=now()-($4::int*interval '1 day')),
+			EXISTS(SELECT 1 FROM unknown_legacy_exposure WHERE exposure_upper_bound>=now()-($5::int*interval '1 day'))
 	`, tenantID, strings.ToUpper(strings.TrimSpace(marketCode)), categoryID,
 		config.ExposureWindowDays, starvationHistoryDays).Scan(&unknownExposureWindow, &unknownStarvationWindow); err != nil {
 		return nil, err
@@ -435,7 +435,7 @@ func rankDispatchCandidatesTx(ctx context.Context,tx pgx.Tx,orderID,tenantID,mar
 			"skill_fit":map[string]any{"available":false,"weight_bps":0,"reason":"verified_skill_is_hard_eligibility_gate_not_rank_signal"},
 			"availability":map[string]any{"available":availabilityOK,"value_bps":availabilityScore,"weight_bps":config.AvailabilityWeightBps,"source":"provider_availability_windows","slack_minutes":candidate.AvailabilitySlackMinutes,"observed_at":now,"missing_reason":func() string { if availabilityOK{return ""};return "availability_window_not_found" }()},
 			"fairness":map[string]any{"available":true,"value_bps":fairnessScore,"weight_bps":config.FairnessWeightBps,
-				"source":"provider_bookings.created_at+dispatch_offers.offered_at","booking_count":candidate.RecentBookings,
+				"source":func() string { if exposureAvailable{return "provider_bookings.created_at+dispatch_offers.offered_at"};return "provider_bookings.created_at" }(),"booking_count":candidate.RecentBookings,
 				"last_booking_at":candidate.LastBookingAt,"offer_exposure_count":candidate.OfferExposureCount,
 				"last_offer_at":candidate.LastOfferAt,"exposure_history_complete":exposureAvailable,
 				"starvation_history_complete":starvationHistoryComplete,
