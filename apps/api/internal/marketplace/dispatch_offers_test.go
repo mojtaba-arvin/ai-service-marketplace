@@ -743,7 +743,7 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 		SkillFitWeightBps:0,AvailabilityWeightBps:0,FairnessWeightBps:10000,
 		FairnessLookbackDays:30,ExposureWindowDays:30,StarvationDays:14,
 		MaxOffersPerProvider:10,MaxBookingsPerProvider:10,MaxConcentrationBps:1,
-		ExplorationRateBps:10000,MaxExplorationCandidates:1,AvailabilityMaxSlackMinutes:60,
+		ExplorationRateBps:0,MaxExplorationCandidates:0,AvailabilityMaxSlackMinutes:60,
 	})
 	if err!=nil || rankingConfig.Version!=1 || rankingConfig.Status!="active" {
 		t.Fatalf("publish explicit tenant/market/category ranking policy: %#v %v",rankingConfig,err)
@@ -752,9 +752,8 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	if err!=nil || !sequentialCreated { t.Fatalf("create sequential order: %#v %v",sequentialOrder,err) }
 	rankedCandidates,err:=store.FindDispatchCandidatesForOrder(ctx,operator,sequentialOrder.ID,time.Time{},time.Time{})
 	if err!=nil || len(rankedCandidates)!=2 { t.Fatalf("resolve fair sequential candidates: %#v %v",rankedCandidates,err) }
-	explorationSelected,concentrationPenalized:=0,0
+	concentrationPenalized:=0
 	for _,candidate:=range rankedCandidates {
-		if candidate.ExplorationSelected { explorationSelected++ }
 		fairness,ok:=candidate.RankingEvidence["fairness"].(map[string]any)
 		if !ok { t.Fatalf("candidate fairness evidence missing: %#v",candidate.RankingEvidence) }
 		historyComplete,ok:=fairness["exposure_history_complete"].(bool)
@@ -770,7 +769,6 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 			concentrationPenalized++
 		}
 	}
-	if explorationSelected!=1 { t.Fatalf("exploration must remain bounded to one candidate, selected=%d",explorationSelected) }
 	if concentrationPenalized==0 { t.Fatal("skewed offer exposure did not exercise the concentration guardrail") }
 	if rankedCandidates[0].ProviderID!=providerB.ID || rankedCandidates[0].RecentBookings>rankedCandidates[1].RecentBookings ||
 		(rankedCandidates[0].LastBookingAt!=nil && rankedCandidates[1].LastBookingAt!=nil &&
@@ -803,9 +801,34 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	rankingConfigV2,err:=store.SetDispatchRankingConfig(ctx,operator,DispatchRankingConfigInput{
 		MarketCode:"OM",CategoryID:category.ID,SkillFitWeightBps:1000,AvailabilityWeightBps:1000,FairnessWeightBps:8000,
 		FairnessLookbackDays:30,ExposureWindowDays:30,StarvationDays:14,MaxOffersPerProvider:10,MaxBookingsPerProvider:10,
-		MaxConcentrationBps:8000,ExplorationRateBps:0,MaxExplorationCandidates:0,AvailabilityMaxSlackMinutes:60,
+		MaxConcentrationBps:8000,ExplorationRateBps:10000,MaxExplorationCandidates:1,AvailabilityMaxSlackMinutes:60,
 	})
 	if err!=nil || rankingConfigV2.Version!=2 || rankingConfigV2.Status!="active" { t.Fatalf("replace ranking policy with immutable v2: %#v %v",rankingConfigV2,err) }
+	explorationOrder,explorationCreated,err:=store.CreateScheduledOrder(ctx,customer,"dispatch-exploration-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base.Add(11*time.Hour),"OM","muscat-region","muscat-city","al-khuwair")
+	if err!=nil || !explorationCreated { t.Fatalf("create exploration order: %#v %v",explorationOrder,err) }
+	explorationCandidates,err:=store.FindDispatchCandidatesForOrder(ctx,operator,explorationOrder.ID,time.Time{},time.Time{})
+	if err!=nil || len(explorationCandidates)!=2 { t.Fatalf("resolve exploration candidates: %#v %v",explorationCandidates,err) }
+	explorationSelected:=0
+	for _,candidate:=range explorationCandidates { if candidate.ExplorationSelected { explorationSelected++ } }
+	if explorationSelected!=1 { t.Fatalf("exploration must remain bounded to one candidate, selected=%d",explorationSelected) }
+	// Isolate the ranking stage with a provider that has no exposure history. The normal candidate resolver and offer creator separately prove this provider is excluded by the hard market-membership gate.
+	starvationTx,err:=pool.Begin(ctx)
+	if err!=nil { t.Fatal(err) }
+	starved,starvationErr:=rankDispatchCandidatesTx(ctx,starvationTx,"starvation-regression",operator.TenantID,"OM",category.ID,base.Add(11*time.Hour),base.Add(12*time.Hour),[]DispatchCandidate{{ProviderID:providerNoMarketMembership.ID}},&rankingConfigV2)
+	_ = starvationTx.Rollback(ctx)
+	if starvationErr!=nil || len(starved)!=1 || !starved[0].StarvationPriority { t.Fatalf("complete no-exposure history must prioritize starvation deterministically: %#v %v",starved,starvationErr) }
+	fairness,ok:=starved[0].RankingEvidence["fairness"].(map[string]any)
+	if !ok || fairness["exposure_history_complete"]!=true || fairness["starvation_priority"]!=true { t.Fatalf("starvation provenance must identify complete exposure history: %#v",starved[0].RankingEvidence) }
+	legacyRoundID,err:=newID();if err!=nil { t.Fatal(err) }
+	legacyOfferID,err:=newID();if err!=nil { t.Fatal(err) }
+	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_rounds(id,order_id,round_no,fanout_limit,offer_count,expires_at,created_by_identity_id) VALUES($1,$2,1,1,1,now()+interval '5 minutes',$3)`,legacyRoundID,explorationOrder.ID,operator.SubjectID);err!=nil { t.Fatal(err) }
+	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_offers(id,round_id,order_id,provider_id,start_at,end_at,timezone,expires_at,status,strategy_position) VALUES($1,$2,$3,$4,$5,$6,'Asia/Muscat',now()-interval '1 minute','expired',1)`,legacyOfferID,legacyRoundID,explorationOrder.ID,providerNoMarketMembership.ID,base.Add(11*time.Hour),base.Add(12*time.Hour));err!=nil { t.Fatal(err) }
+	unknownHistoryTx,err:=pool.Begin(ctx);if err!=nil { t.Fatal(err) }
+	unknownHistory,unknownHistoryErr:=rankDispatchCandidatesTx(ctx,unknownHistoryTx,"unknown-history-regression",operator.TenantID,"OM",category.ID,base.Add(11*time.Hour),base.Add(12*time.Hour),[]DispatchCandidate{{ProviderID:providerNoMarketMembership.ID}},&rankingConfigV2)
+	_ = unknownHistoryTx.Rollback(ctx)
+	if unknownHistoryErr!=nil || len(unknownHistory)!=1 || unknownHistory[0].StarvationPriority { t.Fatalf("unknown legacy exposure must disable starvation inference: %#v %v",unknownHistory,unknownHistoryErr) }
+	unknownFairness,ok:=unknownHistory[0].RankingEvidence["fairness"].(map[string]any)
+	if !ok || unknownFairness["exposure_history_complete"]!=false || unknownFairness["starvation_priority"]!=false || unknownFairness["exposure_missing_reason"]!="legacy_expired_or_superseded_offer_exposure_unknown" { t.Fatalf("unknown-history evidence must disclose the exact missing source: %#v",unknownHistory[0].RankingEvidence) }
 	type rankingUpdateResult struct { config DispatchRankingConfig; err error }
 	updates:=make(chan rankingUpdateResult,2)
 	inputs:=[]DispatchRankingConfigInput{
