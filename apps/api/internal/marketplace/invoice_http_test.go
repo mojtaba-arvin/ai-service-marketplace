@@ -83,7 +83,7 @@ func TestFinanceInvoicesHTTPUsesApprovedPolicyAndTenantScopedStore(t *testing.T)
 			TaxInputs: []InvoiceTaxInput{{JurisdictionCode: "OM", TaxCategory: "standard", ComponentCode: "vat"}},
 		}, nil
 	})
-	handler := &Handler{Store: store, SessionPepper: pepper, InvoicePolicyResolver: resolver}
+	handler := &Handler{Store: store, SessionPepper: pepper, DefaultTenantID: tenant, InvoicePolicyResolver: resolver}
 	call := func(target *Handler, method, path, token string, payload any) *httptest.ResponseRecorder {
 		t.Helper()
 		var body bytes.Buffer
@@ -106,7 +106,15 @@ func TestFinanceInvoicesHTTPUsesApprovedPolicyAndTenantScopedStore(t *testing.T)
 	if unauthenticated.Code != http.StatusUnauthorized {
 		t.Fatalf("unauthenticated invoice request status=%d body=%s", unauthenticated.Code, unauthenticated.Body.String())
 	}
-	disabled := &Handler{Store: store, SessionPepper: pepper}
+	wrongTenantRequest := httptest.NewRequest(http.MethodGet, invoiceAPIBase+"/"+ "missing", nil)
+	wrongTenantRequest.Header.Set("Authorization", "Bearer "+tokens.AccessToken)
+	wrongTenantRequest.Header.Set("X-Tenant-ID", "unassigned-tenant-"+suffix)
+	wrongTenantResponse := httptest.NewRecorder()
+	handler.ServeHTTP(wrongTenantResponse, wrongTenantRequest)
+	if wrongTenantResponse.Code != http.StatusForbidden {
+		t.Fatalf("X-Tenant-ID must select context only and require active membership: status=%d body=%s", wrongTenantResponse.Code, wrongTenantResponse.Body.String())
+	}
+	disabled := &Handler{Store: store, SessionPepper: pepper, DefaultTenantID: tenant}
 	disabledResponse := call(disabled, http.MethodPost, invoiceAPIBase, tokens.AccessToken, map[string]string{
 		"order_id": orderID, "idempotency_key": "invoice-disabled-"+suffix,
 	})
