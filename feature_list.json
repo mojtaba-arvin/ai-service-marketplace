@@ -1747,9 +1747,9 @@
       "WF",
       "SEC"
     ],
-    "passes": true,
-    "verified_by": "mojtaba-arvin",
-    "notes": "Accepted 2026-12-28 under the maintainer's explicit repository-maintenance delegation. Evidence: PR #1129; exact-head CI #52173983699 (Go race tests, PostgreSQL/browser integration, production API image, Full Compose); CodeQL and dependency review #52173983698; Work Item Guard #52173983803; Commit Identity #52173983757; branch-name enforcement #52173983749. Versioned localized modules and assessments are immutable; publication requires the dedicated academy:publish grant; learner reads and attempts revalidate active tenant membership; attempt allocation and idempotent replay are serialized; correct answers and raw responses are not exposed or persisted. Passing attempts create Trust review-required evidence only; Trust remains the sole authority for review, expiry and revocation. Restricted-category candidate selection, offer creation and offer acceptance all revalidate Trust eligibility. No production provider or real-world credential issuance was enabled."
+    "passes": false,
+    "verified_by": null,
+    "notes": "Implementation is in PR #1129. Exact-head implementation evidence is available (Repository Verification with Go race tests, PostgreSQL/browser integration, production API image and Full Compose passed in CI #52173983699; CodeQL/dependency review and branch/identity guards passed). Keep acceptance false until PR #1129 is merged and the exact main SHA passes post-merge verification; no production provider or real-world credential issuance is enabled."
   },
   {
     "id": "PRO-002",
