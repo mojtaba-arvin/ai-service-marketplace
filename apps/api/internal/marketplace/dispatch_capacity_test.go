@@ -132,7 +132,7 @@ func TestDispatchCapacityScopeAuditAndTenantIsolationPostgres(t *testing.T) {
 	gateTx, err := pool.Begin(ctx)
 	if err != nil { t.Fatal(err) }
 	gateStart, gateEnd := start.Add(30*time.Minute), start.Add(time.Hour)
-	candidates, gateErr := findDispatchCandidatesTx(ctx,gateTx,tenantA,categoryID,"OM","region-1","city-1","area-1",gateStart,gateEnd)
+	candidates, gateErr := findDispatchCandidatesTx(ctx,gateTx,tenantA,categoryID,"OM","region-1","city-1","area-1",gateStart,gateEnd,true)
 	if gateErr != nil || len(candidates) != 0 {
 		_ = gateTx.Rollback(ctx)
 		t.Fatalf("closed capacity must block candidate selection before ranking: %#v %v",candidates,gateErr)
