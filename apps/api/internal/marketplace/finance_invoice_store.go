@@ -564,6 +564,118 @@ func (s *Store) GetInvoiceSnapshot(ctx context.Context, actor Actor, invoiceID s
 	return record, nil
 }
 
+// GetProfessionalInvoiceSnapshot returns a snapshot only while the
+// authenticated professional remains active, verified, and assigned to the
+// exact source order. Cross-tenant and unassigned IDs are indistinguishable
+// from missing invoices.
+func (s *Store) GetProfessionalInvoiceSnapshot(ctx context.Context, actor Actor, invoiceID string) (InvoiceRecord, error) {
+	if actor.Role != RoleProfessional || strings.TrimSpace(actor.SubjectID) == "" ||
+		strings.TrimSpace(actor.TenantID) == "" || strings.TrimSpace(invoiceID) == "" {
+		return InvoiceRecord{}, ErrInvoiceNotFound
+	}
+	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return InvoiceRecord{}, err
+	}
+	defer tx.Rollback(ctx)
+	var matchedID string
+	err = tx.QueryRow(ctx, `
+		SELECT f.id
+		FROM finance_invoices f
+		JOIN orders o ON o.id=f.order_id AND o.tenant_id=f.tenant_id
+		JOIN provider_profiles p
+		  ON p.id=o.assigned_provider_id AND p.tenant_id=o.tenant_id
+		 AND p.identity_id=$3 AND p.active=true AND p.verified_at IS NOT NULL
+		WHERE f.id=$1 AND f.tenant_id=$2
+		FOR SHARE OF f,o,p
+	`, invoiceID, actor.TenantID, actor.SubjectID).Scan(&matchedID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return InvoiceRecord{}, ErrInvoiceNotFound
+	}
+	if err != nil {
+		return InvoiceRecord{}, err
+	}
+	record, err := getInvoiceSnapshotTx(ctx, tx, actor.TenantID, matchedID)
+	if err != nil {
+		return InvoiceRecord{}, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return InvoiceRecord{}, err
+	}
+	return record, nil
+}
+
+// ListProfessionalInvoiceSnapshots returns all immutable versions and linked
+// corrections for orders currently assigned to the active, verified
+// professional. It never grants tenant-wide Finance invoice visibility.
+func (s *Store) ListProfessionalInvoiceSnapshots(ctx context.Context, actor Actor, limit int) ([]InvoiceRecord, error) {
+	if actor.Role != RoleProfessional || strings.TrimSpace(actor.SubjectID) == "" ||
+		strings.TrimSpace(actor.TenantID) == "" {
+		return nil, ErrForbidden
+	}
+	if limit < 1 || limit > 100 {
+		return nil, ErrInvoiceInvalid
+	}
+	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	var providerID string
+	err = tx.QueryRow(ctx, `
+		SELECT id FROM provider_profiles
+		WHERE tenant_id=$1 AND identity_id=$2 AND active=true AND verified_at IS NOT NULL
+		FOR SHARE
+	`, actor.TenantID, actor.SubjectID).Scan(&providerID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrForbidden
+	}
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, `
+		SELECT f.id
+		FROM finance_invoices f
+		JOIN orders o ON o.id=f.order_id AND o.tenant_id=f.tenant_id
+		JOIN provider_profiles p
+		  ON p.id=o.assigned_provider_id AND p.tenant_id=o.tenant_id
+		 AND p.identity_id=$2 AND p.active=true AND p.verified_at IS NOT NULL
+		WHERE f.tenant_id=$1
+		ORDER BY f.issued_at DESC,f.id DESC
+		LIMIT $3
+		FOR SHARE OF f,o,p
+	`, actor.TenantID, actor.SubjectID, limit)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, limit)
+	for rows.Next() {
+		var id string
+		if err = rows.Scan(&id); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	if err = rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	rows.Close()
+	records := make([]InvoiceRecord, 0, len(ids))
+	for _, id := range ids {
+		record, loadErr := getInvoiceSnapshotTx(ctx, tx, actor.TenantID, id)
+		if loadErr != nil {
+			return nil, loadErr
+		}
+		records = append(records, record)
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return records, nil
+}
+
 // GetLatestInvoiceSnapshotForCorrection resolves the current immutable
 // version for the order referenced by an existing invoice. It requires the
 // correction grant and keeps the entire lookup tenant-scoped.
