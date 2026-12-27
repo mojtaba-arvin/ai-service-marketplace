@@ -45,3 +45,17 @@ func TestOperatorAdminRouteRegistryRejectsDuplicateMethodPath(t *testing.T) {
 		t.Fatal("duplicate method/path registrations must fail deterministically")
 	}
 }
+
+func TestOperatorFeatureFlagRoutesRequireAuthenticatedPlatformOperator(t *testing.T) {
+	handler := &Handler{}
+	for _, path := range []string{"/v1/operator/feature-flags", "/v1/operator/feature-flags/audit"} {
+		request := httptest.NewRequest(http.MethodGet, path, nil)
+		response := httptest.NewRecorder()
+		if !handler.serveOperatorAdminRoutes(response, request) {
+			t.Fatalf("registered route %s was not handled", path)
+		}
+		if response.Code != http.StatusForbidden {
+			t.Fatalf("anonymous request to %s returned %d; want 403", path, response.Code)
+		}
+	}
+}
