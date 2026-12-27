@@ -11,6 +11,7 @@ import sys
 
 ISSUE_EXECUTION = re.compile(r"^work/issue-[1-9][0-9]*-execution$")
 ISSUE_RECOVERY = re.compile(r"^work/issue-[1-9][0-9]*-recovery-[1-9][0-9]*$")
+DOCUMENTATION_ACCEPTANCE = re.compile(r"^docs/issue-[1-9][0-9]*-acceptance$")
 GENERATED_BOOTSTRAP_UPDATE = re.compile(
     r"^chore/issue-[1-9][0-9]*-(?:bootstrap-update|template-update)-[0-9a-f]{12}$"
 )
@@ -40,6 +41,7 @@ def is_valid_branch_name(name: str) -> bool:
         for pattern in (
             ISSUE_EXECUTION,
             ISSUE_RECOVERY,
+            DOCUMENTATION_ACCEPTANCE,
             GENERATED_BOOTSTRAP_UPDATE,
             GENERATED_BOOTSTRAP_ADOPTION,
         )
