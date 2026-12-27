@@ -53,6 +53,72 @@ type invoiceCorrectionRequest struct {
 	CompensatingJournalIDs []string `json:"compensating_journal_ids,omitempty"`
 }
 
+type invoiceLineResponse struct {
+	SourceLineID string `json:"source_line_id"`
+	Position int `json:"position"`
+	Description string `json:"description"`
+	Quantity int64 `json:"quantity"`
+	UnitMinor int64 `json:"unit_minor"`
+	LineMinor int64 `json:"line_minor"`
+	Currency string `json:"currency"`
+}
+
+type invoiceTaxComponentResponse struct {
+	ComponentCode string `json:"component_code"`
+	TaxMinor int64 `json:"tax_minor"`
+	Currency string `json:"currency"`
+}
+
+// invoiceSnapshotResponse deliberately excludes tax rates, approval
+// references, approver identities, raw payment/journal IDs, idempotency
+// internals and request hashes from the HTTP projection.
+type invoiceSnapshotResponse struct {
+	ID string `json:"id"`
+	Version int64 `json:"version"`
+	Status string `json:"status"`
+	IssuedAt time.Time `json:"issued_at"`
+	IssuerReference string `json:"issuer_reference"`
+	TenantID string `json:"tenant_id"`
+	CustomerReference string `json:"customer_reference"`
+	SourceOrderID string `json:"source_order_id"`
+	PriceVersionID string `json:"price_version_id"`
+	Currency string `json:"currency"`
+	Lines []invoiceLineResponse `json:"lines"`
+	SubtotalMinor int64 `json:"subtotal_minor"`
+	TaxComponents []invoiceTaxComponentResponse `json:"tax_components"`
+	TaxTotalMinor int64 `json:"tax_total_minor"`
+	TotalMinor int64 `json:"total_minor"`
+	CorrectionOfID string `json:"correction_of_id,omitempty"`
+	CorrectionReason string `json:"correction_reason,omitempty"`
+	FinancialCorrection bool `json:"financial_correction"`
+}
+
+func invoiceSnapshotDTO(record InvoiceRecord) invoiceSnapshotResponse {
+	out := invoiceSnapshotResponse{
+		ID: record.ID, Version: record.Version, Status: record.Status, IssuedAt: record.IssuedAt,
+		IssuerReference: record.IssuerReference, TenantID: record.TenantID,
+		CustomerReference: record.CustomerReference, SourceOrderID: record.SourceOrderID,
+		PriceVersionID: record.PriceVersionID, Currency: record.Currency,
+		SubtotalMinor: record.SubtotalMinor, TaxTotalMinor: record.TaxTotalMinor,
+		TotalMinor: record.TotalMinor, CorrectionOfID: record.CorrectionOfID,
+		CorrectionReason: record.CorrectionReason, FinancialCorrection: record.FinancialCorrection,
+		Lines: make([]invoiceLineResponse, 0, len(record.Lines)),
+		TaxComponents: make([]invoiceTaxComponentResponse, 0, len(record.TaxComponents)),
+	}
+	for _, line := range record.Lines {
+		out.Lines = append(out.Lines, invoiceLineResponse{
+			SourceLineID: line.SourceLineID, Position: line.Position, Description: line.Description,
+			Quantity: line.Quantity, UnitMinor: line.UnitMinor, LineMinor: line.LineMinor, Currency: line.Currency,
+		})
+	}
+	for _, component := range record.TaxComponents {
+		out.TaxComponents = append(out.TaxComponents, invoiceTaxComponentResponse{
+			ComponentCode: component.ComponentCode, TaxMinor: component.TaxMinor, Currency: component.Currency,
+		})
+	}
+	return out
+}
+
 func decodeInvoiceJSON(w http.ResponseWriter, r *http.Request, dst any) error {
 	r.Body = http.MaxBytesReader(w, r.Body, invoiceMaxRequestBytes)
 	decoder := json.NewDecoder(r.Body)
@@ -244,7 +310,11 @@ func (h *Handler) serveFinanceInvoices(w http.ResponseWriter, r *http.Request) b
 				writeInvoiceError(w, listErr)
 				return true
 			}
-			writeJSON(w, http.StatusOK, records)
+			out := make([]invoiceSnapshotResponse, 0, len(records))
+			for _, record := range records {
+				out = append(out, invoiceSnapshotDTO(record))
+			}
+			writeJSON(w, http.StatusOK, out)
 			return true
 		case http.MethodPost:
 			var input invoiceIssueRequest
@@ -284,7 +354,7 @@ func (h *Handler) serveFinanceInvoices(w http.ResponseWriter, r *http.Request) b
 				writeInvoiceError(w, createErr)
 				return true
 			}
-			writeJSON(w, http.StatusCreated, record)
+			writeJSON(w, http.StatusCreated, invoiceSnapshotDTO(record))
 			return true
 		default:
 			w.Header().Set("Allow", http.MethodGet+", "+http.MethodPost)
@@ -305,7 +375,7 @@ func (h *Handler) serveFinanceInvoices(w http.ResponseWriter, r *http.Request) b
 			writeInvoiceError(w, getErr)
 			return true
 		}
-		writeJSON(w, http.StatusOK, record)
+		writeJSON(w, http.StatusOK, invoiceSnapshotDTO(record))
 		return true
 	}
 	if len(parts) == 2 && parts[0] != "" && parts[1] == "corrections" {
