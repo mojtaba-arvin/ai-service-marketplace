@@ -4,7 +4,7 @@
 **Integration issue:** #714  
 **Shared-path coordinator:** #232  
 **Migrations:** 074 (Academy persistence), 092 (dedicated `academy:publish` grant)  
-**Status:** implementation in PR #1129; exact-head Repository Verification, PostgreSQL/browser integration, production image, Full Compose, CodeQL, dependency review and branch/identity guards passed on `7b217b2a084153935fde38363d8541f0c9e23fd7`; the updated PR head (including the acceptance record) is undergoing a final exact-head rerun; post-merge main validation remains pending.
+**Status:** implementation in PR #1129; exact-head Repository Verification, PostgreSQL/browser integration, production image, Full Compose, CodeQL, dependency review and branch/identity guards passed on `7b217b2a084153935fde38363d8541f0c9e23fd7`; the updated PR head is undergoing a final exact-head rerun; feature acceptance remains false until post-merge main validation.
 
 ## Purpose and boundaries
 
