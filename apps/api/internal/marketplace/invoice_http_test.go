@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -32,9 +33,10 @@ func TestFinanceInvoicesHTTPUsesApprovedPolicyAndTenantScopedStore(t *testing.T)
 	if _, err := pool.Exec(ctx, "UPDATE orders SET price_version_id=$2 WHERE id=$1", orderID, priceID); err != nil {
 		t.Fatal(err)
 	}
-	op, _ := createSucceededOrderCapture(t, ctx, pool, store, customer, orderID,
+	op, sourceJournalID := createSucceededOrderCapture(t, ctx, pool, store, customer, orderID,
 		"invoice-http-capture-"+suffix, "invoicehttpcapture"+suffix, 1000, "OMR")
-	if _, err := store.AttributeSuccessfulOrderCapture(ctx, op.ID); err != nil {
+	attribution, err := store.AttributeSuccessfulOrderCapture(ctx, op.ID)
+	if err != nil {
 		t.Fatal(err)
 	}
 
@@ -135,16 +137,33 @@ func TestFinanceInvoicesHTTPUsesApprovedPolicyAndTenantScopedStore(t *testing.T)
 	if created.Header().Get("Cache-Control") != "no-store" {
 		t.Fatal("invoice responses must not be cached")
 	}
-	var record InvoiceRecord
+	var record invoiceSnapshotResponse
 	if err := json.Unmarshal(created.Body.Bytes(), &record); err != nil {
 		t.Fatal(err)
 	}
 	if record.ID == "" || record.SourceOrderID != orderID || record.TenantID != tenant ||
 		record.PriceVersionID != priceID || record.SubtotalMinor != 1000 || record.TaxTotalMinor != 50 ||
 		record.TotalMinor != 1050 || record.IssuerReference != "approved-issuer-http-"+suffix ||
-		len(record.LedgerJournalIDs) != 1 || record.LedgerJournalIDs[0] == "" ||
-		len(record.PaymentOperationIDs) != 1 || record.PaymentOperationIDs[0] != op.ID {
+		len(record.Lines) != 1 || len(record.TaxComponents) != 1 || record.TaxComponents[0].TaxMinor != 50 {
 		t.Fatalf("invoice must be built from persisted order/price/payment attribution: %+v", record)
+	}
+	if strings.Contains(created.Body.String(), "approval_reference") ||
+		strings.Contains(created.Body.String(), "rate_numerator") ||
+		strings.Contains(created.Body.String(), "approved_by") ||
+		strings.Contains(created.Body.String(), "payment_operation_ids") ||
+		strings.Contains(created.Body.String(), "ledger_journal_ids") ||
+		strings.Contains(created.Body.String(), "request_hash") {
+		t.Fatalf("invoice HTTP projection leaked internal tax or payment provenance: %s", created.Body.String())
+	}
+	var storedAttribution, storedPayment, storedJournal string
+	if err = pool.QueryRow(ctx, `
+		SELECT source_attribution_id,source_payment_operation_id,source_journal_id
+		FROM finance_invoices WHERE id=$1 AND tenant_id=$2
+	`, record.ID, tenant).Scan(&storedAttribution, &storedPayment, &storedJournal); err != nil {
+		t.Fatal(err)
+	}
+	if storedAttribution != attribution.ID || storedPayment != op.ID || storedJournal != sourceJournalID {
+		t.Fatalf("persisted invoice must bind the exact source attribution: attribution=%s payment=%s journal=%s", storedAttribution, storedPayment, storedJournal)
 	}
 
 	replayed := call(handler, http.MethodPost, invoiceAPIBase, tokens.AccessToken, map[string]string{
@@ -153,7 +172,7 @@ func TestFinanceInvoicesHTTPUsesApprovedPolicyAndTenantScopedStore(t *testing.T)
 	if replayed.Code != http.StatusCreated {
 		t.Fatalf("exact invoice replay status=%d body=%s", replayed.Code, replayed.Body.String())
 	}
-	var replayRecord InvoiceRecord
+	var replayRecord invoiceSnapshotResponse
 	if err := json.Unmarshal(replayed.Body.Bytes(), &replayRecord); err != nil || replayRecord.ID != record.ID {
 		t.Fatalf("same-key exact replay must return original invoice: record=%+v err=%v", replayRecord, err)
 	}
@@ -177,7 +196,7 @@ func TestFinanceInvoicesHTTPUsesApprovedPolicyAndTenantScopedStore(t *testing.T)
 	if correction.Code != http.StatusCreated {
 		t.Fatalf("create invoice correction status=%d body=%s", correction.Code, correction.Body.String())
 	}
-	var corrected InvoiceRecord
+	var corrected invoiceSnapshotResponse
 	if err := json.Unmarshal(correction.Body.Bytes(), &corrected); err != nil {
 		t.Fatal(err)
 	}
