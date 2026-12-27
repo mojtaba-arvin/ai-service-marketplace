@@ -75,7 +75,7 @@ The project maintainer reviewed the implementation, persistence invariants, auto
 - **Regression coverage:** PR #411 merged as `85a236c2d7b17b62f7c33e08cd7ebfc59b42c2ee` from exact head `e4bc3a7f14feef70093a06ff0df00af12fd99a86`. It added the missing changed-payload journal race, concurrent operation idempotency, webhook receipt races, terminal-state protection and timeout-after-effect unknown-outcome recovery. Exact-head CI/Security/Guard and PostgreSQL/browser integration passed.
 - **Current main verification:** `9ad6a39f7c34c9976dd7b106b660d18783b8f08a`; CI [#51298797079](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/51298797079) passed repository verification including `go test -race ./...`; Security [#51298796939](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/51298796939) passed.
 
-Acceptance is limited to FIN-001–004. FIN-005–008 remain unaccepted and separately owned by #306, #308, #310 and #311. The no-live-provider/no-real-funds boundary remains unchanged.
+Acceptance remains limited to FIN-001–004. FIN-005, FIN-006 and FIN-008 remain unaccepted. FIN-007's operator invoice HTTP boundary (#753 / PR #1132) is merged and main-verified; its Professional CRM request/read integration (#611) is in progress. This implementation evidence does not set feature_list acceptance. The no-live-provider/no-real-funds boundary remains unchanged.
 
 ## FIN-005 — Order-scoped escrow authorization holds
 
@@ -107,3 +107,14 @@ The HTTP response is a privacy-safe projection: it omits raw tax rates, rule app
 Issuer identity, tax classification and taxable bases remain adopter-owned. The handler requires an injected `InvoicePolicyResolver` that receives the persisted order/price/payment source snapshot and returns an explicit issuer reference plus jurisdiction/category/component and taxable basis; the handler supplies the verified market, currency and calculation timestamp. When the resolver is absent or returns incomplete/out-of-range policy, issue/correction fails closed. It does not invent an issuer reference, tax category, jurisdiction, rate, taxable basis, invoice numbering rule or legal wording. Approved tax rules are resolved through the existing Finance store. This is intentionally not production issuance and does not enable tax filing, payment capture or funds movement. #503 remains a release gate.
 
 Automated PostgreSQL/HTTP coverage exercises authentication, exact grants, source derivation, immutable correction versioning, exact idempotent replay, bounded export, missing policy and privacy-safe responses. The OpenAPI artifact describes the same request/response contract.
+
+
+### Professional CRM invoice request/read integration (#611 — in progress)
+
+The Professional CRM uses the existing Finance-owned `CreateProfessionalInvoiceRequest` store contract; it does not write invoice, tax, journal or ledger tables directly. The request route is `POST /v1/professional/invoice-requests`; read routes are `GET /v1/professional/invoices` and `GET /v1/professional/invoices/{invoice_id}`.
+
+Professional access is limited to an active, verified provider profile currently assigned to the exact source order in the configured tenant. The Finance store revalidates the professional membership and assignment inside its transaction, derives the order/customer/price and successful payment attribution from persisted records, and returns only a privacy-safe invoice snapshot projection. The list includes immutable versions and linked Finance correction/credit-note snapshots for currently assigned orders; those corrections are read-only to professionals. Finance operator issue/read/correct/export continue to require explicit Finance action grants. No tenant-wide Finance operator permission is granted to professionals.
+
+Issuer identity and tax classification/basis are provided only by the injected `InvoicePolicyResolver`; the Finance store resolves the corresponding approved tax rules. Missing policy, missing approved tax configuration, inactive/unverified assignment or missing successful capture attribution fails closed. The professional request snapshot is not legal invoice issuance and does not invent invoice numbering, tax jurisdiction, rate, legal wording or a production issuer. #503 remains the adopter-owned release gate.
+
+All professional invoice responses are marked `Cache-Control: no-store`, including cookie-CSRF rejection paths. The OpenAPI contract reuses the privacy-safe Finance snapshot schema and does not expose raw tax rates, approval references, approver identities, payment/journal IDs or request hashes. No new migration, permission identifier or grant allowlist change is introduced.
