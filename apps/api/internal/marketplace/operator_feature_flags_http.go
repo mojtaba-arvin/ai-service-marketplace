@@ -121,7 +121,7 @@ func (h *Handler) writeOperatorFeatureFlag(w http.ResponseWriter, r *http.Reques
 	}
 	actor, err := h.platformOperatorForRequest(r)
 	if err != nil {
-		writeError(w, http.StatusForbidden, "platform operator authorization required")
+		writeFeatureFlagError(w, err)
 		return
 	}
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192))
@@ -163,7 +163,7 @@ func (h *Handler) serveOperatorFeatureFlagAudit(w http.ResponseWriter, r *http.R
 	w.Header().Add("Vary", "Cookie, Authorization")
 	actor, err := h.platformOperatorForRequest(r)
 	if err != nil {
-		writeError(w, http.StatusForbidden, "platform operator authorization required")
+		writeFeatureFlagError(w, err)
 		return
 	}
 	target, _, err := featureFlagTargetFromQuery(actor, r, "key", "market_code", "category_id")
