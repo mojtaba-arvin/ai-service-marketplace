@@ -60,9 +60,10 @@ func assignProfessionalInvoiceOrder(t *testing.T, ctx context.Context, store *St
 }
 
 func TestProfessionalInvoiceHTTPAssignmentScopedRequestAndRead(t *testing.T) {
-	store, ctx := newFinanceApplicationPool(t)
+	pool, ctx := newFinanceApplicationPool(t)
+	store := &Store{DB: pool}
 	applyProfessionalInvoiceHTTPSessionMigrations(t, ctx, store)
-	applyInvoiceStoreMigrations(t, store.DB, ctx)
+	applyInvoiceStoreMigrations(t, pool, ctx)
 
 	suffix := fmt.Sprint(time.Now().UnixNano())
 	tenant := "professional-invoice-http-" + suffix
