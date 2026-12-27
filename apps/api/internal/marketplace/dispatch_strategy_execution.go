@@ -105,7 +105,7 @@ func (s *Store) advanceSequentialDispatchRoundTx(ctx context.Context, tx pgx.Tx,
 		offerExpiresAt:=now.Add(time.Duration(offerTTLSeconds)*time.Second)
 		if roundExpiresAt.Before(offerExpiresAt) { offerExpiresAt=roundExpiresAt }
 		tag,updateErr:=tx.Exec(ctx,`
-			UPDATE dispatch_offers SET status='offered',expires_at=$2
+			UPDATE dispatch_offers SET status='offered',expires_at=$2,offered_at=now()
 			WHERE id=$1 AND status='pending'
 		`,offerID,offerExpiresAt)
 		if updateErr!=nil { return updateErr }
