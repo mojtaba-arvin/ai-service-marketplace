@@ -52,23 +52,26 @@ func TestProfessionalAcademyPersistencePrivacyIdempotencyAndConcurrencyPostgres(
 	}
 	assessment,err:=store.PublishAcademyAssessment(ctx,publisher,publisherAssessment)
 	if err!=nil{t.Fatalf("publish assessment: %v",err)}
-	projection,err:=store.GetAcademyAssessment(ctx,publisher.TenantID,assessment.ID,assessment.Version)
+	professionalID:=newTestIdentity(t,ctx,pool)
+	if err:=store.EnsureIdentityMembership(ctx,professionalID,publisher.TenantID,RoleProfessional);err!=nil{t.Fatal(err)}
+	professional:=Actor{SubjectID:professionalID,TenantID:publisher.TenantID,Role:RoleProfessional}
+	projection,err:=store.GetAcademyAssessment(ctx,professional,assessment.ID,assessment.Version)
 	if err!=nil{t.Fatalf("read learner assessment: %v",err)}
 	learnerJSON,err:=json.Marshal(projection.Assessment)
 	if err!=nil{t.Fatal(err)}
 	if strings.Contains(string(learnerJSON),"correct_option_id")||strings.Contains(string(learnerJSON),"correctOptionByQuestion"){
 		t.Fatalf("learner projection exposed answer-key field: %s",learnerJSON)
 	}
-	if _,err=store.GetAcademyAssessment(ctx,"academy-tenant-foreign",assessment.ID,assessment.Version);!errors.Is(err,ErrAcademyAssessmentNotFound){
+	foreignID:=newTestIdentity(t,ctx,pool)
+	if err:=store.EnsureIdentityMembership(ctx,foreignID,"academy-tenant-foreign",RoleProfessional);err!=nil{t.Fatal(err)}
+	foreignActor:=Actor{SubjectID:foreignID,TenantID:"academy-tenant-foreign",Role:RoleProfessional}
+	if _,err=store.GetAcademyAssessment(ctx,foreignActor,assessment.ID,assessment.Version);!errors.Is(err,ErrAcademyAssessmentNotFound){
 		t.Fatalf("foreign tenant read was not hidden: %v",err)
 	}
 	if _,err=pool.Exec(ctx,`UPDATE academy_module_versions SET title='mutated' WHERE tenant_id=$1 AND id=$2`,publisher.TenantID,module.ID);err==nil{
 		t.Fatal("published module version was mutable")
 	}
 
-	professionalID:=newTestIdentity(t,ctx,pool)
-	if err:=store.EnsureIdentityMembership(ctx,professionalID,publisher.TenantID,RoleProfessional);err!=nil{t.Fatal(err)}
-	professional:=Actor{SubjectID:professionalID,TenantID:publisher.TenantID,Role:RoleProfessional}
 	unauthorizedProfessionalID:=newTestIdentity(t,ctx,pool)
 	unauthorizedProfessional:=Actor{SubjectID:unauthorizedProfessionalID,TenantID:publisher.TenantID,Role:RoleProfessional}
 	submission:=AcademyAttemptSubmission{MarketID:"OM",Locale:"en",Answers:map[string]string{"q-1":"safe","q-2":"yes"}}
