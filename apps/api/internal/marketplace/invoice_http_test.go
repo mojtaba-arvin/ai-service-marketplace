@@ -83,7 +83,7 @@ func TestFinanceInvoicesHTTPUsesApprovedPolicyAndTenantScopedStore(t *testing.T)
 			TaxInputs: []InvoiceTaxInput{{JurisdictionCode: "OM", TaxCategory: "standard", ComponentCode: "vat"}},
 		}, nil
 	})
-	handler := &Handler{Store: store, SessionPepper: pepper, DefaultTenantID: tenant, InvoicePolicyResolver: resolver}
+	handler := &Handler{Store: store, SessionPepper: pepper, InvoicePolicyResolver: resolver}
 	call := func(target *Handler, method, path, token string, payload any) *httptest.ResponseRecorder {
 		t.Helper()
 		var body bytes.Buffer
@@ -94,6 +94,7 @@ func TestFinanceInvoicesHTTPUsesApprovedPolicyAndTenantScopedStore(t *testing.T)
 		}
 		req := httptest.NewRequest(method, path, &body)
 		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Tenant-ID", tenant)
 		if token != "" {
 			req.Header.Set("Authorization", "Bearer "+token)
 		}
@@ -114,7 +115,7 @@ func TestFinanceInvoicesHTTPUsesApprovedPolicyAndTenantScopedStore(t *testing.T)
 	if wrongTenantResponse.Code != http.StatusForbidden {
 		t.Fatalf("X-Tenant-ID must select context only and require active membership: status=%d body=%s", wrongTenantResponse.Code, wrongTenantResponse.Body.String())
 	}
-	disabled := &Handler{Store: store, SessionPepper: pepper, DefaultTenantID: tenant}
+	disabled := &Handler{Store: store, SessionPepper: pepper}
 	disabledResponse := call(disabled, http.MethodPost, invoiceAPIBase, tokens.AccessToken, map[string]string{
 		"order_id": orderID, "idempotency_key": "invoice-disabled-"+suffix,
 	})
