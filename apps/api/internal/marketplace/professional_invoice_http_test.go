@@ -91,11 +91,38 @@ func TestProfessionalInvoiceHTTPAssignmentScopedRequestAndRead(t *testing.T) {
 		}
 	}
 
-	orderID := createFinanceApplicationSource(t, ctx, store.DB, store, tenant, "professional-http-"+suffix)
-	secondOrderID := createFinanceApplicationSource(t, ctx, store.DB, store, tenant, "professional-http-second-"+suffix)
-	unassignedOrderID := createFinanceApplicationSource(t, ctx, store.DB, store, tenant, "professional-http-unassigned-"+suffix)
-	assignProfessionalInvoiceOrder(t, ctx, store, tenant, orderID, providerID, suffix+"-one", now)
-	assignProfessionalInvoiceOrder(t, ctx, store, tenant, secondOrderID, providerID, suffix+"-two", now)
+	category, err := store.CreateCategory(ctx, nil, "professional-invoice-http-"+suffix, "Professional Invoice HTTP")
+	if err != nil {
+		t.Fatal(err)
+	}
+	menu, err := store.CreatePriceMenu(ctx, category.ID, "professional-invoice-service-"+suffix)
+	if err != nil {
+		t.Fatal(err)
+	}
+	price, err := store.CreatePriceVersion(ctx, menu.ID, 5000, "OMR")
+	if err != nil {
+		t.Fatal(err)
+	}
+	makeOrder := func(orderSuffix string, assigned bool) string {
+		t.Helper()
+		customer := seedOrderPaymentAttributionCustomer(t, ctx, store.DB, tenant)
+		orderID := seedOrderPaymentAttributionOrder(t, ctx, store.DB, tenant, customer.SubjectID, "requested", "OM", "OMR", 5000)
+		if _, updateErr := store.DB.Exec(ctx, "UPDATE orders SET price_version_id=$2 WHERE id=$1", orderID, price.ID); updateErr != nil {
+			t.Fatal(updateErr)
+		}
+		if assigned {
+			assignProfessionalInvoiceOrder(t, ctx, store, tenant, orderID, providerID, orderSuffix, now)
+		}
+		op, _ := createSucceededOrderCapture(t, ctx, store.DB, store, customer, orderID,
+			"professional-invoice-capture-"+orderSuffix, "professionalinvoice"+orderSuffix, 5000, "OMR")
+		if _, attrErr := store.AttributeSuccessfulOrderCapture(ctx, op.ID); attrErr != nil {
+			t.Fatalf("attribute professional invoice capture: %v", attrErr)
+		}
+		return orderID
+	}
+	orderID := makeOrder(suffix+"-one", true)
+	secondOrderID := makeOrder(suffix+"-two", true)
+	unassignedOrderID := makeOrder(suffix+"-unassigned", false)
 
 	approver := seedFinanceApplicationOperator(t, ctx, store.DB, tenant, ActionFinanceTaxConfigApprove)
 	manager := seedFinanceApplicationOperator(t, ctx, store.DB, tenant, ActionFinanceTaxConfigManage)
