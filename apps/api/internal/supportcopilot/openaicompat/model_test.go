@@ -71,3 +71,20 @@ func TestGenerateRejectsProviderFailureRedirectMalformedAndOversizedResponse(t *
 		if _,err:=model.Generate(context.Background(),modelInput());!errors.Is(err,ErrResponseTooLarge){t.Fatalf("oversized provider reply accepted: %v",err)}
 	})
 }
+
+
+func TestGenerateTreatsProviderBudgetExhaustionAsUnavailableWithoutRetry(t *testing.T) {
+	calls:=0
+	server:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,_ *http.Request){
+		calls++
+		w.Header().Set("Retry-After","0")
+		http.Error(w,"provider budget exhausted",http.StatusTooManyRequests)
+	}))
+	defer server.Close()
+	model,err:=New(modelConfig(server.URL+"/chat/completions"))
+	if err!=nil { t.Fatal(err) }
+	if _,err=model.Generate(context.Background(),modelInput());!errors.Is(err,ErrBudgetExhausted) {
+		t.Fatalf("budget exhaustion error=%v",err)
+	}
+	if calls!=1 { t.Fatalf("provider call count=%d, want exactly one (no retry)",calls) }
+}
