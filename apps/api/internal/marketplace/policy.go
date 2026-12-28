@@ -69,6 +69,11 @@ const (
 	ActionFinanceTaxConfigManage Action = "finance:tax-config:manage"
 	ActionFinanceTaxConfigApprove Action = "finance:tax-config:approve"
 	ActionDispatchCapacityManage Action = "dispatch:capacity:manage"
+	ActionSupportKnowledgeRead Action = "support:knowledge:read"
+	ActionSupportKnowledgeWrite Action = "support:knowledge:write"
+	ActionSupportKnowledgeReview Action = "support:knowledge:review"
+	ActionSupportKnowledgePublish Action = "support:knowledge:publish"
+	ActionSupportKnowledgePlatformManage Action = "support:knowledge:platform:manage"
 )
 
 var ErrForbidden = errors.New("access denied")
