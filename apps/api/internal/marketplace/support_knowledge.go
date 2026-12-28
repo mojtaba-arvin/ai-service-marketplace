@@ -688,10 +688,12 @@ func (s *Store) SearchPublishedSupportKnowledge(ctx context.Context, actor Actor
 	defer tx.Rollback(ctx)
 	if platform {
 		if err = authorizeSupportKnowledgePlatformTx(ctx, tx, actor); err != nil {
-			return nil, err
+			if errors.Is(err, ErrForbidden) { return nil, err }
+			return nil, fmt.Errorf("%w: %v", ErrSupportKnowledgeUnavailable, err)
 		}
 	} else if err = authorizeSupportKnowledgeTx(ctx, tx, actor, ActionSupportKnowledgeRead); err != nil {
-		return nil, err
+		if errors.Is(err, ErrForbidden) { return nil, err }
+		return nil, fmt.Errorf("%w: %v", ErrSupportKnowledgeUnavailable, err)
 	}
 	if _, err = validateSupportKnowledgeMarketTx(ctx, tx, marketCode, locale); err != nil {
 		if errors.Is(err, ErrSupportKnowledgeInvalid) { return nil, err }
