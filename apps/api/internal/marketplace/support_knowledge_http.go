@@ -107,6 +107,7 @@ func (h *Handler) serveSupportKnowledge(w http.ResponseWriter, r *http.Request) 
 		switch parts[2] {
 		case "revisions":
 			var input struct {
+				ExpectedCurrentRevisionNo int64 `json:"expected_current_revision_no"`
 				Title string `json:"title"`
 				Body string `json:"body"`
 				Reason string `json:"reason"`
@@ -116,7 +117,7 @@ func (h *Handler) serveSupportKnowledge(w http.ResponseWriter, r *http.Request) 
 				return true
 			}
 			article, revision, createErr := h.Store.CreateSupportKnowledgeRevision(r.Context(), actor, platform,
-				articleID, input.Title, input.Body, input.Reason)
+				articleID, input.ExpectedCurrentRevisionNo, input.Title, input.Body, input.Reason)
 			if writeSupportKnowledgeError(w, createErr) {
 				return true
 			}
