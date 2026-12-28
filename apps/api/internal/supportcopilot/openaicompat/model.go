@@ -202,7 +202,7 @@ func (m *Model) Generate(ctx context.Context,input supportcopilot.ModelInput)(su
 	if err!=nil { return supportcopilot.ModelOutput{},ErrProviderUnavailable }
 	defer response.Body.Close()
 	if response.StatusCode<200 || response.StatusCode>=300 {
-		if response.StatusCode==http.StatusTooManyRequests || response.StatusCode>=500 { return supportcopilot.ModelOutput{},ErrProviderUnavailable }
+		if response.StatusCode==http.StatusTooManyRequests { return supportcopilot.ModelOutput{},ErrBudgetExhausted }; if response.StatusCode>=500 { return supportcopilot.ModelOutput{},ErrProviderUnavailable }
 		return supportcopilot.ModelOutput{},ErrProviderRejected
 	}
 	body,err:=io.ReadAll(io.LimitReader(response.Body,m.maxResponseBytes+1))
