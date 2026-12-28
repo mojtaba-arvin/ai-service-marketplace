@@ -34,7 +34,7 @@ The internal lifecycle is stored in `orders.internal_state` and is not part of t
 - Operator/system: `REQUESTED → MATCHING → OFFERED`; `OFFERED → MATCHING` when an expired/rejected round is retried; `ACCEPTED → MATCHING` for reassignment; explicit finance settlement from `CONFIRMED` or `AUTO_CONFIRMED`; dispute resolution from `DISPUTED`.
 - Professional or dispatch system: `OFFERED → ACCEPTED`; professional: `ACCEPTED → EN_ROUTE → ARRIVED → IN_PROGRESS` (the current contract also permits the existing direct `ACCEPTED → IN_PROGRESS` path); `ACCEPTED/IN_PROGRESS → VARIATION_PENDING`; `IN_PROGRESS → COMPLETED_BY_PRO`.
 - System: `COMPLETED_BY_PRO → AUTO_CONFIRMED` only when an explicit system policy path exists.
-- Customer/operator/system can open a dispute from active or post-completion states. A dispute then moves only to `RESOLVED` through operator/system action.
+- Customer/operator/system can open a dispute from `ACCEPTED` through `SETTLED` states. A dispute then moves only to `RESOLVED` through operator/system action.
 - Pre-completion states support distinct customer, professional, operator, and system cancellation terminal states. The current implemented cancellation command is customer-owned; other typed outcomes are represented in the graph without inventing commands.
 
 The transition helper locks the order row, verifies tenant ownership, checks the current state and actor role, then updates `internal_state` and inserts the audit record in the same transaction. A repeated/stale transition fails closed.
