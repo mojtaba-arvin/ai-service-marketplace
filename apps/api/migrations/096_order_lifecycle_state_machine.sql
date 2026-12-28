@@ -94,6 +94,7 @@ BEGIN
         $sql$;
     END IF;
 END $block$;
+ALTER TABLE orders ALTER COLUMN internal_state SET NOT NULL;
 ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_internal_state_allowed;
 ALTER TABLE orders
     ADD CONSTRAINT orders_internal_state_allowed CHECK (
