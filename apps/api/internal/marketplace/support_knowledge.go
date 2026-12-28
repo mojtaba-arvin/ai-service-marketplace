@@ -118,7 +118,7 @@ func validateSupportKnowledgeContent(marketCode, locale, category, title, body, 
 	title = strings.TrimSpace(title)
 	body = strings.TrimSpace(body)
 	reason = strings.TrimSpace(reason)
-	if len(marketCode) != 2 || marketCode != strings.ToUpper(marketCode) ||
+	if len(marketCode) < 2 || len(marketCode) > 8 || marketCode != strings.ToUpper(marketCode) ||
 		len(locale) < 2 || len(locale) > 35 ||
 		!supportKnowledgeCategoryPattern.MatchString(category) ||
 		utf8.RuneCountInString(title) < 4 || utf8.RuneCountInString(title) > 180 ||
@@ -676,7 +676,7 @@ func (s *Store) SearchPublishedSupportKnowledge(ctx context.Context, actor Actor
 		return nil, ErrSupportKnowledgeUnavailable
 	}
 	marketCode, locale, query = strings.TrimSpace(marketCode), strings.TrimSpace(locale), strings.TrimSpace(query)
-	if len(marketCode) != 2 || marketCode != strings.ToUpper(marketCode) ||
+	if len(marketCode) < 2 || len(marketCode) > 8 || marketCode != strings.ToUpper(marketCode) ||
 		len(locale) < 2 || len(locale) > 35 || utf8.RuneCountInString(query) < 2 ||
 		utf8.RuneCountInString(query) > 256 || limit < 1 || limit > 50 {
 		return nil, ErrSupportKnowledgeInvalid
