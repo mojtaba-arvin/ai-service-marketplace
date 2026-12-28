@@ -41,9 +41,9 @@ BEGIN
               )
         $sql$;
     END IF;
-END $;
+END $$;
 
-DO $
+DO $$
 BEGIN
     IF to_regclass('quote_variations') IS NOT NULL
        AND to_regclass('quote_variation_decisions') IS NOT NULL
@@ -64,7 +64,7 @@ BEGIN
               )
         $sql$;
     END IF;
-END $;
+END $$;
 
 ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_internal_state_allowed;
 ALTER TABLE orders
@@ -124,7 +124,7 @@ WHERE o.tenant_id IS NOT NULL
 
 -- New legacy-compatible inserts receive an internal projection immediately.
 -- Actor/audit provenance is appended by the transaction helper after the insert.
-CREATE OR REPLACE FUNCTION initialize_order_internal_state() RETURNS trigger LANGUAGE plpgsql AS $
+CREATE OR REPLACE FUNCTION initialize_order_internal_state() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF NEW.internal_state IS NULL THEN
         NEW.internal_state := CASE NEW.status
@@ -138,14 +138,14 @@ BEGIN
         END;
     END IF;
     RETURN NEW;
-END $;
+END $$;
 
 DROP TRIGGER IF EXISTS orders_internal_state_initialize ON orders;
 CREATE TRIGGER orders_internal_state_initialize
 BEFORE INSERT ON orders
 FOR EACH ROW EXECUTE FUNCTION initialize_order_internal_state();
 
-CREATE OR REPLACE FUNCTION guard_order_internal_state_update() RETURNS trigger LANGUAGE plpgsql AS $
+CREATE OR REPLACE FUNCTION guard_order_internal_state_update() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF OLD.internal_state IS DISTINCT FROM NEW.internal_state
        AND current_setting('app.order_lifecycle_transition',true) IS DISTINCT FROM 'enabled' THEN
