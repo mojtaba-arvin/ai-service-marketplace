@@ -99,6 +99,7 @@ Tracking: [#307](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/
 
 - Escalation policies are tenant-scoped, versioned and effective-dated. Thresholds are adopter-configured; the persisted case `sla_due_at` is authoritative.
 - SLA monitoring may create deduplicated candidate alerts only. Assignment, priority, escalation level, case state and external notification require explicit approval by an authorized same-tenant operator.
+- An authorized same-tenant operator may also raise an explicit escalation request with a reason against a current case/policy; it creates a pending candidate only and cannot mutate the case or notify a customer until separately approved.
 - Policy administration, candidate visibility and approval use separate least-privilege grants; target agents must be active in the same tenant.
 - Approval, case mutation, immutable escalation/case audit and transactional outbox intent commit atomically with stable idempotency keys.
 - Duplicate workers, stale case versions, revoked grants, missing policies and notification failures fail safely and remain observable/retryable.
