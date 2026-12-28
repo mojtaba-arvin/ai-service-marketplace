@@ -435,9 +435,9 @@
     "nature": [
       "SEC"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Implementation merged (PR #48). passes remains false."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Implementation merged (PR #48). passes remains false.\n\nMaintainer verification — 2026-12-28 (mojtaba-arvin):\n- Implementation is present in merged PR #48; the review/case lifecycle and additional trust enforcement are integrated in merged PR #252. The original note above is retained as historical implementation provenance; it did not represent acceptance.\n- `professional_verification.go` persists verification state, reviewer identity, evidence reference and decision timestamps; self-review is rejected, evidence is not exposed to unauthorized readers, and tenant boundaries are enforced.\n- `providers.go` provides the verification-revocation operation. `dispatch_candidates.go` excludes profiles without `verified_at`; `dispatch_offers.go` rechecks eligibility during acceptance, so a stale offer cannot bypass a later revocation.\n- PostgreSQL tests: `TestProfessionalVerificationCasePostgres` and the expanded `TestDispatchCandidatesRequireAllEligibilityAndAvailabilityGatesPostgres`. The latter verifies normal activation rejection for an unverified profile, defense-in-depth exclusion of a legacy active-but-unverified profile from candidates/new offers, and rejection of an already-issued offer after `RevokeProviderVerification` with no order assignment, booking, dispatch assignment or `order.provider_assigned` outbox side effect.\n- Exact PR #1152 head CI #52293927335 and Security #52293927400 passed; post-merge main CI #52294536576 and Security #52294536590 passed on `f2277f3472e77fcde81a7ff92ccd81b7f82cad78`.\n- Dependency IDENT-004 was accepted in PR #1149. No production credentials or external attestation provider are required for TRUST-001.\n"
   },
   {
     "id": "TRUST-002",
