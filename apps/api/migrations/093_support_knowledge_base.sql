@@ -140,7 +140,7 @@ CREATE TABLE IF NOT EXISTS support_knowledge_events (
     tenant_id text,
     actor_identity_id text NOT NULL REFERENCES phone_identities(id) ON DELETE RESTRICT,
     event_type text NOT NULL CHECK (event_type IN (
-        'article_created','revision_created','draft_submitted',
+        'article_created','revision_created','revision_superseded','draft_submitted',
         'review_approved','review_rejected','published','retired'
     )),
     reason text NOT NULL CHECK (length(btrim(reason)) BETWEEN 4 AND 500),
