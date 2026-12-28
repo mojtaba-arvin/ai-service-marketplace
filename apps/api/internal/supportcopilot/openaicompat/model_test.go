@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -24,10 +25,11 @@ func modelInput() supportcopilot.ModelInput {
 		Evidence:[]supportcopilot.PromptEvidence{{ArticleID:"kb-1",RevisionNo:1,PolicyVersion:"p1",Title:"Approved article",Body:"Approved steps."}}}
 }
 func TestGenerateUsesBoundedStrictJSONRequestAndServerCredentials(t *testing.T) {
-	var seen chatRequest
+	seenRequests:=make(chan chatRequest,1)
 	server:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
 		if r.Method!=http.MethodPost || r.Header.Get("Authorization")!="Bearer test-key" { t.Errorf("unexpected request method/auth: %s %s",r.Method,r.Header.Get("Authorization")) }
-		if err:=json.NewDecoder(r.Body).Decode(&seen);err!=nil { t.Error(err) }
+		var seen chatRequest
+		if err:=json.NewDecoder(r.Body).Decode(&seen);err!=nil { t.Error(err) } else { seenRequests<-seen }
 		w.Header().Set("Content-Type","application/json")
 		_,_=w.Write([]byte(`{"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"{\"response_draft\":\"A safe reply.\",\"suggested_next_step\":\"Review the evidence.\",\"uncertainty\":\"Some facts remain unknown.\",\"confidence\":0.8,\"abstain\":false,\"citations\":[{\"article_id\":\"kb-1\",\"revision_no\":1,\"policy_version\":\"p1\"}]}"}}]}`))
 	}))
@@ -36,6 +38,7 @@ func TestGenerateUsesBoundedStrictJSONRequestAndServerCredentials(t *testing.T) 
 	out,err:=model.Generate(context.Background(),modelInput())
 	if err!=nil { t.Fatal(err) }
 	if out.Provider!="test-provider" || out.Name!="test-model" || out.Version!="v1" || len(out.JSON)==0 { t.Fatalf("unexpected output metadata: %+v",out) }
+	seen:=<-seenRequests
 	if seen.Model!="test-model" || seen.Stream || seen.N!=1 || seen.ResponseFormat.Type!="json_schema" || !seen.ResponseFormat.JSONSchema.Strict {
 		t.Fatalf("provider request did not enforce bounded strict JSON: %+v",seen)
 	}
@@ -74,9 +77,9 @@ func TestGenerateRejectsProviderFailureRedirectMalformedAndOversizedResponse(t *
 
 
 func TestGenerateTreatsProviderBudgetExhaustionAsUnavailableWithoutRetry(t *testing.T) {
-	calls:=0
+	var calls atomic.Int32
 	server:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,_ *http.Request){
-		calls++
+		calls.Add(1)
 		w.Header().Set("Retry-After","0")
 		http.Error(w,"provider budget exhausted",http.StatusTooManyRequests)
 	}))
@@ -86,5 +89,5 @@ func TestGenerateTreatsProviderBudgetExhaustionAsUnavailableWithoutRetry(t *test
 	if _,err=model.Generate(context.Background(),modelInput());!errors.Is(err,ErrBudgetExhausted) {
 		t.Fatalf("budget exhaustion error=%v",err)
 	}
-	if calls!=1 { t.Fatalf("provider call count=%d, want exactly one (no retry)",calls) }
+	if calls.Load()!=1 { t.Fatalf("provider call count=%d, want exactly one (no retry)",calls.Load()) }
 }
