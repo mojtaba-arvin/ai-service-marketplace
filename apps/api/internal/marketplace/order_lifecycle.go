@@ -120,8 +120,9 @@ func canTransitionOrderLifecycle(from, to OrderLifecycleState, role Role) bool {
 
 // recordOrderLifecycleTransitionTx is the only application write path for the
 // internal lifecycle column. It locks the order, validates tenant/state/role,
-// and appends the audit row in the same transaction. It never mutates the
-// public status or emits an outbox event.
+// and appends the audit row in the same transaction. The owning command
+// keeps its existing domain/outbox event in that transaction; this helper does
+// not add a new public event or mutate the public status.
 func setOrderLifecycleAuditContext(ctx context.Context, tx pgx.Tx, tenantID string, actor Actor, reasonCode string) error {
 	settings := []struct{ key, value string }{
 		{"app.order_lifecycle_transition", "enabled"},
