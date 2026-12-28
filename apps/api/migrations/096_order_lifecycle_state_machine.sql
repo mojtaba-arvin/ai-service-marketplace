@@ -1,0 +1,146 @@
+-- Internal order lifecycle is deliberately separate from the public orders.status
+-- enum and the order.state_changed outbox contract.
+ALTER TABLE orders
+    ADD COLUMN IF NOT EXISTS internal_state text;
+
+-- Deterministic legacy projection. Historical actor/reason values are not
+-- reconstructed: the audit row below explicitly identifies this boundary.
+UPDATE orders
+SET internal_state = CASE status
+    WHEN 'requested' THEN 'REQUESTED'
+    WHEN 'accepted' THEN 'ACCEPTED'
+    WHEN 'in_progress' THEN 'IN_PROGRESS'
+    WHEN 'completed' THEN 'COMPLETED_BY_PRO'
+    WHEN 'cancelled' THEN 'CANCELLED_SYSTEM'
+    WHEN 'disputed' THEN 'DISPUTED'
+    ELSE 'REQUESTED'
+END
+WHERE internal_state IS NULL;
+
+DO $$
+BEGIN
+    IF to_regclass('order_completion_approvals') IS NOT NULL THEN
+        EXECUTE $sql$
+            UPDATE orders o
+            SET internal_state='CONFIRMED'
+            WHERE o.status='completed'
+              AND EXISTS (
+                  SELECT 1 FROM order_completion_approvals a
+                  WHERE a.order_id=o.id
+              )
+        $sql$;
+    END IF;
+    IF to_regclass('order_cancellations') IS NOT NULL THEN
+        EXECUTE $sql$
+            UPDATE orders o
+            SET internal_state='CANCELLED_CUSTOMER'
+            WHERE o.status='cancelled'
+              AND EXISTS (
+                  SELECT 1 FROM order_cancellations c
+                  WHERE c.order_id=o.id AND c.actor_role='customer'
+              )
+        $sql$;
+    END IF;
+END $$;
+
+ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_internal_state_allowed;
+ALTER TABLE orders
+    ADD CONSTRAINT orders_internal_state_allowed CHECK (
+        internal_state IS NULL OR internal_state IN (
+            'DRAFT','REQUESTED','MATCHING','OFFERED','ACCEPTED','EN_ROUTE','ARRIVED',
+            'IN_PROGRESS','VARIATION_PENDING','COMPLETED_BY_PRO','CONFIRMED',
+            'AUTO_CONFIRMED','SETTLED','DISPUTED','RESOLVED',
+            'CANCELLED_CUSTOMER','CANCELLED_PROFESSIONAL','CANCELLED_OPERATOR','CANCELLED_SYSTEM'
+        )
+    );
+
+CREATE TABLE IF NOT EXISTS order_lifecycle_audit (
+    id bigserial PRIMARY KEY,
+    tenant_id text NOT NULL CHECK (length(btrim(tenant_id)) BETWEEN 1 AND 120),
+    order_id text NOT NULL REFERENCES orders(id) ON DELETE RESTRICT,
+    from_state text,
+    to_state text NOT NULL,
+    actor_identity_id text REFERENCES phone_identities(id) ON DELETE RESTRICT,
+    actor_role text NOT NULL CHECK (actor_role IN ('customer','professional','operator','support','system')),
+    reason_code text NOT NULL CHECK (reason_code ~ '^[a-z][a-z0-9_]{1,63}$'),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CHECK (from_state IS NULL OR from_state IN (
+        'DRAFT','REQUESTED','MATCHING','OFFERED','ACCEPTED','EN_ROUTE','ARRIVED',
+        'IN_PROGRESS','VARIATION_PENDING','COMPLETED_BY_PRO','CONFIRMED',
+        'AUTO_CONFIRMED','SETTLED','DISPUTED','RESOLVED',
+        'CANCELLED_CUSTOMER','CANCELLED_PROFESSIONAL','CANCELLED_OPERATOR','CANCELLED_SYSTEM'
+    )),
+    CHECK (to_state IN (
+        'DRAFT','REQUESTED','MATCHING','OFFERED','ACCEPTED','EN_ROUTE','ARRIVED',
+        'IN_PROGRESS','VARIATION_PENDING','COMPLETED_BY_PRO','CONFIRMED',
+        'AUTO_CONFIRMED','SETTLED','DISPUTED','RESOLVED',
+        'CANCELLED_CUSTOMER','CANCELLED_PROFESSIONAL','CANCELLED_OPERATOR','CANCELLED_SYSTEM'
+    ))
+);
+
+CREATE INDEX IF NOT EXISTS order_lifecycle_audit_tenant_order_idx
+    ON order_lifecycle_audit(tenant_id,order_id,id);
+
+-- A legacy row without a tenant cannot safely receive a tenant-scoped audit
+-- record. It still gets a deterministic internal_state; the missing audit
+-- history is an explicit pre-tenant backfill boundary, not a guessed tenant.
+INSERT INTO order_lifecycle_audit(
+    tenant_id,order_id,from_state,to_state,actor_identity_id,actor_role,reason_code,created_at
+)
+SELECT o.tenant_id,o.id,NULL,o.internal_state,NULL,'system','legacy_backfill',o.created_at
+FROM orders o
+WHERE o.tenant_id IS NOT NULL
+  AND NOT EXISTS (
+      SELECT 1 FROM order_lifecycle_audit a
+      WHERE a.order_id=o.id AND a.reason_code='legacy_backfill'
+  );
+
+CREATE OR REPLACE FUNCTION guard_order_internal_state_update() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF OLD.internal_state IS DISTINCT FROM NEW.internal_state
+       AND current_setting('app.order_lifecycle_transition',true) IS DISTINCT FROM 'enabled' THEN
+        RAISE EXCEPTION 'internal order lifecycle state must use the guarded transition helper';
+    END IF;
+    RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS orders_internal_state_guard ON orders;
+CREATE TRIGGER orders_internal_state_guard
+BEFORE UPDATE OF internal_state ON orders
+FOR EACH ROW EXECUTE FUNCTION guard_order_internal_state_update();
+
+CREATE OR REPLACE FUNCTION guard_order_lifecycle_audit_insert() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF current_setting('app.order_lifecycle_transition',true) IS DISTINCT FROM 'enabled'
+       OR NEW.tenant_id IS DISTINCT FROM current_setting('app.order_lifecycle_tenant_id',true)
+       OR COALESCE(NEW.actor_identity_id,'') IS DISTINCT FROM COALESCE(current_setting('app.order_lifecycle_actor_id',true),'')
+       OR NEW.actor_role IS DISTINCT FROM current_setting('app.order_lifecycle_actor_role',true)
+       OR NEW.reason_code IS DISTINCT FROM current_setting('app.order_lifecycle_reason',true) THEN
+        RAISE EXCEPTION 'order lifecycle audit rows must be written by the guarded transition helper';
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE TRIGGER order_lifecycle_audit_insert_guard
+BEFORE INSERT ON order_lifecycle_audit
+FOR EACH ROW EXECUTE FUNCTION guard_order_lifecycle_audit_insert();
+
+CREATE OR REPLACE FUNCTION guard_order_lifecycle_audit_mutation() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'order lifecycle audit history is immutable';
+END $$;
+
+DROP TRIGGER IF EXISTS order_lifecycle_audit_immutable ON order_lifecycle_audit;
+CREATE TRIGGER order_lifecycle_audit_immutable
+BEFORE UPDATE OR DELETE ON order_lifecycle_audit
+FOR EACH ROW EXECUTE FUNCTION guard_order_lifecycle_audit_mutation();
+
+CREATE OR REPLACE FUNCTION reject_order_lifecycle_audit_truncate() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'order lifecycle audit history cannot be truncated';
+END $$;
+
+DROP TRIGGER IF EXISTS order_lifecycle_audit_no_truncate ON order_lifecycle_audit;
+CREATE TRIGGER order_lifecycle_audit_no_truncate
+BEFORE TRUNCATE ON order_lifecycle_audit
+FOR EACH STATEMENT EXECUTE FUNCTION reject_order_lifecycle_audit_truncate();
