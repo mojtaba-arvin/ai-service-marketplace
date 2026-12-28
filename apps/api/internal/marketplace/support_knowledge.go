@@ -619,7 +619,7 @@ func (s *Store) GetSupportKnowledgeArticle(ctx context.Context, actor Actor, pla
 	}
 	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
-		return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, err
+		return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, fmt.Errorf("%w: %v", ErrSupportKnowledgeUnavailable, err)
 	}
 	defer tx.Rollback(ctx)
 	article, err := scanSupportKnowledgeArticle(tx.QueryRow(ctx,
@@ -628,12 +628,13 @@ func (s *Store) GetSupportKnowledgeArticle(ctx context.Context, actor Actor, pla
 		return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, ErrSupportKnowledgeNotFound
 	}
 	if err != nil {
-		return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, err
+		return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, fmt.Errorf("%w: %v", ErrSupportKnowledgeUnavailable, err)
 	}
 	var revisionNo int64
 	if platform {
 		if err = authorizeSupportKnowledgePlatformTx(ctx, tx, actor); err != nil {
-			return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, err
+			if errors.Is(err, ErrForbidden) { return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, err }
+			return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, fmt.Errorf("%w: %v", ErrSupportKnowledgeUnavailable, err)
 		}
 		if article.Scope != supportKnowledgePlatformScope {
 			return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, ErrForbidden
@@ -645,7 +646,8 @@ func (s *Store) GetSupportKnowledgeArticle(ctx context.Context, actor Actor, pla
 		}
 		canManage, authErr := authorizeSupportKnowledgeReadAnyTx(ctx, tx, actor)
 		if authErr != nil {
-			return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, authErr
+			if errors.Is(authErr, ErrForbidden) { return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, authErr }
+			return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, fmt.Errorf("%w: %v", ErrSupportKnowledgeUnavailable, authErr)
 		}
 		if canManage {
 			revisionNo = article.CurrentRevisionNo
@@ -663,10 +665,10 @@ func (s *Store) GetSupportKnowledgeArticle(ctx context.Context, actor Actor, pla
 		return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, ErrSupportKnowledgeNotFound
 	}
 	if err != nil {
-		return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, err
+		return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, fmt.Errorf("%w: %v", ErrSupportKnowledgeUnavailable, err)
 	}
 	if err = tx.Commit(ctx); err != nil {
-		return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, err
+		return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, fmt.Errorf("%w: %v", ErrSupportKnowledgeUnavailable, err)
 	}
 	return article, revision, nil
 }
