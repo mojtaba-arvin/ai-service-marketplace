@@ -140,9 +140,13 @@ INSERT INTO order_lifecycle_audit(
     tenant_id,order_id,from_state,to_state,actor_identity_id,actor_role,reason_code,created_at
 )
 SELECT o.tenant_id,o.id,
-       CASE WHEN o.internal_state='VARIATION_PENDING' THEN
-           CASE o.status WHEN 'accepted' THEN 'ACCEPTED' WHEN 'in_progress' THEN 'IN_PROGRESS' ELSE NULL END
-       ELSE NULL END,
+       CASE
+           WHEN o.internal_state='VARIATION_PENDING' THEN
+               CASE o.status WHEN 'accepted' THEN 'ACCEPTED' WHEN 'in_progress' THEN 'IN_PROGRESS' ELSE NULL END
+           WHEN o.internal_state='OFFERED' THEN 'MATCHING'
+           WHEN o.internal_state='MATCHING' AND o.status='accepted' THEN 'ACCEPTED'
+           ELSE NULL
+       END,
        o.internal_state,NULL,'system','legacy_backfill',o.created_at
 FROM orders o
 WHERE o.tenant_id IS NOT NULL AND btrim(o.tenant_id)<>''
@@ -157,7 +161,7 @@ BEGIN
     IF to_regclass('order_completion_approvals') IS NOT NULL THEN
         EXECUTE $sql$
             UPDATE order_lifecycle_audit a
-            SET actor_identity_id=ca.customer_identity_id, actor_role='customer',
+            SET from_state='COMPLETED_BY_PRO', actor_identity_id=ca.customer_identity_id, actor_role='customer',
                 reason_code='legacy_completion_approval', created_at=ca.approved_at
             FROM order_completion_approvals ca
             WHERE a.order_id=ca.order_id AND a.to_state='CONFIRMED' AND a.reason_code='legacy_backfill'
@@ -166,7 +170,8 @@ BEGIN
     IF to_regclass('order_cancellations') IS NOT NULL THEN
         EXECUTE $sql$
             UPDATE order_lifecycle_audit a
-            SET actor_identity_id=c.actor_identity_id, actor_role='customer',
+            SET from_state=CASE c.from_status WHEN 'requested' THEN 'REQUESTED' WHEN 'accepted' THEN 'ACCEPTED' WHEN 'in_progress' THEN 'IN_PROGRESS' ELSE NULL END,
+                actor_identity_id=c.actor_identity_id, actor_role='customer',
                 reason_code='legacy_cancellation_evidence', created_at=c.created_at
             FROM order_cancellations c
             WHERE a.order_id=c.order_id AND a.to_state='CANCELLED_CUSTOMER' AND a.reason_code='legacy_backfill'
