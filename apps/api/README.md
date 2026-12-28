@@ -50,3 +50,43 @@ The authenticated endpoints are:
 - `POST /v1/consents/{consent_id}/revoke` with `Idempotency-Key`
 
 Tenant scope is selected by the authenticated membership context (or the configured default tenant), never by a request-body `tenant_id`. Revocation remains available to the authenticated subject after market or membership deactivation. Downstream modules must re-read current consent immediately before each purpose-limited operation.
+
+
+## Support Copilot (AI-007)
+
+Support Copilot is an API-only advisory capability. It never changes case status, assignment, priority or SLA, publishes knowledge, approves escalation, or sends notifications. Suggestions always require human review. The route is:
+
+`POST /v1/support/cases/{case_id}/copilot/suggestion`
+
+The client supplies only the case ID. Tenant, market and locale are derived from the authenticated support case and cannot be widened by client input. Retrieval is limited to published support-knowledge revisions and citations are rechecked against the current published revision before inference.
+
+External inference is **disabled by default**. The API returns unavailable and writes a metadata-only audit unless all three server-side controls are explicitly configured:
+
+1. `SUPPORT_COPILOT_DATA_PROCESSING_POLICIES_JSON` contains an exact tenant/market/locale policy entry with `external_inference_allowed: true` and a non-empty policy version. There are no wildcard, tenant-wide, locale or market fallbacks.
+2. `SUPPORT_COPILOT_REDACTOR=regex-v1` explicitly selects the built-in deterministic redactor. It masks common email, phone, bearer-token, credential-assignment, IBAN and payment-card patterns. This is a conservative baseline, not a guarantee that every sensitive attribute is detected; deployments must assess their data and legal requirements before enabling external inference.
+3. A server-side OpenAI-compatible endpoint, model name and model version are configured. Client requests cannot choose the provider, endpoint, model, credentials or prompt.
+
+Example policy configuration (replace the values with the deployment's approved tenant, market, locale and policy version):
+
+```json
+[
+  {
+    "tenant_id": "tenant-example",
+    "market_code": "OM",
+    "locale": "en",
+    "version": "support-data-processing-v1",
+    "external_inference_allowed": true
+  }
+]
+```
+
+Supported model settings:
+
+- `SUPPORT_COPILOT_MODEL_ENDPOINT`: HTTPS OpenAI-compatible `/chat/completions` endpoint (HTTP is permitted only for an explicitly enabled non-production loopback endpoint).
+- `SUPPORT_COPILOT_MODEL_PROVIDER`, `SUPPORT_COPILOT_MODEL_NAME`, `SUPPORT_COPILOT_MODEL_VERSION`: required provider provenance.
+- `SUPPORT_COPILOT_MODEL_AUTH_MODE`: `bearer` (default) or `none`.
+- `SUPPORT_COPILOT_MODEL_API_KEY`: server-side bearer credential; never expose it to clients or logs.
+- `SUPPORT_COPILOT_TIMEOUT`: bounded request timeout, default `8s`, maximum `2m`.
+- `SUPPORT_COPILOT_ALLOW_INSECURE_LOOPBACK`: development-only; production always rejects HTTP endpoints.
+
+The audit stores actor/case IDs, policy and prompt/model/schema versions, redaction outcome, evidence revision references, hashes, confidence/abstention and timestamp. It does not store raw prompts, case descriptions, PII, model output or generated response text. Audit writes are append-only and must succeed before a suggestion is returned. CI uses local fake providers and does not require live credentials or paid inference.
