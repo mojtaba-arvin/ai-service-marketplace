@@ -147,7 +147,7 @@ FROM orders o
 WHERE o.tenant_id IS NOT NULL
   AND NOT EXISTS (
       SELECT 1 FROM order_lifecycle_audit a
-      WHERE a.order_id=o.id AND a.reason_code='legacy_backfill'
+      WHERE a.order_id=o.id
   );
 
 -- New legacy-compatible inserts receive an internal projection immediately.
