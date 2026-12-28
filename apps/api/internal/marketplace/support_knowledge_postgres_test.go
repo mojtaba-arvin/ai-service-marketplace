@@ -396,4 +396,11 @@ func TestSupportKnowledgeConcurrentRevisionCreationRejectsStaleWriter(t *testing
 	if currentRevision != 2 || revisionCount != 2 {
 		t.Fatalf("stale writer must not overwrite or supersede the winner: current=%d revisions=%d", currentRevision, revisionCount)
 	}
+	var supersededEvents int
+	if err = pool.QueryRow(ctx, "SELECT count(*) FROM support_knowledge_events WHERE article_id=$1 AND event_type='revision_superseded'", article.ID).Scan(&supersededEvents); err != nil {
+		t.Fatal(err)
+	}
+	if supersededEvents != 1 {
+		t.Fatalf("draft supersession must be explicit in the audit log, got %d events", supersededEvents)
+	}
 }
