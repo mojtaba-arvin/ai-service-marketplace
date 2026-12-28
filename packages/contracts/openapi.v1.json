@@ -13731,18 +13731,6 @@
       }
     },
     "/v1/support/knowledge/articles/{article_id}/revisions": {
-      "parameters": [
-        {
-          "name": "article_id",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200
-          }
-        }
-      ],
       "post": {
         "summary": "Create a new support knowledge revision",
         "operationId": "create_tenant_support_knowledge_revision",
@@ -13752,6 +13740,16 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/CSRFToken"
+          },
+          {
+            "name": "article_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
           }
         ],
         "requestBody": {
@@ -13808,18 +13806,6 @@
       }
     },
     "/v1/support/knowledge/articles/{article_id}/submit-review": {
-      "parameters": [
-        {
-          "name": "article_id",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200
-          }
-        }
-      ],
       "post": {
         "summary": "Submit the current draft for independent review",
         "operationId": "submit_tenant_support_knowledge_review",
@@ -13829,6 +13815,16 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/CSRFToken"
+          },
+          {
+            "name": "article_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
           }
         ],
         "requestBody": {
@@ -13885,18 +13881,6 @@
       }
     },
     "/v1/support/knowledge/articles/{article_id}/review": {
-      "parameters": [
-        {
-          "name": "article_id",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200
-          }
-        }
-      ],
       "post": {
         "summary": "Approve or reject a submitted support knowledge revision",
         "operationId": "review_tenant_support_knowledge_revision",
@@ -13906,6 +13890,16 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/CSRFToken"
+          },
+          {
+            "name": "article_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
           }
         ],
         "requestBody": {
@@ -13962,18 +13956,6 @@
       }
     },
     "/v1/support/knowledge/articles/{article_id}/publish": {
-      "parameters": [
-        {
-          "name": "article_id",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200
-          }
-        }
-      ],
       "post": {
         "summary": "Publish an approved support knowledge revision",
         "operationId": "publish_tenant_support_knowledge_revision",
@@ -13983,6 +13965,16 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/CSRFToken"
+          },
+          {
+            "name": "article_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
           }
         ],
         "requestBody": {
@@ -14039,18 +14031,6 @@
       }
     },
     "/v1/support/knowledge/articles/{article_id}/retire": {
-      "parameters": [
-        {
-          "name": "article_id",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200
-          }
-        }
-      ],
       "post": {
         "summary": "Retire a support knowledge article",
         "operationId": "retire_tenant_support_knowledge_article",
@@ -14060,6 +14040,16 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/CSRFToken"
+          },
+          {
+            "name": "article_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
           }
         ],
         "requestBody": {
@@ -14273,18 +14263,6 @@
       }
     },
     "/v1/platform/support/knowledge/articles/{article_id}/revisions": {
-      "parameters": [
-        {
-          "name": "article_id",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200
-          }
-        }
-      ],
       "post": {
         "summary": "Create a new support knowledge revision",
         "operationId": "create_platform_support_knowledge_revision",
@@ -14294,6 +14272,16 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/CSRFToken"
+          },
+          {
+            "name": "article_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
           }
         ],
         "requestBody": {
@@ -14350,18 +14338,6 @@
       }
     },
     "/v1/platform/support/knowledge/articles/{article_id}/submit-review": {
-      "parameters": [
-        {
-          "name": "article_id",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200
-          }
-        }
-      ],
       "post": {
         "summary": "Submit the current draft for independent review",
         "operationId": "submit_platform_support_knowledge_review",
@@ -14371,6 +14347,16 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/CSRFToken"
+          },
+          {
+            "name": "article_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
           }
         ],
         "requestBody": {
@@ -14427,18 +14413,6 @@
       }
     },
     "/v1/platform/support/knowledge/articles/{article_id}/review": {
-      "parameters": [
-        {
-          "name": "article_id",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200
-          }
-        }
-      ],
       "post": {
         "summary": "Approve or reject a submitted support knowledge revision",
         "operationId": "review_platform_support_knowledge_revision",
@@ -14448,6 +14422,16 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/CSRFToken"
+          },
+          {
+            "name": "article_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
           }
         ],
         "requestBody": {
@@ -14504,18 +14488,6 @@
       }
     },
     "/v1/platform/support/knowledge/articles/{article_id}/publish": {
-      "parameters": [
-        {
-          "name": "article_id",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200
-          }
-        }
-      ],
       "post": {
         "summary": "Publish an approved support knowledge revision",
         "operationId": "publish_platform_support_knowledge_revision",
@@ -14525,6 +14497,16 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/CSRFToken"
+          },
+          {
+            "name": "article_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
           }
         ],
         "requestBody": {
@@ -14581,18 +14563,6 @@
       }
     },
     "/v1/platform/support/knowledge/articles/{article_id}/retire": {
-      "parameters": [
-        {
-          "name": "article_id",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200
-          }
-        }
-      ],
       "post": {
         "summary": "Retire a support knowledge article",
         "operationId": "retire_platform_support_knowledge_article",
@@ -14602,6 +14572,16 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/CSRFToken"
+          },
+          {
+            "name": "article_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
           }
         ],
         "requestBody": {
