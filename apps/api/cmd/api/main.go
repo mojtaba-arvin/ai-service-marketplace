@@ -129,7 +129,8 @@ func configureSupportCopilot(store *marketplace.Store, appEnv string) (*supportc
 		default:
 			return nil, errors.New("SUPPORT_COPILOT_MODEL_AUTH_MODE must be bearer or none")
 		}
-		allowInsecureLoopback := appEnv != "production" &&
+		developmentEnvironment := appEnv == "" || appEnv == "development" || appEnv == "test"
+		allowInsecureLoopback := developmentEnvironment &&
 			strings.EqualFold(strings.TrimSpace(os.Getenv("SUPPORT_COPILOT_ALLOW_INSECURE_LOOPBACK")), "true")
 		configured, configErr := openaicompat.New(openaicompat.Config{
 			Endpoint: endpoint, Provider: providerName, Model: modelName, Version: modelVersion,
