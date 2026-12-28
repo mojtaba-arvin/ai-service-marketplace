@@ -174,12 +174,12 @@ func authorizeSupportKnowledgePlatformTx(ctx context.Context, tx pgx.Tx, actor A
 func authorizeSupportKnowledgeArticleTx(ctx context.Context, tx pgx.Tx, actor Actor, platform bool, action Action, article SupportKnowledgeArticle) error {
 	if platform {
 		if article.Scope != supportKnowledgePlatformScope {
-			return ErrForbidden
+			return ErrSupportKnowledgeNotFound
 		}
 		return authorizeSupportKnowledgePlatformTx(ctx, tx, actor)
 	}
 	if article.Scope != supportKnowledgeTenantScope || article.TenantID == "" || article.TenantID != actor.TenantID {
-		return ErrForbidden
+		return ErrSupportKnowledgeNotFound
 	}
 	return authorizeSupportKnowledgeTx(ctx, tx, actor, action)
 }
@@ -641,7 +641,7 @@ func (s *Store) GetSupportKnowledgeArticle(ctx context.Context, actor Actor, pla
 		revisionNo = article.CurrentRevisionNo
 	} else {
 		if article.Scope != supportKnowledgeTenantScope || article.TenantID != actor.TenantID {
-			return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, ErrForbidden
+			return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, ErrSupportKnowledgeNotFound
 		}
 		canManage, authErr := authorizeSupportKnowledgeReadAnyTx(ctx, tx, actor)
 		if authErr != nil {
