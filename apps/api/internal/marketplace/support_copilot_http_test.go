@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -157,4 +158,44 @@ func TestSupportCopilotNoGroundingAbstainsWithoutMutatingCase(t *testing.T) {
 	`,handler.DefaultTenantID,caseID).Scan(&outcome);err!=nil || outcome!="no_grounding" {
 		t.Fatalf("no-grounding audit missing: outcome=%q err=%v",outcome,err)
 	}
+}
+
+
+func TestSupportCopilotRejectsInactiveSupportAgentAndRevokedCaseGrant(t *testing.T) {
+	t.Run("inactive-agent",func(t *testing.T){
+		handler,token:=supportKnowledgeHTTPFixture(t)
+		ctx,cancel:=context.WithTimeout(context.Background(),30*time.Second)
+		defer cancel()
+		req:=httptest.NewRequest(http.MethodPost,supportCopilotCasePrefix+"case-1/copilot/suggestion",nil)
+		req.Header.Set("Authorization","Bearer "+token)
+		principal,err:=handler.principal(req)
+		if err!=nil { t.Fatal(err) }
+		if _,err=handler.Store.DB.Exec(ctx,`
+			UPDATE support_agents SET active=false WHERE tenant_id=$1 AND identity_id=$2
+		`,handler.DefaultTenantID,principal.IdentityID);err!=nil { t.Fatal(err) }
+		response:=callSupportKnowledgeHTTP(handler,token,http.MethodPost,supportCopilotCasePrefix+"case-1/copilot/suggestion","")
+		if response.Code!=http.StatusForbidden { t.Fatalf("inactive support agent status=%d body=%s",response.Code,response.Body.String()) }
+	})
+	t.Run("revoked-case-read-grant",func(t *testing.T){
+		handler,token:=supportKnowledgeHTTPFixture(t)
+		ctx,cancel:=context.WithTimeout(context.Background(),30*time.Second)
+		defer cancel()
+		req:=httptest.NewRequest(http.MethodPost,supportCopilotCasePrefix+"case-2/copilot/suggestion",nil)
+		req.Header.Set("Authorization","Bearer "+token)
+		principal,err:=handler.principal(req)
+		if err!=nil { t.Fatal(err) }
+		requesterID:=newTestIdentity(t,ctx,handler.Store.DB)
+		caseID:="copilot-denied-"+newTestID(t)
+		if _,err=handler.Store.DB.Exec(ctx,`
+			INSERT INTO support_cases
+				(id,tenant_id,requester_identity_id,market_code,locale,category,priority,status,title,description,sla_due_at)
+			VALUES($1,$2,$3,'OM','en','billing','normal','open','Private case','Private customer description.',now()+interval '1 day')
+		`,caseID,handler.DefaultTenantID,requesterID);err!=nil { t.Fatal(err) }
+		if _,err=handler.Store.DB.Exec(ctx,`
+			UPDATE support_agent_action_grants SET revoked_at=now()
+			WHERE tenant_id=$1 AND identity_id=$2 AND action='support:case:read' AND revoked_at IS NULL
+		`,handler.DefaultTenantID,principal.IdentityID);err!=nil { t.Fatal(err) }
+		response:=callSupportKnowledgeHTTP(handler,token,http.MethodPost,supportCopilotCasePrefix+caseID+"/copilot/suggestion","")
+		if response.Code!=http.StatusNotFound { t.Fatalf("revoked case-read grant status=%d body=%s",response.Code,response.Body.String()) }
+	})
 }
