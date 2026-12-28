@@ -1,4 +1,12 @@
-.PHONY: verify verify-full e2e-growth-editorial
+.PHONY: test build verify verify-full e2e-growth-editorial
+
+# Standard entry points used by contributors and the read-only Task-v1 runner.
+test: verify
+
+build:
+	cd apps/api && go build ./...
+	cd apps/web && npm ci && npm run build
+	cd apps/admin && npm ci && npm run build
 
 verify:
 	bash ./scripts/verify.sh
