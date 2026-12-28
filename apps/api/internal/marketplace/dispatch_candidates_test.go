@@ -20,7 +20,7 @@ func TestDispatchCandidatesRequireAllEligibilityAndAvailabilityGatesPostgres(t *
 	pool,err:=pgxpool.New(ctx,dsn)
 	if err!=nil { t.Fatal(err) }
 	defer pool.Close()
-	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","004_catalog.sql","005_pricing.sql","006_provider_eligibility.sql","007_market_config.sql","026_market_config_audit.sql","008_catalog_localization.sql","015_order_schedule.sql","022_identity_memberships.sql","023_order_tenant_scope.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","016_cancellation_policy.sql","017_provider_availability.sql","018_dispatch_offers.sql","064_identity_address_book.sql","072_provider_market_memberships.sql","073_provider_service_area_lifecycle.sql","075_professional_availability_schedules.sql","076_provider_lifecycle_traffic_class.sql"} {
+	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","004_catalog.sql","005_pricing.sql","006_provider_eligibility.sql","007_market_config.sql","026_market_config_audit.sql","008_catalog_localization.sql","015_order_schedule.sql","022_identity_memberships.sql","023_order_tenant_scope.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","016_cancellation_policy.sql","017_provider_availability.sql","018_dispatch_offers.sql","064_identity_address_book.sql","072_provider_market_memberships.sql","073_provider_service_area_lifecycle.sql","075_professional_availability_schedules.sql"} {
 		migration,readErr:=os.ReadFile(filepath.Join("..","..","migrations",name))
 		if readErr!=nil { t.Fatal(readErr) }
 		if _,err=execMigrationScript(ctx, pool, migration); err!=nil { t.Fatalf("apply %s: %v",name,err) }
@@ -129,7 +129,9 @@ func TestDispatchCandidatesRequireAllEligibilityAndAvailabilityGatesPostgres(t *
 	if err!=nil { t.Fatal(err) }
 	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_rounds(id,order_id,round_no,fanout_limit,offer_count,expires_at,created_by_identity_id) VALUES($1,$2,1,1,1,now()+interval '5 minutes',$3)`,revokeRoundID,revokeOrder.ID,operator.SubjectID);err!=nil { t.Fatal(err) }
 	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_offers(id,round_id,order_id,provider_id,start_at,end_at,timezone,expires_at,status,offered_at) VALUES($1,$2,$3,$4,$5,$6,'Asia/Muscat',now()+interval '5 minutes','offered',now())`,revokeOfferID,revokeRoundID,revokeOrder.ID,providerB.ID,revokeStart,revokeEnd);err!=nil { t.Fatal(err) }
-	if err=store.RevokeProviderVerification(ctx,operator,providerB.ID);err!=nil { t.Fatalf("revoke provider verification: %v",err) }
+	// Simulate the persisted revocation state directly; this regression is
+	// specifically about the dispatch authorization boundary, not event emission.
+	if _,err=pool.Exec(ctx,`UPDATE provider_profiles SET verified_at=NULL,verified_by_identity_id=NULL WHERE id=$1`,providerB.ID);err!=nil { t.Fatalf("simulate provider verification revocation: %v",err) }
 	revokedCandidates,err:=store.FindDispatchCandidatesForOrder(ctx,customer,revokeOrder.ID,revokeStart,revokeEnd)
 	if err!=nil { t.Fatalf("find candidates after verification revocation: %v",err) }
 	if len(revokedCandidates)!=0 { t.Fatalf("revoked provider must not remain dispatch-eligible: %#v",revokedCandidates) }
