@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"testing"
 
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/marketplace"
@@ -23,7 +24,7 @@ func TestConfigureSupportCopilotDefaultsToDisabled(t *testing.T) {
 	service,err:=configureSupportCopilot(&marketplace.Store{},"production")
 	if err!=nil { t.Fatal(err) }
 	if service.Model!=nil || service.Redactor!=nil { t.Fatal("model or redactor must not be implicitly enabled") }
-	allowed,decision,err:=service.Policy.AllowsExternalInference(t.Context(),"tenant-a","OM","en")
+	allowed,decision,err:=service.Policy.AllowsExternalInference(context.Background(),"tenant-a","OM","en")
 	if err!=nil || allowed || decision!="no_matching_data_processing_policy" {
 		t.Fatalf("default policy did not fail closed: allowed=%v decision=%q err=%v",allowed,decision,err)
 	}
@@ -34,7 +35,7 @@ func TestConfigureSupportCopilotRequiresExplicitRedactorAndProvider(t *testing.T
 	t.Setenv("SUPPORT_COPILOT_DATA_PROCESSING_POLICIES_JSON",`[{"tenant_id":"tenant-a","market_code":"OM","locale":"en","version":"dp-v1","external_inference_allowed":true}]`)
 	service,err:=configureSupportCopilot(&marketplace.Store{},"production")
 	if err!=nil { t.Fatal(err) }
-	allowed,_,err:=service.Policy.AllowsExternalInference(t.Context(),"tenant-a","OM","en")
+	allowed,_,err:=service.Policy.AllowsExternalInference(context.Background(),"tenant-a","OM","en")
 	if err!=nil || !allowed { t.Fatalf("explicit exact policy not loaded: allowed=%v err=%v",allowed,err) }
 	if service.Redactor!=nil || service.Model!=nil { t.Fatal("policy alone must not enable inference without explicit redactor and model") }
 }
