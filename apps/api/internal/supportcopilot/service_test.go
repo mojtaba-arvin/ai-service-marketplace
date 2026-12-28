@@ -312,3 +312,27 @@ func TestSuggestModelTimeoutIsAuditedAndFailsClosed(t *testing.T) {
 		t.Fatalf("model timeout was not audited: %+v",repo.audits)
 	}
 }
+
+
+func TestSuggestBudgetExhaustionAndCancellationFailClosed(t *testing.T) {
+	t.Run("budget-exhausted",func(t *testing.T){
+		service,repo,_,model:=testService()
+		model.err=errors.New("provider budget exhausted")
+		_,err:=service.Suggest(context.Background(),Actor{TenantID:"tenant-1",IdentityID:"agent-1"},"case-1")
+		if !errors.Is(err,ErrUnavailable) { t.Fatalf("budget exhaustion error=%v",err) }
+		if len(repo.audits)!=1 || repo.audits[0].Outcome!="model_failed" || !repo.audits[0].Abstained {
+			t.Fatalf("budget exhaustion was not audited: %+v",repo.audits)
+		}
+	})
+	t.Run("cancelled",func(t *testing.T){
+		service,repo,_,_:=testService()
+		service.Model=deadlineModel{}
+		ctx,cancel:=context.WithCancel(context.Background())
+		cancel()
+		_,err:=service.Suggest(ctx,Actor{TenantID:"tenant-1",IdentityID:"agent-1"},"case-1")
+		if !errors.Is(err,ErrUnavailable) { t.Fatalf("cancellation error=%v",err) }
+		if len(repo.audits)!=1 || repo.audits[0].Outcome!="model_failed" || !repo.audits[0].Abstained {
+			t.Fatalf("cancellation was not audited: %+v",repo.audits)
+		}
+	})
+}
