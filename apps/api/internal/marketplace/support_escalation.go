@@ -20,6 +20,7 @@ var (
 const (
 	ActionSupportEscalationManage  Action = "support:escalation:manage"
 	ActionSupportEscalationApprove Action = "support:escalation:approve"
+	ActionSupportEscalationRequest Action = "support:escalation:request"
 )
 
 type EscalationStep struct {
@@ -56,6 +57,7 @@ type EscalationCase struct {
 type EscalationCandidate struct {
 	ID string `json:"id"`
 	IdempotencyKey string `json:"idempotency_key"`
+	RequestReason string `json:"request_reason,omitempty"`
 	TenantID string `json:"tenant_id"`
 	CaseID string `json:"case_id"`
 	MarketID string `json:"market_code"`
@@ -97,6 +99,17 @@ type NotificationTemplateRef struct {
 	Approved bool
 }
 
+type EscalationRequest struct {
+	TenantID string
+	ActorID string
+	CaseID string
+	PolicyID string
+	Level int
+	Reason string
+	IdempotencyKey string
+	At time.Time
+}
+
 type EscalationApproval struct {
 	TenantID             string
 	CandidateID          string
@@ -118,6 +131,7 @@ type EscalationRepository interface {
 	ListEligibleCases(context.Context, EscalationPolicy, time.Time, int) ([]EscalationCase, error)
 	// CreateCandidate is unique on its idempotency key and never mutates a case.
 	CreateCandidate(context.Context, EscalationCandidate) (EscalationCandidate, bool, error)
+	RequestCandidate(context.Context, EscalationRequest) (EscalationCandidate, bool, error)
 	GetCandidate(context.Context, string, string) (EscalationCandidate, error)
 	ListCandidates(context.Context, string, EscalationQueueFilter, int) ([]EscalationCandidate, error)
 	// ApproveCandidate locks the candidate and case, revalidates the captured
@@ -205,6 +219,45 @@ func (s SupportEscalationService) CreatePolicy(ctx context.Context, actor Actor,
 	return s.Repository.CreatePolicy(ctx, policy)
 }
 
+// RequestCandidate creates an operator-raised, non-consequential pending candidate.
+// The repository rechecks the exact request grant and appends the candidate/audit atomically.
+func (s SupportEscalationService) RequestCandidate(ctx context.Context, actor Actor, caseID, policyID string, level int, reason, idempotencyKey string) (EscalationCandidate, bool, error) {
+	if s.Repository == nil || s.Authorizer == nil {
+		return EscalationCandidate{}, false, ErrEscalationUnavailable
+	}
+	if actor.Role != RoleSupport || actor.TenantID == "" || actor.SubjectID == "" {
+		return EscalationCandidate{}, false, ErrForbidden
+	}
+	caseID = strings.TrimSpace(caseID)
+	policyID = strings.TrimSpace(policyID)
+	reason = strings.TrimSpace(reason)
+	if caseID == "" || len(caseID) > 200 || policyID == "" || len(policyID) > 120 ||
+		level < 1 || level > 10 || reason == "" || len(reason) > 500 ||
+		!validEscalationRequestIdempotencyKey(idempotencyKey) {
+		return EscalationCandidate{}, false, ErrEscalationInvalid
+	}
+	if err := s.Authorizer.Authorize(ctx, actor, ActionSupportEscalationRequest); err != nil {
+		return EscalationCandidate{}, false, err
+	}
+	return s.Repository.RequestCandidate(ctx, EscalationRequest{
+		TenantID: actor.TenantID, ActorID: actor.SubjectID, CaseID: caseID,
+		PolicyID: policyID, Level: level, Reason: reason,
+		IdempotencyKey: idempotencyKey, At: s.now(),
+	})
+}
+
+func validEscalationRequestIdempotencyKey(key string) bool {
+	if len(key) < 1 || len(key) > 200 || strings.TrimSpace(key) != key {
+		return false
+	}
+	for _, r := range key {
+		if r < 0x21 || r > 0x7e {
+			return false
+		}
+	}
+	return true
+}
+
 // GenerateCandidates is safe to run repeatedly. It derives due times only
 // from persisted support cases and configured policy offsets. It creates
 // review candidates but never mutates cases, changes priority or sends mail.
@@ -268,6 +321,12 @@ func (s SupportEscalationService) GenerateCandidates(ctx context.Context, limit 
 		}
 	}
 	return created, nil
+}
+
+func escalationOperatorRequestKey(request EscalationRequest) string {
+	payload := fmt.Sprintf("operator-escalation-request\\x00%s\\x00%s\\x00%s", request.TenantID, request.ActorID, request.IdempotencyKey)
+	sum := sha256.Sum256([]byte(payload))
+	return hex.EncodeToString(sum[:])
 }
 
 func escalationCandidateKey(policy EscalationPolicy, supportCase EscalationCase, step EscalationStep) string {
