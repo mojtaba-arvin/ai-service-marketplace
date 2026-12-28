@@ -19,16 +19,16 @@ func (s *Store) proposeQuoteVariationTx(ctx context.Context,tx pgx.Tx,actor Acto
 		return QuoteVariation{},ErrInvalidQuote
 	}
 	if err:=authorizeMembershipTx(ctx,tx,actor,RoleProfessional); err!=nil { return QuoteVariation{},err }
-	var providerID,providerIdentity,providerTenant,orderID,orderStatus string
+	var providerID,providerIdentity,providerTenant,orderID,orderStatus,internalState string
 	var assignedProviderID *string
 	var currentAmount int64
 	err:=tx.QueryRow(ctx,`
-		SELECT p.id,p.identity_id,p.tenant_id,q.order_id,o.amount_minor,o.assigned_provider_id,o.status
+		SELECT p.id,p.identity_id,p.tenant_id,q.order_id,o.amount_minor,o.assigned_provider_id,o.status,o.internal_state
 		FROM inspection_quotes q
 		JOIN provider_profiles p ON p.id=q.provider_id AND p.active=true AND p.verified_at IS NOT NULL
 		JOIN orders o ON o.id=q.order_id
 		WHERE q.id=$1 FOR UPDATE OF q,o
-	`,quoteID).Scan(&providerID,&providerIdentity,&providerTenant,&orderID,&currentAmount,&assignedProviderID,&orderStatus)
+	`,quoteID).Scan(&providerID,&providerIdentity,&providerTenant,&orderID,&currentAmount,&assignedProviderID,&orderStatus,&internalState)
 	if errors.Is(err,pgx.ErrNoRows) { return QuoteVariation{},ErrQuoteNotFound }
 	if err!=nil { return QuoteVariation{},err }
 	if providerIdentity!=actor.SubjectID { return QuoteVariation{},ErrForbidden }
@@ -66,7 +66,7 @@ func (s *Store) proposeQuoteVariationTx(ctx context.Context,tx pgx.Tx,actor Acto
 		&variation.RevisionNo,&variation.BaseAmountMinor,&variation.AmountDeltaMinor,&variation.ProposedTotalMinor,
 		&variation.ScopeDelta,&variation.ExpiresAt,&variation.CreatedAt)
 	if err!=nil { return QuoteVariation{},err }
-	if err=recordOrderLifecycleTransitionTx(ctx,tx,actor,orderID,OrderLifecycleVariationPending,"quote_variation_proposed");err!=nil { return QuoteVariation{},err }
+	if err=recordOrderLifecycleTransitionTx(ctx,tx,actor,orderID,OrderLifecycleState(internalState),OrderLifecycleVariationPending,"quote_variation_proposed");err!=nil { return QuoteVariation{},err }
 	return variation,nil
 }
 
