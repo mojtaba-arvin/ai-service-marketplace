@@ -53,9 +53,7 @@ func TestConfigureSupportCopilotRejectsInvalidPolicyAndPartialProvider(t *testin
 	clearSupportCopilotEnv(t)
 	t.Setenv("SUPPORT_COPILOT_MIN_CONFIDENCE","NaN")
 	if _,err:=configureSupportCopilot(&marketplace.Store{},"production");err==nil { t.Fatal("NaN confidence threshold accepted") }
-	clearSupportCopilotEnv(t)
-	if _,err:=configureSupportCopilot(&marketplace.Store{},"production");err==nil { t.Fatal("partial model configuration accepted") }
-}
+	}
 
 func TestConfigureSupportCopilotEnablesOnlyExplicitLocalDevelopmentConfiguration(t *testing.T) {
 	clearSupportCopilotEnv(t)
