@@ -118,6 +118,26 @@ func canTransitionOrderLifecycle(from, to OrderLifecycleState, role Role) bool {
 // internal lifecycle column. It locks the order, validates tenant/state/role,
 // and appends the audit row in the same transaction. It never mutates the
 // public status or emits an outbox event.
+func setOrderLifecycleAuditContext(ctx context.Context, tx pgx.Tx, tenantID string, actor Actor, reasonCode string) error {
+	settings := []struct{ key, value string }{
+		{"app.order_lifecycle_transition", "enabled"},
+		{"app.order_lifecycle_tenant_id", tenantID},
+		{"app.order_lifecycle_actor_id", actor.SubjectID},
+		{"app.order_lifecycle_actor_role", string(actor.Role)},
+		{"app.order_lifecycle_reason", reasonCode},
+	}
+	for _, setting := range settings {
+		if _, err := tx.Exec(ctx, "SELECT set_config($1,$2,true)", setting.key, setting.value); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// recordOrderLifecycleTransitionTx is the only application write path for the
+// internal lifecycle column. It locks the order, validates tenant/state/role,
+// and appends the audit row in the same transaction. It never mutates the
+// public status or emits an outbox event.
 func recordOrderLifecycleTransitionTx(
 	ctx context.Context,
 	tx pgx.Tx,
@@ -149,28 +169,55 @@ func recordOrderLifecycleTransitionTx(
 		return ErrForbidden
 	}
 	current := OrderLifecycleState(currentValue)
+
+	// A new tenant-scoped order is inserted with its legacy-compatible internal
+	// projection already set to REQUESTED. Its first audit row is still a
+	// distinct initial-creation record with a NULL from_state.
+	if target == OrderLifecycleRequested && actor.Role == RoleCustomer &&
+		(currentValue == "" || current == OrderLifecycleRequested) {
+		var hasAudit bool
+		if err = tx.QueryRow(ctx, `
+			SELECT EXISTS(SELECT 1 FROM order_lifecycle_audit WHERE tenant_id=$1 AND order_id=$2)
+		`, tenantID, orderID).Scan(&hasAudit); err != nil {
+			return err
+		}
+		if hasAudit {
+			return ErrStaleOrderLifecycleTransition
+		}
+		if err = setOrderLifecycleAuditContext(ctx, tx, tenantID, actor, reasonCode); err != nil {
+			return err
+		}
+		if currentValue == "" {
+			tag, updateErr := tx.Exec(ctx, `
+				UPDATE orders SET internal_state=$2
+				WHERE id=$1 AND tenant_id=$3 AND COALESCE(internal_state,'')=''
+			`, orderID, string(target), tenantID)
+			if updateErr != nil {
+				return updateErr
+			}
+			if tag.RowsAffected() != 1 {
+				return ErrStaleOrderLifecycleTransition
+			}
+		}
+		_, err = tx.Exec(ctx, `
+			INSERT INTO order_lifecycle_audit(
+				tenant_id,order_id,from_state,to_state,actor_identity_id,actor_role,reason_code
+			) VALUES($1,$2,NULL,$3,NULLIF($4,''),$5,$6)
+		`, tenantID, orderID, string(target), actor.SubjectID, string(actor.Role), reasonCode)
+		return err
+	}
+
 	if current == target {
 		return ErrStaleOrderLifecycleTransition
 	}
-	if currentValue == "" {
-		if target != OrderLifecycleRequested || actor.Role != RoleCustomer {
-			return ErrInvalidOrderLifecycleTransition
-		}
-	} else if !canTransitionOrderLifecycle(current, target, actor.Role) {
+	if !canTransitionOrderLifecycle(current, target, actor.Role) {
 		return ErrInvalidOrderLifecycleTransition
 	}
-
-	settings := []struct{ key, value string }{
-		{"app.order_lifecycle_transition", "enabled"},
-		{"app.order_lifecycle_tenant_id", tenantID},
-		{"app.order_lifecycle_actor_id", actor.SubjectID},
-		{"app.order_lifecycle_actor_role", string(actor.Role)},
-		{"app.order_lifecycle_reason", reasonCode},
+	if currentValue == "" {
+		return ErrInvalidOrderLifecycleTransition
 	}
-	for _, setting := range settings {
-		if _, err = tx.Exec(ctx, "SELECT set_config($1,$2,true)", setting.key, setting.value); err != nil {
-			return err
-		}
+	if err = setOrderLifecycleAuditContext(ctx, tx, tenantID, actor, reasonCode); err != nil {
+		return err
 	}
 	tag, err := tx.Exec(ctx, `
 		UPDATE orders SET internal_state=$2
