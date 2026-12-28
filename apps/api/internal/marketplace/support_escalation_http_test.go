@@ -13,9 +13,7 @@ import (
 	"time"
 )
 
-func supportEscalationHTTPFixture(t *testing.T) (*Handler, string, interface {
-	Exec(context.Context, string, ...any) (any, error)
-}, Actor, string, string) {
+func supportEscalationHTTPFixture(t *testing.T) (*Handler, string, Actor, string, string) {
 	t.Helper()
 	pool, store, actor, targetID, requesterID := supportEscalationPostgresFixture(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -29,7 +27,7 @@ func supportEscalationHTTPFixture(t *testing.T) (*Handler, string, interface {
 	`, sessionID, "family-"+sessionID, actor.SubjectID, sessionDigest(token, pepper), sessionDigest("refresh-"+token, pepper)); err != nil {
 		t.Fatal(err)
 	}
-	return &Handler{Store: store, SessionPepper: pepper, DefaultTenantID: actor.TenantID}, token, pool, actor, targetID, requesterID
+	return &Handler{Store: store, SessionPepper: pepper, DefaultTenantID: actor.TenantID}, token, actor, targetID, requesterID
 }
 
 func callSupportEscalationHTTP(handler *Handler, token, method, path, body, idempotencyKey string) *httptest.ResponseRecorder {
@@ -44,9 +42,7 @@ func callSupportEscalationHTTP(handler *Handler, token, method, path, body, idem
 }
 
 func TestSupportEscalationOperatorRequestHTTPAndOpenAPIContract(t *testing.T) {
-	handler, token, rawPool, actor, targetID, requesterID := supportEscalationHTTPFixture(t)
-	pool := rawPool.(*testSQLPoolAdapter)
-	_ = pool
+	handler, token, actor, targetID, requesterID := supportEscalationHTTPFixture(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	now := time.Now().UTC().Truncate(time.Microsecond)
