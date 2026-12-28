@@ -565,6 +565,105 @@ func (s *Store) RetireSupportKnowledgeArticle(ctx context.Context, actor Actor, 
 	return article, nil
 }
 
+
+func authorizeSupportKnowledgeReadAnyTx(ctx context.Context, tx pgx.Tx, actor Actor) (bool, error) {
+	if actor.Role != RoleSupport || actor.SubjectID == "" || actor.TenantID == "" {
+		return false, ErrForbidden
+	}
+	var identityID string
+	err := tx.QueryRow(ctx, `
+		SELECT identity_id FROM support_agents
+		WHERE tenant_id=$1 AND identity_id=$2 AND active=true
+		FOR SHARE
+	`, actor.TenantID, actor.SubjectID).Scan(&identityID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, ErrForbidden
+	}
+	if err != nil {
+		return false, err
+	}
+	var action string
+	err = tx.QueryRow(ctx, `
+		SELECT action FROM support_agent_action_grants
+		WHERE tenant_id=$1 AND identity_id=$2 AND revoked_at IS NULL
+		  AND action=ANY($3::text[])
+		ORDER BY CASE WHEN action='support:knowledge:read' THEN 1 ELSE 0 END
+		LIMIT 1 FOR SHARE
+	`, actor.TenantID, actor.SubjectID, []string{
+		string(ActionSupportKnowledgeRead), string(ActionSupportKnowledgeWrite),
+		string(ActionSupportKnowledgeReview), string(ActionSupportKnowledgePublish),
+	}).Scan(&action)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, ErrForbidden
+	}
+	if err != nil {
+		return false, err
+	}
+	return action != string(ActionSupportKnowledgeRead), nil
+}
+
+func (s *Store) GetSupportKnowledgeArticle(ctx context.Context, actor Actor, platform bool, articleID string) (SupportKnowledgeArticle, SupportKnowledgeRevision, error) {
+	if s == nil || s.DB == nil {
+		return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, ErrSupportKnowledgeUnavailable
+	}
+	articleID = strings.TrimSpace(articleID)
+	if articleID == "" || len(articleID) > 200 {
+		return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, ErrSupportKnowledgeInvalid
+	}
+	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, err
+	}
+	defer tx.Rollback(ctx)
+	article, err := scanSupportKnowledgeArticle(tx.QueryRow(ctx,
+		`SELECT `+supportKnowledgeArticleColumns+` FROM support_knowledge_articles WHERE id=$1 FOR SHARE`, articleID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, ErrSupportKnowledgeNotFound
+	}
+	if err != nil {
+		return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, err
+	}
+	var revisionNo int64
+	if platform {
+		if err = authorizeSupportKnowledgePlatformTx(ctx, tx, actor); err != nil {
+			return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, err
+		}
+		if article.Scope != supportKnowledgePlatformScope {
+			return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, ErrForbidden
+		}
+		revisionNo = article.CurrentRevisionNo
+	} else {
+		if article.Scope != supportKnowledgeTenantScope || article.TenantID != actor.TenantID {
+			return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, ErrForbidden
+		}
+		canManage, authErr := authorizeSupportKnowledgeReadAnyTx(ctx, tx, actor)
+		if authErr != nil {
+			return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, authErr
+		}
+		if canManage {
+			revisionNo = article.CurrentRevisionNo
+		} else {
+			if article.Status != "active" || article.PublishedRevisionNo == nil {
+				return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, ErrSupportKnowledgeNotFound
+			}
+			revisionNo = *article.PublishedRevisionNo
+		}
+	}
+	revision, err := scanSupportKnowledgeRevision(tx.QueryRow(ctx,
+		`SELECT `+supportKnowledgeRevisionColumns+` FROM support_knowledge_revisions WHERE article_id=$1 AND revision_no=$2 FOR SHARE`,
+		articleID, revisionNo))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, ErrSupportKnowledgeNotFound
+	}
+	if err != nil {
+		return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, err
+	}
+	return article, revision, nil
+}
+
 func (s *Store) SearchPublishedSupportKnowledge(ctx context.Context, actor Actor, platform bool, marketCode, locale, query string, limit int) ([]SupportKnowledgeSearchResult, error) {
 	if s == nil || s.DB == nil {
 		return nil, ErrSupportKnowledgeUnavailable
