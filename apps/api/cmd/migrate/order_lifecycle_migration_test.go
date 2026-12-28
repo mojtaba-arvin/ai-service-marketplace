@@ -91,23 +91,28 @@ func TestOrderLifecycleMigrationBackfillAndAuditImmutability(t *testing.T) {
 	for _, expected := range []struct {
 		orderID string
 		state   string
+		role    string
+		reason  string
+		actorID string
 	}{
-		{orders[0].id, "REQUESTED"},
-		{orders[1].id, "CONFIRMED"},
-		{orders[2].id, "CANCELLED_SYSTEM"},
-		{orders[3].id, "CANCELLED_CUSTOMER"},
+		{orders[0].id, "REQUESTED", "system", "legacy_backfill", ""},
+		{orders[1].id, "CONFIRMED", "customer", "legacy_completion_approval", identityID},
+		{orders[2].id, "CANCELLED_SYSTEM", "system", "legacy_backfill", ""},
+		{orders[3].id, "CANCELLED_CUSTOMER", "customer", "legacy_cancellation_evidence", identityID},
 	} {
 		var state, role, reason string
 		var actorID *string
 		if err := pool.QueryRow(ctx, `
 			SELECT o.internal_state,a.actor_role,a.reason_code,a.actor_identity_id
 			FROM orders o JOIN order_lifecycle_audit a ON a.order_id=o.id
-			WHERE o.id=$1 AND a.reason_code='legacy_backfill'
+			WHERE o.id=$1
 		`, expected.orderID).Scan(&state, &role, &reason, &actorID); err != nil {
 			t.Fatalf("read backfill audit for %s: %v", expected.orderID, err)
 		}
-		if state != expected.state || role != "system" || reason != "legacy_backfill" || actorID != nil {
-			t.Fatalf("unexpected backfill for %s: state=%s role=%s reason=%s actor=%v", expected.orderID, state, role, reason, actorID)
+		actualActorID := ""
+		if actorID != nil { actualActorID = *actorID }
+		if state != expected.state || role != expected.role || reason != expected.reason || actualActorID != expected.actorID {
+			t.Fatalf("unexpected backfill for %s: state=%s role=%s reason=%s actor=%s", expected.orderID, state, role, reason, actualActorID)
 		}
 	}
 
