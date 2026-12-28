@@ -33,6 +33,7 @@ type escalationRepositoryFixture struct {
 	policies []EscalationPolicy
 	cases map[string][]EscalationCase
 	candidates map[string]EscalationCandidate
+	requests map[string]EscalationRequest
 	next int
 	caseMutations int
 	outboxIntents int
@@ -43,6 +44,7 @@ func newEscalationRepositoryFixture() *escalationRepositoryFixture {
 	return &escalationRepositoryFixture{
 		cases: map[string][]EscalationCase{},
 		candidates: map[string]EscalationCandidate{},
+		requests: map[string]EscalationRequest{},
 	}
 }
 
@@ -83,6 +85,72 @@ func (r *escalationRepositoryFixture) CreateCandidate(_ context.Context, candida
 	r.candidates[candidate.IdempotencyKey] = candidate
 	return candidate, true, nil
 }
+func (r *escalationRepositoryFixture) RequestCandidate(_ context.Context, request EscalationRequest) (EscalationCandidate, bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	key := escalationOperatorRequestKey(request)
+	if existing, ok := r.candidates[key]; ok {
+		previous := r.requests[key]
+		if previous.ActorID != request.ActorID || previous.CaseID != request.CaseID ||
+			previous.PolicyID != request.PolicyID || previous.Level != request.Level ||
+			previous.Reason != request.Reason {
+			return EscalationCandidate{}, false, ErrEscalationConflict
+		}
+		return existing, false, nil
+	}
+	var policy *EscalationPolicy
+	for i := range r.policies {
+		p := &r.policies[i]
+		if p.ID == request.PolicyID && p.TenantID == request.TenantID &&
+			!p.EffectiveFrom.After(request.At) && (p.EffectiveUntil == nil || request.At.Before(*p.EffectiveUntil)) {
+			policy = p
+			break
+		}
+	}
+	if policy == nil {
+		return EscalationCandidate{}, false, ErrEscalationConflict
+	}
+	var step *EscalationStep
+	for i := range policy.Steps {
+		if policy.Steps[i].Level == request.Level {
+			step = &policy.Steps[i]
+			break
+		}
+	}
+	if step == nil {
+		return EscalationCandidate{}, false, ErrEscalationInvalid
+	}
+	var supportCase *EscalationCase
+	for i := range r.cases[policy.ID] {
+		c := &r.cases[policy.ID][i]
+		if c.ID == request.CaseID && c.TenantID == request.TenantID &&
+			(c.Status == "open" || c.Status == "in_progress" || c.Status == "waiting_customer") &&
+			c.MarketID != "" && c.Locale != "" && !c.SLADueAt.IsZero() {
+			supportCase = c
+			break
+		}
+	}
+	if supportCase == nil {
+		return EscalationCandidate{}, false, ErrEscalationConflict
+	}
+	r.next++
+	candidate := EscalationCandidate{
+		ID: fmt.Sprintf("candidate-%d", r.next), IdempotencyKey: key, RequestReason: request.Reason,
+		TenantID: request.TenantID, CaseID: supportCase.ID, MarketID: supportCase.MarketID,
+		Locale: supportCase.Locale, PolicyID: policy.ID, PolicyVersion: policy.Version,
+		Level: step.Level, OffsetFromDueSeconds: step.OffsetFromDueSeconds,
+		TriggerAt: request.At.UTC(), SLADueAt: supportCase.SLADueAt.UTC(),
+		ObservedAt: request.At.UTC(), CaseUpdatedAt: supportCase.UpdatedAt.UTC(),
+		CaseStatus: supportCase.Status, CasePriority: supportCase.Priority,
+		CurrentAssigneeID: supportCase.AssignedSupportIdentityID,
+		TargetTeamID: step.TargetTeamID, TargetSupportIdentityID: step.TargetSupportIdentityID,
+		TargetPriority: step.TargetPriority, Status: "pending",
+	}
+	r.candidates[key] = candidate
+	r.requests[key] = request
+	return candidate, true, nil
+}
+
 func (r *escalationRepositoryFixture) GetCandidate(_ context.Context, tenant, id string) (EscalationCandidate, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -148,6 +216,7 @@ func escalationFixture(now time.Time) (SupportEscalationService, *escalationRepo
 			ActionSupportEscalationManage: true,
 			ActionSupportEscalationApprove: true,
 			ActionSupportCaseRead: true,
+			ActionSupportEscalationRequest: true,
 		}},
 		Now: func() time.Time { return now },
 	}
@@ -358,5 +427,49 @@ func TestEscalationRejectRequiresApprovalGrantAndReason(t *testing.T) {
 	rejected, err := service.Reject(context.Background(), actor, candidate.ID, "not actionable")
 	if err != nil || rejected.Status != "rejected" {
 		t.Fatalf("candidate rejection failed: %+v %v", rejected, err)
+	}
+}
+
+func TestOperatorEscalationRequestIsIdempotentAndNonConsequential(t *testing.T) {
+	now := time.Date(2026, 12, 28, 10, 0, 0, 0, time.UTC)
+	service, repo, actor, policy := escalationFixture(now)
+	policy.Version = 1
+	repo.policies = []EscalationPolicy{policy}
+	repo.cases[policy.ID] = []EscalationCase{{
+		ID: "case-1", TenantID: actor.TenantID, MarketID: "OM", Locale: "en",
+		Priority: "normal", Status: "open", SLADueAt: now.Add(time.Hour), UpdatedAt: now,
+	}}
+	candidate, created, err := service.RequestCandidate(context.Background(), actor, "case-1", policy.ID, 2, "operator requested urgent review", "request-001")
+	if err != nil || !created || candidate.Status != "pending" || candidate.RequestReason != "operator requested urgent review" {
+		t.Fatalf("operator request did not create an auditable pending candidate: %+v created=%v err=%v", candidate, created, err)
+	}
+	replay, created, err := service.RequestCandidate(context.Background(), actor, "case-1", policy.ID, 2, "operator requested urgent review", "request-001")
+	if err != nil || created || replay.ID != candidate.ID {
+		t.Fatalf("same-key replay must return the original candidate: %+v created=%v err=%v", replay, created, err)
+	}
+	if _, _, err = service.RequestCandidate(context.Background(), actor, "case-1", policy.ID, 2, "different reason", "request-001"); !errors.Is(err, ErrEscalationConflict) {
+		t.Fatalf("same-key changed payload must conflict: %v", err)
+	}
+	if repo.caseMutations != 0 || repo.outboxIntents != 0 || len(repo.candidates) != 1 {
+		t.Fatalf("request creation caused a consequence or duplicate: mutations=%d outbox=%d candidates=%d", repo.caseMutations, repo.outboxIntents, len(repo.candidates))
+	}
+}
+
+func TestOperatorEscalationRequestRequiresDedicatedGrantAndValidIdempotencyKey(t *testing.T) {
+	now := time.Date(2026, 12, 28, 10, 0, 0, 0, time.UTC)
+	service, repo, actor, policy := escalationFixture(now)
+	policy.Version = 1
+	repo.policies = []EscalationPolicy{policy}
+	repo.cases[policy.ID] = []EscalationCase{{
+		ID: "case-1", TenantID: actor.TenantID, MarketID: "OM", Locale: "en",
+		Priority: "normal", Status: "open", SLADueAt: now, UpdatedAt: now,
+	}}
+	service.Authorizer = escalationAuthorizerFixture{grants: map[Action]bool{ActionSupportCaseRead: true}}
+	if _, _, err := service.RequestCandidate(context.Background(), actor, "case-1", policy.ID, 1, "request", "request-002"); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("case-read grant must not imply request authority: %v", err)
+	}
+	service.Authorizer = escalationAuthorizerFixture{grants: map[Action]bool{ActionSupportEscalationRequest: true}}
+	if _, _, err := service.RequestCandidate(context.Background(), actor, "case-1", policy.ID, 1, "request", "bad key"); !errors.Is(err, ErrEscalationInvalid) {
+		t.Fatalf("whitespace idempotency key must be rejected: %v", err)
 	}
 }
