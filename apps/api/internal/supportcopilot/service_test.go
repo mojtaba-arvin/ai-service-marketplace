@@ -294,3 +294,21 @@ func TestSuggestAbstainsBelowConfiguredConfidenceThreshold(t *testing.T) {
 		t.Fatalf("low-confidence abstention was not audited: %+v", repo.audits)
 	}
 }
+
+
+type deadlineModel struct{}
+func (deadlineModel) Generate(ctx context.Context, _ ModelInput) (ModelOutput,error) {
+	<-ctx.Done()
+	return ModelOutput{},ctx.Err()
+}
+
+func TestSuggestModelTimeoutIsAuditedAndFailsClosed(t *testing.T) {
+	service,repo,_,_:=testService()
+	service.Model=deadlineModel{}
+	service.Timeout=time.Millisecond
+	_,err:=service.Suggest(context.Background(),Actor{TenantID:"tenant-1",IdentityID:"agent-1"},"case-1")
+	if !errors.Is(err,ErrUnavailable) { t.Fatalf("timeout error=%v, want unavailable",err) }
+	if len(repo.audits)!=1 || repo.audits[0].Outcome!="model_failed" || !repo.audits[0].Abstained {
+		t.Fatalf("model timeout was not audited: %+v",repo.audits)
+	}
+}
