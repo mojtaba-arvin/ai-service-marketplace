@@ -121,23 +121,16 @@ CREATE TABLE IF NOT EXISTS support_knowledge_revisions (
     )
 );
 
-DO $
-BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='support_knowledge_current_revision_fk' AND conrelid='support_knowledge_articles'::regclass) THEN
-        ALTER TABLE support_knowledge_articles
-            ADD CONSTRAINT support_knowledge_current_revision_fk
-            FOREIGN KEY (id, current_revision_no)
-            REFERENCES support_knowledge_revisions(article_id, revision_no)
-            DEFERRABLE INITIALLY DEFERRED;
-    END IF;
-    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='support_knowledge_published_revision_fk' AND conrelid='support_knowledge_articles'::regclass) THEN
-        ALTER TABLE support_knowledge_articles
-            ADD CONSTRAINT support_knowledge_published_revision_fk
-            FOREIGN KEY (id, published_revision_no)
-            REFERENCES support_knowledge_revisions(article_id, revision_no)
-            DEFERRABLE INITIALLY DEFERRED;
-    END IF;
-END $;
+ALTER TABLE support_knowledge_articles
+    ADD CONSTRAINT support_knowledge_current_revision_fk
+    FOREIGN KEY (id, current_revision_no)
+    REFERENCES support_knowledge_revisions(article_id, revision_no)
+    DEFERRABLE INITIALLY DEFERRED;
+ALTER TABLE support_knowledge_articles
+    ADD CONSTRAINT support_knowledge_published_revision_fk
+    FOREIGN KEY (id, published_revision_no)
+    REFERENCES support_knowledge_revisions(article_id, revision_no)
+    DEFERRABLE INITIALLY DEFERRED;
 
 CREATE TABLE IF NOT EXISTS support_knowledge_events (
     id bigserial PRIMARY KEY,
