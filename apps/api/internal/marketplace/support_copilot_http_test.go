@@ -111,6 +111,8 @@ func TestSupportCopilotNoGroundingAbstainsWithoutMutatingCase(t *testing.T) {
 	var beforeStatus,beforePriority string
 	var beforeAssignee sql.NullString
 	var beforeSLA,beforeUpdated time.Time
+	var beforeEvents int
+	if err=handler.Store.DB.QueryRow(ctx,`SELECT count(*) FROM support_case_events WHERE case_id=$1`,caseID).Scan(&beforeEvents);err!=nil { t.Fatal(err) }
 	if err=handler.Store.DB.QueryRow(ctx,`
 		SELECT status,priority,assigned_support_identity_id,sla_due_at,updated_at
 		FROM support_cases WHERE id=$1
@@ -138,6 +140,11 @@ func TestSupportCopilotNoGroundingAbstainsWithoutMutatingCase(t *testing.T) {
 		SELECT status,priority,assigned_support_identity_id,sla_due_at,updated_at
 		FROM support_cases WHERE id=$1
 	`,caseID).Scan(&afterStatus,&afterPriority,&afterAssignee,&afterSLA,&afterUpdated);err!=nil { t.Fatal(err) }
+	var afterEvents int
+	if err=handler.Store.DB.QueryRow(ctx,`SELECT count(*) FROM support_case_events WHERE case_id=$1`,caseID).Scan(&afterEvents);err!=nil { t.Fatal(err) }
+	if beforeEvents!=afterEvents {
+		t.Fatalf("copilot changed support case event count: before=%d after=%d",beforeEvents,afterEvents)
+	}
 	if beforeStatus!=afterStatus || beforePriority!=afterPriority || beforeSLA!=afterSLA || !beforeUpdated.Equal(afterUpdated) ||
 		beforeAssignee.Valid!=afterAssignee.Valid || (beforeAssignee.Valid && beforeAssignee.String!=afterAssignee.String) {
 		t.Fatalf("copilot changed support case state: before=%q/%q/%v/%v/%v after=%q/%q/%v/%v/%v",
