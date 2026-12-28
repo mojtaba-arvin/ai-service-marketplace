@@ -31,7 +31,7 @@ The internal lifecycle is stored in `orders.internal_state` and is not part of t
 ## Role-checked transition graph
 
 - Customer: `DRAFT → REQUESTED`; `COMPLETED_BY_PRO → CONFIRMED`; resolve a pending variation back to its prior `ACCEPTED` or `IN_PROGRESS` state; customer cancellation from pre-completion states.
-- Operator/system: `REQUESTED → MATCHING → OFFERED`; `ACCEPTED → MATCHING` for reassignment; explicit finance settlement from `CONFIRMED` or `AUTO_CONFIRMED`; dispute resolution from `DISPUTED`.
+- Operator/system: `REQUESTED → MATCHING → OFFERED`; `OFFERED → MATCHING` when an expired/rejected round is retried; `ACCEPTED → MATCHING` for reassignment; explicit finance settlement from `CONFIRMED` or `AUTO_CONFIRMED`; dispute resolution from `DISPUTED`.
 - Professional or dispatch system: `OFFERED → ACCEPTED`; professional: `ACCEPTED → EN_ROUTE → ARRIVED → IN_PROGRESS` (the current contract also permits the existing direct `ACCEPTED → IN_PROGRESS` path); `ACCEPTED/IN_PROGRESS → VARIATION_PENDING`; `IN_PROGRESS → COMPLETED_BY_PRO`.
 - System: `COMPLETED_BY_PRO → AUTO_CONFIRMED` only when an explicit system policy path exists.
 - Customer/operator/system can open a dispute from active or post-completion states. A dispute then moves only to `RESOLVED` through operator/system action.
