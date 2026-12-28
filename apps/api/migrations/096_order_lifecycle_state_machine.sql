@@ -107,7 +107,7 @@ ALTER TABLE orders
 
 CREATE TABLE IF NOT EXISTS order_lifecycle_audit (
     id bigserial PRIMARY KEY,
-    tenant_id text NOT NULL CHECK (length(btrim(tenant_id)) BETWEEN 1 AND 120),
+    tenant_id text NOT NULL CHECK (length(btrim(tenant_id)) > 0),
     order_id text NOT NULL REFERENCES orders(id) ON DELETE RESTRICT,
     from_state text,
     to_state text NOT NULL,
@@ -144,7 +144,7 @@ SELECT o.tenant_id,o.id,
        ELSE NULL END,
        o.internal_state,NULL,'system','legacy_backfill',o.created_at
 FROM orders o
-WHERE o.tenant_id IS NOT NULL
+WHERE o.tenant_id IS NOT NULL AND btrim(o.tenant_id)<>''
   AND NOT EXISTS (
       SELECT 1 FROM order_lifecycle_audit a
       WHERE a.order_id=o.id
