@@ -35,7 +35,7 @@ func financeRuleTestPool(t *testing.T) (*pgxpool.Pool, context.Context) {
 		"037_incident_evidence_lifecycle.sql","038_incident_evidence_deletion.sql","039_incident_evidence_orphan_inventory.sql",
 		"040_finance_rule_lifecycle.sql","041_operator_audit_read_grant.sql","042_order_payment_attribution.sql","043_finance_ledger_account_mappings.sql",
 		"044_finance_rule_applications.sql","057_finance_non_cash_entitlement_expiry_policy.sql",
-	} {
+	"096_order_lifecycle_state_machine.sql",} {
 		raw,readErr:=os.ReadFile(filepath.Join("..","..","migrations",name))
 		if readErr!=nil{t.Fatal(readErr)}
 		if _,applyErr:=execMigrationScript(ctx,pool,raw);applyErr!=nil{t.Fatalf("apply %s: %v",name,applyErr)}
