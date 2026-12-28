@@ -14658,18 +14658,6 @@
       }
     },
     "/v1/support/knowledge/articles/{article_id}": {
-      "parameters": [
-        {
-          "name": "article_id",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200
-          }
-        }
-      ],
       "get": {
         "summary": "Read the authorized current draft or published support knowledge revision",
         "operationId": "get_tenant_support_knowledge_article",
@@ -14716,22 +14704,22 @@
           {
             "cookieAuth": []
           }
+        ],
+        "parameters": [
+          {
+            "name": "article_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
         ]
       }
     },
     "/v1/platform/support/knowledge/articles/{article_id}": {
-      "parameters": [
-        {
-          "name": "article_id",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200
-          }
-        }
-      ],
       "get": {
         "summary": "Read the authorized current draft or published support knowledge revision",
         "operationId": "get_platform_support_knowledge_article",
@@ -14777,6 +14765,18 @@
           },
           {
             "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "article_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
           }
         ]
       }
