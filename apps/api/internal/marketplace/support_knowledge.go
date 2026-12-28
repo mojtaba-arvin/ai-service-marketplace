@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"regexp"
 	"strings"
 	"time"
@@ -576,7 +577,7 @@ func (s *Store) SearchPublishedSupportKnowledge(ctx context.Context, actor Actor
 	}
 	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %v", ErrSupportKnowledgeUnavailable, err)
 	}
 	defer tx.Rollback(ctx)
 	if platform {
@@ -587,7 +588,8 @@ func (s *Store) SearchPublishedSupportKnowledge(ctx context.Context, actor Actor
 		return nil, err
 	}
 	if _, err = validateSupportKnowledgeMarketTx(ctx, tx, marketCode, locale); err != nil {
-		return nil, err
+		if errors.Is(err, ErrSupportKnowledgeInvalid) { return nil, err }
+		return nil, fmt.Errorf("%w: %v", ErrSupportKnowledgeUnavailable, err)
 	}
 	scopeFilter := "a.scope='platform'"
 	if !platform {
@@ -606,7 +608,7 @@ func (s *Store) SearchPublishedSupportKnowledge(ctx context.Context, actor Actor
 		LIMIT $5
 	`, marketCode, locale, actor.TenantID, query, limit)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %v", ErrSupportKnowledgeUnavailable, err)
 	}
 	defer rows.Close()
 	results := make([]SupportKnowledgeSearchResult, 0)
@@ -614,15 +616,15 @@ func (s *Store) SearchPublishedSupportKnowledge(ctx context.Context, actor Actor
 		var result SupportKnowledgeSearchResult
 		if err = rows.Scan(&result.ArticleID,&result.RevisionNo,&result.Scope,&result.MarketCode,&result.Locale,
 			&result.Category,&result.Title,&result.Body,&result.PolicyVersion,&result.ApprovedAt,&result.PublishedAt); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("%w: %v", ErrSupportKnowledgeUnavailable, err)
 		}
 		results = append(results, result)
 	}
 	if err = rows.Err(); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %v", ErrSupportKnowledgeUnavailable, err)
 	}
 	if err = tx.Commit(ctx); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %v", ErrSupportKnowledgeUnavailable, err)
 	}
 	return results, nil
 }
