@@ -66,6 +66,34 @@ BEGIN
     END IF;
 END $$;
 
+DO $
+BEGIN
+    IF to_regclass('dispatch_offers') IS NOT NULL THEN
+        EXECUTE $sql$
+            UPDATE orders o
+            SET internal_state='OFFERED'
+            WHERE o.status='requested'
+              AND EXISTS (
+                  SELECT 1 FROM dispatch_offers off
+                  WHERE off.order_id=o.id
+                    AND off.status IN ('offered','pending')
+                    AND off.expires_at>now()
+              )
+        $sql$;
+    END IF;
+    IF to_regclass('dispatch_assignment_releases') IS NOT NULL THEN
+        EXECUTE $sql$
+            UPDATE orders o
+            SET internal_state='MATCHING'
+            WHERE o.status='accepted'
+              AND o.assigned_provider_id IS NULL
+              AND EXISTS (
+                  SELECT 1 FROM dispatch_assignment_releases r
+                  WHERE r.order_id=o.id AND r.tenant_id=o.tenant_id
+              )
+        $sql$;
+    END IF;
+END $;
 ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_internal_state_allowed;
 ALTER TABLE orders
     ADD CONSTRAINT orders_internal_state_allowed CHECK (
