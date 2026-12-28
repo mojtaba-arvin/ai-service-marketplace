@@ -51,7 +51,7 @@ type fakeRedactor struct {
 func (f *fakeRedactor) Redact(_ context.Context, value string) (RedactionResult, error) {
 	f.calls = append(f.calls, value)
 	if f.fail { return RedactionResult{}, errors.New("redaction failed") }
-	if f.pattern == nil { f.pattern = regexp.MustCompile(`(?i)(user@example\\.com|\\+?49[0-9 -]{7,})`) }
+	if f.pattern == nil { f.pattern = regexp.MustCompile(`(?i)(user@example\.com|\+?49[0-9 -]{7,})`) }
 	redacted := f.pattern.ReplaceAllString(value, "[REDACTED]")
 	outcome := "no_sensitive_data"
 	if redacted != value { outcome = "redacted" }
