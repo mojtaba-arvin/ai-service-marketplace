@@ -274,7 +274,7 @@ func (s *Store) CreateDispatchOffers(ctx context.Context,actor Actor,orderID str
 		}
 		offers=append(offers,offer)
 	}
-	if internalState==string(OrderLifecycleRequested) {
+	if internalState==string(OrderLifecycleRequested) || internalState==string(OrderLifecycleOffered) {
 		if err=recordOrderLifecycleTransitionTx(ctx,tx,actor,orderID,OrderLifecycleMatching,"dispatch_matching_started");err!=nil { return nil,err }
 	} else if internalState!=string(OrderLifecycleMatching) {
 		return nil,ErrInvalidOrderLifecycleTransition
