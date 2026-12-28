@@ -5268,6 +5268,88 @@
         }
       }
     },
+    "/v1/support/escalation/requests": {
+      "post": {
+        "summary": "Create a pending operator-raised support escalation candidate",
+        "description": "Requires the separate support:escalation:request grant. Creates an immutable candidate and operator-attributed audit event only. It does not change case status, priority or assignment and does not create an outbox intent or send a notification. Exact idempotent replay returns the original candidate; changed-payload reuse conflicts.",
+        "operationId": "request_support_escalation_candidate",
+        "tags": [
+          "Support"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Printable ASCII idempotency key scoped to the authenticated tenant and support identity.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[!-~]{1,200}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupportEscalationRequestCandidateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Exact idempotent replay of the original request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportEscalationRequestCandidateResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Pending candidate created with operator audit; no case mutation or notification.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportEscalationRequestCandidateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Support escalation persistence is unavailable."
+          }
+        }
+      }
+    },
     "/v1/support/escalation/candidates": {
       "get": {
         "summary": "List tenant-scoped support escalation candidates",
@@ -17647,6 +17729,7 @@
               "support:case:read",
               "support:escalation:manage",
               "support:escalation:approve",
+              "support:escalation:request",
               "support:team:manage",
               "support:knowledge:read",
               "support:knowledge:write",
@@ -17696,6 +17779,7 @@
               "support:case:read",
               "support:escalation:manage",
               "support:escalation:approve",
+              "support:escalation:request",
               "support:team:manage",
               "support:knowledge:read",
               "support:knowledge:write",
@@ -22371,6 +22455,184 @@
             "items": {
               "$ref": "#/components/schemas/SupportKnowledgeSearchResult"
             }
+          }
+        }
+      },
+      "SupportEscalationRequestCandidateRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "case_id",
+          "policy_id",
+          "level",
+          "reason"
+        ],
+        "properties": {
+          "case_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "policy_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "level": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      },
+      "SupportEscalationCandidate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "idempotency_key",
+          "tenant_id",
+          "case_id",
+          "market_code",
+          "locale",
+          "policy_id",
+          "policy_version",
+          "level",
+          "offset_from_due_seconds",
+          "trigger_at",
+          "sla_due_at",
+          "observed_at",
+          "case_updated_at",
+          "case_status",
+          "case_priority",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64
+          },
+          "request_reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "tenant_id": {
+            "type": "string"
+          },
+          "case_id": {
+            "type": "string"
+          },
+          "market_code": {
+            "type": "string"
+          },
+          "locale": {
+            "type": "string"
+          },
+          "policy_id": {
+            "type": "string"
+          },
+          "policy_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "level": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10
+          },
+          "offset_from_due_seconds": {
+            "type": "integer"
+          },
+          "trigger_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sla_due_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "case_updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "case_status": {
+            "type": "string"
+          },
+          "case_priority": {
+            "type": "string",
+            "enum": [
+              "low",
+              "normal",
+              "high",
+              "urgent"
+            ]
+          },
+          "current_assignee_id": {
+            "type": "string"
+          },
+          "target_team_id": {
+            "type": "string"
+          },
+          "target_support_identity_id": {
+            "type": "string"
+          },
+          "resolved_support_identity_id": {
+            "type": "string"
+          },
+          "resolved_team_version": {
+            "type": "integer"
+          },
+          "team_resolution_snapshot": {
+            "type": "string",
+            "format": "byte"
+          },
+          "target_priority": {
+            "type": "string",
+            "enum": [
+              "low",
+              "normal",
+              "high",
+              "urgent"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "rejected",
+              "stale"
+            ]
+          }
+        }
+      },
+      "SupportEscalationRequestCandidateResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "candidate",
+          "created"
+        ],
+        "properties": {
+          "candidate": {
+            "$ref": "#/components/schemas/SupportEscalationCandidate"
+          },
+          "created": {
+            "type": "boolean"
           }
         }
       }
