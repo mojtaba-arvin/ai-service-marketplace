@@ -285,8 +285,8 @@ func (s *Store) RecordSupportCopilotAudit(ctx context.Context, record supportcop
 			policy_decision,provider,model_name,model_version,redaction_outcome,redaction_policy_version,
 			input_sha256,evidence_refs,result_sha256,confidence,abstained,outcome,created_at
 		) VALUES (
-			$1,$2,$3,$4,$5,$6,$7,$8,NULLIF($9,''),NULLIF($10,''),NULLIF($11,''),
-			$12,NULLIF($13,''),NULLIF($14,''),$15,NULLIF($16,''),$17,$18,$19,$20
+			$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,
+			$12,$13,$14,$15,$16,$17,$18,$19,$20
 		)
 	`, id, record.TenantID, record.CaseID, record.ActorIdentityID, record.PromptID, record.PromptVersion,
 		record.SchemaVersion, record.PolicyDecision, record.Provider, record.Model, record.ModelVersion,
