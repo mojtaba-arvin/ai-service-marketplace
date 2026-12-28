@@ -186,6 +186,15 @@ BEGIN
        NEW.published_revision_no < OLD.published_revision_no THEN
         RAISE EXCEPTION 'published revision pointer cannot move backwards' USING ERRCODE='23514';
     END IF;
+    IF NEW.published_revision_no IS DISTINCT FROM OLD.published_revision_no THEN
+        IF NEW.published_revision_no IS NULL OR NEW.published_revision_no <> NEW.current_revision_no OR
+           NOT EXISTS (
+               SELECT 1 FROM support_knowledge_revisions
+               WHERE article_id=NEW.id AND revision_no=NEW.published_revision_no AND status='published'
+           ) THEN
+            RAISE EXCEPTION 'published pointer must target the current published revision' USING ERRCODE='23514';
+        END IF;
+    END IF;
     IF NEW.status='retired' THEN
         IF NEW.retired_by_identity_id IS NULL OR NEW.retired_at IS NULL OR
            length(btrim(NEW.retire_reason)) NOT BETWEEN 4 AND 500 THEN
