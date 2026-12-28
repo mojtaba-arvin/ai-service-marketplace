@@ -21,7 +21,7 @@ func (a postgresEscalationAuthorizer) Authorize(ctx context.Context, actor Actor
 	if a.store == nil || a.store.DB == nil || actor.Role != RoleSupport ||
 		actor.SubjectID == "" || actor.TenantID == "" ||
 		(action != ActionSupportCaseRead && action != ActionSupportEscalationManage &&
-			action != ActionSupportEscalationApprove) {
+			action != ActionSupportEscalationApprove && action != ActionSupportEscalationRequest) {
 		return ErrForbidden
 	}
 	var allowed bool
