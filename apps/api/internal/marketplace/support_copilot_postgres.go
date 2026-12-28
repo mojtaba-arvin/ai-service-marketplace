@@ -9,7 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"ai-service-marketplace/apps/api/internal/supportcopilot"
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/supportcopilot"
 )
 
 type SupportCopilotRepository struct {
