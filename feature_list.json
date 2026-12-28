@@ -2032,7 +2032,7 @@
     ],
     "passes": false,
     "verified_by": null,
-    "notes": "Decomposed from Issue #13 into implementation task #305. Specification/backlog record only; no knowledge-base implementation or maintainer acceptance is claimed."
+    "notes": "Implementation merged in PR #1136 at 9351530c55228b1b041b1c13e43b670658b0d2c7. Exact-head PR CI/Security and post-merge main CI/Security passed; Issue #305 is closed. Acceptance fields remain unchanged (passes=false, verified_by=null) pending separate maintainer acceptance. Read/export auditing is not enabled because no repository policy defines its scope or retention."
   },
   {
     "id": "SUP-004",
@@ -2060,6 +2060,6 @@
     ],
     "passes": false,
     "verified_by": null,
-    "notes": "Decomposed from Issue #13 into implementation task #307. Specification/backlog record only; no escalation implementation or maintainer acceptance is claimed."
+    "notes": "Specification and feature record are present and aligned by PR #1137 at dde1815498c113bea0df5105bdb433e6f6921b37. Module-private service PR #582 is merged; shared migration/repository/route/OpenAPI integration remains open under Issue #307 and Issue #232 coordination. No implementation acceptance is claimed."
   }
 ]
