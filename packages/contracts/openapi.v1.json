@@ -22810,6 +22810,10 @@
       "description": "Assignment-scoped professional CRM operations."
     },
     {
+      "name": "Support",
+      "description": "Tenant-scoped support case and escalation workflows."
+    },
+    {
       "name": "Support knowledge",
       "description": "Tenant-private and platform-published support knowledge with explicit grants, immutable revisions and audited lifecycle transitions."
     }
