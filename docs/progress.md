@@ -1,3 +1,16 @@
+## 2026-12-28 — SUP-004 operator-raised request implementation
+
+- **Issue / branch / base:** #307 / `work/issue-307-execution` / `main` at `78e1770d492ce8c4aed2a96ace04f269b34b63f1`.
+- **Shared allocation:** #232 comment 8145193426 exclusively allocates migration `094_support_escalation_requests.sql`, migration-runner registration, support escalation cache policy in `http.go`, and the OpenAPI contract to #307.
+- **Completed foundations:** #591 / PR #645 completed shared PostgreSQL policy/candidate/team/audit/outbox/approval integration; #245 / PR #1057 completed provider delivery, preferences, retry and unknown-outcome handling; PR #1140 merged the specification/progress/queue reconciliation at the current main base.
+- **Current implementation:** dedicated `support:escalation:request` grant; `POST /v1/support/escalation/requests` with required `Idempotency-Key`; current same-tenant policy/case validation; immutable request reason; operator-attributed candidate-created audit; atomic candidate/audit persistence; exact replay and changed-payload conflict handling.
+- **Safety boundary:** request creates a pending candidate only. It does not mutate case status, priority or assignment and does not create an outbox intent or notification. Existing approval and approved-template gates remain unchanged. No default request grants are issued.
+- **Verification:** implementation tests and exact-head CI are pending; do not close #307 or remove the active implementation branch until all required checks and post-merge main verification pass.
+- **Feature acceptance:** `SUP-004` remains `passes=false` and `verified_by=null`; implementation completion does not imply maintainer acceptance.
+- **Branch cleanup:** the two superseded documentation refs from closed PRs #1138/#1139 remain terminal and are scheduled for Gateway GH-005 cleanup after #307 implementation closes. Their useful documentation was superseded by merged PR #1140; unaccepted `feature_list.json` note edits were intentionally excluded and their status is preserved here and in the integration queue.
+
+---
+
 ## 2026-12-28 — SUP-004 documentation reconciliation
 
 - **Issue / PR:** #307 / PR #1140 on `work/issue-307-execution`, based on current `main`.
