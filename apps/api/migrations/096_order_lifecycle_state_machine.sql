@@ -152,6 +152,50 @@ WHERE o.tenant_id IS NOT NULL
 
 -- New legacy-compatible inserts receive an internal projection immediately.
 -- Actor/audit provenance is appended by the transaction helper after the insert.
+DO $block$
+BEGIN
+    IF to_regclass('order_completion_approvals') IS NOT NULL THEN
+        EXECUTE $sql$
+            UPDATE order_lifecycle_audit a
+            SET actor_identity_id=ca.customer_identity_id, actor_role='customer',
+                reason_code='legacy_completion_approval', created_at=ca.approved_at
+            FROM order_completion_approvals ca
+            WHERE a.order_id=ca.order_id AND a.to_state='CONFIRMED' AND a.reason_code='legacy_backfill'
+        $sql$;
+    END IF;
+    IF to_regclass('order_cancellations') IS NOT NULL THEN
+        EXECUTE $sql$
+            UPDATE order_lifecycle_audit a
+            SET actor_identity_id=c.actor_identity_id, actor_role='customer',
+                reason_code='legacy_cancellation_evidence', created_at=c.created_at
+            FROM order_cancellations c
+            WHERE a.order_id=c.order_id AND a.to_state='CANCELLED_CUSTOMER' AND a.reason_code='legacy_backfill'
+        $sql$;
+    END IF;
+    IF to_regclass('quote_variations') IS NOT NULL
+       AND to_regclass('quote_variation_decisions') IS NOT NULL
+       AND to_regclass('inspection_quotes') IS NOT NULL THEN
+        EXECUTE $sql$
+            UPDATE order_lifecycle_audit a
+            SET actor_identity_id=(
+                    SELECT v.created_by_identity_id FROM inspection_quotes q
+                    JOIN quote_variations v ON v.quote_id=q.id
+                    WHERE q.order_id=a.order_id AND NOT EXISTS (
+                        SELECT 1 FROM quote_variation_decisions d WHERE d.variation_id=v.id
+                    ) ORDER BY v.created_at DESC LIMIT 1
+                ),
+                actor_role='professional', reason_code='legacy_variation_pending',
+                created_at=(
+                    SELECT v.created_at FROM inspection_quotes q
+                    JOIN quote_variations v ON v.quote_id=q.id
+                    WHERE q.order_id=a.order_id AND NOT EXISTS (
+                        SELECT 1 FROM quote_variation_decisions d WHERE d.variation_id=v.id
+                    ) ORDER BY v.created_at DESC LIMIT 1
+                )
+            WHERE a.to_state='VARIATION_PENDING' AND a.reason_code='legacy_backfill'
+        $sql$;
+    END IF;
+END $block$;
 CREATE OR REPLACE FUNCTION initialize_order_internal_state() RETURNS trigger LANGUAGE plpgsql AS $fn$
 DECLARE
     projected_state text;
