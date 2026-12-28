@@ -2,6 +2,7 @@ package marketplace
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"net/http"
 	"os"
@@ -108,7 +109,7 @@ func TestSupportCopilotNoGroundingAbstainsWithoutMutatingCase(t *testing.T) {
 		VALUES($1,$2,$3,'OM','en','billing','normal','open','Unmatched product question','No published article covers this question.',now()+interval '1 day')
 	`,caseID,handler.DefaultTenantID,requesterID);err!=nil { t.Fatal(err) }
 	var beforeStatus,beforePriority string
-	var beforeAssignee *string
+	var beforeAssignee sql.NullString
 	var beforeSLA,beforeUpdated time.Time
 	if err=handler.Store.DB.QueryRow(ctx,`
 		SELECT status,priority,assigned_support_identity_id,sla_due_at,updated_at
@@ -131,14 +132,14 @@ func TestSupportCopilotNoGroundingAbstainsWithoutMutatingCase(t *testing.T) {
 	}
 	if model.called { t.Fatal("model was called without approved published evidence") }
 	var afterStatus,afterPriority string
-	var afterAssignee *string
+	var afterAssignee sql.NullString
 	var afterSLA,afterUpdated time.Time
 	if err=handler.Store.DB.QueryRow(ctx,`
 		SELECT status,priority,assigned_support_identity_id,sla_due_at,updated_at
 		FROM support_cases WHERE id=$1
 	`,caseID).Scan(&afterStatus,&afterPriority,&afterAssignee,&afterSLA,&afterUpdated);err!=nil { t.Fatal(err) }
 	if beforeStatus!=afterStatus || beforePriority!=afterPriority || beforeSLA!=afterSLA || !beforeUpdated.Equal(afterUpdated) ||
-		(beforeAssignee==nil)!=(afterAssignee==nil) || (beforeAssignee!=nil && *beforeAssignee!=*afterAssignee) {
+		beforeAssignee.Valid!=afterAssignee.Valid || (beforeAssignee.Valid && beforeAssignee.String!=afterAssignee.String) {
 		t.Fatalf("copilot changed support case state: before=%q/%q/%v/%v/%v after=%q/%q/%v/%v/%v",
 			beforeStatus,beforePriority,beforeAssignee,beforeSLA,beforeUpdated,
 			afterStatus,afterPriority,afterAssignee,afterSLA,afterUpdated)
