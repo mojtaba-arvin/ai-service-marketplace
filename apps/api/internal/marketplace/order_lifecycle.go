@@ -73,6 +73,13 @@ var orderLifecycleEdges = []orderLifecycleEdge{
 	{OrderLifecycleDisputed, OrderLifecycleResolved, Role("system")},
 }
 
+var orderLifecycleDisputableStates = []OrderLifecycleState{
+	OrderLifecycleAccepted, OrderLifecycleEnRoute, OrderLifecycleArrived,
+	OrderLifecycleInProgress, OrderLifecycleVariationPending,
+	OrderLifecycleCompletedByPro, OrderLifecycleConfirmed,
+	OrderLifecycleAutoConfirmed, OrderLifecycleSettled,
+}
+
 var orderLifecycleCancellableStates = []OrderLifecycleState{
 	OrderLifecycleRequested, OrderLifecycleMatching, OrderLifecycleOffered,
 	OrderLifecycleAccepted, OrderLifecycleInProgress, OrderLifecycleVariationPending,
@@ -100,12 +107,8 @@ func canTransitionOrderLifecycle(from, to OrderLifecycleState, role Role) bool {
 		}
 	}
 	if to == OrderLifecycleDisputed && (role == RoleCustomer || role == RoleOperator || role == Role("system")) {
-		switch from {
-		case OrderLifecycleAccepted, OrderLifecycleEnRoute, OrderLifecycleArrived,
-			OrderLifecycleInProgress, OrderLifecycleVariationPending,
-			OrderLifecycleCompletedByPro, OrderLifecycleConfirmed,
-			OrderLifecycleAutoConfirmed, OrderLifecycleSettled:
-			return true
+		for _, state := range orderLifecycleDisputableStates {
+			if from == state { return true }
 		}
 	}
 	return false
@@ -147,7 +150,7 @@ func recordOrderLifecycleTransitionTx(
 	}
 	current := OrderLifecycleState(currentValue)
 	if current == target {
-		return nil
+		return ErrStaleOrderLifecycleTransition
 	}
 	if currentValue == "" {
 		if target != OrderLifecycleRequested || actor.Role != RoleCustomer {
