@@ -152,21 +152,26 @@ WHERE o.tenant_id IS NOT NULL
 
 -- New legacy-compatible inserts receive an internal projection immediately.
 -- Actor/audit provenance is appended by the transaction helper after the insert.
-CREATE OR REPLACE FUNCTION initialize_order_internal_state() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION initialize_order_internal_state() RETURNS trigger LANGUAGE plpgsql AS $
+DECLARE
+    projected_state text;
 BEGIN
+    projected_state := CASE NEW.status
+        WHEN 'requested' THEN 'REQUESTED'
+        WHEN 'accepted' THEN 'ACCEPTED'
+        WHEN 'in_progress' THEN 'IN_PROGRESS'
+        WHEN 'completed' THEN 'COMPLETED_BY_PRO'
+        WHEN 'cancelled' THEN 'CANCELLED_SYSTEM'
+        WHEN 'disputed' THEN 'DISPUTED'
+        ELSE 'REQUESTED'
+    END;
     IF NEW.internal_state IS NULL THEN
-        NEW.internal_state := CASE NEW.status
-            WHEN 'requested' THEN 'REQUESTED'
-            WHEN 'accepted' THEN 'ACCEPTED'
-            WHEN 'in_progress' THEN 'IN_PROGRESS'
-            WHEN 'completed' THEN 'COMPLETED_BY_PRO'
-            WHEN 'cancelled' THEN 'CANCELLED_SYSTEM'
-            WHEN 'disputed' THEN 'DISPUTED'
-            ELSE 'REQUESTED'
-        END;
+        NEW.internal_state := projected_state;
+    ELSIF NEW.internal_state <> projected_state THEN
+        RAISE EXCEPTION 'new orders must begin in their legacy-compatible lifecycle state';
     END IF;
     RETURN NEW;
-END $$;
+END $;
 
 DROP TRIGGER IF EXISTS orders_internal_state_initialize ON orders;
 CREATE TRIGGER orders_internal_state_initialize
