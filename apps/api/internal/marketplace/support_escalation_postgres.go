@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-		"time"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/outbox"
