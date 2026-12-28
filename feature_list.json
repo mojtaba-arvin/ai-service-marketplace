@@ -840,9 +840,9 @@
     "nature": [
       "INT"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Implementation merged (PR #42). passes remains false."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Implementation merged (PR #42). passes remains false.\n\nMaintainer verification (2026-12-28, mojtaba-arvin): reviewed the provider-neutral execution runner. Policy validation requires a positive per-attempt timeout, bounded attempts (1–10), valid capped backoff and an explicit retryability predicate. Operations require a stable idempotency key reused across retries; permanent failures are not retried. The concurrent circuit breaker has a cooldown and single half-open probe, with generation checks preventing stale completions from changing a newer state. TestRunnerRetriesWithStableIdempotencyKey, TestRunnerDoesNotRetryPermanentErrors, TestRunnerRequiresIdempotencyKeyAndValidPolicy, TestRunnerBoundsAttemptWithTimeout, TestCircuitBreakerOpensAndAllowsSingleProbe, TestPermanentErrorReleasesHalfOpenProbe, TestStaleSuccessCannotCloseNewlyOpenedBreaker and TestCircuitBreakerConcurrentAdmission passed in full main CI #52277448287 on code-identical main d89f532df234589acc749ec9ab4c374787b2b5f3; Security #52277448388 passed."
   },
   {
     "id": "PLAT-003",
@@ -861,9 +861,9 @@
     "nature": [
       "ML-AI"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Implementation merged (PR #43 and PR #44). passes remains false."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Implementation merged (PR #43 and PR #44). passes remains false.\n\nMaintainer verification (2026-12-28, mojtaba-arvin): reviewed the advisory-only AI intake boundary. User text is redacted before model invocation; requests and model output are size-bounded; only enabled catalog categories are allowed; strict JSON decoding rejects unknown/trailing fields; category, confidence and required details are validated; model metadata is checked; provenance is service-owned and fingerprints only the redacted input. The output contract has no payable-price, identity or authorization controls, and prompt injection cannot expand AI authority. TestSuggestReturnsValidatedSuggestionAndServiceOwnedProvenance, TestSuggestRejectsUnknownOrForbiddenFields, TestSuggestRejectsOversizedAndMissingInput, TestSuggestRedactsBeforeModelAndFingerprintsRedactedText, TestSuggestFailsClosedWhenRedactionFails, TestSuggestPropagatesCatalogAndModelFailures, TestSuggestRejectsEmptyCatalogAndMissingModelProvenance, TestSuggestRejectsDuplicateCatalogEntriesAndInvalidProviderMetadata, TestSuggestRejectsDuplicateRequiredDetails, TestPromptInjectionCannotExpandTheAIIntakeAuthority, TestSuggestEnforcesModelTimeoutAndCallerCancellation and TestSuggestRejectsOversizedModelOutputBeforeDecoding passed in full main CI #52277448287; Security #52277448388 passed. Historical provenance correction: PR #43 was closed unmerged; the implementation present on main was delivered by merged PR #44."
   },
   {
     "id": "PLAT-004",
@@ -881,9 +881,9 @@
     "nature": [
       "ML-AI"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Implementation merged (PR #46). passes remains false."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Implementation merged (PR #46). passes remains false.\n\nMaintainer verification (2026-12-28, mojtaba-arvin): reviewed the provider-independent deterministic evaluator and prompt manifest. Versioned datasets pin prompt ID/version and category/detail thresholds; dataset validation rejects invalid thresholds, duplicate cases/tags and unknown risk tags. Missing predictions count as failures; critical-case regressions fail even when aggregate thresholds pass; output is sorted and machine-readable. The prompt manifest pins the output schema and golden dataset v2 and requires a new version for prompt/contract changes. Evaluation performs no model or network call. TestGoldenDatasetPassesDeterministicEvaluation, TestCriticalCaseRegressionFailsEvenWhenAggregateThresholdPasses, TestMissingPredictionAndDetailRegressionFail, TestGoldenDatasetIncludesAdversarialCoverage, TestInvalidDatasetRejected, TestPromptManifestPinsTheGoldenDatasetAndOutputSchema and TestEvaluationReportIsDeterministicAndMachineReadable passed in full main CI #52277448287; Security #52277448388 passed."
   },
   {
     "id": "IDENT-005",
