@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/supportcopilot"
@@ -89,7 +90,7 @@ func (r *supportCopilotRepository) VerifyPublished(ctx context.Context, actor su
 		ArticleID:article.ID,RevisionNo:revision.RevisionNo,Scope:article.Scope,TenantID:tenantID,
 		MarketCode:article.MarketCode,Locale:article.Locale,Category:article.Category,
 		Title:revision.Title,Body:revision.Body,PolicyVersion:revision.PolicyVersion,
-		ApprovedAt:revision.ReviewedAtOrZero(),PublishedAt:revision.PublishedAtOrZero(),
+		ApprovedAt:supportCopilotTimeOrZero(revision.ReviewedAt),PublishedAt:supportCopilotTimeOrZero(revision.PublishedAt),
 	},nil
 }
 
@@ -111,4 +112,9 @@ func (r *supportCopilotRepository) RecordAudit(ctx context.Context, record suppo
 	if err!=nil { return fmt.Errorf("%w: persist suggestion audit",supportcopilot.ErrUnavailable) }
 	if command.RowsAffected()!=1 { return supportcopilot.ErrNotFound }
 	return nil
+}
+
+func supportCopilotTimeOrZero(value *time.Time) time.Time {
+	if value == nil { return time.Time{} }
+	return value.UTC()
 }
