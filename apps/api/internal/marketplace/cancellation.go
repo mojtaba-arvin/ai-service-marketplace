@@ -180,6 +180,7 @@ func (s *Store) CancelOrder(ctx context.Context,actor Actor,orderID,idempotencyK
 	if _,err=tx.Exec(ctx,`UPDATE orders SET status='cancelled',updated_at=now() WHERE id=$1 AND status=$2`,orderID,status); err!=nil {
 		return OrderCancellation{},err
 	}
+	if err=recordOrderLifecycleTransitionTx(ctx,tx,actor,orderID,OrderLifecycleCancelledCustomer,"customer_cancelled");err!=nil { return OrderCancellation{},err }
 	var bookedProviderIdentity, bookedProviderBookingID string
 	providerErr := tx.QueryRow(ctx,`
 		SELECT b.id,p.identity_id
