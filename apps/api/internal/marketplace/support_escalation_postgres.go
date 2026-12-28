@@ -58,7 +58,7 @@ func scanEscalationCandidate(row pgx.Row) (EscalationCandidate,error) {
 	err:=row.Scan(&c.ID,&c.IdempotencyKey,&c.TenantID,&c.CaseID,&c.MarketID,&c.Locale,
 		&c.PolicyID,&c.PolicyVersion,&c.Level,&c.OffsetFromDueSeconds,&c.TriggerAt,
 		&c.SLADueAt,&c.ObservedAt,&c.CaseUpdatedAt,&c.CaseStatus,&c.CasePriority,
-		&c.CurrentAssigneeID,&c.TargetTeamID,&c.TargetSupportIdentityID,&c.ResolvedSupportIdentityID,&c.ResolvedTeamVersion,&c.TeamResolutionSnapshot,&c.TargetPriority,&c.Status)
+		&c.CurrentAssigneeID,&c.TargetTeamID,&c.TargetSupportIdentityID,&c.ResolvedSupportIdentityID,&c.ResolvedTeamVersion,&c.TeamResolutionSnapshot,&c.TargetPriority,&c.Status,&c.RequestReason)
 	if errors.Is(err,pgx.ErrNoRows) { return EscalationCandidate{},ErrEscalationConflict }
 	return c,err
 }
@@ -68,7 +68,7 @@ const escalationCandidateColumns = `
 	level,offset_from_due_seconds,trigger_at,sla_due_at,observed_at,case_updated_at,
 	case_status,case_priority,COALESCE(current_assignee_id,''),COALESCE(target_team_id,''),
 	COALESCE(target_support_identity_id,''),COALESCE(resolved_support_identity_id,''),
-	COALESCE(resolved_team_version,0),team_resolution_snapshot,COALESCE(target_priority,''),status
+	COALESCE(resolved_team_version,0),team_resolution_snapshot,COALESCE(target_priority,''),status,COALESCE(request_reason,'')
 `
 
 func (r postgresEscalationRepository) CreatePolicy(ctx context.Context, policy EscalationPolicy) (EscalationPolicy,error) {
@@ -134,6 +134,208 @@ func (r postgresEscalationRepository) ListEligibleCases(ctx context.Context,p Es
 		result=append(result,c)
 	}
 	return result,rows.Err()
+}
+
+func (r postgresEscalationRepository) RequestCandidate(ctx context.Context, request EscalationRequest) (EscalationCandidate, bool, error) {
+	if r.store == nil || r.store.DB == nil {
+		return EscalationCandidate{}, false, ErrEscalationUnavailable
+	}
+	if request.TenantID == "" || request.ActorID == "" || request.CaseID == "" ||
+		request.PolicyID == "" || request.Level < 1 || request.Level > 10 ||
+		request.Reason == "" || len(request.Reason) > 500 ||
+		!validEscalationRequestIdempotencyKey(request.IdempotencyKey) || request.At.IsZero() {
+		return EscalationCandidate{}, false, ErrEscalationInvalid
+	}
+
+	tx, err := r.store.DB.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return EscalationCandidate{}, false, err
+	}
+	defer tx.Rollback(ctx)
+	if err = authorizeSupportEscalationTx(ctx, tx, request.TenantID, request.ActorID, ActionSupportEscalationRequest); err != nil {
+		return EscalationCandidate{}, false, err
+	}
+	idempotencyKey := escalationOperatorRequestKey(request)
+	if existing, found, replayErr := loadOperatorEscalationRequestReplay(ctx, tx, request, idempotencyKey); replayErr != nil {
+		return EscalationCandidate{}, false, replayErr
+	} else if found {
+		if err = tx.Commit(ctx); err != nil {
+			return EscalationCandidate{}, false, err
+		}
+		return existing, false, nil
+	}
+
+	var policy EscalationPolicy
+	var rawSteps []byte
+	err = tx.QueryRow(ctx, `
+		SELECT id,tenant_id,version,effective_from,effective_until,steps,created_by,created_at
+		FROM support_escalation_policy_versions
+		WHERE tenant_id=$1 AND id=$2 AND effective_from<=$3
+		  AND (effective_until IS NULL OR effective_until>$3)
+		ORDER BY version DESC LIMIT 1 FOR SHARE
+	`, request.TenantID, request.PolicyID, request.At.UTC()).Scan(
+		&policy.ID, &policy.TenantID, &policy.Version, &policy.EffectiveFrom,
+		&policy.EffectiveUntil, &rawSteps, &policy.CreatedBy, &policy.CreatedAt,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return EscalationCandidate{}, false, ErrEscalationConflict
+	}
+	if err != nil {
+		return EscalationCandidate{}, false, err
+	}
+	if err = json.Unmarshal(rawSteps, &policy.Steps); err != nil {
+		return EscalationCandidate{}, false, fmt.Errorf("decode escalation policy steps: %w", err)
+	}
+	if err = validateEscalationPolicy(policy, false); err != nil {
+		return EscalationCandidate{}, false, ErrEscalationInvalid
+	}
+	var step *EscalationStep
+	for i := range policy.Steps {
+		if policy.Steps[i].Level == request.Level {
+			step = &policy.Steps[i]
+			break
+		}
+	}
+	if step == nil {
+		return EscalationCandidate{}, false, ErrEscalationInvalid
+	}
+
+	var supportCase EscalationCase
+	err = tx.QueryRow(ctx, `
+		SELECT id,tenant_id,market_code,locale,priority,status,
+		       COALESCE(assigned_support_identity_id,''),sla_due_at,updated_at
+		FROM support_cases
+		WHERE tenant_id=$1 AND id=$2
+		  AND status IN ('open','in_progress','waiting_customer')
+		  AND market_code IS NOT NULL AND locale IS NOT NULL AND sla_due_at IS NOT NULL
+		FOR SHARE
+	`, request.TenantID, request.CaseID).Scan(
+		&supportCase.ID, &supportCase.TenantID, &supportCase.MarketID, &supportCase.Locale,
+		&supportCase.Priority, &supportCase.Status, &supportCase.AssignedSupportIdentityID,
+		&supportCase.SLADueAt, &supportCase.UpdatedAt,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return EscalationCandidate{}, false, ErrEscalationConflict
+	}
+	if err != nil {
+		return EscalationCandidate{}, false, err
+	}
+	if supportCase.MarketID == "" || supportCase.Locale == "" || supportCase.UpdatedAt.IsZero() {
+		return EscalationCandidate{}, false, ErrEscalationConflict
+	}
+
+	candidateID, err := newID()
+	if err != nil {
+		return EscalationCandidate{}, false, err
+	}
+	candidate := EscalationCandidate{
+		ID: candidateID, IdempotencyKey: idempotencyKey, RequestReason: request.Reason,
+		TenantID: request.TenantID, CaseID: supportCase.ID, MarketID: supportCase.MarketID,
+		Locale: supportCase.Locale, PolicyID: policy.ID, PolicyVersion: policy.Version,
+		Level: step.Level, OffsetFromDueSeconds: step.OffsetFromDueSeconds,
+		TriggerAt: request.At.UTC(), SLADueAt: supportCase.SLADueAt.UTC(),
+		ObservedAt: request.At.UTC(), CaseUpdatedAt: supportCase.UpdatedAt.UTC(),
+		CaseStatus: supportCase.Status, CasePriority: supportCase.Priority,
+		CurrentAssigneeID: supportCase.AssignedSupportIdentityID,
+		TargetTeamID: step.TargetTeamID, TargetSupportIdentityID: step.TargetSupportIdentityID,
+		TargetPriority: step.TargetPriority, Status: "pending",
+	}
+	created, err := scanEscalationCandidate(tx.QueryRow(ctx, `
+		INSERT INTO support_escalation_candidates
+			(id,idempotency_key,tenant_id,case_id,market_code,locale,policy_id,policy_version,
+			 level,offset_from_due_seconds,trigger_at,sla_due_at,observed_at,case_updated_at,
+			 case_status,case_priority,current_assignee_id,target_team_id,target_support_identity_id,
+			 target_priority,status,request_reason)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)
+		ON CONFLICT(idempotency_key) DO NOTHING
+		RETURNING `+escalationCandidateColumns,
+		candidate.ID, candidate.IdempotencyKey, candidate.TenantID, candidate.CaseID,
+		candidate.MarketID, candidate.Locale, candidate.PolicyID, candidate.PolicyVersion,
+		candidate.Level, candidate.OffsetFromDueSeconds, candidate.TriggerAt, candidate.SLADueAt,
+		candidate.ObservedAt, candidate.CaseUpdatedAt, candidate.CaseStatus, candidate.CasePriority,
+		nullIfEmpty(candidate.CurrentAssigneeID), nullIfEmpty(candidate.TargetTeamID),
+		nullIfEmpty(candidate.TargetSupportIdentityID), nullIfEmpty(candidate.TargetPriority),
+		candidate.Status, candidate.RequestReason,
+	))
+	if errors.Is(err, ErrEscalationConflict) {
+		existing, found, replayErr := loadOperatorEscalationRequestReplay(ctx, tx, request, idempotencyKey)
+		if replayErr != nil {
+			return EscalationCandidate{}, false, replayErr
+		}
+		if !found {
+			return EscalationCandidate{}, false, ErrEscalationConflict
+		}
+		if err = tx.Commit(ctx); err != nil {
+			return EscalationCandidate{}, false, err
+		}
+		return existing, false, nil
+	}
+	if err != nil {
+		return EscalationCandidate{}, false, err
+	}
+
+	before, err := json.Marshal(map[string]any{
+		"status": supportCase.Status, "priority": supportCase.Priority,
+		"assigned_support_identity_id": supportCase.AssignedSupportIdentityID,
+		"updated_at": supportCase.UpdatedAt.UTC(),
+	})
+	if err != nil {
+		return EscalationCandidate{}, false, err
+	}
+	after, err := json.Marshal(map[string]any{
+		"status": created.Status, "source": "operator_request", "policy_id": created.PolicyID,
+		"policy_version": created.PolicyVersion, "level": created.Level,
+		"request_reason": created.RequestReason, "trigger_at": created.TriggerAt.UTC(),
+	})
+	if err != nil {
+		return EscalationCandidate{}, false, err
+	}
+	if _, err = tx.Exec(ctx, `
+		INSERT INTO support_escalation_events
+			(tenant_id,candidate_id,case_id,actor_identity_id,event_type,actor_kind,reason,before_state,after_state)
+		VALUES($1,$2,$3,$4,'candidate_created','operator',$5,$6::jsonb,$7::jsonb)
+	`, created.TenantID, created.ID, created.CaseID, request.ActorID, request.Reason, before, after); err != nil {
+		return EscalationCandidate{}, false, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return EscalationCandidate{}, false, err
+	}
+	return created, true, nil
+}
+
+func loadOperatorEscalationRequestReplay(ctx context.Context, tx pgx.Tx, request EscalationRequest, idempotencyKey string) (EscalationCandidate, bool, error) {
+	existing, err := scanEscalationCandidate(tx.QueryRow(ctx, `
+		SELECT `+escalationCandidateColumns+`
+		FROM support_escalation_candidates
+		WHERE tenant_id=$1 AND idempotency_key=$2
+		FOR UPDATE
+	`, request.TenantID, idempotencyKey))
+	if errors.Is(err, ErrEscalationConflict) {
+		return EscalationCandidate{}, false, nil
+	}
+	if err != nil {
+		return EscalationCandidate{}, false, err
+	}
+	var actorID, reason string
+	err = tx.QueryRow(ctx, `
+		SELECT actor_identity_id,reason
+		FROM support_escalation_events
+		WHERE tenant_id=$1 AND candidate_id=$2
+		  AND event_type='candidate_created' AND actor_kind='operator'
+		ORDER BY id LIMIT 1
+	`, request.TenantID, existing.ID).Scan(&actorID, &reason)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return EscalationCandidate{}, false, ErrEscalationConflict
+	}
+	if err != nil {
+		return EscalationCandidate{}, false, err
+	}
+	if actorID != request.ActorID || reason != request.Reason ||
+		existing.RequestReason != request.Reason || existing.CaseID != request.CaseID ||
+		existing.PolicyID != request.PolicyID || existing.Level != request.Level {
+		return EscalationCandidate{}, false, ErrEscalationConflict
+	}
+	return existing, true, nil
 }
 
 func (r postgresEscalationRepository) CreateCandidate(ctx context.Context,c EscalationCandidate)(EscalationCandidate,bool,error){
@@ -202,7 +404,7 @@ func (r postgresEscalationRepository) ListCandidates(ctx context.Context,tenant 
 }
 
 func authorizeSupportEscalationTx(ctx context.Context,tx pgx.Tx,tenant,identity string,action Action)error{
-	if tenant==""||identity==""||(action!=ActionSupportCaseRead&&action!=ActionSupportEscalationManage&&action!=ActionSupportEscalationApprove){return ErrForbidden}
+	if tenant==""||identity==""||(action!=ActionSupportCaseRead&&action!=ActionSupportEscalationManage&&action!=ActionSupportEscalationApprove&&action!=ActionSupportEscalationRequest){return ErrForbidden}
 	var id string
 	err:=tx.QueryRow(ctx,`
 		SELECT agent.identity_id
