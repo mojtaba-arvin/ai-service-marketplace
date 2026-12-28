@@ -310,12 +310,12 @@ func loadSupportKnowledgeRevisionForUpdate(ctx context.Context, tx pgx.Tx, artic
 	return revision, err
 }
 
-func (s *Store) CreateSupportKnowledgeRevision(ctx context.Context, actor Actor, platform bool, articleID, title, body, reason string) (SupportKnowledgeArticle, SupportKnowledgeRevision, error) {
+func (s *Store) CreateSupportKnowledgeRevision(ctx context.Context, actor Actor, platform bool, articleID string, expectedCurrentRevisionNo int64, title, body, reason string) (SupportKnowledgeArticle, SupportKnowledgeRevision, error) {
 	if s == nil || s.DB == nil {
 		return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, ErrSupportKnowledgeUnavailable
 	}
 	articleID, title, body, reason = strings.TrimSpace(articleID), strings.TrimSpace(title), strings.TrimSpace(body), strings.TrimSpace(reason)
-	if articleID == "" || len(articleID) > 200 || utf8.RuneCountInString(title) < 4 ||
+	if articleID == "" || len(articleID) > 200 || expectedCurrentRevisionNo < 1 || utf8.RuneCountInString(title) < 4 ||
 		utf8.RuneCountInString(title) > 180 || len(body) < 1 || len(body) > supportKnowledgeMaxBodyBytes ||
 		utf8.RuneCountInString(reason) < 4 || utf8.RuneCountInString(reason) > 500 {
 		return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, ErrSupportKnowledgeInvalid
@@ -331,6 +331,9 @@ func (s *Store) CreateSupportKnowledgeRevision(ctx context.Context, actor Actor,
 	}
 	if err = authorizeSupportKnowledgeArticleTx(ctx, tx, actor, platform, ActionSupportKnowledgeWrite, article); err != nil {
 		return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, err
+	}
+	if article.CurrentRevisionNo != expectedCurrentRevisionNo {
+		return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, ErrSupportKnowledgeConflict
 	}
 	if article.Status != "active" {
 		return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, ErrSupportKnowledgeConflict
