@@ -340,6 +340,10 @@ func (s *Store) TransitionOrderAsActor(ctx context.Context, actor Actor, orderID
     if err != nil {
         return Order{}, err
     }
+    lifecycleTarget:=OrderLifecycleInProgress
+    lifecycleReason:="professional_started"
+    if target=="completed" { lifecycleTarget=OrderLifecycleCompletedByPro; lifecycleReason="professional_completed" }
+    if err=recordOrderLifecycleTransitionTx(ctx,tx,actor,orderID,lifecycleTarget,lifecycleReason);err!=nil { return Order{},err }
     if orderTenantID == nil || strings.TrimSpace(*orderTenantID) == "" {
         return Order{}, ErrForbidden
     }
