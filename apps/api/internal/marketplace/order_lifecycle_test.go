@@ -1,6 +1,10 @@
 package marketplace
 
-import "testing"
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+)
 
 func TestOrderLifecycleAllowedRoleEdges(t *testing.T) {
 	for _, edge := range orderLifecycleEdges {
@@ -60,5 +64,15 @@ func TestOrderLifecycleRejectsForbiddenRoleAndTerminalEdges(t *testing.T) {
 		if canTransitionOrderLifecycle(tc.from, tc.to, tc.role) {
 			t.Errorf("unexpected transition %s -> %s for role %s", tc.from, tc.to, tc.role)
 		}
+	}
+}
+
+func TestOrderLifecycleInternalStateIsNotPublicJSON(t *testing.T) {
+	payload, err := json.Marshal(Order{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(payload), "internal_state") || strings.Contains(string(payload), "lifecycle_state") {
+		t.Fatalf("internal lifecycle state leaked into public Order JSON: %s", payload)
 	}
 }
