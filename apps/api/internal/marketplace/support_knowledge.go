@@ -80,6 +80,10 @@ type SupportKnowledgeSearchResult struct {
 	PublishedAt time.Time `json:"published_at"`
 }
 
+type SupportKnowledgeRetriever interface {
+	SearchPublishedSupportKnowledge(context.Context, Actor, bool, string, string, string, int) ([]SupportKnowledgeSearchResult, error)
+}
+
 const supportKnowledgeArticleColumns = `id,scope,COALESCE(tenant_id,''),market_code,locale,category,status,
 	current_revision_no,published_revision_no,created_by_identity_id,created_at,updated_at,
 	COALESCE(retired_by_identity_id,''),retired_at,retire_reason`
@@ -480,6 +484,7 @@ func (s *Store) PublishSupportKnowledgeRevision(ctx context.Context, actor Actor
 	if err != nil {
 		return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, err
 	}
+	previousPublishedRevision := article.PublishedRevisionNo
 	if err = authorizeSupportKnowledgeArticleTx(ctx, tx, actor, platform, ActionSupportKnowledgePublish, article); err != nil {
 		return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, err
 	}
@@ -508,7 +513,7 @@ func (s *Store) PublishSupportKnowledgeRevision(ctx context.Context, actor Actor
 		return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, err
 	}
 	if err = appendSupportKnowledgeEvent(ctx, tx, article, revisionNo, actor.SubjectID, "published", reason,
-		map[string]any{"published_revision_no": article.PublishedRevisionNo},
+		map[string]any{"published_revision_no": previousPublishedRevision},
 		map[string]any{"published_revision_no": revisionNo, "policy_version": revision.PolicyVersion,
 			"publisher_identity_id": actor.SubjectID}); err != nil {
 		return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, err
