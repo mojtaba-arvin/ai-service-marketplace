@@ -91,9 +91,9 @@
     "nature": [
       "CRUD"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Implementation merged (PR #25). passes remains false."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Implementation merged (PR #25). passes remains false.\n\nMaintainer verification (2026-12-28, mojtaba-arvin): reviewed merged PRs #58 and #511 and current catalog.go/migration 004. Stable opaque category IDs and parent-child hierarchy are persisted; lifecycle and market visibility are guarded; disabled categories cannot receive new orders. TestServiceCategoryHierarchyPostgres passed on exact post-merge main d89f532df234589acc749ec9ab4c374787b2b5f3 in CI run 52277448287; Security run 52277448388 passed CodeQL Go/Python/JavaScript."
   },
   {
     "id": "CAT-002",
@@ -111,9 +111,9 @@
     "nature": [
       "CRUD"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Implementation merged (PR #27). passes remains false."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Implementation merged (PR #27). passes remains false.\n\nMaintainer verification (2026-12-28, mojtaba-arvin): reviewed merged PRs #58, #938 and #1054 and provider eligibility, market-membership and service-area code. Verified skills use persisted service_categories.id; provider eligibility requires active verified membership and an active market-scoped service area; lifecycle mutations are audited and roll back on outbox failure. TestProviderEligibilityPostgres, TestProviderMarketMembershipPostgres, TestProviderServiceAreaLifecyclePostgres and TestProviderServiceAreaOutboxFailureRollsBackPostgres passed on exact post-merge main d89f532df234589acc749ec9ab4c374787b2b5f3 in CI run 52277448287; Security run 52277448388 passed."
   },
   {
     "id": "CAT-003",
@@ -131,9 +131,9 @@
     "nature": [
       "CRUD"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Implementation merged (PR #29). passes remains false."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Implementation merged (PR #29). passes remains false.\n\nMaintainer verification (2026-12-28, mojtaba-arvin): reviewed merged PRs #58 and #511 and catalog_localization.go. Localized category content is scoped to enabled markets/locales; unavailable market/locale combinations fail closed and do not leak cross-market categories. TestMarketLocalizedCatalogVisibilityPostgres passed on exact post-merge main d89f532df234589acc749ec9ab4c374787b2b5f3 in CI run 52277448287; Security run 52277448388 passed."
   },
   {
     "id": "PRICE-001",
@@ -944,9 +944,9 @@
       "CRUD",
       "WF"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Implementation merged in PR #168: bounded dynamic questionnaire schemas validate conditional fields and typed answers. passes remains false pending maintainer verification."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Implementation merged in PR #168: bounded dynamic questionnaire schemas validate conditional fields and typed answers. passes remains false pending maintainer verification.\n\nMaintainer verification (2026-12-28, mojtaba-arvin): reviewed merged PR #168 and the serviceforms validation engine. Closed-schema validation supports typed answers and conditional visibility/required rules; unknown fields, wrong types, unsupported/unsafe schema keywords, duplicate requirements and invalid bounds are rejected. TestValidateAnswersAcceptsTypedDynamicForm, TestValidateAnswersRejectsMissingUnknownAndWrongTypes, TestDefinitionRejectsUnsupportedAndUnsafeSchema and TestDefinitionRejectsDuplicateRequiredAndInvalidBounds passed on exact post-merge main d89f532df234589acc749ec9ab4c374787b2b5f3 in CI run 52277448287; Security run 52277448388 passed."
   },
   {
     "id": "PRICE-004",
@@ -1626,9 +1626,9 @@
       "WF",
       "SEC"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Implementation merged in PR #180: market/locale form draft and publication lifecycle serializes version numbers, retires prior active versions and protects published schemas. passes remains false pending maintainer verification."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Implementation merged in PR #180: market/locale form draft and publication lifecycle serializes version numbers, retires prior active versions and protects published schemas. passes remains false pending maintainer verification.\n\nMaintainer verification (2026-12-28, mojtaba-arvin): reviewed merged PR #180 and service_form_versions.go. Only platform operators can create/publish versions for configured markets/locales; version allocation is serialized; publication atomically retires the prior active version and emits the canonical outbox event; published/retired schema history is immutable. TestServiceFormVersionDraftPublishAndImmutabilityPostgres passed on exact post-merge main d89f532df234589acc749ec9ab4c374787b2b5f3 in CI run 52277448287; Security run 52277448388 passed. PLAT-001 dependency is already maintainer-accepted."
   },
   {
     "id": "CAT-006",
@@ -1648,9 +1648,9 @@
       "WF",
       "SEC"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Implementation merged in PR #181: scheduled order creation validates against the active published form and persists an immutable versioned answer snapshot with semantic idempotent replay. passes remains false pending maintainer verification."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Implementation merged in PR #181: scheduled order creation validates against the active published form and persists an immutable versioned answer snapshot with semantic idempotent replay. passes remains false pending maintainer verification.\n\nMaintainer verification (2026-12-28, mojtaba-arvin): reviewed merged PR #181, customer questionnaire PR #183, scheduled_orders.go and docs/specs/marketplace-core.md. Order creation validates against the market's published default-locale form as specified, persists the exact form_version_id and canonical answer snapshot atomically, preserves the original snapshot on idempotent replay, rejects conflicting payloads and excludes raw form_answers from canonical outbox data. TestCustomerScheduledOrderAggregatePostgres, TestCanonicalFormAnswers and TestSameFormAnswersUsesSemanticJSON passed on exact post-merge main d89f532df234589acc749ec9ab4c374787b2b5f3 in CI run 52277448287; Security run 52277448388 passed. ORDER-001 implementation was reviewed as a dependency; its own feature acceptance record remains unchanged."
   },
   {
     "id": "IDENT-008",
