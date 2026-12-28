@@ -73,4 +73,5 @@ func TestConfigureSupportCopilotEnablesOnlyExplicitLocalDevelopmentConfiguration
 	if _,ok:=service.Model.(*openaicompat.Model);!ok { t.Fatalf("explicit model not selected: %T",service.Model) }
 	if _,ok:=service.Policy.(*supportcopilot.ConfiguredInferencePolicy);!ok { t.Fatalf("configured policy not selected: %T",service.Policy) }
 	if _,err=configureSupportCopilot(&marketplace.Store{},"production");err==nil { t.Fatal("production must reject insecure loopback endpoint") }
+	if _,err=configureSupportCopilot(&marketplace.Store{},"staging");err==nil { t.Fatal("staging must reject insecure loopback endpoint") }
 }
