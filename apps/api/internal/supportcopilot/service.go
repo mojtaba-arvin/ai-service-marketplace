@@ -229,9 +229,9 @@ type modelSuggestion struct {
 }
 
 var prohibitedActionPatterns = []*regexp.Regexp{
-	regexp.MustCompile(`(?i)\\b(assign|reassign|close|resolve|approve|publish|notify|escalate|refund|cancel|execute|delete)\\b`),
-	regexp.MustCompile(`(?i)\\b(send|issue|change|update)\\s+(a\\s+)?(notification|invoice|refund|priority|assignment|status|payment)\\b`),
-	regexp.MustCompile(`(?i)\\b(case|ticket)\\s+(has been|was)\\s+(closed|assigned|approved|escalated)\\b`),
+	regexp.MustCompile(`(?i)\b(assign|reassign|close|resolve|approve|publish|notify|escalate|refund|cancel|execute|delete)\b`),
+	regexp.MustCompile(`(?i)\b(send|issue|change|update)\s+(a\s+)?(notification|invoice|refund|priority|assignment|status|payment)\b`),
+	regexp.MustCompile(`(?i)\b(case|ticket)\s+(has been|was)\s+(closed|assigned|approved|escalated)\b`),
 }
 
 func (s *Service) Suggest(ctx context.Context, actor Actor, caseID string) (Suggestion, error) {
