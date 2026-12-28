@@ -53,7 +53,7 @@ func newOrderPaymentAttributionPool(t *testing.T) (*pgxpool.Pool, func()) {
 		"023_order_tenant_scope.sql",
 		"033_incident_report_intake.sql",
 		"042_order_payment_attribution.sql",
-	} {
+	"096_order_lifecycle_state_machine.sql",} {
 		raw, readErr := os.ReadFile(filepath.Join("..", "..", "migrations", name))
 		if readErr != nil {
 			t.Fatal(readErr)
