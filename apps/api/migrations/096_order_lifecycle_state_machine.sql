@@ -254,6 +254,7 @@ BEGIN
        OR NEW.tenant_id IS DISTINCT FROM current_setting('app.order_lifecycle_tenant_id',true)
        OR COALESCE(NEW.actor_identity_id,'') IS DISTINCT FROM COALESCE(current_setting('app.order_lifecycle_actor_id',true),'')
        OR NEW.actor_role IS DISTINCT FROM current_setting('app.order_lifecycle_actor_role',true)
+       OR COALESCE(NEW.from_state,'') IS DISTINCT FROM COALESCE(current_setting('app.order_lifecycle_from_state',true),'')
        OR NEW.reason_code IS DISTINCT FROM current_setting('app.order_lifecycle_reason',true) THEN
         RAISE EXCEPTION 'order lifecycle audit rows must be written by the guarded transition helper';
     END IF;
