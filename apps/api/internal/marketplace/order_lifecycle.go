@@ -256,5 +256,5 @@ func resumeOrderLifecycleAfterVariationTx(ctx context.Context, tx pgx.Tx, actor 
 	if errors.Is(err, pgx.ErrNoRows) || previous == "" {
 		return ErrInvalidOrderLifecycleTransition
 	}
-	return recordOrderLifecycleTransitionTx(ctx, tx, actor, orderID, OrderLifecycleState(previous), reasonCode)
+	return recordOrderLifecycleTransitionTx(ctx, tx, actor, orderID, OrderLifecycleVariationPending, OrderLifecycleState(previous), reasonCode)
 }
