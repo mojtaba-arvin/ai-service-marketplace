@@ -56,6 +56,10 @@ func TestSupportKnowledgeHTTPNoStoreStrictInputAndScope(t *testing.T) {
 	if err := json.Unmarshal(created.Body.Bytes(), &envelope); err != nil || envelope.Article.ID == "" || envelope.Revision.Status != "draft" {
 		t.Fatalf("create response missing draft provenance: %+v err=%v", envelope, err)
 	}
+	detail := callSupportKnowledgeHTTP(handler, token, http.MethodGet, supportKnowledgeTenantPath+"/articles/"+envelope.Article.ID, "")
+	if detail.Code != http.StatusOK || detail.Header().Get("Cache-Control") != "private, no-store" || !strings.Contains(detail.Body.String(), `"status":"draft"`) {
+		t.Fatalf("authorized author must read current draft without caching: status=%d headers=%v body=%s", detail.Code, detail.Header(), detail.Body.String())
+	}
 	search := callSupportKnowledgeHTTP(handler, token, http.MethodGet,
 		supportKnowledgeTenantPath+"/search?market_code=OM&locale=en&q=support+article", "")
 	if search.Code != http.StatusOK || search.Header().Get("Cache-Control") != "private, no-store" || !strings.Contains(search.Body.String(), `"results":[]`) {
