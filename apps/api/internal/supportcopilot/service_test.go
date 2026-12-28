@@ -336,3 +336,43 @@ func TestSuggestBudgetExhaustionAndCancellationFailClosed(t *testing.T) {
 		}
 	})
 }
+
+
+func TestSuggestDeniesUnauthorizedCaseBeforeInference(t *testing.T) {
+	service,repo,_,model:=testService()
+	repo.caseErr=ErrForbidden
+	_,err:=service.Suggest(context.Background(),Actor{TenantID:"tenant-1",IdentityID:"agent-1"},"case-1")
+	if !errors.Is(err,ErrForbidden) { t.Fatalf("unauthorized case error=%v",err) }
+	if model.input.PromptID!="" || len(repo.audits)!=0 { t.Fatal("unauthorized case reached inference or audit") }
+}
+
+func TestSuggestRejectsEvidenceFromOtherMarketLocaleOrTenant(t *testing.T) {
+	for name,evidence:=range map[string]Evidence{
+		"other-market":{ArticleID:"article-1",RevisionNo:3,Scope:"platform",MarketCode:"AE",Locale:"en",PolicyVersion:"policy-v3",Title:"Foreign market",Body:"Foreign evidence."},
+		"other-locale":{ArticleID:"article-1",RevisionNo:3,Scope:"platform",MarketCode:"OM",Locale:"ar",PolicyVersion:"policy-v3",Title:"Foreign locale",Body:"Foreign evidence."},
+		"other-tenant":{ArticleID:"article-1",RevisionNo:3,Scope:"tenant",TenantID:"tenant-2",MarketCode:"OM",Locale:"en",PolicyVersion:"policy-v3",Title:"Foreign tenant",Body:"Foreign evidence."},
+	} {
+		t.Run(name,func(t *testing.T){
+			service,repo,_,model:=testService()
+			repo.evidence=[]Evidence{evidence}
+			got,err:=service.Suggest(context.Background(),Actor{TenantID:"tenant-1",IdentityID:"agent-1"},"case-1")
+			if err!=nil { t.Fatal(err) }
+			if !got.Abstained || len(got.Citations)!=0 || model.input.PromptID!="" {
+				t.Fatalf("out-of-scope evidence reached model: suggestion=%+v input=%+v",got,model.input)
+			}
+			if len(repo.audits)!=1 || repo.audits[0].Outcome!="no_grounding" {
+				t.Fatalf("out-of-scope evidence was not audited as no-grounding: %+v",repo.audits)
+			}
+		})
+	}
+}
+
+func TestSuggestFailsClosedWhenKnowledgeGrantIsDenied(t *testing.T) {
+	service,repo,_,model:=testService()
+	repo.searchErr=ErrForbidden
+	_,err:=service.Suggest(context.Background(),Actor{TenantID:"tenant-1",IdentityID:"agent-1"},"case-1")
+	if !errors.Is(err,ErrForbidden) { t.Fatalf("knowledge authorization error=%v",err) }
+	if model.input.PromptID!="" || len(repo.audits)!=1 || repo.audits[0].Outcome!="retrieval_forbidden" {
+		t.Fatalf("knowledge grant denial was not fail-closed and audited: audits=%+v input=%+v",repo.audits,model.input)
+	}
+}
