@@ -105,13 +105,13 @@ func (s *Store) TransitionOrder(ctx context.Context, id, target string) (Order,e
 		systemActor:=Actor{TenantID:tenantID,Role:Role("system")}
 		switch OrderLifecycleState(internalState) {
 		case OrderLifecycleRequested:
-			if err=recordOrderLifecycleTransitionTx(ctx,tx,systemActor,id,OrderLifecycleMatching,"test_mode_dispatch_matching");err!=nil { return Order{},err }
+			if err=recordOrderLifecycleTransitionTx(ctx,tx,systemActor,id,OrderLifecycleRequested,OrderLifecycleMatching,"test_mode_dispatch_matching");err!=nil { return Order{},err }
 			fallthrough
 		case OrderLifecycleMatching:
-			if err=recordOrderLifecycleTransitionTx(ctx,tx,systemActor,id,OrderLifecycleOffered,"test_mode_dispatch_offered");err!=nil { return Order{},err }
+			if err=recordOrderLifecycleTransitionTx(ctx,tx,systemActor,id,OrderLifecycleMatching,OrderLifecycleOffered,"test_mode_dispatch_offered");err!=nil { return Order{},err }
 			fallthrough
 		case OrderLifecycleOffered:
-			if err=recordOrderLifecycleTransitionTx(ctx,tx,systemActor,id,OrderLifecycleAccepted,"test_mode_dispatch_accepted");err!=nil { return Order{},err }
+			if err=recordOrderLifecycleTransitionTx(ctx,tx,systemActor,id,OrderLifecycleOffered,OrderLifecycleAccepted,"test_mode_dispatch_accepted");err!=nil { return Order{},err }
 		case OrderLifecycleAccepted:
 			return Order{},ErrStaleOrderLifecycleTransition
 		default:
