@@ -87,6 +87,8 @@ Supported model settings:
 - `SUPPORT_COPILOT_MODEL_AUTH_MODE`: `bearer` (default) or `none`.
 - `SUPPORT_COPILOT_MODEL_API_KEY`: server-side bearer credential; never expose it to clients or logs.
 - `SUPPORT_COPILOT_TIMEOUT`: bounded request timeout, default `8s`, maximum `2m`.
+- `SUPPORT_COPILOT_MIN_CONFIDENCE`: confidence threshold in `(0,1]`, default `0.6`; lower-confidence drafts are withheld and returned as abstentions.
+- `SUPPORT_COPILOT_REDACTOR`: must be explicitly set to `regex-v1`; unset means inference remains unavailable even if a policy and model are configured.
 - `SUPPORT_COPILOT_ALLOW_INSECURE_LOOPBACK`: development-only; production always rejects HTTP endpoints.
 
 The audit stores actor/case IDs, policy and prompt/model/schema versions, redaction outcome, evidence revision references, hashes, confidence/abstention and timestamp. It does not store raw prompts, case descriptions, PII, model output or generated response text. Audit writes are append-only and must succeed before a suggestion is returned. CI uses local fake providers and does not require live credentials or paid inference.
