@@ -213,9 +213,9 @@
     "nature": [
       "WF"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Implementation merged (PR #36 and PR #61). passes remains false."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Implementation merged (PR #36 and PR #61). passes remains false.\n\nMaintainer verification (2026-12-28, mojtaba-arvin): reviewed the current implementation in merged PR #61; PR #36 was closed unmerged. `TestCustomerScheduledOrderAggregatePostgres` verifies customer ownership, schedule persistence and idempotent replay; `TestVersionedPriceMenuAndOrderSnapshotPostgres` verifies the immutable price-version and amount/currency snapshot; `TestScheduledOrderRegionalEventDimensionsRequireMarketCatalog` rejects caller-invented regional dimensions. Dependencies IDENT-004, CAT-002 and PRICE-001 are accepted. Full CI #52277448287 and Security #52277448388 passed on code-identical main d89f532df234589acc749ec9ab4c374787b2b5f3; current-main CI #52297821930 and Security #52297821975 passed on exact main 8e0f3e6c98e91bcd2e96a4e1f02be30feb4228fe."
   },
   {
     "id": "ORDER-002",
