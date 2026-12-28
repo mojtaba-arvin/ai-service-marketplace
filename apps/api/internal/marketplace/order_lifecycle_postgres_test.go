@@ -71,7 +71,7 @@ func TestOrderLifecycleTenantIsolationAndConcurrentTransitionsPostgres(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = recordOrderLifecycleTransitionTx(ctx, tx, customer, orderID, OrderLifecycleRequested, "order_created"); err != nil {
+	if err = recordOrderLifecycleTransitionTx(ctx, tx, customer, orderID, OrderLifecycleRequested, OrderLifecycleRequested, "order_created"); err != nil {
 		_ = tx.Rollback(ctx)
 		t.Fatalf("record initial lifecycle state: %v", err)
 	}
@@ -100,7 +100,7 @@ func TestOrderLifecycleTenantIsolationAndConcurrentTransitionsPostgres(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = recordOrderLifecycleTransitionTx(ctx, tx, crossTenant, orderID, OrderLifecycleMatching, "dispatch_matching_started")
+	err = recordOrderLifecycleTransitionTx(ctx, tx, crossTenant, orderID, OrderLifecycleRequested, OrderLifecycleMatching, "dispatch_matching_started")
 	_ = tx.Rollback(ctx)
 	if !errors.Is(err, ErrForbidden) {
 		t.Fatalf("cross-tenant transition error = %v, want ErrForbidden", err)
@@ -110,7 +110,7 @@ func TestOrderLifecycleTenantIsolationAndConcurrentTransitionsPostgres(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = recordOrderLifecycleTransitionTx(ctx, tx, operator, orderID, OrderLifecycleSettled, "premature_settlement")
+	err = recordOrderLifecycleTransitionTx(ctx, tx, operator, orderID, OrderLifecycleRequested, OrderLifecycleSettled, "premature_settlement")
 	_ = tx.Rollback(ctx)
 	if !errors.Is(err, ErrInvalidOrderLifecycleTransition) {
 		t.Fatalf("invalid transition error = %v, want ErrInvalidOrderLifecycleTransition", err)
@@ -120,12 +120,20 @@ func TestOrderLifecycleTenantIsolationAndConcurrentTransitionsPostgres(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = recordOrderLifecycleTransitionTx(ctx, tx, operator, orderID, OrderLifecycleMatching, "dispatch_matching_started"); err != nil {
+	if err = recordOrderLifecycleTransitionTx(ctx, tx, operator, orderID, OrderLifecycleRequested, OrderLifecycleMatching, "dispatch_matching_started"); err != nil {
 		_ = tx.Rollback(ctx)
 		t.Fatalf("record matching state: %v", err)
 	}
 	if err = tx.Commit(ctx); err != nil {
 		t.Fatal(err)
+	}
+
+	staleTx, err := pool.Begin(ctx)
+	if err != nil { t.Fatal(err) }
+	staleErr := recordOrderLifecycleTransitionTx(ctx, staleTx, operator, orderID, OrderLifecycleRequested, OrderLifecycleOffered, "stale_offer_attempt")
+	_ = staleTx.Rollback(ctx)
+	if !errors.Is(staleErr, ErrStaleOrderLifecycleTransition) {
+		t.Fatalf("stale source transition error = %v, want ErrStaleOrderLifecycleTransition", staleErr)
 	}
 
 	start := make(chan struct{})
@@ -141,7 +149,7 @@ func TestOrderLifecycleTenantIsolationAndConcurrentTransitionsPostgres(t *testin
 				results <- beginErr
 				return
 			}
-			transitionErr := recordOrderLifecycleTransitionTx(ctx, concurrentTx, operator, orderID, OrderLifecycleOffered, "dispatch_offers_created")
+			transitionErr := recordOrderLifecycleTransitionTx(ctx, concurrentTx, operator, orderID, OrderLifecycleMatching, OrderLifecycleOffered, "dispatch_offers_created")
 			if transitionErr != nil {
 				_ = concurrentTx.Rollback(ctx)
 				results <- transitionErr
