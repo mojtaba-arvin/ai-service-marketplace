@@ -311,3 +311,54 @@ func TestSupportKnowledgePublicationFailureRollsBackAndSerializes(t *testing.T) 
 		t.Fatalf("expected one publication audit event, got %d", publishedEvents)
 	}
 }
+
+
+func TestSupportKnowledgeConcurrentRevisionCreationRejectsStaleWriter(t *testing.T) {
+	pool, store, author, _, _ := supportEscalationPostgresFixture(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer cancel()
+	manager := createSupportKnowledgeManager(t, ctx, pool, author.TenantID)
+	grantSupportKnowledgeTestAction(t, ctx, store, manager, author.SubjectID, ActionSupportKnowledgeWrite)
+	article, _, err := store.CreateSupportKnowledgeArticle(ctx, author, false, "OM", "en", "billing",
+		"Payment status", "Use the approved payment status workflow.", "create initial payment guidance")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	errs := make(chan error, 2)
+	for i := 0; i < 2; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, _, revisionErr := store.CreateSupportKnowledgeRevision(ctx, author, false, article.ID, 1,
+				"Payment status correction", "Use the approved payment status workflow and record the result.",
+				"create a correction against revision one")
+			errs <- revisionErr
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	successes, conflicts := 0, 0
+	for revisionErr := range errs {
+		if revisionErr == nil {
+			successes++
+		} else if errors.Is(revisionErr, ErrSupportKnowledgeConflict) {
+			conflicts++
+		} else {
+			t.Fatalf("unexpected concurrent revision error: %v", revisionErr)
+		}
+	}
+	if successes != 1 || conflicts != 1 {
+		t.Fatalf("stale revision writers must serialize with one conflict: successes=%d conflicts=%d", successes, conflicts)
+	}
+	var currentRevision, revisionCount int64
+	if err = pool.QueryRow(ctx, "SELECT current_revision_no FROM support_knowledge_articles WHERE id=$1", article.ID).Scan(&currentRevision); err != nil {
+		t.Fatal(err)
+	}
+	if err = pool.QueryRow(ctx, "SELECT count(*) FROM support_knowledge_revisions WHERE article_id=$1", article.ID).Scan(&revisionCount); err != nil {
+		t.Fatal(err)
+	}
+	if currentRevision != 2 || revisionCount != 2 {
+		t.Fatalf("stale writer must not overwrite or supersede the winner: current=%d revisions=%d", currentRevision, revisionCount)
+	}
+}
