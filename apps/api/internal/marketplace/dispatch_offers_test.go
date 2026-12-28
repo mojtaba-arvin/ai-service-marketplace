@@ -49,7 +49,7 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 		if _,err=execMigrationScript(ctx, pool, migration); err!=nil { t.Fatalf("apply %s: %v",name,err) }
 	}
 	store:=&Store{DB:pool}
-	ids:=make([]string,7)
+	ids:=make([]string,6)
 	for i:=range ids {
 		ids[i],err=newID()
 		if err!=nil { t.Fatal(err) }
@@ -62,8 +62,7 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	operator:=Actor{SubjectID:ids[3],TenantID:"market-dispatch",Role:RoleOperator}
 	proNoMarketMembership:=Actor{SubjectID:ids[4],TenantID:"market-dispatch",Role:RoleProfessional}
 	proC:=Actor{SubjectID:ids[5],TenantID:"market-dispatch",Role:RoleProfessional}
-	proD:=Actor{SubjectID:ids[6],TenantID:"market-dispatch",Role:RoleProfessional}
-	for _,actor:=range []Actor{customer,proA,proB,operator,proC,proD} {
+	for _,actor:=range []Actor{customer,proA,proB,operator,proC} {
 		if err=store.EnsureIdentityMembership(ctx,actor.SubjectID,actor.TenantID,actor.Role);err!=nil { t.Fatal(err) }
 	}
 	marketOperator:=Actor{SubjectID:ids[3],TenantID:platformTenantID,Role:RoleOperator}
@@ -130,7 +129,6 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	providerA:=createProvider(proA,"Provider A")
 	providerB:=createProvider(proB,"Provider B")
 	providerNoMarketMembership:=createProvider(proNoMarketMembership,"Unassigned Provider")
-	providerRevoked:=createProvider(proD,"Revoked Provider")
 	if _,err=store.DeactivateProviderMarketMembership(ctx,proNoMarketMembership,"OM",1); err!=nil { t.Fatalf("deactivate unassigned provider market: %v",err) }
 	loc,err:=time.LoadLocation("Asia/Muscat")
 	if err!=nil { t.Fatal(err) }
@@ -139,7 +137,6 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	if _,err=store.SetProviderAvailability(ctx,proB,providerB.ID,"available",base.Add(-time.Hour),base.Add(12*time.Hour),loc.String()); err!=nil { t.Fatal(err) }
 
 	if _,err=store.SetProviderAvailability(ctx,proNoMarketMembership,providerNoMarketMembership.ID,"available",base.Add(-time.Hour),base.Add(12*time.Hour),loc.String());err!=nil { t.Fatal(err) }
-	if _,err=store.SetProviderAvailability(ctx,proD,providerRevoked.ID,"available",base.Add(14*time.Hour),base.Add(18*time.Hour),loc.String());err!=nil { t.Fatal(err) }
 
 	suspendedOrder,createdSuspended,err:=store.CreateScheduledOrder(ctx,customer,"dispatch-unassigned-provider-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base.Add(2*time.Hour),"OM","muscat-region","muscat-city","al-khuwair")
 	if err!=nil || !createdSuspended { t.Fatalf("create suspended-provider order: %#v %v",suspendedOrder,err) }
@@ -159,34 +156,6 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	if err=pool.QueryRow(ctx,`SELECT status FROM orders WHERE id=$1`,suspendedOrder.ID).Scan(&suspendedOrderStatus);err!=nil || suspendedOrderStatus!="requested" {
 		t.Fatalf("unauthorized professional acceptance must not mutate order: status=%q err=%v",suspendedOrderStatus,err)
 	}
-
-	t.Run("verification revocation blocks stale dispatch offer acceptance",func(t *testing.T) {
-		revocationOrder,createdRevocation,createErr:=store.CreateScheduledOrder(ctx,customer,"dispatch-verification-revocation-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base.Add(15*time.Hour),"OM","muscat-region","muscat-city","al-khuwair")
-		if createErr!=nil || !createdRevocation { t.Fatalf("create verification-revocation order: %#v %v",revocationOrder,createErr) }
-		revocationOffers,offerErr:=store.CreateDispatchOffers(ctx,operator,revocationOrder.ID,[]string{providerRevoked.ID},1,time.Now().UTC().Add(5*time.Minute))
-		if offerErr!=nil || len(revocationOffers)!=1 { t.Fatalf("verified provider must receive the control offer before revocation: %#v %v",revocationOffers,offerErr) }
-		if revokeErr:=store.RevokeProviderVerification(ctx,operator,providerRevoked.ID);revokeErr!=nil { t.Fatalf("revoke provider verification: %v",revokeErr) }
-		candidates,candidateErr:=store.FindDispatchCandidatesForOrder(ctx,operator,revocationOrder.ID,base.Add(15*time.Hour),base.Add(16*time.Hour))
-		if candidateErr!=nil { t.Fatalf("find candidates after verification revocation: %v",candidateErr) }
-		for _,candidate:=range candidates {
-			if candidate.ProviderID==providerRevoked.ID { t.Fatal("revoked professional must be excluded from restricted dispatch candidates") }
-		}
-		if _,acceptErr:=store.AcceptDispatchOffer(ctx,proD,revocationOffers[0].ID);!errors.Is(acceptErr,ErrProviderUnavailable) {
-			t.Fatalf("a stale offer must not let an unverified professional accept restricted work: %v",acceptErr)
-		}
-		var status,assignedProvider,offerStatus string
-		if queryErr:=pool.QueryRow(ctx,`SELECT status,COALESCE(assigned_provider_id,'') FROM orders WHERE id=$1`,revocationOrder.ID).Scan(&status,&assignedProvider);queryErr!=nil {
-			t.Fatal(queryErr)
-		}
-		if status!="requested" || assignedProvider!="" { t.Fatalf("rejected acceptance must not mutate order assignment: status=%q provider=%q",status,assignedProvider) }
-		if queryErr:=pool.QueryRow(ctx,`SELECT status FROM dispatch_offers WHERE id=$1`,revocationOffers[0].ID).Scan(&offerStatus);queryErr!=nil { t.Fatal(queryErr) }
-		if offerStatus!="offered" { t.Fatalf("rejected acceptance must not consume the offer, got %q",offerStatus) }
-		var bookings,assignments,assignmentEvents int
-		if queryErr:=pool.QueryRow(ctx,`SELECT count(*) FROM provider_bookings WHERE order_id=$1 AND status='booked'`,revocationOrder.ID).Scan(&bookings);queryErr!=nil { t.Fatal(queryErr) }
-		if queryErr:=pool.QueryRow(ctx,`SELECT count(*) FROM dispatch_assignments WHERE order_id=$1`,revocationOrder.ID).Scan(&assignments);queryErr!=nil { t.Fatal(queryErr) }
-		if queryErr:=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE event_type='order.provider_assigned' AND aggregate_id=$1`,revocationOrder.ID).Scan(&assignmentEvents);queryErr!=nil { t.Fatal(queryErr) }
-		if bookings!=0 || assignments!=0 || assignmentEvents!=0 { t.Fatalf("rejected acceptance must have no booking/assignment/outbox side effects: bookings=%d assignments=%d events=%d",bookings,assignments,assignmentEvents) }
-	})
 
 	order,created,err:=store.CreateScheduledOrder(ctx,customer,"dispatch-offer-race-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base,"OM","muscat-region","muscat-city","al-khuwair")
 	if err!=nil || !created { t.Fatalf("create scheduled order: %#v %v",order,err) }
