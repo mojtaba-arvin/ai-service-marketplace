@@ -94,6 +94,14 @@ func (h *Handler) serveSupportKnowledge(w http.ResponseWriter, r *http.Request) 
 		return true
 	}
 	parts := strings.Split(strings.Trim(suffix, "/"), "/")
+	if len(parts) == 2 && parts[0] == "articles" && parts[1] != "" && r.Method == http.MethodGet {
+		article, revision, getErr := h.Store.GetSupportKnowledgeArticle(r.Context(), actor, platform, parts[1])
+		if writeSupportKnowledgeError(w, getErr) {
+			return true
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"article": article, "revision": revision})
+		return true
+	}
 	if len(parts) == 3 && parts[0] == "articles" && parts[1] != "" && r.Method == http.MethodPost {
 		articleID := parts[1]
 		switch parts[2] {
