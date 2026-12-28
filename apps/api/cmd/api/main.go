@@ -18,6 +18,8 @@ import (
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/marketplace/b2bintegration"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/messaging/notifications"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/observability"
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/supportcopilot"
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/supportcopilotproviders/openaicompat"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/trust/verification"
 )
 
@@ -72,6 +74,67 @@ func consentRegistryFromEnv() (*consent.Registry, error) {
 	return consent.NewRegistry(policies, time.Now().UTC())
 }
 
+func configureSupportCopilot(store *marketplace.Store, appEnv string) (*supportcopilot.Service, error) {
+	policy, err := supportcopilot.ParseInferencePolicies(os.Getenv("SUPPORT_COPILOT_DATA_PROCESSING_POLICIES_JSON"))
+	if err != nil {
+		return nil, fmt.Errorf("parse SUPPORT_COPILOT_DATA_PROCESSING_POLICIES_JSON: %w", err)
+	}
+	timeout := 8 * time.Second
+	if raw := strings.TrimSpace(os.Getenv("SUPPORT_COPILOT_TIMEOUT")); raw != "" {
+		timeout, err = time.ParseDuration(raw)
+		if err != nil || timeout <= 0 || timeout > 2*time.Minute {
+			return nil, errors.New("SUPPORT_COPILOT_TIMEOUT must be a duration between 1ns and 2m")
+		}
+	}
+	var model supportcopilot.Model
+	endpoint := strings.TrimSpace(os.Getenv("SUPPORT_COPILOT_MODEL_ENDPOINT"))
+	modelName := strings.TrimSpace(os.Getenv("SUPPORT_COPILOT_MODEL_NAME"))
+	modelVersion := strings.TrimSpace(os.Getenv("SUPPORT_COPILOT_MODEL_VERSION"))
+	providerName := strings.TrimSpace(os.Getenv("SUPPORT_COPILOT_MODEL_PROVIDER"))
+	apiKey := strings.TrimSpace(os.Getenv("SUPPORT_COPILOT_MODEL_API_KEY"))
+	authRaw := strings.TrimSpace(os.Getenv("SUPPORT_COPILOT_MODEL_AUTH_MODE"))
+	if endpoint != "" {
+		if modelName == "" || modelVersion == "" {
+			return nil, errors.New("SUPPORT_COPILOT_MODEL_NAME and SUPPORT_COPILOT_MODEL_VERSION are required with SUPPORT_COPILOT_MODEL_ENDPOINT")
+		}
+		if providerName == "" {
+			providerName = "openai-compatible"
+		}
+		if authRaw == "" {
+			authRaw = string(openaicompat.AuthBearer)
+		}
+		authMode := openaicompat.AuthBearer
+		switch openaicompat.AuthMode(authRaw) {
+		case openaicompat.AuthBearer:
+			authMode = openaicompat.AuthBearer
+		case openaicompat.AuthNone:
+			authMode = openaicompat.AuthNone
+		default:
+			return nil, errors.New("SUPPORT_COPILOT_MODEL_AUTH_MODE must be bearer or none")
+		}
+		allowInsecureLoopback := appEnv != "production" &&
+			strings.EqualFold(strings.TrimSpace(os.Getenv("SUPPORT_COPILOT_ALLOW_INSECURE_LOOPBACK")), "true")
+		configured, configErr := openaicompat.New(openaicompat.Config{
+			Endpoint: endpoint, Provider: providerName, Model: modelName, Version: modelVersion,
+			APIKey: apiKey, AuthMode: authMode, Timeout: timeout,
+			AllowInsecureLoopback: allowInsecureLoopback,
+		})
+		if configErr != nil {
+			return nil, fmt.Errorf("configure Support Copilot model: %w", configErr)
+		}
+		model = configured
+	} else if modelName != "" || modelVersion != "" || providerName != "" || apiKey != "" || authRaw != "" {
+		return nil, errors.New("Support Copilot model settings require SUPPORT_COPILOT_MODEL_ENDPOINT")
+	}
+	return &supportcopilot.Service{
+		Repository: marketplace.SupportCopilotRepository{Store: store},
+		Policy: policy,
+		Redactor: supportcopilot.RegexRedactor{},
+		Model: model,
+		Timeout: timeout,
+	}, nil
+}
+
 func main() {
 	dsn := os.Getenv("DATABASE_URL")
 	if dsn == "" {
@@ -112,6 +175,10 @@ func main() {
 	referralService, err := marketplace.NewGrowthReferralAttributor(pool)
 	if err != nil { log.Fatalf("configure referral service: %v", err) }
 	appEnv := os.Getenv("APP_ENV")
+	supportCopilot, supportCopilotErr := configureSupportCopilot(store, appEnv)
+	if supportCopilotErr != nil {
+		log.Fatalf("configure Support Copilot: %v", supportCopilotErr)
+	}
 	var handler *marketplace.Handler
 	if appEnv == "production" {
 		delivery, deliveryErr := marketplace.NewHTTPOTPDelivery(
@@ -149,7 +216,7 @@ func main() {
 			}
 		}
 		handler = &marketplace.Handler{
-			Store: store, Referrals: referralService, Consent: consentService, NotificationPreferences: notifications.NewPostgresTransactionalPreferenceStore(pool), Evidence: evidence, B2BCredentials: b2bCredentials, OTPPepper: requiredSecret("OTP_PEPPER"), SessionPepper: requiredSecret("SESSION_PEPPER"),
+			Store: store, Referrals: referralService, Consent: consentService, NotificationPreferences: notifications.NewPostgresTransactionalPreferenceStore(pool), Evidence: evidence, B2BCredentials: b2bCredentials, SupportCopilot: supportCopilot, OTPPepper: requiredSecret("OTP_PEPPER"), SessionPepper: requiredSecret("SESSION_PEPPER"),
 			OfflineSyncEncryptionKey: optional32ByteSecret("OFFLINE_SYNC_ENCRYPTION_KEY"), OfflineSyncKeyRing: optionalOfflineSyncKeyRing(), SecurityTelemetry: observability.NewSecurityMetrics(),
 			OTPDelivery: delivery, AccessTTL: 15 * time.Minute, RefreshTTL: 30 * 24 * time.Hour,
 			DefaultTenantID: tenantID, DefaultMarketCode: marketCode,
@@ -169,7 +236,7 @@ func main() {
 			marketCode = "OM"
 		}
 		handler = &marketplace.Handler{
-			Store: store, Referrals: referralService, Consent: consentService, NotificationPreferences: notifications.NewPostgresTransactionalPreferenceStore(pool), OTPCode: code, TestMode: true,
+			Store: store, Referrals: referralService, Consent: consentService, NotificationPreferences: notifications.NewPostgresTransactionalPreferenceStore(pool), SupportCopilot: supportCopilot, OTPCode: code, TestMode: true,
 			DefaultTenantID: tenantID, DefaultMarketCode: marketCode,
 			BootstrapOperatorPhone: os.Getenv("BOOTSTRAP_OPERATOR_PHONE"),
 		}
