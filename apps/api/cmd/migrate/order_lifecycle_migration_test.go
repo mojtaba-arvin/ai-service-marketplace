@@ -33,6 +33,7 @@ func TestOrderLifecycleMigrationBackfillAndAuditImmutability(t *testing.T) {
 		{"lifecycle-requested-" + suffix, "requested"},
 		{"lifecycle-completed-" + suffix, "completed"},
 		{"lifecycle-cancelled-" + suffix, "cancelled"},
+		{"lifecycle-customer-cancelled-" + suffix, "requested"},
 	}
 	for _, order := range orders {
 		if _, err := pool.Exec(ctx, `
@@ -48,6 +49,39 @@ func TestOrderLifecycleMigrationBackfillAndAuditImmutability(t *testing.T) {
 	`, orders[1].id, identityID); err != nil {
 		t.Fatalf("insert legacy completion evidence: %v", err)
 	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO markets(code,default_locale,currency,timezone,policy_version,enabled)
+		VALUES('US','en-US','USD','UTC','lifecycle-v1',true)
+	`); err != nil {
+		t.Fatalf("insert cancellation market: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO orders(id,customer_id,idempotency_key,amount_minor,currency,status,tenant_id,
+		                   scheduled_at,country_code,region_code,city_code,area_code)
+		VALUES($1,$2,$3,1200,'USD','requested',$4,now()+interval '1 day','US','CA','San Francisco','Downtown')
+	`, orders[3].id, identityID, orders[3].id, "tenant-"+suffix); err != nil {
+		t.Fatalf("insert customer-cancelled legacy order: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO cancellation_policies(
+			id,market_code,policy_version,actor_role,from_status,cutoff_minutes,
+			fee_basis_points,effective_from,created_by_identity_id
+		) VALUES($1,'US','lifecycle-v1','customer','requested',1440,0,now()-interval '1 day',$2)
+	`, "lifecycle-policy-"+suffix, identityID); err != nil {
+		t.Fatalf("insert cancellation policy: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO order_cancellations(
+			id,order_id,actor_identity_id,actor_role,idempotency_key,request_hash,
+			market_code,policy_version,from_status,currency,amount_minor,fee_minor,refund_minor,reason
+		) VALUES($1,$2,$3,'customer',$4,decode(repeat('ab',32),'hex'),
+		         'US','lifecycle-v1','requested','USD',1200,0,1200,'legacy cancellation evidence')
+	`, "lifecycle-cancel-evidence-"+suffix, orders[3].id, identityID, "legacy-cancel-"+suffix); err != nil {
+		t.Fatalf("insert legacy cancellation evidence: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE orders SET status='cancelled' WHERE id=$1`, orders[3].id); err != nil {
+		t.Fatalf("apply legacy cancellation status: %v", err)
+	}
 
 	lifecycleMigration := migrationFiles[len(migrationFiles)-1]
 	if err := runWithPool(ctx, pool, []string{lifecycleMigration}, dir); err != nil {
@@ -61,6 +95,7 @@ func TestOrderLifecycleMigrationBackfillAndAuditImmutability(t *testing.T) {
 		{orders[0].id, "REQUESTED"},
 		{orders[1].id, "CONFIRMED"},
 		{orders[2].id, "CANCELLED_SYSTEM"},
+		{orders[3].id, "CANCELLED_CUSTOMER"},
 	} {
 		var state, role, reason string
 		var actorID *string
