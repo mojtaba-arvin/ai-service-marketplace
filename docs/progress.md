@@ -9,6 +9,7 @@
 - **Feature acceptance:** `feature_list.json` is unchanged. SUP-004 remains `passes=false` and `verified_by=null`; implementation completion does not claim separate maintainer acceptance.
 - **Current documentation follow-up:** Issue #1142 / `work/issue-1142-execution` is the sole temporary documentation-only branch to update the branch audit and current progress/queue wording. No product implementation branch or open product PR remains.
 
+---
 
 ## 2026-12-28 — SUP-004 documentation reconciliation
 
