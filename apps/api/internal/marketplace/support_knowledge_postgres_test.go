@@ -174,7 +174,7 @@ func TestSupportKnowledgeTenantAndPlatformVisibility(t *testing.T) {
 		t.Fatalf("tenant content leaked across tenants: %+v %v", results, err)
 	}
 	if _, _, err = store.CreateSupportKnowledgeRevision(ctx, otherActor, false, tenantArticle.ID, "Cross tenant edit",
-		"Attempt to edit a different tenant article.", "attempt cross tenant modification"); !errors.Is(err, ErrForbidden) {
+		"Attempt to edit a different tenant article.", "attempt cross tenant modification"); !errors.Is(err, ErrSupportKnowledgeNotFound) {
 		t.Fatalf("cross-tenant article mutation must be denied: %v", err)
 	}
 
