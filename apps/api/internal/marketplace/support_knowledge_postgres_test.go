@@ -54,6 +54,18 @@ func TestSupportKnowledgeLifecycleTenantIsolationAndProvenance(t *testing.T) {
 	if err != nil || revision.Status != "draft" || article.CurrentRevisionNo != 1 {
 		t.Fatalf("create draft: article=%+v revision=%+v err=%v", article, revision, err)
 	}
+	readerID := newTestIdentity(t, ctx, pool)
+	if _, err = pool.Exec(ctx, "INSERT INTO support_agents(tenant_id,identity_id,active) VALUES($1,$2,true)", author.TenantID, readerID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = pool.Exec(ctx, "INSERT INTO identity_memberships(id,identity_id,tenant_id,role) VALUES($1,$2,$3,'support')", newTestID(t), readerID, author.TenantID); err != nil {
+		t.Fatal(err)
+	}
+	grantSupportKnowledgeTestAction(t, ctx, store, manager, readerID, ActionSupportKnowledgeRead)
+	reader := Actor{SubjectID: readerID, TenantID: author.TenantID, Role: RoleSupport}
+	if _, _, err = store.GetSupportKnowledgeArticle(ctx, reader, false, article.ID); !errors.Is(err, ErrSupportKnowledgeNotFound) {
+		t.Fatalf("read-only agent must not see an unpublished draft: %v", err)
+	}
 	results, err := store.SearchPublishedSupportKnowledge(ctx, author, false, "OM", "en", "refund status", 10)
 	if err != nil || len(results) != 0 {
 		t.Fatalf("draft must not be retrievable: results=%+v err=%v", results, err)
@@ -76,6 +88,10 @@ func TestSupportKnowledgeLifecycleTenantIsolationAndProvenance(t *testing.T) {
 	if err != nil || len(results) != 1 || results[0].RevisionNo != 1 || results[0].PolicyVersion != "test-v1" ||
 		results[0].ApprovedAt.IsZero() || results[0].PublishedAt.IsZero() {
 		t.Fatalf("published result must include revision and policy provenance: results=%+v err=%v", results, err)
+	}
+	_, readerRevision, err := store.GetSupportKnowledgeArticle(ctx, reader, false, article.ID)
+	if err != nil || readerRevision.RevisionNo != 1 || readerRevision.Status != "published" {
+		t.Fatalf("read-only agent should see only the published revision: %+v %v", readerRevision, err)
 	}
 	if _, err = pool.Exec(ctx, "UPDATE support_knowledge_revisions SET body='tampered' WHERE article_id=$1 AND revision_no=1", article.ID); err == nil {
 		t.Fatal("published revision must be immutable")
