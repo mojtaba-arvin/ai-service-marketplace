@@ -77,7 +77,10 @@ func TestDispatchCandidatesRequireAllEligibilityAndAvailabilityGatesPostgres(t *
 	if err=store.VerifyProviderSkill(ctx,operator,unverifiedProvider.ID,category.ID);err!=nil { t.Fatal(err) }
 	enrollProviderMarketForTest(t,ctx,pool,store,unverifiedActor,"OM")
 	if err=store.AddProviderServiceArea(ctx,unverifiedActor,unverifiedProvider.ID,"OM","muscat-region","muscat-city","al-khuwair");err!=nil { t.Fatal(err) }
-	if err=store.SetProviderActive(ctx,operator,unverifiedProvider.ID,true);err!=nil { t.Fatal(err) }
+	// Simulate a legacy/inconsistent active row to prove the dispatch
+	// boundary itself rejects an unverified profile, independently of the
+	// normal activation API's earlier verification guard.
+	if _,err=pool.Exec(ctx,`UPDATE provider_profiles SET active=true WHERE id=$1`,unverifiedProvider.ID);err!=nil { t.Fatal(err) }
 	loc,err:=time.LoadLocation("Asia/Muscat")
 	if err!=nil { t.Fatal(err) }
 	start:=time.Now().In(loc).Add(2*time.Hour).Truncate(time.Minute)
