@@ -121,16 +121,23 @@ CREATE TABLE IF NOT EXISTS support_knowledge_revisions (
     )
 );
 
-ALTER TABLE support_knowledge_articles
-    ADD CONSTRAINT support_knowledge_current_revision_fk
-    FOREIGN KEY (id, current_revision_no)
-    REFERENCES support_knowledge_revisions(article_id, revision_no)
-    DEFERRABLE INITIALLY DEFERRED;
-ALTER TABLE support_knowledge_articles
-    ADD CONSTRAINT support_knowledge_published_revision_fk
-    FOREIGN KEY (id, published_revision_no)
-    REFERENCES support_knowledge_revisions(article_id, revision_no)
-    DEFERRABLE INITIALLY DEFERRED;
+DO $
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='support_knowledge_current_revision_fk' AND conrelid='support_knowledge_articles'::regclass) THEN
+        ALTER TABLE support_knowledge_articles
+            ADD CONSTRAINT support_knowledge_current_revision_fk
+            FOREIGN KEY (id, current_revision_no)
+            REFERENCES support_knowledge_revisions(article_id, revision_no)
+            DEFERRABLE INITIALLY DEFERRED;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='support_knowledge_published_revision_fk' AND conrelid='support_knowledge_articles'::regclass) THEN
+        ALTER TABLE support_knowledge_articles
+            ADD CONSTRAINT support_knowledge_published_revision_fk
+            FOREIGN KEY (id, published_revision_no)
+            REFERENCES support_knowledge_revisions(article_id, revision_no)
+            DEFERRABLE INITIALLY DEFERRED;
+    END IF;
+END $;
 
 CREATE TABLE IF NOT EXISTS support_knowledge_events (
     id bigserial PRIMARY KEY,
@@ -252,6 +259,12 @@ BEGIN
     RAISE EXCEPTION 'support knowledge audit events are append-only' USING ERRCODE='23514';
 END $$;
 
+DROP TRIGGER IF EXISTS support_knowledge_articles_guard ON support_knowledge_articles;
+DROP TRIGGER IF EXISTS support_knowledge_articles_no_truncate ON support_knowledge_articles;
+DROP TRIGGER IF EXISTS support_knowledge_revisions_guard ON support_knowledge_revisions;
+DROP TRIGGER IF EXISTS support_knowledge_revisions_no_truncate ON support_knowledge_revisions;
+DROP TRIGGER IF EXISTS support_knowledge_events_append_only ON support_knowledge_events;
+DROP TRIGGER IF EXISTS support_knowledge_events_no_truncate ON support_knowledge_events;
 CREATE TRIGGER support_knowledge_articles_guard
     BEFORE UPDATE OR DELETE ON support_knowledge_articles
     FOR EACH ROW EXECUTE FUNCTION guard_support_knowledge_article_mutation();
