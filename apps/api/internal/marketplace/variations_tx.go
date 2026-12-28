@@ -66,6 +66,7 @@ func (s *Store) proposeQuoteVariationTx(ctx context.Context,tx pgx.Tx,actor Acto
 		&variation.RevisionNo,&variation.BaseAmountMinor,&variation.AmountDeltaMinor,&variation.ProposedTotalMinor,
 		&variation.ScopeDelta,&variation.ExpiresAt,&variation.CreatedAt)
 	if err!=nil { return QuoteVariation{},err }
+	if err=recordOrderLifecycleTransitionTx(ctx,tx,actor,orderID,OrderLifecycleVariationPending,"quote_variation_proposed");err!=nil { return QuoteVariation{},err }
 	return variation,nil
 }
 
