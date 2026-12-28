@@ -252,13 +252,26 @@ func TestSupportKnowledgePublicationFailureRollsBackAndSerializes(t *testing.T) 
 	if _, err = store.ReviewSupportKnowledgeRevision(ctx, reviewer, false, article.ID, 1, "approved", "approve invoice guidance"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = pool.Exec(ctx, "CREATE OR REPLACE FUNCTION fail_support_knowledge_publish_test() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.event_type='published' THEN RAISE EXCEPTION 'injected audit failure'; END IF; RETURN NEW; END $$"); err != nil {
+	if _, _, err = store.PublishSupportKnowledgeRevision(ctx, reviewer, false, article.ID, 1, "publish initial invoice guidance"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err = store.CreateSupportKnowledgeRevision(ctx, author, false, article.ID, 1, "Invoice support correction",
+		"Use the approved invoice support procedure and record the resolution.", "create corrected invoice guidance"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = store.SubmitSupportKnowledgeReview(ctx, author, false, article.ID, 2, "submit corrected invoice guidance"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = store.ReviewSupportKnowledgeRevision(ctx, reviewer, false, article.ID, 2, "approved", "approve corrected invoice guidance"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = pool.Exec(ctx, "CREATE OR REPLACE FUNCTION fail_support_knowledge_publish_test() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.event_type='published' AND NEW.revision_no=2 THEN RAISE EXCEPTION 'injected audit failure'; END IF; RETURN NEW; END $$"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = pool.Exec(ctx, "CREATE TRIGGER fail_support_knowledge_publish_test BEFORE INSERT ON support_knowledge_events FOR EACH ROW EXECUTE FUNCTION fail_support_knowledge_publish_test()"); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err = store.PublishSupportKnowledgeRevision(ctx, reviewer, false, article.ID, 1, "publish with injected audit failure"); err == nil {
+	if _, _, err = store.PublishSupportKnowledgeRevision(ctx, reviewer, false, article.ID, 2, "publish with injected audit failure"); err == nil {
 		t.Fatal("injected audit failure should fail publication")
 	}
 	if _, err = pool.Exec(ctx, "DROP TRIGGER fail_support_knowledge_publish_test ON support_knowledge_events"); err != nil {
@@ -272,11 +285,15 @@ func TestSupportKnowledgePublicationFailureRollsBackAndSerializes(t *testing.T) 
 	if err = pool.QueryRow(ctx, "SELECT published_revision_no FROM support_knowledge_articles WHERE id=$1", article.ID).Scan(&published); err != nil {
 		t.Fatal(err)
 	}
-	if err = pool.QueryRow(ctx, "SELECT status FROM support_knowledge_revisions WHERE article_id=$1 AND revision_no=1", article.ID).Scan(&status); err != nil {
+	if err = pool.QueryRow(ctx, "SELECT status FROM support_knowledge_revisions WHERE article_id=$1 AND revision_no=2", article.ID).Scan(&status); err != nil {
 		t.Fatal(err)
 	}
-	if published != nil || status != "approved" {
-		t.Fatalf("failed audit must roll back publication: published=%v status=%s", published, status)
+	if published == nil || *published != 1 || status != "approved" {
+		t.Fatalf("failed audit must preserve prior publication: published=%v new_revision_status=%s", published, status)
+	}
+	results, err := store.SearchPublishedSupportKnowledge(ctx, author, false, "OM", "en", "invoice support", 10)
+	if err != nil || len(results) != 1 || results[0].RevisionNo != 1 {
+		t.Fatalf("failed publication must leave previous published content active: %+v %v", results, err)
 	}
 	var wg sync.WaitGroup
 	errs := make(chan error, 2)
@@ -284,7 +301,7 @@ func TestSupportKnowledgePublicationFailureRollsBackAndSerializes(t *testing.T) 
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, _, publishErr := store.PublishSupportKnowledgeRevision(ctx, reviewer, false, article.ID, 1, "publish after audit recovery")
+			_, _, publishErr := store.PublishSupportKnowledgeRevision(ctx, reviewer, false, article.ID, 2, "publish after audit recovery")
 			errs <- publishErr
 		}()
 	}
@@ -303,15 +320,18 @@ func TestSupportKnowledgePublicationFailureRollsBackAndSerializes(t *testing.T) 
 	if successes != 1 || conflicts != 1 {
 		t.Fatalf("publication must serialize exactly once: successes=%d conflicts=%d", successes, conflicts)
 	}
+	results, err = store.SearchPublishedSupportKnowledge(ctx, author, false, "OM", "en", "invoice support", 10)
+	if err != nil || len(results) != 1 || results[0].RevisionNo != 2 {
+		t.Fatalf("successful retry must atomically publish the new revision: %+v %v", results, err)
+	}
 	var publishedEvents int
 	if err = pool.QueryRow(ctx, "SELECT count(*) FROM support_knowledge_events WHERE article_id=$1 AND event_type='published'", article.ID).Scan(&publishedEvents); err != nil {
 		t.Fatal(err)
 	}
-	if publishedEvents != 1 {
-		t.Fatalf("expected one publication audit event, got %d", publishedEvents)
+	if publishedEvents != 2 {
+		t.Fatalf("expected one audit event for each successful publication, got %d", publishedEvents)
 	}
 }
-
 
 func TestSupportKnowledgeConcurrentRevisionCreationRejectsStaleWriter(t *testing.T) {
 	pool, store, author, _, _ := supportEscalationPostgresFixture(t)
