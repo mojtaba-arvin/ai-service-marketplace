@@ -215,7 +215,7 @@ func appendSupportKnowledgeEvent(ctx context.Context, tx pgx.Tx, article Support
 		INSERT INTO support_knowledge_events
 			(article_id,revision_no,scope,tenant_id,actor_identity_id,event_type,reason,before_state,after_state)
 		VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb)
-	`, article.ID, revisionNo, article.Scope, tenant, actorID, eventType, reason, beforeJSON, afterJSON)
+	`, article.ID, revisionNo, article.Scope, tenant, actorID, eventType, reason, string(beforeJSON), string(afterJSON))
 	return err
 }
 
