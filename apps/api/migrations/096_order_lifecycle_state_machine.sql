@@ -41,7 +41,30 @@ BEGIN
               )
         $sql$;
     END IF;
-END $$;
+END $;
+
+DO $
+BEGIN
+    IF to_regclass('quote_variations') IS NOT NULL
+       AND to_regclass('quote_variation_decisions') IS NOT NULL
+       AND to_regclass('inspection_quotes') IS NOT NULL THEN
+        EXECUTE $sql$
+            UPDATE orders o
+            SET internal_state='VARIATION_PENDING'
+            WHERE o.status IN ('accepted','in_progress')
+              AND EXISTS (
+                  SELECT 1
+                  FROM inspection_quotes q
+                  JOIN quote_variations v ON v.quote_id=q.id
+                  WHERE q.order_id=o.id
+                    AND NOT EXISTS (
+                        SELECT 1 FROM quote_variation_decisions d
+                        WHERE d.variation_id=v.id
+                    )
+              )
+        $sql$;
+    END IF;
+END $;
 
 ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_internal_state_allowed;
 ALTER TABLE orders
