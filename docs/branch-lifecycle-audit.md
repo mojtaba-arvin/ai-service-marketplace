@@ -1,3 +1,28 @@
+## Live inventory update — 2026-12-28 (after SUP-004 implementation and Gateway cleanup)
+
+**Protected default branch at cleanup checkpoint:** `main` — `2b330ec471d630f6d903f6567c76378ae11bf441`.
+
+**Complete inventory at the cleanup checkpoint:** GitHub `branches?per_page=100` returned exactly one ref: protected `main`. There were zero open PRs and no active workflows for the retired refs. The only temporary non-default ref now is `work/issue-1142-execution`, reserved from the same main SHA for this documentation-only audit update; it is the only active branch expected to auto-delete after PR #1143 merges.
+
+**SUP-004 implementation and exact-main verification:**
+
+- PR #1141 merged at `2b330ec471d630f6d903f6567c76378ae11bf441`; Issue #307 was closed after exact-main verification.
+- PR-head workflows passed: CI [#52264856966](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/52264856966), Security [#52264857025](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/52264857025), Branch name enforcement [#52264856961](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/52264856961), Commit identity [#52264857157](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/52264857157), and PR dependency review all passed.
+- Post-merge main workflows passed on the exact merge SHA: CI [#52265458695](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/52265458695) and Security [#52265458926](https://github.com/mojtaba-arvin/ai-service-marketplace/actions/runs/52265458926). The CI run included Repository Verification, PostgreSQL/browser integration, Full Compose and production image checks; Security included CodeQL Go/Python/JavaScript.
+- The source branch `work/issue-307-execution` was automatically removed by the repository's existing `delete_branch_on_merge=true` setting. No repository merge settings or branch protections were changed.
+
+**Gateway GH-005 cleanup of superseded documentation refs:**
+
+- `docs/issue-307` at `21a61a90d23d6439f0cf80a6fedd799f44b2ae28` was deleted through Gateway request [#18510](https://github.com/mojtaba-arvin/github-agent-gateway/issues/18510), preview [#52266568267](https://github.com/mojtaba-arvin/github-agent-gateway/actions/runs/52266568267), queue [#52266626446](https://github.com/mojtaba-arvin/github-agent-gateway/actions/runs/52266626446), and execution [#52266686975](https://github.com/mojtaba-arvin/github-agent-gateway/actions/runs/52266686975). The mutation returned HTTP 204 and the exact-ref read-back returned 404.
+- `docs/issue-307-sup-004-specification-reconciliation` at `94db3b5a6172167cad2748253b617ea39ad237cb` was deleted through Gateway request [#18513](https://github.com/mojtaba-arvin/github-agent-gateway/issues/18513), preview [#52266611876](https://github.com/mojtaba-arvin/github-agent-gateway/actions/runs/52266611876), queue [#52266652589](https://github.com/mojtaba-arvin/github-agent-gateway/actions/runs/52266652589), and execution [#52266761359](https://github.com/mojtaba-arvin/github-agent-gateway/actions/runs/52266761359). The mutation returned HTTP 204 and the exact-ref read-back returned 404.
+- Both GH-005 results were `status: ok`, with exact expected-SHA guards, complete branch/open-issue/active-workflow inventories, and the configured `owner-branch-lifecycle-authorization:v1` standing policy for owner ID `6056661`. Each result ignored the one machine-state index Issue (#873), as intended. No open PR or active workflow depended on either ref.
+- Both terminal branches had four changed paths against current main. The Gateway preserved the already-identical `docs/progress.md` blob and reported the unique discarded paths as `docs/integration/shared-contract-integration-queue.md`, `docs/specs/trust-and-safety.md`, and `feature_list.json`. The docs/spec and queue content was superseded by merged PRs #1140/#1141. The feature-ledger delta contained notes only; it was intentionally not merged, and no `passes` or `verified_by` acceptance field changed. No code or test implementation was lost.
+- PRs #1138 and #1139 were closed unmerged; the useful documentation was reconciled in PR #1140 and the implementation in PR #1141. The old note that Gateway was unavailable is historical and superseded by the successful GH-005 executions above.
+
+**Final lifecycle disposition:** after Gateway cleanup, the complete live branch inventory returned to protected `main` only. PR #1141's execution branch was auto-deleted by repository policy; both superseded documentation refs were explicitly deleted and read-back verified by Gateway. SUP-004 remains implementation-complete but not feature-accepted: `feature_list.json` is unchanged, `passes=false`, and `verified_by=null`.
+
+---
+
 ## Live inventory update — 2026-12-17 (after customer mobile merge and empty-ref cleanup)
 
 **Default branch:** `main` at `5e98db43cc335cd2b346f4f5d296b2aa9794f40e`.
