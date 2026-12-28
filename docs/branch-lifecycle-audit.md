@@ -2,7 +2,7 @@
 
 **Protected default branch at cleanup checkpoint:** `main` — `2b330ec471d630f6d903f6567c76378ae11bf441`.
 
-**Complete inventory at the cleanup checkpoint:** GitHub `branches?per_page=100` returned exactly one ref: protected `main`. There were zero open PRs and no active workflows for the retired refs. The only temporary non-default ref now is `work/issue-1142-execution`, reserved from the same main SHA for this documentation-only audit update; it is the only active branch expected to auto-delete after PR #1143 merges.
+**Complete inventory at the cleanup checkpoint:** GitHub `branches?per_page=100` returned exactly one ref: protected `main`. There were zero open PRs and no active workflows for the retired refs. The first audit branch `work/issue-1142-execution` was automatically removed after PR #1143 merged at `23c4e7b3e051b9739487d43bf68d99e7fdac11f7`; the immediate post-merge branch enumeration again returned only protected `main`. This same Issue then re-created `work/issue-1142-execution` from the new main SHA solely to correct the stale progress/queue wording. It is the only temporary non-default ref now; PR #1144 is documentation-only and the existing auto-delete setting will remove it after merge.
 
 **SUP-004 implementation and exact-main verification:**
 
