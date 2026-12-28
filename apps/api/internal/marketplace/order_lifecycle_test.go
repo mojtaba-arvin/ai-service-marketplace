@@ -26,6 +26,16 @@ func TestOrderLifecycleAllowedRoleEdges(t *testing.T) {
 	}
 }
 
+func TestOrderLifecycleAllowsDisputeFromDocumentedStates(t *testing.T) {
+	for _, state := range orderLifecycleDisputableStates {
+		for _, role := range []Role{RoleCustomer, RoleOperator, Role("system")} {
+			if !canTransitionOrderLifecycle(state, OrderLifecycleDisputed, role) {
+				t.Errorf("expected %s -> DISPUTED for role %s", state, role)
+			}
+		}
+	}
+}
+
 func TestOrderLifecycleRejectsForbiddenRoleAndTerminalEdges(t *testing.T) {
 	for _, tc := range []struct {
 		from OrderLifecycleState
@@ -44,6 +54,8 @@ func TestOrderLifecycleRejectsForbiddenRoleAndTerminalEdges(t *testing.T) {
 		{OrderLifecycleSettled, OrderLifecycleResolved, RoleOperator},
 		{OrderLifecycleResolved, OrderLifecycleSettled, Role("system")},
 		{OrderLifecycleDisputed, OrderLifecycleConfirmed, RoleCustomer},
+		{OrderLifecycleRequested, OrderLifecycleDisputed, RoleProfessional},
+		{OrderLifecycleResolved, OrderLifecycleDisputed, RoleOperator},
 	} {
 		if canTransitionOrderLifecycle(tc.from, tc.to, tc.role) {
 			t.Errorf("unexpected transition %s -> %s for role %s", tc.from, tc.to, tc.role)
