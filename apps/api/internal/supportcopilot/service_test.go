@@ -271,3 +271,26 @@ func TestGoldenEvaluationCoversAllCriticalThreats(t *testing.T) {
 		t.Fatalf("golden cases = %d, want %d", len(cases), len(requiredCriticalGoldenCases))
 	}
 }
+
+
+func TestSuggestAbstainsBelowConfiguredConfidenceThreshold(t *testing.T) {
+	service, repo, _, model := testService()
+	service.MinConfidence = 0.6
+	raw, err := json.Marshal(modelSuggestion{
+		ResponseDraft: "The approved policy applies to this case.",
+		SuggestedNextStep: "Review the cited procedure with the customer.",
+		Uncertainty: "The evidence may not cover every case detail.",
+		Confidence: 0.2,
+		Citations: []Citation{{ArticleID: "article-1", RevisionNo: 3, PolicyVersion: "policy-v3"}},
+	})
+	if err != nil { t.Fatal(err) }
+	model.output.JSON = raw
+	got, err := service.Suggest(context.Background(), Actor{TenantID: "tenant-1", IdentityID: "agent-1"}, "case-1")
+	if err != nil { t.Fatal(err) }
+	if !got.Abstained || got.ResponseDraft != "" || got.SuggestedNextStep != "" || len(got.Citations) != 0 {
+		t.Fatalf("low-confidence content was not withheld: %+v", got)
+	}
+	if len(repo.audits) != 1 || repo.audits[0].Outcome != "abstained" || !repo.audits[0].Abstained {
+		t.Fatalf("low-confidence abstention was not audited: %+v", repo.audits)
+	}
+}
