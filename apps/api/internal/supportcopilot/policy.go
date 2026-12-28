@@ -43,9 +43,10 @@ func NewConfiguredInferencePolicy(entries []DataProcessingPolicy) (*ConfiguredIn
 		entry.MarketCode=strings.TrimSpace(entry.MarketCode)
 		entry.Locale=strings.TrimSpace(entry.Locale)
 		entry.Version=strings.TrimSpace(entry.Version)
-		if !validPolicyField(entry.TenantID,120) || !validPolicyField(entry.MarketCode,8) ||
+		if !validPolicyField(entry.TenantID,120) || strings.ContainsAny(entry.TenantID,"*?") ||
+			!validPolicyField(entry.MarketCode,8) || strings.ContainsAny(entry.MarketCode,"*?") ||
 			entry.MarketCode!=strings.ToUpper(entry.MarketCode) || !validPolicyField(entry.Locale,35) ||
-			!validPolicyField(entry.Version,128) {
+			strings.ContainsAny(entry.Locale,"*?") || !validPolicyField(entry.Version,128) {
 			return nil,ErrInvalidInferencePolicy
 		}
 		key:=policyKey(entry.TenantID,entry.MarketCode,entry.Locale)
