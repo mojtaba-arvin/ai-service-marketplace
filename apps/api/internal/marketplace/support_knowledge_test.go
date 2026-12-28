@@ -35,9 +35,9 @@ func TestSupportKnowledgeValidationAndHash(t *testing.T) {
 	}
 }
 
-func TestSupportKnowledgeActionsRequireExplicitAllowlist(t *testing.T) {
+func TestSupportAgentGrantActionsRequireExplicitAllowlist(t *testing.T) {
 	for _, action := range []Action{
-		ActionSupportKnowledgeRead,ActionSupportKnowledgeWrite,
+		ActionSupportEscalationRequest,ActionSupportKnowledgeRead,ActionSupportKnowledgeWrite,
 		ActionSupportKnowledgeReview,ActionSupportKnowledgePublish,
 	} {
 		if !validSupportAgentGrantAction(action) {
