@@ -725,9 +725,11 @@ func (s *Store) SearchPublishedSupportKnowledge(ctx context.Context, actor Actor
 		if errors.Is(err, ErrSupportKnowledgeInvalid) { return nil, err }
 		return nil, fmt.Errorf("%w: %v", ErrSupportKnowledgeUnavailable, err)
 	}
-	scopeFilter := "a.scope='platform'"
+	scopeFilter := "a.scope='platform' AND $3::text IS NULL"
+	var tenantArg any
 	if !platform {
 		scopeFilter = "(a.scope='platform' OR (a.scope='tenant' AND a.tenant_id=$3))"
+		tenantArg = actor.TenantID
 	}
 	rows, err := tx.Query(ctx, `
 		SELECT a.id,r.revision_no,a.scope,a.market_code,a.locale,a.category,r.title,r.body,
@@ -740,7 +742,7 @@ func (s *Store) SearchPublishedSupportKnowledge(ctx context.Context, actor Actor
 		ORDER BY ts_rank_cd(to_tsvector('simple',r.title || ' ' || r.body),plainto_tsquery('simple',$4)) DESC,
 			r.published_at DESC,a.id ASC
 		LIMIT $5
-	`, marketCode, locale, actor.TenantID, query, limit)
+	`, marketCode, locale, tenantArg, query, limit)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrSupportKnowledgeUnavailable, err)
 	}
