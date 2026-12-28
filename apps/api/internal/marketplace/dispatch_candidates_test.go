@@ -68,7 +68,16 @@ func TestDispatchCandidatesRequireAllEligibilityAndAvailabilityGatesPostgres(t *
 		return provider
 	}
 	providerA:=createProvider(proA,"Available provider")
-	_ = createProvider(proB,"Provider without calendar")
+	providerB:=createProvider(proB,"Provider without calendar")
+	unverifiedIdentity:=newTestIdentity(t,ctx,pool)
+	unverifiedActor:=Actor{SubjectID:unverifiedIdentity,TenantID:"market-dispatch",Role:RoleProfessional}
+	unverifiedProvider,err:=store.CreateProviderProfile(ctx,unverifiedActor,"Unverified but otherwise eligible provider")
+	if err!=nil { t.Fatal(err) }
+	if err=store.AddProviderSkill(ctx,unverifiedActor,unverifiedProvider.ID,category.ID);err!=nil { t.Fatal(err) }
+	if err=store.VerifyProviderSkill(ctx,operator,unverifiedProvider.ID,category.ID);err!=nil { t.Fatal(err) }
+	enrollProviderMarketForTest(t,ctx,pool,store,unverifiedActor,"OM")
+	if err=store.AddProviderServiceArea(ctx,unverifiedActor,unverifiedProvider.ID,"OM","muscat-region","muscat-city","al-khuwair");err!=nil { t.Fatal(err) }
+	if err=store.SetProviderActive(ctx,operator,unverifiedProvider.ID,true);err!=nil { t.Fatal(err) }
 	loc,err:=time.LoadLocation("Asia/Muscat")
 	if err!=nil { t.Fatal(err) }
 	start:=time.Now().In(loc).Add(2*time.Hour).Truncate(time.Minute)
@@ -76,6 +85,7 @@ func TestDispatchCandidatesRequireAllEligibilityAndAvailabilityGatesPostgres(t *
 	if _,err=store.SetProviderAvailability(ctx,proA,providerA.ID,"available",start.Add(-15*time.Minute),end.Add(15*time.Minute),loc.String()); err!=nil {
 		t.Fatal(err)
 	}
+	if _,err=store.SetProviderAvailability(ctx,unverifiedActor,unverifiedProvider.ID,"available",start.Add(-15*time.Minute),end.Add(15*time.Minute),loc.String());err!=nil { t.Fatal(err) }
 	order,created,err:=store.CreateScheduledOrder(ctx,customer,"dispatch-order-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,
 		start.Add(30*time.Minute),"OM","muscat-region","muscat-city","al-khuwair")
 	if err!=nil || !created { t.Fatalf("create dispatch order: %#v %v",order,err) }
@@ -83,7 +93,11 @@ func TestDispatchCandidatesRequireAllEligibilityAndAvailabilityGatesPostgres(t *
 	candidates,err:=store.FindDispatchCandidatesForOrder(ctx,customer,order.ID,start,end)
 	if err!=nil { t.Fatal(err) }
 	if len(candidates)!=1 || candidates[0].ProviderID!=providerA.ID {
-		t.Fatalf("only fully eligible and available provider should appear: %#v",candidates)
+		t.Fatalf("only verified and fully eligible provider should appear: %#v",candidates)
+	}
+	for _,candidate:=range candidates { if candidate.ProviderID==unverifiedProvider.ID { t.Fatal("unverified profile entered dispatch candidates") } }
+	if _,err=store.CreateDispatchOffers(ctx,operator,order.ID,[]string{unverifiedProvider.ID},1,time.Now().UTC().Add(5*time.Minute));!errors.Is(err,ErrProviderUnavailable) {
+		t.Fatalf("unverified profile must not receive a new offer: %v",err)
 	}
 	if _,err=store.FindDispatchCandidatesForOrder(ctx,Actor{SubjectID:ids[2],TenantID:"market-dispatch",Role:RoleCustomer},order.ID,start,end); !errors.Is(err,ErrForbidden) {
 		t.Fatalf("another customer cannot search dispatch candidates for this order: %v",err)
@@ -252,4 +266,34 @@ func TestDispatchCandidatesRequireAllEligibilityAndAvailabilityGatesPostgres(t *
 	if _,err=store.FindDispatchCandidatesForOrder(ctx,customer,order.ID,start,end); !errors.Is(err,ErrOrderNotFound) {
 		t.Fatalf("cross-tenant order ID must be indistinguishable from missing: %v",err)
 	}
+
+	// A previously valid offer must become unusable immediately after the
+	// provider's verification is revoked. The failed acceptance must not assign
+	// the order, create a booking, or append any outbox event.
+	revokeStart:=start.Add(4*time.Hour)
+	revokeEnd:=revokeStart.Add(90*time.Minute)
+	if _,err=store.SetProviderAvailability(ctx,proB,providerB.ID,"available",revokeStart.Add(-15*time.Minute),revokeEnd.Add(15*time.Minute),loc.String());err!=nil { t.Fatal(err) }
+	revokeOrder,revokeCreated,err:=store.CreateScheduledOrder(ctx,customer,"dispatch-revocation-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,revokeStart.Add(30*time.Minute),"OM","muscat-region","muscat-city","al-khuwair")
+	if err!=nil || !revokeCreated { t.Fatalf("create verification-revocation order: %#v %v",revokeOrder,err) }
+	offers,err:=store.CreateDispatchOffers(ctx,operator,revokeOrder.ID,[]string{providerB.ID},1,time.Now().UTC().Add(5*time.Minute))
+	if err!=nil || len(offers)!=1 || offers[0].Status!="offered" { t.Fatalf("verified provider must receive control offer: %#v %v",offers,err) }
+	if err=store.RevokeProviderVerification(ctx,operator,providerB.ID);err!=nil { t.Fatalf("revoke provider verification: %v",err) }
+	var outboxBefore,outboxAfter int
+	if err=pool.QueryRow(ctx,\`SELECT count(*) FROM outbox_events\`).Scan(&outboxBefore);err!=nil { t.Fatal(err) }
+	if _,err=store.AcceptDispatchOffer(ctx,proB,offers[0].ID);!errors.Is(err,ErrProviderUnavailable) {
+		t.Fatalf("offer acceptance after verification revocation must fail closed: %v",err)
+	}
+	var orderStatus string
+	var assignedProviderID *string
+	if err=pool.QueryRow(ctx,\`SELECT status,assigned_provider_id FROM orders WHERE id=$1\`,revokeOrder.ID).Scan(&orderStatus,&assignedProviderID);err!=nil { t.Fatal(err) }
+	if orderStatus!="requested" || assignedProviderID!=nil { t.Fatalf("failed acceptance changed order assignment: status=%q assigned=%v",orderStatus,assignedProviderID) }
+	var assignmentCount,bookingCount int
+	if err=pool.QueryRow(ctx,\`SELECT count(*) FROM dispatch_assignments WHERE order_id=$1\`,revokeOrder.ID).Scan(&assignmentCount);err!=nil { t.Fatal(err) }
+	if err=pool.QueryRow(ctx,\`SELECT count(*) FROM provider_bookings WHERE order_id=$1\`,revokeOrder.ID).Scan(&bookingCount);err!=nil { t.Fatal(err) }
+	if assignmentCount!=0 || bookingCount!=0 { t.Fatalf("failed acceptance created assignment/booking: assignments=%d bookings=%d",assignmentCount,bookingCount) }
+	var offerStatus string
+	if err=pool.QueryRow(ctx,\`SELECT status FROM dispatch_offers WHERE id=$1\`,offers[0].ID).Scan(&offerStatus);err!=nil { t.Fatal(err) }
+	if offerStatus!="offered" { t.Fatalf("failed acceptance mutated offer status: %q",offerStatus) }
+	if err=pool.QueryRow(ctx,\`SELECT count(*) FROM outbox_events\`).Scan(&outboxAfter);err!=nil { t.Fatal(err) }
+	if outboxAfter!=outboxBefore { t.Fatalf("failed acceptance appended outbox events: before=%d after=%d",outboxBefore,outboxAfter) }
 }
