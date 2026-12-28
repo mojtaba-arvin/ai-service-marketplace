@@ -1,7 +1,7 @@
 -- AI-007: metadata-only, append-only Support Copilot suggestion audit.
 -- Raw case text, prompts, model output and customer data are intentionally absent.
 CREATE TABLE IF NOT EXISTS support_copilot_suggestion_audits (
-    id bigserial PRIMARY KEY,
+    id text PRIMARY KEY,
     tenant_id text NOT NULL CHECK (length(btrim(tenant_id)) BETWEEN 1 AND 120),
     case_id text NOT NULL REFERENCES support_cases(id) ON DELETE RESTRICT,
     actor_identity_id text NOT NULL REFERENCES phone_identities(id) ON DELETE RESTRICT,
@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS support_copilot_suggestion_audits (
     schema_version text NOT NULL CHECK (length(btrim(schema_version)) BETWEEN 1 AND 120),
     policy_decision text NOT NULL CHECK (length(btrim(policy_decision)) BETWEEN 1 AND 160),
     provider text NOT NULL DEFAULT '' CHECK (length(provider) <= 128),
-    model text NOT NULL DEFAULT '' CHECK (length(model) <= 128),
+    model_name text NOT NULL DEFAULT '' CHECK (length(model_name) <= 128),
     model_version text NOT NULL DEFAULT '' CHECK (length(model_version) <= 128),
     redaction_outcome text NOT NULL CHECK (redaction_outcome IN ('not_run','succeeded','failed')),
     redaction_policy_version text NOT NULL DEFAULT '' CHECK (length(redaction_policy_version) <= 128),
