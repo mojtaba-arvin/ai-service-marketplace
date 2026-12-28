@@ -88,6 +88,14 @@ func configureSupportCopilot(store *marketplace.Store, appEnv string) (*supportc
 		}
 	}
 	var model supportcopilot.Model
+	var redactor supportcopilot.Redactor
+	redactorMode := strings.TrimSpace(os.Getenv("SUPPORT_COPILOT_REDACTOR"))
+	if redactorMode != "" {
+		if redactorMode != "regex-v1" {
+			return nil, errors.New("SUPPORT_COPILOT_REDACTOR must be empty or regex-v1")
+		}
+		redactor = supportcopilot.RegexRedactor{}
+	}
 	endpoint := strings.TrimSpace(os.Getenv("SUPPORT_COPILOT_MODEL_ENDPOINT"))
 	modelName := strings.TrimSpace(os.Getenv("SUPPORT_COPILOT_MODEL_NAME"))
 	modelVersion := strings.TrimSpace(os.Getenv("SUPPORT_COPILOT_MODEL_VERSION"))
@@ -130,7 +138,7 @@ func configureSupportCopilot(store *marketplace.Store, appEnv string) (*supportc
 	return &supportcopilot.Service{
 		Repository: marketplace.SupportCopilotRepository{Store: store},
 		Policy: policy,
-		Redactor: supportcopilot.RegexRedactor{},
+		Redactor: redactor,
 		Model: model,
 		Timeout: timeout,
 	}, nil
