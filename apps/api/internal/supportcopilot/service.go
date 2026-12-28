@@ -374,7 +374,7 @@ func (s *Service) Suggest(ctx context.Context, actor Actor, caseID string) (Sugg
 		})
 		return Suggestion{}, ErrUnavailable
 	}
-	if err = s.validateOutputText(ctx, parsed); err != nil {
+	if err = s.validateOutputText(ctx, parsed, redactionVersion); err != nil {
 		_ = s.recordAudit(ctx, actor, caseData, AuditRecord{
 			PolicyDecision: decision, Provider: modelOutput.Provider, Model: modelOutput.Name, ModelVersion: modelOutput.Version,
 			RedactionOutcome: "succeeded", RedactionPolicyVersion: redactionVersion, InputSHA256: inputHash,
@@ -478,10 +478,10 @@ func (s *Service) redactText(ctx context.Context, value string) (string, string,
 	return strings.TrimSpace(result.Text), strings.TrimSpace(result.PolicyVersion), nil
 }
 
-func (s *Service) validateOutputText(ctx context.Context, output modelSuggestion) error {
+func (s *Service) validateOutputText(ctx context.Context, output modelSuggestion, policyVersion string) error {
 	for _, value := range []string{output.ResponseDraft, output.SuggestedNextStep, output.Uncertainty} {
 		result, err := s.Redactor.Redact(ctx, value)
-		if err != nil || result.Outcome != "no_sensitive_data" || result.Text != value {
+		if err != nil || result.Outcome != "no_sensitive_data" || result.Text != value || result.PolicyVersion != policyVersion {
 			return ErrInvalidOutput
 		}
 	}
@@ -545,7 +545,7 @@ func validateModelSuggestion(output modelSuggestion, evidence []Evidence) error 
 		}
 		return nil
 	}
-	if strings.TrimSpace(output.ResponseDraft) == "" || strings.TrimSpace(output.SuggestedNextStep) == "" || len(output.Citations) == 0 {
+	if strings.TrimSpace(output.ResponseDraft) == "" || strings.TrimSpace(output.SuggestedNextStep) == "" || len(output.Citations) == 0 || output.Confidence <= 0 {
 		return ErrInvalidOutput
 	}
 	allowed := make(map[string]struct{}, len(evidence))
