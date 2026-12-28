@@ -275,11 +275,11 @@ func (s *Store) CreateDispatchOffers(ctx context.Context,actor Actor,orderID str
 		offers=append(offers,offer)
 	}
 	if internalState==string(OrderLifecycleRequested) || internalState==string(OrderLifecycleOffered) {
-		if err=recordOrderLifecycleTransitionTx(ctx,tx,actor,orderID,OrderLifecycleMatching,"dispatch_matching_started");err!=nil { return nil,err }
+		if err=recordOrderLifecycleTransitionTx(ctx,tx,actor,orderID,OrderLifecycleState(internalState),OrderLifecycleMatching,"dispatch_matching_started");err!=nil { return nil,err }
 	} else if internalState!=string(OrderLifecycleMatching) {
 		return nil,ErrInvalidOrderLifecycleTransition
 	}
-	if err=recordOrderLifecycleTransitionTx(ctx,tx,actor,orderID,OrderLifecycleOffered,"dispatch_offers_created");err!=nil { return nil,err }
+	if err=recordOrderLifecycleTransitionTx(ctx,tx,actor,orderID,OrderLifecycleMatching,OrderLifecycleOffered,"dispatch_offers_created");err!=nil { return nil,err }
 	if err=tx.Commit(ctx); err!=nil { return nil,err }
 	return offers,nil
 }
@@ -376,7 +376,7 @@ func (s *Store) AcceptDispatchOffer(ctx context.Context,actor Actor,offerID stri
 	`,orderID,providerID)
 	if err!=nil { return DispatchAssignment{},err }
 	if updated.RowsAffected()!=1 { return DispatchAssignment{},ErrOrderAlreadyAssigned }
-	if err=recordOrderLifecycleTransitionTx(ctx,tx,actor,orderID,OrderLifecycleAccepted,"dispatch_offer_accepted");err!=nil { return DispatchAssignment{},err }
+	if err=recordOrderLifecycleTransitionTx(ctx,tx,actor,orderID,OrderLifecycleOffered,OrderLifecycleAccepted,"dispatch_offer_accepted");err!=nil { return DispatchAssignment{},err }
 	if _,err=tx.Exec(ctx,`
 		UPDATE dispatch_offers SET status='superseded',decided_at=now()
 		WHERE order_id=$1 AND id<>$2 AND status IN ('offered','pending')
