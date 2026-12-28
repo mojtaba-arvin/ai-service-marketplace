@@ -66,7 +66,7 @@ BEGIN
     END IF;
 END $block$;
 
-DO $
+DO $block$
 BEGIN
     IF to_regclass('dispatch_offers') IS NOT NULL THEN
         EXECUTE $sql$
@@ -93,7 +93,7 @@ BEGIN
               )
         $sql$;
     END IF;
-END $;
+END $block$;
 ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_internal_state_allowed;
 ALTER TABLE orders
     ADD CONSTRAINT orders_internal_state_allowed CHECK (
@@ -152,7 +152,7 @@ WHERE o.tenant_id IS NOT NULL
 
 -- New legacy-compatible inserts receive an internal projection immediately.
 -- Actor/audit provenance is appended by the transaction helper after the insert.
-CREATE OR REPLACE FUNCTION initialize_order_internal_state() RETURNS trigger LANGUAGE plpgsql AS $
+CREATE OR REPLACE FUNCTION initialize_order_internal_state() RETURNS trigger LANGUAGE plpgsql AS $fn$
 DECLARE
     projected_state text;
 BEGIN
@@ -171,7 +171,7 @@ BEGIN
         RAISE EXCEPTION 'new orders must begin in their legacy-compatible lifecycle state';
     END IF;
     RETURN NEW;
-END $;
+END $fn$;
 
 DROP TRIGGER IF EXISTS orders_internal_state_initialize ON orders;
 CREATE TRIGGER orders_internal_state_initialize
