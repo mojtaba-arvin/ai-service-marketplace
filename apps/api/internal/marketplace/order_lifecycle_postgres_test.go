@@ -176,14 +176,30 @@ func TestOrderLifecycleTenantIsolationAndConcurrentTransitionsPostgres(t *testin
 		t.Fatalf("concurrent transition results: successes=%d stale=%d, want 1 each", successes, stale)
 	}
 
+	terminalTx, err := pool.Begin(ctx)
+	if err != nil { t.Fatal(err) }
+	if err = recordOrderLifecycleTransitionTx(ctx, terminalTx, customer, orderID, OrderLifecycleOffered, OrderLifecycleCancelledCustomer, "customer_cancelled"); err != nil {
+		_ = terminalTx.Rollback(ctx)
+		t.Fatalf("record terminal cancellation: %v", err)
+	}
+	if err = terminalTx.Commit(ctx); err != nil { t.Fatal(err) }
+
+	reopenTx, err := pool.Begin(ctx)
+	if err != nil { t.Fatal(err) }
+	reopenErr := recordOrderLifecycleTransitionTx(ctx, reopenTx, customer, orderID, OrderLifecycleCancelledCustomer, OrderLifecycleRequested, "terminal_reopen_attempt")
+	_ = reopenTx.Rollback(ctx)
+	if !errors.Is(reopenErr, ErrInvalidOrderLifecycleTransition) {
+		t.Fatalf("terminal reopen error = %v, want ErrInvalidOrderLifecycleTransition", reopenErr)
+	}
+
 	var auditCount int
 	if err = pool.QueryRow(ctx, `
 		SELECT count(*) FROM order_lifecycle_audit WHERE tenant_id=$1 AND order_id=$2
 	`, tenantID, orderID).Scan(&auditCount); err != nil {
 		t.Fatal(err)
 	}
-	if auditCount != 3 {
-		t.Fatalf("audit row count=%d, want exactly 3 committed transitions", auditCount)
+	if auditCount != 4 {
+		t.Fatalf("audit row count=%d, want exactly 4 committed transitions", auditCount)
 	}
 	var publicStatus string
 	if err = pool.QueryRow(ctx, `SELECT status FROM orders WHERE id=$1`, orderID).Scan(&publicStatus); err != nil {
