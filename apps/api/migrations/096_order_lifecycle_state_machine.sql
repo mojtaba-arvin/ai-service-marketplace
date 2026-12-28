@@ -98,7 +98,7 @@ ALTER TABLE orders ALTER COLUMN internal_state SET NOT NULL;
 ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_internal_state_allowed;
 ALTER TABLE orders
     ADD CONSTRAINT orders_internal_state_allowed CHECK (
-        internal_state IS NULL OR internal_state IN (
+        internal_state IN (
             'DRAFT','REQUESTED','MATCHING','OFFERED','ACCEPTED','EN_ROUTE','ARRIVED',
             'IN_PROGRESS','VARIATION_PENDING','COMPLETED_BY_PRO','CONFIRMED',
             'AUTO_CONFIRMED','SETTLED','DISPUTED','RESOLVED',
@@ -151,8 +151,7 @@ WHERE o.tenant_id IS NOT NULL AND btrim(o.tenant_id)<>''
       WHERE a.order_id=o.id
   );
 
--- New legacy-compatible inserts receive an internal projection immediately.
--- Actor/audit provenance is appended by the transaction helper after the insert.
+-- Preserve historical actor and timestamp evidence where the legacy tables have it.
 DO $block$
 BEGIN
     IF to_regclass('order_completion_approvals') IS NOT NULL THEN
@@ -197,6 +196,8 @@ BEGIN
         $sql$;
     END IF;
 END $block$;
+-- New legacy-compatible inserts receive an internal projection immediately.
+-- Actor/audit provenance is appended by the transaction helper after the insert.
 CREATE OR REPLACE FUNCTION initialize_order_internal_state() RETURNS trigger LANGUAGE plpgsql AS $fn$
 DECLARE
     projected_state text;
