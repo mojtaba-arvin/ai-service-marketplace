@@ -54,6 +54,7 @@ var orderLifecycleEdges = []orderLifecycleEdge{
 	{OrderLifecycleMatching, OrderLifecycleOffered, Role("system")},
 	{OrderLifecycleOffered, OrderLifecycleMatching, Role("system")},
 	{OrderLifecycleOffered, OrderLifecycleAccepted, RoleProfessional},
+	{OrderLifecycleOffered, OrderLifecycleAccepted, Role("system")},
 	{OrderLifecycleAccepted, OrderLifecycleMatching, RoleOperator},
 	{OrderLifecycleAccepted, OrderLifecycleMatching, Role("system")},
 	{OrderLifecycleAccepted, OrderLifecycleEnRoute, RoleProfessional},
