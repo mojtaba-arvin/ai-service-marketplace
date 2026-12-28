@@ -61,6 +61,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request) {
  if r.URL.Path==b2bCredentialRoute||strings.HasPrefix(r.URL.Path,b2bCredentialRoute+"/") { w.Header().Set("Cache-Control","no-store");w.Header().Set("Pragma","no-cache") }
  if r.URL.Path==invoiceAPIBase||strings.HasPrefix(r.URL.Path,invoiceAPIBase+"/") { w.Header().Set("Cache-Control","no-store");w.Header().Set("Pragma","no-cache") }
  if r.URL.Path==professionalInvoiceRequestPath||r.URL.Path==professionalInvoicesPath||strings.HasPrefix(r.URL.Path,professionalInvoicesPath+"/") { w.Header().Set("Cache-Control","no-store");w.Header().Set("Pragma","no-cache") }
+ if r.URL.Path==supportKnowledgeTenantPath||strings.HasPrefix(r.URL.Path,supportKnowledgeTenantPath+"/")||r.URL.Path==supportKnowledgePlatformPath||strings.HasPrefix(r.URL.Path,supportKnowledgePlatformPath+"/") { w.Header().Set("Cache-Control","private, no-store");w.Header().Set("Pragma","no-cache") }
  if !h.enforceCookieCSRF(w,r) { return }
  if h.serveIdentityPrivacy(w,r) { return }
  if h.serveNotificationPreferences(w,r) { return }
@@ -73,6 +74,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request) {
  if h.serveFinanceInvoices(w,r) { return }
  if h.servePublicGrowthContent(w,r) { return }
  if h.serveGrowthContent(w,r) { return }
+ if h.serveSupportKnowledge(w,r) { return }
  if h.serveSupportEscalation(w,r) { return }
  if h.serveProfessionalOfflineSync(w,r) { return }
  if h.serveSupportAgentPermissions(w,r) { return }

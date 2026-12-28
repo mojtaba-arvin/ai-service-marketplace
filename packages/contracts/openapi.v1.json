@@ -3340,7 +3340,7 @@
             "description": "Optional uppercase ISO-3166 alpha-2 market filter.",
             "schema": {
               "type": "string",
-              "pattern": "^[A-Z]{2}$"
+              "pattern": "^[A-Z]{2,8}$"
             }
           }
         ],
@@ -5287,7 +5287,8 @@
             "required": false,
             "schema": {
               "type": "string",
-              "maxLength": 8
+              "maxLength": 8,
+              "pattern": "^[A-Z]{2,8}$"
             }
           },
           {
@@ -8619,7 +8620,7 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^[A-Z]{2}$"
+              "pattern": "^[A-Z]{2,8}$"
             }
           },
           {
@@ -12506,7 +12507,7 @@
               "type": "string",
               "minLength": 2,
               "maxLength": 8,
-              "pattern": "^[A-Za-z0-9]{2,8}$"
+              "pattern": "^[A-Z]{2,8}$"
             }
           },
           {
@@ -12644,7 +12645,7 @@
               "type": "string",
               "minLength": 2,
               "maxLength": 8,
-              "pattern": "^[A-Za-z0-9]{2,8}$"
+              "pattern": "^[A-Z]{2,8}$"
             }
           },
           {
@@ -13570,6 +13571,1194 @@
           }
         },
         "description": "Access is limited to the currently assigned professional for the exact source order. Cross-tenant and unassigned invoice identifiers are indistinguishable from missing records. The response omits raw tax rates, approval references, approver identities, payment/journal IDs and request hashes."
+      }
+    },
+    "/v1/support/knowledge/search": {
+      "get": {
+        "summary": "Search approved published support knowledge visible to the authenticated support scope",
+        "operationId": "search_tenant_support_knowledge",
+        "tags": [
+          "Support knowledge"
+        ],
+        "parameters": [
+          {
+            "name": "market_code",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z]{2,8}$"
+            }
+          },
+          {
+            "name": "locale",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 35
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 256
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 10
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Published support knowledge results",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportKnowledgeSearchResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Knowledge storage or market configuration is unavailable; no cached or draft fallback is returned."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/support/knowledge/articles": {
+      "post": {
+        "summary": "Create a versioned support knowledge draft",
+        "operationId": "create_tenant_support_knowledge_article",
+        "tags": [
+          "Support knowledge"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupportKnowledgeCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Create a versioned support knowledge draft result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportKnowledgeMutationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Knowledge storage or market configuration is unavailable; no cached or draft fallback is returned."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/support/knowledge/articles/{article_id}/revisions": {
+      "post": {
+        "summary": "Create a new support knowledge revision",
+        "operationId": "create_tenant_support_knowledge_revision",
+        "tags": [
+          "Support knowledge"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          },
+          {
+            "name": "article_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupportKnowledgeRevisionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Create a new support knowledge revision result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportKnowledgeMutationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Knowledge storage or market configuration is unavailable; no cached or draft fallback is returned."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/support/knowledge/articles/{article_id}/submit-review": {
+      "post": {
+        "summary": "Submit the current draft for independent review",
+        "operationId": "submit_tenant_support_knowledge_review",
+        "tags": [
+          "Support knowledge"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          },
+          {
+            "name": "article_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupportKnowledgeSubmitReviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Submit the current draft for independent review result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportKnowledgeRevisionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Knowledge storage or market configuration is unavailable; no cached or draft fallback is returned."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/support/knowledge/articles/{article_id}/review": {
+      "post": {
+        "summary": "Approve or reject a submitted support knowledge revision",
+        "operationId": "review_tenant_support_knowledge_revision",
+        "tags": [
+          "Support knowledge"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          },
+          {
+            "name": "article_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupportKnowledgeReviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Approve or reject a submitted support knowledge revision result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportKnowledgeRevisionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Knowledge storage or market configuration is unavailable; no cached or draft fallback is returned."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/support/knowledge/articles/{article_id}/publish": {
+      "post": {
+        "summary": "Publish an approved support knowledge revision",
+        "operationId": "publish_tenant_support_knowledge_revision",
+        "tags": [
+          "Support knowledge"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          },
+          {
+            "name": "article_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupportKnowledgePublishRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Publish an approved support knowledge revision result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportKnowledgeMutationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Knowledge storage or market configuration is unavailable; no cached or draft fallback is returned."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/support/knowledge/articles/{article_id}/retire": {
+      "post": {
+        "summary": "Retire a support knowledge article",
+        "operationId": "retire_tenant_support_knowledge_article",
+        "tags": [
+          "Support knowledge"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          },
+          {
+            "name": "article_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupportKnowledgeRetireRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Retire a support knowledge article result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportKnowledgeArticleResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Knowledge storage or market configuration is unavailable; no cached or draft fallback is returned."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/platform/support/knowledge/search": {
+      "get": {
+        "summary": "Search approved published support knowledge visible to the authenticated support scope",
+        "operationId": "search_platform_support_knowledge",
+        "tags": [
+          "Support knowledge"
+        ],
+        "parameters": [
+          {
+            "name": "market_code",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z]{2,8}$"
+            }
+          },
+          {
+            "name": "locale",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 35
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 256
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 10
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Published support knowledge results",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportKnowledgeSearchResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Knowledge storage or market configuration is unavailable; no cached or draft fallback is returned."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/platform/support/knowledge/articles": {
+      "post": {
+        "summary": "Create a versioned support knowledge draft",
+        "operationId": "create_platform_support_knowledge_article",
+        "tags": [
+          "Support knowledge"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupportKnowledgeCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Create a versioned support knowledge draft result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportKnowledgeMutationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Knowledge storage or market configuration is unavailable; no cached or draft fallback is returned."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/platform/support/knowledge/articles/{article_id}/revisions": {
+      "post": {
+        "summary": "Create a new support knowledge revision",
+        "operationId": "create_platform_support_knowledge_revision",
+        "tags": [
+          "Support knowledge"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          },
+          {
+            "name": "article_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupportKnowledgeRevisionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Create a new support knowledge revision result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportKnowledgeMutationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Knowledge storage or market configuration is unavailable; no cached or draft fallback is returned."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/platform/support/knowledge/articles/{article_id}/submit-review": {
+      "post": {
+        "summary": "Submit the current draft for independent review",
+        "operationId": "submit_platform_support_knowledge_review",
+        "tags": [
+          "Support knowledge"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          },
+          {
+            "name": "article_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupportKnowledgeSubmitReviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Submit the current draft for independent review result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportKnowledgeRevisionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Knowledge storage or market configuration is unavailable; no cached or draft fallback is returned."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/platform/support/knowledge/articles/{article_id}/review": {
+      "post": {
+        "summary": "Approve or reject a submitted support knowledge revision",
+        "operationId": "review_platform_support_knowledge_revision",
+        "tags": [
+          "Support knowledge"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          },
+          {
+            "name": "article_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupportKnowledgeReviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Approve or reject a submitted support knowledge revision result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportKnowledgeRevisionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Knowledge storage or market configuration is unavailable; no cached or draft fallback is returned."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/platform/support/knowledge/articles/{article_id}/publish": {
+      "post": {
+        "summary": "Publish an approved support knowledge revision",
+        "operationId": "publish_platform_support_knowledge_revision",
+        "tags": [
+          "Support knowledge"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          },
+          {
+            "name": "article_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupportKnowledgePublishRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Publish an approved support knowledge revision result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportKnowledgeMutationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Knowledge storage or market configuration is unavailable; no cached or draft fallback is returned."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/platform/support/knowledge/articles/{article_id}/retire": {
+      "post": {
+        "summary": "Retire a support knowledge article",
+        "operationId": "retire_platform_support_knowledge_article",
+        "tags": [
+          "Support knowledge"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          },
+          {
+            "name": "article_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupportKnowledgeRetireRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Retire a support knowledge article result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportKnowledgeArticleResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Knowledge storage or market configuration is unavailable; no cached or draft fallback is returned."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/support/knowledge/articles/{article_id}": {
+      "get": {
+        "summary": "Read the authorized current draft or published support knowledge revision",
+        "operationId": "get_tenant_support_knowledge_article",
+        "tags": [
+          "Support knowledge"
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized article and revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportKnowledgeMutationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Knowledge storage or market configuration is unavailable; no cached or draft fallback is returned."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "article_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ]
+      }
+    },
+    "/v1/platform/support/knowledge/articles/{article_id}": {
+      "get": {
+        "summary": "Read the authorized current draft or published support knowledge revision",
+        "operationId": "get_platform_support_knowledge_article",
+        "tags": [
+          "Support knowledge"
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized article and revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportKnowledgeMutationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Knowledge storage or market configuration is unavailable; no cached or draft fallback is returned."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "article_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ]
       }
     }
   },
@@ -14895,7 +16084,8 @@
               "growth:content:review",
               "growth:content:publish",
               "identity:membership:manage",
-              "b2b:integrations:credentials:manage"
+              "b2b:integrations:credentials:manage",
+              "support:knowledge:platform:manage"
             ]
           },
           "granted_by_identity_id": {
@@ -14968,7 +16158,8 @@
               "growth:content:review",
               "growth:content:publish",
               "identity:membership:manage",
-              "b2b:integrations:credentials:manage"
+              "b2b:integrations:credentials:manage",
+              "support:knowledge:platform:manage"
             ]
           },
           "reason": {
@@ -16456,7 +17647,11 @@
               "support:case:read",
               "support:escalation:manage",
               "support:escalation:approve",
-              "support:team:manage"
+              "support:team:manage",
+              "support:knowledge:read",
+              "support:knowledge:write",
+              "support:knowledge:review",
+              "support:knowledge:publish"
             ]
           },
           "granted_by_identity_id": {
@@ -16501,7 +17696,11 @@
               "support:case:read",
               "support:escalation:manage",
               "support:escalation:approve",
-              "support:team:manage"
+              "support:team:manage",
+              "support:knowledge:read",
+              "support:knowledge:write",
+              "support:knowledge:review",
+              "support:knowledge:publish"
             ]
           },
           "reason": {
@@ -20747,6 +21946,433 @@
             "maxLength": 200
           }
         }
+      },
+      "SupportKnowledgeCreateRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "market_code",
+          "locale",
+          "category",
+          "title",
+          "body",
+          "reason"
+        ],
+        "properties": {
+          "market_code": {
+            "type": "string",
+            "pattern": "^[A-Z]{2,8}$"
+          },
+          "locale": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 35
+          },
+          "category": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{1,79}$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 180
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100000
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 500
+          }
+        }
+      },
+      "SupportKnowledgeRevisionRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expected_current_revision_no",
+          "title",
+          "body",
+          "reason"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 180
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100000
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 500
+          },
+          "expected_current_revision_no": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "SupportKnowledgeSubmitReviewRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "revision_no",
+          "reason"
+        ],
+        "properties": {
+          "revision_no": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 500
+          }
+        }
+      },
+      "SupportKnowledgeReviewRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "revision_no",
+          "decision",
+          "reason"
+        ],
+        "properties": {
+          "revision_no": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "approved",
+              "rejected"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 500
+          }
+        }
+      },
+      "SupportKnowledgePublishRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "revision_no",
+          "reason"
+        ],
+        "properties": {
+          "revision_no": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 500
+          }
+        }
+      },
+      "SupportKnowledgeRetireRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 500
+          }
+        }
+      },
+      "SupportKnowledgeArticle": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "scope",
+          "market_code",
+          "locale",
+          "category",
+          "status",
+          "current_revision_no",
+          "created_by_identity_id",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "tenant",
+              "platform"
+            ]
+          },
+          "tenant_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "market_code": {
+            "type": "string"
+          },
+          "locale": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "retired"
+            ]
+          },
+          "current_revision_no": {
+            "type": "integer"
+          },
+          "published_revision_no": {
+            "type": "integer",
+            "nullable": true
+          },
+          "created_by_identity_id": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "retired_by_identity_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "retired_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "retire_reason": {
+            "type": "string"
+          }
+        }
+      },
+      "SupportKnowledgeRevision": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "article_id",
+          "revision_no",
+          "status",
+          "title",
+          "body",
+          "policy_version",
+          "content_sha256",
+          "author_identity_id",
+          "created_at"
+        ],
+        "properties": {
+          "article_id": {
+            "type": "string"
+          },
+          "revision_no": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "superseded",
+              "in_review",
+              "approved",
+              "rejected",
+              "published"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "policy_version": {
+            "type": "string"
+          },
+          "content_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "author_identity_id": {
+            "type": "string"
+          },
+          "reviewer_identity_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "publisher_identity_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "review_reason": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "submitted_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "reviewed_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "published_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "supersedes_revision_no": {
+            "type": "integer",
+            "nullable": true
+          }
+        }
+      },
+      "SupportKnowledgeSearchResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "article_id",
+          "revision_no",
+          "scope",
+          "market_code",
+          "locale",
+          "category",
+          "title",
+          "body",
+          "policy_version",
+          "approved_at",
+          "published_at"
+        ],
+        "properties": {
+          "article_id": {
+            "type": "string"
+          },
+          "revision_no": {
+            "type": "integer"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "tenant",
+              "platform"
+            ]
+          },
+          "market_code": {
+            "type": "string"
+          },
+          "locale": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "policy_version": {
+            "type": "string"
+          },
+          "approved_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "published_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SupportKnowledgeMutationResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "article",
+          "revision"
+        ],
+        "properties": {
+          "article": {
+            "$ref": "#/components/schemas/SupportKnowledgeArticle"
+          },
+          "revision": {
+            "$ref": "#/components/schemas/SupportKnowledgeRevision"
+          }
+        }
+      },
+      "SupportKnowledgeArticleResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "article"
+        ],
+        "properties": {
+          "article": {
+            "$ref": "#/components/schemas/SupportKnowledgeArticle"
+          }
+        }
+      },
+      "SupportKnowledgeRevisionResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "revision"
+        ],
+        "properties": {
+          "revision": {
+            "$ref": "#/components/schemas/SupportKnowledgeRevision"
+          }
+        }
+      },
+      "SupportKnowledgeSearchResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "results"
+        ],
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupportKnowledgeSearchResult"
+            }
+          }
+        }
       }
     },
     "responses": {
@@ -20920,6 +22546,10 @@
     {
       "name": "Professional",
       "description": "Assignment-scoped professional CRM operations."
+    },
+    {
+      "name": "Support knowledge",
+      "description": "Tenant-private and platform-published support knowledge with explicit grants, immutable revisions and audited lifecycle transitions."
     }
   ]
 }
