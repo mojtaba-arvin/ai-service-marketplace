@@ -34,6 +34,7 @@ func supportEscalationPostgresFixture(t *testing.T) (*pgxpool.Pool, *Store, Acto
 		"047_professional_export_audits.sql","048_growth_content_lifecycle.sql", "052_identity_membership_lifecycle.sql",
 		"049_professional_offline_commands.sql","050_support_teams.sql",
 		"093_support_knowledge_base.sql",
+		"094_support_escalation_requests.sql",
 	}{
 		raw,readErr:=os.ReadFile(filepath.Join("..","..","migrations",name));if readErr!=nil{t.Fatal(readErr)}
 		if _,err=execMigrationScript(ctx,pool,raw);err!=nil{t.Fatalf("apply %s: %v",name,err)}
@@ -47,7 +48,7 @@ func supportEscalationPostgresFixture(t *testing.T) (*pgxpool.Pool, *Store, Acto
 	var defaultGrantCount int
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM support_agent_action_grants WHERE tenant_id=$1 AND identity_id=$2`,tenant,targetID).Scan(&defaultGrantCount);err!=nil{t.Fatal(err)}
 	if defaultGrantCount!=0{t.Fatalf("new support agent received %d implicit grants",defaultGrantCount)}
-	for _,action:=range []string{"support:case:read","support:escalation:manage","support:escalation:approve","support:team:manage"}{
+	for _,action:=range []string{"support:case:read","support:escalation:manage","support:escalation:approve","support:escalation:request","support:team:manage"}{
 		if _,err=pool.Exec(ctx,`INSERT INTO support_agent_action_grants(id,tenant_id,identity_id,action,granted_by_identity_id,grant_reason) VALUES($1,$2,$3,$4,$3,'integration fixture')`,"grant-"+action+"-"+newTestID(t),tenant,actorID,action);err!=nil{t.Fatal(err)}
 	}
 	if _,err=pool.Exec(ctx,`
