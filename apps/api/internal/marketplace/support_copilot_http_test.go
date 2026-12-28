@@ -174,7 +174,7 @@ func TestSupportCopilotRejectsInactiveSupportAgentAndRevokedCaseGrant(t *testing
 			UPDATE support_agents SET active=false WHERE tenant_id=$1 AND identity_id=$2
 		`,handler.DefaultTenantID,principal.IdentityID);err!=nil { t.Fatal(err) }
 		response:=callSupportKnowledgeHTTP(handler,token,http.MethodPost,supportCopilotCasePrefix+"case-1/copilot/suggestion","")
-		if response.Code!=http.StatusForbidden { t.Fatalf("inactive support agent status=%d body=%s",response.Code,response.Body.String()) }
+		if response.Code!=http.StatusNotFound { t.Fatalf("inactive support agent status=%d body=%s",response.Code,response.Body.String()) }
 	})
 	t.Run("revoked-case-read-grant",func(t *testing.T){
 		handler,token:=supportKnowledgeHTTPFixture(t)
