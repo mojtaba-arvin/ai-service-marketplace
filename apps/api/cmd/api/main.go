@@ -21,7 +21,7 @@ import (
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/messaging/notifications"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/observability"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/supportcopilot"
-	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/supportcopilotproviders/openaicompat"
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/supportcopilot/openaicompat"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/trust/verification"
 )
 
