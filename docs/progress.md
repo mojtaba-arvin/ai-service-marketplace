@@ -1880,3 +1880,56 @@ This section supersedes the older inventory snapshot above; the older snapshot i
 - The source branch `docs/issue-6-acceptance` was automatically deleted after merge. The live branch inventory at final verification contains `main` and this progress-log execution branch only; no other open PR exists.
 - Issue #6 remains open for its separately tracked ORDER-004 order-history presentation follow-up. CAT-001–CAT-006 acceptance does not claim that follow-up is complete.
 - AI-007 / Issue #309 was also completed: PR #1145 merged at `d89f532df234589acc749ec9ab4c374787b2b5f3`, Issue #309 closed, and its execution branch was automatically deleted.
+
+
+## 2026-12-28 — Identity, pricing and trust acceptance closeouts
+
+### Merged implementation and acceptance transactions
+
+- **AI-007 Support Copilot:** PR #1145 merged at `d89f532df234589acc749ec9ab4c374787b2b5f3`; Issue #309 closed. The API-only advisory service, strict provider adapter, tenant/market/locale authorization, redaction, audit, abstention and no-mutation boundary are on `main`. Exact PR-head Security/CodeQL and Work Item Guard passed; the final PR state was merged only after the required checks were green.
+- **Catalog:** PR #1146 merged at `5f696fd12f37f1d31b7c7498dd4fe351ee09f2c8`; CAT-001–CAT-006 acceptance changed only `passes`, `verified_by` and appended `notes`. Post-merge main CI #52288206237 and Security #52288206195 passed. Progress reconciliation PR #1148 merged at `db6680144a569298b259c6fd9f6a705a5fc7e3d4`; main CI #52289106375 and Security #52289106356 passed. Issue #6 remains open for the separately tracked ORDER-004 order-history presentation follow-up.
+- **Identity, first tranche:** PR #1149 merged at `db0390560449dac28bdd463f5ef90fa40ceaeaf8`; IDENT-001–IDENT-004 accepted. Post-merge main CI #52289799806 and Security #52289799863 passed.
+- **Identity, second tranche:** PR #1151 merged at `956ac2f4c46904d86ee7f4dd9e21f486ed1df8a4`; IDENT-005, IDENT-008 and IDENT-009 accepted. Exact PR-head CI #52290940151 and Security #52290940136 passed; Work Item Guard #52291143131 passed. Post-merge main CI #52291433598 and Security #52291433751 passed. Parent #234 is closed after integration PR #781 and acceptance; parent #5 remains open for IDENT-006/IDENT-007.
+- **Trust dispatch regression:** PR #1152 merged at `f2277f3472e77fcde81a7ff92ccd81b7f82cad78`. PostgreSQL tests prove an otherwise eligible active-but-unverified provider is excluded from candidates and cannot receive an offer; a previously issued offer cannot be accepted after verification revocation, with no order assignment, dispatch assignment, booking, offer consumption or order-assignment outbox event. Exact PR-head CI #52293927335, Security #52293927400, PostgreSQL/browser integration, Work Item Guard and Commit Identity passed.
+- **Pricing:** PR #1153 merged at `c70cde2e00813f92ae4ff0276be3673f3153ad66`; PRICE-001–PRICE-003 accepted from merged implementation PR #58. Exact PR-head CI #52294742684, Security #52294742603 and Work Item Guard #52294782396 passed. Post-merge main CI #52295201848 and Security #52295202108 passed. Issue #7 remains open for PRICE-004 (packages/subscriptions and policy-governed billing).
+- **Trust acceptance:** PR #1154 merged at `f5a3d9b51ba5c3e884dc15d8be687225a03a4227`; TRUST-001 accepted after the dispatch regression tests. Exact PR-head CI #52295580358, Security #52295580375, Work Item Guard #52295837703 and Commit Identity #52295596281 passed. Post-merge main CI #52296056794 and Security #52296056914 passed. Issue #11 remains open for TRUST-002–TRUST-004.
+
+### Final reconciliation and remaining gates
+
+- Every completed source/acceptance branch was deleted automatically after merge. The live branch inventory after the above closeouts was protected `main` only; no open PR remained. No branch protection or ruleset was weakened.
+- Issue #232 records the shared-path allocations and their closeout. No shared migration, route, OpenAPI, event or permission allocation remains active.
+- Still unaccepted: IDENT-006/007 (adopter-controlled retention/deletion and production backup/storage evidence; configured attestation provider and action-specific step-up policy), PRICE-004 (packages/subscriptions/billing), TRUST-002–004 (remaining trust workflows), and AN-001/AN-002 (production rebuild/handoff/load/finality and consumer evidence).
+- External gates remain explicit rather than being fabricated: #503 adopter invoice/tax policy; #626 external B2B sink/consumer activation evidence; #1070 authoritative nationwide Oman BlockNumberCode polygons/crosswalk and reuse terms. These do not block unrelated repository-owned software work.
+- Issue #87 remains a parent for analytics/event operational acceptance; repository-owned producers/consumers already merged must not be reimplemented. Production rebuild, live-worker handoff, load rehearsal and event-time finality evidence are still absent.
+- This entry records only verified repository state. It does not claim production activation, live provider credentials, external consumer acceptance or completion of the remaining parent issues.
+
+
+## 2026-12-28 — Exact CI/Security run ledger and acceptance backlog snapshot
+
+The preceding closeout summary records the merge SHAs. This table supplies the exact PR-head and post-merge CI/Security run IDs for each requested transaction; every listed run completed with `success`.
+
+| PR | PR head SHA | Merge SHA | PR-head CI | PR-head Security | Post-merge main CI | Post-merge main Security |
+|---|---|---|---|---|---|---|
+| #1145 AI-007 | `5f2fcf15050097a61c7f3944032064754738767d` | `d89f532df234589acc749ec9ab4c374787b2b5f3` | #52276740047 | #52276739880 | #52277448287 | #52277448388 |
+| #1146 Catalog | `b59f62507ae2976e2e664881e336e60a7072e88b` | `5f696fd12f37f1d31b7c7498dd4fe351ee09f2c8` | #52281954423 | #52281954711 | #52288206237 | #52288206195 |
+| #1148 Progress | `d7fe22d25f44fda19b9715b6bc3eee672da648ff` | `db6680144a569298b259c6fd9f6a705a5fc7e3d4` | #52288668616 | #52288668743 | #52289106375 | #52289106356 |
+| #1149 Identity 1 | `96892c38a61ed29e7ef30fa861b730e07f059c77` | `db0390560449dac28bdd463f5ef90fa40ceaeaf8` | #52289343600 | #52289343629 | #52289799806 | #52289799863 |
+| #1151 Identity 2 | `6dcce91b2c7971484804fc177cc9acf15ee7f843` | `956ac2f4c46904d86ee7f4dd9e21f486ed1df8a4` | #52290940151 | #52290940136 | #52291433598 | #52291433751 |
+| #1152 Trust regression | `6719edb32321204f91b7d46e2693a497b16c492c` | `f2277f3472e77fcde81a7ff92ccd81b7f82cad78` | #52293927335 | #52293927400 | #52294536576 | #52294536590 |
+| #1153 Pricing | `5f545831cc4a01460a26bfc1e25a4e502dd4a3e6` | `c70cde2e00813f92ae4ff0276be3673f3153ad66` | #52294742684 | #52294742603 | #52295201848 | #52295202108 |
+| #1154 Trust acceptance | `5445703f5f1326116403c7ca6aff654ef8039c8c` | `f5a3d9b51ba5c3e884dc15d8be687225a03a4227` | #52295580358 | #52295580375 | #52296056794 | #52296056914 |
+
+### Remaining acceptance and policy state
+
+At this snapshot, `feature_list.json` contains 95 records: 30 accepted (`passes=true`) and 65 still unaccepted. The ledger remains authoritative; this summary does not convert implementation completion into acceptance.
+
+- **Implemented and ready for maintainer acceptance:** DISP-001 provider availability calendar (PR #61); ORDER-001 order request aggregate (PR #61); SUP-003 tenant-scoped support knowledge base (PR #1136). Their code and PostgreSQL/HTTP tests are merged, but their feature records still have `passes=false`.
+- **Implemented but dependency-gated:** AI-007 Support Copilot (PR #1145 / Issue #309) is merged and advisory-only; its feature acceptance remains pending SUP-003 acceptance.
+- **Still unaccepted:** IDENT-006/007 (privacy export/deletion and trusted-device attestation/step-up policy); PRICE-004 (packages/subscriptions and policy-governed billing); TRUST-002–004 (incident intake, dispute workflow and privacy-preserving contact policy); ORDER-002–004 (full lifecycle state machine, cancellation outcomes and history); DISP-002 onward (candidate eligibility, offers and subsequent dispatch policies); and the remaining messaging, finance, admin, B2B, client and analytics capabilities listed in `feature_list.json`.
+- **External or adopter-controlled gates:** #503 invoice/tax policy; #626 external B2B sink/consumer activation evidence (does not block internal software implementation); #1070 authoritative Oman BlockNumberCode polygons/crosswalk and reuse terms; AN-001/AN-002 production rebuild, handoff, load/finality and consumer evidence.
+- The earlier blanket downstream compatibility gate in #110/#266 is superseded by merged PRs #284 and #877. Preserve the legacy outbox payload; do not activate the optional B2B delivery worker or publish new external status values until the corresponding consumer contract is verified.
+- ORDER-002 remains unaccepted because the full internal lifecycle and transition audit are not yet implemented. This is repository-owned work, not an owner-approval blocker.
+
+### Branch inventory for this reconciliation
+
+All implementation and acceptance branches listed above were deleted automatically after merge. The only temporary non-default branch for this final progress reconciliation is `docs/issue-1155-execution`, linked to Issue #1155; it contains only this `docs/progress.md` append and is expected to be deleted automatically when its PR merges. No unlinked branch or unrelated open PR is part of this closeout.
