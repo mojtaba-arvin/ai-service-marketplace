@@ -81,8 +81,9 @@ var orderLifecycleDisputableStates = []OrderLifecycleState{
 }
 
 var orderLifecycleCancellableStates = []OrderLifecycleState{
-	OrderLifecycleRequested, OrderLifecycleMatching, OrderLifecycleOffered,
-	OrderLifecycleAccepted, OrderLifecycleInProgress, OrderLifecycleVariationPending,
+	OrderLifecycleDraft, OrderLifecycleRequested, OrderLifecycleMatching, OrderLifecycleOffered,
+	OrderLifecycleAccepted, OrderLifecycleEnRoute, OrderLifecycleArrived,
+	OrderLifecycleInProgress, OrderLifecycleVariationPending,
 }
 
 func canTransitionOrderLifecycle(from, to OrderLifecycleState, role Role) bool {
