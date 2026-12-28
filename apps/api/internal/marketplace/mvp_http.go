@@ -278,13 +278,14 @@ func (s *Store) TransitionOrderAsActor(ctx context.Context, actor Actor, orderID
     var current Order
     var assignedProviderID *string
     var orderTenantID *string
+    var internalState string
     err = tx.QueryRow(ctx, `
         SELECT id,customer_id,amount_minor,currency,status,price_version_id,scheduled_at,
-            country_code,region_code,city_code,area_code,assigned_provider_id,tenant_id
+            country_code,region_code,city_code,area_code,assigned_provider_id,tenant_id,internal_state
         FROM orders WHERE id=$1 FOR UPDATE
     `, orderID).Scan(&current.ID,&current.CustomerID,&current.AmountMinor,&current.Currency,
         &current.Status,&current.PriceVersionID,&current.ScheduledAt,&current.CountryCode,
-        &current.RegionCode,&current.CityCode,&current.AreaCode,&assignedProviderID,&orderTenantID)
+        &current.RegionCode,&current.CityCode,&current.AreaCode,&assignedProviderID,&orderTenantID,&internalState)
     if errors.Is(err, pgx.ErrNoRows) {
         return Order{}, ErrOrderNotFound
     }
@@ -343,7 +344,7 @@ func (s *Store) TransitionOrderAsActor(ctx context.Context, actor Actor, orderID
     lifecycleTarget:=OrderLifecycleInProgress
     lifecycleReason:="professional_started"
     if target=="completed" { lifecycleTarget=OrderLifecycleCompletedByPro; lifecycleReason="professional_completed" }
-    if err=recordOrderLifecycleTransitionTx(ctx,tx,actor,orderID,lifecycleTarget,lifecycleReason);err!=nil { return Order{},err }
+    if err=recordOrderLifecycleTransitionTx(ctx,tx,actor,orderID,OrderLifecycleState(internalState),lifecycleTarget,lifecycleReason);err!=nil { return Order{},err }
     if orderTenantID == nil || strings.TrimSpace(*orderTenantID) == "" {
         return Order{}, ErrForbidden
     }
