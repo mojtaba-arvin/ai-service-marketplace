@@ -62,7 +62,7 @@ Migration `096_order_lifecycle_state_machine.sql` derives state from legacy `ord
 - disputed orders become `DISPUTED`;
 - pending quote variations, active dispatch offers, and released assignments refine the legacy projection where their records exist.
 
-Historical actor identity and reason are not guessed. Backfill rows use a null actor, role `system`, reason `legacy_backfill`, and the order's original creation timestamp. Orders without a tenant receive the deterministic internal projection but no tenant-scoped audit row; their tenant is not inferred.
+Historical actor identity and reason are not guessed. Where evidence identifies the prior state, the audit records it (completion from `COMPLETED_BY_PRO`, cancellation from the cancellation record's `from_status`, pending variation from legacy `accepted`/`in_progress`, active offers from `MATCHING`, and released assignments from `ACCEPTED`). Otherwise `from_state` is null. Backfill rows use a null actor, role `system`, reason `legacy_backfill`, and the order's original creation timestamp; completion, cancellation, and pending-variation rows retain the real actor and evidence timestamp where available. Orders without a tenant receive the deterministic internal projection but no tenant-scoped audit row; their tenant is not inferred.
 
 ## Current integration points
 
