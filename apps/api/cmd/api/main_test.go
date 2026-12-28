@@ -6,7 +6,7 @@ import (
 
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/marketplace"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/supportcopilot"
-	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/supportcopilotproviders/openaicompat"
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/supportcopilot/openaicompat"
 )
 
 func clearSupportCopilotEnv(t *testing.T) {
