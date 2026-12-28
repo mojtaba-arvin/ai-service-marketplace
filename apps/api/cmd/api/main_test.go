@@ -15,7 +15,7 @@ func clearSupportCopilotEnv(t *testing.T) {
 		"SUPPORT_COPILOT_DATA_PROCESSING_POLICIES_JSON","SUPPORT_COPILOT_REDACTOR",
 		"SUPPORT_COPILOT_MODEL_ENDPOINT","SUPPORT_COPILOT_MODEL_PROVIDER","SUPPORT_COPILOT_MODEL_NAME",
 		"SUPPORT_COPILOT_MODEL_VERSION","SUPPORT_COPILOT_MODEL_AUTH_MODE","SUPPORT_COPILOT_MODEL_API_KEY",
-		"SUPPORT_COPILOT_TIMEOUT","SUPPORT_COPILOT_ALLOW_INSECURE_LOOPBACK",
+		"SUPPORT_COPILOT_TIMEOUT","SUPPORT_COPILOT_MIN_CONFIDENCE","SUPPORT_COPILOT_ALLOW_INSECURE_LOOPBACK",
 	} { t.Setenv(name,"") }
 }
 
@@ -46,6 +46,11 @@ func TestConfigureSupportCopilotRejectsInvalidPolicyAndPartialProvider(t *testin
 	if _,err:=configureSupportCopilot(&marketplace.Store{},"production");err==nil { t.Fatal("wildcard tenant policy accepted") }
 	clearSupportCopilotEnv(t)
 	t.Setenv("SUPPORT_COPILOT_MODEL_NAME","model-only")
+	if _,err:=configureSupportCopilot(&marketplace.Store{},"production");err==nil { t.Fatal("partial model configuration accepted") }
+	clearSupportCopilotEnv(t)
+	t.Setenv("SUPPORT_COPILOT_MIN_CONFIDENCE","1.1")
+	if _,err:=configureSupportCopilot(&marketplace.Store{},"production");err==nil { t.Fatal("invalid confidence threshold accepted") }
+	clearSupportCopilotEnv(t)
 	if _,err:=configureSupportCopilot(&marketplace.Store{},"production");err==nil { t.Fatal("partial model configuration accepted") }
 }
 
