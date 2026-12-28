@@ -147,6 +147,7 @@ func recordOrderLifecycleTransitionTx(
 	tx pgx.Tx,
 	actor Actor,
 	orderID string,
+	expectedFrom OrderLifecycleState,
 	target OrderLifecycleState,
 	reasonCode string,
 ) error {
@@ -173,11 +174,14 @@ func recordOrderLifecycleTransitionTx(
 		return ErrForbidden
 	}
 	current := OrderLifecycleState(currentValue)
+	if current != expectedFrom {
+		return ErrStaleOrderLifecycleTransition
+	}
 
 	// A new tenant-scoped order is inserted with its legacy-compatible internal
 	// projection already set to REQUESTED. Its first audit row is still a
 	// distinct initial-creation record with a NULL from_state.
-	if target == OrderLifecycleRequested && actor.Role == RoleCustomer &&
+	if target == OrderLifecycleRequested && expectedFrom == OrderLifecycleRequested && actor.Role == RoleCustomer &&
 		(currentValue == "" || current == OrderLifecycleRequested) {
 		var hasAudit bool
 		if err = tx.QueryRow(ctx, `
@@ -214,7 +218,7 @@ func recordOrderLifecycleTransitionTx(
 	if current == target {
 		return ErrStaleOrderLifecycleTransition
 	}
-	if !canTransitionOrderLifecycle(current, target, actor.Role) {
+	if !canTransitionOrderLifecycle(expectedFrom, target, actor.Role) {
 		return ErrInvalidOrderLifecycleTransition
 	}
 	if currentValue == "" {
