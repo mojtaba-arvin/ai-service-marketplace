@@ -330,6 +330,57 @@ func TestTrustCredentialMigrationCreatesAuditedTablesAndGrants(t *testing.T) {
 	}
 }
 
+func TestSupportEscalationRequestMigrationAddsGrantAndImmutableReason(t *testing.T) {
+	pool, _ := migrationTestPool(t)
+	ctx := migrationTestContext(t)
+	if err := runWithPool(ctx, pool, migrationFiles, migrationDirectory(t)); err != nil {
+		t.Fatalf("apply migrations: %v", err)
+	}
+	var columnExists bool
+	if err := pool.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM information_schema.columns
+			WHERE table_schema=current_schema() AND table_name='support_escalation_candidates'
+			  AND column_name='request_reason'
+		)
+	`).Scan(&columnExists); err != nil {
+		t.Fatal(err)
+	}
+	if !columnExists {
+		t.Fatal("migration 094 did not add support_escalation_candidates.request_reason")
+	}
+	for _, constraint := range []string{"support_agent_action_grants_action_check", "support_agent_permission_events_action_check"} {
+		var definition string
+		if err := pool.QueryRow(ctx, "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname=$1 AND connamespace=current_schema()::regnamespace", constraint).Scan(&definition); err != nil {
+			t.Fatalf("read %s: %v", constraint, err)
+		}
+		if !strings.Contains(definition, "support:escalation:request") {
+			t.Fatalf("%s omits the dedicated request action: %s", constraint, definition)
+		}
+	}
+	var triggerExists bool
+	if err := pool.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid
+			JOIN pg_namespace n ON n.oid=c.relnamespace
+			WHERE t.tgname='support_escalation_candidates_request_reason_guard'
+			  AND n.nspname=current_schema() AND NOT t.tgisinternal
+		)
+	`).Scan(&triggerExists); err != nil {
+		t.Fatal(err)
+	}
+	if !triggerExists {
+		t.Fatal("migration 094 did not install the immutable request-reason trigger")
+	}
+	var defaultGrants int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM support_agent_action_grants WHERE action='support:escalation:request' AND revoked_at IS NULL").Scan(&defaultGrants); err != nil {
+		t.Fatal(err)
+	}
+	if defaultGrants != 0 {
+		t.Fatalf("migration must not grant request authority by default: %d", defaultGrants)
+	}
+}
+
 func TestRunRejectsModifiedAppliedMigration(t *testing.T) {
 	pool, _ := migrationTestPool(t)
 	ctx := migrationTestContext(t)
