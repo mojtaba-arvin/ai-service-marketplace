@@ -60,6 +60,17 @@ func TestSupportKnowledgeHTTPNoStoreStrictInputAndScope(t *testing.T) {
 	if detail.Code != http.StatusOK || detail.Header().Get("Cache-Control") != "private, no-store" || !strings.Contains(detail.Body.String(), `"status":"draft"`) {
 		t.Fatalf("authorized author must read current draft without caching: status=%d headers=%v body=%s", detail.Code, detail.Header(), detail.Body.String())
 	}
+	revisionPath := supportKnowledgeTenantPath + "/articles/" + envelope.Article.ID + "/revisions"
+	missingExpected := callSupportKnowledgeHTTP(handler, token, http.MethodPost, revisionPath,
+		`{"title":"Updated refund guidance","body":"Use the approved refund workflow and record the outcome.","reason":"correct the guidance"}`)
+	if missingExpected.Code != http.StatusBadRequest {
+		t.Fatalf("revision update without expected version must fail: %d %s", missingExpected.Code, missingExpected.Body.String())
+	}
+	revision := callSupportKnowledgeHTTP(handler, token, http.MethodPost, revisionPath,
+		`{"expected_current_revision_no":1,"title":"Updated refund guidance","body":"Use the approved refund workflow and record the outcome.","reason":"correct the guidance"}`)
+	if revision.Code != http.StatusCreated || !strings.Contains(revision.Body.String(), `"revision_no":2`) {
+		t.Fatalf("revision update with expected version must succeed: %d %s", revision.Code, revision.Body.String())
+	}
 	search := callSupportKnowledgeHTTP(handler, token, http.MethodGet,
 		supportKnowledgeTenantPath+"/search?market_code=OM&locale=en&q=support+article", "")
 	if search.Code != http.StatusOK || search.Header().Get("Cache-Control") != "private, no-store" || !strings.Contains(search.Body.String(), `"results":[]`) {
