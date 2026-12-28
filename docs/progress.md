@@ -1,3 +1,13 @@
+## 2026-12-28 — SUP-004 documentation reconciliation
+
+- **Issue / PR:** #307 / PR #1140 on `work/issue-307-execution`, based on current `main`.
+- **Scope:** documentation-only clarification of the operator-raised escalation-request boundary and reconciliation of the shared integration queue.
+- **Preservation:** PR #1139 was closed unmerged after its feature-ledger path failed the exact Issue-scoped acceptance guard. Its useful documentation changes were transferred; `feature_list.json` is excluded and no `passes`/`verified_by` field changed.
+- **Acceptance:** SUP-004 remains unaccepted (`passes=false`, `verified_by=null`). This documentation PR does not claim implementation completion.
+- **Dependencies:** shared PostgreSQL persistence/audit/outbox/grants/routes remain coordinated through #232 and #591; provider delivery/retry/unknown-outcome remains #245.
+
+---
+
 ## 2026-12-28 — SUP-003 approved support knowledge base
 
 - **Issue / PR:** #305 / #1136; Issue #305 closed after exact-main verification.
