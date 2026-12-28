@@ -14655,6 +14655,130 @@
           }
         ]
       }
+    },
+    "/v1/support/knowledge/articles/{article_id}": {
+      "parameters": [
+        {
+          "name": "article_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        }
+      ],
+      "get": {
+        "summary": "Read the authorized current draft or published support knowledge revision",
+        "operationId": "get_tenant_support_knowledge_article",
+        "tags": [
+          "Support knowledge"
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized article and revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportKnowledgeMutationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Knowledge storage or market configuration is unavailable; no cached or draft fallback is returned."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/platform/support/knowledge/articles/{article_id}": {
+      "parameters": [
+        {
+          "name": "article_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        }
+      ],
+      "get": {
+        "summary": "Read the authorized current draft or published support knowledge revision",
+        "operationId": "get_platform_support_knowledge_article",
+        "tags": [
+          "Support knowledge"
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized article and revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportKnowledgeMutationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Knowledge storage or market configuration is unavailable; no cached or draft fallback is returned."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
     }
   },
   "components": {
