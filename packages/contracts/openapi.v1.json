@@ -21993,6 +21993,7 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
+          "expected_current_revision_no",
           "title",
           "body",
           "reason"
@@ -22012,6 +22013,10 @@
             "type": "string",
             "minLength": 4,
             "maxLength": 500
+          },
+          "expected_current_revision_no": {
+            "type": "integer",
+            "minimum": 1
           }
         }
       },
