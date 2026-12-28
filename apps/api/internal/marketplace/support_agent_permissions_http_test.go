@@ -67,6 +67,16 @@ func TestSupportAgentPermissionsHTTPGrantListAndRevoke(t *testing.T) {
 	if err:=json.Unmarshal(revokeResponse.Body.Bytes(),&revoked);err!=nil || revoked.Grant.RevokedAt==nil {
 		t.Fatalf("revocation evidence missing: %#v err=%v",revoked,err)
 	}
+
+	requestGrantBody, _ := json.Marshal(map[string]string{
+		"identity_id": targetID,
+		"action": string(ActionSupportEscalationRequest),
+		"reason": "allow explicit operator-raised escalation requests",
+	})
+	requestGrant := callSupportAgentPermissions(handler, token, http.MethodPost, supportAgentPermissionsPath+"/grants", string(requestGrantBody))
+	if requestGrant.Code != http.StatusCreated || !strings.Contains(requestGrant.Body.String(), string(ActionSupportEscalationRequest)) {
+		t.Fatalf("dedicated escalation-request grant was not provisioned: %d %s", requestGrant.Code, requestGrant.Body.String())
+	}
 }
 
 func TestSupportAgentPermissionsHTTPRequiresExplicitManagerAuthority(t *testing.T) {
