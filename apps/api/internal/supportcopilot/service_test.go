@@ -340,7 +340,7 @@ func TestSuggestBudgetExhaustionAndCancellationFailClosed(t *testing.T) {
 
 func TestSuggestDeniesUnauthorizedCaseBeforeInference(t *testing.T) {
 	service,repo,_,model:=testService()
-	repo.caseErr=ErrForbidden
+	repo.readErr = ErrForbidden
 	_,err:=service.Suggest(context.Background(),Actor{TenantID:"tenant-1",IdentityID:"agent-1"},"case-1")
 	if !errors.Is(err,ErrForbidden) { t.Fatalf("unauthorized case error=%v",err) }
 	if model.input.PromptID!="" || len(repo.audits)!=0 { t.Fatal("unauthorized case reached inference or audit") }
