@@ -23,7 +23,7 @@ The support knowledge base is a versioned, market- and locale-scoped source of a
 4. A separately authorized publisher publishes an approved revision.
 5. An authorized publisher may retire the article.
 
-Published revisions are immutable. Corrections create a new revision; the previous published revision remains the retrieval target until the new revision is successfully published. Publication pointer changes and append-only audit events occur in one transaction. Article and revision rows cannot be deleted; audit events cannot be updated, deleted or truncated.
+Published revisions are immutable. Corrections create a new revision; the previous published revision remains the retrieval target until the new revision is successfully published. Revision creation requires the caller's expected current revision number; stale concurrent edits fail with a conflict instead of superseding a newer revision. Publication pointer changes and append-only audit events occur in one transaction. Article and revision rows cannot be deleted; audit events cannot be updated, deleted or truncated.
 
 ## Retrieval
 
