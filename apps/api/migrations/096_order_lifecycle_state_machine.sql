@@ -95,7 +95,30 @@ WHERE o.tenant_id IS NOT NULL
       WHERE a.order_id=o.id AND a.reason_code='legacy_backfill'
   );
 
-CREATE OR REPLACE FUNCTION guard_order_internal_state_update() RETURNS trigger LANGUAGE plpgsql AS $$
+-- New legacy-compatible inserts receive an internal projection immediately.
+-- Actor/audit provenance is appended by the transaction helper after the insert.
+CREATE OR REPLACE FUNCTION initialize_order_internal_state() RETURNS trigger LANGUAGE plpgsql AS $
+BEGIN
+    IF NEW.internal_state IS NULL THEN
+        NEW.internal_state := CASE NEW.status
+            WHEN 'requested' THEN 'REQUESTED'
+            WHEN 'accepted' THEN 'ACCEPTED'
+            WHEN 'in_progress' THEN 'IN_PROGRESS'
+            WHEN 'completed' THEN 'COMPLETED_BY_PRO'
+            WHEN 'cancelled' THEN 'CANCELLED_SYSTEM'
+            WHEN 'disputed' THEN 'DISPUTED'
+            ELSE 'REQUESTED'
+        END;
+    END IF;
+    RETURN NEW;
+END $;
+
+DROP TRIGGER IF EXISTS orders_internal_state_initialize ON orders;
+CREATE TRIGGER orders_internal_state_initialize
+BEFORE INSERT ON orders
+FOR EACH ROW EXECUTE FUNCTION initialize_order_internal_state();
+
+CREATE OR REPLACE FUNCTION guard_order_internal_state_update() RETURNS trigger LANGUAGE plpgsql AS $
 BEGIN
     IF OLD.internal_state IS DISTINCT FROM NEW.internal_state
        AND current_setting('app.order_lifecycle_transition',true) IS DISTINCT FROM 'enabled' THEN
