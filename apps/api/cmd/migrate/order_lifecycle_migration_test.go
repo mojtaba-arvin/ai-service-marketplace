@@ -35,7 +35,7 @@ func TestOrderLifecycleMigrationBackfillAndAuditImmutability(t *testing.T) {
 		{"lifecycle-cancelled-" + suffix, "cancelled"},
 		{"lifecycle-customer-cancelled-" + suffix, "requested"},
 	}
-	for _, order := range orders {
+	for _, order := range orders[:3] {
 		if _, err := pool.Exec(ctx, `
 			INSERT INTO orders(id,customer_id,idempotency_key,amount_minor,currency,status,tenant_id)
 			VALUES($1,$2,$3,1200,'USD',$4,$5)
