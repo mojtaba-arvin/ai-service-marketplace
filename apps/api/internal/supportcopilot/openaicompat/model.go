@@ -23,6 +23,7 @@ var (
 	ErrInvalidConfiguration = errors.New("invalid support copilot model configuration")
 	ErrInvalidInput = errors.New("invalid support copilot model input")
 	ErrProviderUnavailable = errors.New("support copilot model provider unavailable")
+	ErrBudgetExhausted = errors.New("support copilot model provider budget exhausted")
 	ErrProviderRejected = errors.New("support copilot model provider rejected request")
 	ErrInvalidProviderReply = errors.New("support copilot model provider returned invalid reply")
 	ErrRequestTooLarge = errors.New("support copilot model request too large")
