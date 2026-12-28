@@ -151,9 +151,9 @@
     "nature": [
       "FIN"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Implementation merged (PR #26). passes remains false."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Implementation merged (PR #26). passes remains false.\n\nCorrection: the preceding historical note is superseded; PR #001 was closed unmerged, and the current implementation is in merged PR #58.\n\nMaintainer verification (2026-12-28, mojtaba-arvin): reviewed fixed-price menus and versioned price snapshots. Amounts are integer minor units and currency is validated as a three-letter uppercase ISO code. Price versions are insert-only; migration 005 enforces immutability with a database trigger. Creating an order records the exact price-version reference and immutable amount/currency snapshot; idempotent replay returns the original snapshot rather than silently repricing. PostgreSQL integration test TestVersionedPriceMenuAndOrderSnapshotPostgres passed in full CI #52277448287 on code-identical main d89f532df234589acc749ec9ab4c374787b2b5f3; Security #52277448388 passed. Historical provenance correction: PR #26 was closed unmerged; current implementation is in merged PR #58.\n\nFinal provenance correction: the previous correction's `#001` was the feature suffix, not a PR number. The superseded PR was #26 (closed unmerged); the current implementation is in merged PR #58."
   },
   {
     "id": "PRICE-002",
@@ -171,9 +171,9 @@
     "nature": [
       "WF"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Implementation merged (PR #34). passes remains false."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Implementation merged (PR #34). passes remains false.\n\nCorrection: the preceding historical note is superseded; PR #002 was closed unmerged, and the current implementation is in merged PR #58.\n\nMaintainer verification (2026-12-28, mojtaba-arvin): reviewed structured inspection quotes. Quote creation is bound to the assigned provider/order and tenant membership, validates currency, scope, expiry and evidence references, and persists immutable line items and decision history. Customer approval is required before provider acceptance; unauthorized, expired, duplicate or conflicting actions fail closed. PostgreSQL integration test TestInspectionQuoteRequiresCustomerApprovalPostgres passed in full CI #52277448287; Security #52277448388 passed. Historical provenance correction: PR #34 was closed unmerged; current implementation is in merged PR #58.\n\nFinal provenance correction: the previous correction's `#002` was the feature suffix, not a PR number. The superseded PR was #34 (closed unmerged); the current implementation is in merged PR #58."
   },
   {
     "id": "PRICE-003",
@@ -191,9 +191,9 @@
     "nature": [
       "FIN"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Implementation merged (PR #35). passes remains false."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Implementation merged (PR #35). passes remains false.\n\nCorrection: the preceding historical note is superseded; PR #003 was closed unmerged, and the current implementation is in merged PR #58.\n\nMaintainer verification (2026-12-28, mojtaba-arvin): reviewed customer-approved price variations. Proposed scope/price changes are stored as immutable revisions with before/after snapshots; proposal alone does not change the order amount. Only explicit customer approval applies the new price revision and order amount atomically; rejection leaves the original amount unchanged. Database triggers prevent direct mutation of quote variation/revision records and prevent an order price change without an approved customer variation. Idempotency and concurrent decision paths are covered by PostgreSQL integration test TestInspectionQuoteRequiresCustomerApprovalPostgres, passed in full CI #52277448287; Security #52277448388 passed. Historical provenance correction: PR #35 was closed unmerged; current implementation is in merged PR #58.\n\nFinal provenance correction: the previous correction's `#003` was the feature suffix, not a PR number. The superseded PR was #35 (closed unmerged); the current implementation is in merged PR #58."
   },
   {
     "id": "ORDER-001",
