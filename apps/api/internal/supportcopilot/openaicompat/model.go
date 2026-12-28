@@ -174,7 +174,7 @@ func validLine(value string,max int)bool {
 func validText(value string,max int)bool {
 	if value=="" || len(value)>max || !utf8.ValidString(value) { return false }
 	for _,r:=range value {
-		if r==0 || r==0x7f || (r<0x20 && r!='\\n' && r!='\\r' && r!='\\t') { return false }
+		if r==0 || r==0x7f || (r<0x20 && r!='\n' && r!='\r' && r!='\t') { return false }
 	}
 	return true
 }
