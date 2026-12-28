@@ -5211,6 +5211,69 @@
         "description": "Requires finance:rules:retire. Retirement records an immutable lifecycle event."
       }
     },
+    "/v1/support/cases/{case_id}/copilot/suggestion": {
+      "post": {
+        "summary": "Generate an advisory, evidence-grounded support suggestion",
+        "description": "Requires an active same-tenant support agent with support:case:read access. The case ID is the only client input; tenant, market and locale are derived from authorized case context. The response is a draft suggestion only and never changes case state, assignment, priority, SLA, knowledge publication, escalation or notifications. Every suggestion requires human review. External inference is disabled unless an explicit tenant/market/locale data-processing policy and server-side redaction/model configuration allow it; disabled or unavailable inference returns 503 after metadata-only audit.",
+        "operationId": "create_support_copilot_suggestion",
+        "tags": [
+          "Support"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Advisory suggestion grounded in current published support knowledge.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["response_draft", "suggested_next_step", "uncertainty", "confidence", "abstained", "requires_human_review", "citations", "provenance"],
+                  "properties": {
+                    "response_draft": {"type": "string", "maxLength": 1200},
+                    "suggested_next_step": {"type": "string", "maxLength": 500},
+                    "uncertainty": {"type": "string", "minLength": 4, "maxLength": 500},
+                    "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+                    "abstained": {"type": "boolean"},
+                    "requires_human_review": {"type": "boolean", "enum": [true]},
+                    "citations": {"type": "array", "items": {"type": "object"}, "maxItems": 8},
+                    "provenance": {"type": "object"}
+                  }
+                }
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "503": {
+            "description": "Inference is disabled by policy or the redaction, retrieval, model or audit dependency is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/Error"}
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/support/escalation/policies": {
       "post": {
         "summary": "Create an immutable tenant-scoped support escalation policy version",
