@@ -1868,3 +1868,15 @@ This section supersedes the older inventory snapshot above; the older snapshot i
 - PR #1132 adds tenant-scoped issue/read/correction/export routes, derives source values from the immutable order/price/payment attribution records, appends corrections, bounds export, and returns a privacy-safe projection.
 - The API requires an injected adopter-approved `InvoicePolicyResolver`. Without it, issuance/correction remain unavailable; no issuer, jurisdiction, category, tax rate or legal default is invented. Adopter configuration #503 remains a hard release gate.
 - PostgreSQL/HTTP regression tests, OpenAPI and Finance/integration documentation are included. Exact-head PR checks and review are pending; do not close #753 or delete the implementation branch before merge and successful main verification.
+
+
+## 2026-12-28 — Catalog acceptance and branch reconciliation
+
+- PR #1146 (`docs(acceptance): verify CAT-001 through CAT-006`) merged to protected `main` at `5f696fd12f37f1d31b7c7498dd4fe351ee09f2c8`.
+- The acceptance transaction changed only `passes`, `verified_by` and appended `notes` for CAT-001–CAT-006 in `feature_list.json`. All 95 feature records remained present and in their original order; every other feature record was unchanged.
+- Exact PR-head checks passed on `b59f62507ae2976e2e664881e336e60a7072e88b`: CI #52281954423, Security #52281954711, Work Item Guard #52288017569, Commit Identity #52288017005 and Branch Name Enforcement #52281954506.
+- Exact post-merge `main` verification passed on `5f696fd12f37f1d31b7c7498dd4fe351ee09f2c8`: CI #52288206237 and Security #52288206195. Repository Verification (including Go race detection and Compose configuration), required CodeQL languages and repository detection checks passed. Platform-specific mobile lanes and dependency review were correctly skipped for this documentation-only change.
+- The protected-path guard initially failed closed because the issue/PR authorization markers did not match the exact PR/base/head. The exact markers were reconciled in Issue #6 and PR #1146; the repository's `needs-human` authorization label was re-applied by the maintainer after those updates. The subsequent Work Item Guard passed. No policy or protection was bypassed.
+- The source branch `docs/issue-6-acceptance` was automatically deleted after merge. The live branch inventory at final verification contains `main` and this progress-log execution branch only; no other open PR exists.
+- Issue #6 remains open for its separately tracked ORDER-004 order-history presentation follow-up. CAT-001–CAT-006 acceptance does not claim that follow-up is complete.
+- AI-007 / Issue #309 was also completed: PR #1145 merged at `d89f532df234589acc749ec9ab4c374787b2b5f3`, Issue #309 closed, and its execution branch was automatically deleted.
