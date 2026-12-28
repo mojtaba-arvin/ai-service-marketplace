@@ -1,14 +1,16 @@
 # Shared integration and migration queue
 
 **Coordinator:** Issue #232  
-**Current protected main (2026-12-28):** `main` — `dde1815498c113bea0df5105bdb433e6f6921b37`  
-**Verified migration registry:** migrations 001–093 are present on main; `apps/api/cmd/migrate/main.go` registers the full set. PR #305 migration 093 passed exact-head and post-merge PostgreSQL/browser verification.  
-**Recent merged shared slices:** #753 invoice HTTP integration (PR #1132, merge `817f6c`), #305 SUP-003 support knowledge integration (PR #1136, merge `9351530`), and #307 SUP-004 specification reconciliation (PR #1137, merge `dde1815`). Their branches were automatically deleted.  
-**Live branch inventory:** `main`, active documentation ref `work/issue-307-execution`, invalid closed-PR ref `docs/issue-307` (Gateway GH-005 cleanup pending), and superseded documentation ref `docs/issue-307-sup-004-specification-reconciliation` (PR #1139 closed unmerged; Gateway GH-005 cleanup pending). No shared implementation PR is active.  
-**Current docs-only allocation:** Issue #307 reserves `work/issue-307-execution` against `main` for `docs/specs/trust-and-safety.md`, `docs/progress.md` and this queue only. `feature_list.json` and all acceptance fields are excluded.  
-**Next shared implementation candidate:** #307 / SUP-004 support escalation workflow. Its feature record/specification and module-private service PR #582 already exist. Existing persistence migrations 046 (escalation) and 050 (support teams) are present; no next migration number is assigned yet. Shared implementation paths must be allocated only after this docs branch merges and #232 re-reads exact main, migration files/runner, fixtures, grants/action allowlists, route registry, OpenAPI and dependency graph.  
-**Policy:** one shared migration/HTTP registration/OpenAPI integration at a time; module-private work may proceed in parallel only outside coordinator-owned paths.
-
+**Current protected main (2026-12-28):** `main` — `78e1770d492ce8c4aed2a96ace04f269b34b63f1`  
+**Verified migration registry:** main has migrations 001–093 (93 files), registered in order. The active #307 branch adds `094_support_escalation_requests.sql` and registers it after 093; 094 is allocated but not yet merged.  
+**Recent merged slices:** #611 / PR #1133 (professional invoice routes), #245 / PR #1057 (provider notification delivery/retry), #305 / PR #1136 (SUP-003 knowledge base), and #307 / PR #1140 (SUP-004 docs-only reconciliation). Exact merge-main verification passed for #1140 at the SHA above.  
+**Live branch inventory:** `main`, active `work/issue-307-execution` for the SUP-004 operator-request implementation, and two terminal documentation refs from closed PRs #1138/#1139 awaiting Gateway GH-005 cleanup. No open PRs existed at allocation time; PR #1140 is merged.  
+**Current exclusive allocation:** #307 / SUP-004 operator-raised request creation. #232 comment 8145193426 owns migration 094, runner registration, support escalation cache policy and OpenAPI.  
+**Allocated shared paths:** `apps/api/migrations/094_support_escalation_requests.sql`; `apps/api/cmd/migrate/main.go`; `apps/api/internal/marketplace/http.go` (private no-store before CSRF for support escalation paths); `packages/contracts/openapi.v1.json`. Issue-owned module paths are the support escalation service, repository, HTTP handler, permission allowlist and their tests.  
+**Route ownership:** `serveSupportEscalation` is already wired by the existing `http.go` prefix dispatcher; no `mvp_http.go` route-registration change is required.  
+**Contract:** add the distinct `support:escalation:request` grant and required-idempotency operator request endpoint. Reuse existing candidate/event tables; store immutable request reason; append operator-attributed candidate-created audit in the same transaction. Request creation must not mutate case state or create outbox/notification effects. No default grants or acceptance-field changes.  
+**Next shared implementation candidate:** none while the #307 allocation is active. Re-read main, migration files/runner, fixtures, grants, route dispatch and OpenAPI before any new allocation.  
+**Policy:** one shared migration/HTTP registration/OpenAPI integration at a time; module-private work may proceed only within its explicit issue allocation.
 
 > The dated sections below are retained as historical coordination records. Their pre-merge migration counts and allocation statements are not current authority; use this header and the latest dated authoritative reconciliation section.
 
