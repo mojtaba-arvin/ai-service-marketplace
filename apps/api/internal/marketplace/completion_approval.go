@@ -43,7 +43,7 @@ func (s *Store) ApproveOrderCompletion(ctx context.Context, actor Actor, orderID
     var approval OrderCompletionApproval
     err = tx.QueryRow(ctx, "INSERT INTO order_completion_approvals(order_id, customer_identity_id) VALUES ($1, $2) RETURNING order_id, approved_at", orderID, actor.SubjectID).Scan(&approval.OrderID, &approval.ApprovedAt)
     if err != nil { return OrderCompletionApproval{}, false, err }
-    if err=recordOrderLifecycleTransitionTx(ctx,tx,actor,orderID,OrderLifecycleConfirmed,"customer_completion_approved");err!=nil { return OrderCompletionApproval{},false,err }
+    if err=recordOrderLifecycleTransitionTx(ctx,tx,actor,orderID,OrderLifecycleCompletedByPro,OrderLifecycleConfirmed,"customer_completion_approved");err!=nil { return OrderCompletionApproval{},false,err }
     if err = tx.Commit(ctx); err != nil { return OrderCompletionApproval{}, false, err }
     return approval, true, nil
 }
