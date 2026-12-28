@@ -105,4 +105,21 @@ func TestSupportKnowledgeOpenAPIContractIncludesTenantAndPlatformLifecycle(t *te
 			t.Errorf("OpenAPI is missing schema %s", name)
 		}
 	}
+
+	checkEnum := func(schemaName string, expected []string) {
+		t.Helper()
+		schema := schemas[schemaName].(map[string]any)
+		properties := schema["properties"].(map[string]any)
+		action := properties["action"].(map[string]any)
+		values := action["enum"].([]any)
+		for _, want := range expected {
+			found := false
+			for _, value := range values {
+				if value == want { found = true; break }
+			}
+			if !found { t.Errorf("OpenAPI %s action enum missing %s", schemaName, want) }
+		}
+	}
+	checkEnum("SupportAgentPermissionGrantRequest", []string{"support:knowledge:read","support:knowledge:write","support:knowledge:review","support:knowledge:publish"})
+	checkEnum("OperatorPermissionGrantRequest", []string{"support:knowledge:platform:manage"})
 }
