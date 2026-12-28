@@ -22597,8 +22597,8 @@
             "type": "integer"
           },
           "team_resolution_snapshot": {
-            "type": "string",
-            "format": "byte"
+            "type": "object",
+            "additionalProperties": true
           },
           "target_priority": {
             "type": "string",
