@@ -104,6 +104,12 @@ func TestSupportKnowledgeLifecycleTenantIsolationAndProvenance(t *testing.T) {
 	if _, err = pool.Exec(ctx, "UPDATE support_knowledge_revisions SET body='tampered' WHERE article_id=$1 AND revision_no=1", article.ID); err == nil {
 		t.Fatal("published revision must be immutable")
 	}
+	if _, err = pool.Exec(ctx, "DELETE FROM support_knowledge_revisions WHERE article_id=$1 AND revision_no=1", article.ID); err == nil {
+		t.Fatal("published revision must not be deletable")
+	}
+	if _, err = store.SearchPublishedSupportKnowledge(ctx, author, false, "OM", "ar", "refund status", 10); !errors.Is(err, ErrSupportKnowledgeInvalid) {
+		t.Fatalf("unsupported locale must fail closed without default-locale fallback: %v", err)
+	}
 	if _, _, err = store.CreateSupportKnowledgeRevision(ctx, author, false, article.ID, 1, "Refund status update",
 		"Use the approved refund status workflow and record the resolution.", "create corrected guidance"); err != nil {
 		t.Fatalf("create correction revision: %v", err)
@@ -187,6 +193,15 @@ func TestSupportKnowledgeTenantAndPlatformVisibility(t *testing.T) {
 	}
 
 	platformManager := createSupportKnowledgeManager(t, ctx, pool, platformTenantID)
+	ungrantedPlatformID := newTestIdentity(t, ctx, pool)
+	if _, err = pool.Exec(ctx, "INSERT INTO identity_memberships(id,identity_id,tenant_id,role) VALUES($1,$2,$3,'operator')", newTestID(t), ungrantedPlatformID, platformTenantID); err != nil {
+		t.Fatal(err)
+	}
+	ungrantedPlatform := Actor{SubjectID: ungrantedPlatformID, TenantID: platformTenantID, Role: RoleOperator}
+	if _, _, err = store.CreateSupportKnowledgeArticle(ctx, ungrantedPlatform, true, "OM", "en", "safety",
+		"Unprivileged platform draft", "This should never be stored.", "attempt without dedicated grant"); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("platform operator without dedicated knowledge grant must be denied: %v", err)
+	}
 	platformAuthorID := newTestIdentity(t, ctx, pool)
 	platformReviewerID := newTestIdentity(t, ctx, pool)
 	for _, identityID := range []string{platformAuthorID, platformReviewerID} {
