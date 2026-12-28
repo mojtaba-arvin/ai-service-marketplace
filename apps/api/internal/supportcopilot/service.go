@@ -352,7 +352,7 @@ func (s *Service) Suggest(ctx context.Context, actor Actor, caseID string) (Sugg
 	}
 
 	timeout := s.Timeout
-	if timeout <= 0 || timeout > 30*time.Second {
+	if timeout <= 0 || timeout > 2*time.Minute {
 		timeout = 8 * time.Second
 	}
 	modelCtx, cancel := context.WithTimeout(ctx, timeout)
