@@ -220,3 +220,100 @@ func TestPostgresEscalationConcurrentApprovalsCommitExactlyOnce(t *testing.T) {
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM support_case_events WHERE case_id=$1 AND action='assigned'`,caseID).Scan(&assignmentCount);err!=nil{t.Fatal(err)}
 	if auditCount!=1||assignmentCount!=1{t.Fatalf("duplicate approval side effects: audit=%d assignments=%d",auditCount,assignmentCount)}
 }
+
+func TestPostgresOperatorEscalationRequestIsAtomicAuditedAndIdempotent(t *testing.T) {
+	pool, store, actor, targetID, requesterID := supportEscalationPostgresFixture(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	caseID := "operator-request-case-" + newTestID(t)
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO support_cases(id,tenant_id,requester_identity_id,market_code,locale,category,priority,status,title,description,sla_due_at)
+		VALUES($1,$2,$3,'OM','en','billing','normal','open','Operator request case','fixture',$4)
+	`, caseID, actor.TenantID, requesterID, now.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	var beforeUpdated time.Time
+	var beforePriority, beforeStatus string
+	var beforeAssignee *string
+	if err := pool.QueryRow(ctx, `SELECT updated_at,priority,status,assigned_support_identity_id FROM support_cases WHERE tenant_id=$1 AND id=$2`,
+		actor.TenantID, caseID).Scan(&beforeUpdated, &beforePriority, &beforeStatus, &beforeAssignee); err != nil {
+		t.Fatal(err)
+	}
+	service := store.SupportEscalationServiceForStore()
+	service.Now = func() time.Time { return now }
+	policy, err := service.CreatePolicy(ctx, actor, EscalationPolicy{
+		ID: "operator-request-policy-" + newTestID(t), EffectiveFrom: now.Add(-time.Hour),
+		Steps: []EscalationStep{{Level: 1, OffsetFromDueSeconds: 7200, TargetSupportIdentityID: targetID, TargetPriority: "high"}},
+	})
+	if err != nil {
+		t.Fatalf("create policy: %v", err)
+	}
+	candidate, created, err := service.RequestCandidate(ctx, actor, caseID, policy.ID, 1, "operator requested urgent review", "operator-request-001")
+	if err != nil || !created || candidate.Status != "pending" || candidate.RequestReason != "operator requested urgent review" {
+		t.Fatalf("operator request failed: candidate=%+v created=%v err=%v", candidate, created, err)
+	}
+	var status, requestReason string
+	if err = pool.QueryRow(ctx, `SELECT status,request_reason FROM support_escalation_candidates WHERE tenant_id=$1 AND id=$2`,
+		actor.TenantID, candidate.ID).Scan(&status, &requestReason); err != nil {
+		t.Fatal(err)
+	}
+	if status != "pending" || requestReason != "operator requested urgent review" {
+		t.Fatalf("candidate status/reason=%s/%q", status, requestReason)
+	}
+	var auditCount int
+	if err = pool.QueryRow(ctx, `
+		SELECT count(*) FROM support_escalation_events
+		WHERE tenant_id=$1 AND candidate_id=$2 AND event_type='candidate_created'
+		  AND actor_kind='operator' AND actor_identity_id=$3 AND reason=$4
+	`, actor.TenantID, candidate.ID, actor.SubjectID, requestReason).Scan(&auditCount); err != nil {
+		t.Fatal(err)
+	}
+	if auditCount != 1 {
+		t.Fatalf("operator request audit count=%d, want 1", auditCount)
+	}
+	var afterUpdated time.Time
+	var afterPriority, afterStatus string
+	var afterAssignee *string
+	if err = pool.QueryRow(ctx, `SELECT updated_at,priority,status,assigned_support_identity_id FROM support_cases WHERE tenant_id=$1 AND id=$2`,
+		actor.TenantID, caseID).Scan(&afterUpdated, &afterPriority, &afterStatus, &afterAssignee); err != nil {
+		t.Fatal(err)
+	}
+	if !afterUpdated.Equal(beforeUpdated) || afterPriority != beforePriority || afterStatus != beforeStatus ||
+		!sameOptionalString(afterAssignee, beforeAssignee) {
+		t.Fatalf("request changed case state: before=%v/%s/%s/%v after=%v/%s/%s/%v",
+			beforeUpdated, beforePriority, beforeStatus, beforeAssignee,
+			afterUpdated, afterPriority, afterStatus, afterAssignee)
+	}
+	var caseEvents, outboxEvents int
+	if err = pool.QueryRow(ctx, `SELECT count(*) FROM support_case_events WHERE case_id=$1`, caseID).Scan(&caseEvents); err != nil {
+		t.Fatal(err)
+	}
+	if err = pool.QueryRow(ctx, `SELECT count(*) FROM outbox_events WHERE aggregate_id=$1`, candidate.ID).Scan(&outboxEvents); err != nil {
+		t.Fatal(err)
+	}
+	if caseEvents != 0 || outboxEvents != 0 {
+		t.Fatalf("request created consequential side effects: case_events=%d outbox=%d", caseEvents, outboxEvents)
+	}
+
+	replayed, created, err := service.RequestCandidate(ctx, actor, caseID, policy.ID, 1, "operator requested urgent review", "operator-request-001")
+	if err != nil || created || replayed.ID != candidate.ID {
+		t.Fatalf("same-key replay did not return original candidate: %+v created=%v err=%v", replayed, created, err)
+	}
+	if _, _, err = service.RequestCandidate(ctx, actor, caseID, policy.ID, 1, "changed reason", "operator-request-001"); !errors.Is(err, ErrEscalationConflict) {
+		t.Fatalf("same-key changed payload must conflict: %v", err)
+	}
+	if _, err = pool.Exec(ctx, `UPDATE support_escalation_candidates SET request_reason='tampered' WHERE tenant_id=$1 AND id=$2`, actor.TenantID, candidate.ID); err == nil {
+		t.Fatal("candidate request reason mutation unexpectedly succeeded")
+	}
+	if _, err = pool.Exec(ctx, `
+		UPDATE support_agent_action_grants
+		SET revoked_at=now(),revoked_by_identity_id=$3,revoke_reason='request authority revoked'
+		WHERE tenant_id=$1 AND identity_id=$2 AND action='support:escalation:request'
+	`, actor.TenantID, actor.SubjectID, requesterID); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err = service.RequestCandidate(ctx, actor, caseID, policy.ID, 1, "new request after revoke", "operator-request-002"); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("revoked request grant must deny: %v", err)
+	}
+}
