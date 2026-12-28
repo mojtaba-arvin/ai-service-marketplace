@@ -13,6 +13,7 @@ The support knowledge base is a versioned, market- and locale-scoped source of a
 - Platform article operations use the platform tenant and require the dedicated operator grant `support:knowledge:platform:manage`.
 - Tenant retrieval returns published platform articles plus published articles belonging to the authenticated tenant. It never returns another tenant's content.
 - Platform management routes return platform-scoped content only. Platform content is visible to tenant support agents only after publication and only with the tenant read grant.
+- A read-only support agent can read only the published revision; agents with write/review/publish grants can inspect the current working revision. Cross-tenant article IDs return not-found so article existence is not disclosed.
 
 ## Article lifecycle
 
