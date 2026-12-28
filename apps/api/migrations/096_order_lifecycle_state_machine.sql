@@ -72,7 +72,7 @@ BEGIN
         EXECUTE $sql$
             UPDATE orders o
             SET internal_state='OFFERED'
-            WHERE o.status='requested'
+            WHERE o.status='requested' AND o.internal_state='REQUESTED'
               AND EXISTS (
                   SELECT 1 FROM dispatch_offers off
                   WHERE off.order_id=o.id
@@ -85,7 +85,7 @@ BEGIN
         EXECUTE $sql$
             UPDATE orders o
             SET internal_state='MATCHING'
-            WHERE o.status='accepted'
+            WHERE o.status='accepted' AND o.internal_state='ACCEPTED'
               AND o.assigned_provider_id IS NULL
               AND EXISTS (
                   SELECT 1 FROM dispatch_assignment_releases r
