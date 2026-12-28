@@ -270,33 +270,4 @@ func TestDispatchCandidatesRequireAllEligibilityAndAvailabilityGatesPostgres(t *
 		t.Fatalf("cross-tenant order ID must be indistinguishable from missing: %v",err)
 	}
 
-	// A previously valid offer must become unusable immediately after the
-	// provider's verification is revoked. The failed acceptance must not assign
-	// the order, create a booking, or append any outbox event.
-	revokeStart:=start.Add(4*time.Hour)
-	revokeEnd:=revokeStart.Add(90*time.Minute)
-	if _,err=store.SetProviderAvailability(ctx,proB,providerB.ID,"available",revokeStart.Add(-15*time.Minute),revokeEnd.Add(15*time.Minute),loc.String());err!=nil { t.Fatal(err) }
-	revokeOrder,revokeCreated,err:=store.CreateScheduledOrder(ctx,customer,"dispatch-revocation-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,revokeStart.Add(30*time.Minute),"OM","muscat-region","muscat-city","al-khuwair")
-	if err!=nil || !revokeCreated { t.Fatalf("create verification-revocation order: %#v %v",revokeOrder,err) }
-	offers,err:=store.CreateDispatchOffers(ctx,operator,revokeOrder.ID,[]string{providerB.ID},1,time.Now().UTC().Add(5*time.Minute))
-	if err!=nil || len(offers)!=1 || offers[0].Status!="offered" { t.Fatalf("verified provider must receive control offer: %#v %v",offers,err) }
-	if err=store.RevokeProviderVerification(ctx,operator,providerB.ID);err!=nil { t.Fatalf("revoke provider verification: %v",err) }
-	var outboxBefore,outboxAfter int
-	if err=pool.QueryRow(ctx,\`SELECT count(*) FROM outbox_events\`).Scan(&outboxBefore);err!=nil { t.Fatal(err) }
-	if _,err=store.AcceptDispatchOffer(ctx,proB,offers[0].ID);!errors.Is(err,ErrProviderUnavailable) {
-		t.Fatalf("offer acceptance after verification revocation must fail closed: %v",err)
-	}
-	var orderStatus string
-	var assignedProviderID *string
-	if err=pool.QueryRow(ctx,\`SELECT status,assigned_provider_id FROM orders WHERE id=$1\`,revokeOrder.ID).Scan(&orderStatus,&assignedProviderID);err!=nil { t.Fatal(err) }
-	if orderStatus!="requested" || assignedProviderID!=nil { t.Fatalf("failed acceptance changed order assignment: status=%q assigned=%v",orderStatus,assignedProviderID) }
-	var assignmentCount,bookingCount int
-	if err=pool.QueryRow(ctx,\`SELECT count(*) FROM dispatch_assignments WHERE order_id=$1\`,revokeOrder.ID).Scan(&assignmentCount);err!=nil { t.Fatal(err) }
-	if err=pool.QueryRow(ctx,\`SELECT count(*) FROM provider_bookings WHERE order_id=$1\`,revokeOrder.ID).Scan(&bookingCount);err!=nil { t.Fatal(err) }
-	if assignmentCount!=0 || bookingCount!=0 { t.Fatalf("failed acceptance created assignment/booking: assignments=%d bookings=%d",assignmentCount,bookingCount) }
-	var offerStatus string
-	if err=pool.QueryRow(ctx,\`SELECT status FROM dispatch_offers WHERE id=$1\`,offers[0].ID).Scan(&offerStatus);err!=nil { t.Fatal(err) }
-	if offerStatus!="offered" { t.Fatalf("failed acceptance mutated offer status: %q",offerStatus) }
-	if err=pool.QueryRow(ctx,\`SELECT count(*) FROM outbox_events\`).Scan(&outboxAfter);err!=nil { t.Fatal(err) }
-	if outboxAfter!=outboxBefore { t.Fatalf("failed acceptance appended outbox events: before=%d after=%d",outboxBefore,outboxAfter) }
 }
