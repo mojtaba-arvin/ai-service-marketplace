@@ -114,6 +114,7 @@ func (s *Store) ReleaseDispatchAssignment(ctx context.Context, actor Actor, orde
 	if _,err=tx.Exec(ctx,`UPDATE orders SET assigned_provider_id=NULL,updated_at=now() WHERE id=$1 AND tenant_id=$2 AND assigned_provider_id=$3`,orderID,actor.TenantID,result.ProviderID);err!=nil {
 		return DispatchAssignmentRelease{},err
 	}
+	if err=recordOrderLifecycleTransitionTx(ctx,tx,actor,orderID,OrderLifecycleMatching,"dispatch_assignment_released");err!=nil { return DispatchAssignmentRelease{},err }
 	if _,err=tx.Exec(ctx,`
 		UPDATE dispatch_offers SET status='superseded',decided_at=now()
 		WHERE order_id=$1 AND status IN ('offered','pending')
