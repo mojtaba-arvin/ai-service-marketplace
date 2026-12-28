@@ -52,7 +52,7 @@ func (h *Handler) serveSupportCopilot(w http.ResponseWriter, r *http.Request) bo
 	service := h.SupportCopilot
 	if service == nil {
 		service = &supportcopilot.Service{
-			Repository: h.Store.SupportCopilotRepository(),
+			Repository: SupportCopilotRepository{Store: h.Store},
 			Policy: supportcopilot.DisabledInferencePolicy{},
 		}
 	}
