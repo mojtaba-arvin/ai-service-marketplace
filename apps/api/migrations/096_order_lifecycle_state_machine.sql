@@ -121,6 +121,7 @@ BEGIN
     RETURN NEW;
 END $$;
 
+DROP TRIGGER IF EXISTS order_lifecycle_audit_insert_guard ON order_lifecycle_audit;
 CREATE TRIGGER order_lifecycle_audit_insert_guard
 BEFORE INSERT ON order_lifecycle_audit
 FOR EACH ROW EXECUTE FUNCTION guard_order_lifecycle_audit_insert();
