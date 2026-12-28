@@ -2032,7 +2032,7 @@
     ],
     "passes": false,
     "verified_by": null,
-    "notes": "Implementation merged in PR #1136 at 9351530c55228b1b041b1c13e43b670658b0d2c7. Exact-head PR CI/Security and post-merge main CI/Security passed; Issue #305 is closed. The feature acceptance field remains unchanged (passes=false, verified_by=null) pending separate maintainer acceptance. Read/export auditing is not enabled because no repository policy defines its scope or retention."
+    "notes": "Decomposed from Issue #13 into implementation task #305. Specification/backlog record only; no knowledge-base implementation or maintainer acceptance is claimed."
   },
   {
     "id": "SUP-004",
@@ -2060,6 +2060,6 @@
     ],
     "passes": false,
     "verified_by": null,
-    "notes": "Specification and feature record are present in docs/specs/trust-and-safety.md and feature_list.json. Implementation task #307 is open; module-private escalation service PR #582 is merged, while shared migration/route/OpenAPI integration remains unimplemented and is coordinated through Issue #232."
+    "notes": "Decomposed from Issue #13 into implementation task #307. Specification/backlog record only; no escalation implementation or maintainer acceptance is claimed."
   }
 ]
