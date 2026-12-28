@@ -227,7 +227,12 @@ FOR EACH ROW EXECUTE FUNCTION initialize_order_internal_state();
 CREATE OR REPLACE FUNCTION guard_order_internal_state_update() RETURNS trigger LANGUAGE plpgsql AS $fn$
 BEGIN
     IF OLD.internal_state IS DISTINCT FROM NEW.internal_state
-       AND current_setting('app.order_lifecycle_transition',true) IS DISTINCT FROM 'enabled' THEN
+       AND (
+           current_setting('app.order_lifecycle_transition',true) IS DISTINCT FROM 'enabled'
+           OR NEW.tenant_id IS DISTINCT FROM current_setting('app.order_lifecycle_tenant_id',true)
+           OR current_setting('app.order_lifecycle_actor_role',true) IS NULL
+           OR current_setting('app.order_lifecycle_reason',true) IS NULL
+       ) THEN
         RAISE EXCEPTION 'internal order lifecycle state must use the guarded transition helper';
     END IF;
     RETURN NEW;
