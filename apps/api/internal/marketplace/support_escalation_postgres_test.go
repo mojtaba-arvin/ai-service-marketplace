@@ -279,8 +279,9 @@ func TestPostgresOperatorEscalationRequestIsAtomicAuditedAndIdempotent(t *testin
 		actor.TenantID, caseID).Scan(&afterUpdated, &afterPriority, &afterStatus, &afterAssignee); err != nil {
 		t.Fatal(err)
 	}
-	if !afterUpdated.Equal(beforeUpdated) || afterPriority != beforePriority || afterStatus != beforeStatus ||
-		!sameOptionalString(afterAssignee, beforeAssignee) {
+	assigneeSame := (afterAssignee == nil && beforeAssignee == nil) ||
+		(afterAssignee != nil && beforeAssignee != nil && *afterAssignee == *beforeAssignee)
+	if !afterUpdated.Equal(beforeUpdated) || afterPriority != beforePriority || afterStatus != beforeStatus || !assigneeSame {
 		t.Fatalf("request changed case state: before=%v/%s/%s/%v after=%v/%s/%s/%v",
 			beforeUpdated, beforePriority, beforeStatus, beforeAssignee,
 			afterUpdated, afterPriority, afterStatus, afterAssignee)
