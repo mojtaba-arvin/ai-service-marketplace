@@ -64,6 +64,21 @@ func TestSupportCopilotHTTPDisabledInferenceIsAuditedAndNoStore(t *testing.T) {
 	`, handler.DefaultTenantID, caseID).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("expected one metadata-only audit row, count=%d err=%v", count, err)
 	}
+
+	if _, err = handler.Store.DB.Exec(ctx, `
+		UPDATE support_copilot_suggestion_audits SET outcome='generated'
+		WHERE tenant_id=$1 AND case_id=$2
+	`, handler.DefaultTenantID, caseID); err == nil {
+		t.Fatal("audit row update was not blocked")
+	}
+	if _, err = handler.Store.DB.Exec(ctx, `
+		DELETE FROM support_copilot_suggestion_audits WHERE tenant_id=$1 AND case_id=$2
+	`, handler.DefaultTenantID, caseID); err == nil {
+		t.Fatal("audit row deletion was not blocked")
+	}
+	if _, err = handler.Store.DB.Exec(ctx, `TRUNCATE support_copilot_suggestion_audits`); err == nil {
+		t.Fatal("audit table truncate was not blocked")
+	}
 }
 
 func TestSupportCopilotOpenAPIContract(t *testing.T) {
