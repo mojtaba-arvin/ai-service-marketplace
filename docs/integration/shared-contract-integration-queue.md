@@ -1,13 +1,14 @@
 # Shared integration and migration queue
 
 **Coordinator:** Issue #232  
-**Current protected main (2026-12-28):** `main` — `9351530c55228b1b041b1c13e43b670658b0d2c7`  
-**Verified migration registry:** migrations 001–093 are present on main; `apps/api/cmd/migrate/main.go` registers the full set. Post-merge Repository Verification and PostgreSQL/browser integration passed for #305 migration 093.  
-**Recent merged shared slices:** #753 invoice HTTP integration (PR #1132, merge `817f6c`) and #305 SUP-003 support knowledge integration (PR #1136, merge `9351530`). Both execution branches were automatically deleted after merge.  
-**Live branch inventory:** `main` plus `work/issue-307-execution`; the latter is a docs/spec-only reconciliation branch in PR #1137. There are no active shared implementation PRs.  
-**Current docs-only allocation:** PR #1137 for #307 owns `docs/specs/trust-and-safety.md`, `docs/progress.md` and this queue document. The non-acceptance implementation-note update to `feature_list.json` is deferred to a separate canonical `docs/issue-307` branch/PR after this spec PR merges; no `passes` or `verified_by` fields will change. No migration, runner, route, OpenAPI, grants, handler or test paths are allocated to #307 yet.  
-**Next shared implementation candidate:** #307 / SUP-004 support escalation workflow. Its feature record and detailed specification already exist; module-private service PR #582 is merged. Shared implementation paths and the next migration number remain unallocated until this docs-only PR merges and #232 re-reads exact main, migration files/runner, fixtures, grants/action allowlists, route registry, OpenAPI and dependency graph.  
+**Current protected main (2026-12-28):** `main` — `dde1815498c113bea0df5105bdb433e6f6921b37`  
+**Verified migration registry:** migrations 001–093 are present on main; `apps/api/cmd/migrate/main.go` registers the full set. PR #305 migration 093 passed exact-head and post-merge PostgreSQL/browser verification.  
+**Recent merged shared slices:** #753 invoice HTTP integration (PR #1132, merge `817f6c`), #305 SUP-003 support knowledge integration (PR #1136, merge `9351530`), and #307 SUP-004 specification reconciliation (PR #1137, merge `dde1815`). Their branches were automatically deleted.  
+**Live branch inventory:** `main` plus `docs/issue-307`; the latter is a feature-ledger/spec-note-only branch. There is no active shared implementation branch or open implementation PR.  
+**Current docs-only allocation:** #307 on `docs/issue-307` owns `feature_list.json` notes only (no `passes`/`verified_by` changes), `docs/specs/trust-and-safety.md`, `docs/progress.md` and this queue.  
+**Next shared implementation candidate:** #307 / SUP-004 support escalation workflow. Its feature record/specification and module-private service PR #582 already exist. Existing persistence migrations 046 (escalation) and 050 (support teams) are present; no next migration number is assigned yet. Shared implementation paths must be allocated only after this docs branch merges and #232 re-reads exact main, migration files/runner, fixtures, grants/action allowlists, route registry, OpenAPI and dependency graph.  
 **Policy:** one shared migration/HTTP registration/OpenAPI integration at a time; module-private work may proceed in parallel only outside coordinator-owned paths.
+
 
 > The dated sections below are retained as historical coordination records. Their pre-merge migration counts and allocation statements are not current authority; use this header and the latest dated authoritative reconciliation section.
 
@@ -225,3 +226,11 @@ This section supersedes all earlier "next allocation" and reservation checkpoint
 - PR #1136's exact-head CI and Security passed; post-merge main CI #52247465059 and Security #52247464996 passed. Branch `work/issue-305-execution` is absent.
 - SUP-004 (#307) is the next support integration candidate. The feature record and detailed support specification already exist; no duplicate feature entry is needed.
 - The active `work/issue-307-execution` branch is restricted to specification/progress/queue reconciliation. The shared implementation migration number and code paths must be assigned only after this phase merges and a fresh live-state inspection.
+
+
+## Authoritative reconciliation — 2026-12-28 (after PR #1137)
+
+- PR #1137 merged at `dde1815498c113bea0df5105bdb433e6f6921b37`; Repository Verification and Security passed. The `work/issue-307-execution` branch is deleted.
+- The active `docs/issue-307` branch is limited to feature-ledger notes and specification/progress/queue reconciliation; it does not contain implementation code.
+- SUP-004 has a detailed spec and a module-private service (PR #582). Existing migrations 046 and 050 already provide policy/candidate/team persistence. A new migration is not assumed; any additive schema change must be justified by the exact live schema and allocated by #232.
+- After this docs branch merges, #232 must re-read current main and allocate the exact Postgres repository, transaction/auth, outbox, route/OpenAPI and test paths before implementation begins.
