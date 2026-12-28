@@ -3,9 +3,9 @@ package marketplace
 import (
 	"encoding/json"
 	"errors"
-	"strconv"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -35,6 +35,30 @@ func (h *Handler) serveSupportEscalation(w http.ResponseWriter,r *http.Request) 
 		})
 		if writeSupportEscalationError(w,createErr) { return true }
 		writeJSON(w,http.StatusCreated,map[string]any{"policy":policy})
+		return true
+
+	case r.Method == http.MethodPost && path == "/v1/support/escalation/requests":
+		var in struct {
+			CaseID string `json:"case_id"`
+			PolicyID string `json:"policy_id"`
+			Level int `json:"level"`
+			Reason string `json:"reason"`
+		}
+		if err = decodeSupportEscalationJSON(w, r, &in); err != nil {
+			writeError(w, http.StatusBadRequest, "invalid escalation request")
+			return true
+		}
+		candidate, created, requestErr := service.RequestCandidate(
+			r.Context(), actor, in.CaseID, in.PolicyID, in.Level, in.Reason, r.Header.Get("Idempotency-Key"),
+		)
+		if writeSupportEscalationError(w, requestErr) {
+			return true
+		}
+		status := http.StatusOK
+		if created {
+			status = http.StatusCreated
+		}
+		writeJSON(w, status, map[string]any{"candidate": candidate, "created": created})
 		return true
 
 	case r.Method==http.MethodGet && path=="/v1/support/escalation/candidates":
