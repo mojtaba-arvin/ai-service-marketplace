@@ -293,9 +293,9 @@
     "nature": [
       "CRUD"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Implementation merged (PR #39 and PR #61). passes remains false."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Implementation merged (PR #39 and PR #61). passes remains false.\n\nMaintainer verification (2026-12-28, mojtaba-arvin): reviewed merged implementation PR #61; PR #39 was closed unmerged. `TestProviderAvailabilityAndNonOverlappingBookingsPostgres` verifies timezone-aware availability windows, rejects overlapping windows, serializes booking reservation conflicts, and releases reserved capacity after cancellation. `availability.go`, `availability_test.go`, `availability_schedules_postgres_test.go`, and `017_provider_availability.sql` are byte-identical between current main d94d2b86a72073e53f06d2ac5c0d567cc8d0c3e3 and full-verification main d89f532df234589acc749ec9ab4c374787b2b5f3. Full CI #52277448287 passed including PostgreSQL/browser integration, full Compose verification, and production image builds; Security #52277448388 passed on that same SHA. Current-main CI #52297821930 and Security #52297821975 passed on the preceding code-identical main; PR #1159 CI and Security passed before this acceptance branch was created. Dependency IDENT-004 is accepted."
   },
   {
     "id": "DISP-002",
