@@ -185,10 +185,17 @@ func TestSupportCopilotRejectsInactiveSupportAgentAndRevokedCaseGrant(t *testing
 		req.Header.Set("Authorization","Bearer "+token)
 		principal,err:=handler.principal(req)
 		if err!=nil { t.Fatal(err) }
+		requesterID:=newTestIdentity(t,ctx,handler.Store.DB)
+		caseID:="copilot-inactive-"+newTestID(t)
+		if _,err=handler.Store.DB.Exec(ctx,`
+			INSERT INTO support_cases
+				(id,tenant_id,requester_identity_id,market_code,locale,category,priority,status,title,description,sla_due_at)
+			VALUES($1,$2,$3,'OM','en','billing','normal','open','Inactive agent case','A real case for inactive-agent authorization.',now()+interval '1 day')
+		`,caseID,handler.DefaultTenantID,requesterID);err!=nil { t.Fatal(err) }
 		if _,err=handler.Store.DB.Exec(ctx,`
 			UPDATE support_agents SET active=false WHERE tenant_id=$1 AND identity_id=$2
 		`,handler.DefaultTenantID,principal.IdentityID);err!=nil { t.Fatal(err) }
-		response:=callSupportKnowledgeHTTP(handler,token,http.MethodPost,supportCopilotCasePrefix+"case-1/copilot/suggestion","")
+		response:=callSupportKnowledgeHTTP(handler,token,http.MethodPost,supportCopilotCasePrefix+caseID+"/copilot/suggestion","")
 		if response.Code!=http.StatusNotFound { t.Fatalf("inactive support agent status=%d body=%s",response.Code,response.Body.String()) }
 	})
 	t.Run("revoked-case-read-grant",func(t *testing.T){
