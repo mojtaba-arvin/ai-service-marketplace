@@ -353,6 +353,11 @@ func (s *Store) CreateSupportKnowledgeRevision(ctx context.Context, actor Actor,
 		if _, err = tx.Exec(ctx, `UPDATE support_knowledge_revisions SET status='superseded' WHERE article_id=$1 AND revision_no=$2`, article.ID, current.RevisionNo); err != nil {
 			return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, err
 		}
+		if err = appendSupportKnowledgeEvent(ctx, tx, article, current.RevisionNo, actor.SubjectID, "revision_superseded", reason,
+			map[string]any{"revision_no": current.RevisionNo, "status": "draft"},
+			map[string]any{"revision_no": current.RevisionNo, "status": "superseded"}); err != nil {
+			return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, err
+		}
 	}
 	revisionNo := article.CurrentRevisionNo + 1
 	revision, err := scanSupportKnowledgeRevision(tx.QueryRow(ctx, `
