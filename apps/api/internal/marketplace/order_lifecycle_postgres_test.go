@@ -177,4 +177,21 @@ func TestOrderLifecycleTenantIsolationAndConcurrentTransitionsPostgres(t *testin
 	if auditCount != 3 {
 		t.Fatalf("audit row count=%d, want exactly 3 committed transitions", auditCount)
 	}
+	var publicStatus string
+	if err = pool.QueryRow(ctx, `SELECT status FROM orders WHERE id=$1`, orderID).Scan(&publicStatus); err != nil {
+		t.Fatal(err)
+	}
+	if publicStatus != "requested" {
+		t.Fatalf("internal transitions changed public status to %q", publicStatus)
+	}
+	var lifecycleEvents int
+	if err = pool.QueryRow(ctx, `
+		SELECT count(*) FROM outbox_events
+		WHERE aggregate_id=$1 AND event_type LIKE 'order.lifecycle%'
+	`, orderID).Scan(&lifecycleEvents); err != nil {
+		t.Fatal(err)
+	}
+	if lifecycleEvents != 0 {
+		t.Fatalf("internal lifecycle emitted %d external lifecycle events", lifecycleEvents)
+	}
 }
