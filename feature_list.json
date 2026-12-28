@@ -902,9 +902,9 @@
       "SEC",
       "CRUD"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Implementation is in PR #158; CI and maintainer acceptance are pending. Device labels are metadata, not hardware attestation or proof of trust."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Implementation is in PR #158; CI and maintainer acceptance are pending. Device labels are metadata, not hardware attestation or proof of trust.\n\nMaintainer verification (2026-12-28, mojtaba-arvin): reviewed merged PR #175 and the device Store/HTTP implementation. Registration binds each device to the authenticated identity and active session; listing is identity-scoped and bounded; revocation invalidates all sessions bound to that device; refresh rotation preserves the device binding. TestDeviceRegistrationListingAndRevocationPostgres passed on the exact PR head `9b29bad4c0e68cb80821c07e88d7b2af9c47d2be`; its required `verify`, `detect`, CodeQL Go/Python/JavaScript, dependency-review and Work Item Guard checks passed. This accepts only session-bound inventory/revocation; it does not claim hardware attestation or step-up policy (IDENT-007)."
   },
   {
     "id": "IDENT-006",
@@ -1673,9 +1673,9 @@
       "SEC",
       "INT"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Added during full-product gap decomposition on 2026-11-23. not implemented or maintainer-accepted; passes remains false."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Added during full-product gap decomposition on 2026-11-23. not implemented or maintainer-accepted; passes remains false.\n\nMaintainer verification (2026-12-28, mojtaba-arvin): reviewed merged module-private PRs #520 and shared integration PR #781. Saved addresses are customer-self scoped by identity, tenant, market and locale; default selection is serialized per scope; deletion preserves referenced order history; exact address retrieval is limited to the owning customer or currently assigned professional. Order creation stores immutable address snapshots, and exact addresses/coordinates are excluded from order lists and outbox payloads. Geocoding is market-capability gated with a deterministic fake and bounded idempotent runner; missing provider configuration fails closed. PR #781 exact-head CI #48947030577 and Security #48947030608 passed, including Repository Verification, PostgreSQL/browser/backup-restore E2E, production API image and CodeQL; Work Item Guard #48947028340 and Commit Identity #48947030567 passed."
   },
   {
     "id": "IDENT-009",
@@ -1697,9 +1697,9 @@
       "INT",
       "SEC"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Added during full-product gap decomposition on 2026-11-23. Optional by market; not implemented or maintainer-accepted."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Added during full-product gap decomposition on 2026-11-23. Optional by market; not implemented or maintainer-accepted.\n\nMaintainer verification (2026-12-28, mojtaba-arvin): reviewed merged provider-verifier PR #518 and shared integration PR #781. Provider assertions are verified with explicitly allowed RS256/ES256 algorithms and issuer, audience/authorized-party, subject, nonce, expiry, issued-at, not-before and key-ID checks; provider login resolves an existing link only and issues the normal opaque session, while linking requires an already authenticated identity and one-time nonce consumption. Provider-subject uniqueness prevents duplicate linking/takeover; only nonce digests are persisted. Market capability and provider configuration are required; missing configuration fails closed and no live credentials or provider activation are claimed. Tests include TestJWTIdentityVerifierValidatesGoogleRS256AndMultiAudience, TestJWTIdentityVerifierValidatesAppleES256, TestJWTIdentityVerifierRejectsInvalidClaims, TestJWTIdentityVerifierRejectsTamperingAndDisallowedAlgorithms, TestJWTIdentityVerifierFailsClosedWhenProviderKeysAreUnavailable, TestJWTIdentityVerifierSupportsConfiguredEmailProofWithoutOIDCFlow and TestPostgresIdentityNonceStoreRejectsReplay. PR #781 exact-head CI #48947030577 and Security #48947030608 passed, with Work Item Guard #48947028340 and Commit Identity #48947030567 passed."
   },
   {
     "id": "ORDER-007",
