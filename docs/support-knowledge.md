@@ -35,6 +35,6 @@ Published revisions are immutable. Corrections create a new revision; the previo
 
 ## Audit and privacy
 
-Lifecycle mutation events record actor, scope, revision, reason, before/after state and timestamps. Content bodies are not copied into audit events; the revision content hash provides integrity provenance. Read/export auditing is not enabled because no repository policy currently defines its scope or retention. No read/export endpoint is exposed by this module.
+Lifecycle mutation events (including explicit draft-revision supersession) record actor, scope, revision, reason, before/after state and timestamps. Content bodies are not copied into audit events; the revision content hash provides integrity provenance. Read/export auditing is not enabled because no repository policy currently defines its scope or retention. No read/export endpoint is exposed by this module.
 
 The module does not mutate support cases, send messages, invoke AI actions, provision provider credentials or claim production-market readiness.
