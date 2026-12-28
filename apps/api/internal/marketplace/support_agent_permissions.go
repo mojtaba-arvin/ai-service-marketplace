@@ -34,6 +34,7 @@ var supportAgentGrantableActions = map[Action]struct{}{
 	ActionSupportCaseRead: {},
 	ActionSupportEscalationManage: {},
 	ActionSupportEscalationApprove: {},
+	ActionSupportEscalationRequest: {},
 	ActionSupportTeamManage: {},
 	ActionSupportKnowledgeRead: {},
 	ActionSupportKnowledgeWrite: {},
