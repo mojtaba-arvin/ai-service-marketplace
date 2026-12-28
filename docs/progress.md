@@ -6,7 +6,7 @@
 - **Safety:** read-only agents see published revisions only; authors/reviewers/publishers can inspect current working revisions; cross-tenant IDs return not-found; search has no cache or draft fallback; retrieval storage failure is explicit unavailable; publication and audit are atomic; failed publication preserves the prior published revision.
 - **Audit boundary:** mutation events store actor, reason, revision references, policy version and content hash, not article bodies. Read/export auditing is not enabled because no repository policy defines its scope/retention. No feature acceptance field was changed by the implementation.
 - **Exact-head evidence:** PR CI #52246946115 and Security #52246946143 passed. Post-merge main CI #52247465059 passed Repository verification, PostgreSQL/browser integration, production container builds, Full Compose and final verify; post-merge Security #52247464996 passed all applicable CodeQL jobs.
-- **Follow-up:** SUP-004 is tracked by #307; its specification/feature record already exist. Shared implementation integration remains subject to a fresh #232 allocation after the separate specification reconciliation PR.
+- **Follow-up:** SUP-004 is tracked by #307; its specification/feature record were aligned by PR #1137 at `dde1815498c113bea0df5105bdb433e6f6921b37`. Shared implementation paths remain unallocated pending fresh exact-main inspection and #232 allocation.
 
 ---
 
