@@ -422,3 +422,52 @@ func TestRunRejectsModifiedAppliedMigration(t *testing.T) {
 		t.Fatalf("modified migration was unexpectedly executed: column type = %s, want integer", columnType)
 	}
 }
+
+
+func TestSupportCopilotAuditMigrationCreatesAppendOnlyMetadataTable(t *testing.T) {
+	pool, _ := migrationTestPool(t)
+	ctx := migrationTestContext(t)
+	if err := runWithPool(ctx, pool, migrationFiles, migrationDirectory(t)); err != nil {
+		t.Fatalf("apply migrations: %v", err)
+	}
+
+	var exists bool
+	if err := pool.QueryRow(ctx, "SELECT to_regclass('support_copilot_suggestion_audits') IS NOT NULL").Scan(&exists); err != nil {
+		t.Fatal(err)
+	}
+	if !exists {
+		t.Fatal("migration 095 did not create support_copilot_suggestion_audits")
+	}
+
+	for _, trigger := range []string{"support_copilot_audits_immutable", "support_copilot_audits_no_truncate"} {
+		if err := pool.QueryRow(ctx, `
+			SELECT EXISTS (
+				SELECT 1 FROM pg_trigger t
+				JOIN pg_class c ON c.oid=t.tgrelid
+				JOIN pg_namespace n ON n.oid=c.relnamespace
+				WHERE t.tgname=$1 AND n.nspname=current_schema() AND NOT t.tgisinternal
+			)
+		`, trigger).Scan(&exists); err != nil {
+			t.Fatalf("check trigger %s: %v", trigger, err)
+		}
+		if !exists {
+			t.Fatalf("migration 095 did not install %s", trigger)
+		}
+	}
+
+	for _, forbidden := range []string{"raw_prompt", "case_description", "response_draft", "raw_model_output", "customer_text"} {
+		if err := pool.QueryRow(ctx, `
+			SELECT EXISTS (
+				SELECT 1 FROM information_schema.columns
+				WHERE table_schema=current_schema()
+				  AND table_name='support_copilot_suggestion_audits'
+				  AND column_name=$1
+			)
+		`, forbidden).Scan(&exists); err != nil {
+			t.Fatalf("check forbidden audit column %s: %v", forbidden, err)
+		}
+		if exists {
+			t.Fatalf("audit table must not persist raw content column %s", forbidden)
+		}
+	}
+}

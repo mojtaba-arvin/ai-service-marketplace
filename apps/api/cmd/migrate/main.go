@@ -109,6 +109,7 @@ var migrationFiles = []string{
 	"092_academy_publish_permission.sql",
 	"093_support_knowledge_base.sql",
 	"094_support_escalation_requests.sql",
+	"095_support_copilot_suggestion_audits.sql",
 }
 
 const advisoryLockID int64 = 824713921734

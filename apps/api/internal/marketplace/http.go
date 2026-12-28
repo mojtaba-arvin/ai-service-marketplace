@@ -13,6 +13,7 @@ import (
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/adapters"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/marketconfig"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/messaging/notifications"
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/supportcopilot"
 )
 
 type SecurityTelemetry interface {
@@ -33,6 +34,7 @@ type Handler struct {
  Evidence *EvidenceService
  Privacy *PrivacyService
  SupportEscalationTemplates ApprovedTemplateResolver
+ SupportCopilot *supportcopilot.Service
  OTPCode string
  TestMode bool
  OTPPepper []byte
@@ -75,6 +77,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request) {
  if h.serveFinanceInvoices(w,r) { return }
  if h.servePublicGrowthContent(w,r) { return }
  if h.serveGrowthContent(w,r) { return }
+ if h.serveSupportCopilot(w,r) { return }
  if h.serveSupportKnowledge(w,r) { return }
  if h.serveSupportEscalation(w,r) { return }
  if h.serveProfessionalOfflineSync(w,r) { return }
