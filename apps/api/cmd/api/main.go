@@ -91,7 +91,7 @@ func configureSupportCopilot(store *marketplace.Store, appEnv string) (*supportc
 	minConfidence := 0.6
 	if raw := strings.TrimSpace(os.Getenv("SUPPORT_COPILOT_MIN_CONFIDENCE")); raw != "" {
 		minConfidence, err = strconv.ParseFloat(raw, 64)
-		if err != nil || minConfidence <= 0 || minConfidence > 1 {
+		if err != nil || !(minConfidence > 0 && minConfidence <= 1) {
 			return nil, errors.New("SUPPORT_COPILOT_MIN_CONFIDENCE must be greater than 0 and at most 1")
 		}
 	}
