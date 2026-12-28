@@ -1,7 +1,7 @@
 # M7 and M9 — Trust, Safety and Support Specification
 
-**Feature IDs:** TRUST-001–TRUST-004, SUP-001–SUP-002  
-**Status:** SUP-001 support case lifecycle and SUP-002 append-only support action audit are implemented and maintainer-accepted via Issue #1020 (2026-12-26). TRUST-002 incident intake/reviewer workflow, private evidence upload/retrieval, and separately authorized retention/legal-hold management are implemented; retryable byte deletion, backup coordination and operational recovery remain incomplete. TRUST-008 credential-review integration is implemented on PR #1108 and awaits exact-head CI and merge; implementation merge is not feature acceptance. Dispute workflow and privacy-contact capabilities remain incomplete.
+**Feature IDs:** TRUST-001–TRUST-004, SUP-001–SUP-004  
+**Status:** SUP-001 support case lifecycle and SUP-002 append-only support action audit are implemented and maintainer-accepted via Issue #1020 (2026-12-26). SUP-003 implementation is merged in PR #1136 at `9351530c55228b1b041b1c13e43b670658b0d2c7` with exact-head and post-merge CI/Security passing; feature-list acceptance remains pending separate maintainer acceptance. SUP-004 has a defined specification and feature record; implementation integration is tracked by Issue #307. TRUST-002 incident intake/reviewer workflow, private evidence upload/retrieval, and separately authorized retention/legal-hold management are implemented; retryable byte deletion, backup coordination and operational recovery remain incomplete. TRUST-008 credential-review integration is implemented on PR #1108 and awaits exact-head CI and merge; implementation merge is not feature acceptance. Dispute workflow and privacy-contact capabilities remain incomplete.
 
 ## Ownership
 
