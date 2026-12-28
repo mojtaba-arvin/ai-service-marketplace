@@ -64,7 +64,7 @@ func TestIncidentReportOrderParticipantPrivacyPostgres(t *testing.T) {
 		"018_dispatch_offers.sql", "022_identity_memberships.sql",
 		"023_order_tenant_scope.sql", "031_operator_action_grants.sql",
 		"032_operator_permission_event_integrity.sql", "033_incident_report_intake.sql", "034_incident_reviewer_workflow.sql", "035_private_incident_evidence.sql", "036_ledger_truncate_guard.sql", "037_incident_evidence_lifecycle.sql", "038_incident_evidence_deletion.sql", "039_incident_evidence_orphan_inventory.sql",
-	}
+	"096_order_lifecycle_state_machine.sql",}
 	for _, name := range migrations {
 		raw, readErr := os.ReadFile(filepath.Join("..", "..", "migrations", name))
 		if readErr != nil {
