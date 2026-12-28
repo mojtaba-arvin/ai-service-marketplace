@@ -324,7 +324,7 @@ func (s SupportEscalationService) GenerateCandidates(ctx context.Context, limit 
 }
 
 func escalationOperatorRequestKey(request EscalationRequest) string {
-	payload := fmt.Sprintf("operator-escalation-request\\x00%s\\x00%s\\x00%s", request.TenantID, request.ActorID, request.IdempotencyKey)
+	payload := fmt.Sprintf("operator-escalation-request\x00%s\x00%s\x00%s", request.TenantID, request.ActorID, request.IdempotencyKey)
 	sum := sha256.Sum256([]byte(payload))
 	return hex.EncodeToString(sum[:])
 }
