@@ -226,10 +226,10 @@ func TestDispatchCandidatesRequireAllEligibilityAndAvailabilityGatesPostgres(t *
 	if _,err=store.AcceptDispatchOffer(ctx,proB,offers[0].ID);!errors.Is(err,ErrProviderUnavailable) {
 		t.Fatalf("offer acceptance after verification revocation must fail closed: %v",err)
 	}
-	var orderStatus string
+	var revocationOrderStatus string
 	var assignedProviderID *string
-	if err=pool.QueryRow(ctx,`SELECT status,assigned_provider_id FROM orders WHERE id=$1`,revokeOrder.ID).Scan(&orderStatus,&assignedProviderID);err!=nil { t.Fatal(err) }
-	if orderStatus!="requested" || assignedProviderID!=nil { t.Fatalf("failed acceptance changed order assignment: status=%q assigned=%v",orderStatus,assignedProviderID) }
+	if err=pool.QueryRow(ctx,`SELECT status,assigned_provider_id FROM orders WHERE id=$1`,revokeOrder.ID).Scan(&revocationOrderStatus,&assignedProviderID);err!=nil { t.Fatal(err) }
+	if revocationOrderStatus!="requested" || assignedProviderID!=nil { t.Fatalf("failed acceptance changed order assignment: status=%q assigned=%v",revocationOrderStatus,assignedProviderID) }
 	var assignmentCount,bookingCount int
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM dispatch_assignments WHERE order_id=$1`,revokeOrder.ID).Scan(&assignmentCount);err!=nil { t.Fatal(err) }
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM provider_bookings WHERE order_id=$1 AND status='booked'`,revokeOrder.ID).Scan(&bookingCount);err!=nil { t.Fatal(err) }
