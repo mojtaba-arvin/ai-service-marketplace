@@ -820,9 +820,9 @@
     "nature": [
       "DX"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Implementation merged (PR #28, PR #45, and PR #51). passes remains false."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Implementation merged (PR #28, PR #45, and PR #51). passes remains false.\n\nMaintainer-accepted 2026-12-28 in Issue #1134 after reviewing the market configuration contract and current-main evidence. The implementation validates market, locale, currency, IANA timezone and policy version; rejects invalid/duplicate configuration; resolves exact market/locale pairs; and fails closed for unknown or disabled markets. Current main SHA 2ab346c029969d0285501c40c351fec8b0b43b4a passed exact-main CI #52227094626 (Repository Verification, PostgreSQL/browser integration, applicable production image builds and required verify gate) and Security #52227094599. No live market activation or adopter data readiness is implied."
   },
   {
     "id": "PLAT-002",
