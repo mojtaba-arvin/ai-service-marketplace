@@ -120,12 +120,13 @@ func canTransitionOrderLifecycle(from, to OrderLifecycleState, role Role) bool {
 
 // setOrderLifecycleAuditContext supplies the transaction-local metadata
 // checked by the database guards on lifecycle state and audit writes.
-func setOrderLifecycleAuditContext(ctx context.Context, tx pgx.Tx, tenantID string, actor Actor, reasonCode string) error {
+func setOrderLifecycleAuditContext(ctx context.Context, tx pgx.Tx, tenantID string, actor Actor, fromState, reasonCode string) error {
 	settings := []struct{ key, value string }{
 		{"app.order_lifecycle_transition", "enabled"},
 		{"app.order_lifecycle_tenant_id", tenantID},
 		{"app.order_lifecycle_actor_id", actor.SubjectID},
 		{"app.order_lifecycle_actor_role", string(actor.Role)},
+		{"app.order_lifecycle_from_state", fromState},
 		{"app.order_lifecycle_reason", reasonCode},
 	}
 	for _, setting := range settings {
@@ -191,7 +192,7 @@ func recordOrderLifecycleTransitionTx(
 		if hasAudit {
 			return ErrStaleOrderLifecycleTransition
 		}
-		if err = setOrderLifecycleAuditContext(ctx, tx, tenantID, actor, reasonCode); err != nil {
+		if err = setOrderLifecycleAuditContext(ctx, tx, tenantID, actor, "", reasonCode); err != nil {
 			return err
 		}
 		if currentValue == "" {
@@ -223,7 +224,7 @@ func recordOrderLifecycleTransitionTx(
 	if currentValue == "" {
 		return ErrInvalidOrderLifecycleTransition
 	}
-	if err = setOrderLifecycleAuditContext(ctx, tx, tenantID, actor, reasonCode); err != nil {
+	if err = setOrderLifecycleAuditContext(ctx, tx, tenantID, actor, currentValue, reasonCode); err != nil {
 		return err
 	}
 	tag, err := tx.Exec(ctx, `
