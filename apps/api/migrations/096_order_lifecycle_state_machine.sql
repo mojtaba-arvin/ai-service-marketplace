@@ -247,6 +247,13 @@ BEGIN
        OR NEW.reason_code IS DISTINCT FROM current_setting('app.order_lifecycle_reason',true) THEN
         RAISE EXCEPTION 'order lifecycle audit rows must be written by the guarded transition helper';
     END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM orders o
+        WHERE o.id=NEW.order_id AND o.tenant_id=NEW.tenant_id
+          AND o.internal_state=NEW.to_state
+    ) THEN
+        RAISE EXCEPTION 'order lifecycle audit target must match the order internal state';
+    END IF;
     RETURN NEW;
 END $fn$;
 
