@@ -122,4 +122,14 @@ func TestSupportKnowledgeOpenAPIContractIncludesTenantAndPlatformLifecycle(t *te
 	}
 	checkEnum("SupportAgentPermissionGrantRequest", []string{"support:knowledge:read","support:knowledge:write","support:knowledge:review","support:knowledge:publish"})
 	checkEnum("OperatorPermissionGrantRequest", []string{"support:knowledge:platform:manage"})
+
+	revisionRequest := schemas["SupportKnowledgeRevisionRequest"].(map[string]any)
+	required := revisionRequest["required"].([]any)
+	hasExpectedRevision := false
+	for _, field := range required {
+		if field == "expected_current_revision_no" { hasExpectedRevision = true; break }
+	}
+	if !hasExpectedRevision {
+		t.Error("revision creation must require expected_current_revision_no")
+	}
 }
