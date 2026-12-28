@@ -1,3 +1,15 @@
+## 2026-12-28 — SUP-003 approved support knowledge base
+
+- **Issue / PR:** #305 / #1136; Issue #305 closed after exact-main verification.
+- **Merge:** `9351530c55228b1b041b1c13e43b670658b0d2c7` on `main`; canonical execution branch `work/issue-305-execution` was automatically deleted.
+- **Implementation:** tenant-private and platform-scoped versioned articles; explicit support-agent and platform grants; independent review and publication; self-approval prevention; immutable published revisions; optimistic expected-revision writes; explicit supersession audit; retirement; published-only market/locale retrieval; module-owned `SupportKnowledgeRetriever` boundary; no-store HTTP routes and OpenAPI contracts.
+- **Safety:** read-only agents see published revisions only; authors/reviewers/publishers can inspect current working revisions; cross-tenant IDs return not-found; search has no cache or draft fallback; retrieval storage failure is explicit unavailable; publication and audit are atomic; failed publication preserves the prior published revision.
+- **Audit boundary:** mutation events store actor, reason, revision references, policy version and content hash, not article bodies. Read/export auditing is not enabled because no repository policy defines its scope/retention. No feature acceptance field was changed by the implementation.
+- **Exact-head evidence:** PR CI #52246946115 and Security #52246946143 passed. Post-merge main CI #52247465059 passed Repository verification, PostgreSQL/browser integration, production container builds, Full Compose and final verify; post-merge Security #52247464996 passed all applicable CodeQL jobs.
+- **Follow-up:** SUP-004 is tracked by #307; its specification/feature record already exist. Shared implementation integration remains subject to a fresh #232 allocation after the separate specification reconciliation PR.
+
+---
+
 ## 2026-12-27 — DISP-006 configured ranking and fairness
 
 - **Issue / PR:** #331 / Draft PR #1113 on `work/issue-331-execution`.
