@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/supportcopilot"
 )
 
 func TestSupportCopilotHTTPDisabledInferenceIsAuditedAndNoStore(t *testing.T) {
@@ -81,5 +83,70 @@ func TestSupportCopilotOpenAPIContract(t *testing.T) {
 		if !strings.Contains(strings.ToLower(description), phrase) {
 			t.Errorf("OpenAPI description omits safety boundary %q", phrase)
 		}
+	}
+}
+
+
+type noCallSupportCopilotModel struct { called bool }
+func (m *noCallSupportCopilotModel) Generate(context.Context,supportcopilot.ModelInput)(supportcopilot.ModelOutput,error) {
+	m.called=true
+	return supportcopilot.ModelOutput{},nil
+}
+
+func TestSupportCopilotNoGroundingAbstainsWithoutMutatingCase(t *testing.T) {
+	handler,token:=supportKnowledgeHTTPFixture(t)
+	ctx,cancel:=context.WithTimeout(context.Background(),30*time.Second)
+	defer cancel()
+	migration,err:=os.ReadFile(filepath.Join("..","..","migrations","095_support_copilot_suggestion_audits.sql"))
+	if err!=nil { t.Fatal(err) }
+	if _,err=execMigrationScript(ctx,handler.Store.DB,migration);err!=nil { t.Fatalf("apply audit migration: %v",err) }
+	requesterID:=newTestIdentity(t,ctx,handler.Store.DB)
+	caseID:="copilot-no-grounding-"+newTestID(t)
+	if _,err=handler.Store.DB.Exec(ctx,`
+		INSERT INTO support_cases
+			(id,tenant_id,requester_identity_id,market_code,locale,category,priority,status,title,description,sla_due_at)
+		VALUES($1,$2,$3,'OM','en','billing','normal','open','Unmatched product question','No published article covers this question.',now()+interval '1 day')
+	`,caseID,handler.DefaultTenantID,requesterID);err!=nil { t.Fatal(err) }
+	var beforeStatus,beforePriority string
+	var beforeAssignee *string
+	var beforeSLA,beforeUpdated time.Time
+	if err=handler.Store.DB.QueryRow(ctx,`
+		SELECT status,priority,assigned_support_identity_id,sla_due_at,updated_at
+		FROM support_cases WHERE id=$1
+	`,caseID).Scan(&beforeStatus,&beforePriority,&beforeAssignee,&beforeSLA,&beforeUpdated);err!=nil { t.Fatal(err) }
+	model:=&noCallSupportCopilotModel{}
+	handler.SupportCopilot=&supportcopilot.Service{
+		Repository:SupportCopilotRepository{Store:handler.Store},
+		Policy:supportcopilot.StaticInferencePolicy{Enabled:true,Decision:"test-explicit-policy"},
+		Redactor:supportcopilot.RegexRedactor{},Model:model,Timeout:time.Second,MinConfidence:0.6,
+	}
+	response:=callSupportKnowledgeHTTP(handler,token,http.MethodPost,supportCopilotCasePrefix+caseID+"/copilot/suggestion","")
+	if response.Code!=http.StatusOK || response.Header().Get("Cache-Control")!="private, no-store" {
+		t.Fatalf("no-grounding route failed: status=%d headers=%v body=%s",response.Code,response.Header(),response.Body.String())
+	}
+	var suggestion supportcopilot.Suggestion
+	if err=json.Unmarshal(response.Body.Bytes(),&suggestion);err!=nil { t.Fatal(err) }
+	if !suggestion.Abstained || !suggestion.RequiresHumanReview || suggestion.ResponseDraft!="" || suggestion.SuggestedNextStep!="" {
+		t.Fatalf("no-grounding result was not an abstention: %+v",suggestion)
+	}
+	if model.called { t.Fatal("model was called without approved published evidence") }
+	var afterStatus,afterPriority string
+	var afterAssignee *string
+	var afterSLA,afterUpdated time.Time
+	if err=handler.Store.DB.QueryRow(ctx,`
+		SELECT status,priority,assigned_support_identity_id,sla_due_at,updated_at
+		FROM support_cases WHERE id=$1
+	`,caseID).Scan(&afterStatus,&afterPriority,&afterAssignee,&afterSLA,&afterUpdated);err!=nil { t.Fatal(err) }
+	if beforeStatus!=afterStatus || beforePriority!=afterPriority || beforeSLA!=afterSLA || !beforeUpdated.Equal(afterUpdated) ||
+		(beforeAssignee==nil)!=(afterAssignee==nil) || (beforeAssignee!=nil && *beforeAssignee!=*afterAssignee) {
+		t.Fatalf("copilot changed support case state: before=%q/%q/%v/%v/%v after=%q/%q/%v/%v/%v",
+			beforeStatus,beforePriority,beforeAssignee,beforeSLA,beforeUpdated,
+			afterStatus,afterPriority,afterAssignee,afterSLA,afterUpdated)
+	}
+	var outcome string
+	if err=handler.Store.DB.QueryRow(ctx,`
+		SELECT outcome FROM support_copilot_suggestion_audits WHERE tenant_id=$1 AND case_id=$2 ORDER BY id DESC LIMIT 1
+	`,handler.DefaultTenantID,caseID).Scan(&outcome);err!=nil || outcome!="no_grounding" {
+		t.Fatalf("no-grounding audit missing: outcome=%q err=%v",outcome,err)
 	}
 }
