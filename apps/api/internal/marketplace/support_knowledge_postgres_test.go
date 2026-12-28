@@ -104,7 +104,7 @@ func TestSupportKnowledgeLifecycleTenantIsolationAndProvenance(t *testing.T) {
 	if _, err = pool.Exec(ctx, "UPDATE support_knowledge_revisions SET body='tampered' WHERE article_id=$1 AND revision_no=1", article.ID); err == nil {
 		t.Fatal("published revision must be immutable")
 	}
-	if _, _, err = store.CreateSupportKnowledgeRevision(ctx, author, false, article.ID, "Refund status update",
+	if _, _, err = store.CreateSupportKnowledgeRevision(ctx, author, false, article.ID, 1, "Refund status update",
 		"Use the approved refund status workflow and record the resolution.", "create corrected guidance"); err != nil {
 		t.Fatalf("create correction revision: %v", err)
 	}
@@ -181,7 +181,7 @@ func TestSupportKnowledgeTenantAndPlatformVisibility(t *testing.T) {
 	if err != nil || len(results) != 0 {
 		t.Fatalf("tenant content leaked across tenants: %+v %v", results, err)
 	}
-	if _, _, err = store.CreateSupportKnowledgeRevision(ctx, otherActor, false, tenantArticle.ID, "Cross tenant edit",
+	if _, _, err = store.CreateSupportKnowledgeRevision(ctx, otherActor, false, tenantArticle.ID, 1, "Cross tenant edit",
 		"Attempt to edit a different tenant article.", "attempt cross tenant modification"); !errors.Is(err, ErrSupportKnowledgeNotFound) {
 		t.Fatalf("cross-tenant article mutation must be denied: %v", err)
 	}
