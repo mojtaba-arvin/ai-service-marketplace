@@ -637,7 +637,7 @@ func (s *Store) GetSupportKnowledgeArticle(ctx context.Context, actor Actor, pla
 			return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, fmt.Errorf("%w: %v", ErrSupportKnowledgeUnavailable, err)
 		}
 		if article.Scope != supportKnowledgePlatformScope {
-			return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, ErrForbidden
+			return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, ErrSupportKnowledgeNotFound
 		}
 		revisionNo = article.CurrentRevisionNo
 	} else {
