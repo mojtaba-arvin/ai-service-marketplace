@@ -204,6 +204,7 @@ func (a postgresProfessionalOfflineApplier) Apply(ctx context.Context, principal
 		if tag.RowsAffected() != 1 {
 			return a.finishOfflineCommand(ctx, tx, rowID, "conflict", "stale_order", professionaloffline.ErrStaleOrder)
 		}
+		if err=recordOrderLifecycleTransitionTx(ctx,tx,actor,command.OrderID,OrderLifecycleInProgress,"professional_started_offline");err!=nil { return nil,err }
 		eventData, marshalErr := json.Marshal(map[string]string{"order_id":command.OrderID,"from":"accepted","to":"in_progress"})
 		if marshalErr != nil { return nil, marshalErr }
 		eventID, idErr := newID()
