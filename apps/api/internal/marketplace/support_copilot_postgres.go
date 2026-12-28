@@ -71,7 +71,7 @@ func (r SupportCopilotRepository) VerifyPublished(ctx context.Context, actor sup
 	}
 	marketActor := Actor{SubjectID: actor.IdentityID, TenantID: actor.TenantID, Role: RoleSupport}
 	current, err := r.Store.VerifyPublishedSupportKnowledgeEvidence(ctx, marketActor, caseData.MarketCode, caseData.Locale, SupportKnowledgeSearchResult{
-		ArticleID: evidence.ArticleID, RevisionNo: int(evidence.RevisionNo), Scope: evidence.Scope,
+		ArticleID: evidence.ArticleID, RevisionNo: evidence.RevisionNo, Scope: evidence.Scope,
 		MarketCode: evidence.MarketCode, Locale: evidence.Locale, Category: evidence.Category,
 		Title: evidence.Title, Body: evidence.Body, PolicyVersion: evidence.PolicyVersion,
 	})
@@ -204,7 +204,7 @@ func (s *Store) VerifyPublishedSupportKnowledgeEvidence(ctx context.Context, act
 	if err = authorizeSupportKnowledgeTx(ctx, tx, actor, ActionSupportKnowledgeRead); err != nil {
 		return SupportKnowledgeSearchResult{}, err
 	}
-	if err = validateSupportKnowledgeMarketTx(ctx, tx, marketCode, locale); err != nil {
+	if _, err = validateSupportKnowledgeMarketTx(ctx, tx, marketCode, locale); err != nil {
 		return SupportKnowledgeSearchResult{}, err
 	}
 	var tenantID string
