@@ -357,6 +357,9 @@ func (s *Service) Suggest(ctx context.Context, actor Actor, caseID string) (Sugg
 	}
 	modelCtx, cancel := context.WithTimeout(ctx, timeout)
 	modelOutput, modelErr := s.Model.Generate(modelCtx, input)
+	if modelErr == nil {
+		modelErr = modelCtx.Err()
+	}
 	cancel()
 	if modelErr != nil || strings.TrimSpace(modelOutput.Provider) == "" ||
 		strings.TrimSpace(modelOutput.Name) == "" || strings.TrimSpace(modelOutput.Version) == "" {
