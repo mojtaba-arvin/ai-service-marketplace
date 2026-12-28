@@ -136,8 +136,9 @@ func setOrderLifecycleAuditContext(ctx context.Context, tx pgx.Tx, tenantID stri
 	return nil
 }
 
-// recordOrderLifecycleTransitionTx is the only application write path for the
-// internal lifecycle column. It locks the order, validates tenant/state/role,
+// recordOrderLifecycleTransitionTx is the only application transition write
+// path for the internal lifecycle column. The insert trigger only projects the
+// legacy-compatible initial state. This helper locks the order and validates tenant/state/role,
 // and appends the audit row in the same transaction. It never mutates the
 // public status or emits an outbox event.
 func recordOrderLifecycleTransitionTx(
