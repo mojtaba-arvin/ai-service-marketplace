@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestSupportKnowledgeValidationAndHash(t *testing.T) {
@@ -55,5 +57,23 @@ func TestSupportKnowledgeStoreFailsClosedWithoutDatabase(t *testing.T) {
 	_, err := store.SearchPublishedSupportKnowledge(context.Background(),Actor{SubjectID:"support",TenantID:"tenant-a",Role:RoleSupport},false,"OM","en","support policy",10)
 	if !errors.Is(err,ErrSupportKnowledgeUnavailable) {
 		t.Fatalf("missing database must fail closed, got %v",err)
+	}
+}
+
+
+func TestSupportKnowledgeRetrievalReportsUnavailableWhenDatabasePoolIsClosed(t *testing.T) {
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, "postgres://postgres:postgres@127.0.0.1:1/marketplace?connect_timeout=1")
+	if err != nil {
+		t.Fatalf("create closed-pool fixture: %v", err)
+	}
+	pool.Close()
+	store := &Store{DB: pool}
+	actor := Actor{SubjectID: "support", TenantID: "tenant-a", Role: RoleSupport}
+	if _, err = store.SearchPublishedSupportKnowledge(ctx, actor, false, "OM", "en", "support policy", 10); !errors.Is(err, ErrSupportKnowledgeUnavailable) {
+		t.Fatalf("closed database must return explicit unavailable, got %v", err)
+	}
+	if _, _, err = store.GetSupportKnowledgeArticle(ctx, actor, false, "article-1"); !errors.Is(err, ErrSupportKnowledgeUnavailable) {
+		t.Fatalf("closed database detail read must return explicit unavailable, got %v", err)
 	}
 }
