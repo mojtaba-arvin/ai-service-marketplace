@@ -499,6 +499,13 @@ func (s *Store) PublishSupportKnowledgeRevision(ctx context.Context, actor Actor
 	if revision.Status != "approved" || revision.ReviewerIdentityID == "" || revision.ReviewerIdentityID == revision.AuthorIdentityID {
 		return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, ErrSupportKnowledgeConflict
 	}
+	currentPolicyVersion, policyErr := validateSupportKnowledgeMarketTx(ctx, tx, article.MarketCode, article.Locale)
+	if policyErr != nil {
+		return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, policyErr
+	}
+	if currentPolicyVersion != revision.PolicyVersion {
+		return SupportKnowledgeArticle{}, SupportKnowledgeRevision{}, ErrSupportKnowledgeConflict
+	}
 	revision, err = scanSupportKnowledgeRevision(tx.QueryRow(ctx, `
 		UPDATE support_knowledge_revisions
 		SET status='published',publisher_identity_id=$3,published_at=now()
