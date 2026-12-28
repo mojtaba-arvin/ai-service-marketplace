@@ -207,9 +207,10 @@ func TestSupportCopilotRejectsInactiveSupportAgentAndRevokedCaseGrant(t *testing
 			VALUES($1,$2,$3,'OM','en','billing','normal','open','Private case','Private customer description.',now()+interval '1 day')
 		`,caseID,handler.DefaultTenantID,requesterID);err!=nil { t.Fatal(err) }
 		if _,err=handler.Store.DB.Exec(ctx,`
-			UPDATE support_agent_action_grants SET revoked_at=now()
+			UPDATE support_agent_action_grants
+			SET revoked_at=now(),revoked_by_identity_id=$3,revoke_reason='copilot test grant revoked'
 			WHERE tenant_id=$1 AND identity_id=$2 AND action='support:case:read' AND revoked_at IS NULL
-		`,handler.DefaultTenantID,principal.IdentityID);err!=nil { t.Fatal(err) }
+		`,handler.DefaultTenantID,principal.IdentityID,requesterID);err!=nil { t.Fatal(err) }
 		response:=callSupportKnowledgeHTTP(handler,token,http.MethodPost,supportCopilotCasePrefix+caseID+"/copilot/suggestion","")
 		if response.Code!=http.StatusNotFound { t.Fatalf("revoked case-read grant status=%d body=%s",response.Code,response.Body.String()) }
 	})
