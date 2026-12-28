@@ -4,8 +4,8 @@
 **Current protected main (2026-12-28):** `main` — `dde1815498c113bea0df5105bdb433e6f6921b37`  
 **Verified migration registry:** migrations 001–093 are present on main; `apps/api/cmd/migrate/main.go` registers the full set. PR #305 migration 093 passed exact-head and post-merge PostgreSQL/browser verification.  
 **Recent merged shared slices:** #753 invoice HTTP integration (PR #1132, merge `817f6c`), #305 SUP-003 support knowledge integration (PR #1136, merge `9351530`), and #307 SUP-004 specification reconciliation (PR #1137, merge `dde1815`). Their branches were automatically deleted.  
-**Live branch inventory:** `main` plus `docs/issue-307`; the latter is a feature-ledger/spec-note-only branch. There is no active shared implementation branch or open implementation PR.  
-**Current docs-only allocation:** #307 on `docs/issue-307` owns `feature_list.json` notes only (no `passes`/`verified_by` changes), `docs/specs/trust-and-safety.md`, `docs/progress.md` and this queue.  
+**Live branch inventory:** `main`, invalid closed-PR ref `docs/issue-307` (cleanup pending Gateway GH-005), and active docs-only ref `docs/issue-307-sup-004-specification-reconciliation` for PR #1139. There is no active shared implementation branch or open implementation PR.  
+**Current docs-only allocation:** PR #1139 for #307 on `docs/issue-307-sup-004-specification-reconciliation` owns `feature_list.json` notes only (no `passes`/`verified_by` changes), `docs/specs/trust-and-safety.md`, `docs/progress.md` and this queue.  
 **Next shared implementation candidate:** #307 / SUP-004 support escalation workflow. Its feature record/specification and module-private service PR #582 already exist. Existing persistence migrations 046 (escalation) and 050 (support teams) are present; no next migration number is assigned yet. Shared implementation paths must be allocated only after this docs branch merges and #232 re-reads exact main, migration files/runner, fixtures, grants/action allowlists, route registry, OpenAPI and dependency graph.  
 **Policy:** one shared migration/HTTP registration/OpenAPI integration at a time; module-private work may proceed in parallel only outside coordinator-owned paths.
 
@@ -234,3 +234,8 @@ This section supersedes all earlier "next allocation" and reservation checkpoint
 - The active `docs/issue-307` branch is limited to feature-ledger notes and specification/progress/queue reconciliation; it does not contain implementation code.
 - SUP-004 has a detailed spec and a module-private service (PR #582). Existing migrations 046 and 050 already provide policy/candidate/team persistence. A new migration is not assumed; any additive schema change must be justified by the exact live schema and allocated by #232.
 - After this docs branch merges, #232 must re-read current main and allocate the exact Postgres repository, transaction/auth, outbox, route/OpenAPI and test paths before implementation begins.
+
+
+## Branch cleanup note — 2026-12-28
+
+The first feature-ledger branch attempt `docs/issue-307` was rejected by the repository's canonical branch validator (expected `<type>/issue-<number>-<lowercase-kebab-slug>`) and PR #1138 was closed without merging. The ref is confirmed not to be the default branch and not covered by the repository's only active ruleset (`main` protection). Workflow output explicitly directs cleanup through Gateway GH-005; Gateway is not available in this ChatGPT connection, so the exact ref/SHA is recorded for that operation. Valid replacement work is on `docs/issue-307-sup-004-specification-reconciliation` in PR #1139.
