@@ -246,6 +246,95 @@ func (s *Store) CreateProfessionalInvoiceRequest(
 	return s.createInvoiceSnapshot(ctx, actor, input, sourceAttributionID, paymentOperationID, sourceJournalID, true)
 }
 
+// invoiceSourceForProfessional derives the invoice source only for the
+// active, verified professional currently assigned to the exact order. The
+// subsequent CreateProfessionalInvoiceRequest call rechecks assignment and
+// source invariants in its own transaction before persisting the snapshot.
+func (s *Store) invoiceSourceForProfessional(
+	ctx context.Context,
+	actor Actor,
+	orderID string,
+) (InvoiceSourceSnapshot, string, string, string, string, error) {
+	orderID = strings.TrimSpace(orderID)
+	if actor.Role != RoleProfessional || strings.TrimSpace(actor.SubjectID) == "" ||
+		strings.TrimSpace(actor.TenantID) == "" || orderID == "" {
+		return InvoiceSourceSnapshot{}, "", "", "", "", ErrForbidden
+	}
+	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return InvoiceSourceSnapshot{}, "", "", "", "", err
+	}
+	defer tx.Rollback(ctx)
+	if err = authorizeMembershipTx(ctx, tx, actor, RoleProfessional); err != nil {
+		return InvoiceSourceSnapshot{}, "", "", "", "", err
+	}
+
+	var customerID, priceVersionID, orderCurrency, marketCode string
+	var priceCurrency, serviceCode string
+	var orderAmount, priceAmount int64
+	err = tx.QueryRow(ctx, `
+		SELECT o.customer_id,o.price_version_id,o.amount_minor,o.currency,o.country_code::text,
+		       v.amount_minor,v.currency,m.service_code
+		FROM orders o
+		JOIN provider_profiles p
+		  ON p.id=o.assigned_provider_id AND p.identity_id=$3 AND p.tenant_id=o.tenant_id
+		 AND p.active=true AND p.verified_at IS NOT NULL
+		JOIN service_price_versions v ON v.id=o.price_version_id
+		JOIN service_price_menus m ON m.id=v.menu_id
+		WHERE o.id=$1 AND o.tenant_id=$2
+		FOR SHARE OF o,p,v,m
+	`, orderID, actor.TenantID, actor.SubjectID).Scan(
+		&customerID, &priceVersionID, &orderAmount, &orderCurrency, &marketCode,
+		&priceAmount, &priceCurrency, &serviceCode,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return InvoiceSourceSnapshot{}, "", "", "", "", ErrForbidden
+	}
+	if err != nil {
+		return InvoiceSourceSnapshot{}, "", "", "", "", err
+	}
+
+	var attributionID, paymentOperationID, journalID, attributionCurrency, attributionMarket string
+	var attributedAmount int64
+	err = tx.QueryRow(ctx, `
+		SELECT id,operation_id,journal_id,amount_minor,currency,market_code
+		FROM payment_order_attributions
+		WHERE tenant_id=$1 AND order_id=$2
+		FOR SHARE
+	`, actor.TenantID, orderID).Scan(
+		&attributionID, &paymentOperationID, &journalID, &attributedAmount,
+		&attributionCurrency, &attributionMarket,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return InvoiceSourceSnapshot{}, "", "", "", "", ErrInvoiceSourceMismatch
+	}
+	if err != nil {
+		return InvoiceSourceSnapshot{}, "", "", "", "", err
+	}
+	if customerID == "" || priceVersionID == "" || serviceCode == "" || marketCode == "" ||
+		orderAmount <= 0 || orderAmount != priceAmount || orderAmount != attributedAmount ||
+		orderCurrency != priceCurrency || orderCurrency != attributionCurrency ||
+		marketCode != attributionMarket || attributionID == "" || paymentOperationID == "" || journalID == "" {
+		return InvoiceSourceSnapshot{}, "", "", "", "", ErrInvoiceSourceMismatch
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return InvoiceSourceSnapshot{}, "", "", "", "", err
+	}
+	source := InvoiceSourceSnapshot{
+		TenantID: actor.TenantID, CustomerReference: customerID, OrderID: orderID,
+		PriceVersionID: priceVersionID, OrderAmountMinor: orderAmount, OrderCurrency: orderCurrency,
+		PriceAmountMinor: priceAmount, PriceCurrency: priceCurrency,
+		LedgerBillableAmountMinor: attributedAmount, LedgerCurrency: attributionCurrency,
+		LedgerSemantics: InvoiceLedgerSemanticsVerifiedOrderCaptureBillable,
+		LedgerJournalIDs: []string{journalID}, PaymentOperationIDs: []string{paymentOperationID},
+		Lines: []InvoiceLineInput{{
+			SourceLineID: priceVersionID, Position: 0, Description: serviceCode,
+			Quantity: 1, UnitMinor: priceAmount, Currency: priceCurrency,
+		}},
+	}
+	return source, marketCode, attributionID, paymentOperationID, journalID, nil
+}
+
 func (s *Store) createInvoiceSnapshot(
 	ctx context.Context,
 	actor Actor,
@@ -476,6 +565,124 @@ func (s *Store) GetInvoiceSnapshot(ctx context.Context, actor Actor, invoiceID s
 		return InvoiceRecord{}, err
 	}
 	return record, nil
+}
+
+// GetProfessionalInvoiceSnapshot returns a snapshot only while the
+// authenticated professional remains active, verified, and assigned to the
+// exact source order. Cross-tenant and unassigned IDs are indistinguishable
+// from missing invoices.
+func (s *Store) GetProfessionalInvoiceSnapshot(ctx context.Context, actor Actor, invoiceID string) (InvoiceRecord, error) {
+	if actor.Role != RoleProfessional || strings.TrimSpace(actor.SubjectID) == "" ||
+		strings.TrimSpace(actor.TenantID) == "" || strings.TrimSpace(invoiceID) == "" {
+		return InvoiceRecord{}, ErrInvoiceNotFound
+	}
+	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return InvoiceRecord{}, err
+	}
+	defer tx.Rollback(ctx)
+	if err = authorizeMembershipTx(ctx, tx, actor, RoleProfessional); err != nil {
+		return InvoiceRecord{}, err
+	}
+	var matchedID string
+	err = tx.QueryRow(ctx, `
+		SELECT f.id
+		FROM finance_invoices f
+		JOIN orders o ON o.id=f.order_id AND o.tenant_id=f.tenant_id
+		JOIN provider_profiles p
+		  ON p.id=o.assigned_provider_id AND p.tenant_id=o.tenant_id
+		 AND p.identity_id=$3 AND p.active=true AND p.verified_at IS NOT NULL
+		WHERE f.id=$1 AND f.tenant_id=$2
+		FOR SHARE OF f,o,p
+	`, invoiceID, actor.TenantID, actor.SubjectID).Scan(&matchedID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return InvoiceRecord{}, ErrInvoiceNotFound
+	}
+	if err != nil {
+		return InvoiceRecord{}, err
+	}
+	record, err := getInvoiceSnapshotTx(ctx, tx, actor.TenantID, matchedID)
+	if err != nil {
+		return InvoiceRecord{}, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return InvoiceRecord{}, err
+	}
+	return record, nil
+}
+
+// ListProfessionalInvoiceSnapshots returns all immutable versions and linked
+// corrections for orders currently assigned to the active, verified
+// professional. It never grants tenant-wide Finance invoice visibility.
+func (s *Store) ListProfessionalInvoiceSnapshots(ctx context.Context, actor Actor, limit int) ([]InvoiceRecord, error) {
+	if actor.Role != RoleProfessional || strings.TrimSpace(actor.SubjectID) == "" ||
+		strings.TrimSpace(actor.TenantID) == "" {
+		return nil, ErrForbidden
+	}
+	if limit < 1 || limit > 100 {
+		return nil, ErrInvoiceInvalid
+	}
+	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	if err = authorizeMembershipTx(ctx, tx, actor, RoleProfessional); err != nil {
+		return nil, err
+	}
+	var providerID string
+	err = tx.QueryRow(ctx, `
+		SELECT id FROM provider_profiles
+		WHERE tenant_id=$1 AND identity_id=$2 AND active=true AND verified_at IS NOT NULL
+		FOR SHARE
+	`, actor.TenantID, actor.SubjectID).Scan(&providerID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrForbidden
+	}
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, `
+		SELECT f.id
+		FROM finance_invoices f
+		JOIN orders o ON o.id=f.order_id AND o.tenant_id=f.tenant_id
+		JOIN provider_profiles p
+		  ON p.id=o.assigned_provider_id AND p.tenant_id=o.tenant_id
+		 AND p.identity_id=$2 AND p.active=true AND p.verified_at IS NOT NULL
+		WHERE f.tenant_id=$1
+		ORDER BY f.issued_at DESC,f.id DESC
+		LIMIT $3
+		FOR SHARE OF f,o,p
+	`, actor.TenantID, actor.SubjectID, limit)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, limit)
+	for rows.Next() {
+		var id string
+		if err = rows.Scan(&id); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	if err = rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	rows.Close()
+	records := make([]InvoiceRecord, 0, len(ids))
+	for _, id := range ids {
+		record, loadErr := getInvoiceSnapshotTx(ctx, tx, actor.TenantID, id)
+		if loadErr != nil {
+			return nil, loadErr
+		}
+		records = append(records, record)
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return records, nil
 }
 
 // GetLatestInvoiceSnapshotForCorrection resolves the current immutable

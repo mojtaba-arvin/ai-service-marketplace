@@ -105,4 +105,13 @@ Implementation is merged and verified. PR #1129 delivered coordinator-allocated 
 
 Exact PR-head CI #52174833286 and post-merge main CI #52175411791 passed Repository Verification, Go race tests, PostgreSQL/browser/backup-restore E2E, production image builds, Full Compose and aggregate `verify`. Security runs #52174833395 and #52175411634 passed CodeQL and dependency review. Implementation issue #714 is closed.
 
-The branch-policy consistency fix PR #1131 merged at main SHA `4e88ca1401d0a2ade90cc867edcd107b38ffdb31`, aligning the validator with Work Item Guard's narrowly scoped `docs/issue-N-acceptance` pattern. PRO-001 acceptance is recorded on the dedicated `docs/issue-341-acceptance` branch and will become canonical when its documentation PR merges; parent issue #341 remains open until then. No real-world credential issuance or external provider configuration is claimed. See [Professional Academy specification](specs/professional-academy.md) and [progress](progress.md).
+The branch-policy consistency fix PR #1131 merged at main SHA `4e88ca1401d0a2ade90cc867edcd107b38ffdb31`, aligning the validator with Work Item Guard's narrowly scoped `docs/issue-N-acceptance` pattern. PRO-001 acceptance is recorded as `passes=true` in `feature_list.json` by protected-path PR #1130, based on the verified #714 implementation and exact main evidence; issue #341 is closed. No real-world credential issuance or external provider configuration is claimed. See [Professional Academy specification](specs/professional-academy.md) and [progress](progress.md).
+
+
+### Finance invoice lifecycle (FIN-007 / #310)
+
+The Finance-owned invoice snapshot and tax-rule persistence contracts (#712/#720) are merged. The operator invoice HTTP boundary (#753 / PR #1132) is merged and verified on main at `817f6c2210b351e64564d9f18bbaeb6954540e61`, including PostgreSQL/browser/backup-restore E2E, Go Race Detection, production API image and CodeQL checks.
+
+Professional CRM request/read integration (#611) is in progress on `work/issue-611-execution` from that exact base. It reuses Finance-owned request persistence, limits professional access to the active, verified provider currently assigned to the exact order, and exposes immutable invoice snapshots/corrections as read-only. No tenant-wide Finance operator grants, migration or new permission identifiers are introduced.
+
+**Release gate:** adopter-approved issuer/numbering/tax policy #503 remains absent. Missing policy or successful source attribution fails closed; this roadmap item does not authorize legal invoice issuance, tax defaults, production billing or real-money movement.

@@ -191,3 +191,27 @@ The #232 coordinator allocation records the next two migrations after the comple
 - **Migration 086 / #313** — Market-scoped feature-flag configuration and the initial admin route shell. Reserved branch: `work/issue-313-execution`. It follows #329/085 and must not reuse migration 034.
 
 These are sequential reservations, not parallel permission to edit shared migration-runner, OpenAPI or route-registry paths. #714 / Professional Academy persistence has no migration allocation yet; submit its proposal to #232 after the existing reservations are reconciled. No feature acceptance fields or production activation are implied.
+
+
+## Current coordinator checkpoint — 2026-12-28 (post #753; #611 active)
+
+This section supersedes all earlier "next allocation" and reservation checkpoints above. Older entries remain historical evidence only.
+
+- Protected `main` is `817f6c2210b351e64564d9f18bbaeb6954540e61`.
+- The live migration directory contains 001–092, and `apps/api/cmd/migrate/main.go` registers all 92 exactly once. No new migration or runner entry is allocated to the current work.
+- Prior shared allocations are consumed: #233 / 083 (PR #1096), #235 / 084 (PR #1108), #329 / 085 (PR #1112), #313 / 086 (PR #1116), and #714 / 074 plus 092 (PR #1129) are merged and closed. No active migration, runner, permission or API composition allocation remains from those items.
+- FIN-007 operator invoice API #753 merged in PR #1132 at the current main SHA. Main Repository Verification, Go Race Detection, PostgreSQL/browser/backup-restore E2E, production API image builds, CodeQL (Go/Python/JavaScript-TypeScript) and aggregate `verify` all passed. Issue #753 is closed. Its source branch was auto-deleted by the repository merge policy.
+- Coordinator #232 re-read the live route registry, OpenAPI, migration runner, active PRs and branches after #753 main verification. There were no open PRs and only protected `main` before #611 branch creation.
+
+### Exclusive active allocation — #611 Professional CRM invoice request/read integration
+
+- **Branch:** `work/issue-611-execution`
+- **Exact base:** `main` at `817f6c2210b351e64564d9f18bbaeb6954540e61`
+- **Coordinator authorization:** #232 comment 8132470444; the Branch/Base pair is also recorded in issue #611 before branch creation.
+- **Shared paths exclusively owned by #611:** `apps/api/internal/marketplace/mvp_http.go` (professional route dispatch), `apps/api/internal/marketplace/http.go` (early no-store headers before cookie-CSRF), and `packages/contracts/openapi.v1.json`.
+- **Issue-owned module-private work:** `professional_invoice_http.go`, Finance invoice source/read/list methods in `finance_invoice_store.go`, policy/DTO reuse in `invoice_http.go`, PostgreSQL/HTTP tests and Finance/Professional documentation.
+- Reuse #720's Finance-owned `CreateProfessionalInvoiceRequest` contract. Professional access is restricted to the active, verified provider currently assigned to the exact order in the configured tenant. No tenant-wide Finance operator grant is added; correction records are read-only to professionals.
+- No migration, migration-runner, permission identifier or grant allowlist change is allocated or expected. If a concrete requirement emerges, stop before touching shared registries and request a new exclusive #232 allocation.
+- #503 remains the adopter-owned issuer/tax policy release gate. Missing approved policy or successful capture attribution fails closed; no legal issuance, tax defaults or production activation is inferred.
+- This is the only active shared route/OpenAPI allocation. It releases after #611 merges and exact-main verification, or if #611 is superseded/closed.
+

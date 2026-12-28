@@ -448,6 +448,8 @@ func (h *Handler) serveMVP(w http.ResponseWriter, r *http.Request) bool {
         h.operatorPriceMenus(w,r); return true
     case r.Method == http.MethodPost && strings.HasPrefix(path,"/v1/operator/pricing/menus/") && strings.HasSuffix(path,"/publish"):
         h.publishOperatorPriceVersion(w,r); return true
+    case path == professionalInvoiceRequestPath || path == professionalInvoicesPath || strings.HasPrefix(path,professionalInvoicesPath+"/"):
+        h.serveProfessionalInvoices(w,r); return true
     case r.Method == http.MethodPost && strings.HasPrefix(path,"/v1/professional/orders/") && strings.HasSuffix(path,"/quotes"):
         h.createOrderQuote(w,r); return true
     case r.Method == http.MethodGet && strings.HasPrefix(path,"/v1/professional/orders/") && strings.HasSuffix(path,"/quotes"):
