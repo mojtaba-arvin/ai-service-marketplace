@@ -377,7 +377,7 @@ func (s *Store) createScheduledOrderWithTx(ctx context.Context, tx pgx.Tx, actor
 		return existing,false,nil
 	}
 	if err!=nil { return Order{},false,err }
- if err=recordOrderLifecycleTransitionTx(ctx,tx,actor,id,OrderLifecycleRequested,"order_created");err!=nil { return Order{},false,err }
+ if err=recordOrderLifecycleTransitionTx(ctx,tx,actor,id,OrderLifecycleRequested,OrderLifecycleRequested,"order_created");err!=nil { return Order{},false,err }
  if formID!="" {
   if _,err=tx.Exec(ctx,`INSERT INTO order_service_form_answers(order_id,form_version_id,answers,submitted_by) VALUES($1,$2,$3::jsonb,$4)`,id,formID,canonicalAnswers,actor.SubjectID);err!=nil{return Order{},false,err}
  }
