@@ -170,12 +170,21 @@ func validLine(value string,max int)bool {
 	if value=="" || strings.TrimSpace(value)!=value || len(value)>max || !utf8.ValidString(value) || hasControl(value) { return false }
 	return true
 }
+
+func validText(value string,max int)bool {
+	if value=="" || len(value)>max || !utf8.ValidString(value) { return false }
+	for _,r:=range value {
+		if r==0 || r==0x7f || (r<0x20 && r!='\\n' && r!='\\r' && r!='\\t') { return false }
+	}
+	return true
+}
+
 func hasControl(value string)bool { for _,r:=range value { if r<0x20 || r==0x7f { return true } };return false }
 
 func (m *Model) Generate(ctx context.Context,input supportcopilot.ModelInput)(supportcopilot.ModelOutput,error) {
 	if m==nil || m.client==nil || ctx==nil { return supportcopilot.ModelOutput{},ErrInvalidConfiguration }
 	if input.PromptID!=supportcopilot.PromptID || input.PromptVersion!=supportcopilot.PromptVersion ||
-		input.SchemaVersion!=supportcopilot.SchemaVersion || !validLine(input.SystemPrompt,8000) ||
+		input.SchemaVersion!=supportcopilot.SchemaVersion || !validText(input.SystemPrompt,8000) ||
 		input.Case.MarketCode=="" || input.Case.Locale=="" || input.Case.Title=="" || input.Case.Description=="" ||
 		len(input.Evidence)==0 || len(input.Evidence)>12 { return supportcopilot.ModelOutput{},ErrInvalidInput }
 	userInput:=struct {
