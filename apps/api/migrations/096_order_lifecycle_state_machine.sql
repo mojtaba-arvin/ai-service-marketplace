@@ -110,7 +110,11 @@ CREATE INDEX IF NOT EXISTS order_lifecycle_audit_tenant_order_idx
 INSERT INTO order_lifecycle_audit(
     tenant_id,order_id,from_state,to_state,actor_identity_id,actor_role,reason_code,created_at
 )
-SELECT o.tenant_id,o.id,NULL,o.internal_state,NULL,'system','legacy_backfill',o.created_at
+SELECT o.tenant_id,o.id,
+       CASE WHEN o.internal_state='VARIATION_PENDING' THEN
+           CASE o.status WHEN 'accepted' THEN 'ACCEPTED' WHEN 'in_progress' THEN 'IN_PROGRESS' ELSE NULL END
+       ELSE NULL END,
+       o.internal_state,NULL,'system','legacy_backfill',o.created_at
 FROM orders o
 WHERE o.tenant_id IS NOT NULL
   AND NOT EXISTS (
