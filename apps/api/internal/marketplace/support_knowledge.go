@@ -140,6 +140,18 @@ func authorizeSupportKnowledgeTx(ctx context.Context, tx pgx.Tx, actor Actor, ac
 			action != ActionSupportKnowledgeReview && action != ActionSupportKnowledgePublish) {
 		return ErrForbidden
 	}
+	var membershipID string
+	err := tx.QueryRow(ctx, `
+		SELECT id FROM identity_memberships
+		WHERE tenant_id=$1 AND identity_id=$2 AND role='support' AND status='active'
+		FOR SHARE
+	`, actor.TenantID, actor.SubjectID).Scan(&membershipID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrForbidden
+	}
+	if err != nil {
+		return err
+	}
 	var identityID string
 	err := tx.QueryRow(ctx, `
 		SELECT identity_id FROM support_agents
@@ -577,8 +589,20 @@ func authorizeSupportKnowledgeReadAnyTx(ctx context.Context, tx pgx.Tx, actor Ac
 	if actor.Role != RoleSupport || actor.SubjectID == "" || actor.TenantID == "" {
 		return false, ErrForbidden
 	}
-	var identityID string
+	var membershipID string
 	err := tx.QueryRow(ctx, `
+		SELECT id FROM identity_memberships
+		WHERE tenant_id=$1 AND identity_id=$2 AND role='support' AND status='active'
+		FOR SHARE
+	`, actor.TenantID, actor.SubjectID).Scan(&membershipID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, ErrForbidden
+	}
+	if err != nil {
+		return false, err
+	}
+	var identityID string
+	err = tx.QueryRow(ctx, `
 		SELECT identity_id FROM support_agents
 		WHERE tenant_id=$1 AND identity_id=$2 AND active=true
 		FOR SHARE
