@@ -17,7 +17,7 @@ SET internal_state = CASE status
 END
 WHERE internal_state IS NULL;
 
-DO $$
+DO $block$
 BEGIN
     IF to_regclass('order_completion_approvals') IS NOT NULL THEN
         EXECUTE $sql$
@@ -41,9 +41,9 @@ BEGIN
               )
         $sql$;
     END IF;
-END $$;
+END $block$;
 
-DO $$
+DO $block$
 BEGIN
     IF to_regclass('quote_variations') IS NOT NULL
        AND to_regclass('quote_variation_decisions') IS NOT NULL
@@ -64,7 +64,7 @@ BEGIN
               )
         $sql$;
     END IF;
-END $$;
+END $block$;
 
 DO $
 BEGIN
@@ -178,21 +178,21 @@ CREATE TRIGGER orders_internal_state_initialize
 BEFORE INSERT ON orders
 FOR EACH ROW EXECUTE FUNCTION initialize_order_internal_state();
 
-CREATE OR REPLACE FUNCTION guard_order_internal_state_update() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION guard_order_internal_state_update() RETURNS trigger LANGUAGE plpgsql AS $fn$
 BEGIN
     IF OLD.internal_state IS DISTINCT FROM NEW.internal_state
        AND current_setting('app.order_lifecycle_transition',true) IS DISTINCT FROM 'enabled' THEN
         RAISE EXCEPTION 'internal order lifecycle state must use the guarded transition helper';
     END IF;
     RETURN NEW;
-END $$;
+END $fn$;
 
 DROP TRIGGER IF EXISTS orders_internal_state_guard ON orders;
 CREATE TRIGGER orders_internal_state_guard
 BEFORE UPDATE OF internal_state ON orders
 FOR EACH ROW EXECUTE FUNCTION guard_order_internal_state_update();
 
-CREATE OR REPLACE FUNCTION guard_order_lifecycle_audit_insert() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION guard_order_lifecycle_audit_insert() RETURNS trigger LANGUAGE plpgsql AS $fn$
 BEGIN
     IF current_setting('app.order_lifecycle_transition',true) IS DISTINCT FROM 'enabled'
        OR NEW.tenant_id IS DISTINCT FROM current_setting('app.order_lifecycle_tenant_id',true)
@@ -202,27 +202,27 @@ BEGIN
         RAISE EXCEPTION 'order lifecycle audit rows must be written by the guarded transition helper';
     END IF;
     RETURN NEW;
-END $$;
+END $fn$;
 
 DROP TRIGGER IF EXISTS order_lifecycle_audit_insert_guard ON order_lifecycle_audit;
 CREATE TRIGGER order_lifecycle_audit_insert_guard
 BEFORE INSERT ON order_lifecycle_audit
 FOR EACH ROW EXECUTE FUNCTION guard_order_lifecycle_audit_insert();
 
-CREATE OR REPLACE FUNCTION guard_order_lifecycle_audit_mutation() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION guard_order_lifecycle_audit_mutation() RETURNS trigger LANGUAGE plpgsql AS $fn$
 BEGIN
     RAISE EXCEPTION 'order lifecycle audit history is immutable';
-END $$;
+END $fn$;
 
 DROP TRIGGER IF EXISTS order_lifecycle_audit_immutable ON order_lifecycle_audit;
 CREATE TRIGGER order_lifecycle_audit_immutable
 BEFORE UPDATE OR DELETE ON order_lifecycle_audit
 FOR EACH ROW EXECUTE FUNCTION guard_order_lifecycle_audit_mutation();
 
-CREATE OR REPLACE FUNCTION reject_order_lifecycle_audit_truncate() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION reject_order_lifecycle_audit_truncate() RETURNS trigger LANGUAGE plpgsql AS $fn$
 BEGIN
     RAISE EXCEPTION 'order lifecycle audit history cannot be truncated';
-END $$;
+END $fn$;
 
 DROP TRIGGER IF EXISTS order_lifecycle_audit_no_truncate ON order_lifecycle_audit;
 CREATE TRIGGER order_lifecycle_audit_no_truncate
