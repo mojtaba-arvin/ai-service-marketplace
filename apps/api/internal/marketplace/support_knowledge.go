@@ -153,7 +153,7 @@ func authorizeSupportKnowledgeTx(ctx context.Context, tx pgx.Tx, actor Actor, ac
 		return err
 	}
 	var identityID string
-	err := tx.QueryRow(ctx, `
+	err = tx.QueryRow(ctx, `
 		SELECT identity_id FROM support_agents
 		WHERE tenant_id=$1 AND identity_id=$2 AND active=true
 		FOR SHARE
