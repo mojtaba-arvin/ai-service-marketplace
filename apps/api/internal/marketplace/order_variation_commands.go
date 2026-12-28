@@ -392,6 +392,9 @@ func (s *Store) decideOrderQuoteVariation(ctx context.Context,actor Actor,orderI
 	if err=insertOrderVariationCommand(ctx,tx,actor,idempotencyKey,commandType,hash,orderID,quoteID,variationID,&decisionIDValue,reason,beforeJSON,afterJSON); err!=nil {
 		return OrderVariationDecisionResult{},err
 	}
+	lifecycleReason:="quote_variation_approved"
+	if commandType=="rejection" { lifecycleReason="quote_variation_rejected" }
+	if err=resumeOrderLifecycleAfterVariationTx(ctx,tx,actor,orderID,lifecycleReason);err!=nil { return OrderVariationDecisionResult{},err }
 	if err=tx.Commit(ctx); err!=nil { return OrderVariationDecisionResult{},err }
 	return OrderVariationDecisionResult{Decision:decision,Replayed:!created},nil
 }
