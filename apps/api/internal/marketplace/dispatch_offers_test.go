@@ -167,6 +167,10 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	}
 	offers,err:=store.CreateDispatchOffers(ctx,operator,order.ID,[]string{providerA.ID,providerB.ID},2,expires)
 	if err!=nil || len(offers)!=2 { t.Fatalf("create two bounded offers: %#v %v",offers,err) }
+	var lifecycleState string
+	if err=pool.QueryRow(ctx,`SELECT internal_state FROM orders WHERE id=$1`,order.ID).Scan(&lifecycleState);err!=nil || lifecycleState!=string(OrderLifecycleOffered) {
+		t.Fatalf("dispatch fan-out must move order to OFFERED: state=%q err=%v",lifecycleState,err)
+	}
 	var roundConfigID *string
 	var roundStrategyType string
 	var roundStrategyVersion int
@@ -238,6 +242,9 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 		}
 	}
 	if wins!=1 { t.Fatalf("exactly one provider must win, got %d",wins) }
+	if err=pool.QueryRow(ctx,`SELECT internal_state FROM orders WHERE id=$1`,order.ID).Scan(&lifecycleState);err!=nil || lifecycleState!=string(OrderLifecycleAccepted) {
+		t.Fatalf("single winning offer acceptance must move order to ACCEPTED: state=%q err=%v",lifecycleState,err)
+	}
 	var assignments,bookings int
 	var assignedProvider string
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM dispatch_assignments WHERE order_id=$1`,order.ID).Scan(&assignments); err!=nil { t.Fatal(err) }
@@ -258,6 +265,21 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	var superseded int
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM dispatch_offers WHERE order_id=$1 AND status='superseded'`,order.ID).Scan(&superseded); err!=nil { t.Fatal(err) }
 	if superseded!=1 { t.Fatalf("losing offer should be superseded, got %d",superseded) }
+	release,releaseErr:=store.ReleaseDispatchAssignment(ctx,operator,order.ID,"delay","integration test reassignment")
+	if releaseErr!=nil || release.OrderID!=order.ID {
+		t.Fatalf("release accepted assignment for reassignment: %#v %v",release,releaseErr)
+	}
+	if err=pool.QueryRow(ctx,`SELECT internal_state FROM orders WHERE id=$1`,order.ID).Scan(&lifecycleState);err!=nil || lifecycleState!=string(OrderLifecycleMatching) {
+		t.Fatalf("assignment release must return order to MATCHING: state=%q err=%v",lifecycleState,err)
+	}
+	var releaseAuditCount int
+	if err=pool.QueryRow(ctx,`
+		SELECT count(*) FROM order_lifecycle_audit
+		WHERE order_id=$1 AND to_state='MATCHING' AND actor_role='operator'
+		  AND reason_code='dispatch_assignment_released'
+	`,order.ID).Scan(&releaseAuditCount);err!=nil || releaseAuditCount!=1 {
+		t.Fatalf("assignment release must append exactly one operator lifecycle audit: count=%d err=%v",releaseAuditCount,err)
+	}
 
 	declineOrder,created,err:=store.CreateScheduledOrder(ctx,customer,"dispatch-offer-decline-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base.Add(90*time.Minute),"OM","muscat-region","muscat-city","al-khuwair")
 	if err!=nil || !created { t.Fatalf("create decline order: %#v %v",declineOrder,err) }
