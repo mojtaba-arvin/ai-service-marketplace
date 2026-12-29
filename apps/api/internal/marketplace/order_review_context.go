@@ -62,3 +62,28 @@ func (s *Store) ResolveProviderReviewSubject(ctx context.Context,providerID stri
 	if errors.Is(err,pgx.ErrNoRows) { return ProviderReviewSubject{},ErrOrderReviewNotFound }
 	return subject,err
 }
+
+ 
+// GetOrderReviewStatesTx resolves lifecycle visibility for a bounded set of
+// order IDs through the Orders application boundary. Trust/Reviews never joins
+// its review queries directly to the private orders table.
+func (s *Store) GetOrderReviewStatesTx(ctx context.Context, tx pgx.Tx, tenantID string, orderIDs []string) (map[string]OrderLifecycleState,error) {
+	if s==nil||s.DB==nil||tx==nil||tenantID==""||len(orderIDs)==0||len(orderIDs)>5000 {
+		return nil,ErrOrderNotFound
+	}
+	rows,err:=tx.Query(ctx,`
+		SELECT id,COALESCE(internal_state,'')
+		FROM orders
+		WHERE tenant_id=$1 AND id=ANY($2)
+	`,tenantID,orderIDs)
+	if err!=nil{return nil,err}
+	defer rows.Close()
+	states:=make(map[string]OrderLifecycleState,len(orderIDs))
+	for rows.Next(){
+		var id,state string
+		if err=rows.Scan(&id,&state);err!=nil{return nil,err}
+		states[id]=OrderLifecycleState(state)
+	}
+	if err=rows.Err();err!=nil{return nil,err}
+	return states,nil
+}
