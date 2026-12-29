@@ -101,6 +101,14 @@ func TestPairPublicationRequiresBothApprovedAndNoActiveDispute(t *testing.T) {
 	if CanPublishPair(customer, professional, OrderStateDisputed) {
 		t.Fatal("active dispute must hold the pair")
 	}
+	for _, state := range []string{"REQUESTED", "ACCEPTED", "IN_PROGRESS", "COMPLETED_BY_PRO", "", "CANCELLED_CUSTOMER"} {
+		if CanPublishPair(customer, professional, state) {
+			t.Fatalf("ineligible order state %q must not publish a review pair", state)
+		}
+	}
+	if !CanPublishPair(customer, professional, OrderStateResolved) {
+		t.Fatal("resolved completed order should release the review pair")
+	}
 	professional.PublicationStatus = PublicationWithdrawn
 	if CanPublishPair(customer, professional, OrderStateResolved) {
 		t.Fatal("withdrawn side must hold the pair")
