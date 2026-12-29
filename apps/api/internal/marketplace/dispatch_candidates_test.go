@@ -12,6 +12,57 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+
+func revokeMembershipForDispatchTest(ctx context.Context, pool *pgxpool.Pool, tenantID, actorID, membershipID, suffix string) error {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	var identityID, role, status string
+	var version int64
+	var updatedAt time.Time
+	if err = tx.QueryRow(ctx, `SELECT identity_id,role,status,version,updated_at
+		FROM identity_memberships WHERE id=$1 AND tenant_id=$2 FOR UPDATE`, membershipID, tenantID).
+		Scan(&identityID, &role, &status, &version, &updatedAt); err != nil {
+		return err
+	}
+	if status != "active" {
+		return fmt.Errorf("membership %s is %q, want active", membershipID, status)
+	}
+	now := time.Now().UTC()
+	if !now.After(updatedAt) {
+		now = updatedAt.Add(time.Microsecond)
+	}
+	commandID := "dispatch-test-membership-command-" + suffix
+	eventID := "dispatch-test-membership-event-" + suffix
+	idempotencyKey := "dispatch-test-membership-" + suffix
+	reason := "dispatch candidate membership regression fixture"
+
+	if _, err = tx.Exec(ctx, `INSERT INTO identity_membership_commands
+		(id,tenant_id,actor_identity_id,idempotency_key,request_sha256,action,target_identity_id,target_role,target_membership_id,expected_version,reason)
+		VALUES($1,$2,$3,$4,repeat('a',64),'revoke',$5,$6,$7,$8,$9)`,
+		commandID, tenantID, actorID, idempotencyKey, identityID, role, membershipID, version, reason); err != nil {
+		return err
+	}
+	if _, err = tx.Exec(ctx, `INSERT INTO identity_membership_events
+		(id,command_id,membership_id,identity_id,tenant_id,actor_kind,actor_identity_id,action,reason,before_state,after_state,before_version,after_version)
+		VALUES($1,$2,$3,$4,$5,'operator',$6,'revoke',$7,
+			jsonb_build_object('id',$3::text,'identity_id',$4::text,'tenant_id',$5::text,'role',$8::text,'status',$9::text,'version',$10::bigint),
+			jsonb_build_object('id',$3::text,'identity_id',$4::text,'tenant_id',$5::text,'role',$8::text,'status','revoked','version',$10::bigint+1),
+			$10,$10+1)`,
+		eventID, commandID, membershipID, identityID, tenantID, actorID, reason, role, status, version); err != nil {
+		return err
+	}
+	if _, err = tx.Exec(ctx, `UPDATE identity_memberships
+		SET status='revoked',version=$2,updated_at=$3,revoked_at=$3,suspended_at=NULL,updated_by_identity_id=$4
+		WHERE id=$1`, membershipID, version+1, now, actorID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
 func TestDispatchCandidatesRequireAllEligibilityAndAvailabilityGatesPostgres(t *testing.T) {
 	dsn:=os.Getenv("TEST_DATABASE_URL")
 	if dsn=="" { t.Skip("TEST_DATABASE_URL is not configured") }
@@ -26,7 +77,7 @@ func TestDispatchCandidatesRequireAllEligibilityAndAvailabilityGatesPostgres(t *
 		if _,err=execMigrationScript(ctx, pool, migration); err!=nil { t.Fatalf("apply %s: %v",name,err) }
 	}
 	store:=&Store{DB:pool}
-	ids:=make([]string,4)
+	ids:=make([]string,5)
 	for i:=range ids {
 		ids[i],err=newID()
 		if err!=nil { t.Fatal(err) }
@@ -36,10 +87,13 @@ func TestDispatchCandidatesRequireAllEligibilityAndAvailabilityGatesPostgres(t *
 	customer:=Actor{SubjectID:ids[0],TenantID:"market-dispatch",Role:RoleCustomer}
 	proA:=Actor{SubjectID:ids[1],TenantID:"market-dispatch",Role:RoleProfessional}
 	proB:=Actor{SubjectID:ids[2],TenantID:"market-dispatch",Role:RoleProfessional}
+	revokedPro:=Actor{SubjectID:ids[4],TenantID:"market-dispatch",Role:RoleProfessional}
 	operator:=Actor{SubjectID:ids[3],TenantID:"market-dispatch",Role:RoleOperator}
 	marketOperator:=Actor{SubjectID:ids[3],TenantID:platformTenantID,Role:RoleOperator}
 	if err=ensureTestOperatorGrants(ctx,pool,marketOperator,ActionMarketConfigure); err!=nil { t.Fatal(err) }
 	if err=ensureTestOperatorGrants(ctx,pool,operator,ActionProviderVerify,ActionOrderAssign); err!=nil { t.Fatal(err) }
+	if _,err=pool.Exec(ctx,`INSERT INTO identity_memberships(id,identity_id,tenant_id,role)
+		VALUES($1,$2,$3,'customer') ON CONFLICT DO NOTHING`, "dispatch-customer-membership-"+customer.SubjectID,customer.SubjectID,customer.TenantID); err!=nil { t.Fatal(err) }
 	capacitySchema,readErr:=os.ReadFile(filepath.Join("..","..","migrations","080_dispatch_capacity_controls.sql"))
 	if readErr!=nil { t.Fatal(readErr) }
 	if _,err=execMigrationScript(ctx,pool,capacitySchema);err!=nil { t.Fatalf("apply dispatch capacity test schema: %v",err) }
@@ -69,6 +123,7 @@ func TestDispatchCandidatesRequireAllEligibilityAndAvailabilityGatesPostgres(t *
 	}
 	providerA:=createProvider(proA,"Available provider")
 	providerB:=createProvider(proB,"Provider without calendar")
+	revokedProvider:=createProvider(revokedPro,"Provider with revoked membership")
 	unverifiedIdentity:=newTestIdentity(t,ctx,pool)
 	unverifiedActor:=Actor{SubjectID:unverifiedIdentity,TenantID:"market-dispatch",Role:RoleProfessional}
 	unverifiedProvider,err:=store.CreateProviderProfile(ctx,unverifiedActor,"Unverified but otherwise eligible provider")
@@ -91,7 +146,17 @@ func TestDispatchCandidatesRequireAllEligibilityAndAvailabilityGatesPostgres(t *
 	if _,err=store.SetProviderAvailability(ctx,proA,providerA.ID,"available",start.Add(-15*time.Minute),end.Add(15*time.Minute),loc.String()); err!=nil {
 		t.Fatal(err)
 	}
+	if _,err=store.SetProviderAvailability(ctx,revokedPro,revokedProvider.ID,"available",start.Add(-15*time.Minute),end.Add(15*time.Minute),loc.String());err!=nil { t.Fatal(err) }
 	if _,err=store.SetProviderAvailability(ctx,unverifiedActor,unverifiedProvider.ID,"available",start.Add(-15*time.Minute),end.Add(15*time.Minute),loc.String());err!=nil { t.Fatal(err) }
+	var revokedMembershipID string
+	if err=pool.QueryRow(ctx,`SELECT id FROM identity_memberships
+		WHERE identity_id=$1 AND tenant_id=$2 AND role='professional'`,revokedPro.SubjectID,revokedPro.TenantID).Scan(&revokedMembershipID);err!=nil { t.Fatalf("load provider membership: %v",err) }
+	if err=revokeMembershipForDispatchTest(ctx,pool,revokedPro.TenantID,operator.SubjectID,revokedMembershipID,"provider-"+fmt.Sprint(time.Now().UnixNano()));err!=nil {
+		t.Fatalf("revoke provider membership fixture: %v",err)
+	}
+	var revokedProfileActive bool
+	if err=pool.QueryRow(ctx,`SELECT active FROM provider_profiles WHERE id=$1`,revokedProvider.ID).Scan(&revokedProfileActive);err!=nil { t.Fatal(err) }
+	if !revokedProfileActive { t.Fatal("membership revocation must remain independent from provider profile state") }
 	order,created,err:=store.CreateScheduledOrder(ctx,customer,"dispatch-order-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,
 		start.Add(30*time.Minute),"OM","muscat-region","muscat-city","al-khuwair")
 	if err!=nil || !created { t.Fatalf("create dispatch order: %#v %v",order,err) }
@@ -104,6 +169,9 @@ func TestDispatchCandidatesRequireAllEligibilityAndAvailabilityGatesPostgres(t *
 	for _,candidate:=range candidates { if candidate.ProviderID==unverifiedProvider.ID { t.Fatal("unverified profile entered dispatch candidates") } }
 	if _,err=store.CreateDispatchOffers(ctx,operator,order.ID,[]string{unverifiedProvider.ID},1,time.Now().UTC().Add(5*time.Minute));!errors.Is(err,ErrProviderUnavailable) {
 		t.Fatalf("unverified profile must not receive a new offer: %v",err)
+	}
+	if _,err=store.CreateDispatchOffers(ctx,operator,order.ID,[]string{revokedProvider.ID},1,time.Now().UTC().Add(5*time.Minute));!errors.Is(err,ErrProviderUnavailable) {
+		t.Fatalf("revoked professional membership must not receive a new offer: %v",err)
 	}
 	if _,err=store.FindDispatchCandidatesForOrder(ctx,Actor{SubjectID:ids[2],TenantID:"market-dispatch",Role:RoleCustomer},order.ID,start,end); !errors.Is(err,ErrForbidden) {
 		t.Fatalf("another customer cannot search dispatch candidates for this order: %v",err)
@@ -305,6 +373,22 @@ func TestDispatchCandidatesRequireAllEligibilityAndAvailabilityGatesPostgres(t *
 	if _,err=pool.Exec(ctx,`UPDATE orders SET tenant_id='market-foreign' WHERE id=$1`,order.ID); err!=nil { t.Fatal(err) }
 	if _,err=store.FindDispatchCandidatesForOrder(ctx,customer,order.ID,start,end); !errors.Is(err,ErrOrderNotFound) {
 		t.Fatalf("cross-tenant order ID must be indistinguishable from missing: %v",err)
+	}
+
+	// Revocation is checked inside both customer candidate-search transactions.
+	var customerMembershipID string
+	if err=pool.QueryRow(ctx,`SELECT id FROM identity_memberships
+		WHERE identity_id=$1 AND tenant_id=$2 AND role='customer'`,customer.SubjectID,customer.TenantID).Scan(&customerMembershipID);err!=nil {
+		t.Fatalf("load customer membership: %v",err)
+	}
+	if err=revokeMembershipForDispatchTest(ctx,pool,customer.TenantID,operator.SubjectID,customerMembershipID,"customer-"+fmt.Sprint(time.Now().UnixNano()));err!=nil {
+		t.Fatalf("revoke customer membership fixture: %v",err)
+	}
+	if _,err=store.FindDispatchCandidatesForOrder(ctx,customer,order.ID,start,end);!errors.Is(err,ErrForbidden) {
+		t.Fatalf("revoked customer membership must deny order candidate search: %v",err)
+	}
+	if _,err=store.FindDispatchCandidates(ctx,customer,category.ID,"OM","Muscat","Muscat","Al-Khuwair",start,end);!errors.Is(err,ErrForbidden) {
+		t.Fatalf("revoked customer membership must deny generic candidate search: %v",err)
 	}
 
 }

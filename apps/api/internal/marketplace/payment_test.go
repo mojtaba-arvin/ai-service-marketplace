@@ -57,9 +57,23 @@ func TestPaymentOperationAndWebhookPersistencePostgres(t *testing.T) {
 	pool,err:=pgxpool.New(ctx,dsn)
 	if err!=nil { t.Fatal(err) }
 	defer pool.Close()
-	migration,err:=os.ReadFile(filepath.Join("..","..","migrations","011_payment_adapter_contract.sql"))
-	if err!=nil { t.Fatal(err) }
-	if _,err=execMigrationScript(ctx, pool, migration); err!=nil { t.Fatalf("payment migration: %v",err) }
+	for _,name:=range []string{"001_walking_skeleton.sql","011_payment_adapter_contract.sql"} {
+		migration,readErr:=os.ReadFile(filepath.Join("..","..","migrations",name))
+		if readErr!=nil { t.Fatalf("read payment migration %s: %v",name,readErr) }
+		if _,applyErr:=execMigrationScript(ctx,pool,migration);applyErr!=nil { t.Fatalf("apply payment migration %s: %v",name,applyErr) }
+	}
+	var escrowHoldsExists bool
+	if err=pool.QueryRow(ctx, `SELECT to_regclass('public.escrow_holds') IS NOT NULL`).Scan(&escrowHoldsExists);err!=nil { t.Fatal(err) }
+	if !escrowHoldsExists {
+		migration,readErr:=os.ReadFile(filepath.Join("..","..","migrations","078_finance_order_escrow_holds.sql"))
+		if readErr!=nil { t.Fatalf("read escrow migration: %v",readErr) }
+		if _,applyErr:=execMigrationScript(ctx,pool,migration);applyErr!=nil {
+			// Another package may install this shared migration concurrently.
+			if err=pool.QueryRow(ctx, `SELECT to_regclass('public.escrow_holds') IS NOT NULL`).Scan(&escrowHoldsExists);err!=nil || !escrowHoldsExists {
+				t.Fatalf("apply escrow migration: %v",applyErr)
+			}
+		}
+	}
 	store:=&Store{DB:pool}
 	key:=fmt.Sprintf("payment-op-%d",time.Now().UnixNano())
 	op,created,err:=store.BeginPaymentOperation(ctx,"fake","authorize",key,1250,"OMR")
