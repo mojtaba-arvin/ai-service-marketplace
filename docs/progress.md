@@ -1933,3 +1933,13 @@ At this snapshot, `feature_list.json` contains 95 records: 30 accepted (`passes=
 ### Branch inventory for this reconciliation
 
 All implementation and acceptance branches listed above were deleted automatically after merge. The only temporary non-default branch for this final progress reconciliation is `docs/issue-1155-execution`, linked to Issue #1155; it contains only this `docs/progress.md` append and is expected to be deleted automatically when its PR merges. No unlinked branch or unrelated open PR is part of this closeout.
+
+## 2026-12-29 — Order lifecycle and M3 acceptance evidence
+
+- PR #1164 was squash-merged to `main` as `7dd8a0a3a0a7eb9f95ac617f50c1cf5328494e0a`.
+- Exact-main CI run `52443984337` and Security run `52443984290` passed on that SHA, including Repository Verification, Full Compose, production image builds, PostgreSQL/browser E2E, and Go/Python/JavaScript CodeQL.
+- ORDER-002: guarded internal lifecycle, role/state graph, tenant-scoped immutable audit, deterministic migration/backfill, and creation/dispatch/reassignment/cancellation/completion/variation integration verified.
+- ORDER-003: versioned cancellation policy, actor permissions, and idempotent cancellation verified by `TestVersionedCancellationPolicyAndIdempotencyPostgres`.
+- ORDER-004: paginated, tenant/identity-authorized order history and event compatibility verified by `TestAuthorizedPaginatedOrderHistoryPostgres` and `TestNormalizeOrderHistoryEventCompatibility`.
+- The implementation branch `work/issue-1161-execution` was automatically deleted after merge. The only temporary non-default branch is the protected feature-acceptance branch `docs/issue-8-acceptance`.
+- Feature-ledger acceptance for ORDER-002, ORDER-003, and ORDER-004 is being recorded under parent issue #8; only `passes`, `verified_by`, and appended `notes` evidence are changed for those IDs.
