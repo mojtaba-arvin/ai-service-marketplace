@@ -1,5 +1,12 @@
 -- Internal order lifecycle is deliberately separate from the public orders.status
 -- enum and the order.state_changed outbox contract.
+-- Serialize concurrent invocations and run legacy backfill only on first install.
+SELECT pg_advisory_xact_lock(824713921734);
+SELECT set_config(
+    'app.order_lifecycle_backfill',
+    CASE WHEN to_regclass('order_lifecycle_audit') IS NULL THEN 'enabled' ELSE 'disabled' END,
+    true
+);
 ALTER TABLE orders
     ADD COLUMN IF NOT EXISTS internal_state text;
 
@@ -15,11 +22,13 @@ SET internal_state = CASE status
     WHEN 'disputed' THEN 'DISPUTED'
     ELSE 'REQUESTED'
 END
-WHERE internal_state IS NULL;
+WHERE internal_state IS NULL
+  AND current_setting('app.order_lifecycle_backfill',true)='enabled';
 
 DO $block$
 BEGIN
-    IF to_regclass('order_completion_approvals') IS NOT NULL THEN
+    IF current_setting('app.order_lifecycle_backfill',true)='enabled'
+       AND to_regclass('order_completion_approvals') IS NOT NULL THEN
         EXECUTE $sql$
             UPDATE orders o
             SET internal_state='CONFIRMED'
@@ -30,7 +39,8 @@ BEGIN
               )
         $sql$;
     END IF;
-    IF to_regclass('order_cancellations') IS NOT NULL THEN
+    IF current_setting('app.order_lifecycle_backfill',true)='enabled'
+       AND to_regclass('order_cancellations') IS NOT NULL THEN
         EXECUTE $sql$
             UPDATE orders o
             SET internal_state='CANCELLED_CUSTOMER'
@@ -45,7 +55,8 @@ END $block$;
 
 DO $block$
 BEGIN
-    IF to_regclass('quote_variations') IS NOT NULL
+    IF current_setting('app.order_lifecycle_backfill',true)='enabled'
+       AND to_regclass('quote_variations') IS NOT NULL
        AND to_regclass('quote_variation_decisions') IS NOT NULL
        AND to_regclass('inspection_quotes') IS NOT NULL THEN
         EXECUTE $sql$
@@ -69,7 +80,8 @@ END $block$;
 
 DO $block$
 BEGIN
-    IF to_regclass('dispatch_offers') IS NOT NULL THEN
+    IF current_setting('app.order_lifecycle_backfill',true)='enabled'
+       AND to_regclass('dispatch_offers') IS NOT NULL THEN
         EXECUTE $sql$
             UPDATE orders o
             SET internal_state='OFFERED'
@@ -82,7 +94,13 @@ BEGIN
               )
         $sql$;
     END IF;
-    IF to_regclass('dispatch_assignment_releases') IS NOT NULL THEN
+    IF current_setting('app.order_lifecycle_backfill',true)='enabled'
+       AND to_regclass('dispatch_assignment_releases') IS NOT NULL
+       AND EXISTS (
+           SELECT 1 FROM pg_attribute
+           WHERE attrelid=to_regclass('orders')
+             AND attname='assigned_provider_id' AND NOT attisdropped
+       ) THEN
         EXECUTE $sql$
             UPDATE orders o
             SET internal_state='MATCHING'
@@ -150,7 +168,8 @@ SELECT o.tenant_id,o.id,
        END,
        o.internal_state,NULL,'system','legacy_backfill',o.created_at
 FROM orders o
-WHERE o.tenant_id IS NOT NULL AND btrim(o.tenant_id)<>''
+WHERE current_setting('app.order_lifecycle_backfill',true)='enabled'
+   AND o.tenant_id IS NOT NULL AND btrim(o.tenant_id)<>''
   AND NOT EXISTS (
       SELECT 1 FROM order_lifecycle_audit a
       WHERE a.order_id=o.id
@@ -159,7 +178,8 @@ WHERE o.tenant_id IS NOT NULL AND btrim(o.tenant_id)<>''
 -- Preserve historical actor and timestamp evidence where the legacy tables have it.
 DO $block$
 BEGIN
-    IF to_regclass('order_completion_approvals') IS NOT NULL THEN
+    IF current_setting('app.order_lifecycle_backfill',true)='enabled'
+       AND to_regclass('order_completion_approvals') IS NOT NULL THEN
         EXECUTE $sql$
             UPDATE order_lifecycle_audit a
             SET from_state='COMPLETED_BY_PRO', actor_identity_id=ca.customer_identity_id, actor_role='customer',
@@ -168,7 +188,8 @@ BEGIN
             WHERE a.order_id=ca.order_id AND a.to_state='CONFIRMED' AND a.reason_code='legacy_backfill'
         $sql$;
     END IF;
-    IF to_regclass('order_cancellations') IS NOT NULL THEN
+    IF current_setting('app.order_lifecycle_backfill',true)='enabled'
+       AND to_regclass('order_cancellations') IS NOT NULL THEN
         EXECUTE $sql$
             UPDATE order_lifecycle_audit a
             SET from_state=CASE c.from_status WHEN 'requested' THEN 'REQUESTED' WHEN 'accepted' THEN 'ACCEPTED' WHEN 'in_progress' THEN 'IN_PROGRESS' ELSE NULL END,
@@ -178,7 +199,8 @@ BEGIN
             WHERE a.order_id=c.order_id AND a.to_state='CANCELLED_CUSTOMER' AND a.reason_code='legacy_backfill'
         $sql$;
     END IF;
-    IF to_regclass('quote_variations') IS NOT NULL
+    IF current_setting('app.order_lifecycle_backfill',true)='enabled'
+       AND to_regclass('quote_variations') IS NOT NULL
        AND to_regclass('quote_variation_decisions') IS NOT NULL
        AND to_regclass('inspection_quotes') IS NOT NULL THEN
         EXECUTE $sql$
