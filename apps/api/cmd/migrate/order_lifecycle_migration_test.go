@@ -86,7 +86,16 @@ func TestOrderLifecycleMigrationBackfillAndAuditImmutability(t *testing.T) {
 		t.Fatalf("apply legacy cancellation status: %v", err)
 	}
 
-	lifecycleMigration := migrationFiles[len(migrationFiles)-1]
+	var lifecycleMigration string
+	for _, name := range migrationFiles {
+		if name == "096_order_lifecycle_state_machine.sql" {
+			lifecycleMigration = name
+			break
+		}
+	}
+	if lifecycleMigration == "" {
+		t.Fatal("096_order_lifecycle_state_machine.sql not found in migration files")
+	}
 	if err := runWithPool(ctx, pool, []string{lifecycleMigration}, dir); err != nil {
 		t.Fatalf("apply lifecycle migration: %v", err)
 	}
