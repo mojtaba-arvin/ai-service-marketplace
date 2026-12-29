@@ -128,9 +128,6 @@ func (s *Store) SubmitOrderReview(ctx context.Context,actor Actor,orderID,idempo
 	normalized,normalizeErr:=policy.NormalizeStrict(input)
 	if normalizeErr!=nil { return OrderReview{},false,normalizeErr }
 	input=normalized
-	if err:=policy.ValidateSubmission(input,time.Time{},time.Now().UTC());err!=nil {
-		return OrderReview{},false,err
-	}
 	direction:=""
 	if actor.Role==RoleCustomer { direction=OrderReviewCustomerToProfessional } else { direction=OrderReviewProfessionalToCustomer }
 	requestHash,err:=orderReviewRequestHash(actor.TenantID,orderID,actor.SubjectID,direction,input)
@@ -171,6 +168,9 @@ func (s *Store) SubmitOrderReview(ctx context.Context,actor Actor,orderID,idempo
 		return existing,false,nil
 	}
 	if !errors.Is(err,pgx.ErrNoRows) { return OrderReview{},false,err }
+	if err=policy.ValidateSubmission(input,orderContext.CompletedAt,time.Now().UTC());err!=nil {
+		return OrderReview{},false,err
+	}
 
 	id,err:=newID()
 	if err!=nil{return OrderReview{},false,err}
