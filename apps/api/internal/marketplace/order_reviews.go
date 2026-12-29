@@ -195,7 +195,7 @@ func (s *Store) GetOrderReviewPair(ctx context.Context,actor Actor,orderID strin
 	tx,err:=s.DB.BeginTx(ctx,pgx.TxOptions{})
 	if err!=nil{return nil,err}
 	defer tx.Rollback(ctx)
-	orderContext,err:=s.GetOrderReviewContextTx(ctx,tx,actor.TenantID,orderID,false)
+	orderContext,err:=s.GetOrderReviewContextTx(ctx,tx,actor.TenantID,orderID,true)
 	if err!=nil { return nil,err }
 	customerID:=orderContext.CustomerIdentityID
 	professionalID:=orderContext.AssignedProfessionalIdentityID
