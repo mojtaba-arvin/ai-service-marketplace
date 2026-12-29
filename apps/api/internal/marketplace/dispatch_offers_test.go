@@ -266,6 +266,30 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM dispatch_offers WHERE order_id=$1 AND status='superseded'`,order.ID).Scan(&superseded); err!=nil { t.Fatal(err) }
 	if superseded!=1 { t.Fatalf("losing offer should be superseded, got %d",superseded) }
 
+	reassignProviderID,reassignActor:=providerA.ID,proA
+	if assignedProvider==providerA.ID { reassignProviderID,reassignActor=providerB.ID,proB }
+	reassignOrder,reassignCreated,reassignErr:=store.CreateScheduledOrder(ctx,customer,"dispatch-reassignment-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base.Add(4*time.Hour),"OM","muscat-region","muscat-city","al-khuwair")
+	if reassignErr!=nil || !reassignCreated { t.Fatalf("create reassignment lifecycle order: %#v %v",reassignOrder,reassignErr) }
+	reassignOffers,reassignErr:=store.CreateDispatchOffers(ctx,operator,reassignOrder.ID,[]string{reassignProviderID},1,expires)
+	if reassignErr!=nil || len(reassignOffers)!=1 { t.Fatalf("create reassignment offer: %#v %v",reassignOffers,reassignErr) }
+	if _,reassignErr=store.AcceptDispatchOffer(ctx,reassignActor,reassignOffers[0].ID);reassignErr!=nil {
+		t.Fatalf("accept reassignment fixture offer: %v",reassignErr)
+	}
+	release,releaseErr:=store.ReleaseDispatchAssignment(ctx,operator,reassignOrder.ID,"delay","integration test reassignment")
+	if releaseErr!=nil || release.OrderID!=reassignOrder.ID {
+		t.Fatalf("release accepted assignment for reassignment: %#v %v",release,releaseErr)
+	}
+	if err=pool.QueryRow(ctx,`SELECT internal_state FROM orders WHERE id=$1`,reassignOrder.ID).Scan(&lifecycleState);err!=nil || lifecycleState!=string(OrderLifecycleMatching) {
+		t.Fatalf("assignment release must return order to MATCHING: state=%q err=%v",lifecycleState,err)
+	}
+	var releaseAuditCount int
+	if err=pool.QueryRow(ctx,`
+		SELECT count(*) FROM order_lifecycle_audit
+		WHERE order_id=$1 AND to_state='MATCHING' AND actor_role='operator'
+		  AND reason_code='dispatch_assignment_released'
+	`,reassignOrder.ID).Scan(&releaseAuditCount);err!=nil || releaseAuditCount!=1 {
+		t.Fatalf("assignment release must append exactly one operator lifecycle audit: count=%d err=%v",releaseAuditCount,err)
+	}
 	declineOrder,created,err:=store.CreateScheduledOrder(ctx,customer,"dispatch-offer-decline-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base.Add(90*time.Minute),"OM","muscat-region","muscat-city","al-khuwair")
 	if err!=nil || !created { t.Fatalf("create decline order: %#v %v",declineOrder,err) }
 	declineOffers,err:=store.CreateDispatchOffers(ctx,operator,declineOrder.ID,[]string{providerA.ID},1,time.Now().UTC().Add(5*time.Minute))
@@ -1009,21 +1033,5 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	customerChoiceAssignment,err:=store.AcceptDispatchOffer(ctx,providerActors[selectedProviderID],selectedOffer.ID)
 	if err!=nil || customerChoiceAssignment.ProviderID!=selectedProviderID {
 		t.Fatalf("selected customer-choice provider must accept the activated offer: %#v %v",customerChoiceAssignment,err)
-	}
-	// Release only after the offline-sync assertions, which require the active assignment.
-	release,releaseErr:=store.ReleaseDispatchAssignment(ctx,operator,order.ID,"delay","integration test reassignment")
-	if releaseErr!=nil || release.OrderID!=order.ID {
-		t.Fatalf("release accepted assignment for reassignment: %#v %v",release,releaseErr)
-	}
-	if err=pool.QueryRow(ctx,`SELECT internal_state FROM orders WHERE id=$1`,order.ID).Scan(&lifecycleState);err!=nil || lifecycleState!=string(OrderLifecycleMatching) {
-		t.Fatalf("assignment release must return order to MATCHING: state=%q err=%v",lifecycleState,err)
-	}
-	var releaseAuditCount int
-	if err=pool.QueryRow(ctx,`
-		SELECT count(*) FROM order_lifecycle_audit
-		WHERE order_id=$1 AND to_state='MATCHING' AND actor_role='operator'
-		  AND reason_code='dispatch_assignment_released'
-	`,order.ID).Scan(&releaseAuditCount);err!=nil || releaseAuditCount!=1 {
-		t.Fatalf("assignment release must append exactly one operator lifecycle audit: count=%d err=%v",releaseAuditCount,err)
 	}
 }
