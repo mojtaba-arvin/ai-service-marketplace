@@ -328,13 +328,12 @@ func (s *Store) ModerateOrderReview(ctx context.Context,actor Actor,reviewID,dec
 	`,reviewID,actor.TenantID))
 	if errors.Is(err,pgx.ErrNoRows){return OrderReview{},ErrOrderReviewNotFound}
 	if err!=nil{return OrderReview{},err}
-	var moderatorIdentity string
-	if err=tx.QueryRow(ctx,`SELECT moderated_by_identity_id FROM order_reviews WHERE id=$1 AND tenant_id=$2`,reviewID,actor.TenantID).Scan(&moderatorIdentity);err!=nil{return OrderReview{},err}
-	if item.ModerationStatus!="pending"||item.ReviewerRole==""||item.ID==""||item.OrderID==""||item.ReviewerRole=="operator"||
-		item.ReviewerRole==""||item.ReviewerRole==string(actor.Role)&&item.ReviewerRole=="operator" {
+	var reviewerID,revieweeID string
+	if err=tx.QueryRow(ctx,`SELECT reviewer_identity_id,reviewee_identity_id FROM order_reviews WHERE id=$1 AND tenant_id=$2`,reviewID,actor.TenantID).Scan(&reviewerID,&revieweeID);err!=nil{return OrderReview{},err}
+	if item.ModerationStatus!="pending"||item.ReviewerRole==""||item.ID==""||item.OrderID=="" {
 		return OrderReview{},ErrOrderReviewConflict
 	}
-	if item.ReviewerRole==""||actor.SubjectID=="" { return OrderReview{},ErrForbidden }
+	if actor.SubjectID==""||actor.SubjectID==reviewerID||actor.SubjectID==revieweeID { return OrderReview{},ErrForbidden }
 	next:="approved";action:="moderation_approved"
 	if decision=="hide"{next="hidden";action="moderation_hidden"}
 	if decision=="reject"{next="rejected";action="moderation_rejected"}
