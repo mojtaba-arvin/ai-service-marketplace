@@ -338,9 +338,9 @@ func (s *Store) ModerateOrderReview(ctx context.Context,actor Actor,reviewID,dec
 		WHERE id=$1 AND tenant_id=$7
 	`,item.ID,next,actor.SubjectID,reason,nextPublication,now,actor.TenantID);err!=nil{return OrderReview{},err}
 	item.ModerationStatus=next;item.PublicationStatus=nextPublication;item.UpdatedAt=now
-	var orderState string
-	if err=tx.QueryRow(ctx,`SELECT internal_state FROM orders WHERE id=$1 AND tenant_id=$2`,item.OrderID,actor.TenantID).Scan(&orderState);err!=nil{return OrderReview{},err}
-	if err=publishOrderReviewPairTx(ctx,tx,actor.TenantID,item.OrderID,orderState,actor.SubjectID,string(actor.Role),now);err!=nil{return OrderReview{},err}
+	orderContext,contextErr:=s.GetOrderReviewContextTx(ctx,tx,actor.TenantID,item.OrderID,true)
+	if contextErr!=nil{return OrderReview{},contextErr}
+	if err=publishOrderReviewPairTx(ctx,tx,actor.TenantID,item.OrderID,string(orderContext.State),actor.SubjectID,string(actor.Role),now);err!=nil{return OrderReview{},err}
 	item,err=scanOrderReview(tx.QueryRow(ctx,orderReviewSelect+` WHERE id=$1 AND tenant_id=$2`,reviewID,actor.TenantID))
 	if err!=nil{return OrderReview{},err}
 	if err=tx.Commit(ctx);err!=nil{return OrderReview{},err}
