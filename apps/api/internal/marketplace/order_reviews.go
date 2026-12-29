@@ -285,7 +285,7 @@ func publishOrderReviewPairTx(ctx context.Context,tx pgx.Tx,tenantID,orderID,ord
 	for _,item:=range pair{
 		if item.PublicationStatus=="published"{continue}
 		if item.PublicationStatus!="pending_pair"{continue}
-		if err=insertOrderReviewEvent(ctx,tx,tenantID,item,"pair_published",actorID,actorRole,"","",item.ModerationStatus,
+		if err=insertOrderReviewEvent(ctx,tx,tenantID,item,"pair_published",actorID,actorRole,"",item.ModerationStatus,item.ModerationStatus,
 			"pending_pair","published",nil,now);err!=nil{return err}
 		if _,err=tx.Exec(ctx,`
 			UPDATE order_reviews SET publication_status='published',published_at=$2,updated_at=$2
