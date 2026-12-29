@@ -166,10 +166,10 @@ func (s *Store) FindDispatchCandidates(ctx context.Context, actor Actor, categor
 	return candidates, nil
 }
 
-// FindDispatchCandidatesForOrder binds the operator grant, authenticated tenant,
-// protected order read, price/category resolution and candidate query to one
-// PostgreSQL transaction. The tenant comes only from the authenticated Actor;
-// a caller-supplied order ID can never widen that scope.
+// FindDispatchCandidatesForOrder binds customer membership or the operator
+// grant, authenticated tenant, protected order read, price/category resolution
+// and candidate query to one PostgreSQL transaction. The tenant comes only from
+// the authenticated Actor; a caller-supplied order ID can never widen that scope.
 func (s *Store) FindDispatchCandidatesForOrder(ctx context.Context, actor Actor, orderID string, startAt, endAt time.Time) ([]DispatchCandidate, error) {
 	if actor.SubjectID == "" || actor.TenantID == "" || strings.TrimSpace(orderID) == "" {
 		return nil, ErrForbidden
