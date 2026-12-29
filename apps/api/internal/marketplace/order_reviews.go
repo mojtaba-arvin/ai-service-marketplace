@@ -64,6 +64,7 @@ type PublicProviderReviewPage struct {
 type OrderReviewAppeal struct {
 	ID string `json:"id"`
 	ReviewID string `json:"review_id"`
+	OriginalModeratorIdentityID string `json:"-"`
 	Reason string `json:"reason"`
 	Status string `json:"status"`
 	DecisionReason string `json:"decision_reason,omitempty"`
@@ -411,7 +412,7 @@ func (s *Store) SubmitOrderReviewAppeal(ctx context.Context,actor Actor,reviewID
 	if err=insertOrderReviewEvent(ctx,tx,actor.TenantID,item,"appeal_submitted",actor.SubjectID,string(actor.Role),reason,
 		item.ModerationStatus,item.ModerationStatus,item.PublicationStatus,item.PublicationStatus,id,now);err!=nil{return OrderReviewAppeal{},err}
 	if err=tx.Commit(ctx);err!=nil{return OrderReviewAppeal{},err}
-	return OrderReviewAppeal{ID:id,ReviewID:reviewID,Reason:reason,Status:"pending",CreatedAt:now},nil
+	return OrderReviewAppeal{ID:id,ReviewID:reviewID,OriginalModeratorIdentityID:originalModeratorID,Reason:reason,Status:"pending",CreatedAt:now},nil
 }
 
 func (s *Store) DecideOrderReviewAppeal(ctx context.Context,actor Actor,appealID,decision,reason string) (OrderReviewAppeal,error) {
@@ -452,7 +453,7 @@ func (s *Store) DecideOrderReviewAppeal(ctx context.Context,actor Actor,appealID
 		`,reviewID,now,actor.TenantID);err!=nil{return OrderReviewAppeal{},err}
 	}
 	if err=tx.Commit(ctx);err!=nil{return OrderReviewAppeal{},err}
-	return OrderReviewAppeal{ID:appealID,ReviewID:reviewID,Reason:appealReason,Status:next,DecisionReason:reason,CreatedAt:appealCreatedAt,DecidedAt:&now},nil
+	return OrderReviewAppeal{ID:appealID,ReviewID:reviewID,OriginalModeratorIdentityID:moderatedBy,Reason:appealReason,Status:next,DecisionReason:reason,CreatedAt:appealCreatedAt,DecidedAt:&now},nil
 }
 
 func (s *Store) ListPublicProviderReviews(ctx context.Context,providerID string) (PublicProviderReviewPage,error) {
