@@ -221,7 +221,6 @@ CREATE OR REPLACE FUNCTION guard_order_review_appeal_identity_and_audit()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF NEW.id IS DISTINCT FROM OLD.id
-       OR NEW.policy_version IS DISTINCT FROM OLD.policy_version
        OR NEW.tenant_id IS DISTINCT FROM OLD.tenant_id
        OR NEW.review_id IS DISTINCT FROM OLD.review_id
        OR NEW.appellant_identity_id IS DISTINCT FROM OLD.appellant_identity_id
