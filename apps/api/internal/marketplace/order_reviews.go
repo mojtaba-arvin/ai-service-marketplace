@@ -30,6 +30,7 @@ var orderReviewIdempotencyPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._
 
 type OrderReview struct {
 	ID string `json:"id"`
+	PolicyVersion string `json:"policy_version"`
 	OrderID string `json:"order_id"`
 	Direction string `json:"direction"`
 	ReviewerRole string `json:"reviewer_role"`
@@ -72,14 +73,14 @@ type OrderReviewAppeal struct {
 	DecidedAt *time.Time `json:"decided_at,omitempty"`
 }
 
-const orderReviewSelect = `SELECT id,order_id,direction,reviewer_role,rating,review_text,dimensions,
+const orderReviewSelect = `SELECT id,policy_version,order_id,direction,reviewer_role,rating,review_text,dimensions,
 	private_evidence_refs,moderation_status,publication_status,created_at,updated_at
 	FROM order_reviews`
 
 func scanOrderReview(row pgx.Row) (OrderReview, error) {
 	var item OrderReview
 	var dimensions, evidence []byte
-	err := row.Scan(&item.ID,&item.OrderID,&item.Direction,&item.ReviewerRole,&item.Rating,
+	err := row.Scan(&item.ID,&item.PolicyVersion,&item.OrderID,&item.Direction,&item.ReviewerRole,&item.Rating,
 		&item.Text,&dimensions,&evidence,&item.ModerationStatus,&item.PublicationStatus,
 		&item.CreatedAt,&item.UpdatedAt)
 	if err != nil { return OrderReview{},err }
@@ -149,8 +150,8 @@ func (s *Store) SubmitOrderReview(ctx context.Context,actor Actor,orderID,idempo
 	if !membershipExists { return OrderReview{},false,ErrForbidden }
 
 	existing,err:=scanOrderReview(tx.QueryRow(ctx,orderReviewSelect+`
-		WHERE tenant_id=$1 AND reviewer_identity_id=$2 AND idempotency_key=$3
-	`,actor.TenantID,actor.SubjectID,idempotencyKey))
+		WHERE tenant_id=$1 AND order_id=$2 AND reviewer_identity_id=$3 AND idempotency_key=$4
+	`,actor.TenantID,orderID,actor.SubjectID,idempotencyKey))
 	if err==nil {
 		var storedHash string
 		if err=tx.QueryRow(ctx,`SELECT request_sha256 FROM order_reviews WHERE id=$1 AND tenant_id=$2`,existing.ID,actor.TenantID).Scan(&storedHash);err!=nil{return OrderReview{},false,err}
@@ -170,13 +171,13 @@ func (s *Store) SubmitOrderReview(ctx context.Context,actor Actor,orderID,idempo
 	now:=time.Now().UTC()
 	var createdID string
 	err=tx.QueryRow(ctx,`
-		INSERT INTO order_reviews(id,tenant_id,order_id,direction,reviewer_identity_id,reviewer_role,
+		INSERT INTO order_reviews(id,policy_version,tenant_id,order_id,direction,reviewer_identity_id,reviewer_role,
 			reviewee_identity_id,rating,review_text,dimensions,private_evidence_refs,idempotency_key,
 			request_sha256,created_at,updated_at)
-		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11::jsonb,$12,$13,$14,$14)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12::jsonb,$13,$14,$15,$15)
 		ON CONFLICT (tenant_id,order_id,direction) DO NOTHING
 		RETURNING id
-	`,id,actor.TenantID,orderID,direction,actor.SubjectID,string(actor.Role),revieweeID,input.Rating,
+	`,id,policy.Version,actor.TenantID,orderID,direction,actor.SubjectID,string(actor.Role),revieweeID,input.Rating,
 		input.Text,dimensionsJSON,evidenceJSON,idempotencyKey,requestHash,now).Scan(&createdID)
 	if errors.Is(err,pgx.ErrNoRows) { return OrderReview{},false,ErrOrderReviewConflict }
 	if err!=nil{return OrderReview{},false,err}
@@ -186,7 +187,7 @@ func (s *Store) SubmitOrderReview(ctx context.Context,actor Actor,orderID,idempo
 		VALUES($1,$2,$3,'submitted',$4,$5,'',NULL,'pending',NULL,'pending_pair',$6)
 	`,actor.TenantID,id,orderID,actor.SubjectID,string(actor.Role),now);err!=nil{return OrderReview{},false,err}
 	if err=tx.Commit(ctx);err!=nil{return OrderReview{},false,err}
-	return OrderReview{ID:id,OrderID:orderID,Direction:direction,ReviewerRole:string(actor.Role),Rating:input.Rating,
+	return OrderReview{ID:id,PolicyVersion:policy.Version,OrderID:orderID,Direction:direction,ReviewerRole:string(actor.Role),Rating:input.Rating,
 		Text:input.Text,Dimensions:input.Dimensions,EvidenceRefs:input.EvidenceRefs,ModerationStatus:"pending",
 		PublicationStatus:"pending_pair",CreatedAt:now,UpdatedAt:now},true,nil
 }
