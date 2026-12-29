@@ -86,6 +86,13 @@ trafficClassMigration, err := os.ReadFile(filepath.Join("..", "..", "migrations"
 	referralMigration, err := os.ReadFile(filepath.Join("..", "..", "migrations", "081_growth_referral_attribution.sql"))
 	if err != nil { return fmt.Errorf("read 081_growth_referral_attribution.sql: %w", err) }
 	if _, err = execMigrationScript(ctx, pool, referralMigration); err != nil { return fmt.Errorf("apply 081_growth_referral_attribution.sql: %w", err) }
+	// Replay the current review migration after 041 so the test fixture's
+	// persisted operator allowlists include the dedicated review grants.
+	reviewMigration, err := os.ReadFile(filepath.Join("..", "..", "migrations", "097_order_reviews.sql"))
+	if err != nil { return fmt.Errorf("read 097_order_reviews.sql: %w", err) }
+	if _, err = execMigrationScript(ctx, pool, reviewMigration); err != nil {
+		return fmt.Errorf("apply 097_order_reviews.sql: %w", err)
+	}
 	// Insert in the active test schema even when a public.phone_identities
 	// row with the same ID exists. A SELECT through search_path can otherwise
 	// find the public row while the grant FK points at the isolated schema.
