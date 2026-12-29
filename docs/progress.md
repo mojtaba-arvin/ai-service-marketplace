@@ -1948,4 +1948,13 @@ All implementation and acceptance branches listed above were deleted automatical
 
 - ORDER-002, ORDER-003 and ORDER-004 were accepted in PR #1165; the acceptance record is on main commit c640ffb5d59c0bed169c9bcbec0fbd4326061f18.
 - ORDER-005 completion approval and safe reorder were accepted in PR #1166, merged as main commit f0a28b7706008dbfdfd73af64a360f421612c4ef. PR-head CI #52445534796 and Security #52445534791 passed on b7222965127fa2844340e796496dd06945cd4ea0; exact-main CI #52454532194 and Security #52446274053 also passed on f0a28b7706008dbfdfd73af64a360f421612c4ef.
-- ORDER-006 is not yet accepted; implementation is underway in issue #335 on `work/issue-335-execution`. The draft PR #1170 now includes the policy, tenant-scoped persistence, API, moderation/appeal lifecycle, public projection, migration, OpenAPI contract and PostgreSQL integration coverage. Acceptance remains pending until CI, security, merge and exact-main verification.
+- ORDER-006 implementation merged automatically in PR #1170 as main SHA `54700d0c2e27b18afca3b2a76702893adcb311be`; exact-main verification run #52538032635 passed Repository Verification, PostgreSQL/browser integration, Full Compose, production image builds and `verify`. PR-head CodeQL checks passed on `4298ab43de9168bba110409d07ab466e3b35129d`. Maintainer acceptance is recorded through child Issue #1182 / its current-main acceptance PR; the implementation branch `work/issue-335-execution` was automatically deleted.
+
+
+## ORDER-006 bilateral review acceptance — 2026-12-30
+
+- Implementation: PR #1170 merged to main as `54700d0c2e27b18afca3b2a76702893adcb311be`.
+- Exact-main verification: run #52538032635 passed Repository Verification, PostgreSQL/browser integration, Full Compose verification, production container image builds and `verify` on the merge SHA.
+- Security: PR-head `4298ab43de9168bba110409d07ab466e3b35129d` passed CodeQL, Python CodeQL, Go CodeQL and JavaScript/TypeScript CodeQL.
+- Regression evidence and scope boundary are recorded in `docs/qa/issue-335-order-reviews.md`.
+- The original docs acceptance PR #1172 was closed without merge because its head included a genuine two-parent GitHub App update-branch commit under the linear-history ruleset. The verified content is ported in child Issue #1182 from current main without rewriting that history.
