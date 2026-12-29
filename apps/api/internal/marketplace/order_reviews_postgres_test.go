@@ -190,6 +190,13 @@ func TestOrderReviewsBilateralIdempotencyModerationAppealAndDisputeReleasePostgr
 	if _,err=store.DecideOrderReviewAppeal(ctx,operator1,appeal.ID,"reverse","same moderator cannot decide own appeal");!errors.Is(err,ErrForbidden) {
 		t.Fatalf("original moderator appeal decision error=%v, want forbidden",err)
 	}
+	// A reviewee who also holds an operator grant must not decide an appeal
+	// concerning their own reputation.
+	professionalOperator:=Actor{SubjectID:professionalID,TenantID:tenantID,Role:RoleOperator}
+	if err=ensureTestOperatorGrants(ctx,pool,professionalOperator,ActionTrustReviewAppeal);err!=nil { t.Fatalf("grant professional operator appeal action: %v",err) }
+	if _,err=store.DecideOrderReviewAppeal(ctx,professionalOperator,appeal.ID,"reverse","reviewee must not decide their own reputation appeal");!errors.Is(err,ErrForbidden) {
+		t.Fatalf("reviewee appeal decision error=%v, want forbidden",err)
+	}
 	if _,err=store.DecideOrderReviewAppeal(ctx,operator2,appeal.ID,"reverse","independent appeal review reversed the decision");err!=nil {
 		t.Fatalf("independent appeal decision: %v",err)
 	}
@@ -203,6 +210,12 @@ func TestOrderReviewsBilateralIdempotencyModerationAppealAndDisputeReleasePostgr
 	}
 	page,err=store.ListPublicProviderReviews(ctx,providerID)
 	if err!=nil||page.Summary.Count!=0 { t.Fatalf("withdrawn pair still public: %+v err=%v",page,err) }
+	if _,err=store.ModerateOrderReview(ctx,operator1,customerReview.ID,"hide","repeat appeal attempt after an earlier appeal");err!=nil {
+		t.Fatalf("hide review for duplicate appeal regression: %v",err)
+	}
+	if _,err=store.SubmitOrderReviewAppeal(ctx,customer,customerReview.ID,"second appeal must not create another appeal record");!errors.Is(err,ErrOrderReviewAppealUnavailable) {
+		t.Fatalf("duplicate appeal error=%v, want unavailable conflict",err)
+	}
 
 	var appealID string
 	if err=pool.QueryRow(ctx,`SELECT id FROM order_review_appeals WHERE review_id=$1`,customerReview.ID).Scan(&appealID);err!=nil { t.Fatal(err) }
