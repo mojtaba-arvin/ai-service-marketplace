@@ -62,14 +62,32 @@ func ensureTestOperatorGrants(ctx context.Context, pool *pgxpool.Pool, actor Act
 			return fmt.Errorf("apply %s: %w", name, err)
 		}
 	}
-	// Migration 041 extends the persisted grant and audit-event allowlists with
-	// the dedicated operator:audit:read action after migration 040's finance actions.
-	auditReadMigration, err := os.ReadFile(filepath.Join("..", "..", "migrations", "041_operator_audit_read_grant.sql"))
-	if err != nil {
-		return fmt.Errorf("read 041_operator_audit_read_grant.sql: %w", err)
+	// Migration 041 adds the read-only audit grant, but replaying it after
+	// ORDER-006 has extended the allowlist would remove the review actions and
+	// fail when prior test fixtures already hold those grants. Apply 041 only
+	// until the current review migration has installed both review actions.
+	var reviewGrantActionsInstalled bool
+	if err := pool.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1
+			FROM pg_constraint c
+			JOIN pg_class t ON t.oid=c.conrelid
+			WHERE t.relname='operator_action_grants'
+			  AND c.conname='operator_action_grants_action_check'
+			  AND pg_get_constraintdef(c.oid) LIKE '%trust:reviews:moderate%'
+			  AND pg_get_constraintdef(c.oid) LIKE '%trust:reviews:appeal%'
+		)
+	`).Scan(&reviewGrantActionsInstalled); err != nil {
+		return fmt.Errorf("check order-review operator allowlist: %w", err)
 	}
-	if _, err = execMigrationScript(ctx, pool, auditReadMigration); err != nil {
-		return fmt.Errorf("apply 041_operator_audit_read_grant.sql: %w", err)
+	if !reviewGrantActionsInstalled {
+		auditReadMigration, err := os.ReadFile(filepath.Join("..", "..", "migrations", "041_operator_audit_read_grant.sql"))
+		if err != nil {
+			return fmt.Errorf("read 041_operator_audit_read_grant.sql: %w", err)
+		}
+		if _, err = execMigrationScript(ctx, pool, auditReadMigration); err != nil {
+			return fmt.Errorf("apply 041_operator_audit_read_grant.sql: %w", err)
+		}
 	}
 	membershipLifecycleMigration, err := os.ReadFile(filepath.Join("..", "..", "migrations", "052_identity_membership_lifecycle.sql"))
 	if err != nil {
