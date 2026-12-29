@@ -1947,7 +1947,5 @@ All implementation and acceptance branches listed above were deleted automatical
 ## 2026-12-29 — Order acceptance follow-up
 
 - ORDER-002, ORDER-003 and ORDER-004 were accepted in PR #1165; the acceptance record is on main commit c640ffb5d59c0bed169c9bcbec0fbd4326061f18.
-- ORDER-005 completion approval and safe reorder were accepted in PR #1166, merged as main commit f0a28b7706008dbfdfd73af64a360f421612c4ef. PR-head CI #52445534796 and Security #52445534791 passed on b7222965127fa2844340e796496dd06945cd4ea0; post-merge exact-main CI is being verified separately.
-- ORDER-006 is not yet accepted; implementation is underway in issue #335 on `work/issue-335-execution`. No bilateral-review behavior is claimed on main until the implementation is merged.
-
-- ORDER-006 implementation is underway in issue #335 on `work/issue-335-execution`; acceptance remains pending until merge and exact-main validation.
+- ORDER-005 completion approval and safe reorder were accepted in PR #1166, merged as main commit f0a28b7706008dbfdfd73af64a360f421612c4ef. PR-head CI #52445534796 and Security #52445534791 passed on b7222965127fa2844340e796496dd06945cd4ea0; exact-main CI #52454532194 and Security #52446274053 also passed on f0a28b7706008dbfdfd73af64a360f421612c4ef.
+- ORDER-006 is not yet accepted; implementation is underway in issue #335 on `work/issue-335-execution`. The draft PR #1170 now includes the policy, tenant-scoped persistence, API, moderation/appeal lifecycle, public projection, migration, OpenAPI contract and PostgreSQL integration coverage. Acceptance remains pending until CI, security, merge and exact-main verification.
