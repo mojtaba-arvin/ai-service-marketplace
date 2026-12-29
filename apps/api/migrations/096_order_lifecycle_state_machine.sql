@@ -4,7 +4,7 @@
 SELECT pg_advisory_xact_lock(824713921734);
 SELECT set_config(
     'app.order_lifecycle_backfill',
-    CASE WHEN to_regclass('order_lifecycle_audit') IS NULL THEN 'enabled' ELSE 'disabled' END,
+    CASE WHEN to_regclass(format('%I.%I', current_schema(), 'order_lifecycle_audit')) IS NULL THEN 'enabled' ELSE 'disabled' END,
     true
 );
 ALTER TABLE orders
