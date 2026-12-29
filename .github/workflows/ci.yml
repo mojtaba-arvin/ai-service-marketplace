@@ -353,11 +353,6 @@ jobs:
         env:
           # GitHub-hosted Linux runners disable KVM; opt in to supported software CPU translation.
           ANDROID_I_WANT_MY_TCG: "yes"
-          # Keep emulator startup deterministic on KVM-less hosted runners.
-        env:
-          # GitHub-hosted Linux runners disable KVM; opt in to the emulator's
-          # supported software CPU translation instead of letting it exit at boot.
-          ANDROID_I_WANT_MY_TCG: "yes"
       - name: Build unsigned Android debug APK
         run: flutter build apk --debug --dart-define=API_BASE_URL="$CI_API_BASE_URL"
       - name: Record exact build source
