@@ -33,7 +33,7 @@ func newOrderReviewPostgresPool(t *testing.T) (*pgxpool.Pool, context.Context) {
 	}
 	config,err:=pgxpool.ParseConfig(dsn)
 	if err!=nil { _,_=admin.Exec(ctx,"DROP SCHEMA "+pgx.Identifier{schema}.Sanitize()+" CASCADE");admin.Close();cancel();t.Fatal(err) }
-	config.ConnConfig.RuntimeParams["search_path"]=schema
+	config.ConnConfig.RuntimeParams["search_path"]=schema+",public"
 	pool,err:=pgxpool.NewWithConfig(ctx,config)
 	if err!=nil { _,_=admin.Exec(ctx,"DROP SCHEMA "+pgx.Identifier{schema}.Sanitize()+" CASCADE");admin.Close();cancel();t.Fatal(err) }
 	t.Cleanup(func(){
