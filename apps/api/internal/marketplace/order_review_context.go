@@ -71,7 +71,7 @@ func (s *Store) ResolveProviderReviewSubject(ctx context.Context,providerID stri
 	return subject,err
 }
 
- 
+
 // GetOrderReviewStatesTx resolves lifecycle visibility for a bounded set of
 // order IDs through the Orders application boundary. Trust/Reviews never joins
 // its review queries directly to the private orders table.
