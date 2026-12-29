@@ -36,6 +36,8 @@ var operatorGrantableActions = map[Action]struct{}{
 	ActionProviderVerify:             {},
 	ActionTrustCredentialReview:      {},
 	ActionTrustEvidenceManage:         {},
+	ActionTrustReviewModerate:         {},
+	ActionTrustReviewAppeal:           {},
 	ActionAcademyPublish:              {},
 	ActionCaseRead:                   {},
 	ActionIncidentReview:             {},
