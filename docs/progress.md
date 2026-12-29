@@ -1941,13 +1941,21 @@ All implementation and acceptance branches listed above were deleted automatical
 - ORDER-002: guarded internal lifecycle, role/state graph, tenant-scoped immutable audit, deterministic migration/backfill, and creation/dispatch/reassignment/cancellation/completion/variation integration verified.
 - ORDER-003: versioned cancellation policy, actor permissions, and idempotent cancellation verified by `TestVersionedCancellationPolicyAndIdempotencyPostgres`.
 - ORDER-004: paginated, tenant/identity-authorized order history and event compatibility verified by `TestAuthorizedPaginatedOrderHistoryPostgres` and `TestNormalizeOrderHistoryEventCompatibility`.
-- The implementation branch `work/issue-1161-execution` and protected acceptance branches were automatically deleted after their merges. This documentation-only follow-up temporarily reuses the canonical `docs/issue-8-acceptance` branch.
-- Feature-ledger acceptance for ORDER-002, ORDER-003, and ORDER-004 is being recorded under parent issue #8; only `passes`, `verified_by`, and appended `notes` evidence are changed for those IDs.
+- The implementation branch `work/issue-1161-execution` and protected acceptance branches were automatically deleted after their merges. The documentation reconciliation from temporary refs is carried forward in the ORDER-006 execution branch; those refs will be retired after the content is reconciled.
+- Feature-ledger acceptance for ORDER-002, ORDER-003, and ORDER-004 was recorded under parent issue #8 in PR #1165; only `passes`, `verified_by`, and appended `notes` evidence were changed for those IDs.
 
 ## 2026-12-29 — Order acceptance follow-up
 
 - ORDER-002, ORDER-003 and ORDER-004 were accepted in PR #1165; the acceptance record is on main commit c640ffb5d59c0bed169c9bcbec0fbd4326061f18.
-- ORDER-005 completion approval and safe reorder were accepted in PR #1166, merged as main commit f0a28b7706008dbfdfd73af64a360f421612c4ef. Exact-main CI #52445069054 and Security #52445069293 passed on c640ffb5d59c0bed169c9bcbec0fbd4326061f18.
-- ORDER-006 remains unaccepted and unimplemented; no bilateral-review behavior is claimed.
+- ORDER-005 completion approval and safe reorder were accepted in PR #1166, merged as main commit f0a28b7706008dbfdfd73af64a360f421612c4ef. PR-head CI #52445534796 and Security #52445534791 passed on b7222965127fa2844340e796496dd06945cd4ea0; exact-main CI #52454532194 and Security #52446274053 also passed on f0a28b7706008dbfdfd73af64a360f421612c4ef.
+- ORDER-006 implementation merged automatically in PR #1170 as main SHA `54700d0c2e27b18afca3b2a76702893adcb311be`; exact-main verification run #52538032635 passed, including Repository Verification, PostgreSQL/browser integration, Full Compose, production image builds and Python/JavaScript/TypeScript/Go CodeQL. The protected feature-ledger transaction in this PR records maintainer acceptance. The execution branch `work/issue-335-execution` was automatically deleted.
 
-- ORDER-006 remains unaccepted and unimplemented; its dependency ORDER-005 is now accepted, so the bilateral-review work is next in the order backlog.
+
+## Branch lifecycle correction — 2026-12-29
+
+The 2026-12-13 branch-tree inventory is historical, not the current ref inventory:
+- ORDER-006 implementation branch `work/issue-335-execution` merged in PR #1170 and was automatically deleted.
+- B2B regression branch `work/issue-88-execution` merged in PR #1171 and was automatically deleted; exact-main CI/Security passed on `fb692207ce77dd129ceaa40ae4f8b7479687b32b`.
+- The remaining refs are the canonical `docs/issue-8-acceptance` branch and two duplicate reservations `docs/issue-8` / `docs/issue-8-progress-reconciliation`, all at `93088acf0799ed56133cbec273a234bc4baf676d`. The two duplicates contain only stale roadmap/progress text superseded by main and the canonical acceptance branch; Gateway GH-005 deletion follows the replacement acceptance PR.
+- The current main SHA is `54700d0c2e27b18afca3b2a76702893adcb311be`; the feature-ledger acceptance transaction for ORDER-006 is prepared on `docs/issue-8-acceptance`.
+
