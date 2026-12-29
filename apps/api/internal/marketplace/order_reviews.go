@@ -63,6 +63,8 @@ type PublicProviderReviewPage struct {
 type OrderReviewAppeal struct {
 	ID string `json:"id"`
 	ReviewID string `json:"review_id"`
+	AppellantIdentityID string `json:"appellant_identity_id,omitempty"`
+	OriginalModeratorIdentityID string `json:"original_moderator_identity_id,omitempty"`
 	Reason string `json:"reason"`
 	Status string `json:"status"`
 	DecisionReason string `json:"decision_reason,omitempty"`
@@ -518,4 +520,35 @@ func (s *Store) ListPublicProviderReviews(ctx context.Context,providerID string)
 	}
 	if err=tx.Commit(ctx);err!=nil{return PublicProviderReviewPage{},err}
 	return page,nil
+}
+
+
+func (s *Store) ListOrderReviewAppeals(ctx context.Context,actor Actor) ([]OrderReviewAppeal,error) {
+	if s==nil||s.DB==nil||actor.Role!=RoleOperator{return nil,ErrForbidden}
+	tx,err:=s.DB.BeginTx(ctx,pgx.TxOptions{})
+	if err!=nil{return nil,err}
+	defer tx.Rollback(ctx)
+	if err=authorizeOperatorTx(ctx,tx,actor,Resource{TenantID:actor.TenantID},ActionTrustReviewAppeal);err!=nil{return nil,err}
+	rows,err:=tx.Query(ctx,`
+		SELECT a.id,a.review_id,a.appellant_identity_id,COALESCE(r.moderated_by_identity_id,''),
+			a.reason,a.status,a.decision_reason,a.created_at,a.decided_at
+		FROM order_review_appeals a
+		JOIN order_reviews r ON r.id=a.review_id AND r.tenant_id=a.tenant_id
+		WHERE a.tenant_id=$1 AND a.status='pending'
+		ORDER BY a.created_at,a.id LIMIT 200
+	`,actor.TenantID)
+	if err!=nil{return nil,err}
+	items:=make([]OrderReviewAppeal,0)
+	for rows.Next(){
+		var item OrderReviewAppeal
+		if err=rows.Scan(&item.ID,&item.ReviewID,&item.AppellantIdentityID,&item.OriginalModeratorIdentityID,
+			&item.Reason,&item.Status,&item.DecisionReason,&item.CreatedAt,&item.DecidedAt);err!=nil{
+			rows.Close();return nil,err
+		}
+		items=append(items,item)
+	}
+	if err=rows.Err();err!=nil{rows.Close();return nil,err}
+	rows.Close()
+	if err=tx.Commit(ctx);err!=nil{return nil,err}
+	return items,nil
 }
