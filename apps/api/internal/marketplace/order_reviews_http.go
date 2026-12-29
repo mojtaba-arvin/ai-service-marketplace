@@ -152,7 +152,8 @@ func writeOrderReviewError(w http.ResponseWriter,err error) {
 	case errors.Is(err,reviewdomain.ErrInvalidPolicy),errors.Is(err,reviewdomain.ErrInvalidRating),
 		errors.Is(err,reviewdomain.ErrReviewTextTooLong),errors.Is(err,reviewdomain.ErrInvalidEvidenceRef),
 		errors.Is(err,reviewdomain.ErrTooManyEvidenceRefs),errors.Is(err,reviewdomain.ErrUnsupportedDimension),
-		errors.Is(err,reviewdomain.ErrReviewWindowClosed),errors.Is(err,reviewdomain.ErrInvalidReviewText):
+		errors.Is(err,reviewdomain.ErrReviewWindowClosed),errors.Is(err,reviewdomain.ErrInvalidReviewText),
+		errors.Is(err,reviewdomain.ErrDuplicateReviewDimension):
 		writeError(w,http.StatusBadRequest,"order review submission does not satisfy the configured policy")
 	default:
 		writeError(w,http.StatusInternalServerError,"order review operation failed")
