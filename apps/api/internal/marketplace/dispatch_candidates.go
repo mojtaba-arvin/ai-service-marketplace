@@ -59,6 +59,11 @@ func findDispatchCandidatesTx(ctx context.Context, tx pgx.Tx, tenantID, category
 		)
 		SELECT p.id,p.identity_id,p.display_name
 		FROM provider_profiles p
+		JOIN identity_memberships im
+			ON im.identity_id=p.identity_id
+			AND im.tenant_id=p.tenant_id
+			AND im.role='professional'
+			AND im.status='active'
 		JOIN provider_skills ps ON ps.provider_id=p.id AND ps.category_id=$1
 		JOIN provider_service_areas sa ON sa.provider_id=p.id AND sa.active=true
 		JOIN provider_market_memberships pm ON pm.provider_id=p.id AND pm.tenant_id=p.tenant_id AND pm.market_code=sa.market_code AND pm.active=true
@@ -83,6 +88,7 @@ func findDispatchCandidatesTx(ctx context.Context, tx pgx.Tx, tenantID, category
 			  AND tstzrange(b.start_at,b.end_at,'[)') && tstzrange($6,$7,'[)')
 		  )
 		ORDER BY p.id
+		FOR SHARE OF im
 	`, categoryID, country, region, city, area, startAt, endAt, tenantID, requireVerifiedSkill)
 	if err != nil {
 		return nil, err
@@ -110,9 +116,7 @@ func (s *Store) FindDispatchCandidates(ctx context.Context, actor Actor, categor
 	}
 	switch actor.Role {
 	case RoleCustomer:
-		if err := Authorize(actor, Resource{TenantID: actor.TenantID, OwnerID: actor.SubjectID}, ActionOrderCreate); err != nil {
-			return nil, err
-		}
+		// Active membership and authorization are revalidated in the read transaction below.
 	case RoleOperator:
 		// The persisted grant is checked under the read transaction below.
 	default:
@@ -123,10 +127,12 @@ func (s *Store) FindDispatchCandidates(ctx context.Context, actor Actor, categor
 		return nil, err
 	}
 	defer tx.Rollback(ctx)
-	if actor.Role == RoleOperator {
-		if err = authorizeOperatorTx(ctx, tx, actor, Resource{TenantID: actor.TenantID}, ActionOrderAssign); err != nil {
+	if actor.Role == RoleCustomer {
+		if err = authorizeActorTx(ctx, tx, actor, Resource{TenantID: actor.TenantID, OwnerID: actor.SubjectID}, ActionOrderCreate); err != nil {
 			return nil, err
 		}
+	} else if err = authorizeOperatorTx(ctx, tx, actor, Resource{TenantID: actor.TenantID}, ActionOrderAssign); err != nil {
+		return nil, err
 	}
 	marketID := strings.ToUpper(strings.TrimSpace(country))
 	requireVerifiedSkill := true
@@ -185,7 +191,7 @@ func (s *Store) FindDispatchCandidatesForOrder(ctx context.Context, actor Actor,
 	}
 	defer tx.Rollback(ctx)
 	if actor.Role == RoleCustomer {
-		if err = Authorize(actor, Resource{TenantID: actor.TenantID, OwnerID: actor.SubjectID}, ActionOrderRead); err != nil {
+		if err = authorizeActorTx(ctx, tx, actor, Resource{TenantID: actor.TenantID, OwnerID: actor.SubjectID}, ActionOrderRead); err != nil {
 			return nil, err
 		}
 	} else if err = authorizeOperatorTx(ctx, tx, actor, Resource{TenantID: actor.TenantID}, ActionOrderAssign); err != nil {
