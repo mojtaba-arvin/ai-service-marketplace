@@ -169,20 +169,32 @@ func TestEscrowHoldAuthorizationReleaseLifecycleAndSerializationPostgres(t *test
 	// Model the professional's guarded completion before the customer's
 	// approval; changing only the public compatibility status would leave the
 	// independent internal lifecycle in ACCEPTED.
-	professionalActor := Actor{SubjectID: f.actor.SubjectID, TenantID: f.actor.TenantID, Role: RoleProfessional}
+	professionalActor := Actor{
+		SubjectID: f.actor.SubjectID,
+		TenantID:  f.actor.TenantID,
+		Role:      RoleProfessional,
+	}
 	lifecycleTx, txErr := f.pool.Begin(ctx)
-	if txErr != nil { t.Fatal(txErr) }
-	if txErr = recordOrderLifecycleTransitionTx(ctx, lifecycleTx, professionalActor, f.orderID,
-		OrderLifecycleAccepted, OrderLifecycleInProgress, "test_professional_started"); txErr != nil {
+	if txErr != nil {
+		t.Fatal(txErr)
+	}
+	if txErr = recordOrderLifecycleTransitionTx(
+		ctx, lifecycleTx, professionalActor, f.orderID,
+		OrderLifecycleAccepted, OrderLifecycleInProgress, "test_professional_started",
+	); txErr != nil {
 		_ = lifecycleTx.Rollback(ctx)
 		t.Fatalf("record professional start: %v", txErr)
 	}
-	if txErr = recordOrderLifecycleTransitionTx(ctx, lifecycleTx, professionalActor, f.orderID,
-		OrderLifecycleInProgress, OrderLifecycleCompletedByPro, "test_professional_completed"); txErr != nil {
+	if txErr = recordOrderLifecycleTransitionTx(
+		ctx, lifecycleTx, professionalActor, f.orderID,
+		OrderLifecycleInProgress, OrderLifecycleCompletedByPro, "test_professional_completed",
+	); txErr != nil {
 		_ = lifecycleTx.Rollback(ctx)
 		t.Fatalf("record professional completion: %v", txErr)
 	}
-	if txErr = lifecycleTx.Commit(ctx); txErr != nil { t.Fatal(txErr) }
+	if txErr = lifecycleTx.Commit(ctx); txErr != nil {
+		t.Fatal(txErr)
+	}
 	if _, err = f.pool.Exec(ctx, `UPDATE orders SET status='completed' WHERE id=$1`, f.orderID); err != nil {
 		t.Fatal(err)
 	}
