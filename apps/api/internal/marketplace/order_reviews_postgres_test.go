@@ -146,13 +146,13 @@ func TestOrderReviewsBilateralIdempotencyModerationAppealAndDisputeReleasePostgr
 	store:=&Store{DB:pool}
 	order1:="reviews-order-one"
 	createOrderReviewLifecycle(t,ctx,pool,order1,tenantID,customerID,providerID,customer,professional,operator1,false)
-	if _,_,submitErr:=store.SubmitOrderReview(ctx,outsiderCustomer,order1,"review-outsider-customer",reviewdomain.Submission{Rating:5});!errors.Is(submitErr,ErrOrderReviewNotFound) {
+	if _,_,submitErr:=store.SubmitOrderReview(ctx,outsiderCustomer,order1,"review-outsider-customer",reviewdomain.Submission{Rating:5});!errors.Is(submitErr,ErrOrderNotFound) {
 		t.Fatalf("same-tenant nonparticipant customer submission error=%v, want not found",submitErr)
 	}
 	if _,_,submitErr:=store.SubmitOrderReview(ctx,outsiderProfessional,order1,"review-outsider-professional",reviewdomain.Submission{Rating:5});!errors.Is(submitErr,ErrOrderReviewNotFound) {
 		t.Fatalf("unassigned same-tenant professional submission error=%v, want not found",submitErr)
 	}
-	if _,readErr:=store.GetOrderReviewPair(ctx,outsiderCustomer,order1);!errors.Is(readErr,ErrOrderReviewNotFound) {
+	if _,readErr:=store.GetOrderReviewPair(ctx,outsiderCustomer,order1);!errors.Is(readErr,ErrOrderNotFound) {
 		t.Fatalf("same-tenant nonparticipant read error=%v, want not found",readErr)
 	}
 	customerInput:=reviewdomain.Submission{Rating:5,Text:"Excellent work",EvidenceRefs:[]string{"private-evidence-001"}}
