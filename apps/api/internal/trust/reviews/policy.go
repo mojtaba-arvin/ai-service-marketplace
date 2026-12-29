@@ -16,6 +16,7 @@ var (
 	ErrInvalidEvidenceRef     = errors.New("review evidence reference is invalid")
 	ErrTooManyEvidenceRefs    = errors.New("review has too many evidence references")
 	ErrUnsupportedDimension   = errors.New("review dimension is not supported by policy")
+	ErrDuplicateReviewDimension = errors.New("review contains duplicate normalized dimensions")
 	ErrReviewWindowClosed     = errors.New("review submission window has closed")
 	ErrInvalidReviewText      = errors.New("review text is not valid UTF-8")
 )
@@ -92,6 +93,24 @@ type Submission struct {
 	Text         string         `json:"text,omitempty"`
 	Dimensions   map[string]int `json:"dimensions,omitempty"`
 	EvidenceRefs []string       `json:"evidence_refs,omitempty"`
+}
+
+func (p Policy) NormalizeStrict(input Submission) (Submission,error) {
+	input.Text=strings.TrimSpace(input.Text)
+	if input.Dimensions!=nil {
+		dimensions:=make(map[string]int,len(input.Dimensions))
+		for key,value:=range input.Dimensions {
+			normalized:=strings.TrimSpace(key)
+			if _,exists:=dimensions[normalized];exists { return Submission{},ErrDuplicateReviewDimension }
+			dimensions[normalized]=value
+		}
+		input.Dimensions=dimensions
+	}
+	refs:=make([]string,0,len(input.EvidenceRefs))
+	for _,ref:=range input.EvidenceRefs { refs=append(refs,strings.TrimSpace(ref)) }
+	sort.Strings(refs)
+	input.EvidenceRefs=refs
+	return input,nil
 }
 
 func (p Policy) Normalize(input Submission) Submission {
