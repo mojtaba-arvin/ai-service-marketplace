@@ -84,12 +84,20 @@ func ensureTestOperatorGrants(ctx context.Context, pool *pgxpool.Pool, actor Act
 			return fmt.Errorf("apply 041_operator_audit_read_grant.sql: %w", err)
 		}
 	}
-	membershipLifecycleMigration, err := os.ReadFile(filepath.Join("..", "..", "migrations", "052_identity_membership_lifecycle.sql"))
-	if err != nil {
-		return fmt.Errorf("read 052_identity_membership_lifecycle.sql: %w", err)
-	}
-	if _, err = execMigrationScript(ctx, pool, membershipLifecycleMigration); err != nil {
-		return fmt.Errorf("apply 052_identity_membership_lifecycle.sql: %w", err)
+	// Migration 052 replaces the operator action allowlists with the set that
+	// existed before later domain capabilities were added. When ORDER-006 is
+	// already installed, replaying 052 would reject its review grants while
+	// rebuilding those constraints. A full migration fixture has necessarily
+	// applied 052 before 097, so only replay it for legacy schemas without the
+	// order-review tables.
+	if !orderReviewSchemaInstalled {
+		membershipLifecycleMigration, err := os.ReadFile(filepath.Join("..", "..", "migrations", "052_identity_membership_lifecycle.sql"))
+		if err != nil {
+			return fmt.Errorf("read 052_identity_membership_lifecycle.sql: %w", err)
+		}
+		if _, err = execMigrationScript(ctx, pool, membershipLifecycleMigration); err != nil {
+			return fmt.Errorf("apply 052_identity_membership_lifecycle.sql: %w", err)
+		}
 	}
 trafficClassMigration, err := os.ReadFile(filepath.Join("..", "..", "migrations", "076_provider_lifecycle_traffic_class.sql"))
 	if err != nil { return fmt.Errorf("read 076_provider_lifecycle_traffic_class.sql: %w", err) }
