@@ -124,6 +124,10 @@ func TestOrderReviewsBilateralIdempotencyModerationAppealAndDisputeReleasePostgr
 	seedOrderReviewIdentity(t,ctx,pool,professionalID,tenantID,string(RoleProfessional))
 	seedOrderReviewIdentity(t,ctx,pool,operator1ID,tenantID,string(RoleOperator))
 	seedOrderReviewIdentity(t,ctx,pool,operator2ID,tenantID,string(RoleOperator))
+	outsiderCustomerID:="reviews-outsider-customer"
+	outsiderProfessionalID:="reviews-outsider-professional"
+	seedOrderReviewIdentity(t,ctx,pool,outsiderCustomerID,tenantID,string(RoleCustomer))
+	seedOrderReviewIdentity(t,ctx,pool,outsiderProfessionalID,tenantID,string(RoleProfessional))
 
 	operator1:=Actor{SubjectID:operator1ID,TenantID:tenantID,Role:RoleOperator}
 	operator2:=Actor{SubjectID:operator2ID,TenantID:tenantID,Role:RoleOperator}
@@ -131,6 +135,8 @@ func TestOrderReviewsBilateralIdempotencyModerationAppealAndDisputeReleasePostgr
 	if err:=ensureTestOperatorGrants(ctx,pool,operator2,ActionTrustReviewModerate,ActionTrustReviewAppeal);err!=nil { t.Fatalf("grant operator two: %v",err) }
 	customer:=Actor{SubjectID:customerID,TenantID:tenantID,Role:RoleCustomer}
 	professional:=Actor{SubjectID:professionalID,TenantID:tenantID,Role:RoleProfessional}
+	outsiderCustomer:=Actor{SubjectID:outsiderCustomerID,TenantID:tenantID,Role:RoleCustomer}
+	outsiderProfessional:=Actor{SubjectID:outsiderProfessionalID,TenantID:tenantID,Role:RoleProfessional}
 	providerID:="reviews-provider"
 	if _,err:=pool.Exec(ctx,`
 		INSERT INTO provider_profiles(id,identity_id,tenant_id,display_name,active,verified_at,verified_by_identity_id)
@@ -140,6 +146,15 @@ func TestOrderReviewsBilateralIdempotencyModerationAppealAndDisputeReleasePostgr
 	store:=&Store{DB:pool}
 	order1:="reviews-order-one"
 	createOrderReviewLifecycle(t,ctx,pool,order1,tenantID,customerID,providerID,customer,professional,operator1,false)
+	if _,_,err=store.SubmitOrderReview(ctx,outsiderCustomer,order1,"review-outsider-customer",reviewdomain.Submission{Rating:5});!errors.Is(err,ErrOrderReviewNotFound) {
+		t.Fatalf("same-tenant nonparticipant customer submission error=%v, want not found",err)
+	}
+	if _,_,err=store.SubmitOrderReview(ctx,outsiderProfessional,order1,"review-outsider-professional",reviewdomain.Submission{Rating:5});!errors.Is(err,ErrOrderReviewNotFound) {
+		t.Fatalf("unassigned same-tenant professional submission error=%v, want not found",err)
+	}
+	if _,err=store.GetOrderReviewPair(ctx,outsiderCustomer,order1);!errors.Is(err,ErrOrderReviewNotFound) {
+		t.Fatalf("same-tenant nonparticipant read error=%v, want not found",err)
+	}
 	customerInput:=reviewdomain.Submission{Rating:5,Text:"Excellent work",EvidenceRefs:[]string{"private-evidence-001"}}
 	customerReview,created,err:=store.SubmitOrderReview(ctx,customer,order1,"review-customer-001",customerInput)
 	if err!=nil||!created { t.Fatalf("submit customer review: created=%v err=%v",created,err) }
