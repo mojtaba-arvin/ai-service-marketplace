@@ -31,6 +31,8 @@ Admin-defined taxonomy/services; dynamic questionnaires; versioned price menus, 
 Conversation/form/photo intake; structured extraction and clarifying questions; scheduling/urgency/estimates; tracking/ETA/masked communication; completion/variations/invoices/reviews/history/reorder/cancellation; professional onboarding/KYC/skills/academy/calendar/areas/offers/quotes/earnings/CRM/reports/offline workflows.
 **Gate:** customer and professional web/mobile journeys, permissions, retries, offline sync and negative paths pass E2E.
 
+**Order lifecycle status (2026-12-29):** ORDER-002 guarded internal lifecycle, ORDER-003 versioned cancellation outcomes, and ORDER-004 authorized order history are implemented and exact-main verified. PR #1164 supplied the lifecycle integration and merged as `7dd8a0a3a0a7eb9f95ac617f50c1cf5328494e0a`; feature-ledger acceptance is being recorded under parent issue #8.
+
 ### W4 — Matching, dispatch and capacity (M5)
 Explainable eligibility/ranking; broadcast/sequential/customer-choice; expiry/timeout/reassignment; cancellation recovery; capacity controls; demand/supply shortage forecasts.
 **Gate:** concurrency, fairness policy, stale offers, reassignment and capacity invariants pass workload tests.
@@ -46,7 +48,7 @@ KYC/credentials/background checks; periodic review/blocklists; SOS/trip sharing/
 **Gate:** least privilege, human escalation, audit and failure-safe notification behavior.
 
 ### W7 — Admin, operations and growth (M9–M10)
-Guarded order state machine and work queues; people/market/finance/dispute management; pricing/campaign/policy/feature flags; step-up approvals; operations/supply/finance dashboards; SEO/content/referral/coupons/attribution/A-B/lifecycle.
+Guarded internal order state machine (ORDER-002), cancellation policy (ORDER-003), order history (ORDER-004) and work queues; people/market/finance/dispute management; pricing/campaign/policy/feature flags; step-up approvals; operations/supply/finance dashboards; SEO/content/referral/coupons/attribution/A-B/lifecycle.
 **Gate:** operator actions are permissioned, auditable and measurable. ADMIN-002 implementation merged in PR #1116; feature acceptance remains pending on #1119's exact-head lockfile-backed admin build lane and recorded acceptance evidence.
 
 ### W8 — B2B and subscriptions (M11)
