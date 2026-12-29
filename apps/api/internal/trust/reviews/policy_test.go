@@ -148,6 +148,7 @@ func TestNormalizeStrictCanonicalizesTextAndEvidenceOrder(t *testing.T) {
 	})
 	if err!=nil { t.Fatal(err) }
 	if got.Text!="good work" { t.Fatalf("normalized text=%q",got.Text) }
+	if got.Dimensions==nil { t.Fatal("nil dimensions must normalize to an empty object") }
 	if len(got.EvidenceRefs)!=2||got.EvidenceRefs[0]!="private-ev-0001"||got.EvidenceRefs[1]!="private-ev-0002" {
 		t.Fatalf("evidence refs were not canonicalized: %#v",got.EvidenceRefs)
 	}
