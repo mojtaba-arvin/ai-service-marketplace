@@ -321,21 +321,23 @@ func (s *Store) ModerateOrderReview(ctx context.Context,actor Actor,reviewID,dec
 	if err!=nil{return OrderReview{},err}
 	var reviewerID,revieweeID string
 	if err=tx.QueryRow(ctx,`SELECT reviewer_identity_id,reviewee_identity_id FROM order_reviews WHERE id=$1 AND tenant_id=$2`,reviewID,actor.TenantID).Scan(&reviewerID,&revieweeID);err!=nil{return OrderReview{},err}
-	if item.ModerationStatus!="pending"||item.ReviewerRole==""||item.ID==""||item.OrderID=="" {
+	if item.ID==""||item.OrderID==""||item.ReviewerRole==""||
+		(item.ModerationStatus!="pending"&&!(decision=="hide"&&item.ModerationStatus=="approved")) {
 		return OrderReview{},ErrOrderReviewConflict
 	}
 	if actor.SubjectID==""||actor.SubjectID==reviewerID||actor.SubjectID==revieweeID { return OrderReview{},ErrForbidden }
-	next:="approved";action:="moderation_approved"
-	if decision=="hide"{next="hidden";action="moderation_hidden"}
+	next:="approved";action:="moderation_approved";nextPublication:=item.PublicationStatus
+	if decision=="hide"{next="hidden";action="moderation_hidden";if nextPublication=="published"{nextPublication="pending_pair"}}
 	if decision=="reject"{next="rejected";action="moderation_rejected"}
 	now:=time.Now().UTC()
 	if err=insertOrderReviewEvent(ctx,tx,actor.TenantID,item,action,actor.SubjectID,string(actor.Role),reason,
-		item.ModerationStatus,next,item.PublicationStatus,item.PublicationStatus,nil,now);err!=nil{return OrderReview{},err}
+		item.ModerationStatus,next,item.PublicationStatus,nextPublication,nil,now);err!=nil{return OrderReview{},err}
 	if _,err=tx.Exec(ctx,`
-		UPDATE order_reviews SET moderation_status=$2,moderated_by_identity_id=$3,moderation_reason=$4,updated_at=$5
-		WHERE id=$1 AND tenant_id=$6
-	`,item.ID,next,actor.SubjectID,reason,now,actor.TenantID);err!=nil{return OrderReview{},err}
-	item.ModerationStatus=next;item.PublicationStatus=item.PublicationStatus;item.UpdatedAt=now
+		UPDATE order_reviews SET moderation_status=$2,moderated_by_identity_id=$3,moderation_reason=$4,
+			publication_status=$5,published_at=CASE WHEN $5='pending_pair' THEN NULL ELSE published_at END,updated_at=$6
+		WHERE id=$1 AND tenant_id=$7
+	`,item.ID,next,actor.SubjectID,reason,nextPublication,now,actor.TenantID);err!=nil{return OrderReview{},err}
+	item.ModerationStatus=next;item.PublicationStatus=nextPublication;item.UpdatedAt=now
 	var orderState string
 	if err=tx.QueryRow(ctx,`SELECT internal_state FROM orders WHERE id=$1 AND tenant_id=$2`,item.OrderID,actor.TenantID).Scan(&orderState);err!=nil{return OrderReview{},err}
 	if err=publishOrderReviewPairTx(ctx,tx,actor.TenantID,item.OrderID,orderState,actor.SubjectID,string(actor.Role),now);err!=nil{return OrderReview{},err}
@@ -392,7 +394,7 @@ func (s *Store) SubmitOrderReviewAppeal(ctx context.Context,actor Actor,reviewID
 	if err=insertOrderReviewEvent(ctx,tx,actor.TenantID,item,"appeal_submitted",actor.SubjectID,string(actor.Role),reason,
 		item.ModerationStatus,item.ModerationStatus,item.PublicationStatus,item.PublicationStatus,id,now);err!=nil{return OrderReviewAppeal{},err}
 	if err=tx.Commit(ctx);err!=nil{return OrderReviewAppeal{},err}
-	return OrderReviewAppeal{ID:id,ReviewID:reviewID,Reason:reason,Status:"pending",CreatedAt:now},nil
+	return OrderReviewAppeal{ID:id,ReviewID:reviewID,AppellantIdentityID:actor.SubjectID,Reason:reason,Status:"pending",CreatedAt:now},nil
 }
 
 func (s *Store) DecideOrderReviewAppeal(ctx context.Context,actor Actor,appealID,decision,reason string) (OrderReviewAppeal,error) {
