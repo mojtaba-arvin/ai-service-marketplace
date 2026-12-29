@@ -328,7 +328,7 @@ func (s *Store) ModerateOrderReview(ctx context.Context,actor Actor,reviewID,dec
 	if err!=nil{return OrderReview{},err}
 	var reviewerID,revieweeID string
 	if err=tx.QueryRow(ctx,`SELECT reviewer_identity_id,reviewee_identity_id FROM order_reviews WHERE id=$1 AND tenant_id=$2`,reviewID,actor.TenantID).Scan(&reviewerID,&revieweeID);err!=nil{return OrderReview{},err}
-	if item.ID==""||item.OrderID==""||item.ReviewerRole==""||
+	if item.ID==""||item.OrderID==""||item.ReviewerRole==""||item.PublicationStatus=="withdrawn"||
 		(item.ModerationStatus!="pending"&&!(decision=="hide"&&item.ModerationStatus=="approved")) {
 		return OrderReview{},ErrOrderReviewConflict
 	}
@@ -411,13 +411,14 @@ func (s *Store) DecideOrderReviewAppeal(ctx context.Context,actor Actor,appealID
 	defer tx.Rollback(ctx)
 	if err=authorizeOperatorTx(ctx,tx,actor,Resource{TenantID:actor.TenantID},ActionTrustReviewAppeal);err!=nil{return OrderReviewAppeal{},err}
 	var reviewID,appellantID,appealReason,status,moderatedBy,orderID,moderationStatus,publicationStatus string
+	var appealCreatedAt time.Time
 	err=tx.QueryRow(ctx,`
 		SELECT a.review_id,a.appellant_identity_id,a.reason,a.status,COALESCE(r.moderated_by_identity_id,''),
-			r.order_id,r.moderation_status,r.publication_status
+			r.order_id,r.moderation_status,r.publication_status,a.created_at
 		FROM order_review_appeals a JOIN order_reviews r ON r.id=a.review_id AND r.tenant_id=a.tenant_id
 		WHERE a.id=$1 AND a.tenant_id=$2
 		FOR UPDATE OF a,r
-	`,appealID,actor.TenantID).Scan(&reviewID,&appellantID,&appealReason,&status,&moderatedBy,&orderID,&moderationStatus,&publicationStatus)
+	`,appealID,actor.TenantID).Scan(&reviewID,&appellantID,&appealReason,&status,&moderatedBy,&orderID,&moderationStatus,&publicationStatus,&appealCreatedAt)
 	if errors.Is(err,pgx.ErrNoRows){return OrderReviewAppeal{},ErrOrderReviewNotFound}
 	if err!=nil{return OrderReviewAppeal{},err}
 	if status!="pending"||actor.SubjectID==appellantID||actor.SubjectID==moderatedBy{return OrderReviewAppeal{},ErrForbidden}
@@ -439,7 +440,7 @@ func (s *Store) DecideOrderReviewAppeal(ctx context.Context,actor Actor,appealID
 		`,reviewID,now,actor.TenantID);err!=nil{return OrderReviewAppeal{},err}
 	}
 	if err=tx.Commit(ctx);err!=nil{return OrderReviewAppeal{},err}
-	return OrderReviewAppeal{ID:appealID,ReviewID:reviewID,Reason:appealReason,Status:next,DecisionReason:reason,CreatedAt:now,DecidedAt:&now},nil
+	return OrderReviewAppeal{ID:appealID,ReviewID:reviewID,AppellantIdentityID:appellantID,OriginalModeratorIdentityID:moderatedBy,Reason:appealReason,Status:next,DecisionReason:reason,CreatedAt:appealCreatedAt,DecidedAt:&now},nil
 }
 
 func (s *Store) ListPublicProviderReviews(ctx context.Context,providerID string) (PublicProviderReviewPage,error) {
