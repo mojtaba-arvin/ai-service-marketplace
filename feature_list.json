@@ -987,9 +987,9 @@
     "nature": [
       "WF"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Backend completion approval and safe reorder are implemented in PR branch feat/order-customer-completion-approval-20261123: approval is customer/tenant-authorized, one-per-order, immutable and idempotent; reorder reuses the explicit service/area/answer snapshot, requires a new schedule, checks current provider availability and revalidates current catalog, price and published form. passes remains false pending exact-head CI, maintainer verification and remaining acceptance."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Backend completion approval and safe reorder are implemented in PR branch feat/order-customer-completion-approval-20261123: approval is customer/tenant-authorized, one-per-order, immutable and idempotent; reorder reuses the explicit service/area/answer snapshot, requires a new schedule, checks current provider availability and revalidates current catalog, price and published form. passes remains false pending exact-head CI, maintainer verification and remaining acceptance.\n\nMaintainer verification (2026-12-29; verified_by mojtaba-arvin): implementation PR #186 (merge commit f3e7d9aa62cf4484d143f68fe093af5a8cfb33c4) and lifecycle integration PR #1164 (main commit 7dd8a0a3a0a7eb9f95ac617f50c1cf5328494e0a) were reviewed. Exact-main CI run 52445069054 and Security run 52445069293 passed on main SHA c640ffb5d59c0bed169c9bcbec0fbd4326061f18. TestMVPHTTPVerticalSlicePostgres verifies professional completion before customer approval, customer-only approval, idempotent replay, immutable approval history, timeline visibility, safe reorder with current price, idempotent reorder replay, unavailable-slot rejection, and cross-customer denial. TestEscrowHoldAuthorizationReleaseLifecycleAndSerializationPostgres verifies escrow release requires persisted customer completion approval and records the internal CONFIRMED lifecycle transition. ReorderScheduledOrder preserves canonical service-form answers and source service/area while revalidating active catalog, current price, published form and provider availability through the normal creation path. The earlier exact-main CI run 52443984337 and Security run 52443984290 on 7dd8 also passed Full Compose, production image builds and PostgreSQL/browser E2E; c640 contains documentation/feature-ledger changes only."
   },
   {
     "id": "ORDER-006",
