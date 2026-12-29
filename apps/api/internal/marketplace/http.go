@@ -30,6 +30,7 @@ type Handler struct {
  Consent *consent.Service
  NotificationPreferences notifications.TransactionalPreferenceStore
  TestModeRole Role
+ TestModeIdentityID string
  B2BCredentials *b2bintegration.CredentialService
  Evidence *EvidenceService
  Privacy *PrivacyService
@@ -71,6 +72,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request) {
  if h.serveConsent(w,r) { return }
  if h.serveProfessionalAcademy(w,r) { return }
  if h.serveTrustCredentials(w,r) { return }
+  if h.serveOrderReviews(w,r) { return }
  if h.serveB2BCredentials(w,r) { return }
  if h.serveIncidentEvidence(w,r) { return }
  if h.serveFinanceRules(w,r) { return }
@@ -143,7 +145,11 @@ func (h *Handler) principal(r *http.Request)(SessionPrincipal,error){
  token:=strings.TrimSpace(strings.TrimPrefix(header,"Bearer "))
  if token=="" { token=cookieValue(r,accessCookieName) }
  if token=="" { return SessionPrincipal{},ErrSessionInvalid }
- if h.TestMode&&token=="test-session"{return SessionPrincipal{SessionID:"test-session",IdentityID:"test-customer",Phone:"+10000000000"},nil}
+ if h.TestMode&&token=="test-session"{
+  identityID:=h.TestModeIdentityID
+  if identityID=="" { identityID="test-customer" }
+  return SessionPrincipal{SessionID:"test-session",IdentityID:identityID,Phone:"+10000000000"},nil
+ }
  if len(h.SessionPepper)<sessionPepperMinBytes{return SessionPrincipal{},ErrSessionInvalid}
  return h.Store.AuthenticateAccessToken(r.Context(),token,h.SessionPepper)
 }

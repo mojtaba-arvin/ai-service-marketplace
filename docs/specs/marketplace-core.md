@@ -10,6 +10,21 @@
 - **Professional workspace (M4):** professional profile, skills, availability, offers and fulfillment workflows. Current sources include `providers.go`, `availability.go` and `dispatch_offers.go`.
 - **Matching and dispatch (M5):** deterministic candidate eligibility, bounded offer rounds, acceptance, booking and capacity foundations. Sources: `availability.go`, `dispatch_candidates.go`, `dispatch_offers.go`.
 
+## Bilateral order reviews (ORDER-006)
+
+Order participation and review-data ownership are separate boundaries:
+
+- Orders owns order identity, tenant scope, customer identity, assigned professional identity, terminal completion eligibility, and the current dispute lifecycle state. Reviews consumes this information through a public application contract; it does not read or mutate private Orders tables or lifecycle internals.
+- Trust/Reviews owns review records, moderation status, publication state, withdrawal, appeals, and reputation projections. The provider/customer experience may expose review entry points, but it does not own the underlying records.
+- Only the customer and the professional assigned to the same tenant-scoped order may submit, one review per direction. The order must have reached a completed state; a disputed completed order may accept private submissions but cannot expose either side publicly while its lifecycle state is `DISPUTED`.
+- Submission is idempotent by tenant, reviewer, order and idempotency key. A repeated key with the same normalized payload replays the original result; a changed payload conflicts. A unique tenant/order/direction constraint is the final concurrency guard.
+- Reviews start pending moderation. Publication is bilateral: both sides must have submitted and passed moderation. Neither side sees the counterpart's content before the pair is eligible for release. If either review is withdrawn, hidden, or rejected, the pair remains unavailable publicly.
+- An active `DISPUTED` order state suppresses public review visibility and reputation contribution, including for previously published reviews. `RESOLVED` removes that hold; the review projection is reconciled on the next participant/public read. This feature does not implement dispute adjudication.
+- Reputation summaries include only published, moderation-approved pairs whose order is not currently disputed. The public provider view omits reviewer identity and all private evidence references; customer-side reviews are not publicly enumerable.
+- V1 policy: overall rating 1–5; optional text up to 4,000 Unicode code points; up to five opaque private evidence references (8–200 characters); no additional dimensions unless explicitly configured by policy; no review expiry unless a positive review-window policy is explicitly configured.
+- Moderation and appeal decisions require separate tenant-scoped operator grants, prohibit self-review, and append immutable audit events. Appeals are decided by an operator different from the appellant, reviewee, and original moderator. No AI-generated ratings or automatic punitive actions are permitted.
+- Review audit records are internal trust records, not order-state events. This feature emits no new order-state or analytics/outbox events and does not change existing event payloads; analytics-facing review events remain gated by the canonical #87 contract.
+
 ## Data ownership
 
 The owning module is responsible for its tables and migrations:
@@ -23,6 +38,25 @@ The schema is PostgreSQL-first. Other modules must use application interfaces or
 ## Public HTTP surface
 
 Current browser/API surfaces provide initial catalog, customer order, professional offer and operator workflows. They are not the full customer/professional product surfaces described in Product Scope. The route surface is registered by `Handler.ServeHTTP` in `http.go`, with the existing MVP handlers in `mvp_http.go` and dedicated dispatch handlers in their owning files. Contract changes must update the OpenAPI artifact and E2E coverage together.
+
+### Bilateral order review API (ORDER-006)
+
+The source-aligned contract is `packages/contracts/openapi.v1.json`. The current HTTP surface is:
+
+- `GET/POST /v1/customer/orders/{order_id}/reviews` — customer-owned review submission and pair visibility.
+- `GET/POST /v1/professional/orders/{order_id}/reviews` — assigned professional's review submission and pair visibility.
+- `POST /v1/customer/reviews/{review_id}/withdraw` and `POST /v1/professional/reviews/{review_id}/withdraw` — withdraw only the caller's own review.
+- `POST /v1/customer/reviews/{review_id}/appeal` and `POST /v1/professional/reviews/{review_id}/appeal` — appeal only the caller's own hidden/rejected review.
+- `GET /v1/operator/order-reviews` and `POST /v1/operator/order-reviews/{review_id}/moderation` — tenant-scoped moderation queue and approve/hide/reject decisions. Requires the explicit `trust:reviews:moderate` grant.
+- `GET /v1/operator/order-review-appeals` and `POST /v1/operator/order-review-appeals/{appeal_id}/decision` — appeal queue and uphold/reverse decisions. Requires the separate `trust:reviews:appeal` grant; the deciding operator must differ from the appellant, reviewee, and original moderator.
+- `GET /v1/providers/{provider_id}/reviews` — public provider projection. It contains customer-to-professional reviews only, with no reviewer identity or private evidence references.
+
+Review submission requires `Idempotency-Key`; its uniqueness scope is tenant + order + reviewer + key. The normalized request hash rejects changed-payload replays, while a separate tenant/order/direction unique constraint enforces one review per side under concurrency. Each submission pins policy version `order-review-v1`; v1 accepts ratings 1–5, up to 4,000 Unicode code points of text and at most five opaque private evidence references. No dimensions or expiry window are enabled by default.
+
+Both reviews remain private until both sides pass moderation. An active dispute allows private submissions but blocks pair publication and public reputation. A resolved dispute is reconciled on the next participant or public-provider read. Hiding or withdrawing either side suppresses the bilateral pair. The public projection includes only published, approved customer-to-professional reviews whose counterpart is also approved and published and whose current Orders context is completed and not disputed.
+
+Trust/Reviews owns the append-only `order_review_events` history and appeal records. Orders supplies participant identity, tenant scope and current lifecycle state only through the narrow review-context application contract. Review operations do not mutate order state, emit order lifecycle events, or publish analytics/outbox events.
+
 
 ### Professional assigned-order projection (PRO-001 / DISP-003)
 
