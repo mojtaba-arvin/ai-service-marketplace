@@ -64,13 +64,21 @@ type PublicProviderReviewPage struct {
 type OrderReviewAppeal struct {
 	ID string `json:"id"`
 	ReviewID string `json:"review_id"`
-	AppellantIdentityID string `json:"appellant_identity_id,omitempty"`
-	OriginalModeratorIdentityID string `json:"original_moderator_identity_id,omitempty"`
 	Reason string `json:"reason"`
 	Status string `json:"status"`
 	DecisionReason string `json:"decision_reason,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
 	DecidedAt *time.Time `json:"decided_at,omitempty"`
+}
+
+type OrderReviewAppealQueueItem struct {
+	ID string `json:"id"`
+	ReviewID string `json:"review_id"`
+	AppellantIdentityID string `json:"appellant_identity_id"`
+	OriginalModeratorIdentityID string `json:"original_moderator_identity_id"`
+	Reason string `json:"reason"`
+	Status string `json:"status"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 const orderReviewSelect = `SELECT id,policy_version,order_id,direction,reviewer_role,rating,review_text,dimensions,
@@ -401,7 +409,7 @@ func (s *Store) SubmitOrderReviewAppeal(ctx context.Context,actor Actor,reviewID
 	if err=insertOrderReviewEvent(ctx,tx,actor.TenantID,item,"appeal_submitted",actor.SubjectID,string(actor.Role),reason,
 		item.ModerationStatus,item.ModerationStatus,item.PublicationStatus,item.PublicationStatus,id,now);err!=nil{return OrderReviewAppeal{},err}
 	if err=tx.Commit(ctx);err!=nil{return OrderReviewAppeal{},err}
-	return OrderReviewAppeal{ID:id,ReviewID:reviewID,AppellantIdentityID:actor.SubjectID,OriginalModeratorIdentityID:originalModeratorID,Reason:reason,Status:"pending",CreatedAt:now},nil
+	return OrderReviewAppeal{ID:id,ReviewID:reviewID,Reason:reason,Status:"pending",CreatedAt:now},nil
 }
 
 func (s *Store) DecideOrderReviewAppeal(ctx context.Context,actor Actor,appealID,decision,reason string) (OrderReviewAppeal,error) {
@@ -442,7 +450,7 @@ func (s *Store) DecideOrderReviewAppeal(ctx context.Context,actor Actor,appealID
 		`,reviewID,now,actor.TenantID);err!=nil{return OrderReviewAppeal{},err}
 	}
 	if err=tx.Commit(ctx);err!=nil{return OrderReviewAppeal{},err}
-	return OrderReviewAppeal{ID:appealID,ReviewID:reviewID,AppellantIdentityID:appellantID,OriginalModeratorIdentityID:moderatedBy,Reason:appealReason,Status:next,DecisionReason:reason,CreatedAt:appealCreatedAt,DecidedAt:&now},nil
+	return OrderReviewAppeal{ID:appealID,ReviewID:reviewID,Reason:appealReason,Status:next,DecisionReason:reason,CreatedAt:appealCreatedAt,DecidedAt:&now},nil
 }
 
 func (s *Store) ListPublicProviderReviews(ctx context.Context,providerID string) (PublicProviderReviewPage,error) {
@@ -533,7 +541,7 @@ func (s *Store) ListPublicProviderReviews(ctx context.Context,providerID string)
 }
 
 
-func (s *Store) ListOrderReviewAppeals(ctx context.Context,actor Actor) ([]OrderReviewAppeal,error) {
+func (s *Store) ListOrderReviewAppeals(ctx context.Context,actor Actor) ([]OrderReviewAppealQueueItem,error) {
 	if s==nil||s.DB==nil||actor.Role!=RoleOperator{return nil,ErrForbidden}
 	tx,err:=s.DB.BeginTx(ctx,pgx.TxOptions{})
 	if err!=nil{return nil,err}
@@ -548,9 +556,9 @@ func (s *Store) ListOrderReviewAppeals(ctx context.Context,actor Actor) ([]Order
 		ORDER BY a.created_at,a.id LIMIT 200
 	`,actor.TenantID)
 	if err!=nil{return nil,err}
-	items:=make([]OrderReviewAppeal,0)
+	items:=make([]OrderReviewAppealQueueItem,0)
 	for rows.Next(){
-		var item OrderReviewAppeal
+		var item OrderReviewAppealQueueItem
 		if err=rows.Scan(&item.ID,&item.ReviewID,&item.AppellantIdentityID,&item.OriginalModeratorIdentityID,
 			&item.Reason,&item.Status,&item.DecisionReason,&item.CreatedAt,&item.DecidedAt);err!=nil{
 			rows.Close();return nil,err
