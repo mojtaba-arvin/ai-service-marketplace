@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"strings"
 	"testing"
 )
@@ -90,5 +89,4 @@ func TestOrderReviewMigrationCreatesTenantScopedAuditedTablesAndExplicitGrants(t
 	if !recorded {
 		t.Fatal("order review migration was not recorded")
 	}
-	_ = context.Background()
 }
