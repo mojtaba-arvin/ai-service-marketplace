@@ -127,3 +127,28 @@ func TestCompletedOrderStates(t *testing.T) {
 		}
 	}
 }
+
+func TestNormalizeStrictRejectsDuplicateNormalizedDimensions(t *testing.T) {
+	policy:=DefaultPolicy()
+	policy.SupportedDimensions["quality"]=struct{}{}
+	_,err:=policy.NormalizeStrict(Submission{
+		Rating:5,
+		Dimensions:map[string]int{"quality":5," quality ":4},
+	})
+	if !errors.Is(err,ErrDuplicateReviewDimension) {
+		t.Fatalf("duplicate normalized dimension error=%v, want ErrDuplicateReviewDimension",err)
+	}
+}
+
+func TestNormalizeStrictCanonicalizesTextAndEvidenceOrder(t *testing.T) {
+	policy:=DefaultPolicy()
+	got,err:=policy.NormalizeStrict(Submission{
+		Rating:5,Text:"  good work  ",
+		EvidenceRefs:[]string{"private-ev-0002"," private-ev-0001 "},
+	})
+	if err!=nil { t.Fatal(err) }
+	if got.Text!="good work" { t.Fatalf("normalized text=%q",got.Text) }
+	if len(got.EvidenceRefs)!=2||got.EvidenceRefs[0]!="private-ev-0001"||got.EvidenceRefs[1]!="private-ev-0002" {
+		t.Fatalf("evidence refs were not canonicalized: %#v",got.EvidenceRefs)
+	}
+}
