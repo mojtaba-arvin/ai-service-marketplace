@@ -315,9 +315,9 @@
     "nature": [
       "RT"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Implementation merged (PR #40 and PR #61). passes remains false."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Implementation merged (PR #40 and PR #61). prior maintainer acceptance flag was false.\n\nMaintainer acceptance evidence: implementation PR #1173 merged to main at a1d160e42b92d03a2df74cd227cd60d9532bebee. Candidate discovery revalidates active customer membership inside the read transaction and selects only active professional memberships in the same tenant, locking membership rows for the query. PostgreSQL regression tests prove that revoking a professional membership excludes an otherwise-active provider profile and prevents new offers, and that revoking customer membership denies both order-scoped and generic candidate search. Existing tests cover skill, market, service-area, availability, verification/trust, and tenant-isolation gates. PR-head CI/Security and exact post-merge main CI/Security passed (CI run 52567499643; Security run 52567499650; main CI run 52568361938; main Security run 52568362026). No production deployment is claimed."
   },
   {
     "id": "DISP-003",
@@ -336,9 +336,9 @@
     "nature": [
       "WF"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Implementation merged (PR #41 and PR #61). passes remains false."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Implementation merged (PR #41 and PR #61). prior maintainer acceptance flag was false.\n\nMaintainer acceptance evidence: implementation PR #1173 merged to main at a1d160e42b92d03a2df74cd227cd60d9532bebee. Expiring offers, bounded fanout, transactional candidate eligibility revalidation, single-winner assignment/booking, and outbox atomicity are covered by PostgreSQL integration tests; PR #1173 adds revoked-membership eligibility coverage. PR-head CI/Security and exact post-merge main CI/Security passed (CI run 52567499643; Security run 52567499650; main CI run 52568361938; main Security run 52568362026). No production deployment is claimed."
   },
   {
     "id": "FIN-001",
