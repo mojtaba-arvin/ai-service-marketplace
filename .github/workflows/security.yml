@@ -1,5 +1,4 @@
 name: Security
-run-name: Security ${{ inputs.gateway_request_id || github.run_id }}
 
 on:
   push:
@@ -11,10 +10,6 @@ on:
     - cron: "23 4 * * 1"
   workflow_dispatch:
     inputs:
-      gateway_request_id:
-        description: "Gateway request correlation ID; populated by Gateway"
-        required: false
-        type: string
       base_ref:
         description: "Base commit SHA used for exact-head dependency review"
         required: false
