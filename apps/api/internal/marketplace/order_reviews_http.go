@@ -52,9 +52,14 @@ func (h *Handler) serveOrderReviews(w http.ResponseWriter,r *http.Request) bool 
 			writeJSON(w,http.StatusOK,map[string]any{"items":items})
 			return true
 		case http.MethodPost:
+			idempotencyKey:=strings.TrimSpace(r.Header.Get("Idempotency-Key"))
+			if !orderReviewIdempotencyPattern.MatchString(idempotencyKey) {
+				writeError(w,http.StatusBadRequest,"a valid Idempotency-Key is required")
+				return true
+			}
 			var input reviewdomain.Submission
 			if err=decodeOrderReviewJSON(w,r,&input);err!=nil { writeOrderReviewDecodeError(w,err);return true }
-			item,created,submitErr:=h.Store.SubmitOrderReview(r.Context(),actor,parts[3],r.Header.Get("Idempotency-Key"),input)
+			item,created,submitErr:=h.Store.SubmitOrderReview(r.Context(),actor,parts[3],idempotencyKey,input)
 			if submitErr!=nil { writeOrderReviewError(w,submitErr);return true }
 			status:=http.StatusOK
 			if created { status=http.StatusCreated }
