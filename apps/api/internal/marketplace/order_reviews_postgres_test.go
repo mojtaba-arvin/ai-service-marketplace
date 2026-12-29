@@ -1,10 +1,13 @@
 package marketplace
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -96,6 +99,17 @@ func createOrderReviewLifecycle(t *testing.T,ctx context.Context,pool *pgxpool.P
 		}
 	}
 	if err=tx.Commit(ctx);err!=nil { t.Fatalf("commit order lifecycle: %v",err) }
+}
+
+
+func callOrderReviewHTTP(t *testing.T,handler *Handler,method,path string,body []byte,idempotencyKey string) *httptest.ResponseRecorder {
+	t.Helper()
+	req:=httptest.NewRequest(method,path,bytes.NewReader(body))
+	req.Header.Set("Authorization","Bearer test-session")
+	if idempotencyKey!="" { req.Header.Set("Idempotency-Key",idempotencyKey) }
+	recorder:=httptest.NewRecorder()
+	handler.ServeHTTP(recorder,req)
+	return recorder
 }
 
 func TestOrderReviewsBilateralIdempotencyModerationAppealAndDisputeReleasePostgres(t *testing.T) {
@@ -241,5 +255,30 @@ func TestOrderReviewsBilateralIdempotencyModerationAppealAndDisputeReleasePostgr
 	}
 	if _,_,err=store.SubmitOrderReview(ctx,crossTenant,order2,"review-cross-tenant-001",reviewdomain.Submission{Rating:5});!errors.Is(err,ErrOrderNotFound) {
 		t.Fatalf("cross-tenant submission error=%v, want not found",err)
+	}
+
+	// Exercise the actual HTTP routes with role-scoped test principals.
+	customerHandler:=&Handler{Store:store,TestMode:true,TestModeRole:RoleCustomer,TestModeIdentityID:customerID,DefaultTenantID:tenantID}
+	getResponse:=callOrderReviewHTTP(t,customerHandler,http.MethodGet,"/v1/customer/orders/"+order2+"/reviews",nil,"")
+	if getResponse.Code!=http.StatusOK { t.Fatalf("customer review GET status=%d body=%s",getResponse.Code,getResponse.Body.String()) }
+	var httpPair struct { Items []OrderReview `json:"items"` }
+	if err=json.Unmarshal(getResponse.Body.Bytes(),&httpPair);err!=nil||len(httpPair.Items)!=2 {
+		t.Fatalf("customer review GET pair=%+v err=%v body=%s",httpPair,err,getResponse.Body.String())
+	}
+	customerBody,_:=json.Marshal(customerInput)
+	replayResponse:=callOrderReviewHTTP(t,customerHandler,http.MethodPost,"/v1/customer/orders/"+order2+"/reviews",customerBody,"review-customer-001")
+	if replayResponse.Code!=http.StatusOK { t.Fatalf("customer idempotent POST status=%d body=%s",replayResponse.Code,replayResponse.Body.String()) }
+	missingKeyResponse:=callOrderReviewHTTP(t,customerHandler,http.MethodPost,"/v1/customer/orders/"+order2+"/reviews",customerBody,"")
+	if missingKeyResponse.Code!=http.StatusBadRequest { t.Fatalf("missing Idempotency-Key status=%d body=%s",missingKeyResponse.Code,missingKeyResponse.Body.String()) }
+
+	professionalHandler:=&Handler{Store:store,TestMode:true,TestModeRole:RoleProfessional,TestModeIdentityID:professionalID,DefaultTenantID:tenantID}
+	professionalGet:=callOrderReviewHTTP(t,professionalHandler,http.MethodGet,"/v1/professional/orders/"+order2+"/reviews",nil,"")
+	if professionalGet.Code!=http.StatusOK { t.Fatalf("professional review GET status=%d body=%s",professionalGet.Code,professionalGet.Body.String()) }
+	operatorHandler:=&Handler{Store:store,TestMode:true,TestModeRole:RoleOperator,TestModeIdentityID:operator2ID,DefaultTenantID:tenantID}
+	appealQueueResponse:=callOrderReviewHTTP(t,operatorHandler,http.MethodGet,"/v1/operator/order-review-appeals",nil,"")
+	if appealQueueResponse.Code!=http.StatusOK { t.Fatalf("operator appeal queue status=%d body=%s",appealQueueResponse.Code,appealQueueResponse.Body.String()) }
+	publicResponse:=callOrderReviewHTTP(t,&Handler{Store:store},http.MethodGet,"/v1/providers/"+providerID+"/reviews",nil,"")
+	if publicResponse.Code!=http.StatusOK||strings.Contains(publicResponse.Body.String(),"reviewer_identity_id")||strings.Contains(publicResponse.Body.String(),"evidence_refs") {
+		t.Fatalf("public provider HTTP projection status=%d body=%s",publicResponse.Code,publicResponse.Body.String())
 	}
 }
