@@ -46,7 +46,7 @@ func newOrderReviewPostgresPool(t *testing.T) (*pgxpool.Pool, context.Context) {
 	})
 	migrationDir:=filepath.Join("..","..","migrations")
 	entries,err:=os.ReadDir(migrationDir)
-	if err!=nil { pool.Close();_,_=admin.Exec(ctx,"DROP SCHEMA "+pgx.Identifier{schema}.Sanitize()+" CASCADE");admin.Close();cancel();t.Fatal(err) }
+	if err!=nil { t.Fatal(err) }
 	for _,entry:=range entries {
 		if entry.IsDir()||!strings.HasSuffix(entry.Name(),".sql"){continue}
 		raw,readErr:=os.ReadFile(filepath.Join(migrationDir,entry.Name()))
