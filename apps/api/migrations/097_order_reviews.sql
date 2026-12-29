@@ -95,6 +95,7 @@ CREATE TABLE IF NOT EXISTS order_review_appeals (
     tenant_id text NOT NULL CHECK (length(btrim(tenant_id)) BETWEEN 1 AND 120),
     review_id text NOT NULL,
     appellant_identity_id text NOT NULL REFERENCES phone_identities(id) ON DELETE RESTRICT,
+    original_moderator_identity_id text NOT NULL REFERENCES phone_identities(id) ON DELETE RESTRICT,
     reason text NOT NULL CHECK (length(btrim(reason)) BETWEEN 1 AND 1000),
     status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','upheld','reversed')),
     decided_by_identity_id text REFERENCES phone_identities(id) ON DELETE RESTRICT,
@@ -107,6 +108,7 @@ CREATE TABLE IF NOT EXISTS order_review_appeals (
     CHECK (
         (status='pending' AND decided_by_identity_id IS NULL AND decision_reason='' AND decided_at IS NULL) OR
         (status<>'pending' AND decided_by_identity_id IS NOT NULL AND decided_by_identity_id<>appellant_identity_id
+            AND decided_by_identity_id<>original_moderator_identity_id
             AND length(btrim(decision_reason)) BETWEEN 1 AND 1000 AND decided_at IS NOT NULL)
     )
 );
@@ -219,6 +221,7 @@ BEGIN
        OR NEW.tenant_id IS DISTINCT FROM OLD.tenant_id
        OR NEW.review_id IS DISTINCT FROM OLD.review_id
        OR NEW.appellant_identity_id IS DISTINCT FROM OLD.appellant_identity_id
+       OR NEW.original_moderator_identity_id IS DISTINCT FROM OLD.original_moderator_identity_id
        OR NEW.reason IS DISTINCT FROM OLD.reason
        OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
         RAISE EXCEPTION 'order review appeal identity is immutable';
