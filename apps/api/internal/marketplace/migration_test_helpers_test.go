@@ -62,25 +62,20 @@ func ensureTestOperatorGrants(ctx context.Context, pool *pgxpool.Pool, actor Act
 			return fmt.Errorf("apply %s: %w", name, err)
 		}
 	}
-	// Migration 041 adds the read-only audit grant, but replaying it after
-	// ORDER-006 has extended the allowlist would remove the review actions and
-	// fail when prior test fixtures already hold those grants. Apply 041 only
-	// until the current review migration has installed both review actions.
-	var reviewGrantActionsInstalled bool
+	// Migration 041 adds the read-only audit grant. Once ORDER-006's
+	// migration has created order_reviews, it has also extended both operator
+	// action allowlists; replaying 041 would regress those constraints and fail
+	// when another test operator already holds a review grant.
+	var orderReviewSchemaInstalled bool
 	if err := pool.QueryRow(ctx, `
 		SELECT EXISTS (
-			SELECT 1
-			FROM pg_constraint c
-			JOIN pg_class t ON t.oid=c.conrelid
-			WHERE t.relname='operator_action_grants'
-			  AND c.conname='operator_action_grants_action_check'
-			  AND pg_get_constraintdef(c.oid) LIKE '%trust:reviews:moderate%'
-			  AND pg_get_constraintdef(c.oid) LIKE '%trust:reviews:appeal%'
+			SELECT 1 FROM information_schema.tables
+			WHERE table_schema=current_schema() AND table_name='order_reviews'
 		)
-	`).Scan(&reviewGrantActionsInstalled); err != nil {
-		return fmt.Errorf("check order-review operator allowlist: %w", err)
+	`).Scan(&orderReviewSchemaInstalled); err != nil {
+		return fmt.Errorf("check order-review migration: %w", err)
 	}
-	if !reviewGrantActionsInstalled {
+	if !orderReviewSchemaInstalled {
 		auditReadMigration, err := os.ReadFile(filepath.Join("..", "..", "migrations", "041_operator_audit_read_grant.sql"))
 		if err != nil {
 			return fmt.Errorf("read 041_operator_audit_read_grant.sql: %w", err)
