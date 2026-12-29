@@ -314,6 +314,12 @@ func (s *Store) ModerateOrderReview(ctx context.Context,actor Actor,reviewID,dec
 	if err!=nil{return OrderReview{},err}
 	defer tx.Rollback(ctx)
 	if err=authorizeOperatorTx(ctx,tx,actor,Resource{TenantID:actor.TenantID},ActionTrustReviewModerate);err!=nil{return OrderReview{},err}
+	var orderID string
+	if err=tx.QueryRow(ctx,`SELECT order_id FROM order_reviews WHERE id=$1 AND tenant_id=$2`,reviewID,actor.TenantID).Scan(&orderID);errors.Is(err,pgx.ErrNoRows){
+		return OrderReview{},ErrOrderReviewNotFound
+	}else if err!=nil{return OrderReview{},err}
+	orderContext,contextErr:=s.GetOrderReviewContextTx(ctx,tx,actor.TenantID,orderID,true)
+	if contextErr!=nil{return OrderReview{},contextErr}
 	item,err:=scanOrderReview(tx.QueryRow(ctx,orderReviewSelect+`
 		WHERE id=$1 AND tenant_id=$2 FOR UPDATE
 	`,reviewID,actor.TenantID))
@@ -338,8 +344,6 @@ func (s *Store) ModerateOrderReview(ctx context.Context,actor Actor,reviewID,dec
 		WHERE id=$1 AND tenant_id=$7
 	`,item.ID,next,actor.SubjectID,reason,nextPublication,now,actor.TenantID);err!=nil{return OrderReview{},err}
 	item.ModerationStatus=next;item.PublicationStatus=nextPublication;item.UpdatedAt=now
-	orderContext,contextErr:=s.GetOrderReviewContextTx(ctx,tx,actor.TenantID,item.OrderID,true)
-	if contextErr!=nil{return OrderReview{},contextErr}
 	if err=publishOrderReviewPairTx(ctx,tx,actor.TenantID,item.OrderID,string(orderContext.State),actor.SubjectID,string(actor.Role),now);err!=nil{return OrderReview{},err}
 	item,err=scanOrderReview(tx.QueryRow(ctx,orderReviewSelect+` WHERE id=$1 AND tenant_id=$2`,reviewID,actor.TenantID))
 	if err!=nil{return OrderReview{},err}
