@@ -401,6 +401,9 @@ func (s *Store) SubmitOrderReviewAppeal(ctx context.Context,actor Actor,reviewID
 	if errors.Is(err,pgx.ErrNoRows){return OrderReviewAppeal{},ErrOrderReviewNotFound}
 	if err!=nil{return OrderReviewAppeal{},err}
 	if item.ReviewerRole!=string(actor.Role)||(item.ModerationStatus!="hidden"&&item.ModerationStatus!="rejected"){return OrderReviewAppeal{},ErrOrderReviewAppealUnavailable}
+	var existingAppeal bool
+	if err=tx.QueryRow(ctx,`SELECT EXISTS(SELECT 1 FROM order_review_appeals WHERE tenant_id=$1 AND review_id=$2)`,actor.TenantID,reviewID).Scan(&existingAppeal);err!=nil{return OrderReviewAppeal{},err}
+	if existingAppeal{return OrderReviewAppeal{},ErrOrderReviewAppealUnavailable}
 	var originalModeratorID string
 	if err=tx.QueryRow(ctx,`SELECT moderated_by_identity_id FROM order_reviews WHERE id=$1 AND tenant_id=$2`,reviewID,actor.TenantID).Scan(&originalModeratorID);err!=nil{return OrderReviewAppeal{},err}
 	id,err:=newID();if err!=nil{return OrderReviewAppeal{},err}
@@ -423,18 +426,18 @@ func (s *Store) DecideOrderReviewAppeal(ctx context.Context,actor Actor,appealID
 	if err!=nil{return OrderReviewAppeal{},err}
 	defer tx.Rollback(ctx)
 	if err=authorizeOperatorTx(ctx,tx,actor,Resource{TenantID:actor.TenantID},ActionTrustReviewAppeal);err!=nil{return OrderReviewAppeal{},err}
-	var reviewID,appellantID,appealReason,status,moderatedBy,orderID,moderationStatus,publicationStatus string
+	var reviewID,appellantID,appealReason,status,moderatedBy,revieweeID,orderID,moderationStatus,publicationStatus string
 	var appealCreatedAt time.Time
 	err=tx.QueryRow(ctx,`
 		SELECT a.review_id,a.appellant_identity_id,a.reason,a.status,a.original_moderator_identity_id,
-			r.order_id,r.moderation_status,r.publication_status,a.created_at
+			r.reviewee_identity_id,r.order_id,r.moderation_status,r.publication_status,a.created_at
 		FROM order_review_appeals a JOIN order_reviews r ON r.id=a.review_id AND r.tenant_id=a.tenant_id
 		WHERE a.id=$1 AND a.tenant_id=$2
 		FOR UPDATE OF a,r
-	`,appealID,actor.TenantID).Scan(&reviewID,&appellantID,&appealReason,&status,&moderatedBy,&orderID,&moderationStatus,&publicationStatus,&appealCreatedAt)
+	`,appealID,actor.TenantID).Scan(&reviewID,&appellantID,&appealReason,&status,&moderatedBy,&revieweeID,&orderID,&moderationStatus,&publicationStatus,&appealCreatedAt)
 	if errors.Is(err,pgx.ErrNoRows){return OrderReviewAppeal{},ErrOrderReviewNotFound}
 	if err!=nil{return OrderReviewAppeal{},err}
-	if status!="pending"||actor.SubjectID==appellantID||actor.SubjectID==moderatedBy{return OrderReviewAppeal{},ErrForbidden}
+	if status!="pending"||actor.SubjectID==appellantID||actor.SubjectID==moderatedBy||actor.SubjectID==revieweeID{return OrderReviewAppeal{},ErrForbidden}
 	item:=OrderReview{ID:reviewID,OrderID:orderID,ModerationStatus:moderationStatus,PublicationStatus:publicationStatus}
 	now:=time.Now().UTC()
 	next:="upheld";action:="appeal_upheld";nextModeration:=moderationStatus;nextPublication:=publicationStatus
