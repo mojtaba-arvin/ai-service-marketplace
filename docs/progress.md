@@ -1941,11 +1941,13 @@ All implementation and acceptance branches listed above were deleted automatical
 - ORDER-002: guarded internal lifecycle, role/state graph, tenant-scoped immutable audit, deterministic migration/backfill, and creation/dispatch/reassignment/cancellation/completion/variation integration verified.
 - ORDER-003: versioned cancellation policy, actor permissions, and idempotent cancellation verified by `TestVersionedCancellationPolicyAndIdempotencyPostgres`.
 - ORDER-004: paginated, tenant/identity-authorized order history and event compatibility verified by `TestAuthorizedPaginatedOrderHistoryPostgres` and `TestNormalizeOrderHistoryEventCompatibility`.
-- The implementation branch `work/issue-1161-execution` was automatically deleted after merge. The only temporary non-default branch is the protected feature-acceptance branch `docs/issue-8-acceptance`.
+- The implementation branch `work/issue-1161-execution` and protected acceptance branches were automatically deleted after their merges. This documentation-only follow-up temporarily reuses the canonical `docs/issue-8-acceptance` branch.
 - Feature-ledger acceptance for ORDER-002, ORDER-003, and ORDER-004 is being recorded under parent issue #8; only `passes`, `verified_by`, and appended `notes` evidence are changed for those IDs.
 
 ## 2026-12-29 — Order acceptance follow-up
 
 - ORDER-002, ORDER-003 and ORDER-004 were accepted in PR #1165; the acceptance record is on main commit c640ffb5d59c0bed169c9bcbec0fbd4326061f18.
-- ORDER-005 completion approval and safe reorder are implemented in PR #186 and lifecycle-integrated in PR #1164. Exact-main CI #52445069054 and Security #52445069293 passed on c640ffb5d59c0bed169c9bcbec0fbd4326061f18; the feature-ledger acceptance is being recorded under parent issue #8.
+- ORDER-005 completion approval and safe reorder were accepted in PR #1166, merged as main commit f0a28b7706008dbfdfd73af64a360f421612c4ef. Exact-main CI #52445069054 and Security #52445069293 passed on c640ffb5d59c0bed169c9bcbec0fbd4326061f18.
 - ORDER-006 remains unaccepted and unimplemented; no bilateral-review behavior is claimed.
+
+- ORDER-006 remains unaccepted and unimplemented; its dependency ORDER-005 is now accepted, so the bilateral-review work is next in the order backlog.
