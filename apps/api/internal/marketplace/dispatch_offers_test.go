@@ -270,7 +270,7 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	if assignedProvider==providerA.ID { reassignProviderID,reassignActor=providerB.ID,proB }
 	reassignOrder,reassignCreated,reassignErr:=store.CreateScheduledOrder(ctx,customer,"dispatch-reassignment-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base.Add(4*time.Hour),"OM","muscat-region","muscat-city","al-khuwair")
 	if reassignErr!=nil || !reassignCreated { t.Fatalf("create reassignment lifecycle order: %#v %v",reassignOrder,reassignErr) }
-	reassignOffers,reassignErr:=store.CreateDispatchOffers(ctx,operator,reassignOrder.ID,[]string{reassignProviderID},1,expires)
+	reassignOffers,reassignErr:=store.CreateDispatchOffers(ctx,operator,reassignOrder.ID,[]string{reassignProviderID},1,time.Now().UTC().Add(5*time.Minute))
 	if reassignErr!=nil || len(reassignOffers)!=1 { t.Fatalf("create reassignment offer: %#v %v",reassignOffers,reassignErr) }
 	if _,reassignErr=store.AcceptDispatchOffer(ctx,reassignActor,reassignOffers[0].ID);reassignErr!=nil {
 		t.Fatalf("accept reassignment fixture offer: %v",reassignErr)
