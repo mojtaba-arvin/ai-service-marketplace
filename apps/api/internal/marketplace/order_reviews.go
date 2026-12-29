@@ -192,7 +192,7 @@ func (s *Store) SubmitOrderReview(ctx context.Context,actor Actor,orderID,idempo
 func (s *Store) GetOrderReviewPair(ctx context.Context,actor Actor,orderID string) ([]OrderReview,error) {
 	if s==nil||s.DB==nil||orderID==""||actor.SubjectID==""||actor.TenantID==""||
 		(actor.Role!=RoleCustomer&&actor.Role!=RoleProfessional) { return nil,ErrForbidden }
-	tx,err:=s.DB.BeginTx(ctx,pgx.TxOptions{AccessMode:pgx.ReadOnly})
+	tx,err:=s.DB.BeginTx(ctx,pgx.TxOptions{})
 	if err!=nil{return nil,err}
 	defer tx.Rollback(ctx)
 	orderContext,err:=s.GetOrderReviewContextTx(ctx,tx,actor.TenantID,orderID,false)
@@ -203,6 +203,7 @@ func (s *Store) GetOrderReviewPair(ctx context.Context,actor Actor,orderID strin
 	if (actor.Role==RoleCustomer&&customerID!=actor.SubjectID)||(actor.Role==RoleProfessional&&professionalID!=actor.SubjectID) {
 		return nil,ErrOrderNotFound
 	}
+	if err=publishOrderReviewPairTx(ctx,tx,actor.TenantID,orderID,orderState,actor.SubjectID,string(actor.Role),time.Now().UTC());err!=nil{return nil,err}
 	rows,err:=tx.Query(ctx,orderReviewSelect+`
 		WHERE tenant_id=$1 AND order_id=$2 ORDER BY direction
 	`,actor.TenantID,orderID)
@@ -215,9 +216,12 @@ func (s *Store) GetOrderReviewPair(ctx context.Context,actor Actor,orderID strin
 	}
 	if err=rows.Err();err!=nil{rows.Close();return nil,err}
 	rows.Close()
-	pairPublished:=len(items)==2&&orderState!=reviewdomain.OrderStateDisputed&&
-		items[0].PublicationStatus=="published"&&items[1].PublicationStatus=="published"&&
-		items[0].ModerationStatus=="approved"&&items[1].ModerationStatus=="approved"
+	var customerState,professionalState reviewdomain.ReviewState
+	for _,item:=range items{
+		state:=reviewdomain.ReviewState{Exists:true,ModerationStatus:item.ModerationStatus,PublicationStatus:item.PublicationStatus}
+		if item.Direction==OrderReviewCustomerToProfessional{customerState=state}else if item.Direction==OrderReviewProfessionalToCustomer{professionalState=state}
+	}
+	pairPublished:=reviewdomain.IsPairPublic(customerState,professionalState,orderState)
 	result:=make([]OrderReview,0,len(items))
 	for _,item:=range items{
 		own:=(actor.Role==RoleCustomer&&item.Direction==OrderReviewCustomerToProfessional)||
@@ -434,43 +438,84 @@ func (s *Store) ListPublicProviderReviews(ctx context.Context,providerID string)
 	if s==nil||s.DB==nil||providerID==""{return PublicProviderReviewPage{},ErrOrderReviewNotFound}
 	subject,err:=s.ResolveProviderReviewSubject(ctx,providerID)
 	if err!=nil{return PublicProviderReviewPage{},err}
-	tenantID,identityID:=subject.TenantID,subject.IdentityID
-	var page PublicProviderReviewPage
-	err=s.DB.QueryRow(ctx,`
-		SELECT count(*),COALESCE(round(avg(r.rating)::numeric,2),0)
-		FROM order_reviews r
-		JOIN orders o ON o.id=r.order_id AND o.tenant_id=r.tenant_id
-		JOIN order_reviews counterpart ON counterpart.tenant_id=r.tenant_id AND counterpart.order_id=r.order_id
-			AND counterpart.direction='professional_to_customer'
-			AND counterpart.moderation_status='approved' AND counterpart.publication_status='published'
-		WHERE r.tenant_id=$1 AND r.reviewee_identity_id=$2 AND r.direction='customer_to_professional'
-			AND r.moderation_status='approved' AND r.publication_status='published'
-			AND o.internal_state<>'DISPUTED'
-	`,tenantID,identityID).Scan(&page.Summary.Count,&page.Summary.AverageRating)
+	tx,err:=s.DB.BeginTx(ctx,pgx.TxOptions{})
 	if err!=nil{return PublicProviderReviewPage{},err}
-	rows,err:=s.DB.Query(ctx,`
-		SELECT r.rating,r.review_text,r.dimensions,r.created_at
-		FROM order_reviews r
-		JOIN orders o ON o.id=r.order_id AND o.tenant_id=r.tenant_id
-		JOIN order_reviews counterpart ON counterpart.tenant_id=r.tenant_id AND counterpart.order_id=r.order_id
-			AND counterpart.direction='professional_to_customer'
-			AND counterpart.moderation_status='approved' AND counterpart.publication_status='published'
-		WHERE r.tenant_id=$1 AND r.reviewee_identity_id=$2 AND r.direction='customer_to_professional'
-			AND r.moderation_status='approved' AND r.publication_status='published'
-			AND o.internal_state<>'DISPUTED'
-		ORDER BY r.created_at DESC,r.id DESC LIMIT 100
-	`,tenantID,identityID)
+	defer tx.Rollback(ctx)
+
+	// A resolved dispute may make an already-complete pair publishable again.
+	// Reconcile pending pairs on the next public read using the Orders contract.
+	pendingRows,err:=tx.Query(ctx,`
+		SELECT DISTINCT order_id FROM order_reviews
+		WHERE tenant_id=$1 AND reviewee_identity_id=$2
+		  AND direction='customer_to_professional' AND publication_status='pending_pair'
+		ORDER BY order_id LIMIT 5000
+	`,subject.TenantID,subject.IdentityID)
 	if err!=nil{return PublicProviderReviewPage{},err}
-	defer rows.Close()
-	page.Items=make([]PublicProviderReview,0)
+	pendingOrderIDs:=make([]string,0)
+	for pendingRows.Next(){
+		var id string
+		if err=pendingRows.Scan(&id);err!=nil{pendingRows.Close();return PublicProviderReviewPage{},err}
+		pendingOrderIDs=append(pendingOrderIDs,id)
+	}
+	if err=pendingRows.Err();err!=nil{pendingRows.Close();return PublicProviderReviewPage{},err}
+	pendingRows.Close()
+	now:=time.Now().UTC()
+	for _,id:=range pendingOrderIDs{
+		orderContext,contextErr:=s.GetOrderReviewContextTx(ctx,tx,subject.TenantID,id,true)
+		if errors.Is(contextErr,ErrOrderNotFound){continue}
+		if contextErr!=nil{return PublicProviderReviewPage{},contextErr}
+		if err=publishOrderReviewPairTx(ctx,tx,subject.TenantID,id,string(orderContext.State),"","system",now);err!=nil{return PublicProviderReviewPage{},err}
+	}
+
+	rows,err:=tx.Query(ctx,`
+		SELECT r.order_id,r.rating,r.review_text,r.dimensions,r.created_at
+		FROM order_reviews r
+		WHERE r.tenant_id=$1 AND r.reviewee_identity_id=$2
+		  AND r.direction='customer_to_professional'
+		  AND r.moderation_status='approved' AND r.publication_status='published'
+		  AND EXISTS (
+			SELECT 1 FROM order_reviews counterpart
+			WHERE counterpart.tenant_id=r.tenant_id AND counterpart.order_id=r.order_id
+			  AND counterpart.direction='professional_to_customer'
+			  AND counterpart.moderation_status='approved' AND counterpart.publication_status='published'
+		  )
+		ORDER BY r.created_at DESC,r.id DESC
+		LIMIT 5000
+	`,subject.TenantID,subject.IdentityID)
+	if err!=nil{return PublicProviderReviewPage{},err}
+	type candidate struct{
+		orderID string
+		item PublicProviderReview
+	}
+	candidates:=make([]candidate,0)
+	orderIDs:=make([]string,0)
+	seenOrders:=make(map[string]struct{})
 	for rows.Next(){
 		var item PublicProviderReview
+		var orderID string
 		var dimensions []byte
-		if err=rows.Scan(&item.Rating,&item.Text,&dimensions,&item.CreatedAt);err!=nil{return PublicProviderReviewPage{},err}
-		if len(dimensions)>0{if err=json.Unmarshal(dimensions,&item.Dimensions);err!=nil{return PublicProviderReviewPage{},err}}
+		if err=rows.Scan(&orderID,&item.Rating,&item.Text,&dimensions,&item.CreatedAt);err!=nil{rows.Close();return PublicProviderReviewPage{},err}
+		if len(dimensions)>0{if err=json.Unmarshal(dimensions,&item.Dimensions);err!=nil{rows.Close();return PublicProviderReviewPage{},err}}
 		if item.Dimensions==nil{item.Dimensions=map[string]int{}}
-		page.Items=append(page.Items,item)
+		candidates=append(candidates,candidate{orderID:orderID,item:item})
+		if _,ok:=seenOrders[orderID];!ok{seenOrders[orderID]=struct{}{};orderIDs=append(orderIDs,orderID)}
 	}
-	if err=rows.Err();err!=nil{return PublicProviderReviewPage{},err}
+	if err=rows.Err();err!=nil{rows.Close();return PublicProviderReviewPage{},err}
+	rows.Close()
+	states,err:=s.GetOrderReviewStatesTx(ctx,tx,subject.TenantID,orderIDs)
+	if err!=nil{return PublicProviderReviewPage{},err}
+	page:=PublicProviderReviewPage{Items:make([]PublicProviderReview,0)}
+	var ratingTotal int64
+	for _,candidate:=range candidates{
+		state,ok:=states[candidate.orderID]
+		if !ok||state==OrderLifecycleDisputed||!reviewdomain.IsCompletedOrderState(string(state)){continue}
+		page.Summary.Count++
+		ratingTotal+=int64(candidate.item.Rating)
+		if len(page.Items)<100{page.Items=append(page.Items,candidate.item)}
+	}
+	if page.Summary.Count>0{
+		page.Summary.AverageRating=float64(ratingTotal)/float64(page.Summary.Count)
+	}
+	if err=tx.Commit(ctx);err!=nil{return PublicProviderReviewPage{},err}
 	return page,nil
 }
