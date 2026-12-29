@@ -26,7 +26,7 @@ func (h *Handler) serveOrderReviews(w http.ResponseWriter,r *http.Request) bool 
 		return false
 	}
 	if isPublic { private=false }
-	if private { w.Header().Set("Cache-Control","private, no-store");w.Header().Set("Pragma","no-cache") } else { w.Header().Set("Cache-Control","public, max-age=60") }
+	if private { w.Header().Set("Cache-Control","private, no-store");w.Header().Set("Pragma","no-cache") } else { w.Header().Set("Cache-Control","no-store");w.Header().Set("Pragma","no-cache") }
 	if h.Store==nil||h.Store.DB==nil {
 		writeError(w,http.StatusServiceUnavailable,"order review service is unavailable")
 		return true
