@@ -57,7 +57,7 @@ func (s *Store) ResolveProviderReviewSubject(ctx context.Context,providerID stri
 	if s==nil||s.DB==nil||providerID=="" { return ProviderReviewSubject{},ErrOrderReviewNotFound }
 	var subject ProviderReviewSubject
 	err:=s.DB.QueryRow(ctx,`
-		SELECT tenant_id,identity_id FROM provider_profiles WHERE id=$1
+		SELECT tenant_id,identity_id FROM provider_profiles WHERE id=$1 AND active=true AND verified_at IS NOT NULL
 	`,providerID).Scan(&subject.TenantID,&subject.IdentityID)
 	if errors.Is(err,pgx.ErrNoRows) { return ProviderReviewSubject{},ErrOrderReviewNotFound }
 	return subject,err
