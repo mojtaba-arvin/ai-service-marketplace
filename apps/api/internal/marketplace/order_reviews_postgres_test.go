@@ -173,6 +173,12 @@ func TestOrderReviewsBilateralIdempotencyModerationAppealAndDisputeReleasePostgr
 	}
 	professionalReview,created,err:=store.SubmitOrderReview(ctx,professional,order1,"review-professional-001",reviewdomain.Submission{Rating:5,Text:"Clear communication"})
 	if err!=nil||!created { t.Fatalf("submit professional review: created=%v err=%v",created,err) }
+	if _,err=pool.Exec(ctx,`UPDATE order_reviews SET review_text='tampered' WHERE id=$1`,customerReview.ID);err==nil {
+		t.Fatal("submitted review content must be immutable")
+	}
+	if _,err=pool.Exec(ctx,`UPDATE order_reviews SET moderation_status='approved',moderated_by_identity_id=$2,moderation_reason='bypass',updated_at=now() WHERE id=$1`,customerReview.ID,operator1ID);err==nil {
+		t.Fatal("review moderation state must require an append-only audit event")
+	}
 
 	own,err:=store.GetOrderReviewPair(ctx,customer,order1)
 	if err!=nil||len(own)!=1||own[0].ID!=customerReview.ID { t.Fatalf("customer pre-release visibility: items=%+v err=%v",own,err) }
