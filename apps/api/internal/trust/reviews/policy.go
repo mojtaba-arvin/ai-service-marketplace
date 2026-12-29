@@ -97,6 +97,7 @@ type Submission struct {
 
 func (p Policy) NormalizeStrict(input Submission) (Submission,error) {
 	input.Text=strings.TrimSpace(input.Text)
+	if input.Dimensions==nil { input.Dimensions=map[string]int{} }
 	if input.Dimensions!=nil {
 		dimensions:=make(map[string]int,len(input.Dimensions))
 		for key,value:=range input.Dimensions {
