@@ -551,9 +551,8 @@ func (s *Store) ListOrderReviewAppeals(ctx context.Context,actor Actor) ([]Order
 	if err=authorizeOperatorTx(ctx,tx,actor,Resource{TenantID:actor.TenantID},ActionTrustReviewAppeal);err!=nil{return nil,err}
 	rows,err:=tx.Query(ctx,`
 		SELECT a.id,a.review_id,a.appellant_identity_id,a.original_moderator_identity_id,
-			a.reason,a.status,a.decision_reason,a.created_at,a.decided_at
+			a.reason,a.status,a.created_at
 		FROM order_review_appeals a
-		JOIN order_reviews r ON r.id=a.review_id AND r.tenant_id=a.tenant_id
 		WHERE a.tenant_id=$1 AND a.status='pending'
 		ORDER BY a.created_at,a.id LIMIT 200
 	`,actor.TenantID)
@@ -562,7 +561,7 @@ func (s *Store) ListOrderReviewAppeals(ctx context.Context,actor Actor) ([]Order
 	for rows.Next(){
 		var item OrderReviewAppealQueueItem
 		if err=rows.Scan(&item.ID,&item.ReviewID,&item.AppellantIdentityID,&item.OriginalModeratorIdentityID,
-			&item.Reason,&item.Status,&item.DecisionReason,&item.CreatedAt,&item.DecidedAt);err!=nil{
+			&item.Reason,&item.Status,&item.CreatedAt);err!=nil{
 			rows.Close();return nil,err
 		}
 		items=append(items,item)
