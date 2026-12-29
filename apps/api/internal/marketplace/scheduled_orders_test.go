@@ -68,6 +68,21 @@ func TestCustomerScheduledOrderAggregatePostgres(t *testing.T) {
 	order,created,err:=store.CreateScheduledOrderWithReferral(ctx,customer,key,menu.ID,scheduled,"om","Muscat","Muscat","Al-Khuwair",addressID,nil,"referral-test-token",referralAttributor)
 	if err!=nil || !created { t.Fatalf("create scheduled order: %#v created=%v err=%v",order,created,err) }
 	if referralAttributor.calls != 1 { t.Fatalf("first-order attribution calls = %d, want 1", referralAttributor.calls) }
+	var initialAuditCount int
+	var initialFrom *string
+	var initialState,initialActor,initialRole,initialReason string
+	var initialAt time.Time
+	if err=pool.QueryRow(ctx,`
+		SELECT count(*),min(from_state),min(to_state),min(actor_identity_id),min(actor_role),min(reason_code),min(created_at)
+		FROM order_lifecycle_audit WHERE order_id=$1 AND tenant_id=$2
+	`,order.ID,customer.TenantID).Scan(&initialAuditCount,&initialFrom,&initialState,&initialActor,&initialRole,&initialReason,&initialAt);err!=nil {
+		t.Fatalf("read initial order lifecycle audit: %v",err)
+	}
+	if initialAuditCount!=1 || initialFrom!=nil || initialState!=string(OrderLifecycleRequested) ||
+		initialActor!=identityID || initialRole!=string(RoleCustomer) || initialReason!="order_created" || initialAt.IsZero() {
+		t.Fatalf("initial order must have exactly one tenant/actor-scoped audit: count=%d from=%v to=%s actor=%s role=%s reason=%s at=%s",
+			initialAuditCount,initialFrom,initialState,initialActor,initialRole,initialReason,initialAt)
+	}
 	var simulatedJournalCount int
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM ledger_journals WHERE id=$1`,order.ID).Scan(&simulatedJournalCount);err!=nil { t.Fatal(err) }
 	if simulatedJournalCount!=0 { t.Fatalf("booking creation must not create a simulated payment journal, got %d",simulatedJournalCount) }
@@ -83,6 +98,9 @@ func TestCustomerScheduledOrderAggregatePostgres(t *testing.T) {
 	if _,err=pool.Exec(ctx,`UPDATE customer_addresses SET address_line1='2 Example Street',formatted_address='2 Example Street, Muscat, OM',updated_at=now() WHERE id=$1`,addressID);err!=nil { t.Fatal(err) }
 	replay,created,err:=store.CreateScheduledOrderWithReferral(ctx,customer,key,menu.ID,scheduled,"OM","Muscat","Muscat","Al-Khuwair",addressID,nil,"referral-test-token",referralAttributor)
 	if err!=nil || created || replay.ID!=order.ID { t.Fatalf("exact replay must return original order: %#v created=%v err=%v",replay,created,err) }
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM order_lifecycle_audit WHERE order_id=$1`,order.ID).Scan(&initialAuditCount);err!=nil || initialAuditCount!=1 {
+		t.Fatalf("idempotent order replay must not duplicate lifecycle audit: count=%d err=%v",initialAuditCount,err)
+	}
 	if referralAttributor.calls != 1 { t.Fatalf("idempotent replay repeated attribution: calls=%d", referralAttributor.calls) }
 	if _,_,err=store.CreateScheduledOrderWithReferral(ctx,customer,key,menu.ID,scheduled,"OM","Muscat","Muscat","Al-Khuwair",addressID,nil,"different-referral-token",referralAttributor); !errors.Is(err,ErrOrderIdempotencyConflict) { t.Fatalf("changed referral token under same key must conflict: %v",err) }
 	var snapshot []byte
