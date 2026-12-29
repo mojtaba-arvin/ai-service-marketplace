@@ -68,9 +68,10 @@ func (s *Store) ResolveProviderReviewSubject(ctx context.Context,providerID stri
 // order IDs through the Orders application boundary. Trust/Reviews never joins
 // its review queries directly to the private orders table.
 func (s *Store) GetOrderReviewStatesTx(ctx context.Context, tx pgx.Tx, tenantID string, orderIDs []string) (map[string]OrderLifecycleState,error) {
-	if s==nil||s.DB==nil||tx==nil||tenantID==""||len(orderIDs)==0||len(orderIDs)>5000 {
+	if s==nil||s.DB==nil||tx==nil||tenantID==""||len(orderIDs)>5000 {
 		return nil,ErrOrderNotFound
 	}
+	if len(orderIDs)==0 { return map[string]OrderLifecycleState{},nil }
 	rows,err:=tx.Query(ctx,`
 		SELECT id,COALESCE(internal_state,'')
 		FROM orders
