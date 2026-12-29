@@ -390,16 +390,18 @@ func (s *Store) SubmitOrderReviewAppeal(ctx context.Context,actor Actor,reviewID
 	if errors.Is(err,pgx.ErrNoRows){return OrderReviewAppeal{},ErrOrderReviewNotFound}
 	if err!=nil{return OrderReviewAppeal{},err}
 	if item.ReviewerRole!=string(actor.Role)||(item.ModerationStatus!="hidden"&&item.ModerationStatus!="rejected"){return OrderReviewAppeal{},ErrOrderReviewAppealUnavailable}
+	var originalModeratorID string
+	if err=tx.QueryRow(ctx,`SELECT moderated_by_identity_id FROM order_reviews WHERE id=$1 AND tenant_id=$2`,reviewID,actor.TenantID).Scan(&originalModeratorID);err!=nil{return OrderReviewAppeal{},err}
 	id,err:=newID();if err!=nil{return OrderReviewAppeal{},err}
 	now:=time.Now().UTC()
 	if _,err=tx.Exec(ctx,`
-		INSERT INTO order_review_appeals(id,tenant_id,review_id,appellant_identity_id,reason,created_at)
-		VALUES($1,$2,$3,$4,$5,$6)
-	`,id,actor.TenantID,reviewID,actor.SubjectID,reason,now);err!=nil{return OrderReviewAppeal{},err}
+		INSERT INTO order_review_appeals(id,tenant_id,review_id,appellant_identity_id,original_moderator_identity_id,reason,created_at)
+		VALUES($1,$2,$3,$4,$5,$6,$7)
+	`,id,actor.TenantID,reviewID,actor.SubjectID,originalModeratorID,reason,now);err!=nil{return OrderReviewAppeal{},err}
 	if err=insertOrderReviewEvent(ctx,tx,actor.TenantID,item,"appeal_submitted",actor.SubjectID,string(actor.Role),reason,
 		item.ModerationStatus,item.ModerationStatus,item.PublicationStatus,item.PublicationStatus,id,now);err!=nil{return OrderReviewAppeal{},err}
 	if err=tx.Commit(ctx);err!=nil{return OrderReviewAppeal{},err}
-	return OrderReviewAppeal{ID:id,ReviewID:reviewID,AppellantIdentityID:actor.SubjectID,Reason:reason,Status:"pending",CreatedAt:now},nil
+	return OrderReviewAppeal{ID:id,ReviewID:reviewID,AppellantIdentityID:actor.SubjectID,OriginalModeratorIdentityID:originalModeratorID,Reason:reason,Status:"pending",CreatedAt:now},nil
 }
 
 func (s *Store) DecideOrderReviewAppeal(ctx context.Context,actor Actor,appealID,decision,reason string) (OrderReviewAppeal,error) {
@@ -413,7 +415,7 @@ func (s *Store) DecideOrderReviewAppeal(ctx context.Context,actor Actor,appealID
 	var reviewID,appellantID,appealReason,status,moderatedBy,orderID,moderationStatus,publicationStatus string
 	var appealCreatedAt time.Time
 	err=tx.QueryRow(ctx,`
-		SELECT a.review_id,a.appellant_identity_id,a.reason,a.status,COALESCE(r.moderated_by_identity_id,''),
+		SELECT a.review_id,a.appellant_identity_id,a.reason,a.status,a.original_moderator_identity_id,
 			r.order_id,r.moderation_status,r.publication_status,a.created_at
 		FROM order_review_appeals a JOIN order_reviews r ON r.id=a.review_id AND r.tenant_id=a.tenant_id
 		WHERE a.id=$1 AND a.tenant_id=$2
@@ -538,7 +540,7 @@ func (s *Store) ListOrderReviewAppeals(ctx context.Context,actor Actor) ([]Order
 	defer tx.Rollback(ctx)
 	if err=authorizeOperatorTx(ctx,tx,actor,Resource{TenantID:actor.TenantID},ActionTrustReviewAppeal);err!=nil{return nil,err}
 	rows,err:=tx.Query(ctx,`
-		SELECT a.id,a.review_id,a.appellant_identity_id,COALESCE(r.moderated_by_identity_id,''),
+		SELECT a.id,a.review_id,a.appellant_identity_id,a.original_moderator_identity_id,
 			a.reason,a.status,a.decision_reason,a.created_at,a.decided_at
 		FROM order_review_appeals a
 		JOIN order_reviews r ON r.id=a.review_id AND r.tenant_id=a.tenant_id
