@@ -353,6 +353,7 @@ jobs:
         env:
           # GitHub-hosted Linux runners disable KVM; opt in to supported software CPU translation.
           ANDROID_I_WANT_MY_TCG: "yes"
+          # Keep emulator startup deterministic on KVM-less hosted runners.
         env:
           # GitHub-hosted Linux runners disable KVM; opt in to the emulator's
           # supported software CPU translation instead of letting it exit at boot.
