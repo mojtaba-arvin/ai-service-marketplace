@@ -15422,18 +15422,8 @@
           }
         },
         "responses": {
-          "200": {
-            "description": "Appeal submitted for independent review.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OrderReviewAppeal"
-                }
-              }
-            }
-          },
           "201": {
-            "description": "Appeal submitted.",
+            "description": "Appeal submitted for independent review.",
             "content": {
               "application/json": {
                 "schema": {
@@ -15592,18 +15582,8 @@
           }
         },
         "responses": {
-          "200": {
-            "description": "Appeal submitted for independent review.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OrderReviewAppeal"
-                }
-              }
-            }
-          },
           "201": {
-            "description": "Appeal submitted.",
+            "description": "Appeal submitted for independent review.",
             "content": {
               "application/json": {
                 "schema": {
@@ -23740,7 +23720,8 @@
           "moderation_status",
           "publication_status",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "policy_version"
         ],
         "properties": {
           "id": {
@@ -23811,6 +23792,11 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "policy_version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
           }
         }
       },
@@ -23906,12 +23892,6 @@
           "review_id": {
             "type": "string"
           },
-          "appellant_identity_id": {
-            "type": "string"
-          },
-          "original_moderator_identity_id": {
-            "type": "string"
-          },
           "reason": {
             "type": "string"
           },
@@ -23947,7 +23927,7 @@
             "type": "array",
             "maxItems": 200,
             "items": {
-              "$ref": "#/components/schemas/OrderReviewAppeal"
+              "$ref": "#/components/schemas/OrderReviewAppealQueueItem"
             }
           }
         }
@@ -24015,6 +23995,46 @@
             "items": {
               "$ref": "#/components/schemas/PublicProviderReview"
             }
+          }
+        }
+      },
+      "OrderReviewAppealQueueItem": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "review_id",
+          "appellant_identity_id",
+          "original_moderator_identity_id",
+          "reason",
+          "status",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "review_id": {
+            "type": "string"
+          },
+          "appellant_identity_id": {
+            "type": "string"
+          },
+          "original_moderator_identity_id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       }
