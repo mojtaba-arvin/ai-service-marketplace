@@ -10,10 +10,20 @@ func TestOrderLifecycleMigrationBackfillAndAuditImmutability(t *testing.T) {
 	pool, _ := migrationTestPool(t)
 	ctx := migrationTestContext(t)
 	dir := migrationDirectory(t)
-	if len(migrationFiles) < 2 {
-		t.Fatal("expected lifecycle migration after the existing migration set")
+	lifecycleMigrationIndex := -1
+	for i, name := range migrationFiles {
+		if name == "096_order_lifecycle_state_machine.sql" {
+			lifecycleMigrationIndex = i
+			break
+		}
 	}
-	if err := runWithPool(ctx, pool, migrationFiles[:len(migrationFiles)-1], dir); err != nil {
+	if lifecycleMigrationIndex < 0 {
+		t.Fatal("096_order_lifecycle_state_machine.sql not found in migration files")
+	}
+	// Apply only the migrations before 096 so the legacy rows below exist
+	// before the lifecycle backfill runs. Newer migrations (including 097)
+	// must not move this fixture past the migration under test.
+	if err := runWithPool(ctx, pool, migrationFiles[:lifecycleMigrationIndex], dir); err != nil {
 		t.Fatalf("apply legacy migrations: %v", err)
 	}
 
@@ -86,8 +96,7 @@ func TestOrderLifecycleMigrationBackfillAndAuditImmutability(t *testing.T) {
 		t.Fatalf("apply legacy cancellation status: %v", err)
 	}
 
-	lifecycleMigration := migrationFiles[len(migrationFiles)-1]
-	if err := runWithPool(ctx, pool, []string{lifecycleMigration}, dir); err != nil {
+	if err := runWithPool(ctx, pool, []string{migrationFiles[lifecycleMigrationIndex]}, dir); err != nil {
 		t.Fatalf("apply lifecycle migration: %v", err)
 	}
 

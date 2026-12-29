@@ -62,21 +62,42 @@ func ensureTestOperatorGrants(ctx context.Context, pool *pgxpool.Pool, actor Act
 			return fmt.Errorf("apply %s: %w", name, err)
 		}
 	}
-	// Migration 041 extends the persisted grant and audit-event allowlists with
-	// the dedicated operator:audit:read action after migration 040's finance actions.
-	auditReadMigration, err := os.ReadFile(filepath.Join("..", "..", "migrations", "041_operator_audit_read_grant.sql"))
-	if err != nil {
-		return fmt.Errorf("read 041_operator_audit_read_grant.sql: %w", err)
+	// Migration 041 adds the read-only audit grant. Once ORDER-006's
+	// migration has created order_reviews, it has also extended both operator
+	// action allowlists; replaying 041 would regress those constraints and fail
+	// when another test operator already holds a review grant.
+	var orderReviewSchemaInstalled bool
+	if err := pool.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM information_schema.tables
+			WHERE table_schema=current_schema() AND table_name='order_reviews'
+		)
+	`).Scan(&orderReviewSchemaInstalled); err != nil {
+		return fmt.Errorf("check order-review migration: %w", err)
 	}
-	if _, err = execMigrationScript(ctx, pool, auditReadMigration); err != nil {
-		return fmt.Errorf("apply 041_operator_audit_read_grant.sql: %w", err)
+	if !orderReviewSchemaInstalled {
+		auditReadMigration, err := os.ReadFile(filepath.Join("..", "..", "migrations", "041_operator_audit_read_grant.sql"))
+		if err != nil {
+			return fmt.Errorf("read 041_operator_audit_read_grant.sql: %w", err)
+		}
+		if _, err = execMigrationScript(ctx, pool, auditReadMigration); err != nil {
+			return fmt.Errorf("apply 041_operator_audit_read_grant.sql: %w", err)
+		}
 	}
-	membershipLifecycleMigration, err := os.ReadFile(filepath.Join("..", "..", "migrations", "052_identity_membership_lifecycle.sql"))
-	if err != nil {
-		return fmt.Errorf("read 052_identity_membership_lifecycle.sql: %w", err)
-	}
-	if _, err = execMigrationScript(ctx, pool, membershipLifecycleMigration); err != nil {
-		return fmt.Errorf("apply 052_identity_membership_lifecycle.sql: %w", err)
+	// Migration 052 replaces the operator action allowlists with the set that
+	// existed before later domain capabilities were added. When ORDER-006 is
+	// already installed, replaying 052 would reject its review grants while
+	// rebuilding those constraints. A full migration fixture has necessarily
+	// applied 052 before 097, so only replay it for legacy schemas without the
+	// order-review tables.
+	if !orderReviewSchemaInstalled {
+		membershipLifecycleMigration, err := os.ReadFile(filepath.Join("..", "..", "migrations", "052_identity_membership_lifecycle.sql"))
+		if err != nil {
+			return fmt.Errorf("read 052_identity_membership_lifecycle.sql: %w", err)
+		}
+		if _, err = execMigrationScript(ctx, pool, membershipLifecycleMigration); err != nil {
+			return fmt.Errorf("apply 052_identity_membership_lifecycle.sql: %w", err)
+		}
 	}
 trafficClassMigration, err := os.ReadFile(filepath.Join("..", "..", "migrations", "076_provider_lifecycle_traffic_class.sql"))
 	if err != nil { return fmt.Errorf("read 076_provider_lifecycle_traffic_class.sql: %w", err) }
@@ -86,6 +107,13 @@ trafficClassMigration, err := os.ReadFile(filepath.Join("..", "..", "migrations"
 	referralMigration, err := os.ReadFile(filepath.Join("..", "..", "migrations", "081_growth_referral_attribution.sql"))
 	if err != nil { return fmt.Errorf("read 081_growth_referral_attribution.sql: %w", err) }
 	if _, err = execMigrationScript(ctx, pool, referralMigration); err != nil { return fmt.Errorf("apply 081_growth_referral_attribution.sql: %w", err) }
+	// Replay the current review migration after 041 so the test fixture's
+	// persisted operator allowlists include the dedicated review grants.
+	reviewMigration, err := os.ReadFile(filepath.Join("..", "..", "migrations", "097_order_reviews.sql"))
+	if err != nil { return fmt.Errorf("read 097_order_reviews.sql: %w", err) }
+	if _, err = execMigrationScript(ctx, pool, reviewMigration); err != nil {
+		return fmt.Errorf("apply 097_order_reviews.sql: %w", err)
+	}
 	// Insert in the active test schema even when a public.phone_identities
 	// row with the same ID exists. A SELECT through search_path can otherwise
 	// find the public row while the grant FK points at the isolated schema.

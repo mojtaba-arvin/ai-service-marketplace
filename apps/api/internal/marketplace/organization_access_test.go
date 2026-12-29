@@ -67,6 +67,34 @@ func TestOrganizationReadsRequireActiveMembershipAndPropertyDelegationPostgres(t
 	otherTenant,err:=store.GetOrganizationForIdentity(ctx,viewerID,"different-tenant",orgID)
 	if err==nil||otherTenant.ID!="" { t.Fatalf("cross-tenant organization read was allowed: %+v %v",otherTenant,err) }
 
+	// Membership in a different organization within the same tenant must not
+	// grant access to this organization's records or properties.
+	otherOrg,err:=store.CreateOrganizationForIdentity(ctx,ownerID,tenantID,CreateOrganizationInput{
+		Name:"Second Access Test Org",Slug:"second-access-"+tenantID[:8],
+	})
+	if err!=nil { t.Fatalf("create second organization: %v",err) }
+	otherOrgMemberID,err:=newID()
+	if err!=nil { t.Fatal(err) }
+	otherOrgPhone:=fmt.Sprintf("+1999%010d",time.Now().UnixNano()%10_000_000_000)
+	if _,err=pool.Exec(ctx,`INSERT INTO phone_identities(id,phone_e164) VALUES($1,$2)`,otherOrgMemberID,otherOrgPhone);err!=nil { t.Fatal(err) }
+	if _,err=pool.Exec(ctx,`INSERT INTO identity_memberships(id,identity_id,tenant_id,role) VALUES($1,$2,$3,'customer')`,mustNewID(t),otherOrgMemberID,tenantID);err!=nil { t.Fatal(err) }
+	if _,err=pool.Exec(ctx,`
+		INSERT INTO organization_memberships(id,organization_id,tenant_id,identity_id,identity_role,role,status)
+		VALUES($1,$2,$3,$4,'customer','member','active')
+	`,mustNewID(t),otherOrg.ID,tenantID,otherOrgMemberID);err!=nil { t.Fatal(err) }
+	if memberOrg,memberErr:=store.GetOrganizationForIdentity(ctx,otherOrgMemberID,tenantID,otherOrg.ID);memberErr!=nil||memberOrg.ID!=otherOrg.ID {
+		t.Fatalf("same-tenant member could not read their own organization: %+v err=%v",memberOrg,memberErr)
+	}
+	if foreignOrg,foreignErr:=store.GetOrganizationForIdentity(ctx,otherOrgMemberID,tenantID,orgID);foreignErr==nil||foreignOrg.ID!="" {
+		t.Fatalf("same-tenant cross-organization read was allowed: %+v err=%v",foreignOrg,foreignErr)
+	}
+	if foreignProperties,foreignErr:=store.ListPropertiesForIdentity(ctx,otherOrgMemberID,tenantID,orgID);foreignErr==nil&&len(foreignProperties)>0 {
+		t.Fatalf("same-tenant cross-organization property read was allowed: %+v",foreignProperties)
+	}
+	if _,writeErr:=store.UpdatePropertyForIdentity(ctx,otherOrgMemberID,tenantID,orgID,propertyIDs[0],UpdatePropertyInput{Name:stringPointer("cross-org write")});writeErr==nil {
+		t.Fatal("same-tenant cross-organization property write was allowed")
+	}
+
 	if _,err=pool.Exec(ctx,`UPDATE organization_memberships SET status='revoked',revoked_at=now(),updated_at=now() WHERE id=$1`,viewerMembershipID);err!=nil{t.Fatal(err)}
 	organizations,err=store.ListOrganizationsForIdentity(ctx,viewerID,tenantID)
 	if err!=nil||len(organizations)!=0 { t.Fatalf("revoked membership remained visible: items=%+v err=%v",organizations,err) }
