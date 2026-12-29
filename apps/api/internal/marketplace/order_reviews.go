@@ -127,19 +127,11 @@ func (s *Store) SubmitOrderReview(ctx context.Context,actor Actor,orderID,idempo
 	if err!=nil { return OrderReview{},false,err }
 	defer tx.Rollback(ctx)
 
-	var customerID,professionalID,orderState string
-	err=tx.QueryRow(ctx,`
-		SELECT o.customer_id,COALESCE(membership.identity_id,''),COALESCE(o.internal_state,'')
-		FROM orders o
-		LEFT JOIN provider_profiles p ON p.id=o.assigned_provider_id AND p.tenant_id=o.tenant_id
-		LEFT JOIN identity_memberships membership
-		  ON membership.identity_id=p.identity_id AND membership.tenant_id=o.tenant_id
-		 AND membership.role='professional' AND membership.status='active'
-		WHERE o.id=$1 AND o.tenant_id=$2
-		FOR UPDATE OF o
-	`,orderID,actor.TenantID).Scan(&customerID,&professionalID,&orderState)
-	if errors.Is(err,pgx.ErrNoRows) { return OrderReview{},false,ErrOrderNotFound }
+	orderContext,err:=s.GetOrderReviewContextTx(ctx,tx,actor.TenantID,orderID,true)
 	if err!=nil { return OrderReview{},false,err }
+	customerID:=orderContext.CustomerIdentityID
+	professionalID:=orderContext.AssignedProfessionalIdentityID
+	orderState:=string(orderContext.State)
 	if actor.Role==RoleCustomer && customerID!=actor.SubjectID { return OrderReview{},false,ErrOrderNotFound }
 	if actor.Role==RoleProfessional && (professionalID==""||professionalID!=actor.SubjectID) { return OrderReview{},false,ErrOrderNotFound }
 	if !reviewdomain.IsCompletedOrderState(orderState) { return OrderReview{},false,ErrOrderReviewNotEligible }
@@ -203,18 +195,11 @@ func (s *Store) GetOrderReviewPair(ctx context.Context,actor Actor,orderID strin
 	tx,err:=s.DB.BeginTx(ctx,pgx.TxOptions{AccessMode:pgx.ReadOnly})
 	if err!=nil{return nil,err}
 	defer tx.Rollback(ctx)
-	var customerID,professionalID,orderState string
-	err=tx.QueryRow(ctx,`
-		SELECT o.customer_id,COALESCE(membership.identity_id,''),COALESCE(o.internal_state,'')
-		FROM orders o
-		LEFT JOIN provider_profiles p ON p.id=o.assigned_provider_id AND p.tenant_id=o.tenant_id
-		LEFT JOIN identity_memberships membership
-		  ON membership.identity_id=p.identity_id AND membership.tenant_id=o.tenant_id
-		 AND membership.role='professional' AND membership.status='active'
-		WHERE o.id=$1 AND o.tenant_id=$2
-	`,orderID,actor.TenantID).Scan(&customerID,&professionalID,&orderState)
-	if errors.Is(err,pgx.ErrNoRows){return nil,ErrOrderNotFound}
-	if err!=nil{return nil,err}
+	orderContext,err:=s.GetOrderReviewContextTx(ctx,tx,actor.TenantID,orderID,false)
+	if err!=nil { return nil,err }
+	customerID:=orderContext.CustomerIdentityID
+	professionalID:=orderContext.AssignedProfessionalIdentityID
+	orderState:=string(orderContext.State)
 	if (actor.Role==RoleCustomer&&customerID!=actor.SubjectID)||(actor.Role==RoleProfessional&&professionalID!=actor.SubjectID) {
 		return nil,ErrOrderNotFound
 	}
@@ -447,10 +432,9 @@ func (s *Store) DecideOrderReviewAppeal(ctx context.Context,actor Actor,appealID
 func (s *Store) ListPublicProviderReviews(ctx context.Context,providerID string) (PublicProviderReviewPage,error) {
 	providerID=strings.TrimSpace(providerID)
 	if s==nil||s.DB==nil||providerID==""{return PublicProviderReviewPage{},ErrOrderReviewNotFound}
-	var tenantID,identityID string
-	err:=s.DB.QueryRow(ctx,`SELECT tenant_id,identity_id FROM provider_profiles WHERE id=$1`,providerID).Scan(&tenantID,&identityID)
-	if errors.Is(err,pgx.ErrNoRows){return PublicProviderReviewPage{},ErrOrderReviewNotFound}
+	subject,err:=s.ResolveProviderReviewSubject(ctx,providerID)
 	if err!=nil{return PublicProviderReviewPage{},err}
+	tenantID,identityID:=subject.TenantID,subject.IdentityID
 	var page PublicProviderReviewPage
 	err=s.DB.QueryRow(ctx,`
 		SELECT count(*),COALESCE(round(avg(r.rating)::numeric,2),0)
