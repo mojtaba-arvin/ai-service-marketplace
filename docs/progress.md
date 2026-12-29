@@ -1948,4 +1948,14 @@ All implementation and acceptance branches listed above were deleted automatical
 
 - ORDER-002, ORDER-003 and ORDER-004 were accepted in PR #1165; the acceptance record is on main commit c640ffb5d59c0bed169c9bcbec0fbd4326061f18.
 - ORDER-005 completion approval and safe reorder were accepted in PR #1166, merged as main commit f0a28b7706008dbfdfd73af64a360f421612c4ef. PR-head CI #52445534796 and Security #52445534791 passed on b7222965127fa2844340e796496dd06945cd4ea0; exact-main CI #52454532194 and Security #52446274053 also passed on f0a28b7706008dbfdfd73af64a360f421612c4ef.
-- ORDER-006 is not yet accepted; implementation is underway in issue #335 on `work/issue-335-execution`. The draft PR #1170 now includes the policy, tenant-scoped persistence, API, moderation/appeal lifecycle, public projection, migration, OpenAPI contract and PostgreSQL integration coverage. Acceptance remains pending until CI, security, merge and exact-main verification.
+- ORDER-006 implementation merged automatically in PR #1170 as main SHA `54700d0c2e27b18afca3b2a76702893adcb311be`; exact-main verification run #52538032635 passed, including Repository Verification, PostgreSQL/browser integration, Full Compose, production image builds and Python/JavaScript/TypeScript/Go CodeQL. The protected feature-ledger transaction in PR #1172 records maintainer acceptance. The execution branch `work/issue-335-execution` was automatically deleted.
+
+
+## Branch lifecycle correction — 2026-12-29
+
+The 2026-12-13 branch-tree inventory is historical, not the current ref inventory:
+- ORDER-006 implementation branch `work/issue-335-execution` merged in PR #1170 and was automatically deleted.
+- B2B regression branch `work/issue-88-execution` merged in PR #1171 and was automatically deleted; exact-main CI/Security passed on `fb692207ce77dd129ceaa40ae4f8b7479687b32b`.
+- The canonical acceptance branch is `docs/issue-8-acceptance`; the duplicate refs `docs/issue-8` and `docs/issue-8-progress-reconciliation` remain at `93088acf0799ed56133cbec273a234bc4baf676d` pending Gateway GH-005 deletion. Their only differences from current main are stale roadmap/progress text superseded by PR #1170 and the canonical acceptance transaction.
+- Current main SHA: `54700d0c2e27b18afca3b2a76702893adcb311be`. ORDER-006 acceptance is recorded in PR #1172.
+
