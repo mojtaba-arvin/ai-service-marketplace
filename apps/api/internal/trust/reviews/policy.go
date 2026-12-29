@@ -44,6 +44,7 @@ var dimensionPattern = regexp.MustCompile(`^[a-z][a-z0-9_]{1,63}$`)
 // A nil ReviewWindowDays means there is no expiry window; expiry is never
 // inferred from order age.
 type Policy struct {
+	Version              string
 	MinRating            int
 	MaxRating            int
 	MaxTextRunes         int
@@ -55,6 +56,7 @@ type Policy struct {
 
 func DefaultPolicy() Policy {
 	return Policy{
+		Version:              "order-review-v1",
 		MinRating:            1,
 		MaxRating:            5,
 		MaxTextRunes:         4000,
@@ -65,6 +67,9 @@ func DefaultPolicy() Policy {
 }
 
 func (p Policy) Validate() error {
+	if strings.TrimSpace(p.Version)=="" || len(p.Version)>80 {
+		return ErrInvalidPolicy
+	}
 	if p.MinRating < 1 || p.MaxRating > 5 || p.MinRating > p.MaxRating {
 		return ErrInvalidPolicy
 	}
