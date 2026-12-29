@@ -23,7 +23,7 @@ BEGIN
         EXECUTE $sql$
             UPDATE orders o
             SET internal_state='CONFIRMED'
-            WHERE o.status='completed'
+            WHERE o.status='completed' AND o.internal_state='COMPLETED_BY_PRO'
               AND EXISTS (
                   SELECT 1 FROM order_completion_approvals a
                   WHERE a.order_id=o.id
@@ -34,7 +34,7 @@ BEGIN
         EXECUTE $sql$
             UPDATE orders o
             SET internal_state='CANCELLED_CUSTOMER'
-            WHERE o.status='cancelled'
+            WHERE o.status='cancelled' AND o.internal_state='CANCELLED_SYSTEM'
               AND EXISTS (
                   SELECT 1 FROM order_cancellations c
                   WHERE c.order_id=o.id AND c.actor_role='customer'
@@ -52,6 +52,7 @@ BEGIN
             UPDATE orders o
             SET internal_state='VARIATION_PENDING'
             WHERE o.status IN ('accepted','in_progress')
+              AND o.internal_state IN ('ACCEPTED','IN_PROGRESS')
               AND EXISTS (
                   SELECT 1
                   FROM inspection_quotes q
