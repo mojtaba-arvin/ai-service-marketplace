@@ -125,7 +125,9 @@ func (s *Store) SubmitOrderReview(ctx context.Context,actor Actor,orderID,idempo
 		return OrderReview{},false,ErrOrderReviewConflict
 	}
 	policy:=reviewdomain.DefaultPolicy()
-	input=policy.Normalize(input)
+	normalized,normalizeErr:=policy.NormalizeStrict(input)
+	if normalizeErr!=nil { return OrderReview{},false,normalizeErr }
+	input=normalized
 	if err:=policy.ValidateSubmission(input,time.Time{},time.Now().UTC());err!=nil {
 		return OrderReview{},false,err
 	}
