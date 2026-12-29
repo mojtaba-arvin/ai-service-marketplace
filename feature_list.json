@@ -233,9 +233,9 @@
     "nature": [
       "WF"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Implementation merged (PR #20 and PR #61). passes remains false."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Implementation merged (PR #20 and PR #61). passes remains false.\n\nMaintainer verification (2026-12-29; verified_by mojtaba-arvin): implementation PR #1164 was squash-merged to main as 7dd8a0a3a0a7eb9f95ac617f50c1cf5328494e0a. Exact-main CI run 52443984337 and Security run 52443984290 passed on that SHA. Verified the documented role/state graph, forbidden and terminal edges, tenant isolation, concurrent serialization, append-only audit/backfill, public JSON and outbox compatibility, and initial order audit through TestOrderLifecycleAllowedRoleEdges, TestOrderLifecycleAllowsDisputeFromDocumentedStates, TestOrderLifecycleRejectsForbiddenRoleAndTerminalEdges, TestOrderLifecycleInternalStateIsNotPublicJSON, TestOrderLifecycleTenantIsolationAndConcurrentTransitionsPostgres, TestOrderLifecycleMigrationBackfillAndAuditImmutability, and TestCustomerScheduledOrderAggregatePostgres. Dispatch/reassignment, cancellation, completion approval, and both variation APIs are covered by TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres, TestVersionedCancellationPolicyAndIdempotencyPostgres, TestEscrowHoldAuthorizationReleaseLifecycleAndSerializationPostgres, and TestInspectionQuoteRequiresCustomerApprovalPostgres. Full Compose, production image builds, and PostgreSQL/browser E2E passed. Internal lifecycle remains separate from public orders.status; no new lifecycle outbox event or payment side effect was introduced."
   },
   {
     "id": "ORDER-003",
@@ -253,9 +253,9 @@
     "nature": [
       "WF"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Implementation merged (PR #37 and PR #61). passes remains false."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Implementation merged (PR #37 and PR #61). passes remains false.\n\nMaintainer verification (2026-12-29; verified_by mojtaba-arvin): reviewed cancellation-policy implementation and lifecycle integration in PR #1164, merged to main as 7dd8a0a3a0a7eb9f95ac617f50c1cf5328494e0a. TestVersionedCancellationPolicyAndIdempotencyPostgres verifies versioned policy snapshots, actor permissions, repeated-cancellation idempotency, cancellation persistence, and audit behavior. Exact-main CI run 52443984337 and Security run 52443984290 passed; Full Compose, production image builds, and PostgreSQL/browser E2E passed."
   },
   {
     "id": "ORDER-004",
@@ -273,9 +273,9 @@
     "nature": [
       "CRUD"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Implementation merged (PR #38 and PR #61). passes remains false."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Implementation merged (PR #38 and PR #61). passes remains false.\n\nMaintainer verification (2026-12-29; verified_by mojtaba-arvin): reviewed authorized order-history and timeline behavior in main after PR #1164 merged as 7dd8a0a3a0a7eb9f95ac617f50c1cf5328494e0a. TestAuthorizedPaginatedOrderHistoryPostgres verifies cursor pagination, tenant/identity isolation, and prevention of cross-user order enumeration; TestNormalizeOrderHistoryEventCompatibility verifies legacy event normalization. Exact-main CI run 52443984337 and Security run 52443984290 passed; Full Compose, production image builds, and PostgreSQL/browser E2E passed."
   },
   {
     "id": "DISP-001",
