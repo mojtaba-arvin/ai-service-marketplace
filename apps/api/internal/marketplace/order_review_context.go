@@ -84,6 +84,7 @@ func (s *Store) GetOrderReviewStatesTx(ctx context.Context, tx pgx.Tx, tenantID 
 		SELECT id,COALESCE(internal_state,'')
 		FROM orders
 		WHERE tenant_id=$1 AND id=ANY($2)
+		FOR SHARE
 	`,tenantID,orderIDs)
 	if err!=nil{return nil,err}
 	defer rows.Close()
