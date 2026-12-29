@@ -166,7 +166,7 @@ type ReviewState struct {
 }
 
 func CanPublishPair(customer, professional ReviewState, orderState string) bool {
-	if !customer.Exists || !professional.Exists || orderState == OrderStateDisputed {
+	if !customer.Exists || !professional.Exists || !IsCompletedOrderState(orderState) || orderState == OrderStateDisputed {
 		return false
 	}
 	if customer.ModerationStatus != ModerationApproved || professional.ModerationStatus != ModerationApproved {
