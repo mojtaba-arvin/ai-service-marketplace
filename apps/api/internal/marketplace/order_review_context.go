@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // OrderReviewContext is the narrow Orders application contract consumed by
@@ -16,6 +17,7 @@ type OrderReviewContext struct {
 	CustomerIdentityID string
 	AssignedProfessionalIdentityID string
 	State OrderLifecycleState
+	CompletedAt time.Time
 }
 
 // GetOrderReviewContextTx reads the authoritative order participants and
@@ -26,7 +28,10 @@ func (s *Store) GetOrderReviewContextTx(ctx context.Context, tx pgx.Tx, tenantID
 		return OrderReviewContext{},ErrOrderNotFound
 	}
 	query:=`
-		SELECT o.tenant_id,o.id,o.customer_id,COALESCE(membership.identity_id,''),COALESCE(o.internal_state,'')
+		SELECT o.tenant_id,o.id,o.customer_id,COALESCE(membership.identity_id,''),COALESCE(o.internal_state,''),
+		(SELECT MIN(a.created_at) FROM order_lifecycle_audit a
+		 WHERE a.tenant_id=o.tenant_id AND a.order_id=o.id
+		   AND a.to_state IN ('CONFIRMED','AUTO_CONFIRMED','SETTLED'))
 		FROM orders o
 		LEFT JOIN provider_profiles p ON p.id=o.assigned_provider_id AND p.tenant_id=o.tenant_id
 		LEFT JOIN identity_memberships membership
@@ -37,12 +42,14 @@ func (s *Store) GetOrderReviewContextTx(ctx context.Context, tx pgx.Tx, tenantID
 	if lockOrder { query += " FOR UPDATE OF o" }
 	var result OrderReviewContext
 	var state string
+	var completedAt pgtype.Timestamptz
 	err:=tx.QueryRow(ctx,query,orderID,tenantID).Scan(
-		&result.TenantID,&result.OrderID,&result.CustomerIdentityID,&result.AssignedProfessionalIdentityID,&state,
+		&result.TenantID,&result.OrderID,&result.CustomerIdentityID,&result.AssignedProfessionalIdentityID,&state,&completedAt,
 	)
 	if errors.Is(err,pgx.ErrNoRows) { return OrderReviewContext{},ErrOrderNotFound }
 	if err!=nil { return OrderReviewContext{},err }
 	result.State=OrderLifecycleState(state)
+	if completedAt.Valid { result.CompletedAt=completedAt.Time }
 	return result,nil
 }
 
