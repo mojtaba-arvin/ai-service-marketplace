@@ -105,7 +105,7 @@ The customer can approve a professional-completed order through `POST /v1/orders
 2. Price versions are immutable; an order keeps the exact version and amount used.
 3. Money is integer minor units with an explicit ISO currency; no floating-point arithmetic.
 4. Order creation requires an idempotency key; replay with changed request dimensions conflicts.
-5. State changes use a guarded state machine and append an event in the same transaction.
+5. Internal lifecycle transitions use a guarded state machine and append an immutable tenant-scoped audit record in the same transaction; existing public outbox payloads remain unchanged.
 6. A customer can read only their own order; a professional sees only work assigned to their profile; operator access is tenant- and market-scoped.
 7. Candidate selection is deterministic and excludes unverified, inactive, unavailable, wrong-area, or wrong-tenant providers.
 8. Offer fan-out is bounded and expiring; concurrent acceptance has exactly one winner.
@@ -148,7 +148,7 @@ Market visibility is inherited through the full category ancestry. A category is
 2. Price versions are immutable; an order keeps the exact version and amount used.
 3. Money is integer minor units with an explicit ISO currency; no floating-point arithmetic.
 4. Order creation requires an idempotency key; replay with changed request dimensions conflicts.
-5. State changes use a guarded state machine and append an event in the same transaction.
+5. Internal lifecycle transitions use a guarded state machine and append an immutable tenant-scoped audit record in the same transaction; existing public outbox payloads remain unchanged.
 6. A customer can read only their own order; a professional sees only work assigned to their profile; operator access is tenant- and market-scoped.
 7. Candidate selection is deterministic and excludes unverified, inactive, unavailable, wrong-area, or wrong-tenant providers.
 8. Offer fan-out is bounded and expiring; concurrent acceptance has exactly one winner.
@@ -222,3 +222,9 @@ Professional availability is managed through a provider-owned, versioned schedul
 - Ranking remains advisory. It cannot bypass hard eligibility, safety, authorization or capacity gates, and cannot perform punitive or financial actions.
 - Configuration replacement is audited and emits a tenant-scoped outbox event. Published versions are immutable; historical rounds retain their original ranking version.
 - See ADR 0014 and Issue #331 for the decision and acceptance contract.
+
+## Internal order lifecycle (ORDER-002)
+
+The order lifecycle is an internal, tenant-scoped state machine stored separately from public `orders.status`. Every successful transition is authorized against the documented role/state graph and appends an immutable audit record in the same transaction. The internal state is not exposed in public order JSON, and lifecycle transitions do not introduce new outbox event types or payment side effects.
+
+The state graph, role edges, migration/backfill behavior, cancellation and quote-variation integration, and unsupported transitions are documented in [Order lifecycle state machine](../order-lifecycle-state-machine.md).
