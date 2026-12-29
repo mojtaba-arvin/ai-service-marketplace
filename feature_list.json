@@ -741,9 +741,9 @@
     "nature": [
       "DX"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Not implemented. Retained in the complete M1–M14 product backlog; delivery is dependency- and risk-ordered, not deferred outside product scope. maintainer verification evidence is required before passes can become true."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Not implemented. Retained in the complete M1–M14 product backlog; delivery is dependency- and risk-ordered, not deferred outside product scope. maintainer verification evidence is required before passes can become true.\n\nAcceptance evidence (2026-12-29): The event-derived order-funnel summary defines orders created, offers created, offers accepted, cancellations, completions, and derived rates over an explicit From/To window and market; the query scopes to the tenant's active analytics generation, production traffic, and included-in-metrics events. Market-level provider-supply queries scope by tenant, market, production traffic class, event-time watermark, and market-local day boundaries. Tests cover the active-generation summary and production event filtering in apps/api/internal/marketplace/analytics_projection_test.go, plus provider-supply query and projection scope in apps/api/internal/analytics/provider_supply_query_test.go and provider_supply_test.go. Implementation PRs #194, #196, and #198 are merged with required verify and CodeQL checks passing. Dependencies AN-001 and DISP-003 are accepted on main; DISP-003 acceptance is recorded by PR #1177."
   },
   {
     "id": "B2B-001",
