@@ -21,7 +21,7 @@ func TestInspectionQuoteRequiresCustomerApprovalPostgres(t *testing.T) {
 	pool,err:=pgxpool.New(ctx,dsn)
 	if err!=nil { t.Fatal(err) }
 	defer pool.Close()
-	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","022_identity_memberships.sql","023_order_tenant_scope.sql","004_catalog.sql","005_pricing.sql","006_provider_eligibility.sql","007_market_config.sql","013_inspection_quotes.sql","014_quote_variations.sql","015_order_schedule.sql","017_provider_availability.sql","018_dispatch_offers.sql","025_auth_devices.sql","052_identity_membership_lifecycle.sql","063_order_variation_commands.sql","065_inspection_quote_commands.sql","072_provider_market_memberships.sql","073_provider_service_area_lifecycle.sql","076_provider_lifecycle_traffic_class.sql"} {
+	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","022_identity_memberships.sql","023_order_tenant_scope.sql","004_catalog.sql","005_pricing.sql","006_provider_eligibility.sql","007_market_config.sql","013_inspection_quotes.sql","014_quote_variations.sql","015_order_schedule.sql","017_provider_availability.sql","018_dispatch_offers.sql","025_auth_devices.sql","052_identity_membership_lifecycle.sql","063_order_variation_commands.sql","065_inspection_quote_commands.sql","072_provider_market_memberships.sql","073_provider_service_area_lifecycle.sql","076_provider_lifecycle_traffic_class.sql","096_order_lifecycle_state_machine.sql",} {
 		migration,readErr:=os.ReadFile(filepath.Join("..","..","migrations",name))
 		if readErr!=nil { t.Fatal(readErr) }
 		if _,err=execMigrationScript(ctx, pool, migration); err!=nil { t.Fatalf("apply %s: %v",name,err) }
@@ -52,6 +52,17 @@ func TestInspectionQuoteRequiresCustomerApprovalPostgres(t *testing.T) {
 	if _,err=pool.Exec(ctx,`UPDATE orders SET tenant_id=$2 WHERE id=$1`,order.ID,customer.TenantID); err!=nil { t.Fatal(err) }
 	order,err=store.TransitionOrder(ctx,order.ID,"accepted")
 	if err!=nil || order.Status!="accepted" { t.Fatalf("accept order: %#v %v",order,err) }
+	assertLifecycleState:=func(expected OrderLifecycleState) {
+		t.Helper()
+		var state string
+		if queryErr:=pool.QueryRow(ctx,`SELECT internal_state FROM orders WHERE id=$1`,order.ID).Scan(&state);queryErr!=nil {
+			t.Fatal(queryErr)
+		}
+		if state!=string(expected) {
+			t.Fatalf("order lifecycle state=%q, want %s",state,expected)
+		}
+	}
+	assertLifecycleState(OrderLifecycleAccepted)
 
 	provider,err:=store.CreateProviderProfile(ctx,professional,"Licensed repair professional")
 	if err!=nil { t.Fatal(err) }
@@ -189,6 +200,7 @@ func TestInspectionQuoteRequiresCustomerApprovalPostgres(t *testing.T) {
 
 	variation,err:=store.ProposeQuoteVariation(ctx,professional,quote.ID,"Add circuit protection",500,time.Now().UTC().Add(time.Hour))
 	if err!=nil || variation.ProposedTotalMinor!=3200 { t.Fatalf("propose variation: %#v %v",variation,err) }
+	assertLifecycleState(OrderLifecycleVariationPending)
 	if err=pool.QueryRow(ctx,`SELECT amount_minor FROM orders WHERE id=$1`,order.ID).Scan(&orderAmount); err!=nil { t.Fatal(err) }
 	if orderAmount!=2700 { t.Fatalf("proposed variation must not change payable amount before approval: %d",orderAmount) }
 	if _,err=store.ApproveQuoteVariation(ctx,wrongCustomer,variation.ID); !errors.Is(err,ErrForbidden) {
@@ -215,13 +227,16 @@ func TestInspectionQuoteRequiresCustomerApprovalPostgres(t *testing.T) {
 	if _,err=store.ApproveQuoteVariation(ctx,customer,variation.ID); err!=nil { t.Fatalf("variation approval replay must be idempotent: %v",err) }
 	if err=pool.QueryRow(ctx,`SELECT amount_minor FROM orders WHERE id=$1`,order.ID).Scan(&orderAmount); err!=nil { t.Fatal(err) }
 	if orderAmount!=3200 { t.Fatalf("approved variation should update payable amount: %d",orderAmount) }
+	assertLifecycleState(OrderLifecycleAccepted)
 
 	variation2,err:=store.ProposeQuoteVariation(ctx,professional,quote.ID,"Remove premium accessory",-200,time.Now().UTC().Add(time.Hour))
 	if err!=nil || variation2.ProposedTotalMinor!=3000 { t.Fatalf("propose negative variation: %#v %v",variation2,err) }
+	assertLifecycleState(OrderLifecycleVariationPending)
 	rejectedVariation,err:=store.RejectQuoteVariation(ctx,customer,variation2.ID,"Customer declined change")
 	if err!=nil { t.Fatalf("reject variation: %v",err) }
 	rejectedReplay,err:=store.RejectQuoteVariation(ctx,customer,variation2.ID,"Customer declined change")
 	if err!=nil || rejectedReplay.ID!=rejectedVariation.ID { t.Fatalf("exact rejection replay must return original decision: %#v %v",rejectedReplay,err) }
+	assertLifecycleState(OrderLifecycleAccepted)
 	if _,err=store.RejectQuoteVariation(ctx,customer,variation2.ID,"Different reason"); !errors.Is(err,ErrQuoteStateConflict) {
 		t.Fatalf("changed rejection payload must conflict: %v",err)
 	}
@@ -252,6 +267,7 @@ func TestInspectionQuoteRequiresCustomerApprovalPostgres(t *testing.T) {
 	if err!=nil || decisionResult.Decision.Action!="approved" || decisionResult.Replayed {
 		t.Fatalf("idempotent variation approval: %#v %v",decisionResult,err)
 	}
+	assertLifecycleState(OrderLifecycleAccepted)
 	decisionReplay,err:=store.ApproveOrderQuoteVariation(ctx,customer,order.ID,idempotentProposal.Variation.ID,"variation-approval-1")
 	if err!=nil || !decisionReplay.Replayed || decisionReplay.Decision.ID!=decisionResult.Decision.ID {
 		t.Fatalf("variation approval replay must return original decision: %#v %v",decisionReplay,err)
@@ -276,11 +292,13 @@ func TestInspectionQuoteRequiresCustomerApprovalPostgres(t *testing.T) {
 	idempotentRejectProposal,err:=store.ProposeOrderQuoteVariation(ctx,professional,order.ID,quote.ID,
 		"variation-proposal-2","Remove optional accessory","Customer declined the accessory", -100,time.Now().UTC().Add(time.Hour))
 	if err!=nil { t.Fatalf("propose variation for rejection replay: %v",err) }
+	assertLifecycleState(OrderLifecycleVariationPending)
 	rejectResult,err:=store.RejectOrderQuoteVariation(ctx,customer,order.ID,idempotentRejectProposal.Variation.ID,
 		"variation-rejection-1","Customer declined accessory")
 	if err!=nil || rejectResult.Decision.Action!="rejected" || rejectResult.Replayed {
 		t.Fatalf("idempotent variation rejection: %#v %v",rejectResult,err)
 	}
+	assertLifecycleState(OrderLifecycleAccepted)
 	rejectReplay,err:=store.RejectOrderQuoteVariation(ctx,customer,order.ID,idempotentRejectProposal.Variation.ID,
 		"variation-rejection-1","Customer declined accessory")
 	if err!=nil || !rejectReplay.Replayed || rejectReplay.Decision.ID!=rejectResult.Decision.ID {

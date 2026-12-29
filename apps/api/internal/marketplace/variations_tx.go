@@ -19,16 +19,16 @@ func (s *Store) proposeQuoteVariationTx(ctx context.Context,tx pgx.Tx,actor Acto
 		return QuoteVariation{},ErrInvalidQuote
 	}
 	if err:=authorizeMembershipTx(ctx,tx,actor,RoleProfessional); err!=nil { return QuoteVariation{},err }
-	var providerID,providerIdentity,providerTenant,orderID,orderStatus string
+	var providerID,providerIdentity,providerTenant,orderID,orderStatus,internalState string
 	var assignedProviderID *string
 	var currentAmount int64
 	err:=tx.QueryRow(ctx,`
-		SELECT p.id,p.identity_id,p.tenant_id,q.order_id,o.amount_minor,o.assigned_provider_id,o.status
+		SELECT p.id,p.identity_id,p.tenant_id,q.order_id,o.amount_minor,o.assigned_provider_id,o.status,o.internal_state
 		FROM inspection_quotes q
 		JOIN provider_profiles p ON p.id=q.provider_id AND p.active=true AND p.verified_at IS NOT NULL
 		JOIN orders o ON o.id=q.order_id
 		WHERE q.id=$1 FOR UPDATE OF q,o
-	`,quoteID).Scan(&providerID,&providerIdentity,&providerTenant,&orderID,&currentAmount,&assignedProviderID,&orderStatus)
+	`,quoteID).Scan(&providerID,&providerIdentity,&providerTenant,&orderID,&currentAmount,&assignedProviderID,&orderStatus,&internalState)
 	if errors.Is(err,pgx.ErrNoRows) { return QuoteVariation{},ErrQuoteNotFound }
 	if err!=nil { return QuoteVariation{},err }
 	if providerIdentity!=actor.SubjectID { return QuoteVariation{},ErrForbidden }
@@ -66,6 +66,7 @@ func (s *Store) proposeQuoteVariationTx(ctx context.Context,tx pgx.Tx,actor Acto
 		&variation.RevisionNo,&variation.BaseAmountMinor,&variation.AmountDeltaMinor,&variation.ProposedTotalMinor,
 		&variation.ScopeDelta,&variation.ExpiresAt,&variation.CreatedAt)
 	if err!=nil { return QuoteVariation{},err }
+	if err=recordOrderLifecycleTransitionTx(ctx,tx,actor,orderID,OrderLifecycleState(internalState),OrderLifecycleVariationPending,"quote_variation_proposed");err!=nil { return QuoteVariation{},err }
 	return variation,nil
 }
 
@@ -121,6 +122,9 @@ func (s *Store) approveQuoteVariationTx(ctx context.Context,tx pgx.Tx,actor Acto
 	if _,err=tx.Exec(ctx,`UPDATE orders SET amount_minor=$2,updated_at=now() WHERE id=$1`,orderID,proposedAmount); err!=nil {
 		return QuoteDecision{},false,err
 	}
+	if err=resumeOrderLifecycleAfterVariationTx(ctx,tx,actor,orderID,"quote_variation_approved");err!=nil {
+		return QuoteDecision{},false,err
+	}
 	return decision,true,nil
 }
 
@@ -132,15 +136,15 @@ func (s *Store) rejectQuoteVariationTx(ctx context.Context,tx pgx.Tx,actor Actor
 	if reason=="" || len(reason)>1000 { return QuoteDecision{},false,ErrInvalidQuote }
 	if err:=Authorize(actor,Resource{TenantID:actor.TenantID,OwnerID:actor.SubjectID},ActionQuoteApprove); err!=nil { return QuoteDecision{},false,err }
 	if err:=authorizeMembershipTx(ctx,tx,actor,RoleCustomer); err!=nil { return QuoteDecision{},false,err }
-	var customerID,quoteProviderID,orderStatus string
+	var orderID,customerID,quoteProviderID,orderStatus string
 	var assignedProviderID *string
 	var currentAmount,baseAmount int64
 	var expiresAt time.Time
 	err:=tx.QueryRow(ctx,`
-		SELECT o.customer_id,q.provider_id,o.assigned_provider_id,o.status,o.amount_minor,v.base_amount_minor,v.expires_at
+		SELECT q.order_id,o.customer_id,q.provider_id,o.assigned_provider_id,o.status,o.amount_minor,v.base_amount_minor,v.expires_at
 		FROM quote_variations v JOIN inspection_quotes q ON q.id=v.quote_id
 		JOIN orders o ON o.id=q.order_id WHERE v.id=$1 FOR UPDATE OF v,o
-	`,variationID).Scan(&customerID,&quoteProviderID,&assignedProviderID,&orderStatus,&currentAmount,&baseAmount,&expiresAt)
+	`,variationID).Scan(&orderID,&customerID,&quoteProviderID,&assignedProviderID,&orderStatus,&currentAmount,&baseAmount,&expiresAt)
 	if errors.Is(err,pgx.ErrNoRows) { return QuoteDecision{},false,ErrQuoteVariationNotFound }
 	if err!=nil { return QuoteDecision{},false,err }
 	if customerID!=actor.SubjectID { return QuoteDecision{},false,ErrForbidden }
@@ -162,5 +166,8 @@ func (s *Store) rejectQuoteVariationTx(ctx context.Context,tx pgx.Tx,actor Actor
 	`,decisionID,variationID,actor.SubjectID,reason).Scan(&decision.ID,&decision.VariationID,&decision.ActorIdentityID,
 		&decision.ActorRole,&decision.Action,&decision.Reason,&decision.CreatedAt)
 	if err!=nil { return QuoteDecision{},false,err }
+	if err=resumeOrderLifecycleAfterVariationTx(ctx,tx,actor,orderID,"quote_variation_rejected");err!=nil {
+		return QuoteDecision{},false,err
+	}
 	return decision,true,nil
 }

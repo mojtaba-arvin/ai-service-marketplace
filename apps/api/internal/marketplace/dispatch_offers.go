@@ -115,14 +115,14 @@ func (s *Store) CreateDispatchOffers(ctx context.Context,actor Actor,orderID str
 	if err!=nil { return nil,err }
 	defer tx.Rollback(ctx)
 	if err=authorizeOperatorTx(ctx,tx,actor,Resource{TenantID:actor.TenantID},ActionOrderAssign);err!=nil{return nil,err}
-	var status,country,region,city,area,orderTenantID string
+	var status,country,region,city,area,orderTenantID,internalState string
 	var scheduledAt *time.Time
 	var priceVersionID *string
 	var assignedProviderID *string
 	err=tx.QueryRow(ctx,`
-		SELECT status,scheduled_at,price_version_id,country_code,region_code,city_code,area_code,assigned_provider_id,tenant_id
+		SELECT status,scheduled_at,price_version_id,country_code,region_code,city_code,area_code,assigned_provider_id,tenant_id,internal_state
 		FROM orders WHERE id=$1 FOR UPDATE
-	`,orderID).Scan(&status,&scheduledAt,&priceVersionID,&country,&region,&city,&area,&assignedProviderID,&orderTenantID)
+	`,orderID).Scan(&status,&scheduledAt,&priceVersionID,&country,&region,&city,&area,&assignedProviderID,&orderTenantID,&internalState)
 	if errors.Is(err,pgx.ErrNoRows) { return nil,ErrOrderNotFound }
 	if err!=nil { return nil,err }
 	if orderTenantID != actor.TenantID { return nil,ErrForbidden }
@@ -274,6 +274,12 @@ func (s *Store) CreateDispatchOffers(ctx context.Context,actor Actor,orderID str
 		}
 		offers=append(offers,offer)
 	}
+	if internalState==string(OrderLifecycleRequested) || internalState==string(OrderLifecycleOffered) {
+		if err=recordOrderLifecycleTransitionTx(ctx,tx,actor,orderID,OrderLifecycleState(internalState),OrderLifecycleMatching,"dispatch_matching_started");err!=nil { return nil,err }
+	} else if internalState!=string(OrderLifecycleMatching) {
+		return nil,ErrInvalidOrderLifecycleTransition
+	}
+	if err=recordOrderLifecycleTransitionTx(ctx,tx,actor,orderID,OrderLifecycleMatching,OrderLifecycleOffered,"dispatch_offers_created");err!=nil { return nil,err }
 	if err=tx.Commit(ctx); err!=nil { return nil,err }
 	return offers,nil
 }
@@ -370,6 +376,7 @@ func (s *Store) AcceptDispatchOffer(ctx context.Context,actor Actor,offerID stri
 	`,orderID,providerID)
 	if err!=nil { return DispatchAssignment{},err }
 	if updated.RowsAffected()!=1 { return DispatchAssignment{},ErrOrderAlreadyAssigned }
+	if err=recordOrderLifecycleTransitionTx(ctx,tx,actor,orderID,OrderLifecycleOffered,OrderLifecycleAccepted,"dispatch_offer_accepted");err!=nil { return DispatchAssignment{},err }
 	if _,err=tx.Exec(ctx,`
 		UPDATE dispatch_offers SET status='superseded',decided_at=now()
 		WHERE order_id=$1 AND id<>$2 AND status IN ('offered','pending')

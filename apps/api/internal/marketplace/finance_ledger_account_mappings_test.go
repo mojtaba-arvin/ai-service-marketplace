@@ -50,7 +50,7 @@ func newFinanceLedgerMappingPool(t *testing.T) (*pgxpool.Pool, func()) {
 		"041_operator_audit_read_grant.sql", "042_order_payment_attribution.sql", "052_identity_membership_lifecycle.sql",
 		"043_finance_ledger_account_mappings.sql",
 		"078_finance_order_escrow_holds.sql",
-	} {
+	"096_order_lifecycle_state_machine.sql",} {
 		raw, readErr := os.ReadFile(filepath.Join("..", "..", "migrations", name))
 		if readErr != nil {
 			t.Fatal(readErr)

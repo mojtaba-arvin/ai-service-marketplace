@@ -30,11 +30,15 @@ func TestPostgresWalkingSkeleton(t *testing.T) {
 		admin.Close()
 	}()
 	if err=pool.Ping(ctx); err!=nil { t.Fatal(err) }
-	for _, name := range []string{"001_walking_skeleton.sql", "004_catalog.sql", "005_pricing.sql","015_order_schedule.sql"} {
+	for _, name := range []string{"001_walking_skeleton.sql", "002_identity.sql", "004_catalog.sql", "005_pricing.sql","015_order_schedule.sql"} {
 		migration, readErr := os.ReadFile(filepath.Join("..", "..", "migrations", name))
 		if readErr != nil { t.Fatal(readErr) }
 		if _, err = execMigrationScript(ctx, pool, migration); err != nil { t.Fatalf("migration %s: %v", name, err) }
 	}
+	if _, err = pool.Exec(ctx, `ALTER TABLE orders ADD COLUMN tenant_id text`); err != nil { t.Fatal(err) }
+	migration, readErr := os.ReadFile(filepath.Join("..", "..", "migrations", "096_order_lifecycle_state_machine.sql"))
+	if readErr != nil { t.Fatal(readErr) }
+	if _, err = execMigrationScript(ctx, pool, migration); err != nil { t.Fatalf("migration 096_order_lifecycle_state_machine.sql: %v", err) }
 	store:=&Store{DB:pool}
 	key:="integration-"+time.Now().UTC().Format("20060102150405.000000000")
 	first,created,err:=store.CreateOrder(ctx,"integration-customer",key,1250,"OMR")
@@ -44,6 +48,7 @@ func TestPostgresWalkingSkeleton(t *testing.T) {
 	if err!=nil { t.Fatalf("idempotent replay: %v",err) }
 	if created || replayed.ID!=first.ID { t.Fatalf("idempotency failed: %#v created=%v",replayed,created) }
 	if _,_,err=store.CreateOrder(ctx,"integration-customer",key,1300,"OMR"); err==nil { t.Fatal("expected changed-payload idempotency conflict") }
+	if _, err = pool.Exec(ctx, `UPDATE orders SET tenant_id=$2 WHERE id=$1`, first.ID, "walking-skeleton-tenant"); err != nil { t.Fatal(err) }
 	accepted,err:=store.TransitionOrder(ctx,first.ID,"accepted")
 	if err!=nil || accepted.Status!="accepted" { t.Fatalf("valid transition failed: %#v %v",accepted,err) }
 	if _,err=store.TransitionOrder(ctx,first.ID,"completed"); err!=ErrInvalidTransition { t.Fatalf("expected invalid transition, got %v",err) }

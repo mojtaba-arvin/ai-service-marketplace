@@ -26,7 +26,7 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	pool,err:=pgxpool.New(ctx,dsn)
 	if err!=nil { t.Fatal(err) }
 	defer pool.Close()
-	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","003_sessions.sql","004_catalog.sql","005_pricing.sql","006_provider_eligibility.sql","007_market_config.sql","026_market_config_audit.sql","008_catalog_localization.sql","015_order_schedule.sql","022_identity_memberships.sql","052_identity_membership_lifecycle.sql","023_order_tenant_scope.sql","025_auth_devices.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","016_cancellation_policy.sql","017_provider_availability.sql","018_dispatch_offers.sql","049_professional_offline_commands.sql","051_professional_offline_command_key_ring.sql","064_identity_address_book.sql","072_provider_market_memberships.sql","073_provider_service_area_lifecycle.sql","075_professional_availability_schedules.sql","076_provider_lifecycle_traffic_class.sql","085_dispatch_strategies_reassignment.sql","087_dispatch_reassignment_release_guard.sql","088_dispatch_assignment_release_guard.sql","089_order_provider_release_guard.sql","090_order_provider_release_guard_hardening.sql","091_dispatch_ranking_configs.sql"} {
+	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","003_sessions.sql","004_catalog.sql","005_pricing.sql","006_provider_eligibility.sql","007_market_config.sql","026_market_config_audit.sql","008_catalog_localization.sql","015_order_schedule.sql","022_identity_memberships.sql","052_identity_membership_lifecycle.sql","023_order_tenant_scope.sql","025_auth_devices.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","016_cancellation_policy.sql","017_provider_availability.sql","018_dispatch_offers.sql","049_professional_offline_commands.sql","051_professional_offline_command_key_ring.sql","064_identity_address_book.sql","072_provider_market_memberships.sql","073_provider_service_area_lifecycle.sql","075_professional_availability_schedules.sql","076_provider_lifecycle_traffic_class.sql","085_dispatch_strategies_reassignment.sql","087_dispatch_reassignment_release_guard.sql","088_dispatch_assignment_release_guard.sql","089_order_provider_release_guard.sql","090_order_provider_release_guard_hardening.sql","091_dispatch_ranking_configs.sql","096_order_lifecycle_state_machine.sql",} {
 		// Do not replay migration 018 over an already-installed strategy schema:
 		// its legacy trigger definition would overwrite the later 085/091 guard.
 		if name=="018_dispatch_offers.sql" {
@@ -167,6 +167,10 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	}
 	offers,err:=store.CreateDispatchOffers(ctx,operator,order.ID,[]string{providerA.ID,providerB.ID},2,expires)
 	if err!=nil || len(offers)!=2 { t.Fatalf("create two bounded offers: %#v %v",offers,err) }
+	var lifecycleState string
+	if err=pool.QueryRow(ctx,`SELECT internal_state FROM orders WHERE id=$1`,order.ID).Scan(&lifecycleState);err!=nil || lifecycleState!=string(OrderLifecycleOffered) {
+		t.Fatalf("dispatch fan-out must move order to OFFERED: state=%q err=%v",lifecycleState,err)
+	}
 	var roundConfigID *string
 	var roundStrategyType string
 	var roundStrategyVersion int
@@ -238,6 +242,9 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 		}
 	}
 	if wins!=1 { t.Fatalf("exactly one provider must win, got %d",wins) }
+	if err=pool.QueryRow(ctx,`SELECT internal_state FROM orders WHERE id=$1`,order.ID).Scan(&lifecycleState);err!=nil || lifecycleState!=string(OrderLifecycleAccepted) {
+		t.Fatalf("single winning offer acceptance must move order to ACCEPTED: state=%q err=%v",lifecycleState,err)
+	}
 	var assignments,bookings int
 	var assignedProvider string
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM dispatch_assignments WHERE order_id=$1`,order.ID).Scan(&assignments); err!=nil { t.Fatal(err) }
@@ -571,7 +578,8 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_rounds(id,order_id,round_no,fanout_limit,offer_count,expires_at,created_by_identity_id) VALUES($1,$2,1,1,1,$3,$4)`,expiredRoundID,expiredOrder.ID,time.Now().UTC().Add(time.Hour),operator.SubjectID);err!=nil { t.Fatal(err) }
 	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_offers(id,round_id,order_id,provider_id,start_at,end_at,timezone,status,expires_at,decided_at,offered_at) VALUES($1,$2,$3,$4,$5,$6,'Asia/Muscat','accepted',$7,$8,$9)`,expiredOfferID,expiredRoundID,expiredOrder.ID,assignedProvider,base.Add(3*time.Hour),base.Add(210*time.Minute),expiredAt,decidedAfterExpiry,expiredAt.Add(-time.Hour));err!=nil { t.Fatal(err) }
 	if _,err=pool.Exec(ctx,`INSERT INTO dispatch_assignments(id,order_id,provider_id,offer_id) VALUES($1,$2,$3,$4)`,expiredAssignmentID,expiredOrder.ID,assignedProvider,expiredOfferID);err!=nil { t.Fatal(err) }
-	if _,err=pool.Exec(ctx,`UPDATE orders SET status='accepted',assigned_provider_id=$2,updated_at=now() WHERE id=$1`,expiredOrder.ID,assignedProvider);err!=nil { t.Fatalf("assign deliberately expired offer fixture: %v",err) }
+	if _,err=store.TransitionOrder(ctx,expiredOrder.ID,"accepted");err!=nil { t.Fatalf("advance expired-offer fixture to accepted: %v",err) }
+	if _,err=pool.Exec(ctx,`UPDATE orders SET assigned_provider_id=$2,updated_at=now() WHERE id=$1`,expiredOrder.ID,assignedProvider);err!=nil { t.Fatalf("assign deliberately expired offer fixture: %v",err) }
 	expiredCommandKey,err:=professionaloffline.NewIdempotencyKey()
 	if err!=nil { t.Fatal(err) }
 	expiredCommand:=professionaloffline.Command{
@@ -1001,5 +1009,37 @@ func TestDispatchOffersSingleWinnerDeclineAndExpiryPostgres(t *testing.T) {
 	customerChoiceAssignment,err:=store.AcceptDispatchOffer(ctx,providerActors[selectedProviderID],selectedOffer.ID)
 	if err!=nil || customerChoiceAssignment.ProviderID!=selectedProviderID {
 		t.Fatalf("selected customer-choice provider must accept the activated offer: %#v %v",customerChoiceAssignment,err)
+	}
+	// Reassignment is exercised last so its released booking cannot affect the
+	// offline-sync and ranking fixtures above.
+	if _,err=store.SetDispatchStrategyConfig(ctx,operator,DispatchStrategyConfigInput{
+		MarketCode:"OM",CategoryID:category.ID,StrategyType:DispatchStrategyBroadcast,
+		FanoutLimit:1,OfferTTLSeconds:300,CustomerChoiceTTLSeconds:600,
+	});err!=nil {
+		t.Fatalf("restore broadcast strategy for reassignment: %v",err)
+	}
+	reassignProviderID,reassignActor:=providerA.ID,proA
+	if selectedProviderID==providerA.ID { reassignProviderID,reassignActor=providerB.ID,proB }
+	reassignOrder,reassignCreated,reassignErr:=store.CreateScheduledOrder(ctx,customer,"dispatch-reassignment-"+fmt.Sprint(time.Now().UnixNano()),menu.ID,base.Add(11*time.Hour),"OM","muscat-region","muscat-city","al-khuwair")
+	if reassignErr!=nil || !reassignCreated { t.Fatalf("create reassignment lifecycle order: %#v %v",reassignOrder,reassignErr) }
+	reassignOffers,reassignErr:=store.CreateDispatchOffers(ctx,operator,reassignOrder.ID,[]string{reassignProviderID},1,time.Now().UTC().Add(5*time.Minute))
+	if reassignErr!=nil || len(reassignOffers)!=1 { t.Fatalf("create reassignment offer: %#v %v",reassignOffers,reassignErr) }
+	if _,reassignErr=store.AcceptDispatchOffer(ctx,reassignActor,reassignOffers[0].ID);reassignErr!=nil {
+		t.Fatalf("accept reassignment fixture offer: %v",reassignErr)
+	}
+	release,releaseErr:=store.ReleaseDispatchAssignment(ctx,operator,reassignOrder.ID,"delay","integration test reassignment")
+	if releaseErr!=nil || release.OrderID!=reassignOrder.ID {
+		t.Fatalf("release accepted assignment for reassignment: %#v %v",release,releaseErr)
+	}
+	if err=pool.QueryRow(ctx,`SELECT internal_state FROM orders WHERE id=$1`,reassignOrder.ID).Scan(&lifecycleState);err!=nil || lifecycleState!=string(OrderLifecycleMatching) {
+		t.Fatalf("assignment release must return order to MATCHING: state=%q err=%v",lifecycleState,err)
+	}
+	var releaseAuditCount int
+	if err=pool.QueryRow(ctx,`
+		SELECT count(*) FROM order_lifecycle_audit
+		WHERE order_id=$1 AND to_state='MATCHING' AND actor_role='operator'
+		  AND reason_code='dispatch_assignment_released'
+	`,reassignOrder.ID).Scan(&releaseAuditCount);err!=nil || releaseAuditCount!=1 {
+		t.Fatalf("assignment release must append exactly one operator lifecycle audit: count=%d err=%v",releaseAuditCount,err)
 	}
 }

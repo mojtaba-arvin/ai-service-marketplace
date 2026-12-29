@@ -35,7 +35,7 @@ func supportEscalationPostgresFixture(t *testing.T) (*pgxpool.Pool, *Store, Acto
 		"049_professional_offline_commands.sql","050_support_teams.sql",
 		"093_support_knowledge_base.sql",
 		"094_support_escalation_requests.sql",
-	}{
+	"096_order_lifecycle_state_machine.sql",}{
 		raw,readErr:=os.ReadFile(filepath.Join("..","..","migrations",name));if readErr!=nil{t.Fatal(readErr)}
 		if _,err=execMigrationScript(ctx,pool,raw);err!=nil{t.Fatalf("apply %s: %v",name,err)}
 	}

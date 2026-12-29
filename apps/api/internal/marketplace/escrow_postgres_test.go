@@ -166,6 +166,35 @@ func TestEscrowHoldAuthorizationReleaseLifecycleAndSerializationPostgres(t *test
 		t.Fatal("held escrow cannot become expired without a compensating reversal journal")
 	}
 
+	// Model the professional's guarded completion before the customer's
+	// approval; changing only the public compatibility status would leave the
+	// independent internal lifecycle in ACCEPTED.
+	professionalActor := Actor{
+		SubjectID: f.actor.SubjectID,
+		TenantID:  f.actor.TenantID,
+		Role:      RoleProfessional,
+	}
+	lifecycleTx, txErr := f.pool.Begin(ctx)
+	if txErr != nil {
+		t.Fatal(txErr)
+	}
+	if txErr = recordOrderLifecycleTransitionTx(
+		ctx, lifecycleTx, professionalActor, f.orderID,
+		OrderLifecycleAccepted, OrderLifecycleInProgress, "test_professional_started",
+	); txErr != nil {
+		_ = lifecycleTx.Rollback(ctx)
+		t.Fatalf("record professional start: %v", txErr)
+	}
+	if txErr = recordOrderLifecycleTransitionTx(
+		ctx, lifecycleTx, professionalActor, f.orderID,
+		OrderLifecycleInProgress, OrderLifecycleCompletedByPro, "test_professional_completed",
+	); txErr != nil {
+		_ = lifecycleTx.Rollback(ctx)
+		t.Fatalf("record professional completion: %v", txErr)
+	}
+	if txErr = lifecycleTx.Commit(ctx); txErr != nil {
+		t.Fatal(txErr)
+	}
 	if _, err = f.pool.Exec(ctx, `UPDATE orders SET status='completed' WHERE id=$1`, f.orderID); err != nil {
 		t.Fatal(err)
 	}
@@ -174,6 +203,19 @@ func TestEscrowHoldAuthorizationReleaseLifecycleAndSerializationPostgres(t *test
 	}
 	if _, _, err = f.store.ApproveOrderCompletion(ctx, f.actor, f.orderID); err != nil {
 		t.Fatalf("record existing completion approval: %v", err)
+	}
+	var lifecycleState string
+	if err = f.pool.QueryRow(ctx, `SELECT internal_state FROM orders WHERE id=$1`, f.orderID).Scan(&lifecycleState); err != nil || lifecycleState != string(OrderLifecycleConfirmed) {
+		t.Fatalf("customer completion approval must confirm internal lifecycle: state=%q err=%v", lifecycleState, err)
+	}
+	var completionAuditCount int
+	if err = f.pool.QueryRow(ctx, `
+		SELECT count(*) FROM order_lifecycle_audit
+		WHERE order_id=$1 AND tenant_id=$2 AND actor_identity_id=$3
+		  AND actor_role='customer' AND to_state='CONFIRMED'
+		  AND reason_code='customer_completion_approved'
+	`, f.orderID, f.actor.TenantID, f.actor.SubjectID).Scan(&completionAuditCount); err != nil || completionAuditCount != 1 {
+		t.Fatalf("completion approval must append exactly one customer lifecycle audit: count=%d err=%v", completionAuditCount, err)
 	}
 
 	// Race release requests against expiry. The order-then-hold lock order and

@@ -68,7 +68,7 @@ func TestPostgresIdentityAddressMigrationInvariants(t *testing.T) {
 		"025_auth_devices.sql",
 		"064_identity_address_book.sql",
 		"077_identity_saved_address_commands.sql",
-	}
+	"096_order_lifecycle_state_machine.sql",}
 	for _, name := range migrations {
 		script, readErr := os.ReadFile(filepath.Join("..", "..", "migrations", name))
 		if readErr != nil {

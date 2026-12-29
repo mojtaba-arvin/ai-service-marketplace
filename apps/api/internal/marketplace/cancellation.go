@@ -124,14 +124,14 @@ func (s *Store) CancelOrder(ctx context.Context,actor Actor,orderID,idempotencyK
 	}
 	if !errors.Is(err,pgx.ErrNoRows) { return OrderCancellation{},err }
 
-	var customerID,status,currency,orderTenantID string
+	var customerID,status,currency,orderTenantID,internalState string
 	var amount int64
 	var scheduledAt *time.Time
 	var countryCode *string
 	err=tx.QueryRow(ctx,`
-		SELECT customer_id,status,currency,amount_minor,scheduled_at,country_code,tenant_id
+		SELECT customer_id,status,currency,amount_minor,scheduled_at,country_code,tenant_id,internal_state
 		FROM orders WHERE id=$1 FOR UPDATE
-	`,orderID).Scan(&customerID,&status,&currency,&amount,&scheduledAt,&countryCode,&orderTenantID)
+	`,orderID).Scan(&customerID,&status,&currency,&amount,&scheduledAt,&countryCode,&orderTenantID,&internalState)
 	if errors.Is(err,pgx.ErrNoRows) { return OrderCancellation{},ErrOrderNotFound }
 	if err!=nil { return OrderCancellation{},err }
 	if customerID!=actor.SubjectID || orderTenantID!=actor.TenantID { return OrderCancellation{},ErrForbidden }
@@ -180,6 +180,7 @@ func (s *Store) CancelOrder(ctx context.Context,actor Actor,orderID,idempotencyK
 	if _,err=tx.Exec(ctx,`UPDATE orders SET status='cancelled',updated_at=now() WHERE id=$1 AND status=$2`,orderID,status); err!=nil {
 		return OrderCancellation{},err
 	}
+	if err=recordOrderLifecycleTransitionTx(ctx,tx,actor,orderID,OrderLifecycleState(internalState),OrderLifecycleCancelledCustomer,"customer_cancelled");err!=nil { return OrderCancellation{},err }
 	var bookedProviderIdentity, bookedProviderBookingID string
 	providerErr := tx.QueryRow(ctx,`
 		SELECT b.id,p.identity_id

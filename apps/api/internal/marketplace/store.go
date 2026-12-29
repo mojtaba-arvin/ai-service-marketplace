@@ -92,11 +92,32 @@ func (s *Store) TransitionOrder(ctx context.Context, id, target string) (Order,e
 	if err!=nil { return Order{},err }
 	defer tx.Rollback(ctx)
 	var current Order
-	err=tx.QueryRow(ctx,`SELECT id,customer_id,amount_minor,currency,status,price_version_id,scheduled_at,country_code,region_code,city_code,area_code FROM orders WHERE id=$1 FOR UPDATE`,id).
-		Scan(&current.ID,&current.CustomerID,&current.AmountMinor,&current.Currency,&current.Status,&current.PriceVersionID,&current.ScheduledAt,&current.CountryCode,&current.RegionCode,&current.CityCode,&current.AreaCode)
+	var tenantID,internalState string
+	err=tx.QueryRow(ctx,`SELECT id,customer_id,amount_minor,currency,status,price_version_id,scheduled_at,country_code,region_code,city_code,area_code,COALESCE(tenant_id,''),COALESCE(internal_state,'') FROM orders WHERE id=$1 FOR UPDATE`,id).
+		Scan(&current.ID,&current.CustomerID,&current.AmountMinor,&current.Currency,&current.Status,&current.PriceVersionID,&current.ScheduledAt,&current.CountryCode,&current.RegionCode,&current.CityCode,&current.AreaCode,&tenantID,&internalState)
 	if err!=nil { return Order{},err }
 	if current.Status==target { if err=tx.Commit(ctx); err!=nil{return Order{},err}; return current,nil }
 	if !CanTransition(current.Status,target) { return Order{},ErrInvalidTransition }
+	// This legacy transition method is only reachable in TestMode. For a
+	// tenant-scoped fixture, preserve the internal graph with explicit synthetic
+	// dispatch stages; production routes use actor-authenticated commands.
+	if target=="accepted" && tenantID!="" {
+		systemActor:=Actor{TenantID:tenantID,Role:Role("system")}
+		switch OrderLifecycleState(internalState) {
+		case OrderLifecycleRequested:
+			if err=recordOrderLifecycleTransitionTx(ctx,tx,systemActor,id,OrderLifecycleRequested,OrderLifecycleMatching,"test_mode_dispatch_matching");err!=nil { return Order{},err }
+			fallthrough
+		case OrderLifecycleMatching:
+			if err=recordOrderLifecycleTransitionTx(ctx,tx,systemActor,id,OrderLifecycleMatching,OrderLifecycleOffered,"test_mode_dispatch_offered");err!=nil { return Order{},err }
+			fallthrough
+		case OrderLifecycleOffered:
+			if err=recordOrderLifecycleTransitionTx(ctx,tx,systemActor,id,OrderLifecycleOffered,OrderLifecycleAccepted,"test_mode_dispatch_accepted");err!=nil { return Order{},err }
+		case OrderLifecycleAccepted:
+			return Order{},ErrStaleOrderLifecycleTransition
+		default:
+			return Order{},ErrInvalidOrderLifecycleTransition
+		}
+	}
 	_,err=tx.Exec(ctx,`UPDATE orders SET status=$2,updated_at=now() WHERE id=$1`,id,target)
 	if err!=nil { return Order{},err }
 	payload,_:=json.Marshal(map[string]string{"order_id":id,"from":current.Status,"to":target})

@@ -147,12 +147,12 @@ func (a postgresProfessionalOfflineApplier) Apply(ctx context.Context, principal
 		}
 	}
 
-	var orderStatus, offerStatus string
+	var orderStatus, offerStatus, internalState string
 	var assignedProviderID, providerIdentity, providerTenant string
 	var offerExpiry time.Time
 	var offerDecidedAt *time.Time
 	err = tx.QueryRow(ctx, `
-		SELECT o.status,COALESCE(o.assigned_provider_id,''),p.identity_id,p.tenant_id,
+		SELECT o.status,COALESCE(o.assigned_provider_id,''),p.identity_id,p.tenant_id,o.internal_state,
 		       off.status,off.expires_at,off.decided_at
 		FROM orders o
 		JOIN dispatch_assignments assignment
@@ -166,7 +166,7 @@ func (a postgresProfessionalOfflineApplier) Apply(ctx context.Context, principal
 		  AND p.active=true AND p.verified_at IS NOT NULL
 		FOR UPDATE OF o,assignment,off,p
 	`, command.OrderID, principal.TenantID, command.AssignmentID, command.OfferID, principal.IdentityID).Scan(
-		&orderStatus,&assignedProviderID,&providerIdentity,&providerTenant,&offerStatus,&offerExpiry,&offerDecidedAt)
+		&orderStatus,&assignedProviderID,&providerIdentity,&providerTenant,&internalState,&offerStatus,&offerExpiry,&offerDecidedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return a.finishOfflineCommand(ctx, tx, rowID, "conflict", "reassigned", professionaloffline.ErrReassigned)
 	}
@@ -204,6 +204,7 @@ func (a postgresProfessionalOfflineApplier) Apply(ctx context.Context, principal
 		if tag.RowsAffected() != 1 {
 			return a.finishOfflineCommand(ctx, tx, rowID, "conflict", "stale_order", professionaloffline.ErrStaleOrder)
 		}
+		if err=recordOrderLifecycleTransitionTx(ctx,tx,actor,command.OrderID,OrderLifecycleState(internalState),OrderLifecycleInProgress,"professional_started_offline");err!=nil { return nil,err }
 		eventData, marshalErr := json.Marshal(map[string]string{"order_id":command.OrderID,"from":"accepted","to":"in_progress"})
 		if marshalErr != nil { return nil, marshalErr }
 		eventID, idErr := newID()

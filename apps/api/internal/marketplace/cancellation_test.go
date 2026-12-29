@@ -22,7 +22,7 @@ func TestVersionedCancellationPolicyAndIdempotencyPostgres(t *testing.T) {
 	pool,err:=pgxpool.New(ctx,dsn)
 	if err!=nil { t.Fatal(err) }
 	defer pool.Close()
-	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","004_catalog.sql","005_pricing.sql","007_market_config.sql","026_market_config_audit.sql","008_catalog_localization.sql","015_order_schedule.sql","022_identity_memberships.sql","052_identity_membership_lifecycle.sql","023_order_tenant_scope.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","016_cancellation_policy.sql","017_provider_availability.sql","064_identity_address_book.sql"} {
+	for _,name:=range []string{"001_walking_skeleton.sql","002_identity.sql","004_catalog.sql","005_pricing.sql","007_market_config.sql","026_market_config_audit.sql","008_catalog_localization.sql","015_order_schedule.sql","022_identity_memberships.sql","052_identity_membership_lifecycle.sql","023_order_tenant_scope.sql","026_market_config_audit.sql","027_service_form_versions.sql","028_order_service_form_answers.sql","016_cancellation_policy.sql","017_provider_availability.sql","064_identity_address_book.sql","096_order_lifecycle_state_machine.sql",} {
 		migration,readErr:=os.ReadFile(filepath.Join("..","..","migrations",name))
 		if readErr!=nil { t.Fatal(readErr) }
 		if _,err=execMigrationScript(ctx, pool, migration); err!=nil { t.Fatalf("apply %s: %v",name,err) }
@@ -149,6 +149,19 @@ func TestVersionedCancellationPolicyAndIdempotencyPostgres(t *testing.T) {
 	var status string
 	if err=pool.QueryRow(ctx,`SELECT status FROM orders WHERE id=$1`,earlyOrder.ID).Scan(&status); err!=nil || status!="cancelled" {
 		t.Fatalf("cancelled order state: %s %v",status,err)
+	}
+	var lifecycleState string
+	if err=pool.QueryRow(ctx,`SELECT internal_state FROM orders WHERE id=$1`,earlyOrder.ID).Scan(&lifecycleState);err!=nil || lifecycleState!=string(OrderLifecycleCancelledCustomer) {
+		t.Fatalf("customer cancellation must set typed terminal lifecycle state: state=%q err=%v",lifecycleState,err)
+	}
+	var cancellationAuditCount int
+	if err=pool.QueryRow(ctx,`
+		SELECT count(*) FROM order_lifecycle_audit
+		WHERE order_id=$1 AND tenant_id=$2 AND actor_identity_id=$3
+		  AND actor_role='customer' AND to_state='CANCELLED_CUSTOMER'
+		  AND reason_code='customer_cancelled'
+	`,earlyOrder.ID,customer.TenantID,customer.SubjectID).Scan(&cancellationAuditCount);err!=nil || cancellationAuditCount!=1 {
+		t.Fatalf("customer cancellation must append exactly one tenant/actor-scoped lifecycle audit: count=%d err=%v",cancellationAuditCount,err)
 	}
 	var cancellationEventRaw []byte
 	if err=pool.QueryRow(ctx,`SELECT payload FROM outbox_events WHERE aggregate_type='order' AND aggregate_id=$1 AND event_type='order.cancelled'`,earlyOrder.ID).Scan(&cancellationEventRaw); err!=nil { t.Fatal(err) }
