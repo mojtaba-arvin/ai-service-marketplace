@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -236,6 +237,44 @@ func TestOrderReviewsBilateralIdempotencyModerationAppealAndDisputeReleasePostgr
 	if err!=nil||page.Summary.Count!=1||page.Summary.AverageRating!=5 { t.Fatalf("resolved pair was not reconciled on public read: %+v err=%v",page,err) }
 	pair,err=store.GetOrderReviewPair(ctx,customer,order2)
 	if err!=nil||len(pair)!=2 { t.Fatalf("resolved participant pair: %+v err=%v",pair,err) }
+
+
+	// Concurrent submissions with distinct idempotency keys must still
+	// produce exactly one review for the customer-to-professional direction.
+	// The order-row lock serializes eligibility and the unique constraint is
+	// the durable backstop against duplicate directions.
+	concurrentOrder:="reviews-order-concurrent"
+	createOrderReviewLifecycle(t,ctx,pool,concurrentOrder,tenantID,customerID,providerID,customer,professional,operator1,false)
+	const concurrentAttempts=8
+	type concurrentResult struct { created bool; err error }
+	concurrentResults:=make(chan concurrentResult,concurrentAttempts)
+	var concurrentWG sync.WaitGroup
+	for i:=0;i<concurrentAttempts;i++ {
+		concurrentWG.Add(1)
+		go func(index int) {
+			defer concurrentWG.Done()
+			key:=fmt.Sprintf("review-concurrent-%03d",index)
+			_,wasCreated,submitErr:=store.SubmitOrderReview(ctx,customer,concurrentOrder,key,reviewdomain.Submission{Rating:4,Text:"Concurrent submission"})
+			concurrentResults<-concurrentResult{created:wasCreated,err:submitErr}
+		}(i)
+	}
+	concurrentWG.Wait()
+	close(concurrentResults)
+	createdCount,conflictCount:=0,0
+	for result:=range concurrentResults {
+		if result.err==nil&&result.created { createdCount++;continue }
+		if errors.Is(result.err,ErrOrderReviewConflict) { conflictCount++;continue }
+		t.Fatalf("unexpected concurrent review result: created=%v err=%v",result.created,result.err)
+	}
+	if createdCount!=1||conflictCount!=concurrentAttempts-1 {
+		t.Fatalf("concurrent review submissions created=%d conflicts=%d, want 1 and %d",createdCount,conflictCount,concurrentAttempts-1)
+	}
+	var concurrentReviewCount int
+	if err=pool.QueryRow(ctx,`
+		SELECT count(*) FROM order_reviews
+		WHERE tenant_id=$1 AND order_id=$2 AND direction='customer_to_professional'
+	`,tenantID,concurrentOrder).Scan(&concurrentReviewCount);err!=nil { t.Fatal(err) }
+	if concurrentReviewCount!=1 { t.Fatalf("concurrent review rows=%d, want exactly one",concurrentReviewCount) }
 
 	// A non-completed order cannot accept a review.
 	order3:="reviews-order-incomplete"
