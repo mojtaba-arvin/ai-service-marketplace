@@ -49,8 +49,8 @@ func revokeMembershipForDispatchTest(ctx context.Context, pool *pgxpool.Pool, te
 	if _, err = tx.Exec(ctx, `INSERT INTO identity_membership_events
 		(id,command_id,membership_id,identity_id,tenant_id,actor_kind,actor_identity_id,action,reason,before_state,after_state,before_version,after_version)
 		VALUES($1,$2,$3,$4,$5,'operator',$6,'revoke',$7,
-			jsonb_build_object('id',$3,'identity_id',$4,'tenant_id',$5,'role',$8,'status',$9,'version',$10),
-			jsonb_build_object('id',$3,'identity_id',$4,'tenant_id',$5,'role',$8,'status','revoked','version',$10+1),
+			jsonb_build_object('id',$3::text,'identity_id',$4::text,'tenant_id',$5::text,'role',$8::text,'status',$9::text,'version',$10::bigint),
+			jsonb_build_object('id',$3::text,'identity_id',$4::text,'tenant_id',$5::text,'role',$8::text,'status','revoked','version',$10::bigint+1),
 			$10,$10+1)`,
 		eventID, commandID, membershipID, identityID, tenantID, actorID, reason, role, status, version); err != nil {
 		return err
