@@ -150,6 +150,19 @@ func TestVersionedCancellationPolicyAndIdempotencyPostgres(t *testing.T) {
 	if err=pool.QueryRow(ctx,`SELECT status FROM orders WHERE id=$1`,earlyOrder.ID).Scan(&status); err!=nil || status!="cancelled" {
 		t.Fatalf("cancelled order state: %s %v",status,err)
 	}
+	var lifecycleState string
+	if err=pool.QueryRow(ctx,`SELECT internal_state FROM orders WHERE id=$1`,earlyOrder.ID).Scan(&lifecycleState);err!=nil || lifecycleState!=string(OrderLifecycleCancelledCustomer) {
+		t.Fatalf("customer cancellation must set typed terminal lifecycle state: state=%q err=%v",lifecycleState,err)
+	}
+	var cancellationAuditCount int
+	if err=pool.QueryRow(ctx,`
+		SELECT count(*) FROM order_lifecycle_audit
+		WHERE order_id=$1 AND tenant_id=$2 AND actor_identity_id=$3
+		  AND actor_role='customer' AND to_state='CANCELLED_CUSTOMER'
+		  AND reason_code='customer_cancelled'
+	`,earlyOrder.ID,customer.TenantID,customer.SubjectID).Scan(&cancellationAuditCount);err!=nil || cancellationAuditCount!=1 {
+		t.Fatalf("customer cancellation must append exactly one tenant/actor-scoped lifecycle audit: count=%d err=%v",cancellationAuditCount,err)
+	}
 	var cancellationEventRaw []byte
 	if err=pool.QueryRow(ctx,`SELECT payload FROM outbox_events WHERE aggregate_type='order' AND aggregate_id=$1 AND event_type='order.cancelled'`,earlyOrder.ID).Scan(&cancellationEventRaw); err!=nil { t.Fatal(err) }
 	var cancellationEvent outbox.DomainEvent
