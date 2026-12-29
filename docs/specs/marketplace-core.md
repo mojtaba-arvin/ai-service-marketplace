@@ -228,3 +228,9 @@ Professional availability is managed through a provider-owned, versioned schedul
 The order lifecycle is an internal, tenant-scoped state machine stored separately from public `orders.status`. Every successful transition is authorized against the documented role/state graph and appends an immutable audit record in the same transaction. The internal state is not exposed in public order JSON, and lifecycle transitions do not introduce new outbox event types or payment side effects.
 
 The state graph, role edges, migration/backfill behavior, cancellation and quote-variation integration, and unsupported transitions are documented in [Order lifecycle state machine](../order-lifecycle-state-machine.md).
+
+### Completion approval and safe reorder (ORDER-005)
+
+Only the owning customer may approve an order after the professional has completed it. Approval is persisted once, is immutable and idempotent, and advances the internal lifecycle to `CONFIRMED`; it is a workflow acknowledgement, not authorization for payment capture, escrow release, or settlement.
+
+A reorder requires a new schedule and a completed source order owned by the requesting customer. It preserves the source service/area and canonical form answers, scopes idempotency to the source order, checks current provider availability, and revalidates the active catalog, current price, market visibility, and published form through the normal order-creation transaction. Reorder availability is a preflight rather than a reservation; dispatch and booking still revalidate before assignment.
