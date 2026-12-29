@@ -36,6 +36,14 @@ func newOrderReviewPostgresPool(t *testing.T) (*pgxpool.Pool, context.Context) {
 	config.ConnConfig.RuntimeParams["search_path"]=schema
 	pool,err:=pgxpool.NewWithConfig(ctx,config)
 	if err!=nil { _,_=admin.Exec(ctx,"DROP SCHEMA "+pgx.Identifier{schema}.Sanitize()+" CASCADE");admin.Close();cancel();t.Fatal(err) }
+	t.Cleanup(func(){
+		pool.Close()
+		cleanupCtx,cleanupCancel:=context.WithTimeout(context.Background(),15*time.Second)
+		defer cleanupCancel()
+		_,_=admin.Exec(cleanupCtx,"DROP SCHEMA "+pgx.Identifier{schema}.Sanitize()+" CASCADE")
+		admin.Close()
+		cancel()
+	})
 	migrationDir:=filepath.Join("..","..","migrations")
 	entries,err:=os.ReadDir(migrationDir)
 	if err!=nil { pool.Close();_,_=admin.Exec(ctx,"DROP SCHEMA "+pgx.Identifier{schema}.Sanitize()+" CASCADE");admin.Close();cancel();t.Fatal(err) }
@@ -45,14 +53,6 @@ func newOrderReviewPostgresPool(t *testing.T) (*pgxpool.Pool, context.Context) {
 		if readErr!=nil { t.Fatalf("read migration %s: %v",entry.Name(),readErr) }
 		if _,err=execMigrationScript(ctx,pool,raw);err!=nil { t.Fatalf("apply migration %s: %v",entry.Name(),err) }
 	}
-	t.Cleanup(func(){
-		pool.Close()
-		cleanupCtx,cleanupCancel:=context.WithTimeout(context.Background(),15*time.Second)
-		defer cleanupCancel()
-		_,_=admin.Exec(cleanupCtx,"DROP SCHEMA "+pgx.Identifier{schema}.Sanitize()+" CASCADE")
-		admin.Close()
-		cancel()
-	})
 	return pool,ctx
 }
 
@@ -70,7 +70,7 @@ func seedOrderReviewIdentity(t *testing.T,ctx context.Context,pool *pgxpool.Pool
 	}
 }
 
-func createOrderReviewLifecycle(t *testing.T,ctx context.Context,pool *pgxpool.Pool,store *Store,
+func createOrderReviewLifecycle(t *testing.T,ctx context.Context,pool *pgxpool.Pool,
 	orderID,tenantID,customerID,providerID string,customer,professional,operator Actor,disputed bool) {
 	t.Helper()
 	if _,err:=pool.Exec(ctx,`
@@ -138,7 +138,7 @@ func TestOrderReviewsBilateralIdempotencyModerationAppealAndDisputeReleasePostgr
 
 	store:=&Store{DB:pool}
 	order1:="reviews-order-one"
-	createOrderReviewLifecycle(t,ctx,pool,store,order1,tenantID,customerID,providerID,customer,professional,operator1,false)
+	createOrderReviewLifecycle(t,ctx,pool,order1,tenantID,customerID,providerID,customer,professional,operator1,false)
 	customerInput:=reviewdomain.Submission{Rating:5,Text:"Excellent work",EvidenceRefs:[]string{"private-evidence-001"}}
 	customerReview,created,err:=store.SubmitOrderReview(ctx,customer,order1,"review-customer-001",customerInput)
 	if err!=nil||!created { t.Fatalf("submit customer review: created=%v err=%v",created,err) }
@@ -214,7 +214,7 @@ func TestOrderReviewsBilateralIdempotencyModerationAppealAndDisputeReleasePostgr
 
 	// Idempotency keys are scoped to order as well as tenant and reviewer.
 	order2:="reviews-order-disputed"
-	createOrderReviewLifecycle(t,ctx,pool,store,order2,tenantID,customerID,providerID,customer,professional,operator1,true)
+	createOrderReviewLifecycle(t,ctx,pool,order2,tenantID,customerID,providerID,customer,professional,operator1,true)
 	customer2,created,err:=store.SubmitOrderReview(ctx,customer,order2,"review-customer-001",customerInput)
 	if err!=nil||!created { t.Fatalf("same key on a different order must be independent: created=%v err=%v",created,err) }
 	professional2,created,err:=store.SubmitOrderReview(ctx,professional,order2,"review-professional-001",reviewdomain.Submission{Rating:4,Text:"Good work"})
