@@ -57,9 +57,11 @@ func TestPaymentOperationAndWebhookPersistencePostgres(t *testing.T) {
 	pool,err:=pgxpool.New(ctx,dsn)
 	if err!=nil { t.Fatal(err) }
 	defer pool.Close()
-	migration,err:=os.ReadFile(filepath.Join("..","..","migrations","011_payment_adapter_contract.sql"))
-	if err!=nil { t.Fatal(err) }
-	if _,err=execMigrationScript(ctx, pool, migration); err!=nil { t.Fatalf("payment migration: %v",err) }
+	for _,name:=range []string{"001_walking_skeleton.sql","011_payment_adapter_contract.sql","078_finance_order_escrow_holds.sql"} {
+		migration,readErr:=os.ReadFile(filepath.Join("..","..","migrations",name))
+		if readErr!=nil { t.Fatalf("read payment migration %s: %v",name,readErr) }
+		if _,applyErr:=execMigrationScript(ctx,pool,migration);applyErr!=nil { t.Fatalf("apply payment migration %s: %v",name,applyErr) }
+	}
 	store:=&Store{DB:pool}
 	key:=fmt.Sprintf("payment-op-%d",time.Now().UnixNano())
 	op,created,err:=store.BeginPaymentOperation(ctx,"fake","authorize",key,1250,"OMR")
