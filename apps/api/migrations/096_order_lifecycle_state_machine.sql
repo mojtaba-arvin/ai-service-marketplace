@@ -28,7 +28,7 @@ WHERE internal_state IS NULL
 DO $block$
 BEGIN
     IF current_setting('app.order_lifecycle_backfill',true)='enabled'
-       AND to_regclass('order_completion_approvals') IS NOT NULL THEN
+       AND to_regclass(format('%I.%I', current_schema(), 'order_completion_approvals')) IS NOT NULL THEN
         EXECUTE $sql$
             UPDATE orders o
             SET internal_state='CONFIRMED'
@@ -40,7 +40,7 @@ BEGIN
         $sql$;
     END IF;
     IF current_setting('app.order_lifecycle_backfill',true)='enabled'
-       AND to_regclass('order_cancellations') IS NOT NULL THEN
+       AND to_regclass(format('%I.%I', current_schema(), 'order_cancellations')) IS NOT NULL THEN
         EXECUTE $sql$
             UPDATE orders o
             SET internal_state='CANCELLED_CUSTOMER'
@@ -56,9 +56,9 @@ END $block$;
 DO $block$
 BEGIN
     IF current_setting('app.order_lifecycle_backfill',true)='enabled'
-       AND to_regclass('quote_variations') IS NOT NULL
-       AND to_regclass('quote_variation_decisions') IS NOT NULL
-       AND to_regclass('inspection_quotes') IS NOT NULL THEN
+       AND to_regclass(format('%I.%I', current_schema(), 'quote_variations')) IS NOT NULL
+       AND to_regclass(format('%I.%I', current_schema(), 'quote_variation_decisions')) IS NOT NULL
+       AND to_regclass(format('%I.%I', current_schema(), 'inspection_quotes')) IS NOT NULL THEN
         EXECUTE $sql$
             UPDATE orders o
             SET internal_state='VARIATION_PENDING'
@@ -81,7 +81,7 @@ END $block$;
 DO $block$
 BEGIN
     IF current_setting('app.order_lifecycle_backfill',true)='enabled'
-       AND to_regclass('dispatch_offers') IS NOT NULL THEN
+       AND to_regclass(format('%I.%I', current_schema(), 'dispatch_offers')) IS NOT NULL THEN
         EXECUTE $sql$
             UPDATE orders o
             SET internal_state='OFFERED'
@@ -95,7 +95,7 @@ BEGIN
         $sql$;
     END IF;
     IF current_setting('app.order_lifecycle_backfill',true)='enabled'
-       AND to_regclass('dispatch_assignment_releases') IS NOT NULL
+       AND to_regclass(format('%I.%I', current_schema(), 'dispatch_assignment_releases')) IS NOT NULL
        AND EXISTS (
            SELECT 1 FROM pg_attribute
            WHERE attrelid=to_regclass('orders')
@@ -179,7 +179,7 @@ WHERE current_setting('app.order_lifecycle_backfill',true)='enabled'
 DO $block$
 BEGIN
     IF current_setting('app.order_lifecycle_backfill',true)='enabled'
-       AND to_regclass('order_completion_approvals') IS NOT NULL THEN
+       AND to_regclass(format('%I.%I', current_schema(), 'order_completion_approvals')) IS NOT NULL THEN
         EXECUTE $sql$
             UPDATE order_lifecycle_audit a
             SET from_state='COMPLETED_BY_PRO', actor_identity_id=ca.customer_identity_id, actor_role='customer',
@@ -189,7 +189,7 @@ BEGIN
         $sql$;
     END IF;
     IF current_setting('app.order_lifecycle_backfill',true)='enabled'
-       AND to_regclass('order_cancellations') IS NOT NULL THEN
+       AND to_regclass(format('%I.%I', current_schema(), 'order_cancellations')) IS NOT NULL THEN
         EXECUTE $sql$
             UPDATE order_lifecycle_audit a
             SET from_state=CASE c.from_status WHEN 'requested' THEN 'REQUESTED' WHEN 'accepted' THEN 'ACCEPTED' WHEN 'in_progress' THEN 'IN_PROGRESS' ELSE NULL END,
@@ -200,9 +200,9 @@ BEGIN
         $sql$;
     END IF;
     IF current_setting('app.order_lifecycle_backfill',true)='enabled'
-       AND to_regclass('quote_variations') IS NOT NULL
-       AND to_regclass('quote_variation_decisions') IS NOT NULL
-       AND to_regclass('inspection_quotes') IS NOT NULL THEN
+       AND to_regclass(format('%I.%I', current_schema(), 'quote_variations')) IS NOT NULL
+       AND to_regclass(format('%I.%I', current_schema(), 'quote_variation_decisions')) IS NOT NULL
+       AND to_regclass(format('%I.%I', current_schema(), 'inspection_quotes')) IS NOT NULL THEN
         EXECUTE $sql$
             UPDATE order_lifecycle_audit a
             SET actor_identity_id=(
