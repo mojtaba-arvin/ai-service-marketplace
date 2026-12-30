@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 var professionalTrackingSupportGrantReasonCodes = map[string]struct{}{
@@ -181,14 +182,24 @@ func (s *Store) RevokeProfessionalTrackingSupportAccess(
 		}
 		return grant, nil
 	}
+	var revokedAt pgtype.Timestamptz
+	var revokedBy pgtype.Text
 	err = tx.QueryRow(ctx, `
 		UPDATE professional_tracking_support_access
 		SET revoked_at=transaction_timestamp(),revoked_by_identity_id=$2,revoke_reason_code=$3
 		WHERE id=$1
 		RETURNING revoked_at,revoked_by_identity_id,COALESCE(revoke_reason_code,'')
-	`, grant.ID, actor.SubjectID, reasonCode).Scan(&grant.RevokedAt, &grant.RevokedByIdentityID, &grant.RevokeReasonCode)
+	`, grant.ID, actor.SubjectID, reasonCode).Scan(&revokedAt, &revokedBy, &grant.RevokeReasonCode)
 	if err != nil {
 		return ProfessionalTrackingSupportAccess{}, err
+	}
+	if revokedAt.Valid {
+		value := revokedAt.Time.UTC()
+		grant.RevokedAt = &value
+	}
+	if revokedBy.Valid {
+		value := revokedBy.String
+		grant.RevokedByIdentityID = &value
 	}
 	order := ProfessionalTrackingOrderContext{TenantID: grant.TenantID, OrderID: grant.OrderID, AssignmentID: grant.AssignmentID}
 	if err = insertProfessionalTrackingAccessAuditTx(ctx, tx, actor, order, "support_access_revoke", "allowed", reasonCode, "", grant.ID); err != nil {
@@ -241,8 +252,8 @@ type professionalTrackingSupportAccessScanner interface {
 
 func scanProfessionalTrackingSupportAccess(row professionalTrackingSupportAccessScanner) (ProfessionalTrackingSupportAccess, error) {
 	var grant ProfessionalTrackingSupportAccess
-	var revokedAt *time.Time
-	var revokedBy *string
+	var revokedAt pgtype.Timestamptz
+	var revokedBy pgtype.Text
 	err := row.Scan(
 		&grant.ID, &grant.TenantID, &grant.OrderID, &grant.AssignmentID,
 		&grant.SupportIdentityID, &grant.GrantedByIdentityID, &grant.ReasonCode,
@@ -252,8 +263,14 @@ func scanProfessionalTrackingSupportAccess(row professionalTrackingSupportAccess
 	if err != nil {
 		return ProfessionalTrackingSupportAccess{}, err
 	}
-	grant.RevokedAt = revokedAt
-	grant.RevokedByIdentityID = revokedBy
+	if revokedAt.Valid {
+		value := revokedAt.Time.UTC()
+		grant.RevokedAt = &value
+	}
+	if revokedBy.Valid {
+		value := revokedBy.String
+		grant.RevokedByIdentityID = &value
+	}
 	return grant, nil
 }
 
