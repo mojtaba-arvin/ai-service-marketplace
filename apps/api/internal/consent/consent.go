@@ -26,7 +26,18 @@ var (
 	ErrNotFound = errors.New("consent record not found")
 )
 
-const GrantSourceCustomerExplicit = "customer_explicit"
+const (
+	GrantSourceCustomerExplicit = "customer_explicit"
+	GrantSourceProfessionalExplicit = "professional_explicit"
+	PurposeProfessionalLocationTracking = "professional_location_tracking"
+)
+
+func expectedGrantSourceForPurpose(purpose string) string {
+	if purpose == PurposeProfessionalLocationTracking {
+		return GrantSourceProfessionalExplicit
+	}
+	return GrantSourceCustomerExplicit
+}
 
 type PolicyStatus string
 
@@ -207,7 +218,7 @@ func (c Consent) ActiveFor(scope Scope, subjectID string, policy Policy, now tim
 		c.MarketID == scope.MarketID && c.Locale == scope.Locale && c.Purpose == scope.Purpose &&
 		c.PolicyVersion == policy.Version && c.PolicyPublishedAt.Equal(policy.PublishedAt) && c.DocumentSHA256 == policy.DocumentSHA256 &&
 		!c.GrantedAt.Before(policy.PublishedAt) &&
-		c.GrantActorID == subjectID && c.GrantSource == GrantSourceCustomerExplicit &&
+		c.GrantActorID == subjectID && c.GrantSource == expectedGrantSourceForPurpose(scope.Purpose) &&
 		!c.GrantedAt.IsZero() && !c.GrantedAt.After(now) && c.RevokedAt == nil &&
 		c.RevokedBy == "" && c.RevocationReason == ""
 }
@@ -252,9 +263,10 @@ func (s Service) now() time.Time {
 	return time.Now().UTC()
 }
 
-// Grant records only the authenticated customer's explicit consent. Subject
-// and tenant are derived from Actor; callers cannot grant on behalf of another
-// identity through this public customer boundary.
+// Grant records explicit consent from the authenticated subject. The dedicated
+// professional location purpose requires a professional membership; every
+// other purpose remains customer-only. Subject and tenant are derived from
+// Actor, and the repository verifies the matching active membership.
 func (s Service) Grant(ctx context.Context, actor Actor, command GrantCommand) (Consent, bool, error) {
 	if !actor.valid() || s.Policies == nil || s.Repository == nil ||
 		!marketPattern.MatchString(command.MarketID) ||
@@ -284,7 +296,7 @@ func (s Service) Grant(ctx context.Context, actor Actor, command GrantCommand) (
 		PolicyPublishedAt: policy.PublishedAt,
 		DocumentSHA256: policy.DocumentSHA256,
 		GrantActorID: actor.IdentityID,
-		GrantSource: GrantSourceCustomerExplicit,
+		GrantSource: expectedGrantSourceForPurpose(command.Purpose),
 		GrantedAt: now,
 	}
 	hash, err := requestHash(struct {
@@ -295,7 +307,7 @@ func (s Service) Grant(ctx context.Context, actor Actor, command GrantCommand) (
 		DocumentSHA256 string
 		GrantActorID string
 		GrantSource string
-	}{scope, actor.IdentityID, policy.Version, policy.PublishedAt, policy.DocumentSHA256, actor.IdentityID, GrantSourceCustomerExplicit})
+	}{scope, actor.IdentityID, policy.Version, policy.PublishedAt, policy.DocumentSHA256, actor.IdentityID, expectedGrantSourceForPurpose(command.Purpose)})
 	if err != nil {
 		return Consent{}, false, err
 	}
