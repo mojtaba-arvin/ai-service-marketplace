@@ -17577,6 +17577,65 @@
           }
         }
       }
+    },
+    "/v1/operator/moderation/cases/{case_id}": {
+      "get": {
+        "tags": [
+          "Trust & Safety"
+        ],
+        "summary": "Read a moderation case and its immutable audit history",
+        "operationId": "get_moderation_case",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "description": "Moderation case identifier.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Case, reports and append-only audit events.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModerationCaseDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -26713,6 +26772,74 @@
         },
         "required": [
           "appeal"
+        ]
+      },
+      "ModerationCaseEvent": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "appeal_id": {
+            "type": "string"
+          },
+          "actor_identity_id": {
+            "type": "string"
+          },
+          "actor_role": {
+            "type": "string"
+          },
+          "event_type": {
+            "type": "string"
+          },
+          "reason_code": {
+            "type": "string"
+          },
+          "reason_detail": {
+            "type": "string"
+          },
+          "before_state": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "after_state": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "actor_identity_id",
+          "actor_role",
+          "event_type",
+          "before_state",
+          "after_state",
+          "created_at"
+        ]
+      },
+      "ModerationCaseDetailResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "case": {
+            "$ref": "#/components/schemas/ModerationCase"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModerationCaseEvent"
+            }
+          }
+        },
+        "required": [
+          "case",
+          "events"
         ]
       }
     },
