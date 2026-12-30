@@ -227,6 +227,11 @@ func TestGenericModerationPolicyCaseAndIndependentAppealsPostgres(t *testing.T) 
 	foundReversed:=false
 	for _,item:=range authorAppeals{if item.ID==appealThree.ID&&item.Status==moderationdomain.AppealReversed{foundReversed=true}}
 	if !foundReversed{t.Fatalf("author appeal history omitted final decision: %#v",authorAppeals)}
+	caseDetail,err:=store.GetModerationCase(ctx,moderator,firstReport.ID)
+	if err!=nil{t.Fatalf("read full moderation case audit: %v",err)}
+	if caseDetail.Case.Status!=moderationdomain.CaseDismissed||len(caseDetail.Case.Reports)!=2||len(caseDetail.Events)<10{
+		t.Fatalf("case audit detail is incomplete: %#v",caseDetail)
+	}
 
 	canonicalSnapshot,expectedHash,err:=snapshot.Validate()
 	if err!=nil{t.Fatal(err)}
