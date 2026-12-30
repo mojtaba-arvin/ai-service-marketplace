@@ -15,7 +15,7 @@ func scanModerationAppealWithCase(row pgx.Row) (moderationdomain.Appeal,moderati
 	var caseRecord moderationdomain.Case
 	var snapshot []byte
 	err:=row.Scan(
-		&appeal.ID,&appeal.TenantID,&appeal.CaseID,&appeal.AppellantIdentityID,&appeal.OriginalModeratorIdentityID,
+		&appeal.ID,&appeal.TenantID,&appeal.CaseID,&appeal.CaseDecisionVersion,&appeal.AppellantIdentityID,&appeal.OriginalModeratorIdentityID,
 		&appeal.AssignedReviewerIdentityID,&appeal.Status,&appeal.ReasonCode,&appeal.Reason,
 		&appeal.Decision,&appeal.DecisionReasonCode,&appeal.DecisionReason,&appeal.CreatedAt,&appeal.AssignedAt,&appeal.DecidedAt,
 		&caseRecord.ID,&caseRecord.TenantID,&caseRecord.SourceType,&caseRecord.SourceID,&caseRecord.SourceVersion,
@@ -44,7 +44,7 @@ func moderationAppealQueueItem(appeal moderationdomain.Appeal, caseRecord modera
 }
 
 const moderationAppealCaseSelect = `
-	SELECT a.id,a.tenant_id,a.case_id,a.appellant_identity_id,a.original_moderator_identity_id,
+	SELECT a.id,a.tenant_id,a.case_id,a.case_decision_version,a.appellant_identity_id,a.original_moderator_identity_id,
 		COALESCE(a.assigned_reviewer_identity_id,''),a.status,a.reason_code,a.reason,
 		a.decision,a.decision_reason_code,a.decision_reason,a.created_at,a.assigned_at,a.decided_at,
 		c.id,c.tenant_id,c.source_type,c.source_id,c.source_version,c.source_hash,c.source_snapshot,
@@ -72,16 +72,16 @@ func (s *Store) SubmitModerationAppeal(ctx context.Context, actor Actor, caseID,
 	id,err:=newID();if err!=nil{return ModerationAuthorAppeal{},err}
 	now:=time.Now().UTC()
 	appeal:=moderationdomain.Appeal{
-		ID:id,TenantID:actor.TenantID,CaseID:caseID,AppellantIdentityID:actor.SubjectID,
+		ID:id,TenantID:actor.TenantID,CaseID:caseID,CaseDecisionVersion:caseRecord.DecisionVersion,AppellantIdentityID:actor.SubjectID,
 		OriginalModeratorIdentityID:caseRecord.ModeratorIdentityID,Status:moderationdomain.AppealPending,
 		ReasonCode:reasonCode,Reason:reason,CreatedAt:now,
 	}
 	if _,err=tx.Exec(ctx,`
 		INSERT INTO trust_moderation_appeals(
-			id,tenant_id,case_id,appellant_identity_id,original_moderator_identity_id,
+			id,tenant_id,case_id,case_decision_version,appellant_identity_id,original_moderator_identity_id,
 			status,reason_code,reason,created_at,updated_at
-		) VALUES($1,$2,$3,$4,$5,'pending',$6,$7,$8,$8)
-	`,appeal.ID,appeal.TenantID,appeal.CaseID,appeal.AppellantIdentityID,appeal.OriginalModeratorIdentityID,
+		) VALUES($1,$2,$3,$4,$5,$6,'pending',$7,$8,$9,$9)
+	`,appeal.ID,appeal.TenantID,appeal.CaseID,appeal.CaseDecisionVersion,appeal.AppellantIdentityID,appeal.OriginalModeratorIdentityID,
 		appeal.ReasonCode,appeal.Reason,now);err!=nil{return ModerationAuthorAppeal{},err}
 	if err=appendModerationCaseEventTx(ctx,tx,actor.TenantID,caseID,appeal.ID,actor,"appeal_submitted",reasonCode,reason,
 		moderationAppealState(moderationdomain.Appeal{Status:"new"}),moderationAppealState(appeal),now);err!=nil{return ModerationAuthorAppeal{},err}
