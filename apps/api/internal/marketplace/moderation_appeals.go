@@ -54,6 +54,22 @@ const moderationAppealCaseSelect = `
 	JOIN trust_moderation_cases c ON c.id=a.case_id AND c.tenant_id=a.tenant_id
 `
 
+func scanModerationAppeal(row pgx.Row) (moderationdomain.Appeal,error) {
+	var appeal moderationdomain.Appeal
+	err:=row.Scan(&appeal.ID,&appeal.TenantID,&appeal.CaseID,&appeal.CaseDecisionVersion,
+		&appeal.AppellantIdentityID,&appeal.OriginalModeratorIdentityID,&appeal.AssignedReviewerIdentityID,
+		&appeal.Status,&appeal.ReasonCode,&appeal.Reason,&appeal.Decision,&appeal.DecisionReasonCode,
+		&appeal.DecisionReason,&appeal.CreatedAt,&appeal.AssignedAt,&appeal.DecidedAt)
+	return appeal,err
+}
+
+const moderationAppealSelect = `
+	SELECT id,tenant_id,case_id,case_decision_version,appellant_identity_id,original_moderator_identity_id,
+		COALESCE(assigned_reviewer_identity_id,''),status,reason_code,reason,decision,
+		decision_reason_code,decision_reason,created_at,assigned_at,decided_at
+	FROM trust_moderation_appeals
+`
+
 func (s *Store) SubmitModerationAppeal(ctx context.Context, actor Actor, caseID, reasonCode, reason string) (ModerationAuthorAppeal,error) {
 	caseID=strings.TrimSpace(caseID);reasonCode=strings.TrimSpace(reasonCode);reason=strings.TrimSpace(reason)
 	if s==nil||s.DB==nil||(actor.Role!=RoleCustomer&&actor.Role!=RoleProfessional)||caseID==""||reasonCode==""||reason=="" {
@@ -167,33 +183,66 @@ func (s *Store) DecideModerationAppeal(ctx context.Context, actor Actor, appealI
 	if err!=nil{return ModerationAppealQueueItem{},err}
 	policy,_,_,err:=loadModerationPolicyTx(ctx,tx,actor.TenantID,caseRecord.PolicyVersion,false)
 	if err!=nil{return ModerationAppealQueueItem{},err}
+	previousVersion:=caseRecord.DecisionVersion
 	nextAppeal,nextCase,err:=moderationdomain.DecideAppeal(appeal,caseRecord,policy,actor.SubjectID,decision,reasonCode,reasonDetail)
 	if err!=nil{return ModerationAppealQueueItem{},err}
 	now:=time.Now().UTC()
 	if err=appendModerationCaseEventTx(ctx,tx,actor.TenantID,caseRecord.ID,appeal.ID,actor,"appeal_decided",reasonCode,reasonDetail,
 		moderationAppealState(appeal),moderationAppealState(nextAppeal),now);err!=nil{return ModerationAppealQueueItem{},err}
-	if decision==moderationdomain.AppealDecisionReverse {
-		if err=appendModerationCaseEventTx(ctx,tx,actor.TenantID,caseRecord.ID,appeal.ID,actor,"appeal_reversed",reasonCode,reasonDetail,
-			moderationState(caseRecord),moderationState(nextCase),now);err!=nil{return ModerationAppealQueueItem{},err}
-		if _,err=tx.Exec(ctx,`
-			UPDATE trust_moderation_cases SET status=$3,action_code=$4,disposition=$5,
-				decision_version=$6,updated_at=$7 WHERE id=$1 AND tenant_id=$2
-		`,caseRecord.ID,actor.TenantID,nextCase.Status,nextCase.ActionCode,nextCase.Disposition,nextCase.DecisionVersion,now);err!=nil{return ModerationAppealQueueItem{},err}
-	}
+	caseEventType:="appeal_upheld"
+	if decision==moderationdomain.AppealDecisionReverse{caseEventType="appeal_reversed"}
+	if err=appendModerationCaseEventTx(ctx,tx,actor.TenantID,caseRecord.ID,appeal.ID,actor,caseEventType,reasonCode,reasonDetail,
+		moderationState(caseRecord),moderationState(nextCase),now);err!=nil{return ModerationAppealQueueItem{},err}
+	if _,err=tx.Exec(ctx,`
+		UPDATE trust_moderation_cases SET status=$3,action_code=$4,disposition=$5,
+			decision_version=$6,updated_at=$7 WHERE id=$1 AND tenant_id=$2
+	`,caseRecord.ID,actor.TenantID,nextCase.Status,nextCase.ActionCode,nextCase.Disposition,nextCase.DecisionVersion,now);err!=nil{return ModerationAppealQueueItem{},err}
 	if _,err=tx.Exec(ctx,`
 		UPDATE trust_moderation_appeals SET status=$3,decision=$4,decision_reason_code=$5,
 			decision_reason=$6,decided_at=$7,updated_at=$7
 		WHERE id=$1 AND tenant_id=$2
 	`,appeal.ID,actor.TenantID,nextAppeal.Status,nextAppeal.Decision,nextAppeal.DecisionReasonCode,nextAppeal.DecisionReason,now);err!=nil{return ModerationAppealQueueItem{},err}
+
+	// Appeals against the superseded decision version are closed with their own
+	// append-only event. This permits unlimited future appeals after an upheld
+	// decision without allowing stale reviewers to decide an obsolete version.
+	staleRows,err:=tx.Query(ctx,moderationAppealSelect+`
+		WHERE tenant_id=$1 AND case_id=$2 AND id<>$3
+			AND case_decision_version=$4 AND status IN ('pending','assigned')
+		FOR UPDATE
+	`,actor.TenantID,caseRecord.ID,appeal.ID,previousVersion)
+	if err!=nil{return ModerationAppealQueueItem{},err}
+	staleAppeals:=make([]moderationdomain.Appeal,0)
+	for staleRows.Next(){
+		stale,scanErr:=scanModerationAppeal(staleRows)
+		if scanErr!=nil{staleRows.Close();return ModerationAppealQueueItem{},scanErr}
+		staleAppeals=append(staleAppeals,stale)
+	}
+	if err=staleRows.Err();err!=nil{staleRows.Close();return ModerationAppealQueueItem{},err}
+	staleRows.Close()
+	for _,stale:=range staleAppeals{
+		superseded,supersedeErr:=moderationdomain.SupersedeAppeal(stale)
+		if supersedeErr!=nil{return ModerationAppealQueueItem{},supersedeErr}
+		if err=appendModerationCaseEventTx(ctx,tx,actor.TenantID,caseRecord.ID,stale.ID,actor,"appeal_superseded","",
+			"case decision version advanced",moderationAppealState(stale),moderationAppealState(superseded),now);err!=nil{return ModerationAppealQueueItem{},err}
+		if _,err=tx.Exec(ctx,`
+			UPDATE trust_moderation_appeals SET status='superseded',decided_at=$3,updated_at=$3
+			WHERE id=$1 AND tenant_id=$2
+		`,stale.ID,actor.TenantID,now);err!=nil{return ModerationAppealQueueItem{},err}
+		if err=appendModerationOutboxTx(ctx,tx,"trust_moderation_appeal",stale.ID,"trust.moderation.appeal_superseded",map[string]any{
+			"tenant_id":actor.TenantID,"case_id":caseRecord.ID,"appeal_id":stale.ID,
+			"recipient_identity_id":stale.AppellantIdentityID,"superseded_by_appeal_id":appeal.ID,
+		});err!=nil{return ModerationAppealQueueItem{},err}
+	}
 	if err=appendModerationOutboxTx(ctx,tx,"trust_moderation_appeal",appeal.ID,"trust.moderation.appeal_notice",map[string]any{
 		"tenant_id":actor.TenantID,"case_id":caseRecord.ID,"appeal_id":appeal.ID,
 		"recipient_identity_id":appeal.AppellantIdentityID,"status":nextAppeal.Status,
 		"decision":nextAppeal.Decision,"decision_reason_code":nextAppeal.DecisionReasonCode,
 	});err!=nil{return ModerationAppealQueueItem{},err}
 	if err=tx.Commit(ctx);err!=nil{return ModerationAppealQueueItem{},err}
-	if decision==moderationdomain.AppealDecisionReverse { caseRecord=nextCase }
 	nextAppeal.DecidedAt=&now
-	return moderationAppealQueueItem(nextAppeal,caseRecord),nil
+	nextCase.UpdatedAt=now
+	return moderationAppealQueueItem(nextAppeal,nextCase),nil
 }
 
 func (s *Store) ListAuthorModerationAppeals(ctx context.Context, actor Actor) ([]ModerationAuthorAppeal,error) {
