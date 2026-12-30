@@ -163,6 +163,10 @@ func TestParseAIProductForecastQueryRejectsUnknownAndAmbiguousFields(t *testing.
 	if _, err = parseAIProductForecastQuery(query); err == nil {
 		t.Fatal("ambiguous category filters must be rejected")
 	}
+	query["category_code"] = []string{""}
+	if _, err = parseAIProductForecastQuery(query); err == nil {
+		t.Fatal("empty category filters must be rejected")
+	}
 }
 
 func TestBuildAIProductForecastBundleSuppressesStaleDemandWatermark(t *testing.T) {
@@ -201,5 +205,18 @@ func TestServeAIProductForecastsIsPrivateAndReadOnly(t *testing.T) {
 	}
 	if post.Code != http.StatusMethodNotAllowed || post.Header().Get("Allow") != http.MethodGet {
 		t.Fatalf("forecast route must be read-only: status=%d allow=%q", post.Code, post.Header().Get("Allow"))
+	}
+}
+
+func TestServeAIProductForecastsReportsUnavailableStore(t *testing.T) {
+	handler := &Handler{}
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, aiProductForecastPath, nil)
+	handler.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusServiceUnavailable {
+		t.Fatalf("missing forecast store must fail closed with 503, got %d", recorder.Code)
+	}
+	if recorder.Header().Get("Cache-Control") != "private, no-store" {
+		t.Fatalf("forecast errors must not be cached: %v", recorder.Header())
 	}
 }
