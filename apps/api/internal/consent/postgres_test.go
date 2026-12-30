@@ -58,6 +58,7 @@ func newConsentPostgresTestPool(t *testing.T) (*pgxpool.Pool, context.Context) {
 		"022_identity_memberships.sql",
 		"052_identity_membership_lifecycle.sql",
 		"069_purpose_specific_consent.sql",
+		"098_professional_tracking.sql",
 	} {
 		script, readErr := os.ReadFile(filepath.Join("..", "..", "migrations", name))
 		if readErr != nil {
@@ -91,6 +92,22 @@ func seedConsentCustomer(t *testing.T, pool *pgxpool.Pool, ctx context.Context, 
 		VALUES($1,$2,$3,'customer')
 	`, membershipID, identityID, tenantID); err != nil {
 		t.Fatalf("insert customer membership: %v", err)
+	}
+}
+
+func seedConsentProfessional(t *testing.T, pool *pgxpool.Pool, ctx context.Context, identityID, tenantID, membershipID string) {
+	t.Helper()
+	phone := fmt.Sprintf("+1555%010d", time.Now().UnixNano()%10_000_000_000)
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO phone_identities(id, phone_e164) VALUES($1,$2)
+	`, identityID, phone); err != nil {
+		t.Fatalf("insert professional phone identity: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO identity_memberships(id, identity_id, tenant_id, role)
+		VALUES($1,$2,$3,'professional')
+	`, membershipID, identityID, tenantID); err != nil {
+		t.Fatalf("insert professional membership: %v", err)
 	}
 }
 
@@ -382,5 +399,38 @@ func TestPostgresServiceEnforcesPolicyRotationAndRevokesAfterRetirement(t *testi
 	if err != nil || len(events) != 3 || events[0].PolicyVersion != "v1" ||
 		events[1].PolicyVersion != "v2" || events[2].Action != EventRevoked {
 		t.Fatalf("policy rotation audit history = %#v err=%v", events, err)
+	}
+}
+
+func TestPostgresRepositoryProfessionalTrackingConsentRequiresProfessionalMembership(t *testing.T) {
+	pool, ctx := newConsentPostgresTestPool(t)
+	seedConsentProfessional(t, pool, ctx, "professional-1", "tenant-1", "professional-membership-1")
+	seedConsentCustomer(t, pool, ctx, "customer-1", "tenant-1", "customer-membership-1")
+	repository := NewPostgresRepository(pool)
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	scope := Scope{TenantID: "tenant-1", MarketID: "OM", Locale: "en-OM", Purpose: PurposeProfessionalLocationTracking}
+
+	grant := postgresGrant(scope, "professional-1", now, "location-v1", strings.Repeat("b", 64))
+	grant.GrantSource = GrantSourceProfessionalExplicit
+	first, replayed, err := repository.Grant(ctx, grant, "professional-location-grant-1", strings.Repeat("6", 64))
+	if err != nil || replayed || first.ID == "" || first.GrantSource != GrantSourceProfessionalExplicit {
+		t.Fatalf("professional tracking consent grant = %#v replayed=%v err=%v", first, replayed, err)
+	}
+	current, err := repository.Current(ctx, scope, "professional-1")
+	if err != nil || current.ID != first.ID || current.GrantSource != GrantSourceProfessionalExplicit {
+		t.Fatalf("professional tracking consent current = %#v err=%v", current, err)
+	}
+
+	customerAttempt := postgresGrant(scope, "customer-1", now, "location-v1", strings.Repeat("b", 64))
+	customerAttempt.GrantSource = GrantSourceProfessionalExplicit
+	if _, _, err = repository.Grant(ctx, customerAttempt, "customer-location-grant-1", strings.Repeat("7", 64)); !errors.Is(err, ErrUnauthorized) {
+		t.Fatalf("customer membership must not grant professional location consent: %v", err)
+	}
+
+	customerPurpose := scope
+	customerPurpose.Purpose = "recurring_service_scheduling"
+	professionalAttempt := postgresGrant(customerPurpose, "professional-1", now, "v1", strings.Repeat("c", 64))
+	if _, _, err = repository.Grant(ctx, professionalAttempt, "professional-customer-grant-1", strings.Repeat("8", 64)); !errors.Is(err, ErrUnauthorized) {
+		t.Fatalf("professional membership must not grant customer consent purposes: %v", err)
 	}
 }
