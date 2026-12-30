@@ -1,11 +1,16 @@
 package marketplace
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/consent"
 )
 
 func TestGetProfessionalTrackingOrderContextUsesCurrentTenantAssignmentAndLifecycle(t *testing.T) {
@@ -123,7 +128,6 @@ func TestGetProfessionalTrackingOrderContextUsesCurrentTenantAssignmentAndLifecy
 		{operator, OrderLifecycleMatching, OrderLifecycleOffered, "dispatch_offers_created"},
 		{professionalActor, OrderLifecycleOffered, OrderLifecycleAccepted, "provider_offer_accepted"},
 		{professionalActor, OrderLifecycleAccepted, OrderLifecycleEnRoute, "professional_en_route"},
-		{professionalActor, OrderLifecycleEnRoute, OrderLifecycleArrived, "professional_arrived"},
 	}
 	for _, transition := range transitions {
 		if err = recordOrderLifecycleTransitionTx(ctx, tx, transition.actor, orderID, transition.from, transition.to, transition.code); err != nil {
@@ -133,6 +137,108 @@ func TestGetProfessionalTrackingOrderContextUsesCurrentTenantAssignmentAndLifecy
 	}
 	if err = tx.Commit(ctx); err != nil {
 		t.Fatalf("commit lifecycle transitions: %v", err)
+	}
+
+	trackingNow := time.Now().UTC()
+	trackingPolicy := validProfessionalTrackingPolicy()
+	trackingPolicy.MarketCode = marketCode
+	trackingPolicy.Locale = "en"
+	registry, err := consent.NewRegistry([]consent.Policy{{
+		Scope: consent.Scope{
+			TenantID: tenantID,
+			MarketID: marketCode,
+			Locale: "en",
+			Purpose: consent.PurposeProfessionalLocationTracking,
+		},
+		Version: trackingPolicy.Version,
+		DocumentSHA256: strings.Repeat("a", 64),
+		Status: consent.PolicyPublished,
+		Current: true,
+		PublishedAt: trackingNow.Add(-time.Hour),
+	}}, trackingNow)
+	if err != nil {
+		t.Fatalf("create professional tracking consent registry: %v", err)
+	}
+	consentService := consent.Service{
+		Policies: registry,
+		Repository: consent.NewPostgresRepository(pool),
+		Now: func() time.Time { return trackingNow },
+	}
+	consentGrant, replayedConsent, err := consentService.Grant(ctx,
+		consent.Actor{TenantID: tenantID, IdentityID: professional.SubjectID},
+		consent.GrantCommand{
+			MarketID: marketCode,
+			Locale: "en",
+			Purpose: consent.PurposeProfessionalLocationTracking,
+			PolicyVersion: trackingPolicy.Version,
+			IdempotencyKey: "tracking-consent-grant-0001",
+		})
+	if err != nil || replayedConsent || consentGrant.ID == "" {
+		t.Fatalf("grant professional tracking consent: grant=%#v replayed=%v err=%v", consentGrant, replayedConsent, err)
+	}
+	cipher, err := NewAESGCMProfessionalTrackingCipher(
+		"key-v1",
+		map[string][]byte{"key-v1": bytes.Repeat([]byte{0x41}, 32)},
+		bytes.Repeat([]byte{0x42}, 32),
+	)
+	if err != nil {
+		t.Fatalf("create tracking cipher: %v", err)
+	}
+	point := validProfessionalLocationPoint(trackingNow)
+	idempotencyKey := "tracking-location-idempotency-0001"
+	saved, replayed, err := store.SaveProfessionalTrackingLocationUpdate(
+		ctx, professionalActor, orderID, idempotencyKey, point, trackingPolicy, cipher, &consentService,
+	)
+	if err != nil || replayed || saved.ID == "" {
+		t.Fatalf("persist professional location: update=%#v replayed=%v err=%v", saved, replayed, err)
+	}
+	replayedUpdate, replayed, err := store.SaveProfessionalTrackingLocationUpdate(
+		ctx, professionalActor, orderID, idempotencyKey, point, trackingPolicy, cipher, &consentService,
+	)
+	if err != nil || !replayed || replayedUpdate.ID != saved.ID {
+		t.Fatalf("idempotent location replay: update=%#v replayed=%v err=%v", replayedUpdate, replayed, err)
+	}
+	view, err := store.ReadProfessionalTrackingLocation(ctx, customer, orderID, "", trackingPolicy, cipher, &consentService)
+	if err != nil {
+		t.Fatalf("read current location as assigned customer: %v", err)
+	}
+	if view.Latitude != point.Latitude || view.Longitude != point.Longitude {
+		t.Fatalf("decrypted participant view = %#v, want point %#v", view, point)
+	}
+	var encrypted []byte
+	if err = pool.QueryRow(ctx, "SELECT ciphertext FROM professional_location_updates WHERE id=$1", saved.ID).Scan(&encrypted); err != nil {
+		t.Fatalf("read encrypted location bytes: %v", err)
+	}
+	if len(encrypted) == 0 || bytes.Contains(encrypted, []byte("23.588")) {
+		t.Fatalf("stored location is empty or contains plaintext coordinates: %x", encrypted)
+	}
+	if _, _, err = consentService.Revoke(ctx,
+		consent.Actor{TenantID: tenantID, IdentityID: professional.SubjectID},
+		consent.RevokeCommand{
+			MarketID: marketCode,
+			Locale: "en",
+			Purpose: consent.PurposeProfessionalLocationTracking,
+			ConsentID: consentGrant.ID,
+			Reason: "professional_withdrew",
+			IdempotencyKey: "tracking-consent-revoke-0001",
+		}); err != nil {
+		t.Fatalf("revoke professional tracking consent: %v", err)
+	}
+	if _, err = store.ReadProfessionalTrackingLocation(ctx, customer, orderID, "", trackingPolicy, cipher, &consentService); !errors.Is(err, consent.ErrConsentRequired) {
+		t.Fatalf("read after consent revocation error = %v, want consent.ErrConsentRequired", err)
+	}
+
+	tx, err = pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = recordOrderLifecycleTransitionTx(ctx, tx, professionalActor, orderID,
+		OrderLifecycleEnRoute, OrderLifecycleArrived, "professional_arrived"); err != nil {
+		_ = tx.Rollback(ctx)
+		t.Fatalf("record arrival lifecycle transition: %v", err)
+	}
+	if err = tx.Commit(ctx); err != nil {
+		t.Fatalf("commit arrival lifecycle transition: %v", err)
 	}
 
 	result, err := store.GetProfessionalTrackingOrderContext(ctx, tenantID, orderID)
