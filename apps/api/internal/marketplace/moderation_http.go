@@ -112,6 +112,12 @@ func (h *Handler) serveOperatorModeration(w http.ResponseWriter,r *http.Request,
 		writeJSON(w,http.StatusOK,map[string]any{"cases":items})
 		return true
 	}
+	if len(parts)==5&&parts[3]=="cases"&&r.Method==http.MethodGet {
+		item,err:=h.Store.GetModerationCase(r.Context(),actor,parts[4])
+		if err!=nil{writeModerationError(w,err);return true}
+		writeJSON(w,http.StatusOK,map[string]any{"case":item.Case,"events":item.Events})
+		return true
+	}
 	if len(parts)==6&&parts[3]=="cases"&&r.Method==http.MethodPost {
 		switch parts[5] {
 		case "start-review":
