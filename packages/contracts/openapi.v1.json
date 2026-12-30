@@ -5574,30 +5574,136 @@
                 "schema": {
                   "type": "object",
                   "additionalProperties": false,
-                  "required": ["response_draft", "suggested_next_step", "uncertainty", "confidence", "abstained", "requires_human_review", "citations", "provenance"],
+                  "required": [
+                    "response_draft",
+                    "suggested_next_step",
+                    "uncertainty",
+                    "confidence",
+                    "abstained",
+                    "requires_human_review",
+                    "citations",
+                    "provenance"
+                  ],
                   "properties": {
-                    "response_draft": {"type": "string", "maxLength": 1200},
-                    "suggested_next_step": {"type": "string", "maxLength": 500},
-                    "uncertainty": {"type": "string", "minLength": 4, "maxLength": 500},
-                    "confidence": {"type": "number", "minimum": 0, "maximum": 1},
-                    "abstained": {"type": "boolean"},
-                    "requires_human_review": {"type": "boolean", "enum": [true]},
-                    "citations": {"type": "array", "maxItems": 8, "items": {"type": "object", "additionalProperties": false, "required": ["article_id", "revision_no", "policy_version"], "properties": {"article_id": {"type": "string", "minLength": 1, "maxLength": 200}, "revision_no": {"type": "integer", "minimum": 1}, "policy_version": {"type": "string", "minLength": 1, "maxLength": 128}}}},
-                    "provenance": {"type": "object", "additionalProperties": false, "required": ["provider", "model", "prompt_version", "schema_version", "redacted_input_sha256", "result_sha256", "generated_at"], "properties": {"provider": {"type": "string"}, "model": {"type": "string"}, "prompt_version": {"type": "string"}, "schema_version": {"type": "string"}, "redacted_input_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}, "result_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}, "generated_at": {"type": "string", "format": "date-time"}}}
+                    "response_draft": {
+                      "type": "string",
+                      "maxLength": 1200
+                    },
+                    "suggested_next_step": {
+                      "type": "string",
+                      "maxLength": 500
+                    },
+                    "uncertainty": {
+                      "type": "string",
+                      "minLength": 4,
+                      "maxLength": 500
+                    },
+                    "confidence": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "abstained": {
+                      "type": "boolean"
+                    },
+                    "requires_human_review": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "citations": {
+                      "type": "array",
+                      "maxItems": 8,
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "article_id",
+                          "revision_no",
+                          "policy_version"
+                        ],
+                        "properties": {
+                          "article_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "revision_no": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "policy_version": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128
+                          }
+                        }
+                      }
+                    },
+                    "provenance": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "provider",
+                        "model",
+                        "prompt_version",
+                        "schema_version",
+                        "redacted_input_sha256",
+                        "result_sha256",
+                        "generated_at"
+                      ],
+                      "properties": {
+                        "provider": {
+                          "type": "string"
+                        },
+                        "model": {
+                          "type": "string"
+                        },
+                        "prompt_version": {
+                          "type": "string"
+                        },
+                        "schema_version": {
+                          "type": "string"
+                        },
+                        "redacted_input_sha256": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{64}$"
+                        },
+                        "result_sha256": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{64}$"
+                        },
+                        "generated_at": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      }
+                    }
                   }
                 }
               }
             }
           },
-          "400": {"$ref": "#/components/responses/BadRequest"},
-          "401": {"$ref": "#/components/responses/Unauthorized"},
-          "403": {"$ref": "#/components/responses/Forbidden"},
-          "404": {"$ref": "#/components/responses/NotFound"},
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
           "503": {
             "description": "Inference is disabled by policy or the redaction, retrieval, model or audit dependency is unavailable.",
             "content": {
               "application/json": {
-                "schema": {"$ref": "#/components/schemas/Error"}
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
               }
             }
           }
@@ -10189,7 +10295,7 @@
         "tags": [
           "Consent"
         ],
-        "description": "Returns only an explicitly configured, currently published policy for the authenticated tenant, market, locale and purpose. No policy or locale fallback is provided.",
+        "description": "Returns only an explicitly configured, currently published policy for the authenticated tenant, market, locale and purpose. No policy or locale fallback is provided. The professional_location_tracking purpose is authenticated against the professional membership; other existing purposes retain their customer membership boundary.",
         "parameters": [
           {
             "name": "market_id",
@@ -10266,12 +10372,12 @@
     },
     "/v1/consents/current": {
       "get": {
-        "summary": "Get the authenticated customer's current consent state",
+        "summary": "Get the authenticated customer's or professional's current consent state",
         "operationId": "get_current_consent_state",
         "tags": [
           "Consent"
         ],
-        "description": "Returns the latest grant/revocation projection for the exact tenant, market, locale and purpose. Active is true only when the record matches the current published policy.",
+        "description": "Returns the latest grant/revocation projection for the exact tenant, market, locale and purpose. Active is true only when the record matches the current published policy. The professional_location_tracking purpose resolves the authenticated professional subject; other existing purposes retain the customer subject.",
         "parameters": [
           {
             "name": "market_id",
@@ -10348,12 +10454,12 @@
     },
     "/v1/consents": {
       "post": {
-        "summary": "Record the authenticated customer's explicit consent",
+        "summary": "Record the authenticated customer's or professional's explicit purpose-specific consent",
         "operationId": "grant_purpose_specific_consent",
         "tags": [
           "Consent"
         ],
-        "description": "The tenant and subject are derived from the authenticated membership. The policy version must exactly match the current published policy. Retries require the same Idempotency-Key and payload.",
+        "description": "The tenant and subject are derived from the authenticated membership. The policy version must exactly match the current published policy. Retries require the same Idempotency-Key and payload. The professional_location_tracking purpose requires an active professional membership; all other existing purposes retain the customer membership boundary.",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -16052,6 +16158,561 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/v1/customer/orders/{order_id}/tracking": {
+      "get": {
+        "tags": [
+          "Marketplace",
+          "Professional Tracking"
+        ],
+        "summary": "Read the current location for the authenticated customer order",
+        "operationId": "get_customer_order_professional_tracking",
+        "description": "Returns only the current assignment's fresh location when the authenticated customer owns the order, the professional's current purpose-specific consent is active, and the adopter policy allows customer display. Responses are private and non-cacheable.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "$ref": "#/components/parameters/TenantID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current authorized location for the active order assignment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfessionalTrackingLocationView"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Tracking is unavailable because the policy, consent or encryption configuration is not active."
+          }
+        }
+      }
+    },
+    "/v1/professional/orders/{order_id}/tracking": {
+      "get": {
+        "tags": [
+          "Marketplace",
+          "Professional Tracking"
+        ],
+        "summary": "Read the current location for the authenticated professional assignment",
+        "operationId": "get_professional_order_tracking",
+        "description": "Returns the professional's own latest location for the current assignment only while the order and purpose-specific consent remain active. Responses are private and non-cacheable.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "$ref": "#/components/parameters/TenantID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current authorized location for the active order assignment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfessionalTrackingLocationView"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Tracking is unavailable because the policy, consent or encryption configuration is not active."
+          }
+        }
+      }
+    },
+    "/v1/support/orders/{order_id}/tracking": {
+      "get": {
+        "tags": [
+          "Marketplace",
+          "Professional Tracking"
+        ],
+        "summary": "Read tracking under an explicit support access grant",
+        "operationId": "get_support_order_professional_tracking",
+        "description": "Requires a live same-tenant support grant for this exact order and assignment. Support access never bypasses current professional consent or adopter policy.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "$ref": "#/components/parameters/TenantID"
+          },
+          {
+            "name": "grant_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current authorized location for the active order assignment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfessionalTrackingLocationView"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Tracking is unavailable because the policy, consent or encryption configuration is not active."
+          }
+        }
+      }
+    },
+    "/v1/professional/orders/{order_id}/tracking/location": {
+      "post": {
+        "tags": [
+          "Marketplace",
+          "Professional Tracking"
+        ],
+        "summary": "Submit an encrypted location update for the current assignment",
+        "operationId": "submit_professional_tracking_location",
+        "description": "Only the currently assigned professional may submit while the order is EN_ROUTE and current professional_location_tracking consent and an active adopter policy permit collection. Coordinates are encrypted before persistence, idempotent by Idempotency-Key, and expire according to the approved policy.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          },
+          {
+            "$ref": "#/components/parameters/TenantID"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfessionalTrackingLocationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Exact idempotent replay.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfessionalTrackingLocationUpdate"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Encrypted location update accepted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfessionalTrackingLocationUpdate"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Tracking policy, consent or encryption is unavailable; collection fails closed."
+          }
+        }
+      }
+    },
+    "/v1/professional/orders/{order_id}/tracking/arrival": {
+      "post": {
+        "tags": [
+          "Marketplace",
+          "Professional Tracking"
+        ],
+        "summary": "Record the minimized arrival observation for an arrived assignment",
+        "operationId": "record_professional_arrival_observation",
+        "description": "Only the currently assigned professional may record an observation after the Orders lifecycle is ARRIVED and current professional location consent and policy permit it. The canonical event contains only a coarse region, category, market-local scheduled hour, duration, source version and consent-policy version; it excludes order/provider identifiers and coordinates.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          },
+          {
+            "$ref": "#/components/parameters/TenantID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Exact idempotent replay.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfessionalArrivalObservation"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Minimized arrival observation recorded and event appended transactionally.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfessionalArrivalObservation"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Tracking policy or consent is unavailable; observation fails closed."
+          }
+        }
+      }
+    },
+    "/v1/operator/orders/{order_id}/tracking/support-access": {
+      "post": {
+        "tags": [
+          "Marketplace",
+          "Professional Tracking"
+        ],
+        "summary": "Grant bounded same-tenant support access to current order tracking",
+        "operationId": "grant_professional_tracking_support_access",
+        "description": "Requires an active same-tenant operator with the professional_tracking:support:grant permission. The grant is reason-coded, idempotent, scoped to the current assignment, expires within the approved policy limit, and never overrides professional consent.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          },
+          {
+            "$ref": "#/components/parameters/TenantID"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfessionalTrackingSupportGrantRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Exact idempotent replay.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfessionalTrackingSupportAccess"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Support grant created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfessionalTrackingSupportAccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Tracking policy or permission configuration is unavailable."
+          }
+        }
+      }
+    },
+    "/v1/operator/orders/{order_id}/tracking/support-access/{grant_id}/revoke": {
+      "post": {
+        "tags": [
+          "Marketplace",
+          "Professional Tracking"
+        ],
+        "summary": "Revoke an existing professional tracking support grant",
+        "operationId": "revoke_professional_tracking_support_access",
+        "description": "Requires an active same-tenant operator. Revocation is a one-way audited transition and does not delete the grant or access history.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "grant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          },
+          {
+            "$ref": "#/components/parameters/TenantID"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfessionalTrackingSupportRevokeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Grant revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfessionalTrackingSupportAccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
@@ -24221,6 +24882,233 @@
             "items": {
               "$ref": "#/components/schemas/PublicProviderReview"
             }
+          }
+        }
+      },
+      "ProfessionalTrackingLocationRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "latitude",
+          "longitude",
+          "accuracy_meters",
+          "captured_at"
+        ],
+        "properties": {
+          "latitude": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+          },
+          "longitude": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+          },
+          "accuracy_meters": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 10000
+          },
+          "captured_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ProfessionalTrackingLocationUpdate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "captured_at",
+          "received_at",
+          "expires_at",
+          "replayed"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "captured_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "received_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "replayed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ProfessionalTrackingLocationView": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "latitude",
+          "longitude",
+          "accuracy_meters",
+          "captured_at",
+          "received_at",
+          "expires_at"
+        ],
+        "properties": {
+          "latitude": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+          },
+          "longitude": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+          },
+          "accuracy_meters": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 10000
+          },
+          "captured_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "received_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ProfessionalTrackingSupportGrantRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "support_identity_id",
+          "reason_code",
+          "expires_at"
+        ],
+        "properties": {
+          "support_identity_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "reason_code": {
+            "type": "string",
+            "enum": [
+              "support_case_investigation",
+              "safety_incident",
+              "customer_reported_delay",
+              "service_dispute"
+            ]
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ProfessionalTrackingSupportRevokeRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reason_code"
+        ],
+        "properties": {
+          "reason_code": {
+            "type": "string",
+            "enum": [
+              "access_no_longer_required",
+              "support_case_closed",
+              "consent_withdrawn",
+              "policy_changed"
+            ]
+          }
+        }
+      },
+      "ProfessionalTrackingSupportAccess": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "order_id",
+          "assignment_id",
+          "support_identity_id",
+          "reason_code",
+          "expires_at",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "order_id": {
+            "type": "string"
+          },
+          "assignment_id": {
+            "type": "string"
+          },
+          "support_identity_id": {
+            "type": "string"
+          },
+          "reason_code": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revoked_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revoke_reason_code": {
+            "type": "string"
+          }
+        }
+      },
+      "ProfessionalArrivalObservation": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "observed_at",
+          "duration_seconds",
+          "source_version",
+          "consent_policy_version",
+          "replayed"
+        ],
+        "properties": {
+          "observed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "duration_seconds": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "source_version": {
+            "type": "string"
+          },
+          "consent_policy_version": {
+            "type": "string"
+          },
+          "replayed": {
+            "type": "boolean"
           }
         }
       }
