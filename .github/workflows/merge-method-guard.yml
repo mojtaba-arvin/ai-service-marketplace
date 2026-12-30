@@ -1,0 +1,38 @@
+name: Merge method guard
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, auto_merge_enabled, auto_merge_disabled]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: merge-method-guard-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  merge-method-guard:
+    name: merge-method-guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Check out trusted base-branch validator
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+
+      - name: Test merge-method guard
+        run: python3 scripts/check_merge_method.py --self-test-only
+
+      - name: Validate configured auto-merge method against PR history
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: python3 scripts/check_merge_method.py
