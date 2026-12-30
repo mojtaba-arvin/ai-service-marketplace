@@ -5,6 +5,8 @@ import (
 	"errors"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 var (
@@ -65,7 +67,7 @@ type ProfessionalTrackingSupportAccess struct {
 }
 
 type ProfessionalTrackingSupportAccessAuthorizer interface {
-	AuthorizeProfessionalTrackingSupportAccess(context.Context, Actor, ProfessionalTrackingOrderContext, string) (ProfessionalTrackingSupportAccess, error)
+	AuthorizeProfessionalTrackingSupportAccessTx(context.Context, pgx.Tx, Actor, ProfessionalTrackingOrderContext, string) (ProfessionalTrackingSupportAccess, error)
 }
 
 func AuthorizeProfessionalTrackingWrite(actor Actor, order ProfessionalTrackingOrderContext, policy ProfessionalTrackingPolicy) error {
@@ -83,6 +85,7 @@ func AuthorizeProfessionalTrackingWrite(actor Actor, order ProfessionalTrackingO
 
 func AuthorizeProfessionalTrackingRead(
 	ctx context.Context,
+	tx pgx.Tx,
 	actor Actor,
 	order ProfessionalTrackingOrderContext,
 	policy ProfessionalTrackingPolicy,
@@ -119,7 +122,7 @@ func AuthorizeProfessionalTrackingRead(
 		if err := Authorize(actor, Resource{TenantID: order.TenantID}, ActionSupportCaseRead); err != nil {
 			return ProfessionalTrackingSupportAccess{}, err
 		}
-		return supportAuthorizer.AuthorizeProfessionalTrackingSupportAccess(ctx, actor, order, supportGrantID)
+		return supportAuthorizer.AuthorizeProfessionalTrackingSupportAccessTx(ctx, tx, actor, order, supportGrantID)
 	default:
 		return ProfessionalTrackingSupportAccess{}, ErrProfessionalTrackingAccessDenied
 	}
