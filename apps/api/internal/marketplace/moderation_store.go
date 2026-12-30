@@ -85,6 +85,7 @@ type ModerationAuthorNotice struct {
 type ModerationAppealQueueItem struct {
 	ID string `json:"id"`
 	CaseID string `json:"case_id"`
+	CaseDecisionVersion int64 `json:"case_decision_version"`
 	AppellantIdentityID string `json:"appellant_identity_id"`
 	OriginalModeratorIdentityID string `json:"original_moderator_identity_id"`
 	AssignedReviewerIdentityID string `json:"assigned_reviewer_identity_id,omitempty"`
