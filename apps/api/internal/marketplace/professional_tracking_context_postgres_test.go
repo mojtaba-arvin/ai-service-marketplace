@@ -50,7 +50,8 @@ func TestGetProfessionalTrackingOrderContextUsesCurrentTenantAssignmentAndLifecy
 	professional, _, profile := createProviderMarketTestActor(t, ctx, pool, store, tenantID, "+1555", "Tracking professional")
 	customerID := "tracking-context-customer-" + suffix
 	operatorID := "tracking-context-operator-" + suffix
-	for i, identityID := range []string{customerID, operatorID} {
+	supportID := "tracking-context-support-" + suffix
+	for i, identityID := range []string{customerID, operatorID, supportID} {
 		phone := fmt.Sprintf("+1556%010d", (time.Now().UnixNano()+int64(i))%10_000_000_000)
 		if _, err := pool.Exec(ctx, "INSERT INTO phone_identities(id,phone_e164) VALUES($1,$2)", identityID, phone); err != nil {
 			t.Fatalf("insert identity %s: %v", identityID, err)
@@ -61,6 +62,9 @@ func TestGetProfessionalTrackingOrderContextUsesCurrentTenantAssignmentAndLifecy
 	}
 	if err := store.EnsureIdentityMembership(ctx, operatorID, tenantID, RoleOperator); err != nil {
 		t.Fatalf("create operator membership: %v", err)
+	}
+	if err := store.EnsureIdentityMembership(ctx, supportID, tenantID, RoleSupport); err != nil {
+		t.Fatalf("create support membership: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
 		UPDATE provider_profiles
@@ -113,6 +117,13 @@ func TestGetProfessionalTrackingOrderContextUsesCurrentTenantAssignmentAndLifecy
 	customer := Actor{SubjectID: customerID, TenantID: tenantID, Role: RoleCustomer}
 	operator := Actor{SubjectID: operatorID, TenantID: tenantID, Role: RoleOperator}
 	professionalActor := Actor{SubjectID: professional.SubjectID, TenantID: tenantID, Role: RoleProfessional}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO operator_action_grants
+			(id,identity_id,tenant_id,action,granted_by_kind,grant_reason)
+		VALUES($1,$2,$3,$4,'system_bootstrap','professional tracking support integration test')
+	`, "tracking-operator-grant-"+suffix, operatorID, tenantID, string(ActionProfessionalTrackingSupportGrant)); err != nil {
+		t.Fatalf("bootstrap scoped operator grant: %v", err)
+	}
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -212,6 +223,35 @@ func TestGetProfessionalTrackingOrderContextUsesCurrentTenantAssignmentAndLifecy
 	if len(encrypted) == 0 || bytes.Contains(encrypted, []byte("23.588")) {
 		t.Fatalf("stored location is empty or contains plaintext coordinates: %x", encrypted)
 	}
+
+	supportExpiresAt := time.Now().UTC().Add(10 * time.Minute)
+	supportGrant, supportReplay, err := store.GrantProfessionalTrackingSupportAccess(
+		ctx, operator, orderID, supportID, "support_case_investigation",
+		"tracking-support-grant-0001", supportExpiresAt, trackingPolicy,
+	)
+	if err != nil || supportReplay || supportGrant.ID == "" {
+		t.Fatalf("grant scoped support access: grant=%#v replayed=%v err=%v", supportGrant, supportReplay, err)
+	}
+	supportReplayGrant, supportReplay, err := store.GrantProfessionalTrackingSupportAccess(
+		ctx, operator, orderID, supportID, "support_case_investigation",
+		"tracking-support-grant-0001", supportExpiresAt, trackingPolicy,
+	)
+	if err != nil || !supportReplay || supportReplayGrant.ID != supportGrant.ID {
+		t.Fatalf("support grant idempotent replay: grant=%#v replayed=%v err=%v", supportReplayGrant, supportReplay, err)
+	}
+	supportActor := Actor{SubjectID: supportID, TenantID: tenantID, Role: RoleSupport}
+	supportView, err := store.ReadProfessionalTrackingLocation(ctx, supportActor, orderID, supportGrant.ID, trackingPolicy, cipher, &consentService)
+	if err != nil || supportView.Latitude != point.Latitude || supportView.Longitude != point.Longitude {
+		t.Fatalf("authorized support read: view=%#v err=%v", supportView, err)
+	}
+	revokedGrant, err := store.RevokeProfessionalTrackingSupportAccess(ctx, operator, orderID, supportGrant.ID, "support_case_closed")
+	if err != nil || revokedGrant.RevokedAt == nil || revokedGrant.RevokedByIdentityID == nil || *revokedGrant.RevokedByIdentityID != operatorID {
+		t.Fatalf("revoke support access: grant=%#v err=%v", revokedGrant, err)
+	}
+	if _, err = store.ReadProfessionalTrackingLocation(ctx, supportActor, orderID, supportGrant.ID, trackingPolicy, cipher, &consentService); !errors.Is(err, ErrProfessionalTrackingAccessDenied) {
+		t.Fatalf("support read after revocation error = %v, want ErrProfessionalTrackingAccessDenied", err)
+	}
+
 	if _, _, err = consentService.Revoke(ctx,
 		consent.Actor{TenantID: tenantID, IdentityID: professional.SubjectID},
 		consent.RevokeCommand{
