@@ -1,6 +1,8 @@
 package marketplace
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"testing"
 	"time"
@@ -177,5 +179,25 @@ func TestBuildAIProductForecastBundleSuppressesStaleDemandWatermark(t *testing.T
 		!containsString(bundle.Forecasts[0].ReasonCodes, "demand_event_time_watermark_stale") ||
 		bundle.Forecasts[0].Estimate != nil {
 		t.Fatalf("stale demand watermark must suppress the proxy: %#v", bundle.Forecasts[0])
+	}
+}
+
+func TestServeAIProductForecastsIsPrivateAndReadOnly(t *testing.T) {
+	handler := &Handler{TestMode: true}
+	get := httptest.NewRecorder()
+	getRequest := httptest.NewRequest(http.MethodGet, aiProductForecastPath, nil)
+	if !handler.serveAIProductForecasts(get, getRequest) {
+		t.Fatal("forecast route was not handled")
+	}
+	if get.Code != http.StatusNotFound || get.Header().Get("Cache-Control") != "private, no-store" {
+		t.Fatalf("forecast route must remain private and no-store in test mode: status=%d headers=%v", get.Code, get.Header())
+	}
+	post := httptest.NewRecorder()
+	postRequest := httptest.NewRequest(http.MethodPost, aiProductForecastPath, nil)
+	if !handler.serveAIProductForecasts(post, postRequest) {
+		t.Fatal("forecast route did not handle unsupported method")
+	}
+	if post.Code != http.StatusMethodNotAllowed || post.Header().Get("Allow") != http.MethodGet {
+		t.Fatalf("forecast route must be read-only: status=%d allow=%q", post.Code, post.Header().Get("Allow"))
 	}
 }
