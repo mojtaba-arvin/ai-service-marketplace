@@ -1,0 +1,103 @@
+package marketplace
+
+import (
+	"testing"
+	"time"
+
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/analytics"
+)
+
+func readyAIProductForecastDemand() analytics.RegionalOrderDemandSnapshot {
+	observedFrom := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	observedTo := time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)
+	serviceTo := observedTo.Add(24 * time.Hour)
+	return analytics.RegionalOrderDemandSnapshot{
+		TenantID: "tenant-private", GenerationID: "generation-1", GenerationStatus: "active",
+		MarketCode: "OM", TrafficClass: "production",
+		ObservedFrom: observedFrom, ObservedTo: observedTo,
+		ServiceFrom: observedTo, ServiceTo: serviceTo,
+		Status: "finalized", SourceCoverageStatus: "complete",
+		EventTimeCompleteness: "finalized", IngestionBacklogStatus: "drained",
+		EventTimeWatermark: observedTo.Add(time.Hour), EligibleOrderCount: 2,
+		DataReady: true,
+		DemandBuckets: []analytics.RegionalOrderDemandBucket{
+			{RegionCode: "region-1", CityCode: "city-1", AreaCode: "area-1", ScheduledHour: observedTo, OrderCount: 2},
+		},
+	}
+}
+
+func TestBuildAIProductForecastBundleExposesOnlyHonestScheduledDemandProxy(t *testing.T) {
+	input := AIProductForecastInput{
+		DispatchForecastInput: DispatchForecastInput{
+			MarketCode: "OM", RegionCode: "region-1", CityCode: "city-1", AreaCode: "area-1",
+			AsOfDay: time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC), HorizonDays: 1,
+		},
+	}
+	demand := readyAIProductForecastDemand()
+	generatedAt := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	bundle := BuildAIProductForecastBundle(input, "Asia/Muscat", demand.ServiceFrom, demand.ServiceTo, demand.ObservedTo, &demand, "", generatedAt)
+	if len(bundle.Forecasts) != 3 {
+		t.Fatalf("expected demand, ETA and price forecast contracts, got %#v", bundle.Forecasts)
+	}
+	demandForecast := bundle.Forecasts[0]
+	if demandForecast.ForecastKind != "demand" || demandForecast.Status != "proxy_available" ||
+		demandForecast.Estimate == nil || *demandForecast.Estimate != 2 {
+		t.Fatalf("expected only the ready scheduled-order demand proxy, got %#v", demandForecast)
+	}
+	if demandForecast.ModelVersion != aiDemandProxyModelVersion ||
+		demandForecast.TrainingVersion != aiDemandProxyTrainingVersion ||
+		demandForecast.EvaluationVersion != aiForecastEvaluationVersion ||
+		demandForecast.EvaluationStatus != "contract_and_safety_only" {
+		t.Fatalf("forecast provenance must not imply a trained or accuracy-validated model: %#v", demandForecast)
+	}
+	if demandForecast.Confidence == "" || demandForecast.SourceDataWatermark == nil ||
+		!demandForecast.GeneratedAt.Equal(generatedAt) {
+		t.Fatalf("forecast must expose confidence, watermark and generation time: %#v", demandForecast)
+	}
+	if bundle.Forecasts[1].ForecastKind != "eta" ||
+		bundle.Forecasts[1].Status != "unavailable" ||
+		len(bundle.Forecasts[1].ReasonCodes) != 1 ||
+		bundle.Forecasts[1].ReasonCodes[0] != "arrival_observation_source_unavailable" {
+		t.Fatalf("ETA must fail closed without approved arrival facts: %#v", bundle.Forecasts[1])
+	}
+	if bundle.Forecasts[2].ForecastKind != "price_range" ||
+		bundle.Forecasts[2].Status != "unavailable" ||
+		len(bundle.Forecasts[2].ReasonCodes) != 1 ||
+		bundle.Forecasts[2].ReasonCodes[0] != "canonical_price_fact_source_unavailable" {
+		t.Fatalf("price forecast must fail closed without canonical price facts: %#v", bundle.Forecasts[2])
+	}
+}
+
+func TestBuildAIProductForecastBundleFailsClosedForIncompleteAndCategoryDemand(t *testing.T) {
+	input := AIProductForecastInput{
+		DispatchForecastInput: DispatchForecastInput{
+			MarketCode: "OM", RegionCode: "region-1",
+			AsOfDay: time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC), HorizonDays: 1,
+		},
+	}
+	generatedAt := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	demand := readyAIProductForecastDemand()
+	demand.PendingEventCount = 1
+	bundle := BuildAIProductForecastBundle(input, "Asia/Muscat", demand.ServiceFrom, demand.ServiceTo, demand.ObservedTo, &demand, "", generatedAt)
+	if bundle.Forecasts[0].Status != "unavailable" ||
+		!containsString(bundle.Forecasts[0].ReasonCodes, "demand_source_quality_incomplete") {
+		t.Fatalf("pending ingestion must suppress demand output: %#v", bundle.Forecasts[0])
+	}
+	input.CategoryCode = "restricted-category"
+	demand = readyAIProductForecastDemand()
+	bundle = BuildAIProductForecastBundle(input, "Asia/Muscat", demand.ServiceFrom, demand.ServiceTo, demand.ObservedTo, &demand, "", generatedAt)
+	if bundle.Forecasts[0].Status != "unavailable" ||
+		!containsString(bundle.Forecasts[0].ReasonCodes, "category_source_unavailable") ||
+		bundle.Forecasts[0].CategoryScope != "requested_category_unavailable" {
+		t.Fatalf("unsupported category filtering must fail closed: %#v", bundle.Forecasts[0])
+	}
+}
+
+func containsString(values []string, want string) bool {
+	for _, value := range values {
+		if value == want {
+			return true
+		}
+	}
+	return false
+}
