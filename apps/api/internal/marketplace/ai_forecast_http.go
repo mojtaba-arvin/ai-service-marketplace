@@ -61,7 +61,7 @@ func (h *Handler) serveAIProductForecasts(w http.ResponseWriter, r *http.Request
 	result, err := h.Store.QueryAIProductForecasts(r.Context(), actor, input)
 	switch {
 	case errors.Is(err, ErrForbidden):
-		writeError(w, http.StatusForbidden, "explicit dispatch:capacity:manage grant is required")
+		writeError(w, http.StatusForbidden, "explicit analytics:read grant is required")
 	case errors.Is(err, ErrDispatchForecastMarketUnavailable):
 		writeError(w, http.StatusNotFound, "market is not available for forecasting")
 	case errors.Is(err, ErrDispatchForecastInput):
