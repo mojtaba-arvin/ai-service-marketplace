@@ -54,22 +54,22 @@ const moderationAppealCaseSelect = `
 	JOIN trust_moderation_cases c ON c.id=a.case_id AND c.tenant_id=a.tenant_id
 `
 
-func (s *Store) SubmitModerationAppeal(ctx context.Context, actor Actor, caseID, reasonCode, reason string) (ModerationAppealQueueItem,error) {
+func (s *Store) SubmitModerationAppeal(ctx context.Context, actor Actor, caseID, reasonCode, reason string) (ModerationAuthorAppeal,error) {
 	caseID=strings.TrimSpace(caseID);reasonCode=strings.TrimSpace(reasonCode);reason=strings.TrimSpace(reason)
 	if s==nil||s.DB==nil||(actor.Role!=RoleCustomer&&actor.Role!=RoleProfessional)||caseID==""||reasonCode==""||reason=="" {
-		return ModerationAppealQueueItem{},ErrForbidden
+		return ModerationAuthorAppeal{},ErrForbidden
 	}
 	tx,err:=s.DB.BeginTx(ctx,pgx.TxOptions{})
-	if err!=nil{return ModerationAppealQueueItem{},err}
+	if err!=nil{return ModerationAuthorAppeal{},err}
 	defer tx.Rollback(ctx)
 	caseRecord,err:=scanModerationCase(tx.QueryRow(ctx,moderationCaseSelect+` WHERE id=$1 AND tenant_id=$2 FOR UPDATE`,caseID,actor.TenantID))
-	if errors.Is(err,pgx.ErrNoRows){return ModerationAppealQueueItem{},ErrModerationCaseNotFound}
-	if err!=nil{return ModerationAppealQueueItem{},err}
+	if errors.Is(err,pgx.ErrNoRows){return ModerationAuthorAppeal{},ErrModerationCaseNotFound}
+	if err!=nil{return ModerationAuthorAppeal{},err}
 	policy,_,_,err:=loadModerationPolicyTx(ctx,tx,actor.TenantID,caseRecord.PolicyVersion,false)
-	if err!=nil{return ModerationAppealQueueItem{},err}
-	if err=moderationdomain.CanSubmitAppeal(caseRecord,policy,actor.SubjectID);err!=nil{return ModerationAppealQueueItem{},err}
-	if !policy.AllowsReason(reasonCode){return ModerationAppealQueueItem{},moderationdomain.ErrReasonCodeNotAllowed}
-	id,err:=newID();if err!=nil{return ModerationAppealQueueItem{},err}
+	if err!=nil{return ModerationAuthorAppeal{},err}
+	if err=moderationdomain.CanSubmitAppeal(caseRecord,policy,actor.SubjectID);err!=nil{return ModerationAuthorAppeal{},err}
+	if !policy.AllowsReason(reasonCode){return ModerationAuthorAppeal{},moderationdomain.ErrReasonCodeNotAllowed}
+	id,err:=newID();if err!=nil{return ModerationAuthorAppeal{},err}
 	now:=time.Now().UTC()
 	appeal:=moderationdomain.Appeal{
 		ID:id,TenantID:actor.TenantID,CaseID:caseID,AppellantIdentityID:actor.SubjectID,
@@ -82,15 +82,18 @@ func (s *Store) SubmitModerationAppeal(ctx context.Context, actor Actor, caseID,
 			status,reason_code,reason,created_at,updated_at
 		) VALUES($1,$2,$3,$4,$5,'pending',$6,$7,$8,$8)
 	`,appeal.ID,appeal.TenantID,appeal.CaseID,appeal.AppellantIdentityID,appeal.OriginalModeratorIdentityID,
-		appeal.ReasonCode,appeal.Reason,now);err!=nil{return ModerationAppealQueueItem{},err}
+		appeal.ReasonCode,appeal.Reason,now);err!=nil{return ModerationAuthorAppeal{},err}
 	if err=appendModerationCaseEventTx(ctx,tx,actor.TenantID,caseID,appeal.ID,actor,"appeal_submitted",reasonCode,reason,
-		moderationAppealState(moderationdomain.Appeal{Status:"new"}),moderationAppealState(appeal),now);err!=nil{return ModerationAppealQueueItem{},err}
+		moderationAppealState(moderationdomain.Appeal{Status:"new"}),moderationAppealState(appeal),now);err!=nil{return ModerationAuthorAppeal{},err}
 	if err=appendModerationOutboxTx(ctx,tx,"trust_moderation_appeal",appeal.ID,"trust.moderation.appeal_submitted",map[string]any{
 		"tenant_id":actor.TenantID,"case_id":caseID,"appeal_id":appeal.ID,"appellant_identity_id":actor.SubjectID,
 		"policy_version":caseRecord.PolicyVersion,
-	});err!=nil{return ModerationAppealQueueItem{},err}
-	if err=tx.Commit(ctx);err!=nil{return ModerationAppealQueueItem{},err}
-	return moderationAppealQueueItem(appeal,caseRecord),nil
+	});err!=nil{return ModerationAuthorAppeal{},err}
+	if err=tx.Commit(ctx);err!=nil{return ModerationAuthorAppeal{},err}
+	return ModerationAuthorAppeal{
+		ID:appeal.ID,CaseID:appeal.CaseID,Status:appeal.Status,ReasonCode:appeal.ReasonCode,
+		Reason:appeal.Reason,CreatedAt:appeal.CreatedAt,
+	},nil
 }
 
 func (s *Store) ListModerationAppeals(ctx context.Context, actor Actor) ([]ModerationAppealQueueItem,error) {
