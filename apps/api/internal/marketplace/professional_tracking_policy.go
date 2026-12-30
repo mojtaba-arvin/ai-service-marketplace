@@ -25,6 +25,7 @@ const (
 	ProfessionalTrackingReasonEligible               = "eligible"
 	ProfessionalTrackingReasonCollectionDisabled     = "collection_disabled"
 	ProfessionalTrackingReasonPolicyNotEffective     = "policy_not_effective"
+	ProfessionalTrackingReasonPolicyExpired         = "policy_expired"
 	ProfessionalTrackingReasonCoordinatesInvalid    = "coordinates_invalid"
 	ProfessionalTrackingReasonAccuracyOutOfPolicy    = "accuracy_out_of_policy"
 	ProfessionalTrackingReasonTimestampFuture       = "timestamp_future"
