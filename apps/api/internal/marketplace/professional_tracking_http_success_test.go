@@ -193,6 +193,7 @@ func TestProfessionalTrackingHTTPSubmitsLocationAndArrivalWithIdempotency(t *tes
 		t.Fatalf("location replay status = %d, body=%s", replayRecorder.Code, replayRecorder.Body.String())
 	}
 
+	service.replayed = false
 	arrival := professionalTrackingTestRequest(http.MethodPost, "/v1/professional/orders/order-1/tracking/arrival", "")
 	arrival.Header.Set("Idempotency-Key", "tracking-arrival-0001")
 	arrivalRecorder := httptest.NewRecorder()
