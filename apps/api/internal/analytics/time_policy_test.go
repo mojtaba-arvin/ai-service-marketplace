@@ -9,6 +9,7 @@ func TestEventTimePolicyFamilies(t *testing.T) {
 	for eventType, family := range map[string]string{
 		"order.created":          "order_funnel",
 		"dispatch.offer_created": "order_funnel",
+		"professional.arrival_observed": "order_funnel",
 		"provider.verified":      "provider_supply",
 		"provider.service_area_changed": "provider_supply",
 	} {
