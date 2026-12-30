@@ -178,6 +178,7 @@ func TestAppealSubmissionAndIndependentReviewerDecision(t *testing.T) {
 		ID:                          "appeal-1",
 		TenantID:                    "tenant-1",
 		CaseID:                      caseRecord.ID,
+		CaseDecisionVersion:         caseRecord.DecisionVersion,
 		AppellantIdentityID:         "author-1",
 		OriginalModeratorIdentityID: "moderator-1",
 		Status:                      AppealPending,
@@ -216,6 +217,7 @@ func TestAppealUpholdPreservesModerationDisposition(t *testing.T) {
 	}
 	appeal, err := AssignAppeal(Appeal{
 		ID:                          "appeal-2",
+		CaseDecisionVersion:         caseRecord.DecisionVersion,
 		AppellantIdentityID:         "author-1",
 		OriginalModeratorIdentityID: "moderator-1",
 		Status:                      AppealPending,
@@ -229,5 +231,37 @@ func TestAppealUpholdPreservesModerationDisposition(t *testing.T) {
 	}
 	if decided.Status != AppealUpheld || unchanged.Status != CaseActioned || unchanged.Disposition != DispositionLimited {
 		t.Fatalf("upheld appeal changed moderation disposition: appeal=%#v case=%#v", decided, unchanged)
+	}
+}
+
+
+func TestAppealsAreVersionedWithoutAnAdopterUnspecifiedLimit(t *testing.T) {
+	policy:=validPolicy()
+	caseRecord,err:=ApplyDecision(validCase(),policy,"moderator-1","hide_from_public","policy_violation","initial decision")
+	if err!=nil{t.Fatal(err)}
+	first:=Appeal{ID:"appeal-first",CaseID:caseRecord.ID,CaseDecisionVersion:caseRecord.DecisionVersion,
+		AppellantIdentityID:"author-1",OriginalModeratorIdentityID:"moderator-1",Status:AppealPending}
+	second:=Appeal{ID:"appeal-second",CaseID:caseRecord.ID,CaseDecisionVersion:caseRecord.DecisionVersion,
+		AppellantIdentityID:"author-1",OriginalModeratorIdentityID:"moderator-1",Status:AppealPending}
+	assignedFirst,err:=AssignAppeal(first,caseRecord,"reviewer-1")
+	if err!=nil{t.Fatal(err)}
+	assignedSecond,err:=AssignAppeal(second,caseRecord,"reviewer-2")
+	if err!=nil{t.Fatalf("second appeal was unexpectedly limited: %v",err)}
+	upheld,nextCase,err:=DecideAppeal(assignedFirst,caseRecord,policy,"reviewer-1",AppealDecisionUphold,"policy_violation","independent review")
+	if err!=nil{t.Fatal(err)}
+	if upheld.Status!=AppealUpheld||nextCase.DecisionVersion!=caseRecord.DecisionVersion+1||nextCase.Status!=CaseActioned{
+		t.Fatalf("upheld appeal did not advance decision version: appeal=%#v case=%#v",upheld,nextCase)
+	}
+	if _,_,err=DecideAppeal(assignedSecond,nextCase,policy,"reviewer-2",AppealDecisionReverse,"policy_violation","stale review");!errors.Is(err,ErrInvalidTransition){
+		t.Fatalf("stale appeal must not decide a newer case version, got %v",err)
+	}
+	superseded,err:=SupersedeAppeal(assignedSecond)
+	if err!=nil||superseded.Status!=AppealSuperseded{
+		t.Fatalf("stale appeal was not superseded: %#v %v",superseded,err)
+	}
+	newVersionAppeal:=Appeal{ID:"appeal-third",CaseID:caseRecord.ID,CaseDecisionVersion:nextCase.DecisionVersion,
+		AppellantIdentityID:"author-1",OriginalModeratorIdentityID:"moderator-1",Status:AppealPending}
+	if _,err=AssignAppeal(newVersionAppeal,nextCase,"reviewer-3");err!=nil{
+		t.Fatalf("new appeal against the new decision version was blocked: %v",err)
 	}
 }
