@@ -49,6 +49,7 @@ type ProfessionalTrackingPolicy struct {
 	MarketCode           string    `json:"market_code"`
 	Locale               string    `json:"locale"`
 	EffectiveAt          time.Time `json:"effective_at"`
+	ExpiresAt            time.Time `json:"expires_at,omitempty"`
 	ApprovedBy           string    `json:"approved_by"`
 	EvidenceRef          string    `json:"evidence_ref"`
 	LegalBasisRef         string    `json:"legal_basis_ref"`
@@ -108,6 +109,7 @@ func ValidateProfessionalTrackingPolicy(policy ProfessionalTrackingPolicy) error
 		!professionalTrackingMarketPattern.MatchString(policy.MarketCode) ||
 		!professionalTrackingLocalePattern.MatchString(policy.Locale) ||
 		policy.EffectiveAt.IsZero() ||
+		(!policy.ExpiresAt.IsZero() && !policy.ExpiresAt.After(policy.EffectiveAt)) ||
 		strings.TrimSpace(policy.ApprovedBy) == "" || len(policy.ApprovedBy) > 120 ||
 		policy.ApprovedBy != strings.TrimSpace(policy.ApprovedBy) ||
 		strings.TrimSpace(policy.EvidenceRef) == "" || policy.EvidenceRef != strings.TrimSpace(policy.EvidenceRef) || len(policy.EvidenceRef) > 500 ||
