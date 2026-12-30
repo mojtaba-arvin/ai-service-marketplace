@@ -18,11 +18,22 @@ func readyAIProductForecastDemand() analytics.RegionalOrderDemandSnapshot {
 		ServiceFrom: observedTo, ServiceTo: serviceTo,
 		Status: "finalized", SourceCoverageStatus: "complete",
 		EventTimeCompleteness: "finalized", IngestionBacklogStatus: "drained",
-		EventTimeWatermark: observedTo.Add(time.Hour), EligibleOrderCount: 2,
+		EventTimeWatermark: observedTo.Add(time.Hour), EligibleOrderCount: 30,
 		DataReady: true,
-		DemandBuckets: []analytics.RegionalOrderDemandBucket{
-			{RegionCode: "region-1", CityCode: "city-1", AreaCode: "area-1", ScheduledHour: observedTo, OrderCount: 2},
-		},
+		DemandBuckets: func() []analytics.RegionalOrderDemandBucket {
+			buckets := make([]analytics.RegionalOrderDemandBucket, 0, 24)
+			for hour := 0; hour < 24; hour++ {
+				count := int64(1)
+				if hour >= 18 {
+					count = 2
+				}
+				buckets = append(buckets, analytics.RegionalOrderDemandBucket{
+					RegionCode: "region-1", CityCode: "city-1", AreaCode: "area-1",
+					ScheduledHour: observedTo.Add(time.Duration(hour) * time.Hour), OrderCount: count,
+				})
+			}
+			return buckets
+		}(),
 	}
 }
 
@@ -41,7 +52,7 @@ func TestBuildAIProductForecastBundleExposesOnlyHonestScheduledDemandProxy(t *te
 	}
 	demandForecast := bundle.Forecasts[0]
 	if demandForecast.ForecastKind != "demand" || demandForecast.Status != "proxy_available" ||
-		demandForecast.Estimate == nil || *demandForecast.Estimate != 2 {
+		demandForecast.Estimate == nil || *demandForecast.Estimate != 30 {
 		t.Fatalf("expected only the ready scheduled-order demand proxy, got %#v", demandForecast)
 	}
 	if demandForecast.ModelVersion != aiDemandProxyModelVersion ||
@@ -100,4 +111,24 @@ func containsString(values []string, want string) bool {
 		}
 	}
 	return false
+}
+
+func TestBuildAIProductForecastBundleSuppressesInsufficientDemandSample(t *testing.T) {
+	input := AIProductForecastInput{
+		DispatchForecastInput: DispatchForecastInput{
+			MarketCode: "OM", RegionCode: "region-1",
+			AsOfDay: time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC), HorizonDays: 1,
+		},
+	}
+	demand := readyAIProductForecastDemand()
+	demand.EligibleOrderCount = 2
+	demand.DemandBuckets = []analytics.RegionalOrderDemandBucket{
+		{RegionCode: "region-1", CityCode: "city-1", AreaCode: "area-1", ScheduledHour: demand.ServiceFrom, OrderCount: 2},
+	}
+	bundle := BuildAIProductForecastBundle(input, "Asia/Muscat", demand.ServiceFrom, demand.ServiceTo, demand.ObservedTo, &demand, "", time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC))
+	if bundle.Forecasts[0].Status != "unavailable" ||
+		!containsString(bundle.Forecasts[0].ReasonCodes, "insufficient_sample_size_or_high_variability") ||
+		bundle.Forecasts[0].Estimate != nil {
+		t.Fatalf("low-confidence sample must not produce an estimate: %#v", bundle.Forecasts[0])
+	}
 }
