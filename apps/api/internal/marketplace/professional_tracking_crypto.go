@@ -74,3 +74,15 @@ func ValidateProfessionalTrackingCiphertext(value ProfessionalTrackingCiphertext
 func validTrackingReference(value string) bool {
 	return strings.TrimSpace(value) == value && professionalTrackingReferencePattern.MatchString(value)
 }
+
+func (scope ProfessionalTrackingScope) String() string {
+	return "[redacted professional tracking scope]"
+}
+
+func (scope ProfessionalTrackingScope) GoString() string {
+	return "[redacted professional tracking scope]"
+}
+
+func (value ProfessionalTrackingCiphertext) MarshalJSON() ([]byte, error) {
+	return []byte(`{"encrypted_location":"[redacted]"}`), nil
+}
