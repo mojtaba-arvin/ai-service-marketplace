@@ -72,9 +72,17 @@ def validate_payload(pr: dict, commits: list[dict]) -> list[str]:
     if not isinstance(base_branch, str) or not base_branch:
         return ["Pull request base branch is missing; cannot classify synchronization commits"]
 
+    for index, item in enumerate(commits):
+        if not isinstance(item, dict) or not isinstance(item.get("commit"), dict):
+            return [f"PR commit #{index + 1} has malformed commit metadata; refusing to pass"]
+        metadata = item["commit"]
+        if not isinstance(metadata.get("author"), dict) or not isinstance(metadata.get("committer"), dict):
+            return [f"PR commit #{index + 1} is missing author or committer metadata; refusing to pass"]
+        if not isinstance(item.get("parents"), list) or not isinstance(metadata.get("message"), str):
+            return [f"PR commit #{index + 1} is missing parent-count or message metadata; refusing to pass"]
+
     sync_commits = [
-        item for item in commits
-        if isinstance(item, dict) and is_bot_sync_merge(item, base_branch)
+        item for item in commits if is_bot_sync_merge(item, base_branch)
     ]
     auto_merge = pr.get("auto_merge")
     if auto_merge is None or not sync_commits:
@@ -186,6 +194,7 @@ def run_self_tests() -> None:
     )
     assert validate_payload(pr("squash"), [single_parent_bot]) == []
     assert validate_payload(pr("squash"), [])  # fail closed on missing commit inventory
+    assert validate_payload(pr("squash"), [{"sha": "broken"}])  # fail closed on incomplete commit metadata
     assert validate_payload({"base": {}}, [ordinary])  # fail closed on missing base
     assert validate_payload(
         {"base": {"ref": "main"}, "auto_merge": {"merge_method": "unknown"}},
