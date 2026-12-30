@@ -142,6 +142,9 @@ func BuildAIProductForecastBundle(input AIProductForecastInput, timezone string,
 		if demand.EligibleOrderCount <= 0 {
 			reasons = append(reasons, "no_eligible_scheduled_demand")
 		}
+		if demandForecast.Uncertainty.ConfidenceLevel == "low" {
+			reasons = append(reasons, "insufficient_sample_size_or_high_variability")
+		}
 		if demandForecast.Uncertainty.BucketedDemandCount != demand.EligibleOrderCount ||
 			demandForecast.Uncertainty.OutOfHorizonBucketCount > 0 {
 			reasons = append(reasons, "demand_bucket_integrity_failed")
