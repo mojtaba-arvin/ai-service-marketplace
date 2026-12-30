@@ -73,6 +73,7 @@ func unavailableAIProductForecast(kind string, input AIProductForecastInput, asO
 	return AIProductForecast{
 		ForecastKind: kind, MarketCode: input.MarketCode, CategoryCode: input.CategoryCode,
 		CategoryScope: categoryScope, HorizonDays: input.HorizonDays,
+		Uncertainty: DispatchForecastUncertainty{ConfidenceLevel: "unknown"},
 		Confidence: "unknown", ModelVersion: "unavailable", TrainingVersion: "not-applicable",
 		EvaluationVersion: "not-available", EvaluationStatus: "not-evaluated",
 		AsOf: asOf.UTC(), GeneratedAt: generatedAt.UTC(), Status: "unavailable",
