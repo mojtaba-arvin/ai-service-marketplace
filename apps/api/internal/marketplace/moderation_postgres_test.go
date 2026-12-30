@@ -97,6 +97,15 @@ func TestGenericModerationPolicyCaseAndIndependentAppealsPostgres(t *testing.T) 
 	if len(queue)!=1||len(queue[0].Reports)!=2||queue[0].Status!=moderationdomain.CaseUnderReview{
 		t.Fatalf("unexpected moderation queue: %#v",queue)
 	}
+	if _,err=store.DecideModerationCase(ctx,reporter,firstReport.ID,"hide_from_public","policy_violation","non-operator final action attempt");!errors.Is(err,ErrForbidden){
+		t.Fatalf("non-operator must not execute a final moderation action, got %v",err)
+	}
+	if _,err=store.DecideModerationCase(ctx,moderator,firstReport.ID,"unconfigured_action","policy_violation","unconfigured action");!errors.Is(err,moderationdomain.ErrActionCodeNotAllowed){
+		t.Fatalf("unconfigured action must fail closed, got %v",err)
+	}
+	if _,err=store.DecideModerationCase(ctx,moderator,firstReport.ID,"hide_from_public","unconfigured_reason","unconfigured reason");!errors.Is(err,moderationdomain.ErrReasonCodeNotAllowed){
+		t.Fatalf("unconfigured reason must fail closed, got %v",err)
+	}
 	decided,err:=store.DecideModerationCase(ctx,moderator,firstReport.ID,"hide_from_public","policy_violation","human moderator decision")
 	if err!=nil{t.Fatalf("moderate case: %v",err)}
 	if decided.Status!=moderationdomain.CaseActioned||decided.Disposition!=moderationdomain.DispositionHidden||decided.ModeratorIdentityID!=moderatorID{
@@ -248,9 +257,22 @@ func TestGenericModerationPolicyCaseAndIndependentAppealsPostgres(t *testing.T) 
 	if _,err=pool.Exec(ctx,`UPDATE trust_moderation_policies SET status='draft' WHERE tenant_id=$1 AND version=$2`,tenantID,policy.Version);err==nil{
 		t.Fatal("moderation policy status changed without an approval event")
 	}
+	for _,eventType:=range []string{"case_reported","report_added","review_started","moderation_decided","appeal_submitted","appeal_assigned","appeal_decided","appeal_upheld","appeal_reversed","appeal_superseded"}{
+		var count int
+		if err=pool.QueryRow(ctx,`SELECT count(*) FROM trust_moderation_case_events WHERE case_id=$1 AND event_type=$2`,firstReport.ID,eventType).Scan(&count);err!=nil{t.Fatal(err)}
+		if count==0{t.Fatalf("missing append-only audit event %q",eventType)}
+	}
+	for _,action:=range []string{"created","approved","retired"}{
+		var count int
+		if err=pool.QueryRow(ctx,`SELECT count(*) FROM trust_moderation_policy_events WHERE tenant_id=$1 AND policy_version=$2 AND action=$3`,tenantID,policy.Version,action).Scan(&count);err!=nil{t.Fatal(err)}
+		if count==0{t.Fatalf("missing policy lifecycle audit event %q",action)}
+	}
 	var noticeEvents int
 	if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE event_type='trust.moderation.notice'`).Scan(&noticeEvents);err!=nil{t.Fatal(err)}
 	if noticeEvents<1{t.Fatal("moderation notice was not written to the transactional outbox")}
+	var supersessionEvents int
+	if err=pool.QueryRow(ctx,`SELECT count(*) FROM outbox_events WHERE event_type='trust.moderation.appeal_superseded'`).Scan(&supersessionEvents);err!=nil{t.Fatal(err)}
+	if supersessionEvents<1{t.Fatal("appeal supersession was not written to the transactional outbox")}
 
 	if items,err:=store.ListModerationCases(ctx,otherTenantOperator);err!=nil||len(items)!=0{
 		t.Fatalf("cross-tenant moderation queue leaked data: items=%#v err=%v",items,err)
