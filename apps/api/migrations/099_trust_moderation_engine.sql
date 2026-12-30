@@ -63,6 +63,10 @@ CREATE INDEX IF NOT EXISTS trust_moderation_cases_author_idx
 CREATE INDEX IF NOT EXISTS trust_moderation_cases_source_idx
     ON trust_moderation_cases(tenant_id,source_type,source_id,source_version,created_at DESC);
 
+CREATE UNIQUE INDEX IF NOT EXISTS trust_moderation_cases_one_active_source_version_idx
+    ON trust_moderation_cases(tenant_id,source_type,source_id,source_version)
+    WHERE status IN ('reported','under_review');
+
 CREATE TABLE IF NOT EXISTS trust_moderation_reports (
     id text PRIMARY KEY CHECK (id ~ '^[0-9a-f]{32}$'),
     tenant_id text NOT NULL CHECK (length(btrim(tenant_id)) BETWEEN 1 AND 120),
