@@ -84,10 +84,11 @@ CREATE TABLE IF NOT EXISTS trust_moderation_appeals (
     id text PRIMARY KEY CHECK (id ~ '^[0-9a-f]{32}$'),
     tenant_id text NOT NULL CHECK (length(btrim(tenant_id)) BETWEEN 1 AND 120),
     case_id text NOT NULL,
+    case_decision_version bigint NOT NULL CHECK (case_decision_version>=0),
     appellant_identity_id text NOT NULL,
     original_moderator_identity_id text NOT NULL,
     assigned_reviewer_identity_id text REFERENCES phone_identities(id) ON DELETE RESTRICT,
-    status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','assigned','upheld','reversed')),
+    status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','assigned','upheld','reversed','superseded')),
     reason_code text NOT NULL CHECK (length(btrim(reason_code)) BETWEEN 1 AND 64),
     reason text NOT NULL,
     decision text NOT NULL DEFAULT '' CHECK (decision IN ('','uphold','reverse')),
@@ -109,12 +110,13 @@ CREATE TABLE IF NOT EXISTS trust_moderation_appeals (
             AND decision='' AND decision_reason_code='' AND decision_reason='' AND decided_at IS NULL) OR
         (status IN ('upheld','reversed') AND assigned_reviewer_identity_id IS NOT NULL AND assigned_at IS NOT NULL
             AND decision IN ('uphold','reverse') AND decision_reason_code<>'' AND length(btrim(decision_reason))>0
-            AND decided_at IS NOT NULL)
+            AND decided_at IS NOT NULL) OR
+        (status='superseded' AND decided_at IS NOT NULL AND decision='' AND decision_reason_code='' AND decision_reason='')
     ),
     CHECK (
         (status='upheld' AND decision='uphold') OR
         (status='reversed' AND decision='reverse') OR
-        status IN ('pending','assigned')
+        status IN ('pending','assigned','superseded')
     ),
     CHECK (
         assigned_reviewer_identity_id IS NULL OR
@@ -263,6 +265,7 @@ BEGIN
        OR NEW.case_id IS DISTINCT FROM OLD.case_id
        OR NEW.appellant_identity_id IS DISTINCT FROM OLD.appellant_identity_id
        OR NEW.original_moderator_identity_id IS DISTINCT FROM OLD.original_moderator_identity_id
+       OR NEW.case_decision_version IS DISTINCT FROM OLD.case_decision_version
        OR NEW.reason_code IS DISTINCT FROM OLD.reason_code
        OR NEW.reason IS DISTINCT FROM OLD.reason
        OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
