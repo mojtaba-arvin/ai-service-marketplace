@@ -13,6 +13,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 var (
@@ -233,6 +235,12 @@ type Repository interface {
 	Events(context.Context, Scope, string) ([]Event, error)
 }
 
+// TransactionalRepository exposes the current consent projection under the
+// caller's transaction so a consequential operation can serialize with revoke.
+type TransactionalRepository interface {
+	CurrentTx(context.Context, pgx.Tx, Scope, string) (Consent, error)
+}
+
 type GrantCommand struct {
 	MarketID string `json:"market_id"`
 	Locale string `json:"locale"`
@@ -392,6 +400,34 @@ func (s Service) Require(ctx context.Context, scope Scope, subjectID string) (Co
 		return Consent{}, ErrConsentRequired
 	}
 	return consent, nil
+}
+
+// RequireTx revalidates the current policy and locks the subject's current
+// consent projection in the caller's transaction. The lock makes a concurrent
+// revoke linearize either before this operation (denied) or after it commits.
+func (s Service) RequireTx(ctx context.Context, tx pgx.Tx, scope Scope, subjectID string) (Consent, error) {
+	if tx == nil || !scope.valid() || !validIdentifier(subjectID) || s.Policies == nil || s.Repository == nil {
+		return Consent{}, ErrInvalidRequest
+	}
+	policy, err := s.CurrentPolicy(ctx, scope)
+	if err != nil {
+		return Consent{}, err
+	}
+	repository, ok := s.Repository.(TransactionalRepository)
+	if !ok {
+		return Consent{}, ErrPolicyUnavailable
+	}
+	current, err := repository.CurrentTx(ctx, tx, scope, subjectID)
+	if errors.Is(err, ErrNotFound) {
+		return Consent{}, ErrConsentRequired
+	}
+	if err != nil {
+		return Consent{}, err
+	}
+	if !current.ActiveFor(scope, subjectID, policy, s.now()) {
+		return Consent{}, ErrConsentRequired
+	}
+	return current, nil
 }
 
 func requestHash(value any) (string, error) {
