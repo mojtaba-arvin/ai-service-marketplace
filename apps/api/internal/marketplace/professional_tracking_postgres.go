@@ -75,6 +75,14 @@ func (s *Store) GetProfessionalTrackingOrderContextTx(
 				  AND a.order_id=o.id
 				  AND a.to_state='EN_ROUTE'
 				  AND a.created_at >= da.created_at
+			),
+			(
+				SELECT MIN(a.created_at)
+				FROM order_lifecycle_audit a
+				WHERE a.tenant_id=o.tenant_id
+				  AND a.order_id=o.id
+				  AND a.to_state='ARRIVED'
+				  AND a.created_at >= da.created_at
 			)
 		FROM orders o
 		JOIN dispatch_assignments da
@@ -108,6 +116,7 @@ func (s *Store) GetProfessionalTrackingOrderContextTx(
 	var state string
 	var scheduledAt pgtype.Timestamptz
 	var enRouteAt pgtype.Timestamptz
+	var arrivedAt pgtype.Timestamptz
 	err := tx.QueryRow(ctx, query, orderID, tenantID).Scan(
 		&result.TenantID,
 		&result.OrderID,
@@ -128,6 +137,7 @@ func (s *Store) GetProfessionalTrackingOrderContextTx(
 		&scheduledAt,
 		&result.AssignmentCreatedAt,
 		&enRouteAt,
+		&arrivedAt,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ProfessionalTrackingOrderContext{}, ErrOrderNotFound
@@ -141,6 +151,10 @@ func (s *Store) GetProfessionalTrackingOrderContextTx(
 	if enRouteAt.Valid {
 		value := enRouteAt.Time.UTC()
 		result.EnRouteAt = &value
+	}
+	if arrivedAt.Valid {
+		value := arrivedAt.Time.UTC()
+		result.ArrivedAt = &value
 	}
 	result.State = OrderLifecycleState(state)
 	result.RegionKey = professionalTrackingRegionKey(result.RegionCode, result.CityCode, result.AreaCode)
