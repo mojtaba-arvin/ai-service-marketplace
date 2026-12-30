@@ -201,7 +201,8 @@ BEGIN
     ELSIF NEW.approved_by_identity_id IS DISTINCT FROM OLD.approved_by_identity_id
        OR NEW.approved_at IS DISTINCT FROM OLD.approved_at
        OR NEW.retired_by_identity_id IS DISTINCT FROM OLD.retired_by_identity_id
-       OR NEW.retired_at IS DISTINCT FROM OLD.retired_at THEN
+       OR NEW.retired_at IS DISTINCT FROM OLD.retired_at
+       OR NEW.updated_at IS DISTINCT FROM OLD.updated_at THEN
         RAISE EXCEPTION 'moderation policy approval fields require a status transition';
     END IF;
     RETURN NEW;
@@ -283,6 +284,10 @@ BEGIN
     );
     IF before_state IS NOT DISTINCT FROM after_state AND NEW.updated_at IS DISTINCT FROM OLD.updated_at THEN
         RAISE EXCEPTION 'moderation appeal timestamp cannot change without a state transition';
+    END IF;
+    IF NEW.status IS NOT DISTINCT FROM OLD.status AND
+       (NEW.assigned_at IS DISTINCT FROM OLD.assigned_at OR NEW.decided_at IS DISTINCT FROM OLD.decided_at) THEN
+        RAISE EXCEPTION 'moderation appeal lifecycle timestamps require a state transition';
     END IF;
     IF before_state IS DISTINCT FROM after_state THEN
         IF NOT EXISTS (
