@@ -49,11 +49,15 @@ func (s *Store) GrantProfessionalTrackingSupportAccess(
 	idempotencyKey = strings.TrimSpace(idempotencyKey)
 	now := time.Now().UTC()
 	expiresAt = expiresAt.UTC()
+	if err := ValidateProfessionalTrackingPolicy(policy); err != nil {
+		return ProfessionalTrackingSupportAccess{}, false, err
+	}
 	if s == nil || s.DB == nil || actor.Role != RoleOperator || actor.SubjectID == "" || actor.TenantID == "" ||
 		orderID == "" || supportIdentityID == "" || supportIdentityID == actor.SubjectID ||
 		len(idempotencyKey) < 16 || len(idempotencyKey) > 200 ||
 		!validProfessionalTrackingSupportGrantReason(reasonCode) ||
-		!policy.SupportAccessEnabled || policy.SupportAccessMaxDurationSeconds <= 0 ||
+		!policy.CollectionEnabled || !policy.SupportAccessEnabled || policy.SupportAccessMaxDurationSeconds <= 0 ||
+		now.Before(policy.EffectiveAt.UTC()) || (!policy.ExpiresAt.IsZero() && !now.Before(policy.ExpiresAt.UTC())) ||
 		!expiresAt.After(now) ||
 		expiresAt.Sub(now) > time.Duration(policy.SupportAccessMaxDurationSeconds)*time.Second {
 		return ProfessionalTrackingSupportAccess{}, false, ErrProfessionalTrackingAccessDenied
