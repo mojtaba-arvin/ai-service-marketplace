@@ -68,6 +68,24 @@ type ModerationCaseQueueItem struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
+type ModerationCaseEvent struct {
+	ID int64 `json:"id"`
+	AppealID string `json:"appeal_id,omitempty"`
+	ActorIdentityID string `json:"actor_identity_id"`
+	ActorRole string `json:"actor_role"`
+	EventType string `json:"event_type"`
+	ReasonCode string `json:"reason_code,omitempty"`
+	ReasonDetail string `json:"reason_detail,omitempty"`
+	BeforeState json.RawMessage `json:"before_state"`
+	AfterState json.RawMessage `json:"after_state"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type ModerationCaseDetail struct {
+	Case ModerationCaseQueueItem `json:"case"`
+	Events []ModerationCaseEvent `json:"events"`
+}
+
 type ModerationAuthorNotice struct {
 	CaseID string `json:"case_id"`
 	SourceType string `json:"source_type"`
@@ -459,6 +477,57 @@ func (s *Store) ListModerationCases(ctx context.Context, actor Actor) ([]Moderat
 	rows.Close()
 	if err=tx.Commit(ctx);err!=nil{return nil,err}
 	return items,nil
+}
+
+func (s *Store) GetModerationCase(ctx context.Context, actor Actor, caseID string) (ModerationCaseDetail,error) {
+	caseID=strings.TrimSpace(caseID)
+	if s==nil||s.DB==nil||actor.Role!=RoleOperator||caseID==""{return ModerationCaseDetail{},ErrForbidden}
+	tx,err:=s.DB.BeginTx(ctx,pgx.TxOptions{IsoLevel:pgx.RepeatableRead})
+	if err!=nil{return ModerationCaseDetail{},err}
+	defer tx.Rollback(ctx)
+	if err=authorizeOperatorTx(ctx,tx,actor,Resource{TenantID:actor.TenantID},ActionTrustReviewModerate);err!=nil{return ModerationCaseDetail{},err}
+	caseRecord,err:=scanModerationCase(tx.QueryRow(ctx,moderationCaseSelect+` WHERE id=$1 AND tenant_id=$2`,caseID,actor.TenantID))
+	if errors.Is(err,pgx.ErrNoRows){return ModerationCaseDetail{},ErrModerationCaseNotFound}
+	if err!=nil{return ModerationCaseDetail{},err}
+	reportRows,err:=tx.Query(ctx,`
+		SELECT id,reporter_identity_id,reason_code,reason_detail,evidence_refs,created_at
+		FROM trust_moderation_reports WHERE tenant_id=$1 AND case_id=$2
+		ORDER BY created_at,id
+	`,actor.TenantID,caseID)
+	if err!=nil{return ModerationCaseDetail{},err}
+	reports:=make([]ModerationReport,0)
+	for reportRows.Next(){
+		var report ModerationReport
+		if err=reportRows.Scan(&report.ID,&report.ReporterIdentityID,&report.ReasonCode,&report.ReasonDetail,&report.EvidenceRefs,&report.CreatedAt);err!=nil{
+			reportRows.Close();return ModerationCaseDetail{},err
+		}
+		reports=append(reports,report)
+	}
+	if err=reportRows.Err();err!=nil{reportRows.Close();return ModerationCaseDetail{},err}
+	reportRows.Close()
+	eventRows,err:=tx.Query(ctx,`
+		SELECT id,COALESCE(appeal_id,''),actor_identity_id,actor_role,event_type,reason_code,reason_detail,
+			before_state,after_state,created_at
+		FROM trust_moderation_case_events WHERE tenant_id=$1 AND case_id=$2
+		ORDER BY id
+	`,actor.TenantID,caseID)
+	if err!=nil{return ModerationCaseDetail{},err}
+	events:=make([]ModerationCaseEvent,0)
+	for eventRows.Next(){
+		var event ModerationCaseEvent
+		var beforeState,afterState []byte
+		if err=eventRows.Scan(&event.ID,&event.AppealID,&event.ActorIdentityID,&event.ActorRole,&event.EventType,
+			&event.ReasonCode,&event.ReasonDetail,&beforeState,&afterState,&event.CreatedAt);err!=nil{
+			eventRows.Close();return ModerationCaseDetail{},err
+		}
+		event.BeforeState=append(json.RawMessage(nil),beforeState...)
+		event.AfterState=append(json.RawMessage(nil),afterState...)
+		events=append(events,event)
+	}
+	if err=eventRows.Err();err!=nil{eventRows.Close();return ModerationCaseDetail{},err}
+	eventRows.Close()
+	if err=tx.Commit(ctx);err!=nil{return ModerationCaseDetail{},err}
+	return ModerationCaseDetail{Case:moderationCaseQueueItem(caseRecord,reports),Events:events},nil
 }
 
 func (s *Store) StartModerationCaseReview(ctx context.Context, actor Actor, caseID string) (ModerationCaseQueueItem,error) {
