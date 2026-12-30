@@ -186,6 +186,12 @@ func (h *Handler) serveAuthorModeration(w http.ResponseWriter,r *http.Request,pa
 		writeJSON(w,http.StatusOK,map[string]any{"notices":items})
 		return true
 	}
+	if len(parts)==4&&parts[3]=="appeals"&&r.Method==http.MethodGet {
+		items,err:=h.Store.ListAuthorModerationAppeals(r.Context(),actor)
+		if err!=nil{writeModerationError(w,err);return true}
+		writeJSON(w,http.StatusOK,map[string]any{"appeals":items})
+		return true
+	}
 	if len(parts)==6&&parts[3]=="cases"&&parts[5]=="appeals"&&r.Method==http.MethodPost {
 		var in struct{ReasonCode string `json:"reason_code"`;Reason string `json:"reason"`}
 		if err=decodeModerationJSON(r,&in);err!=nil{writeError(w,http.StatusBadRequest,"invalid moderation appeal");return true}
