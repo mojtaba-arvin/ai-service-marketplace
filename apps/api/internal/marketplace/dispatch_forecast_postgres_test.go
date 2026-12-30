@@ -77,6 +77,22 @@ func TestDispatchSupplyForecastAuthorizationAndGeographyFailClosedPostgres(t *te
 	`, grantID, operator.TenantID, operator.SubjectID, string(ActionDispatchCapacityManage)); err != nil {
 		t.Fatalf("seed dispatch capacity grant audit: %v", err)
 	}
+
+	analyticsGrantID := "forecast-analytics-grant-" + newTestID(t)
+	if _, err = pool.Exec(ctx, `
+		INSERT INTO operator_action_grants
+			(id,identity_id,tenant_id,action,granted_by_kind,grant_reason)
+		VALUES($1,$2,$3,$4,'system_bootstrap','AI forecast analytics read integration test')
+	`, analyticsGrantID, operator.SubjectID, operator.TenantID, string(ActionAnalyticsRead)); err != nil {
+		t.Fatalf("seed analytics read grant: %v", err)
+	}
+	if _, err = pool.Exec(ctx, `
+		INSERT INTO operator_permission_events
+			(grant_id,tenant_id,identity_id,action,event_type,actor_kind,reason,after_state)
+		VALUES($1,$2,$3,$4,'granted','system_bootstrap','AI forecast analytics read integration test','{"active":true}'::jsonb)
+	`, analyticsGrantID, operator.TenantID, operator.SubjectID, string(ActionAnalyticsRead)); err != nil {
+		t.Fatalf("seed analytics read grant audit: %v", err)
+	}
 	if _, err = pool.Exec(ctx, `
 		INSERT INTO markets(code,default_locale,currency,timezone,policy_version,enabled)
 		VALUES('OM','en','OMR','Asia/Muscat','forecast-test-v1',true)
@@ -153,7 +169,7 @@ func TestDispatchSupplyForecastAuthorizationAndGeographyFailClosedPostgres(t *te
 		t.Fatalf("missing authoritative geography and upstream ETA/price facts must remain unavailable: %#v", aiForecast)
 	}
 	if _, err = store.QueryAIProductForecasts(ctx, unauthorized, AIProductForecastInput{DispatchForecastInput: input}); !errors.Is(err, ErrForbidden) {
-		t.Fatalf("operator without dispatch:capacity:manage must not access AI forecasts, got %v", err)
+		t.Fatalf("operator without analytics:read must not access AI forecasts, got %v", err)
 	}
 	crossTenantOperator := operator
 	crossTenantOperator.TenantID = "tenant-not-authorized"
