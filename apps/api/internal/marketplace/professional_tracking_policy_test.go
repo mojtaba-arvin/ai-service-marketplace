@@ -23,6 +23,11 @@ func validProfessionalTrackingPolicy() ProfessionalTrackingPolicy {
 		RetentionSeconds: 3600,
 		MaxClockSkewSeconds: 30,
 		MaxAccuracyMeters: 50,
+		CollectionEnabled: true,
+		CustomerDisplayEnabled: true,
+		SupportAccessEnabled: true,
+		SupportAccessMaxDurationSeconds: 900,
+		ArrivalObservationEnabled: true,
 	}
 }
 
@@ -141,6 +146,16 @@ func TestEvaluateProfessionalLocationUpdateFailsClosedForInvalidCoordinatesAndAc
 	decision, err = EvaluateProfessionalLocationUpdate(policy, point, now, nil)
 	if err != nil || decision.Eligible || decision.Reason != ProfessionalTrackingReasonAccuracyOutOfPolicy {
 		t.Fatalf("out-of-policy accuracy must be rejected: decision=%#v err=%v", decision, err)
+	}
+}
+
+func TestEvaluateProfessionalLocationUpdateHonorsCollectionDisabledPolicy(t *testing.T) {
+	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	policy := validProfessionalTrackingPolicy()
+	policy.CollectionEnabled = false
+	decision, err := EvaluateProfessionalLocationUpdate(policy, validProfessionalLocationPoint(now), now, nil)
+	if err != nil || decision.Eligible || decision.Reason != ProfessionalTrackingReasonCollectionDisabled {
+		t.Fatalf("disabled collection policy must fail closed: decision=%#v err=%v", decision, err)
 	}
 }
 
