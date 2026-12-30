@@ -13,7 +13,7 @@ func parseAIProductForecastQuery(query url.Values) (AIProductForecastInput, erro
 	values := make(url.Values, len(query))
 	for key, entries := range query {
 		if key == "category_code" {
-			if len(entries) != 1 {
+			if len(entries) != 1 || strings.TrimSpace(entries[0]) == "" {
 				return AIProductForecastInput{}, ErrDispatchForecastInput
 			}
 			continue
@@ -66,6 +66,8 @@ func (h *Handler) serveAIProductForecasts(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusNotFound, "market is not available for forecasting")
 	case errors.Is(err, ErrDispatchForecastInput):
 		writeError(w, http.StatusBadRequest, "invalid market, geography, category, as-of day or forecast horizon")
+	case errors.Is(err, ErrAIProductForecastUnavailable):
+		writeError(w, http.StatusServiceUnavailable, "AI product forecasts are unavailable")
 	case err != nil:
 		writeError(w, http.StatusInternalServerError, "could not build AI product forecast status")
 	default:
