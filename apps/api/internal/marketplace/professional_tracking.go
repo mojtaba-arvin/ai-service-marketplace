@@ -225,3 +225,23 @@ func (s *ProfessionalTrackingService) ReadLocation(
 func (s *ProfessionalTrackingService) PolicyForOrder(ctx context.Context, tenantID, orderID string) (ProfessionalTrackingOrderContext, ProfessionalTrackingPolicy, error) {
 	return s.resolveOrderPolicy(ctx, tenantID, orderID)
 }
+
+
+type ProfessionalArrivalObservationResult struct {
+	ObservedAt time.Time
+	DurationSeconds int64
+	SourceVersion string
+	ConsentPolicyVersion string
+}
+
+func (s *ProfessionalTrackingService) RecordArrival(
+	ctx context.Context,
+	actor Actor,
+	orderID, idempotencyKey string,
+) (ProfessionalArrivalObservationResult, bool, error) {
+	order, policy, err := s.resolveOrderPolicy(ctx, actor.TenantID, orderID)
+	if err != nil {
+		return ProfessionalArrivalObservationResult{}, false, err
+	}
+	return s.Store.RecordProfessionalArrivalObservation(ctx, actor, order.OrderID, idempotencyKey, policy, s.Consent)
+}
