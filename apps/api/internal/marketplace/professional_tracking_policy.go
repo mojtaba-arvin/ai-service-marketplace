@@ -22,6 +22,7 @@ var (
 const (
 	ProfessionalTrackingConsentPurpose              = consent.PurposeProfessionalLocationTracking
 	ProfessionalTrackingReasonEligible               = "eligible"
+	ProfessionalTrackingReasonCollectionDisabled     = "collection_disabled"
 	ProfessionalTrackingReasonPolicyNotEffective     = "policy_not_effective"
 	ProfessionalTrackingReasonCoordinatesInvalid    = "coordinates_invalid"
 	ProfessionalTrackingReasonAccuracyOutOfPolicy    = "accuracy_out_of_policy"
@@ -54,6 +55,11 @@ type ProfessionalTrackingPolicy struct {
 	RetentionSeconds     int64     `json:"retention_seconds"`
 	MaxClockSkewSeconds  int64     `json:"max_clock_skew_seconds"`
 	MaxAccuracyMeters    float64   `json:"max_accuracy_meters"`
+	CollectionEnabled bool `json:"collection_enabled"`
+	CustomerDisplayEnabled bool `json:"customer_display_enabled"`
+	SupportAccessEnabled bool `json:"support_access_enabled"`
+	SupportAccessMaxDurationSeconds int64 `json:"support_access_max_duration_seconds"`
+	ArrivalObservationEnabled bool `json:"arrival_observation_enabled"`
 }
 
 type ProfessionalLocationPoint struct {
@@ -111,6 +117,9 @@ func ValidateProfessionalTrackingPolicy(policy ProfessionalTrackingPolicy) error
 		policy.FreshnessSeconds > maxProfessionalTrackingSeconds ||
 		policy.RetentionSeconds > maxProfessionalTrackingSeconds ||
 		policy.MaxClockSkewSeconds > maxProfessionalTrackingSeconds ||
+		policy.SupportAccessMaxDurationSeconds < 0 ||
+		policy.SupportAccessMaxDurationSeconds > maxProfessionalTrackingSeconds ||
+		(policy.SupportAccessEnabled && policy.SupportAccessMaxDurationSeconds <= 0) ||
 		math.IsNaN(policy.MaxAccuracyMeters) || math.IsInf(policy.MaxAccuracyMeters, 0) ||
 		policy.MaxAccuracyMeters <= 0 {
 		return ErrProfessionalTrackingPolicyUnconfigured
@@ -139,6 +148,11 @@ func EvaluateProfessionalLocationUpdate(
 	if now.Before(policy.EffectiveAt.UTC()) {
 		decision.Eligible = false
 		decision.Reason = ProfessionalTrackingReasonPolicyNotEffective
+		return decision, nil
+	}
+	if !policy.CollectionEnabled {
+		decision.Eligible = false
+		decision.Reason = ProfessionalTrackingReasonCollectionDisabled
 		return decision, nil
 	}
 	if math.IsNaN(point.Latitude) || math.IsInf(point.Latitude, 0) ||
