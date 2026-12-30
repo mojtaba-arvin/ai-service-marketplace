@@ -251,7 +251,7 @@ func decodeProfessionalTrackingJSON(r *http.Request, target any) error {
 
 func writeProfessionalTrackingError(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, ErrProfessionalTrackingAccessDenied), errors.Is(err, consent.ErrUnauthorized):
+	case errors.Is(err, ErrProfessionalTrackingAccessDenied), errors.Is(err, consent.ErrUnauthorized), errors.Is(err, ErrForbidden):
 		writeError(w, http.StatusForbidden, "professional tracking access denied")
 	case errors.Is(err, ErrProfessionalTrackingSupportGrantNotFound), errors.Is(err, ErrOrderNotFound):
 		writeError(w, http.StatusNotFound, "professional tracking resource not found")
