@@ -52,7 +52,8 @@ Policy lifecycle events, reports, case transitions, appeal assignments and appea
 
 The HTTP surface is registered in `apps/api/internal/marketplace/moderation_http.go` and documented in `packages/contracts/openapi.v1.json`:
 - `POST /v1/{customer|professional}/moderation/reports` — report content through a trusted source adapter and an approved policy version.
-- `GET /v1/operator/moderation/cases`, `POST .../{case_id}/start-review`, and `POST .../{case_id}/decision` — tenant-scoped human moderation.
+- `GET /v1/operator/moderation/cases` and `GET .../{case_id}` — queue and full append-only case audit history.
+- `POST .../{case_id}/start-review` and `POST .../{case_id}/decision` — tenant-scoped human moderation.
 - `GET /v1/{customer|professional}/moderation/notices` and `GET .../appeals` — author-only notices and appeal history.
 - `POST /v1/{customer|professional}/moderation/cases/{case_id}/appeals` — affected-author appeal submission.
 - `GET /v1/operator/moderation/appeals`, `POST .../{appeal_id}/assign`, and `POST .../{appeal_id}/decision` — independent appeal review.
