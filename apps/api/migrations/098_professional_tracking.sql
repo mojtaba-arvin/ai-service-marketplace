@@ -93,7 +93,34 @@ CREATE INDEX IF NOT EXISTS professional_tracking_access_audit_order_idx
 
 CREATE TABLE IF NOT EXISTS professional_arrival_buckets (
     tenant_id text NOT NULL CHECK (length(btrim(tenant_id)) BETWEEN 1 AND 120),
-    market_code text NOT NULL CHECK (market_code ~ '^[A-Z]{2,8}$'),
+    market_code text NOT NULL CHECK (market_code ~ '^[A-Z]{2,8} NOT NULL CHECK (length(btrim(category_code)) BETWEEN 1 AND 120),
+    region_key text NOT NULL CHECK (length(btrim(region_key)) BETWEEN 1 AND 256),
+    region_code text,
+    city_code text,
+    area_code text,
+    scheduled_hour timestamptz NOT NULL,
+    market_timezone text NOT NULL CHECK (length(btrim(market_timezone)) BETWEEN 1 AND 120),
+    source_version text NOT NULL CHECK (length(btrim(source_version)) BETWEEN 1 AND 64),
+    consent_policy_version text NOT NULL CHECK (length(btrim(consent_policy_version)) BETWEEN 1 AND 64),
+    observation_count bigint NOT NULL DEFAULT 0 CHECK (observation_count >= 0),
+    duration_sum_seconds bigint NOT NULL DEFAULT 0 CHECK (duration_sum_seconds >= 0),
+    duration_min_seconds bigint,
+    duration_max_seconds bigint,
+    last_observed_at timestamptz NOT NULL,
+    updated_at timestamptz NOT NULL DEFAULT transaction_timestamp(),
+    PRIMARY KEY (tenant_id, market_code, traffic_class, category_code, region_key, scheduled_hour, source_version, consent_policy_version),
+    CHECK (
+        (observation_count = 0 AND duration_sum_seconds = 0 AND duration_min_seconds IS NULL AND duration_max_seconds IS NULL)
+        OR
+        (observation_count > 0 AND duration_min_seconds IS NOT NULL AND duration_max_seconds IS NOT NULL
+            AND duration_min_seconds >= 0 AND duration_max_seconds >= duration_min_seconds)
+    )
+);
+
+CREATE INDEX IF NOT EXISTS professional_arrival_buckets_lookup_idx
+    ON professional_arrival_buckets(tenant_id, market_code, traffic_class, category_code, region_key, scheduled_hour DESC);
+),
+    traffic_class text NOT NULL CHECK (traffic_class IN ('production', 'demo', 'test')),
     category_code text NOT NULL CHECK (length(btrim(category_code)) BETWEEN 1 AND 120),
     region_key text NOT NULL CHECK (length(btrim(region_key)) BETWEEN 1 AND 256),
     region_code text,
