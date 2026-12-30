@@ -193,13 +193,19 @@ func (s *Store) DecideModerationAppeal(ctx context.Context, actor Actor, appealI
 	if err!=nil{return ModerationAppealQueueItem{},err}
 	defer tx.Rollback(ctx)
 	if err=authorizeOperatorTx(ctx,tx,actor,Resource{TenantID:actor.TenantID},ActionTrustReviewAppeal);err!=nil{return ModerationAppealQueueItem{},err}
-	appeal,caseRecord,err:=scanModerationAppealWithCase(tx.QueryRow(ctx,moderationAppealCaseSelect+`
-		WHERE a.id=$1 AND a.tenant_id=$2 FOR UPDATE OF a,c
-	`,appealID,actor.TenantID))
-	if errors.Is(err,pgx.ErrNoRows){return ModerationAppealQueueItem{},ErrModerationAppealNotFound}
+	var caseID string
+	if err=tx.QueryRow(ctx,`SELECT case_id FROM trust_moderation_appeals WHERE id=$1 AND tenant_id=$2`,appealID,actor.TenantID).Scan(&caseID);errors.Is(err,pgx.ErrNoRows){
+		return ModerationAppealQueueItem{},ErrModerationAppealNotFound
+	}else if err!=nil{return ModerationAppealQueueItem{},err}
+	var policyVersion string
+	if err=tx.QueryRow(ctx,`SELECT policy_version FROM trust_moderation_cases WHERE id=$1 AND tenant_id=$2`,caseID,actor.TenantID).Scan(&policyVersion);errors.Is(err,pgx.ErrNoRows){
+		return ModerationAppealQueueItem{},ErrModerationCaseNotFound
+	}else if err!=nil{return ModerationAppealQueueItem{},err}
+	policy,_,_,err:=loadModerationPolicyTx(ctx,tx,actor.TenantID,policyVersion,false)
 	if err!=nil{return ModerationAppealQueueItem{},err}
-	policy,_,_,err:=loadModerationPolicyTx(ctx,tx,actor.TenantID,caseRecord.PolicyVersion,false)
+	appeal,caseRecord,err:=lockModerationAppealAndCaseTx(ctx,tx,actor.TenantID,appealID)
 	if err!=nil{return ModerationAppealQueueItem{},err}
+	if caseRecord.PolicyVersion!=policyVersion{return ModerationAppealQueueItem{},ErrModerationConflict}
 	previousVersion:=caseRecord.DecisionVersion
 	nextAppeal,nextCase,err:=moderationdomain.DecideAppeal(appeal,caseRecord,policy,actor.SubjectID,decision,reasonCode,reasonDetail)
 	if err!=nil{return ModerationAppealQueueItem{},err}
