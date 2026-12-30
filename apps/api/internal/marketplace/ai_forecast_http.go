@@ -3,13 +3,14 @@ package marketplace
 import (
 	"errors"
 	"net/http"
+	"net/url"
 	"strings"
 )
 
 const aiProductForecastPath = "/v1/operator/ai/forecasts"
 
-func parseAIProductForecastQuery(query map[string][]string) (AIProductForecastInput, error) {
-	values := make(map[string][]string, len(query))
+func parseAIProductForecastQuery(query url.Values) (AIProductForecastInput, error) {
+	values := make(url.Values, len(query))
 	for key, entries := range query {
 		if key == "category_code" {
 			if len(entries) != 1 {
@@ -25,16 +26,8 @@ func parseAIProductForecastQuery(query map[string][]string) (AIProductForecastIn
 	}
 	return AIProductForecastInput{
 		DispatchForecastInput: input,
-		CategoryCode: strings.TrimSpace(categoryQueryValue(query)),
+		CategoryCode: strings.TrimSpace(query.Get("category_code")),
 	}, nil
-}
-
-func categoryQueryValue(query map[string][]string) string {
-	values := query["category_code"]
-	if len(values) != 1 {
-		return ""
-	}
-	return strings.TrimSpace(values[0])
 }
 
 func (h *Handler) serveAIProductForecasts(w http.ResponseWriter, r *http.Request) bool {
