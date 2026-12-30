@@ -1,0 +1,169 @@
+package marketplace
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"regexp"
+	"strings"
+	"time"
+)
+
+var (
+	ErrProfessionalTrackingPolicyUnconfigured = errors.New("professional tracking policy is unconfigured")
+	ErrProfessionalTrackingInputInvalid       = errors.New("professional tracking input is invalid")
+)
+
+const (
+	ProfessionalTrackingConsentPurpose              = "professional_location_tracking"
+	ProfessionalTrackingReasonEligible               = "eligible"
+	ProfessionalTrackingReasonPolicyNotEffective     = "policy_not_effective"
+	ProfessionalTrackingReasonCoordinatesInvalid    = "coordinates_invalid"
+	ProfessionalTrackingReasonAccuracyOutOfPolicy    = "accuracy_out_of_policy"
+	ProfessionalTrackingReasonTimestampFuture       = "timestamp_future"
+	ProfessionalTrackingReasonUpdateStale           = "location_update_stale"
+	ProfessionalTrackingReasonUpdateOutOfOrder       = "location_update_out_of_order"
+)
+
+var (
+	professionalTrackingPolicyIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._:-]{0,79}$`)
+	professionalTrackingMarketPattern   = regexp.MustCompile(`^[A-Z]{2,8}$`)
+	professionalTrackingLocalePattern   = regexp.MustCompile(`^[a-z]{2,3}(-[A-Z]{2})?$`)
+	professionalTrackingVersionPattern  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+	maxProfessionalTrackingSeconds      = int64(1<<63-1) / int64(time.Second)
+)
+
+// ProfessionalTrackingPolicy is adopter-supplied. The repository deliberately
+// provides no retention, freshness, accuracy, legal-basis, or jurisdiction
+// defaults. A policy is unusable until its approval provenance is explicit.
+type ProfessionalTrackingPolicy struct {
+	PolicyID             string    `json:"policy_id"`
+	Version              string    `json:"version"`
+	MarketCode           string    `json:"market_code"`
+	Locale               string    `json:"locale"`
+	EffectiveAt          time.Time `json:"effective_at"`
+	ApprovedBy           string    `json:"approved_by"`
+	EvidenceRef          string    `json:"evidence_ref"`
+	FreshnessSeconds     int64     `json:"freshness_seconds"`
+	RetentionSeconds     int64     `json:"retention_seconds"`
+	MaxClockSkewSeconds  int64     `json:"max_clock_skew_seconds"`
+	MaxAccuracyMeters    float64   `json:"max_accuracy_meters"`
+}
+
+type ProfessionalLocationPoint struct {
+	Latitude      float64
+	Longitude     float64
+	AccuracyMeters float64
+	CapturedAt    time.Time
+}
+
+type ProfessionalTrackingDecision struct {
+	Eligible  bool
+	Reason    string
+	ExpiresAt time.Time
+}
+
+// ParseProfessionalTrackingPolicy rejects unknown, duplicate, or trailing
+// fields so a misspelled retention/freshness control cannot weaken the policy.
+func ParseProfessionalTrackingPolicy(data []byte) (ProfessionalTrackingPolicy, error) {
+	if len(bytes.TrimSpace(data)) == 0 {
+		return ProfessionalTrackingPolicy{}, ErrProfessionalTrackingPolicyUnconfigured
+	}
+	if err := rejectDuplicateIdentityPolicyKeys(data); err != nil {
+		return ProfessionalTrackingPolicy{}, fmt.Errorf("%w: invalid policy document", ErrProfessionalTrackingPolicyUnconfigured)
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	var policy ProfessionalTrackingPolicy
+	if err := decoder.Decode(&policy); err != nil {
+		return ProfessionalTrackingPolicy{}, fmt.Errorf("%w: invalid policy document", ErrProfessionalTrackingPolicyUnconfigured)
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return ProfessionalTrackingPolicy{}, fmt.Errorf("%w: trailing policy data", ErrProfessionalTrackingPolicyUnconfigured)
+	}
+	if err := ValidateProfessionalTrackingPolicy(policy); err != nil {
+		return ProfessionalTrackingPolicy{}, err
+	}
+	return policy, nil
+}
+
+func ValidateProfessionalTrackingPolicy(policy ProfessionalTrackingPolicy) error {
+	if !professionalTrackingPolicyIDPattern.MatchString(strings.TrimSpace(policy.PolicyID)) ||
+		!professionalTrackingVersionPattern.MatchString(strings.TrimSpace(policy.Version)) ||
+		!professionalTrackingMarketPattern.MatchString(policy.MarketCode) ||
+		!professionalTrackingLocalePattern.MatchString(policy.Locale) ||
+		policy.EffectiveAt.IsZero() ||
+		strings.TrimSpace(policy.ApprovedBy) == "" || len(policy.ApprovedBy) > 120 ||
+		strings.TrimSpace(policy.EvidenceRef) == "" || len(policy.EvidenceRef) > 500 ||
+		policy.FreshnessSeconds <= 0 ||
+		policy.RetentionSeconds < policy.FreshnessSeconds ||
+		policy.MaxClockSkewSeconds < 0 ||
+		policy.FreshnessSeconds > maxProfessionalTrackingSeconds ||
+		policy.RetentionSeconds > maxProfessionalTrackingSeconds ||
+		policy.MaxClockSkewSeconds > maxProfessionalTrackingSeconds ||
+		math.IsNaN(policy.MaxAccuracyMeters) || math.IsInf(policy.MaxAccuracyMeters, 0) ||
+		policy.MaxAccuracyMeters <= 0 {
+		return ErrProfessionalTrackingPolicyUnconfigured
+	}
+	return nil
+}
+
+// EvaluateProfessionalLocationUpdate is deterministic and side-effect free.
+// It never stores or returns coordinates; callers must encrypt accepted points
+// and keep only the returned reason/expiry metadata in ordinary logs.
+func EvaluateProfessionalLocationUpdate(
+	policy ProfessionalTrackingPolicy,
+	point ProfessionalLocationPoint,
+	databaseNow time.Time,
+	lastCapturedAt *time.Time,
+) (ProfessionalTrackingDecision, error) {
+	if err := ValidateProfessionalTrackingPolicy(policy); err != nil {
+		return ProfessionalTrackingDecision{}, err
+	}
+	if databaseNow.IsZero() || point.CapturedAt.IsZero() {
+		return ProfessionalTrackingDecision{}, ErrProfessionalTrackingInputInvalid
+	}
+	decision := ProfessionalTrackingDecision{Reason: ProfessionalTrackingReasonEligible}
+	now := databaseNow.UTC()
+	capturedAt := point.CapturedAt.UTC()
+	if now.Before(policy.EffectiveAt.UTC()) {
+		decision.Eligible = false
+		decision.Reason = ProfessionalTrackingReasonPolicyNotEffective
+		return decision, nil
+	}
+	if math.IsNaN(point.Latitude) || math.IsInf(point.Latitude, 0) ||
+		math.IsNaN(point.Longitude) || math.IsInf(point.Longitude, 0) ||
+		point.Latitude < -90 || point.Latitude > 90 ||
+		point.Longitude < -180 || point.Longitude > 180 {
+		decision.Eligible = false
+		decision.Reason = ProfessionalTrackingReasonCoordinatesInvalid
+		return decision, nil
+	}
+	if math.IsNaN(point.AccuracyMeters) || math.IsInf(point.AccuracyMeters, 0) ||
+		point.AccuracyMeters <= 0 || point.AccuracyMeters > policy.MaxAccuracyMeters {
+		decision.Eligible = false
+		decision.Reason = ProfessionalTrackingReasonAccuracyOutOfPolicy
+		return decision, nil
+	}
+	if capturedAt.After(now.Add(time.Duration(policy.MaxClockSkewSeconds) * time.Second)) {
+		decision.Eligible = false
+		decision.Reason = ProfessionalTrackingReasonTimestampFuture
+		return decision, nil
+	}
+	if capturedAt.Before(now.Add(-time.Duration(policy.FreshnessSeconds) * time.Second)) {
+		decision.Eligible = false
+		decision.Reason = ProfessionalTrackingReasonUpdateStale
+		return decision, nil
+	}
+	if lastCapturedAt != nil && !lastCapturedAt.IsZero() && !capturedAt.After(lastCapturedAt.UTC()) {
+		decision.Eligible = false
+		decision.Reason = ProfessionalTrackingReasonUpdateOutOfOrder
+		return decision, nil
+	}
+	decision.Eligible = true
+	decision.ExpiresAt = now.Add(time.Duration(policy.RetentionSeconds) * time.Second)
+	return decision, nil
+}
