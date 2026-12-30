@@ -1,3 +1,12 @@
+func TestProfessionalTrackingSupportGrantActionIsNarrowlyGrantable(t *testing.T) {
+	if !validOperatorGrantAction(ActionProfessionalTrackingSupportGrant) {
+		t.Fatal("professional tracking support grant must be an allowlisted operator action")
+	}
+	if validOperatorGrantAction(Action("professional_tracking:support:read")) {
+		t.Fatal("unregistered tracking action must remain denied")
+	}
+}
+
 package marketplace
 
 import (
