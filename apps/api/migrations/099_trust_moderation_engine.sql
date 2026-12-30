@@ -115,6 +115,11 @@ CREATE TABLE IF NOT EXISTS trust_moderation_appeals (
         (status='upheld' AND decision='uphold') OR
         (status='reversed' AND decision='reverse') OR
         status IN ('pending','assigned')
+    ),
+    CHECK (
+        assigned_reviewer_identity_id IS NULL OR
+        (assigned_reviewer_identity_id<>appellant_identity_id
+            AND assigned_reviewer_identity_id<>original_moderator_identity_id)
     )
 );
 
@@ -178,6 +183,10 @@ BEGIN
         RAISE EXCEPTION 'approved moderation policy identity and document are immutable';
     END IF;
     IF NEW.status IS DISTINCT FROM OLD.status THEN
+        IF NOT ((OLD.status='draft' AND NEW.status='approved') OR
+                (OLD.status='approved' AND NEW.status='retired')) THEN
+            RAISE EXCEPTION 'moderation policy status transition is not permitted';
+        END IF;
         IF NOT EXISTS (
             SELECT 1 FROM trust_moderation_policy_events e
             WHERE e.tenant_id=OLD.tenant_id AND e.policy_version=OLD.version
@@ -187,6 +196,11 @@ BEGIN
         ) THEN
             RAISE EXCEPTION 'moderation policy status change requires append-only approval evidence';
         END IF;
+    ELSIF NEW.approved_by_identity_id IS DISTINCT FROM OLD.approved_by_identity_id
+       OR NEW.approved_at IS DISTINCT FROM OLD.approved_at
+       OR NEW.retired_by_identity_id IS DISTINCT FROM OLD.retired_by_identity_id
+       OR NEW.retired_at IS DISTINCT FROM OLD.retired_at THEN
+        RAISE EXCEPTION 'moderation policy approval fields require a status transition';
     END IF;
     RETURN NEW;
 END $$;
@@ -222,6 +236,9 @@ BEGIN
         'reason_code',NEW.reason_code,'reason_detail',NEW.reason_detail,
         'decision_version',NEW.decision_version
     );
+    IF before_state IS NOT DISTINCT FROM after_state AND NEW.updated_at IS DISTINCT FROM OLD.updated_at THEN
+        RAISE EXCEPTION 'moderation case timestamp cannot change without a state transition';
+    END IF;
     IF before_state IS DISTINCT FROM after_state THEN
         IF NOT EXISTS (
             SELECT 1 FROM trust_moderation_case_events e
@@ -261,6 +278,9 @@ BEGIN
         'decision',NEW.decision,'decision_reason_code',NEW.decision_reason_code,
         'decision_reason',NEW.decision_reason
     );
+    IF before_state IS NOT DISTINCT FROM after_state AND NEW.updated_at IS DISTINCT FROM OLD.updated_at THEN
+        RAISE EXCEPTION 'moderation appeal timestamp cannot change without a state transition';
+    END IF;
     IF before_state IS DISTINCT FROM after_state THEN
         IF NOT EXISTS (
             SELECT 1 FROM trust_moderation_case_events e
