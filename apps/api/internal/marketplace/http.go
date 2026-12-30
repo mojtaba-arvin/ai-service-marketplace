@@ -28,6 +28,7 @@ type Handler struct {
  InvoiceCorrectionEvidenceResolver InvoiceCorrectionEvidenceResolver
  Referrals ReferralAttributor
  Consent *consent.Service
+	ProfessionalTracking professionalTrackingHTTPService
  NotificationPreferences notifications.TransactionalPreferenceStore
  TestModeRole Role
  TestModeIdentityID string
@@ -70,6 +71,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request) {
  if h.serveIdentityPrivacy(w,r) { return }
  if h.serveNotificationPreferences(w,r) { return }
  if h.serveConsent(w,r) { return }
+	if h.serveProfessionalTracking(w,r) { return }
  if h.serveProfessionalAcademy(w,r) { return }
  if h.serveTrustCredentials(w,r) { return }
   if h.serveOrderReviews(w,r) { return }

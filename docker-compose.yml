@@ -66,5 +66,21 @@ services:
       timeout: 3s
       retries: 3
 
+
+  professional-tracking-retention-worker:
+    profiles: ["professional-tracking-retention"]
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    entrypoint: ["/app/professional-tracking-retention-worker"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgres://marketplace:marketplace@postgres:5432/marketplace?sslmode=disable}
+      PROFESSIONAL_TRACKING_CLEANUP_EXECUTE: ${PROFESSIONAL_TRACKING_CLEANUP_EXECUTE:-false}
+      PROFESSIONAL_TRACKING_CLEANUP_BATCH_LIMIT: ${PROFESSIONAL_TRACKING_CLEANUP_BATCH_LIMIT:-100}
+    restart: "no"
+
 volumes:
   postgres_data:

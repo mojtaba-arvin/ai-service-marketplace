@@ -93,6 +93,10 @@ func (h *Handler) consentTenantID(r *http.Request) string {
 }
 
 func (h *Handler) consentActor(r *http.Request) (consent.Actor, error) {
+	return h.consentActorForPurpose(r, "")
+}
+
+func (h *Handler) consentActorForPurpose(r *http.Request, purpose string) (consent.Actor, error) {
 	principal, err := h.principal(r)
 	if err != nil {
 		return consent.Actor{}, err
@@ -101,13 +105,20 @@ func (h *Handler) consentActor(r *http.Request) (consent.Actor, error) {
 	if tenantID == "" {
 		return consent.Actor{}, consent.ErrInvalidRequest
 	}
+	role := RoleCustomer
+	if purpose == consent.PurposeProfessionalLocationTracking {
+		role = RoleProfessional
+	}
 	if h.TestMode {
+		if h.TestModeRole != "" && h.TestModeRole != role {
+			return consent.Actor{}, consent.ErrUnauthorized
+		}
 		return consent.Actor{TenantID: tenantID, IdentityID: principal.IdentityID}, nil
 	}
 	if h.Store == nil {
 		return consent.Actor{}, consent.ErrUnauthorized
 	}
-	actor, err := h.Store.ResolveActor(r.Context(), principal.IdentityID, tenantID, RoleCustomer)
+	actor, err := h.Store.ResolveActor(r.Context(), principal.IdentityID, tenantID, role)
 	if err != nil {
 		return consent.Actor{}, consent.ErrUnauthorized
 	}
@@ -162,7 +173,7 @@ func (h *Handler) consentMarketAvailableWithContext(ctx context.Context, scope c
 }
 
 func (h *Handler) getConsentPolicy(w http.ResponseWriter, r *http.Request) {
-	actor, err := h.consentActor(r)
+	actor, err := h.consentActorForPurpose(r, r.URL.Query().Get("purpose"))
 	if err != nil {
 		h.writeConsentError(w, err)
 		return
@@ -187,7 +198,7 @@ func (h *Handler) getConsentPolicy(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) getCurrentConsent(w http.ResponseWriter, r *http.Request) {
-	actor, err := h.consentActor(r)
+	actor, err := h.consentActorForPurpose(r, r.URL.Query().Get("purpose"))
 	if err != nil {
 		h.writeConsentError(w, err)
 		return
@@ -216,14 +227,14 @@ func (h *Handler) getCurrentConsent(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) grantConsent(w http.ResponseWriter, r *http.Request) {
-	actor, err := h.consentActor(r)
-	if err != nil {
-		h.writeConsentError(w, err)
+	var command consent.GrantCommand
+	if err := decodeConsentJSON(w, r, &command); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid consent request")
 		return
 	}
-	var command consent.GrantCommand
-	if err = decodeConsentJSON(w, r, &command); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid consent request")
+	actor, err := h.consentActorForPurpose(r, command.Purpose)
+	if err != nil {
+		h.writeConsentError(w, err)
 		return
 	}
 	command.IdempotencyKey = strings.TrimSpace(r.Header.Get("Idempotency-Key"))

@@ -74,6 +74,7 @@ var operatorGrantableActions = map[Action]struct{}{
 	ActionFinanceTaxConfigApprove:          {},
 	ActionDispatchCapacityManage:           {},
 	ActionSupportKnowledgePlatformManage:    {},
+	ActionProfessionalTrackingSupportGrant: {},
 }
 
 func validOperatorGrantAction(action Action) bool {

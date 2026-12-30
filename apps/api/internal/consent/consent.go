@@ -13,6 +13,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 var (
@@ -26,7 +28,18 @@ var (
 	ErrNotFound = errors.New("consent record not found")
 )
 
-const GrantSourceCustomerExplicit = "customer_explicit"
+const (
+	GrantSourceCustomerExplicit = "customer_explicit"
+	GrantSourceProfessionalExplicit = "professional_explicit"
+	PurposeProfessionalLocationTracking = "professional_location_tracking"
+)
+
+func expectedGrantSourceForPurpose(purpose string) string {
+	if purpose == PurposeProfessionalLocationTracking {
+		return GrantSourceProfessionalExplicit
+	}
+	return GrantSourceCustomerExplicit
+}
 
 type PolicyStatus string
 
@@ -207,7 +220,7 @@ func (c Consent) ActiveFor(scope Scope, subjectID string, policy Policy, now tim
 		c.MarketID == scope.MarketID && c.Locale == scope.Locale && c.Purpose == scope.Purpose &&
 		c.PolicyVersion == policy.Version && c.PolicyPublishedAt.Equal(policy.PublishedAt) && c.DocumentSHA256 == policy.DocumentSHA256 &&
 		!c.GrantedAt.Before(policy.PublishedAt) &&
-		c.GrantActorID == subjectID && c.GrantSource == GrantSourceCustomerExplicit &&
+		c.GrantActorID == subjectID && c.GrantSource == expectedGrantSourceForPurpose(scope.Purpose) &&
 		!c.GrantedAt.IsZero() && !c.GrantedAt.After(now) && c.RevokedAt == nil &&
 		c.RevokedBy == "" && c.RevocationReason == ""
 }
@@ -220,6 +233,12 @@ type Repository interface {
 	Revoke(context.Context, Scope, string, string, string, string, time.Time, string, string) (Consent, bool, error)
 	Current(context.Context, Scope, string) (Consent, error)
 	Events(context.Context, Scope, string) ([]Event, error)
+}
+
+// TransactionalRepository exposes the current consent projection under the
+// caller's transaction so a consequential operation can serialize with revoke.
+type TransactionalRepository interface {
+	CurrentTx(context.Context, pgx.Tx, Scope, string) (Consent, error)
 }
 
 type GrantCommand struct {
@@ -252,9 +271,10 @@ func (s Service) now() time.Time {
 	return time.Now().UTC()
 }
 
-// Grant records only the authenticated customer's explicit consent. Subject
-// and tenant are derived from Actor; callers cannot grant on behalf of another
-// identity through this public customer boundary.
+// Grant records explicit consent from the authenticated subject. The dedicated
+// professional location purpose requires a professional membership; every
+// other purpose remains customer-only. Subject and tenant are derived from
+// Actor, and the repository verifies the matching active membership.
 func (s Service) Grant(ctx context.Context, actor Actor, command GrantCommand) (Consent, bool, error) {
 	if !actor.valid() || s.Policies == nil || s.Repository == nil ||
 		!marketPattern.MatchString(command.MarketID) ||
@@ -284,7 +304,7 @@ func (s Service) Grant(ctx context.Context, actor Actor, command GrantCommand) (
 		PolicyPublishedAt: policy.PublishedAt,
 		DocumentSHA256: policy.DocumentSHA256,
 		GrantActorID: actor.IdentityID,
-		GrantSource: GrantSourceCustomerExplicit,
+		GrantSource: expectedGrantSourceForPurpose(command.Purpose),
 		GrantedAt: now,
 	}
 	hash, err := requestHash(struct {
@@ -295,7 +315,7 @@ func (s Service) Grant(ctx context.Context, actor Actor, command GrantCommand) (
 		DocumentSHA256 string
 		GrantActorID string
 		GrantSource string
-	}{scope, actor.IdentityID, policy.Version, policy.PublishedAt, policy.DocumentSHA256, actor.IdentityID, GrantSourceCustomerExplicit})
+	}{scope, actor.IdentityID, policy.Version, policy.PublishedAt, policy.DocumentSHA256, actor.IdentityID, expectedGrantSourceForPurpose(command.Purpose)})
 	if err != nil {
 		return Consent{}, false, err
 	}
@@ -380,6 +400,34 @@ func (s Service) Require(ctx context.Context, scope Scope, subjectID string) (Co
 		return Consent{}, ErrConsentRequired
 	}
 	return consent, nil
+}
+
+// RequireTx revalidates the current policy and locks the subject's current
+// consent projection in the caller's transaction. The lock makes a concurrent
+// revoke linearize either before this operation (denied) or after it commits.
+func (s Service) RequireTx(ctx context.Context, tx pgx.Tx, scope Scope, subjectID string) (Consent, error) {
+	if tx == nil || !scope.valid() || !validIdentifier(subjectID) || s.Policies == nil || s.Repository == nil {
+		return Consent{}, ErrInvalidRequest
+	}
+	policy, err := s.CurrentPolicy(ctx, scope)
+	if err != nil {
+		return Consent{}, err
+	}
+	repository, ok := s.Repository.(TransactionalRepository)
+	if !ok {
+		return Consent{}, ErrPolicyUnavailable
+	}
+	current, err := repository.CurrentTx(ctx, tx, scope, subjectID)
+	if errors.Is(err, ErrNotFound) {
+		return Consent{}, ErrConsentRequired
+	}
+	if err != nil {
+		return Consent{}, err
+	}
+	if !current.ActiveFor(scope, subjectID, policy, s.now()) {
+		return Consent{}, ErrConsentRequired
+	}
+	return current, nil
 }
 
 func requestHash(value any) (string, error) {

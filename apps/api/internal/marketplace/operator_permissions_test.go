@@ -13,6 +13,15 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+func TestProfessionalTrackingSupportGrantActionIsNarrowlyGrantable(t *testing.T) {
+	if !validOperatorGrantAction(ActionProfessionalTrackingSupportGrant) {
+		t.Fatal("professional tracking support grant must be an allowlisted operator action")
+	}
+	if validOperatorGrantAction(Action("professional_tracking:support:read")) {
+		t.Fatal("unregistered tracking action must remain denied")
+	}
+}
+
 func TestOperatorPermissionGrantLifecycleAndRevocationLockPostgres(t *testing.T) {
 	dsn := os.Getenv("TEST_DATABASE_URL")
 	if dsn == "" {

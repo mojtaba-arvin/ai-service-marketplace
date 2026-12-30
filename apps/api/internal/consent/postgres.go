@@ -95,13 +95,13 @@ func uniqueConflict(err error) bool {
 }
 
 // Grant appends the immutable grant event and creates its current projection in
-// one transaction. The membership row is locked and must still be an active
-// customer membership at grant time.
+// one transaction. The membership row is locked and must still be active with
+// the role required by the exact consent purpose.
 func (r *PostgresRepository) Grant(ctx context.Context, consent Consent, idempotencyKey, requestSHA256 string) (Consent, bool, error) {
 	scope := Scope{TenantID: consent.TenantID, MarketID: consent.MarketID, Locale: consent.Locale, Purpose: consent.Purpose}
 	if r == nil || r.DB == nil || !scope.valid() || !validIdentifier(consent.SubjectID) ||
 		!validIdentifier(consent.GrantActorID) || consent.GrantActorID != consent.SubjectID ||
-		consent.GrantSource != GrantSourceCustomerExplicit || !versionPattern.MatchString(consent.PolicyVersion) ||
+		consent.GrantSource != expectedGrantSourceForPurpose(consent.Purpose) || !versionPattern.MatchString(consent.PolicyVersion) ||
 		!digestPattern.MatchString(consent.DocumentSHA256) || consent.PolicyPublishedAt.IsZero() ||
 		consent.GrantedAt.IsZero() || consent.GrantedAt.Before(consent.PolicyPublishedAt) ||
 		!validIdempotencyKey(idempotencyKey) || !digestPattern.MatchString(requestSHA256) {
@@ -114,12 +114,16 @@ func (r *PostgresRepository) Grant(ctx context.Context, consent Consent, idempot
 	}
 	defer tx.Rollback(ctx)
 
+	membershipRole := "customer"
+	if consent.Purpose == PurposeProfessionalLocationTracking {
+		membershipRole = "professional"
+	}
 	var membershipID string
 	err = tx.QueryRow(ctx, `
 		SELECT id FROM identity_memberships
-		WHERE identity_id=$1 AND tenant_id=$2 AND role='customer' AND status='active'
+		WHERE identity_id=$1 AND tenant_id=$2 AND role=$3 AND status='active'
 		FOR SHARE
-	`, consent.SubjectID, consent.TenantID).Scan(&membershipID)
+	`, consent.SubjectID, consent.TenantID, membershipRole).Scan(&membershipID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Consent{}, false, ErrUnauthorized
 	}
@@ -328,6 +332,24 @@ func (r *PostgresRepository) Current(ctx context.Context, scope Scope, subjectID
 		WHERE tenant_id=$1 AND subject_identity_id=$2 AND market_id=$3 AND locale=$4 AND purpose=$5
 		ORDER BY granted_at DESC, id DESC
 		LIMIT 1
+	`, scope.TenantID, subjectID, scope.MarketID, scope.Locale, scope.Purpose))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Consent{}, ErrNotFound
+	}
+	return value, err
+}
+
+// CurrentTx locks the latest consent projection for the caller's transaction.
+func (r *PostgresRepository) CurrentTx(ctx context.Context, tx pgx.Tx, scope Scope, subjectID string) (Consent, error) {
+	if r == nil || r.DB == nil || tx == nil || !scope.valid() || !validIdentifier(subjectID) {
+		return Consent{}, ErrInvalidRequest
+	}
+	value, err := scanConsent(tx.QueryRow(ctx, `SELECT `+consentColumns+`
+		FROM consent_grants
+		WHERE tenant_id=$1 AND subject_identity_id=$2 AND market_id=$3 AND locale=$4 AND purpose=$5
+		ORDER BY granted_at DESC, id DESC
+		LIMIT 1
+		FOR SHARE
 	`, scope.TenantID, subjectID, scope.MarketID, scope.Locale, scope.Purpose))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Consent{}, ErrNotFound
