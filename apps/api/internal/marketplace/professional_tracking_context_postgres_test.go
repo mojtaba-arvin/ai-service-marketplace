@@ -94,7 +94,7 @@ func TestGetProfessionalTrackingOrderContextUsesCurrentTenantAssignmentAndLifecy
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO dispatch_offers(id,round_id,order_id,provider_id,start_at,end_at,timezone,status,expires_at)
 		VALUES($1,$2,$3,$4,$5,$6,'UTC','offered',$7)
-	`, offerID, roundID, orderID, profile.ID, scheduledAt, scheduledAt.Add(time.Hour), now.Add(2*time.Hour)); err != nil {
+	`, offerID, roundID, orderID, profile.ID, scheduledAt, scheduledAt.Add(time.Hour), scheduledAt.Add(-time.Minute)); err != nil {
 		t.Fatalf("insert dispatch offer: %v", err)
 	}
 	if _, err := pool.Exec(ctx, "UPDATE dispatch_offers SET status='accepted',decided_at=now() WHERE id=$1", offerID); err != nil {
