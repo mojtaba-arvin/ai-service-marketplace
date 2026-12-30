@@ -133,7 +133,9 @@ func TestBuildAIProductForecastBundleSuppressesInsufficientDemandSample(t *testi
 	bundle := BuildAIProductForecastBundle(input, "Asia/Muscat", demand.ServiceFrom, demand.ServiceTo, demand.ObservedTo, &demand, "", time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC))
 	if bundle.Forecasts[0].Status != "unavailable" ||
 		!containsString(bundle.Forecasts[0].ReasonCodes, "insufficient_sample_size_or_high_variability") ||
-		bundle.Forecasts[0].Estimate != nil {
+		bundle.Forecasts[0].Estimate != nil ||
+		bundle.Forecasts[0].Uncertainty.DemandSampleSize != 0 ||
+		bundle.Forecasts[0].Confidence != "unknown" {
 		t.Fatalf("low-confidence sample must not produce an estimate: %#v", bundle.Forecasts[0])
 	}
 }
@@ -181,7 +183,9 @@ func TestBuildAIProductForecastBundleSuppressesStaleDemandWatermark(t *testing.T
 	bundle := BuildAIProductForecastBundle(input, "Asia/Muscat", demand.ServiceFrom, demand.ServiceTo, demand.ObservedTo, &demand, "", time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC))
 	if bundle.Forecasts[0].Status != "unavailable" ||
 		!containsString(bundle.Forecasts[0].ReasonCodes, "demand_event_time_watermark_stale") ||
-		bundle.Forecasts[0].Estimate != nil {
+		bundle.Forecasts[0].Estimate != nil ||
+		bundle.Forecasts[0].Uncertainty.DemandSampleSize != 0 ||
+		bundle.Forecasts[0].Confidence != "unknown" {
 		t.Fatalf("stale demand watermark must suppress the proxy: %#v", bundle.Forecasts[0])
 	}
 }
