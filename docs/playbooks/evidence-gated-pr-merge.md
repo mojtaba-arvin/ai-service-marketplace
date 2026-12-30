@@ -17,6 +17,8 @@ Before merging, the implementer must verify all of the following against the exa
 5. The selected merge method is allowed by the active ruleset. Never force-push, bypass a ruleset, dismiss a required check, or merge a stale head.
 6. The PR description records exact test commands, outcomes, CI run links, limitations and any skipped checks. A skipped check is not a pass.
 
+The `merge-method-guard` workflow independently inspects every PR commit's author, committer, parent count and message whenever the PR is opened, synchronized, reopened, edited, or its Auto-merge setting is enabled/disabled. It fails closed when commit inventory or metadata cannot be read. If an active Auto-merge request uses `squash` while a bot-authored or bot-committed base-branch synchronization merge commit is present, disable that Auto-merge request and select the history-preserving `merge` method. Ordinary PRs and compatible `merge`/`rebase` settings remain unrestricted. The workflow is an advisory check until its exact context is added to the protected `main` ruleset through the configured Gateway and verified by read-back.
+
 If a check becomes stale or the head changes, re-run/re-check the affected gates before merging.
 
 ## Merge method and generated attribution
