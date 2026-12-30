@@ -249,6 +249,127 @@ CREATE TRIGGER professional_tracking_access_audit_no_truncate
     BEFORE TRUNCATE ON professional_tracking_access_audit
     FOR EACH STATEMENT EXECUTE FUNCTION reject_professional_tracking_access_audit_mutation();
 
+CREATE TABLE IF NOT EXISTS professional_arrival_observations (
+    id text PRIMARY KEY CHECK (length(btrim(id)) BETWEEN 1 AND 120),
+    tenant_id text NOT NULL CHECK (length(btrim(tenant_id)) BETWEEN 1 AND 120),
+    order_id text NOT NULL CHECK (length(btrim(order_id)) BETWEEN 1 AND 120),
+    assignment_id text NOT NULL CHECK (length(btrim(assignment_id)) BETWEEN 1 AND 120),
+    professional_identity_id text NOT NULL REFERENCES phone_identities(id) ON DELETE RESTRICT,
+    consent_id text NOT NULL,
+    market_code text NOT NULL CHECK (market_code ~ '^[A-Z]{2,8}
+    tenant_id text NOT NULL CHECK (length(btrim(tenant_id)) BETWEEN 1 AND 120),
+    market_code text NOT NULL CHECK (market_code ~ '^[A-Z]{2,8}$'),
+    traffic_class text NOT NULL CHECK (traffic_class IN ('production', 'demo', 'test')),
+    category_code text NOT NULL CHECK (length(btrim(category_code)) BETWEEN 1 AND 120),
+    region_key text NOT NULL CHECK (length(btrim(region_key)) BETWEEN 1 AND 256),
+    region_code text,
+    city_code text,
+    area_code text,
+    scheduled_hour timestamptz NOT NULL,
+    market_timezone text NOT NULL CHECK (length(btrim(market_timezone)) BETWEEN 1 AND 120),
+    source_version text NOT NULL CHECK (length(btrim(source_version)) BETWEEN 1 AND 64),
+    consent_policy_version text NOT NULL CHECK (length(btrim(consent_policy_version)) BETWEEN 1 AND 64),
+    observation_count bigint NOT NULL DEFAULT 0 CHECK (observation_count >= 0),
+    duration_sum_seconds bigint NOT NULL DEFAULT 0 CHECK (duration_sum_seconds >= 0),
+    duration_min_seconds bigint,
+    duration_max_seconds bigint,
+    last_observed_at timestamptz NOT NULL,
+    updated_at timestamptz NOT NULL DEFAULT transaction_timestamp(),
+    PRIMARY KEY (tenant_id, market_code, traffic_class, category_code, region_key, scheduled_hour, source_version, consent_policy_version),
+    CHECK (
+        (observation_count = 0 AND duration_sum_seconds = 0 AND duration_min_seconds IS NULL AND duration_max_seconds IS NULL)
+        OR
+        (observation_count > 0 AND duration_min_seconds IS NOT NULL AND duration_max_seconds IS NOT NULL
+            AND duration_min_seconds >= 0 AND duration_max_seconds >= duration_min_seconds)
+    )
+);
+
+CREATE INDEX IF NOT EXISTS professional_arrival_buckets_lookup_idx
+    ON professional_arrival_buckets(tenant_id, market_code, traffic_class, category_code, region_key, scheduled_hour DESC);
+),
+    traffic_class text NOT NULL CHECK (traffic_class IN ('production', 'demo', 'test')),
+    category_code text NOT NULL CHECK (length(btrim(category_code)) BETWEEN 1 AND 120),
+    region_key text NOT NULL CHECK (length(btrim(region_key)) BETWEEN 1 AND 256),
+    scheduled_hour timestamptz NOT NULL,
+    market_timezone text NOT NULL CHECK (length(btrim(market_timezone)) BETWEEN 1 AND 120),
+    source_version text NOT NULL CHECK (length(btrim(source_version)) BETWEEN 1 AND 64),
+    consent_policy_version text NOT NULL CHECK (length(btrim(consent_policy_version)) BETWEEN 1 AND 64),
+    observed_at timestamptz NOT NULL,
+    duration_seconds bigint NOT NULL CHECK (duration_seconds >= 0),
+    expires_at timestamptz NOT NULL,
+    idempotency_key_hash char(64) NOT NULL CHECK (idempotency_key_hash ~ '^[a-f0-9]{64}
+    tenant_id text NOT NULL CHECK (length(btrim(tenant_id)) BETWEEN 1 AND 120),
+    market_code text NOT NULL CHECK (market_code ~ '^[A-Z]{2,8}$'),
+    traffic_class text NOT NULL CHECK (traffic_class IN ('production', 'demo', 'test')),
+    category_code text NOT NULL CHECK (length(btrim(category_code)) BETWEEN 1 AND 120),
+    region_key text NOT NULL CHECK (length(btrim(region_key)) BETWEEN 1 AND 256),
+    region_code text,
+    city_code text,
+    area_code text,
+    scheduled_hour timestamptz NOT NULL,
+    market_timezone text NOT NULL CHECK (length(btrim(market_timezone)) BETWEEN 1 AND 120),
+    source_version text NOT NULL CHECK (length(btrim(source_version)) BETWEEN 1 AND 64),
+    consent_policy_version text NOT NULL CHECK (length(btrim(consent_policy_version)) BETWEEN 1 AND 64),
+    observation_count bigint NOT NULL DEFAULT 0 CHECK (observation_count >= 0),
+    duration_sum_seconds bigint NOT NULL DEFAULT 0 CHECK (duration_sum_seconds >= 0),
+    duration_min_seconds bigint,
+    duration_max_seconds bigint,
+    last_observed_at timestamptz NOT NULL,
+    updated_at timestamptz NOT NULL DEFAULT transaction_timestamp(),
+    PRIMARY KEY (tenant_id, market_code, traffic_class, category_code, region_key, scheduled_hour, source_version, consent_policy_version),
+    CHECK (
+        (observation_count = 0 AND duration_sum_seconds = 0 AND duration_min_seconds IS NULL AND duration_max_seconds IS NULL)
+        OR
+        (observation_count > 0 AND duration_min_seconds IS NOT NULL AND duration_max_seconds IS NOT NULL
+            AND duration_min_seconds >= 0 AND duration_max_seconds >= duration_min_seconds)
+    )
+);
+
+CREATE INDEX IF NOT EXISTS professional_arrival_buckets_lookup_idx
+    ON professional_arrival_buckets(tenant_id, market_code, traffic_class, category_code, region_key, scheduled_hour DESC);
+),
+    request_fingerprint char(64) NOT NULL CHECK (request_fingerprint ~ '^[a-f0-9]{64}
+    tenant_id text NOT NULL CHECK (length(btrim(tenant_id)) BETWEEN 1 AND 120),
+    market_code text NOT NULL CHECK (market_code ~ '^[A-Z]{2,8}$'),
+    traffic_class text NOT NULL CHECK (traffic_class IN ('production', 'demo', 'test')),
+    category_code text NOT NULL CHECK (length(btrim(category_code)) BETWEEN 1 AND 120),
+    region_key text NOT NULL CHECK (length(btrim(region_key)) BETWEEN 1 AND 256),
+    region_code text,
+    city_code text,
+    area_code text,
+    scheduled_hour timestamptz NOT NULL,
+    market_timezone text NOT NULL CHECK (length(btrim(market_timezone)) BETWEEN 1 AND 120),
+    source_version text NOT NULL CHECK (length(btrim(source_version)) BETWEEN 1 AND 64),
+    consent_policy_version text NOT NULL CHECK (length(btrim(consent_policy_version)) BETWEEN 1 AND 64),
+    observation_count bigint NOT NULL DEFAULT 0 CHECK (observation_count >= 0),
+    duration_sum_seconds bigint NOT NULL DEFAULT 0 CHECK (duration_sum_seconds >= 0),
+    duration_min_seconds bigint,
+    duration_max_seconds bigint,
+    last_observed_at timestamptz NOT NULL,
+    updated_at timestamptz NOT NULL DEFAULT transaction_timestamp(),
+    PRIMARY KEY (tenant_id, market_code, traffic_class, category_code, region_key, scheduled_hour, source_version, consent_policy_version),
+    CHECK (
+        (observation_count = 0 AND duration_sum_seconds = 0 AND duration_min_seconds IS NULL AND duration_max_seconds IS NULL)
+        OR
+        (observation_count > 0 AND duration_min_seconds IS NOT NULL AND duration_max_seconds IS NOT NULL
+            AND duration_min_seconds >= 0 AND duration_max_seconds >= duration_min_seconds)
+    )
+);
+
+CREATE INDEX IF NOT EXISTS professional_arrival_buckets_lookup_idx
+    ON professional_arrival_buckets(tenant_id, market_code, traffic_class, category_code, region_key, scheduled_hour DESC);
+),
+    outbox_event_id bigint NOT NULL UNIQUE REFERENCES outbox_events(id) ON DELETE RESTRICT,
+    created_at timestamptz NOT NULL DEFAULT transaction_timestamp(),
+    FOREIGN KEY (tenant_id, consent_id)
+        REFERENCES consent_grants(tenant_id, id) ON DELETE RESTRICT,
+    UNIQUE (tenant_id, order_id, assignment_id),
+    CHECK (expires_at > observed_at)
+);
+
+CREATE INDEX IF NOT EXISTS professional_arrival_observations_expiry_idx
+    ON professional_arrival_observations(expires_at);
+
 CREATE TABLE IF NOT EXISTS professional_arrival_buckets (
     tenant_id text NOT NULL CHECK (length(btrim(tenant_id)) BETWEEN 1 AND 120),
     market_code text NOT NULL CHECK (market_code ~ '^[A-Z]{2,8}$'),
