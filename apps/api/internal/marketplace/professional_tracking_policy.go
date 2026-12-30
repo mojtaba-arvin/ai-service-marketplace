@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/consent"
 )
 
 var (
@@ -18,7 +20,7 @@ var (
 )
 
 const (
-	ProfessionalTrackingConsentPurpose              = "professional_location_tracking"
+	ProfessionalTrackingConsentPurpose              = consent.PurposeProfessionalLocationTracking
 	ProfessionalTrackingReasonEligible               = "eligible"
 	ProfessionalTrackingReasonPolicyNotEffective     = "policy_not_effective"
 	ProfessionalTrackingReasonCoordinatesInvalid    = "coordinates_invalid"
