@@ -1,6 +1,7 @@
 package marketplace
 
 import (
+	"net/url"
 	"testing"
 	"time"
 
@@ -130,5 +131,32 @@ func TestBuildAIProductForecastBundleSuppressesInsufficientDemandSample(t *testi
 		!containsString(bundle.Forecasts[0].ReasonCodes, "insufficient_sample_size_or_high_variability") ||
 		bundle.Forecasts[0].Estimate != nil {
 		t.Fatalf("low-confidence sample must not produce an estimate: %#v", bundle.Forecasts[0])
+	}
+}
+
+func TestParseAIProductForecastQueryRejectsUnknownAndAmbiguousFields(t *testing.T) {
+	query := url.Values{
+		"market_code": {"OM"},
+		"region_code": {"region-1"},
+		"as_of_day": {"2026-12-29"},
+		"horizon_days": {"3"},
+		"category_code": {"cleaning"},
+	}
+	input, err := parseAIProductForecastQuery(query)
+	if err != nil {
+		t.Fatalf("valid forecast query rejected: %v", err)
+	}
+	if input.MarketCode != "OM" || input.RegionCode != "region-1" ||
+		input.HorizonDays != 3 || input.CategoryCode != "cleaning" {
+		t.Fatalf("forecast query fields were not preserved: %#v", input)
+	}
+	query["unexpected"] = []string{"value"}
+	if _, err = parseAIProductForecastQuery(query); err == nil {
+		t.Fatal("unknown query parameters must be rejected")
+	}
+	delete(query, "unexpected")
+	query["category_code"] = []string{"cleaning", "repairs"}
+	if _, err = parseAIProductForecastQuery(query); err == nil {
+		t.Fatal("ambiguous category filters must be rejected")
 	}
 }
