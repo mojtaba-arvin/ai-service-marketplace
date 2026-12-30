@@ -13,864 +13,6 @@
   "x-contract-status": "initial-source-snapshot",
   "x-last-reviewed-commit": "5843d9ab6069945bba919c4dffeeea28444b4cad",
   "paths": {
-    "/v1/operator/moderation/policies": {
-      "get": {
-        "tags": [
-          "Trust & Safety"
-        ],
-        "summary": "List tenant-approved moderation policy versions",
-        "operationId": "list_moderation_policies",
-        "security": [
-          {
-            "bearerAuth": []
-          },
-          {
-            "cookieAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Tenant-scoped policy versions, including draft and retired records.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ModerationPolicyList"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "Trust & Safety"
-        ],
-        "summary": "Create an adopter-authored moderation policy draft",
-        "operationId": "create_moderation_policy",
-        "security": [
-          {
-            "bearerAuth": []
-          },
-          {
-            "cookieAuth": []
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": "A policy is unusable until explicitly approved by an operator with policy:manage.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ModerationPolicyResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ModerationPolicyCreateRequest"
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/operator/moderation/policies/{version}/approve": {
-      "post": {
-        "tags": [
-          "Trust & Safety"
-        ],
-        "summary": "Approve an immutable moderation policy version",
-        "operationId": "approve_moderation_policy",
-        "security": [
-          {
-            "bearerAuth": []
-          },
-          {
-            "cookieAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Approval makes the exact policy document available to new moderation reports.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ModerationPolicyResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        },
-        "parameters": [
-          {
-            "name": "version",
-            "in": "path",
-            "required": true,
-            "description": "Adopter-supplied policy version.",
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            }
-          }
-        ]
-      }
-    },
-    "/v1/operator/moderation/policies/{version}/retire": {
-      "post": {
-        "tags": [
-          "Trust & Safety"
-        ],
-        "summary": "Retire a moderation policy version",
-        "operationId": "retire_moderation_policy",
-        "security": [
-          {
-            "bearerAuth": []
-          },
-          {
-            "cookieAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Retirement prevents new cases from using the version; existing cases retain their immutable policy reference.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ModerationPolicyResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        },
-        "parameters": [
-          {
-            "name": "version",
-            "in": "path",
-            "required": true,
-            "description": "Adopter-supplied policy version.",
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            }
-          }
-        ]
-      }
-    },
-    "/v1/operator/moderation/cases": {
-      "get": {
-        "tags": [
-          "Trust & Safety"
-        ],
-        "summary": "List the tenant-scoped moderation queue",
-        "operationId": "list_moderation_cases",
-        "security": [
-          {
-            "bearerAuth": []
-          },
-          {
-            "cookieAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Returns reported and in-review cases with immutable source snapshots and report provenance.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ModerationCaseList"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        }
-      }
-    },
-    "/v1/operator/moderation/cases/{case_id}/start-review": {
-      "post": {
-        "tags": [
-          "Trust & Safety"
-        ],
-        "summary": "Move a reported case into human review",
-        "operationId": "start_moderation_case_review",
-        "security": [
-          {
-            "bearerAuth": []
-          },
-          {
-            "cookieAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Requires the tenant-scoped trust:reviews:moderate grant and records an append-only transition.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ModerationCaseResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        },
-        "parameters": [
-          {
-            "name": "case_id",
-            "in": "path",
-            "required": true,
-            "description": "Moderation case identifier.",
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            }
-          }
-        ]
-      }
-    },
-    "/v1/operator/moderation/cases/{case_id}/decision": {
-      "post": {
-        "tags": [
-          "Trust & Safety"
-        ],
-        "summary": "Apply a policy-defined human moderation action",
-        "operationId": "decide_moderation_case",
-        "security": [
-          {
-            "bearerAuth": []
-          },
-          {
-            "cookieAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Action and reason codes must exist in the case's immutable approved policy version. The source record is not rewritten or deleted.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ModerationCaseResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        },
-        "parameters": [
-          {
-            "name": "case_id",
-            "in": "path",
-            "required": true,
-            "description": "Moderation case identifier.",
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ModerationDecisionRequest"
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/operator/moderation/appeals": {
-      "get": {
-        "tags": [
-          "Trust & Safety"
-        ],
-        "summary": "List pending independent moderation appeals",
-        "operationId": "list_moderation_appeals",
-        "security": [
-          {
-            "bearerAuth": []
-          },
-          {
-            "cookieAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Includes source context and the decision version under appeal for authorized reviewers.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ModerationAppealQueue"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        }
-      }
-    },
-    "/v1/operator/moderation/appeals/{appeal_id}/assign": {
-      "post": {
-        "tags": [
-          "Trust & Safety"
-        ],
-        "summary": "Assign an appeal to an independent authorized reviewer",
-        "operationId": "assign_moderation_appeal",
-        "security": [
-          {
-            "bearerAuth": []
-          },
-          {
-            "cookieAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The reviewer must have the tenant-scoped trust:reviews:appeal grant and differ from the appellant and original moderator.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ModerationAppealResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        },
-        "parameters": [
-          {
-            "name": "appeal_id",
-            "in": "path",
-            "required": true,
-            "description": "Moderation appeal identifier.",
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ModerationAppealAssignmentRequest"
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/operator/moderation/appeals/{appeal_id}/decision": {
-      "post": {
-        "tags": [
-          "Trust & Safety"
-        ],
-        "summary": "Decide an assigned moderation appeal",
-        "operationId": "decide_moderation_appeal",
-        "security": [
-          {
-            "bearerAuth": []
-          },
-          {
-            "cookieAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Only the assigned independent reviewer can uphold or reverse. Advancing a decision version supersedes stale appeals without imposing a fixed appeal count.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ModerationAppealResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        },
-        "parameters": [
-          {
-            "name": "appeal_id",
-            "in": "path",
-            "required": true,
-            "description": "Moderation appeal identifier.",
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ModerationAppealDecisionRequest"
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/{author_role}/moderation/reports": {
-      "post": {
-        "tags": [
-          "Trust & Safety"
-        ],
-        "summary": "Report tenant-scoped user-generated content",
-        "operationId": "create_moderation_report",
-        "security": [
-          {
-            "bearerAuth": []
-          },
-          {
-            "cookieAuth": []
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": "The source snapshot and author identity are resolved by a trusted source-module adapter; clients cannot supply or rewrite provenance.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ModerationCaseResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        },
-        "parameters": [
-          {
-            "name": "author_role",
-            "in": "path",
-            "required": true,
-            "description": "Authenticated content author role.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "customer",
-                "professional"
-              ]
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ModerationReportRequest"
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/{author_role}/moderation/notices": {
-      "get": {
-        "tags": [
-          "Trust & Safety"
-        ],
-        "summary": "List moderation notices for the affected author",
-        "operationId": "list_moderation_notices",
-        "security": [
-          {
-            "bearerAuth": []
-          },
-          {
-            "cookieAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Returns only notices for the authenticated author's own content and indicates whether the approved policy permits an appeal.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ModerationNoticeList"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        },
-        "parameters": [
-          {
-            "name": "author_role",
-            "in": "path",
-            "required": true,
-            "description": "Authenticated content author role.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "customer",
-                "professional"
-              ]
-            }
-          }
-        ]
-      }
-    },
-    "/v1/{author_role}/moderation/appeals": {
-      "get": {
-        "tags": [
-          "Trust & Safety"
-        ],
-        "summary": "List the authenticated author's appeal history",
-        "operationId": "list_author_moderation_appeals",
-        "security": [
-          {
-            "bearerAuth": []
-          },
-          {
-            "cookieAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Includes pending, assigned, upheld, reversed, and superseded appeal outcomes.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ModerationAuthorAppealList"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        },
-        "parameters": [
-          {
-            "name": "author_role",
-            "in": "path",
-            "required": true,
-            "description": "Authenticated content author role.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "customer",
-                "professional"
-              ]
-            }
-          }
-        ]
-      }
-    },
-    "/v1/{author_role}/moderation/cases/{case_id}/appeals": {
-      "post": {
-        "tags": [
-          "Trust & Safety"
-        ],
-        "summary": "Submit an appeal as the affected content author",
-        "operationId": "submit_moderation_appeal",
-        "security": [
-          {
-            "bearerAuth": []
-          },
-          {
-            "cookieAuth": []
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": "Appeal availability is controlled by the approved policy version; the original moderator cannot decide the appeal.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ModerationAuthorAppealResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        },
-        "parameters": [
-          {
-            "name": "author_role",
-            "in": "path",
-            "required": true,
-            "description": "Authenticated content author role.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "customer",
-                "professional"
-              ]
-            }
-          },
-          {
-            "name": "case_id",
-            "in": "path",
-            "required": true,
-            "description": "Moderation case identifier.",
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ModerationAppealRequest"
-              }
-            }
-          }
-        }
-      }
-    },
     "/healthz": {
       "get": {
         "summary": "Process liveness",
@@ -17577,6 +16719,864 @@
           }
         }
       }
+    },
+    "/v1/operator/moderation/policies": {
+      "get": {
+        "tags": [
+          "Trust & Safety"
+        ],
+        "summary": "List tenant-approved moderation policy versions",
+        "operationId": "list_moderation_policies",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tenant-scoped policy versions, including draft and retired records.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModerationPolicyList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Trust & Safety"
+        ],
+        "summary": "Create an adopter-authored moderation policy draft",
+        "operationId": "create_moderation_policy",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "A policy is unusable until explicitly approved by an operator with policy:manage.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModerationPolicyResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModerationPolicyCreateRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/operator/moderation/policies/{version}/approve": {
+      "post": {
+        "tags": [
+          "Trust & Safety"
+        ],
+        "summary": "Approve an immutable moderation policy version",
+        "operationId": "approve_moderation_policy",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Approval makes the exact policy document available to new moderation reports.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModerationPolicyResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "parameters": [
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "description": "Adopter-supplied policy version.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ]
+      }
+    },
+    "/v1/operator/moderation/policies/{version}/retire": {
+      "post": {
+        "tags": [
+          "Trust & Safety"
+        ],
+        "summary": "Retire a moderation policy version",
+        "operationId": "retire_moderation_policy",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Retirement prevents new cases from using the version; existing cases retain their immutable policy reference.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModerationPolicyResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "parameters": [
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "description": "Adopter-supplied policy version.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ]
+      }
+    },
+    "/v1/operator/moderation/cases": {
+      "get": {
+        "tags": [
+          "Trust & Safety"
+        ],
+        "summary": "List the tenant-scoped moderation queue",
+        "operationId": "list_moderation_cases",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Returns reported and in-review cases with immutable source snapshots and report provenance.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModerationCaseList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/v1/operator/moderation/cases/{case_id}/start-review": {
+      "post": {
+        "tags": [
+          "Trust & Safety"
+        ],
+        "summary": "Move a reported case into human review",
+        "operationId": "start_moderation_case_review",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Requires the tenant-scoped trust:reviews:moderate grant and records an append-only transition.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModerationCaseResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "parameters": [
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "description": "Moderation case identifier.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ]
+      }
+    },
+    "/v1/operator/moderation/cases/{case_id}/decision": {
+      "post": {
+        "tags": [
+          "Trust & Safety"
+        ],
+        "summary": "Apply a policy-defined human moderation action",
+        "operationId": "decide_moderation_case",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Action and reason codes must exist in the case's immutable approved policy version. The source record is not rewritten or deleted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModerationCaseResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "parameters": [
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "description": "Moderation case identifier.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModerationDecisionRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/operator/moderation/appeals": {
+      "get": {
+        "tags": [
+          "Trust & Safety"
+        ],
+        "summary": "List pending independent moderation appeals",
+        "operationId": "list_moderation_appeals",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Includes source context and the decision version under appeal for authorized reviewers.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModerationAppealQueue"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/v1/operator/moderation/appeals/{appeal_id}/assign": {
+      "post": {
+        "tags": [
+          "Trust & Safety"
+        ],
+        "summary": "Assign an appeal to an independent authorized reviewer",
+        "operationId": "assign_moderation_appeal",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The reviewer must have the tenant-scoped trust:reviews:appeal grant and differ from the appellant and original moderator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModerationAppealResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "parameters": [
+          {
+            "name": "appeal_id",
+            "in": "path",
+            "required": true,
+            "description": "Moderation appeal identifier.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModerationAppealAssignmentRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/operator/moderation/appeals/{appeal_id}/decision": {
+      "post": {
+        "tags": [
+          "Trust & Safety"
+        ],
+        "summary": "Decide an assigned moderation appeal",
+        "operationId": "decide_moderation_appeal",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Only the assigned independent reviewer can uphold or reverse. Advancing a decision version supersedes stale appeals without imposing a fixed appeal count.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModerationAppealResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "parameters": [
+          {
+            "name": "appeal_id",
+            "in": "path",
+            "required": true,
+            "description": "Moderation appeal identifier.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModerationAppealDecisionRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/{author_role}/moderation/reports": {
+      "post": {
+        "tags": [
+          "Trust & Safety"
+        ],
+        "summary": "Report tenant-scoped user-generated content",
+        "operationId": "create_moderation_report",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "The source snapshot and author identity are resolved by a trusted source-module adapter; clients cannot supply or rewrite provenance.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModerationCaseResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "parameters": [
+          {
+            "name": "author_role",
+            "in": "path",
+            "required": true,
+            "description": "Authenticated content author role.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "customer",
+                "professional"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModerationReportRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/{author_role}/moderation/notices": {
+      "get": {
+        "tags": [
+          "Trust & Safety"
+        ],
+        "summary": "List moderation notices for the affected author",
+        "operationId": "list_moderation_notices",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Returns only notices for the authenticated author's own content and indicates whether the approved policy permits an appeal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModerationNoticeList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "parameters": [
+          {
+            "name": "author_role",
+            "in": "path",
+            "required": true,
+            "description": "Authenticated content author role.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "customer",
+                "professional"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "/v1/{author_role}/moderation/appeals": {
+      "get": {
+        "tags": [
+          "Trust & Safety"
+        ],
+        "summary": "List the authenticated author's appeal history",
+        "operationId": "list_author_moderation_appeals",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Includes pending, assigned, upheld, reversed, and superseded appeal outcomes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModerationAuthorAppealList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "parameters": [
+          {
+            "name": "author_role",
+            "in": "path",
+            "required": true,
+            "description": "Authenticated content author role.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "customer",
+                "professional"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "/v1/{author_role}/moderation/cases/{case_id}/appeals": {
+      "post": {
+        "tags": [
+          "Trust & Safety"
+        ],
+        "summary": "Submit an appeal as the affected content author",
+        "operationId": "submit_moderation_appeal",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Appeal availability is controlled by the approved policy version; the original moderator cannot decide the appeal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModerationAuthorAppealResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "parameters": [
+          {
+            "name": "author_role",
+            "in": "path",
+            "required": true,
+            "description": "Authenticated content author role.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "customer",
+                "professional"
+              ]
+            }
+          },
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "description": "Moderation case identifier.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModerationAppealRequest"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -17600,751 +17600,6 @@
       }
     },
     "schemas": {
-      "ModerationAction": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "code": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
-          },
-          "disposition": {
-            "type": "string",
-            "enum": [
-              "unchanged",
-              "limited",
-              "hidden"
-            ]
-          }
-        },
-        "required": [
-          "code",
-          "disposition"
-        ]
-      },
-      "ModerationPolicy": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "version": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 64
-          },
-          "reason_codes": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
-            },
-            "minItems": 1
-          },
-          "actions": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ModerationAction"
-            },
-            "minItems": 1
-          },
-          "appeals_enabled": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "version",
-          "reason_codes",
-          "actions",
-          "appeals_enabled"
-        ]
-      },
-      "ModerationPolicyCreateRequest": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "policy": {
-            "$ref": "#/components/schemas/ModerationPolicy"
-          }
-        },
-        "required": [
-          "policy"
-        ]
-      },
-      "ModerationPolicyRecord": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "version": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "draft",
-              "approved",
-              "retired"
-            ]
-          },
-          "policy": {
-            "$ref": "#/components/schemas/ModerationPolicy"
-          },
-          "policy_sha256": {
-            "type": "string",
-            "pattern": "^[0-9a-f]{64}$"
-          },
-          "created_by_identity_id": {
-            "type": "string"
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "approved_by_identity_id": {
-            "type": "string"
-          },
-          "approved_at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "retired_by_identity_id": {
-            "type": "string"
-          },
-          "retired_at": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "required": [
-          "id",
-          "version",
-          "status",
-          "policy",
-          "policy_sha256",
-          "created_by_identity_id",
-          "created_at"
-        ]
-      },
-      "ModerationPolicyResponse": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "policy": {
-            "$ref": "#/components/schemas/ModerationPolicyRecord"
-          }
-        },
-        "required": [
-          "policy"
-        ]
-      },
-      "ModerationPolicyList": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "policies": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ModerationPolicyRecord"
-            }
-          }
-        },
-        "required": [
-          "policies"
-        ]
-      },
-      "ModerationReportRequest": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "source_type": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
-          },
-          "source_id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200
-          },
-          "policy_version": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 64
-          },
-          "reason_code": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 64
-          },
-          "reason_detail": {
-            "type": "string"
-          },
-          "evidence_refs": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1
-            }
-          }
-        },
-        "required": [
-          "source_type",
-          "source_id",
-          "policy_version",
-          "reason_code"
-        ]
-      },
-      "ModerationReport": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "reporter_identity_id": {
-            "type": "string"
-          },
-          "reason_code": {
-            "type": "string"
-          },
-          "reason_detail": {
-            "type": "string"
-          },
-          "evidence_refs": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "required": [
-          "id",
-          "reporter_identity_id",
-          "reason_code",
-          "created_at"
-        ]
-      },
-      "ModerationCase": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "source_type": {
-            "type": "string"
-          },
-          "source_id": {
-            "type": "string"
-          },
-          "source_version": {
-            "type": "string"
-          },
-          "source_hash": {
-            "type": "string",
-            "pattern": "^[0-9a-f]{64}$"
-          },
-          "source_snapshot": {
-            "type": "object",
-            "additionalProperties": true
-          },
-          "source_author_identity_id": {
-            "type": "string"
-          },
-          "policy_version": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "reported",
-              "under_review",
-              "actioned",
-              "dismissed"
-            ]
-          },
-          "action_code": {
-            "type": "string"
-          },
-          "disposition": {
-            "type": "string",
-            "enum": [
-              "unchanged",
-              "limited",
-              "hidden"
-            ]
-          },
-          "moderator_identity_id": {
-            "type": "string"
-          },
-          "reason_code": {
-            "type": "string"
-          },
-          "reason_detail": {
-            "type": "string"
-          },
-          "decision_version": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "reports": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ModerationReport"
-            }
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "updated_at": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "required": [
-          "id",
-          "source_type",
-          "source_id",
-          "source_version",
-          "source_hash",
-          "source_snapshot",
-          "source_author_identity_id",
-          "policy_version",
-          "status",
-          "disposition",
-          "decision_version",
-          "reports",
-          "created_at",
-          "updated_at"
-        ]
-      },
-      "ModerationCaseList": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "cases": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ModerationCase"
-            }
-          }
-        },
-        "required": [
-          "cases"
-        ]
-      },
-      "ModerationCaseResponse": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "case": {
-            "$ref": "#/components/schemas/ModerationCase"
-          }
-        },
-        "required": [
-          "case"
-        ]
-      },
-      "ModerationDecisionRequest": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "action_code": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 64
-          },
-          "reason_code": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 64
-          },
-          "reason_detail": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "action_code",
-          "reason_code"
-        ]
-      },
-      "ModerationAuthorNotice": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "case_id": {
-            "type": "string"
-          },
-          "source_type": {
-            "type": "string"
-          },
-          "source_id": {
-            "type": "string"
-          },
-          "policy_version": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "actioned",
-              "dismissed"
-            ]
-          },
-          "action_code": {
-            "type": "string"
-          },
-          "disposition": {
-            "type": "string",
-            "enum": [
-              "unchanged",
-              "limited",
-              "hidden"
-            ]
-          },
-          "reason_code": {
-            "type": "string"
-          },
-          "reason_detail": {
-            "type": "string"
-          },
-          "appeal_available": {
-            "type": "boolean"
-          },
-          "updated_at": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "required": [
-          "case_id",
-          "source_type",
-          "source_id",
-          "policy_version",
-          "status",
-          "disposition",
-          "appeal_available",
-          "updated_at"
-        ]
-      },
-      "ModerationNoticeList": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "notices": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ModerationAuthorNotice"
-            }
-          }
-        },
-        "required": [
-          "notices"
-        ]
-      },
-      "ModerationAppealRequest": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "reason_code": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 64
-          },
-          "reason": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "required": [
-          "reason_code",
-          "reason"
-        ]
-      },
-      "ModerationAuthorAppeal": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "case_id": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "pending",
-              "assigned",
-              "upheld",
-              "reversed",
-              "superseded"
-            ]
-          },
-          "reason_code": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "decision": {
-            "type": "string"
-          },
-          "decision_reason_code": {
-            "type": "string"
-          },
-          "decision_reason": {
-            "type": "string"
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "assigned_at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "decided_at": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "required": [
-          "id",
-          "case_id",
-          "status",
-          "reason_code",
-          "reason",
-          "created_at"
-        ]
-      },
-      "ModerationAuthorAppealList": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "appeals": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ModerationAuthorAppeal"
-            }
-          }
-        },
-        "required": [
-          "appeals"
-        ]
-      },
-      "ModerationAppealQueueItem": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "case_id": {
-            "type": "string"
-          },
-          "case_decision_version": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "appellant_identity_id": {
-            "type": "string"
-          },
-          "original_moderator_identity_id": {
-            "type": "string"
-          },
-          "assigned_reviewer_identity_id": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "pending",
-              "assigned",
-              "upheld",
-              "reversed",
-              "superseded"
-            ]
-          },
-          "reason_code": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "source_type": {
-            "type": "string"
-          },
-          "source_id": {
-            "type": "string"
-          },
-          "source_version": {
-            "type": "string"
-          },
-          "source_hash": {
-            "type": "string",
-            "pattern": "^[0-9a-f]{64}$"
-          },
-          "source_snapshot": {
-            "type": "object",
-            "additionalProperties": true
-          },
-          "source_author_identity_id": {
-            "type": "string"
-          },
-          "policy_version": {
-            "type": "string"
-          },
-          "case_status": {
-            "type": "string",
-            "enum": [
-              "actioned",
-              "dismissed"
-            ]
-          },
-          "action_code": {
-            "type": "string"
-          },
-          "disposition": {
-            "type": "string",
-            "enum": [
-              "unchanged",
-              "limited",
-              "hidden"
-            ]
-          },
-          "moderator_reason_code": {
-            "type": "string"
-          },
-          "moderator_reason_detail": {
-            "type": "string"
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "assigned_at": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "required": [
-          "id",
-          "case_id",
-          "case_decision_version",
-          "appellant_identity_id",
-          "original_moderator_identity_id",
-          "status",
-          "reason_code",
-          "reason",
-          "source_type",
-          "source_id",
-          "source_version",
-          "source_hash",
-          "source_snapshot",
-          "source_author_identity_id",
-          "policy_version",
-          "case_status",
-          "disposition",
-          "created_at"
-        ]
-      },
-      "ModerationAppealQueue": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "appeals": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ModerationAppealQueueItem"
-            }
-          }
-        },
-        "required": [
-          "appeals"
-        ]
-      },
-      "ModerationAppealResponse": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "appeal": {
-            "$ref": "#/components/schemas/ModerationAppealQueueItem"
-          }
-        },
-        "required": [
-          "appeal"
-        ]
-      },
-      "ModerationAuthorAppealResponse": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "appeal": {
-            "$ref": "#/components/schemas/ModerationAuthorAppeal"
-          }
-        },
-        "required": [
-          "appeal"
-        ]
-      },
-      "ModerationAppealAssignmentRequest": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "assigned_reviewer_identity_id": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "required": [
-          "assigned_reviewer_identity_id"
-        ]
-      },
-      "ModerationAppealDecisionRequest": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "decision": {
-            "type": "string",
-            "enum": [
-              "uphold",
-              "reverse"
-            ]
-          },
-          "reason_code": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 64
-          },
-          "reason_detail": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "required": [
-          "decision",
-          "reason_code",
-          "reason_detail"
-        ]
-      },
-      "ModerationAppealStatusResponse": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "appeal": {
-            "$ref": "#/components/schemas/ModerationAppealQueueItem"
-          }
-        },
-        "required": [
-          "appeal"
-        ]
-      },
       "Error": {
         "type": "object",
         "required": [
@@ -26714,6 +25969,751 @@
             "type": "boolean"
           }
         }
+      },
+      "ModerationAction": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+          },
+          "disposition": {
+            "type": "string",
+            "enum": [
+              "unchanged",
+              "limited",
+              "hidden"
+            ]
+          }
+        },
+        "required": [
+          "code",
+          "disposition"
+        ]
+      },
+      "ModerationPolicy": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "reason_codes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+            },
+            "minItems": 1
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModerationAction"
+            },
+            "minItems": 1
+          },
+          "appeals_enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "version",
+          "reason_codes",
+          "actions",
+          "appeals_enabled"
+        ]
+      },
+      "ModerationPolicyCreateRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "policy": {
+            "$ref": "#/components/schemas/ModerationPolicy"
+          }
+        },
+        "required": [
+          "policy"
+        ]
+      },
+      "ModerationPolicyRecord": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "approved",
+              "retired"
+            ]
+          },
+          "policy": {
+            "$ref": "#/components/schemas/ModerationPolicy"
+          },
+          "policy_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "created_by_identity_id": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "approved_by_identity_id": {
+            "type": "string"
+          },
+          "approved_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "retired_by_identity_id": {
+            "type": "string"
+          },
+          "retired_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "status",
+          "policy",
+          "policy_sha256",
+          "created_by_identity_id",
+          "created_at"
+        ]
+      },
+      "ModerationPolicyResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "policy": {
+            "$ref": "#/components/schemas/ModerationPolicyRecord"
+          }
+        },
+        "required": [
+          "policy"
+        ]
+      },
+      "ModerationPolicyList": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "policies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModerationPolicyRecord"
+            }
+          }
+        },
+        "required": [
+          "policies"
+        ]
+      },
+      "ModerationReportRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "source_type": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+          },
+          "source_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "policy_version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "reason_code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "reason_detail": {
+            "type": "string"
+          },
+          "evidence_refs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "required": [
+          "source_type",
+          "source_id",
+          "policy_version",
+          "reason_code"
+        ]
+      },
+      "ModerationReport": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "reporter_identity_id": {
+            "type": "string"
+          },
+          "reason_code": {
+            "type": "string"
+          },
+          "reason_detail": {
+            "type": "string"
+          },
+          "evidence_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "reporter_identity_id",
+          "reason_code",
+          "created_at"
+        ]
+      },
+      "ModerationCase": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "source_type": {
+            "type": "string"
+          },
+          "source_id": {
+            "type": "string"
+          },
+          "source_version": {
+            "type": "string"
+          },
+          "source_hash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "source_snapshot": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "source_author_identity_id": {
+            "type": "string"
+          },
+          "policy_version": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "reported",
+              "under_review",
+              "actioned",
+              "dismissed"
+            ]
+          },
+          "action_code": {
+            "type": "string"
+          },
+          "disposition": {
+            "type": "string",
+            "enum": [
+              "unchanged",
+              "limited",
+              "hidden"
+            ]
+          },
+          "moderator_identity_id": {
+            "type": "string"
+          },
+          "reason_code": {
+            "type": "string"
+          },
+          "reason_detail": {
+            "type": "string"
+          },
+          "decision_version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reports": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModerationReport"
+            }
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "source_type",
+          "source_id",
+          "source_version",
+          "source_hash",
+          "source_snapshot",
+          "source_author_identity_id",
+          "policy_version",
+          "status",
+          "disposition",
+          "decision_version",
+          "reports",
+          "created_at",
+          "updated_at"
+        ]
+      },
+      "ModerationCaseList": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "cases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModerationCase"
+            }
+          }
+        },
+        "required": [
+          "cases"
+        ]
+      },
+      "ModerationCaseResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "case": {
+            "$ref": "#/components/schemas/ModerationCase"
+          }
+        },
+        "required": [
+          "case"
+        ]
+      },
+      "ModerationDecisionRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "action_code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "reason_code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "reason_detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action_code",
+          "reason_code"
+        ]
+      },
+      "ModerationAuthorNotice": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "case_id": {
+            "type": "string"
+          },
+          "source_type": {
+            "type": "string"
+          },
+          "source_id": {
+            "type": "string"
+          },
+          "policy_version": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "actioned",
+              "dismissed"
+            ]
+          },
+          "action_code": {
+            "type": "string"
+          },
+          "disposition": {
+            "type": "string",
+            "enum": [
+              "unchanged",
+              "limited",
+              "hidden"
+            ]
+          },
+          "reason_code": {
+            "type": "string"
+          },
+          "reason_detail": {
+            "type": "string"
+          },
+          "appeal_available": {
+            "type": "boolean"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "case_id",
+          "source_type",
+          "source_id",
+          "policy_version",
+          "status",
+          "disposition",
+          "appeal_available",
+          "updated_at"
+        ]
+      },
+      "ModerationNoticeList": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "notices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModerationAuthorNotice"
+            }
+          }
+        },
+        "required": [
+          "notices"
+        ]
+      },
+      "ModerationAppealRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "reason_code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "reason_code",
+          "reason"
+        ]
+      },
+      "ModerationAuthorAppeal": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "case_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "assigned",
+              "upheld",
+              "reversed",
+              "superseded"
+            ]
+          },
+          "reason_code": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "decision": {
+            "type": "string"
+          },
+          "decision_reason_code": {
+            "type": "string"
+          },
+          "decision_reason": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "assigned_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decided_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "case_id",
+          "status",
+          "reason_code",
+          "reason",
+          "created_at"
+        ]
+      },
+      "ModerationAuthorAppealList": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "appeals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModerationAuthorAppeal"
+            }
+          }
+        },
+        "required": [
+          "appeals"
+        ]
+      },
+      "ModerationAppealQueueItem": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "case_id": {
+            "type": "string"
+          },
+          "case_decision_version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "appellant_identity_id": {
+            "type": "string"
+          },
+          "original_moderator_identity_id": {
+            "type": "string"
+          },
+          "assigned_reviewer_identity_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "assigned",
+              "upheld",
+              "reversed",
+              "superseded"
+            ]
+          },
+          "reason_code": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "source_type": {
+            "type": "string"
+          },
+          "source_id": {
+            "type": "string"
+          },
+          "source_version": {
+            "type": "string"
+          },
+          "source_hash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "source_snapshot": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "source_author_identity_id": {
+            "type": "string"
+          },
+          "policy_version": {
+            "type": "string"
+          },
+          "case_status": {
+            "type": "string",
+            "enum": [
+              "actioned",
+              "dismissed"
+            ]
+          },
+          "action_code": {
+            "type": "string"
+          },
+          "disposition": {
+            "type": "string",
+            "enum": [
+              "unchanged",
+              "limited",
+              "hidden"
+            ]
+          },
+          "moderator_reason_code": {
+            "type": "string"
+          },
+          "moderator_reason_detail": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "assigned_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "case_id",
+          "case_decision_version",
+          "appellant_identity_id",
+          "original_moderator_identity_id",
+          "status",
+          "reason_code",
+          "reason",
+          "source_type",
+          "source_id",
+          "source_version",
+          "source_hash",
+          "source_snapshot",
+          "source_author_identity_id",
+          "policy_version",
+          "case_status",
+          "disposition",
+          "created_at"
+        ]
+      },
+      "ModerationAppealQueue": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "appeals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModerationAppealQueueItem"
+            }
+          }
+        },
+        "required": [
+          "appeals"
+        ]
+      },
+      "ModerationAppealResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "appeal": {
+            "$ref": "#/components/schemas/ModerationAppealQueueItem"
+          }
+        },
+        "required": [
+          "appeal"
+        ]
+      },
+      "ModerationAuthorAppealResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "appeal": {
+            "$ref": "#/components/schemas/ModerationAuthorAppeal"
+          }
+        },
+        "required": [
+          "appeal"
+        ]
+      },
+      "ModerationAppealAssignmentRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "assigned_reviewer_identity_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "assigned_reviewer_identity_id"
+        ]
+      },
+      "ModerationAppealDecisionRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "uphold",
+              "reverse"
+            ]
+          },
+          "reason_code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "reason_detail": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "decision",
+          "reason_code",
+          "reason_detail"
+        ]
+      },
+      "ModerationAppealStatusResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "appeal": {
+            "$ref": "#/components/schemas/ModerationAppealQueueItem"
+          }
+        },
+        "required": [
+          "appeal"
+        ]
       }
     },
     "responses": {
