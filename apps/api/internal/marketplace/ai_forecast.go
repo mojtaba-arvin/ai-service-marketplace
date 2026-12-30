@@ -157,6 +157,9 @@ func BuildAIProductForecastBundle(input AIProductForecastInput, timezone string,
 			demandForecast.ReasonCodes = nil
 		} else {
 			sort.Strings(reasons)
+			// Do not expose sub-threshold or incomplete aggregate counts.
+			demandForecast.Uncertainty = DispatchForecastUncertainty{ConfidenceLevel: "unknown"}
+			demandForecast.Confidence = "unknown"
 			demandForecast.ReasonCodes = reasons
 		}
 	}
