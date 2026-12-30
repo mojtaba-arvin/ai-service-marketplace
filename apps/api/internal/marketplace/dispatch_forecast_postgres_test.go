@@ -155,6 +155,11 @@ func TestDispatchSupplyForecastAuthorizationAndGeographyFailClosedPostgres(t *te
 	if _, err = store.QueryAIProductForecasts(ctx, unauthorized, AIProductForecastInput{DispatchForecastInput: input}); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("operator without dispatch:capacity:manage must not access AI forecasts, got %v", err)
 	}
+	crossTenantOperator := operator
+	crossTenantOperator.TenantID = "tenant-not-authorized"
+	if _, err = store.QueryAIProductForecasts(ctx, crossTenantOperator, AIProductForecastInput{DispatchForecastInput: input}); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("operator from another tenant must not access forecast facts, got %v", err)
+	}
 	if _, err = store.QueryAIProductForecasts(ctx, operator, AIProductForecastInput{DispatchForecastInput: missingMarket}); !errors.Is(err, ErrDispatchForecastMarketUnavailable) {
 		t.Fatalf("unknown market must not produce AI forecasts, got %v", err)
 	}
