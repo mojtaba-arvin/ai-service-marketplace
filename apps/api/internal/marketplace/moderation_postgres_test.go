@@ -147,17 +147,51 @@ func TestGenericModerationPolicyCaseAndIndependentAppealsPostgres(t *testing.T) 
 	if _,err=store.DecideModerationAppeal(ctx,moderator,appealOne.ID,moderationdomain.AppealDecisionUphold,"policy_violation","original moderator cannot decide appeal");!errors.Is(err,moderationdomain.ErrAppealNotAssigned){
 		t.Fatalf("original moderator cannot decide appeal, got %v",err)
 	}
-	upheld,err:=store.DecideModerationAppeal(ctx,appealReviewer,appealOne.ID,moderationdomain.AppealDecisionUphold,"policy_violation","independent reviewer upheld the decision")
-	if err!=nil{t.Fatalf("independent appeal uphold: %v",err)}
+	startDecisions:=make(chan struct{})
+	results:=make(chan struct{
+		id string
+		item ModerationAppealQueueItem
+		err error
+	},2)
+	for _,appealID:=range []string{appealOne.ID,appealTwo.ID}{
+		go func(id string){
+			<-startDecisions
+			item,decisionErr:=store.DecideModerationAppeal(ctx,appealReviewer,id,moderationdomain.AppealDecisionUphold,"policy_violation","independent reviewer upheld the decision")
+			results<-struct{
+				id string
+				item ModerationAppealQueueItem
+				err error
+			}{id:id,item:item,err:decisionErr}
+		}(appealID)
+	}
+	close(startDecisions)
+	winnerID,staleAppealID:="",""
+	var upheld ModerationAppealQueueItem
+	for range 2{
+		result:=<-results
+		if result.err==nil{
+			if winnerID!=""{t.Fatal("more than one concurrent appeal decision succeeded")}
+			winnerID=result.id
+			upheld=result.item
+		} else if !errors.Is(result.err,moderationdomain.ErrAppealNotAssigned)&&!errors.Is(result.err,moderationdomain.ErrInvalidTransition){
+			t.Fatalf("unexpected concurrent appeal decision error for %s: %v",result.id,result.err)
+		}else{
+			staleAppealID=result.id
+		}
+	}
+	if winnerID==""||staleAppealID==""{t.Fatalf("concurrent appeal decisions were not serialized: winner=%q stale=%q",winnerID,staleAppealID)}
 	if upheld.Status!=moderationdomain.AppealUpheld||upheld.CaseStatus!=moderationdomain.CaseActioned{
 		t.Fatalf("unexpected upheld appeal: %#v",upheld)
 	}
 	authorAppeals,err:=store.ListAuthorModerationAppeals(ctx,author)
 	if err!=nil{t.Fatalf("list author appeals: %v",err)}
 	if len(authorAppeals)!=2{t.Fatalf("expected two appeals without a fixed limit, got %d",len(authorAppeals))}
-	foundSuperseded:=false
-	for _,item:=range authorAppeals{if item.ID==appealTwo.ID&&item.Status==moderationdomain.AppealSuperseded{foundSuperseded=true}}
-	if !foundSuperseded{t.Fatalf("stale appeal was not superseded after the case decision advanced: %#v",authorAppeals)}
+	foundSuperseded,foundUpheld:=false,false
+	for _,item:=range authorAppeals{
+		if item.ID==staleAppealID&&item.Status==moderationdomain.AppealSuperseded{foundSuperseded=true}
+		if item.ID==winnerID&&item.Status==moderationdomain.AppealUpheld{foundUpheld=true}
+	}
+	if !foundSuperseded||!foundUpheld{t.Fatalf("concurrent appeal history is inconsistent: %#v",authorAppeals)}
 	if pending,err:=store.ListModerationAppeals(ctx,moderator);err!=nil||len(pending)!=0{
 		t.Fatalf("superseded appeal remained in active queue: items=%#v err=%v",pending,err)
 	}
