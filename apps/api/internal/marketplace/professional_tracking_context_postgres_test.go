@@ -19,11 +19,13 @@ func TestGetProfessionalTrackingOrderContextUsesCurrentTenantAssignmentAndLifecy
 		"015_order_schedule.sql",
 		"017_provider_availability.sql",
 		"018_dispatch_offers.sql",
+		"021_support_cases.sql",
 		"023_order_tenant_scope.sql",
 		"027_service_form_versions.sql",
 		"028_order_service_form_answers.sql",
 		"031_operator_action_grants.sql",
 		"032_operator_permission_event_integrity.sql",
+		"046_support_escalation_workflow.sql",
 		"069_purpose_specific_consent.sql",
 		"080_dispatch_capacity_controls.sql",
 		"085_dispatch_strategies_reassignment.sql",
@@ -65,6 +67,16 @@ func TestGetProfessionalTrackingOrderContextUsesCurrentTenantAssignmentAndLifecy
 	}
 	if err := store.EnsureIdentityMembership(ctx, supportID, tenantID, RoleSupport); err != nil {
 		t.Fatalf("create support membership: %v", err)
+	}
+	if _, err := pool.Exec(ctx, "INSERT INTO support_agents(tenant_id,identity_id,active) VALUES($1,$2,true)", tenantID, supportID); err != nil {
+		t.Fatalf("activate support agent: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO support_agent_action_grants
+			(id,tenant_id,identity_id,action,granted_by_identity_id,grant_reason)
+		VALUES($1,$2,$3,'support:case:read',$4,'professional tracking integration test')
+	`, "tracking-support-action-"+suffix, tenantID, supportID, operatorID); err != nil {
+		t.Fatalf("grant support case read action: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
 		UPDATE provider_profiles
