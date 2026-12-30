@@ -1,6 +1,7 @@
 package marketplace
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -12,6 +13,15 @@ import (
 )
 
 const professionalTrackingAPIBase = "/v1"
+
+// professionalTrackingHTTPService keeps the HTTP adapter independently testable
+// while the production implementation remains the Orders-backed service.
+type professionalTrackingHTTPService interface {
+	PolicyForOrder(context.Context, string, string) (ProfessionalTrackingOrderContext, ProfessionalTrackingPolicy, error)
+	SubmitLocation(context.Context, Actor, string, string, ProfessionalLocationPoint) (ProfessionalTrackingLocationUpdate, bool, error)
+	ReadLocation(context.Context, Actor, string, string) (ProfessionalTrackingLocationView, error)
+	RecordArrival(context.Context, Actor, string, string) (ProfessionalArrivalObservationResult, bool, error)
+}
 
 type professionalTrackingLocationRequest struct {
 	Latitude float64 `json:"latitude"`
@@ -56,7 +66,7 @@ func (h *Handler) serveProfessionalTracking(w http.ResponseWriter, r *http.Reque
 	}
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("Pragma", "no-cache")
-	if h.ProfessionalTracking == nil || h.Store == nil {
+	if h.ProfessionalTracking == nil {
 		writeError(w, http.StatusServiceUnavailable, "professional tracking is unavailable")
 		return true
 	}
@@ -166,6 +176,10 @@ func (h *Handler) serveProfessionalTracking(w http.ResponseWriter, r *http.Reque
 			writeProfessionalTrackingError(w, err)
 			return true
 		}
+		if h.Store == nil {
+			writeError(w, http.StatusServiceUnavailable, "professional tracking support access is unavailable")
+			return true
+		}
 		grant, replayed, err := h.Store.GrantProfessionalTrackingSupportAccess(
 			r.Context(), actor, orderID, request.SupportIdentityID, request.ReasonCode,
 			r.Header.Get("Idempotency-Key"), request.ExpiresAt, policy,
@@ -197,6 +211,10 @@ func (h *Handler) serveProfessionalTracking(w http.ResponseWriter, r *http.Reque
 		var request professionalTrackingSupportRevokeRequest
 		if err = decodeProfessionalTrackingJSON(r, &request); err != nil {
 			writeError(w, http.StatusBadRequest, "invalid professional tracking support revocation")
+			return true
+		}
+		if h.Store == nil {
+			writeError(w, http.StatusServiceUnavailable, "professional tracking support access is unavailable")
 			return true
 		}
 		grant, err := h.Store.RevokeProfessionalTrackingSupportAccess(r.Context(), actor, orderID, parts[6], request.ReasonCode)
