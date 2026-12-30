@@ -125,6 +125,31 @@ func (h *Handler) serveProfessionalTracking(w http.ResponseWriter, r *http.Reque
 		return true
 	}
 
+	if roleName == "professional" && len(parts) == 6 && parts[4] == "tracking" && parts[5] == "arrival" && r.Method == http.MethodPost {
+		actor, err := h.actorForRole(r, RoleProfessional)
+		if err != nil {
+			writeProfessionalTrackingError(w, err)
+			return true
+		}
+		result, replayed, err := h.ProfessionalTracking.RecordArrival(r.Context(), actor, orderID, r.Header.Get("Idempotency-Key"))
+		if err != nil {
+			writeProfessionalTrackingError(w, err)
+			return true
+		}
+		status := http.StatusCreated
+		if replayed {
+			status = http.StatusOK
+		}
+		writeJSON(w, status, map[string]any{
+			"observed_at": result.ObservedAt.UTC(),
+			"duration_seconds": result.DurationSeconds,
+			"source_version": result.SourceVersion,
+			"consent_policy_version": result.ConsentPolicyVersion,
+			"replayed": replayed,
+		})
+		return true
+	}
+
 	if roleName == "operator" && len(parts) == 6 && parts[4] == "tracking" && parts[5] == "support-access" && r.Method == http.MethodPost {
 		actor, err := h.actorForRole(r, RoleOperator)
 		if err != nil {
