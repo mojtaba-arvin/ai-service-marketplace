@@ -16,6 +16,9 @@ ALTER TABLE consent_grants
 ALTER TABLE consent_events
     DROP CONSTRAINT IF EXISTS consent_events_check;
 
+ALTER TABLE consent_grants
+    ADD CONSTRAINT consent_grants_tenant_id_id_unique UNIQUE (tenant_id, id);
+
 ALTER TABLE consent_events
     ADD CONSTRAINT consent_events_grant_source_check
     CHECK (
@@ -42,7 +45,7 @@ CREATE TABLE IF NOT EXISTS professional_location_updates (
     tenant_id text NOT NULL CHECK (length(btrim(tenant_id)) BETWEEN 1 AND 120),
     order_id text NOT NULL CHECK (length(btrim(order_id)) BETWEEN 1 AND 120),
     assignment_id text NOT NULL CHECK (length(btrim(assignment_id)) BETWEEN 1 AND 120),
-    professional_identity_id text NOT NULL REFERENCES phone_identities(id) ON DELETE RESTRICT,
+    professional_identity_id text NOT NULL REFERENCES phone_identities(id) ON DELETE CASCADE,
     consent_id text NOT NULL,
     market_code text NOT NULL CHECK (market_code ~ '^[A-Z]{2,8}$'),
     captured_at timestamptz NOT NULL,
@@ -55,7 +58,7 @@ CREATE TABLE IF NOT EXISTS professional_location_updates (
     idempotency_key_hash char(64) NOT NULL CHECK (idempotency_key_hash ~ '^[a-f0-9]{64}$'),
     created_at timestamptz NOT NULL DEFAULT transaction_timestamp(),
     FOREIGN KEY (tenant_id, consent_id)
-        REFERENCES consent_grants(tenant_id, id) ON DELETE RESTRICT,
+        REFERENCES consent_grants(tenant_id, id) ON DELETE CASCADE,
     UNIQUE (tenant_id, order_id, assignment_id, idempotency_key_hash),
     CHECK (expires_at > received_at)
 );
@@ -74,7 +77,7 @@ CREATE TABLE IF NOT EXISTS professional_tracking_access_audit (
     tenant_id text NOT NULL CHECK (length(btrim(tenant_id)) BETWEEN 1 AND 120),
     order_id text NOT NULL CHECK (length(btrim(order_id)) BETWEEN 1 AND 120),
     assignment_id text CHECK (assignment_id IS NULL OR length(btrim(assignment_id)) BETWEEN 1 AND 120),
-    actor_identity_id text NOT NULL REFERENCES phone_identities(id) ON DELETE RESTRICT,
+    actor_identity_id text REFERENCES phone_identities(id) ON DELETE SET NULL,
     actor_role text NOT NULL CHECK (actor_role IN ('customer', 'professional', 'support')),
     action text NOT NULL CHECK (action IN ('location_update_write', 'location_update_read', 'arrival_observation_write', 'consent_grant')),
     outcome text NOT NULL CHECK (outcome IN ('allowed', 'denied')),
@@ -82,7 +85,7 @@ CREATE TABLE IF NOT EXISTS professional_tracking_access_audit (
     consent_id text,
     created_at timestamptz NOT NULL DEFAULT transaction_timestamp(),
     FOREIGN KEY (tenant_id, consent_id)
-        REFERENCES consent_grants(tenant_id, id) ON DELETE RESTRICT
+        REFERENCES consent_grants(tenant_id, id) ON DELETE SET NULL
 );
 
 CREATE INDEX IF NOT EXISTS professional_tracking_access_audit_order_idx
