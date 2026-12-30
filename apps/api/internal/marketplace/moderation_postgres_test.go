@@ -1,7 +1,6 @@
 package marketplace
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"testing"
@@ -99,12 +98,8 @@ func TestGenericModerationPolicyCaseAndIndependentAppealsPostgres(t *testing.T) 
 	}
 	decided,err:=store.DecideModerationCase(ctx,moderator,firstReport.ID,"hide_from_public","policy_violation","human moderator decision")
 	if err!=nil{t.Fatalf("moderate case: %v",err)}
-	if decided.Status!=moderationdomain.CaseActioned||decided.Disposition!=moderationdomain.DispositionHidden||decided.ModeratorIdentityID!=""{
-		// The queue DTO intentionally does not expose moderator identity. State is
-		// checked directly below; this branch also guards accidental source writes.
-		if decided.Status!=moderationdomain.CaseActioned||decided.Disposition!=moderationdomain.DispositionHidden{
-			t.Fatalf("unexpected moderation decision: %#v",decided)
-		}
+	if decided.Status!=moderationdomain.CaseActioned||decided.Disposition!=moderationdomain.DispositionHidden||decided.ModeratorIdentityID!=moderatorID{
+		t.Fatalf("unexpected moderation decision: %#v",decided)
 	}
 	notices,err:=store.ListModerationNotices(ctx,author)
 	if err!=nil{t.Fatalf("list author notices: %v",err)}
@@ -197,12 +192,12 @@ func TestGenericModerationPolicyCaseAndIndependentAppealsPostgres(t *testing.T) 
 		SELECT source_snapshot::text,source_hash,status,disposition
 		FROM trust_moderation_cases WHERE id=$1
 	`,firstReport.ID).Scan(&storedSnapshot,&storedHash,&status,&disposition);err!=nil{t.Fatal(err)}
-	var storedObject any
-	if err=json.Unmarshal(storedSnapshot,&storedObject);err!=nil{t.Fatal(err)}
-	if storedHash!=expectedHash||status!=moderationdomain.CaseDismissed||disposition!=moderationdomain.DispositionUnchanged{
-		t.Fatalf("source provenance or final disposition changed: hash=%s status=%s disposition=%s",storedHash,status,disposition)
+	canonicalStored,hashFromStored,err:=moderationdomain.CanonicalSourcePayload(storedSnapshot)
+	if err!=nil{t.Fatalf("stored source snapshot is invalid: %v",err)}
+	if storedHash!=expectedHash||hashFromStored!=expectedHash||string(canonicalStored)!=string(canonicalSnapshot)||
+		status!=moderationdomain.CaseDismissed||disposition!=moderationdomain.DispositionUnchanged{
+		t.Fatalf("source provenance or final disposition changed: hash=%s stored_hash=%s status=%s disposition=%s",storedHash,hashFromStored,status,disposition)
 	}
-	if _,_,err=moderationdomain.CanonicalSourcePayload(canonicalSnapshot);err!=nil{t.Fatalf("stored source snapshot is not canonical JSON: %v",err)}
 
 	for name,query:=range map[string]string{
 		"source snapshot":"UPDATE trust_moderation_cases SET source_snapshot='{}'::jsonb WHERE id=$1",
@@ -270,5 +265,3 @@ func TestOrderReviewModerationSourceResolverIsTenantScopedPostgres(t *testing.T)
 	if err=pool.QueryRow(ctx,`SELECT review_text FROM order_reviews WHERE id=$1`,review.ID).Scan(&originalText);err!=nil{t.Fatal(err)}
 	if originalText!="source record remains unchanged"{t.Fatalf("source record changed: %q",originalText)}
 }
-
-var _ = context.Background
