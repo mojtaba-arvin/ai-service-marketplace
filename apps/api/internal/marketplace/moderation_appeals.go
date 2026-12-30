@@ -30,7 +30,7 @@ func scanModerationAppealWithCase(row pgx.Row) (moderationdomain.Appeal,moderati
 
 func moderationAppealQueueItem(appeal moderationdomain.Appeal, caseRecord moderationdomain.Case) ModerationAppealQueueItem {
 	return ModerationAppealQueueItem{
-		ID:appeal.ID,CaseID:appeal.CaseID,AppellantIdentityID:appeal.AppellantIdentityID,
+		ID:appeal.ID,CaseID:appeal.CaseID,CaseDecisionVersion:appeal.CaseDecisionVersion,AppellantIdentityID:appeal.AppellantIdentityID,
 		OriginalModeratorIdentityID:appeal.OriginalModeratorIdentityID,
 		AssignedReviewerIdentityID:appeal.AssignedReviewerIdentityID,Status:appeal.Status,
 		ReasonCode:appeal.ReasonCode,Reason:appeal.Reason,
