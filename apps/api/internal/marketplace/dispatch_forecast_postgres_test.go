@@ -142,4 +142,20 @@ func TestDispatchSupplyForecastAuthorizationAndGeographyFailClosedPostgres(t *te
 	if _, err = store.QueryDispatchSupplyForecast(ctx, operator, missingMarket); !errors.Is(err, ErrDispatchForecastMarketUnavailable) {
 		t.Fatalf("unknown market must be unavailable, got %v", err)
 	}
+
+	aiForecast, err := store.QueryAIProductForecasts(ctx, operator, AIProductForecastInput{DispatchForecastInput: input})
+	if err != nil {
+		t.Fatalf("authorized operator should receive fail-closed AI forecast contracts: %v", err)
+	}
+	if len(aiForecast.Forecasts) != 3 || aiForecast.Forecasts[0].Status != "unavailable" ||
+		!containsString(aiForecast.Forecasts[0].ReasonCodes, "geography_catalog_unavailable") ||
+		aiForecast.Forecasts[1].Status != "unavailable" || aiForecast.Forecasts[2].Status != "unavailable" {
+		t.Fatalf("missing authoritative geography and upstream ETA/price facts must remain unavailable: %#v", aiForecast)
+	}
+	if _, err = store.QueryAIProductForecasts(ctx, unauthorized, AIProductForecastInput{DispatchForecastInput: input}); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("operator without dispatch:capacity:manage must not access AI forecasts, got %v", err)
+	}
+	if _, err = store.QueryAIProductForecasts(ctx, operator, AIProductForecastInput{DispatchForecastInput: missingMarket}); !errors.Is(err, ErrDispatchForecastMarketUnavailable) {
+		t.Fatalf("unknown market must not produce AI forecasts, got %v", err)
+	}
 }
