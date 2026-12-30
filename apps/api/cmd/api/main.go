@@ -76,6 +76,51 @@ func consentRegistryFromEnv() (*consent.Registry, error) {
 	return consent.NewRegistry(policies, time.Now().UTC())
 }
 
+func professionalTrackingServiceFromEnv(store *marketplace.Store, consentService *consent.Service) (*marketplace.ProfessionalTrackingService, error) {
+	policyJSON := strings.TrimSpace(os.Getenv("PROFESSIONAL_TRACKING_POLICIES_JSON"))
+	var policies *marketplace.ProfessionalTrackingPolicyRegistry
+	if policyJSON != "" {
+		var err error
+		policies, err = marketplace.ParseProfessionalTrackingPolicies([]byte(policyJSON))
+		if err != nil {
+			return nil, fmt.Errorf("parse PROFESSIONAL_TRACKING_POLICIES_JSON: %w", err)
+		}
+	}
+
+	keysJSON := strings.TrimSpace(os.Getenv("PROFESSIONAL_TRACKING_ENCRYPTION_KEYS_JSON"))
+	activeKeyRef := strings.TrimSpace(os.Getenv("PROFESSIONAL_TRACKING_ACTIVE_KEY_REF"))
+	fingerprintKey := optional32ByteSecret("PROFESSIONAL_TRACKING_FINGERPRINT_KEY")
+	var cipher marketplace.ProfessionalTrackingCipher
+	if keysJSON != "" || activeKeyRef != "" || len(fingerprintKey) > 0 {
+		if keysJSON == "" || activeKeyRef == "" || len(fingerprintKey) != 32 {
+			return nil, errors.New("professional tracking encryption requires keys JSON, active key ref, and a 32-byte fingerprint key")
+		}
+		var encodedKeys map[string]string
+		if err := json.Unmarshal([]byte(keysJSON), &encodedKeys); err != nil || len(encodedKeys) == 0 {
+			return nil, errors.New("PROFESSIONAL_TRACKING_ENCRYPTION_KEYS_JSON must be a non-empty object of base64 keys")
+		}
+		keys := make(map[string][]byte, len(encodedKeys))
+		for keyRef, encoded := range encodedKeys {
+			key, err := base64.StdEncoding.DecodeString(encoded)
+			if err != nil || (len(key) != 16 && len(key) != 24 && len(key) != 32) {
+				return nil, fmt.Errorf("professional tracking encryption key %q must be base64 AES key material", keyRef)
+			}
+			keys[keyRef] = key
+		}
+		var err error
+		cipher, err = marketplace.NewAESGCMProfessionalTrackingCipher(activeKeyRef, keys, fingerprintKey)
+		if err != nil {
+			return nil, fmt.Errorf("configure professional tracking encryption: %w", err)
+		}
+	}
+	if policies == nil || cipher == nil || store == nil || consentService == nil {
+		return nil, nil
+	}
+	return &marketplace.ProfessionalTrackingService{
+		Store: store, Policies: policies, Cipher: cipher, Consent: consentService,
+	}, nil
+}
+
 func configureSupportCopilot(store *marketplace.Store, appEnv string) (*supportcopilot.Service, error) {
 	policy, err := supportcopilot.ParseInferencePolicies(os.Getenv("SUPPORT_COPILOT_DATA_PROCESSING_POLICIES_JSON"))
 	if err != nil {
@@ -191,6 +236,13 @@ func main() {
 		log.Printf("TRUST-008 has %d restricted market/locale policies unavailable; dispatch remains fail-closed for their categories", unavailable)
 	}
 	store := &marketplace.Store{DB: pool, TrustRuntime: trustRuntime, ConsentService: consentService}
+professionalTrackingService, err := professionalTrackingServiceFromEnv(store, consentService)
+	if err != nil {
+		log.Fatalf("configure professional tracking: %v", err)
+	}
+	if professionalTrackingService == nil {
+		log.Printf("professional tracking policy or encryption keys are not configured; tracking operations fail closed")
+	}
 	referralService, err := marketplace.NewGrowthReferralAttributor(pool)
 	if err != nil { log.Fatalf("configure referral service: %v", err) }
 	appEnv := os.Getenv("APP_ENV")
@@ -235,7 +287,7 @@ func main() {
 			}
 		}
 		handler = &marketplace.Handler{
-			Store: store, Referrals: referralService, Consent: consentService, NotificationPreferences: notifications.NewPostgresTransactionalPreferenceStore(pool), Evidence: evidence, B2BCredentials: b2bCredentials, SupportCopilot: supportCopilot, OTPPepper: requiredSecret("OTP_PEPPER"), SessionPepper: requiredSecret("SESSION_PEPPER"),
+			Store: store, Referrals: referralService, Consent: consentService, ProfessionalTracking: professionalTrackingService, NotificationPreferences: notifications.NewPostgresTransactionalPreferenceStore(pool), Evidence: evidence, B2BCredentials: b2bCredentials, SupportCopilot: supportCopilot, OTPPepper: requiredSecret("OTP_PEPPER"), SessionPepper: requiredSecret("SESSION_PEPPER"),
 			OfflineSyncEncryptionKey: optional32ByteSecret("OFFLINE_SYNC_ENCRYPTION_KEY"), OfflineSyncKeyRing: optionalOfflineSyncKeyRing(), SecurityTelemetry: observability.NewSecurityMetrics(),
 			OTPDelivery: delivery, AccessTTL: 15 * time.Minute, RefreshTTL: 30 * 24 * time.Hour,
 			DefaultTenantID: tenantID, DefaultMarketCode: marketCode,
