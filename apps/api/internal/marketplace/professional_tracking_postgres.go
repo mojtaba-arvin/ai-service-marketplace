@@ -2,10 +2,15 @@ package marketplace
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/consent"
 )
 
 // GetProfessionalTrackingOrderContext is the Orders application boundary used
@@ -143,4 +148,298 @@ func (s *Store) GetProfessionalTrackingOrderContextTx(
 		return ProfessionalTrackingOrderContext{}, ErrProfessionalTrackingUnavailable
 	}
 	return result, nil
+}
+
+
+func (s *Store) SaveProfessionalTrackingLocationUpdate(
+	ctx context.Context,
+	actor Actor,
+	orderID, idempotencyKey string,
+	point ProfessionalLocationPoint,
+	policy ProfessionalTrackingPolicy,
+	cipher ProfessionalTrackingCipher,
+	consents *consent.Service,
+) (ProfessionalTrackingLocationUpdate, bool, error) {
+	idempotencyKey = strings.TrimSpace(idempotencyKey)
+	if s == nil || s.DB == nil || cipher == nil || consents == nil ||
+		len(idempotencyKey) < 16 || len(idempotencyKey) > 200 ||
+		idempotencyKey != strings.TrimSpace(idempotencyKey) {
+		return ProfessionalTrackingLocationUpdate{}, false, ErrProfessionalTrackingUnavailable
+	}
+	if err := ValidateProfessionalTrackingPolicy(policy); err != nil {
+		return ProfessionalTrackingLocationUpdate{}, false, ErrProfessionalTrackingUnavailable
+	}
+	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return ProfessionalTrackingLocationUpdate{}, false, err
+	}
+	defer tx.Rollback(ctx)
+
+	order, err := s.GetProfessionalTrackingOrderContextTx(ctx, tx, actor.TenantID, strings.TrimSpace(orderID), true)
+	if err != nil {
+		return ProfessionalTrackingLocationUpdate{}, false, err
+	}
+	if order.MarketCode != policy.MarketCode || order.Locale != policy.Locale {
+		return ProfessionalTrackingLocationUpdate{}, false, ErrProfessionalTrackingUnavailable
+	}
+	if err = AuthorizeProfessionalTrackingWrite(actor, order, policy); err != nil {
+		_ = insertProfessionalTrackingAccessAuditTx(ctx, tx, actor, order, "location_update_write", "denied", "authorization_denied", "", "")
+		_ = tx.Commit(ctx)
+		return ProfessionalTrackingLocationUpdate{}, false, ErrProfessionalTrackingAccessDenied
+	}
+	consentScope := consent.Scope{
+		TenantID: order.TenantID,
+		MarketID: order.MarketCode,
+		Locale: order.Locale,
+		Purpose: consent.PurposeProfessionalLocationTracking,
+	}
+	currentConsent, err := consents.RequireTx(ctx, tx, consentScope, order.ProfessionalIdentityID)
+	if err != nil {
+		_ = insertProfessionalTrackingAccessAuditTx(ctx, tx, actor, order, "location_update_write", "denied", "consent_required", "", "")
+		if commitErr := tx.Commit(ctx); commitErr != nil {
+			return ProfessionalTrackingLocationUpdate{}, false, commitErr
+		}
+		return ProfessionalTrackingLocationUpdate{}, false, err
+	}
+
+	var databaseNow time.Time
+	if err = tx.QueryRow(ctx, "SELECT transaction_timestamp()").Scan(&databaseNow); err != nil {
+		return ProfessionalTrackingLocationUpdate{}, false, err
+	}
+	if databaseNow.Before(policy.EffectiveAt.UTC()) || (!policy.ExpiresAt.IsZero() && !databaseNow.Before(policy.ExpiresAt.UTC())) {
+		_ = insertProfessionalTrackingAccessAuditTx(ctx, tx, actor, order, "location_update_write", "denied", "policy_not_current", currentConsent.ID, "")
+		if commitErr := tx.Commit(ctx); commitErr != nil {
+			return ProfessionalTrackingLocationUpdate{}, false, commitErr
+		}
+		return ProfessionalTrackingLocationUpdate{}, false, ErrProfessionalTrackingUnavailable
+	}
+
+	scope := ProfessionalTrackingScope{
+		TenantID: order.TenantID,
+		OrderID: order.OrderID,
+		AssignmentID: order.AssignmentID,
+		ProfessionalIdentityID: order.ProfessionalIdentityID,
+	}
+	encrypted, err := cipher.Encrypt(ctx, scope, point)
+	if err != nil || ValidateProfessionalTrackingCiphertext(encrypted) != nil {
+		return ProfessionalTrackingLocationUpdate{}, false, ErrProfessionalTrackingUnavailable
+	}
+	keyDigest := sha256.Sum256([]byte(idempotencyKey))
+	keyHash := hex.EncodeToString(keyDigest[:])
+
+	var existing ProfessionalTrackingLocationUpdate
+	var existingFingerprint string
+	err = tx.QueryRow(ctx, `
+		SELECT id,captured_at,received_at,expires_at,content_fingerprint
+		FROM professional_location_updates
+		WHERE tenant_id=$1 AND order_id=$2 AND assignment_id=$3 AND idempotency_key_hash=$4
+		FOR SHARE
+	`, order.TenantID, order.OrderID, order.AssignmentID, keyHash).Scan(
+		&existing.ID, &existing.CapturedAt, &existing.ReceivedAt, &existing.ExpiresAt, &existingFingerprint,
+	)
+	if err == nil {
+		if existingFingerprint != encrypted.Fingerprint {
+			return ProfessionalTrackingLocationUpdate{}, false, ErrProfessionalTrackingIdempotencyConflict
+		}
+		if err = tx.Commit(ctx); err != nil {
+			return ProfessionalTrackingLocationUpdate{}, false, err
+		}
+		return existing, true, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return ProfessionalTrackingLocationUpdate{}, false, err
+	}
+
+	var lastCapturedAt *time.Time
+	var last time.Time
+	err = tx.QueryRow(ctx, `
+		SELECT captured_at FROM professional_location_updates
+		WHERE tenant_id=$1 AND order_id=$2 AND assignment_id=$3
+		ORDER BY captured_at DESC,received_at DESC LIMIT 1
+		FOR SHARE
+	`, order.TenantID, order.OrderID, order.AssignmentID).Scan(&last)
+	if err == nil {
+		lastCapturedAt = &last
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return ProfessionalTrackingLocationUpdate{}, false, err
+	}
+	decision, err := EvaluateProfessionalLocationUpdate(policy, point, databaseNow, lastCapturedAt)
+	if err != nil {
+		return ProfessionalTrackingLocationUpdate{}, false, err
+	}
+	if !decision.Eligible {
+		_ = insertProfessionalTrackingAccessAuditTx(ctx, tx, actor, order, "location_update_write", "denied", decision.Reason, currentConsent.ID, "")
+		if commitErr := tx.Commit(ctx); commitErr != nil {
+			return ProfessionalTrackingLocationUpdate{}, false, commitErr
+		}
+		if decision.Reason == ProfessionalTrackingReasonUpdateOutOfOrder {
+			return ProfessionalTrackingLocationUpdate{}, false, ErrProfessionalTrackingUpdateOutOfOrder
+		}
+		return ProfessionalTrackingLocationUpdate{}, false, ErrProfessionalTrackingUnavailable
+	}
+
+	id, err := newID()
+	if err != nil {
+		return ProfessionalTrackingLocationUpdate{}, false, err
+	}
+	var saved ProfessionalTrackingLocationUpdate
+	err = tx.QueryRow(ctx, `
+		INSERT INTO professional_location_updates
+			(id,tenant_id,order_id,assignment_id,professional_identity_id,consent_id,market_code,
+			 captured_at,received_at,expires_at,key_ref,nonce,ciphertext,content_fingerprint,idempotency_key_hash)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+		ON CONFLICT DO NOTHING
+		RETURNING id,captured_at,received_at,expires_at
+	`, id, order.TenantID, order.OrderID, order.AssignmentID, order.ProfessionalIdentityID,
+		currentConsent.ID, order.MarketCode, point.CapturedAt.UTC(), databaseNow.UTC(), decision.ExpiresAt.UTC(),
+		encrypted.KeyRef, encrypted.Nonce, encrypted.Ciphertext, encrypted.Fingerprint, keyHash).Scan(
+		&saved.ID, &saved.CapturedAt, &saved.ReceivedAt, &saved.ExpiresAt,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = tx.QueryRow(ctx, `
+			SELECT id,captured_at,received_at,expires_at,content_fingerprint
+			FROM professional_location_updates
+			WHERE tenant_id=$1 AND order_id=$2 AND assignment_id=$3 AND idempotency_key_hash=$4
+			FOR SHARE
+		`, order.TenantID, order.OrderID, order.AssignmentID, keyHash).Scan(
+			&saved.ID, &saved.CapturedAt, &saved.ReceivedAt, &saved.ExpiresAt, &existingFingerprint,
+		)
+		if err != nil {
+			return ProfessionalTrackingLocationUpdate{}, false, err
+		}
+		if existingFingerprint != encrypted.Fingerprint {
+			return ProfessionalTrackingLocationUpdate{}, false, ErrProfessionalTrackingIdempotencyConflict
+		}
+		if err = tx.Commit(ctx); err != nil {
+			return ProfessionalTrackingLocationUpdate{}, false, err
+		}
+		return saved, true, nil
+	}
+	if err != nil {
+		return ProfessionalTrackingLocationUpdate{}, false, err
+	}
+	if err = insertProfessionalTrackingAccessAuditTx(ctx, tx, actor, order, "location_update_write", "allowed", "", currentConsent.ID, ""); err != nil {
+		return ProfessionalTrackingLocationUpdate{}, false, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return ProfessionalTrackingLocationUpdate{}, false, err
+	}
+	return saved, false, nil
+}
+
+func (s *Store) ReadProfessionalTrackingLocation(
+	ctx context.Context,
+	actor Actor,
+	orderID, supportGrantID string,
+	policy ProfessionalTrackingPolicy,
+	cipher ProfessionalTrackingCipher,
+	consents *consent.Service,
+) (ProfessionalTrackingLocationView, error) {
+	if s == nil || s.DB == nil || cipher == nil || consents == nil || ValidateProfessionalTrackingPolicy(policy) != nil {
+		return ProfessionalTrackingLocationView{}, ErrProfessionalTrackingUnavailable
+	}
+	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return ProfessionalTrackingLocationView{}, err
+	}
+	defer tx.Rollback(ctx)
+	order, err := s.GetProfessionalTrackingOrderContextTx(ctx, tx, actor.TenantID, strings.TrimSpace(orderID), true)
+	if err != nil {
+		return ProfessionalTrackingLocationView{}, err
+	}
+	if order.MarketCode != policy.MarketCode || order.Locale != policy.Locale {
+		return ProfessionalTrackingLocationView{}, ErrProfessionalTrackingUnavailable
+	}
+	grant, authErr := AuthorizeProfessionalTrackingRead(ctx, tx, actor, order, policy, supportGrantID, s)
+	if authErr != nil {
+		_ = insertProfessionalTrackingAccessAuditTx(ctx, tx, actor, order, "location_update_read", "denied", "authorization_denied", "", strings.TrimSpace(supportGrantID))
+		if commitErr := tx.Commit(ctx); commitErr != nil {
+			return ProfessionalTrackingLocationView{}, commitErr
+		}
+		return ProfessionalTrackingLocationView{}, ErrProfessionalTrackingAccessDenied
+	}
+	consentScope := consent.Scope{
+		TenantID: order.TenantID,
+		MarketID: order.MarketCode,
+		Locale: order.Locale,
+		Purpose: consent.PurposeProfessionalLocationTracking,
+	}
+	currentConsent, err := consents.RequireTx(ctx, tx, consentScope, order.ProfessionalIdentityID)
+	if err != nil {
+		_ = insertProfessionalTrackingAccessAuditTx(ctx, tx, actor, order, "location_update_read", "denied", "consent_required", "", grant.ID)
+		if commitErr := tx.Commit(ctx); commitErr != nil {
+			return ProfessionalTrackingLocationView{}, commitErr
+		}
+		return ProfessionalTrackingLocationView{}, err
+	}
+	var databaseNow time.Time
+	if err = tx.QueryRow(ctx, "SELECT transaction_timestamp()").Scan(&databaseNow); err != nil {
+		return ProfessionalTrackingLocationView{}, err
+	}
+	if databaseNow.Before(policy.EffectiveAt.UTC()) || (!policy.ExpiresAt.IsZero() && !databaseNow.Before(policy.ExpiresAt.UTC())) {
+		_ = insertProfessionalTrackingAccessAuditTx(ctx, tx, actor, order, "location_update_read", "denied", "policy_not_current", currentConsent.ID, grant.ID)
+		if commitErr := tx.Commit(ctx); commitErr != nil {
+			return ProfessionalTrackingLocationView{}, commitErr
+		}
+		return ProfessionalTrackingLocationView{}, ErrProfessionalTrackingUnavailable
+	}
+
+	var encrypted ProfessionalTrackingCiphertext
+	var result ProfessionalTrackingLocationUpdate
+	err = tx.QueryRow(ctx, `
+		SELECT id,captured_at,received_at,expires_at,key_ref,nonce,ciphertext,content_fingerprint
+		FROM professional_location_updates
+		WHERE tenant_id=$1 AND order_id=$2 AND assignment_id=$3
+		  AND consent_id=$4 AND expires_at>$5
+		ORDER BY captured_at DESC,received_at DESC LIMIT 1
+		FOR SHARE
+	`, order.TenantID, order.OrderID, order.AssignmentID, currentConsent.ID, databaseNow.UTC()).Scan(
+		&result.ID, &result.CapturedAt, &result.ReceivedAt, &result.ExpiresAt,
+		&encrypted.KeyRef, &encrypted.Nonce, &encrypted.Ciphertext, &encrypted.Fingerprint,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		_ = insertProfessionalTrackingAccessAuditTx(ctx, tx, actor, order, "location_update_read", "denied", "location_unavailable", currentConsent.ID, grant.ID)
+		if commitErr := tx.Commit(ctx); commitErr != nil {
+			return ProfessionalTrackingLocationView{}, commitErr
+		}
+		return ProfessionalTrackingLocationView{}, ErrProfessionalTrackingUnavailable
+	}
+	if err != nil {
+		return ProfessionalTrackingLocationView{}, err
+	}
+	if result.CapturedAt.After(databaseNow.Add(time.Duration(policy.MaxClockSkewSeconds)*time.Second)) ||
+		databaseNow.Sub(result.CapturedAt) > time.Duration(policy.FreshnessSeconds)*time.Second {
+		_ = insertProfessionalTrackingAccessAuditTx(ctx, tx, actor, order, "location_update_read", "denied", "location_update_stale", currentConsent.ID, grant.ID)
+		if commitErr := tx.Commit(ctx); commitErr != nil {
+			return ProfessionalTrackingLocationView{}, commitErr
+		}
+		return ProfessionalTrackingLocationView{}, ErrProfessionalTrackingUnavailable
+	}
+	point, err := cipher.Decrypt(ctx, ProfessionalTrackingScope{
+		TenantID: order.TenantID,
+		OrderID: order.OrderID,
+		AssignmentID: order.AssignmentID,
+		ProfessionalIdentityID: order.ProfessionalIdentityID,
+	}, encrypted)
+	if err != nil {
+		_ = insertProfessionalTrackingAccessAuditTx(ctx, tx, actor, order, "location_update_read", "denied", "decryption_failed", currentConsent.ID, grant.ID)
+		if commitErr := tx.Commit(ctx); commitErr != nil {
+			return ProfessionalTrackingLocationView{}, commitErr
+		}
+		return ProfessionalTrackingLocationView{}, ErrProfessionalTrackingUnavailable
+	}
+	if err = insertProfessionalTrackingAccessAuditTx(ctx, tx, actor, order, "location_update_read", "allowed", "", currentConsent.ID, grant.ID); err != nil {
+		return ProfessionalTrackingLocationView{}, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return ProfessionalTrackingLocationView{}, err
+	}
+	return ProfessionalTrackingLocationView{
+		Latitude: point.Latitude,
+		Longitude: point.Longitude,
+		AccuracyMeters: point.AccuracyMeters,
+		CapturedAt: point.CapturedAt.UTC(),
+		ReceivedAt: result.ReceivedAt.UTC(),
+		ExpiresAt: result.ExpiresAt.UTC(),
+	}, nil
 }
