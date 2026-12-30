@@ -153,6 +153,11 @@ func EvaluateProfessionalLocationUpdate(
 		decision.Reason = ProfessionalTrackingReasonPolicyNotEffective
 		return decision, nil
 	}
+	if !policy.ExpiresAt.IsZero() && !now.Before(policy.ExpiresAt.UTC()) {
+		decision.Eligible = false
+		decision.Reason = ProfessionalTrackingReasonPolicyExpired
+		return decision, nil
+	}
 	if !policy.CollectionEnabled {
 		decision.Eligible = false
 		decision.Reason = ProfessionalTrackingReasonCollectionDisabled
