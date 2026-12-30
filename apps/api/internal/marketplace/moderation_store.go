@@ -154,7 +154,7 @@ type moderationCaseState struct {
 	DecisionVersion int64 `json:"decision_version"`
 }
 
-type moderationAppealState struct {
+type moderationAppealEventState struct {
 	Status string `json:"status"`
 	AssignedReviewerIdentityID string `json:"assigned_reviewer_identity_id"`
 	Decision string `json:"decision"`
@@ -170,8 +170,8 @@ func moderationState(item moderationdomain.Case) moderationCaseState {
 	}
 }
 
-func moderationAppealState(item moderationdomain.Appeal) moderationAppealState {
-	return moderationAppealState{
+func moderationAppealState(item moderationdomain.Appeal) moderationAppealEventState {
+	return moderationAppealEventState{
 		Status: item.Status, AssignedReviewerIdentityID: item.AssignedReviewerIdentityID,
 		Decision: item.Decision, DecisionReasonCode: item.DecisionReasonCode,
 		DecisionReason: item.DecisionReason,
@@ -383,7 +383,7 @@ func (s *Store) CreateModerationReport(ctx context.Context, actor Actor, snapsho
 	if status!="approved"||!policy.AllowsReason(reasonCode){return ModerationCaseQueueItem{},moderationdomain.ErrReasonCodeNotAllowed}
 
 	var item moderationdomain.Case
-	err=scanModerationCase(tx.QueryRow(ctx,moderationCaseSelect+`
+	item,err=scanModerationCase(tx.QueryRow(ctx,moderationCaseSelect+`
 		WHERE tenant_id=$1 AND source_type=$2 AND source_id=$3 AND source_version=$4
 			AND status IN ('reported','under_review')
 		ORDER BY created_at DESC,id LIMIT 1 FOR UPDATE
