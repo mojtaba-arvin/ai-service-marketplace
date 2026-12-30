@@ -28,6 +28,21 @@ func scanModerationAppealWithCase(row pgx.Row) (moderationdomain.Appeal,moderati
 	return appeal,caseRecord,nil
 }
 
+func moderationAppealQueueItem(appeal moderationdomain.Appeal, caseRecord moderationdomain.Case) ModerationAppealQueueItem {
+	return ModerationAppealQueueItem{
+		ID:appeal.ID,CaseID:appeal.CaseID,AppellantIdentityID:appeal.AppellantIdentityID,
+		OriginalModeratorIdentityID:appeal.OriginalModeratorIdentityID,
+		AssignedReviewerIdentityID:appeal.AssignedReviewerIdentityID,Status:appeal.Status,
+		ReasonCode:appeal.ReasonCode,Reason:appeal.Reason,
+		SourceType:caseRecord.SourceType,SourceID:caseRecord.SourceID,SourceVersion:caseRecord.SourceVersion,
+		SourceHash:caseRecord.SourceHash,SourceSnapshot:caseRecord.SourceSnapshot,
+		SourceAuthorIdentityID:caseRecord.SourceAuthorIdentityID,PolicyVersion:caseRecord.PolicyVersion,
+		CaseStatus:caseRecord.Status,ActionCode:caseRecord.ActionCode,Disposition:caseRecord.Disposition,
+		ModeratorReasonCode:caseRecord.ReasonCode,ModeratorReasonDetail:caseRecord.ReasonDetail,
+		CreatedAt:appeal.CreatedAt,AssignedAt:appeal.AssignedAt,
+	}
+}
+
 const moderationAppealCaseSelect = `
 	SELECT a.id,a.tenant_id,a.case_id,a.appellant_identity_id,a.original_moderator_identity_id,
 		COALESCE(a.assigned_reviewer_identity_id,''),a.status,a.reason_code,a.reason,
@@ -75,11 +90,7 @@ func (s *Store) SubmitModerationAppeal(ctx context.Context, actor Actor, caseID,
 		"policy_version":caseRecord.PolicyVersion,
 	});err!=nil{return ModerationAppealQueueItem{},err}
 	if err=tx.Commit(ctx);err!=nil{return ModerationAppealQueueItem{},err}
-	return ModerationAppealQueueItem{
-		ID:appeal.ID,CaseID:appeal.CaseID,AppellantIdentityID:appeal.AppellantIdentityID,
-		OriginalModeratorIdentityID:appeal.OriginalModeratorIdentityID,Status:appeal.Status,
-		ReasonCode:appeal.ReasonCode,Reason:appeal.Reason,CreatedAt:appeal.CreatedAt,
-	},nil
+	return moderationAppealQueueItem(appeal,caseRecord),nil
 }
 
 func (s *Store) ListModerationAppeals(ctx context.Context, actor Actor) ([]ModerationAppealQueueItem,error) {
@@ -88,22 +99,16 @@ func (s *Store) ListModerationAppeals(ctx context.Context, actor Actor) ([]Moder
 	if err!=nil{return nil,err}
 	defer tx.Rollback(ctx)
 	if err=authorizeOperatorTx(ctx,tx,actor,Resource{TenantID:actor.TenantID},ActionTrustReviewAppeal);err!=nil{return nil,err}
-	rows,err:=tx.Query(ctx,`
-		SELECT id,case_id,appellant_identity_id,original_moderator_identity_id,
-			COALESCE(assigned_reviewer_identity_id,''),status,reason_code,reason,created_at,assigned_at
-		FROM trust_moderation_appeals
-		WHERE tenant_id=$1 AND status IN ('pending','assigned')
-		ORDER BY created_at,id LIMIT 200
+	rows,err:=tx.Query(ctx,moderationAppealCaseSelect+`
+		WHERE a.tenant_id=$1 AND a.status IN ('pending','assigned')
+		ORDER BY a.created_at,a.id LIMIT 200
 	`,actor.TenantID)
 	if err!=nil{return nil,err}
 	items:=make([]ModerationAppealQueueItem,0)
 	for rows.Next(){
-		var item ModerationAppealQueueItem
-		if err=rows.Scan(&item.ID,&item.CaseID,&item.AppellantIdentityID,&item.OriginalModeratorIdentityID,
-			&item.AssignedReviewerIdentityID,&item.Status,&item.ReasonCode,&item.Reason,&item.CreatedAt,&item.AssignedAt);err!=nil{
-			rows.Close();return nil,err
-		}
-		items=append(items,item)
+		appeal,caseRecord,scanErr:=scanModerationAppealWithCase(rows)
+		if scanErr!=nil{rows.Close();return nil,scanErr}
+		items=append(items,moderationAppealQueueItem(appeal,caseRecord))
 	}
 	if err=rows.Err();err!=nil{rows.Close();return nil,err}
 	rows.Close()
@@ -139,11 +144,8 @@ func (s *Store) AssignModerationAppeal(ctx context.Context, actor Actor, appealI
 		"recipient_identity_id":assignedReviewerIdentityID,
 	});err!=nil{return ModerationAppealQueueItem{},err}
 	if err=tx.Commit(ctx);err!=nil{return ModerationAppealQueueItem{},err}
-	return ModerationAppealQueueItem{
-		ID:next.ID,CaseID:next.CaseID,AppellantIdentityID:next.AppellantIdentityID,
-		OriginalModeratorIdentityID:next.OriginalModeratorIdentityID,AssignedReviewerIdentityID:next.AssignedReviewerIdentityID,
-		Status:next.Status,ReasonCode:next.ReasonCode,Reason:next.Reason,CreatedAt:next.CreatedAt,AssignedAt:&now,
-	},nil
+	next.AssignedAt=&now
+	return moderationAppealQueueItem(next,caseRecord),nil
 }
 
 func (s *Store) DecideModerationAppeal(ctx context.Context, actor Actor, appealID, decision, reasonCode, reasonDetail string) (ModerationAppealQueueItem,error) {
@@ -186,11 +188,28 @@ func (s *Store) DecideModerationAppeal(ctx context.Context, actor Actor, appealI
 		"decision":nextAppeal.Decision,"decision_reason_code":nextAppeal.DecisionReasonCode,
 	});err!=nil{return ModerationAppealQueueItem{},err}
 	if err=tx.Commit(ctx);err!=nil{return ModerationAppealQueueItem{},err}
-	return ModerationAppealQueueItem{
-		ID:nextAppeal.ID,CaseID:nextAppeal.CaseID,AppellantIdentityID:nextAppeal.AppellantIdentityID,
-		OriginalModeratorIdentityID:nextAppeal.OriginalModeratorIdentityID,
-		AssignedReviewerIdentityID:nextAppeal.AssignedReviewerIdentityID,Status:nextAppeal.Status,
-		ReasonCode:nextAppeal.ReasonCode,Reason:nextAppeal.Reason,CreatedAt:nextAppeal.CreatedAt,
-		AssignedAt:nextAppeal.AssignedAt,
-	},nil
+	if decision==moderationdomain.AppealDecisionReverse { caseRecord=nextCase }
+	nextAppeal.DecidedAt=&now
+	return moderationAppealQueueItem(nextAppeal,caseRecord),nil
+}
+
+func (s *Store) ListAuthorModerationAppeals(ctx context.Context, actor Actor) ([]ModerationAuthorAppeal,error) {
+	if s==nil||s.DB==nil||(actor.Role!=RoleCustomer&&actor.Role!=RoleProfessional){return nil,ErrForbidden}
+	rows,err:=s.DB.Query(ctx,`
+		SELECT id,case_id,status,reason_code,reason,decision,decision_reason_code,decision_reason,created_at,assigned_at,decided_at
+		FROM trust_moderation_appeals
+		WHERE tenant_id=$1 AND appellant_identity_id=$2
+		ORDER BY created_at DESC,id DESC LIMIT 200
+	`,actor.TenantID,actor.SubjectID)
+	if err!=nil{return nil,err}
+	defer rows.Close()
+	items:=make([]ModerationAuthorAppeal,0)
+	for rows.Next(){
+		var item ModerationAuthorAppeal
+		if err=rows.Scan(&item.ID,&item.CaseID,&item.Status,&item.ReasonCode,&item.Reason,&item.Decision,
+			&item.DecisionReasonCode,&item.DecisionReason,&item.CreatedAt,&item.AssignedAt,&item.DecidedAt);err!=nil{return nil,err}
+		items=append(items,item)
+	}
+	if err=rows.Err();err!=nil{return nil,err}
+	return items,nil
 }
