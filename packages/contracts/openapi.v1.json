@@ -16396,7 +16396,7 @@
             }
           },
           {
-            "$ref": "#/components/parameters/IdempotencyKey"
+            "$ref": "#/components/parameters/ProfessionalTrackingIdempotencyKey"
           },
           {
             "$ref": "#/components/parameters/CSRFToken"
@@ -16489,7 +16489,7 @@
             }
           },
           {
-            "$ref": "#/components/parameters/IdempotencyKey"
+            "$ref": "#/components/parameters/ProfessionalTrackingIdempotencyKey"
           },
           {
             "$ref": "#/components/parameters/CSRFToken"
@@ -16569,7 +16569,7 @@
             }
           },
           {
-            "$ref": "#/components/parameters/IdempotencyKey"
+            "$ref": "#/components/parameters/ProfessionalTrackingIdempotencyKey"
           },
           {
             "$ref": "#/components/parameters/CSRFToken"
@@ -25265,6 +25265,17 @@
           "type": "string",
           "minLength": 1
         }
+      },
+      "ProfessionalTrackingIdempotencyKey": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 200
+        },
+        "description": "Required for professional tracking location, arrival and support-grant writes. Keys are hashed at rest; reusing a key with a different payload returns HTTP 409."
       }
     }
   },
