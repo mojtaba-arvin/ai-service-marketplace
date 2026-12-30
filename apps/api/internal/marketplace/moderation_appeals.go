@@ -70,6 +70,20 @@ const moderationAppealSelect = `
 	FROM trust_moderation_appeals
 `
 
+func lockModerationAppealAndCaseTx(ctx context.Context,tx pgx.Tx,tenantID,appealID string)(moderationdomain.Appeal,moderationdomain.Case,error) {
+	var caseID string
+	err:=tx.QueryRow(ctx,`SELECT case_id FROM trust_moderation_appeals WHERE id=$1 AND tenant_id=$2`,appealID,tenantID).Scan(&caseID)
+	if errors.Is(err,pgx.ErrNoRows){return moderationdomain.Appeal{},moderationdomain.Case{},ErrModerationAppealNotFound}
+	if err!=nil{return moderationdomain.Appeal{},moderationdomain.Case{},err}
+	caseRecord,err:=scanModerationCase(tx.QueryRow(ctx,moderationCaseSelect+` WHERE id=$1 AND tenant_id=$2 FOR UPDATE`,caseID,tenantID))
+	if errors.Is(err,pgx.ErrNoRows){return moderationdomain.Appeal{},moderationdomain.Case{},ErrModerationCaseNotFound}
+	if err!=nil{return moderationdomain.Appeal{},moderationdomain.Case{},err}
+	appeal,err:=scanModerationAppeal(tx.QueryRow(ctx,moderationAppealSelect+` WHERE id=$1 AND tenant_id=$2 FOR UPDATE`,appealID,tenantID))
+	if errors.Is(err,pgx.ErrNoRows){return moderationdomain.Appeal{},moderationdomain.Case{},ErrModerationAppealNotFound}
+	if err!=nil{return moderationdomain.Appeal{},moderationdomain.Case{},err}
+	return appeal,caseRecord,nil
+}
+
 func (s *Store) SubmitModerationAppeal(ctx context.Context, actor Actor, caseID, reasonCode, reason string) (ModerationAuthorAppeal,error) {
 	caseID=strings.TrimSpace(caseID);reasonCode=strings.TrimSpace(reasonCode);reason=strings.TrimSpace(reason)
 	if s==nil||s.DB==nil||(actor.Role!=RoleCustomer&&actor.Role!=RoleProfessional)||caseID==""||reasonCode==""||reason=="" {
@@ -142,9 +156,7 @@ func (s *Store) AssignModerationAppeal(ctx context.Context, actor Actor, appealI
 	if err!=nil{return ModerationAppealQueueItem{},err}
 	defer tx.Rollback(ctx)
 	if err=authorizeOperatorTx(ctx,tx,actor,Resource{TenantID:actor.TenantID},ActionTrustReviewAppeal);err!=nil{return ModerationAppealQueueItem{},err}
-	appeal,caseRecord,err:=scanModerationAppealWithCase(tx.QueryRow(ctx,moderationAppealCaseSelect+`
-		WHERE a.id=$1 AND a.tenant_id=$2 FOR UPDATE OF a,c
-	`,appealID,actor.TenantID))
+	appeal,caseRecord,err:=lockModerationAppealAndCaseTx(ctx,tx,actor.TenantID,appealID)
 	if errors.Is(err,pgx.ErrNoRows){return ModerationAppealQueueItem{},ErrModerationAppealNotFound}
 	if err!=nil{return ModerationAppealQueueItem{},err}
 	assignedActor:=Actor{SubjectID:assignedReviewerIdentityID,TenantID:actor.TenantID,Role:RoleOperator}
