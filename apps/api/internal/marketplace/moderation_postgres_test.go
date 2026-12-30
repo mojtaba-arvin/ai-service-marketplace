@@ -79,13 +79,37 @@ func TestGenericModerationPolicyCaseAndIndependentAppealsPostgres(t *testing.T) 
 	if err!=nil{t.Fatalf("approve policy: %v",err)}
 	if approved.Status!="approved"{t.Fatalf("policy status=%q",approved.Status)}
 
-	firstReport,err:=store.CreateModerationReport(ctx,reporter,snapshot,policy.Version,"policy_violation","first report",[]string{"evidence-ref-1"})
-	if err!=nil{t.Fatalf("create moderation report: %v",err)}
-	if firstReport.Status!=moderationdomain.CaseReported||len(firstReport.SourceSnapshot)==0{t.Fatalf("unexpected reported case: %#v",firstReport)}
+	var firstReport,secondReport ModerationCaseQueueItem
+	reportStart:=make(chan struct{})
+	reportResults:=make(chan struct{
+		label string
+		item ModerationCaseQueueItem
+		err error
+	},2)
+	go func(){
+		<-reportStart
+		item,reportErr:=store.CreateModerationReport(ctx,reporter,snapshot,policy.Version,"policy_violation","first report",[]string{"evidence-ref-1"})
+		reportResults<-struct{label string;item ModerationCaseQueueItem;err error}{label:"first",item:item,err:reportErr}
+	}()
+	go func(){
+		<-reportStart
+		item,reportErr:=store.CreateModerationReport(ctx,reporter,snapshot,policy.Version,"insufficient_context","second report",nil)
+		reportResults<-struct{label string;item ModerationCaseQueueItem;err error}{label:"second",item:item,err:reportErr}
+	}()
+	close(reportStart)
+	for i:=0;i<2;i++{
+		result:=<-reportResults
+		if result.err!=nil{t.Fatalf("concurrent moderation report %s: %v",result.label,result.err)}
+		if result.label=="first"{firstReport=result.item}else{secondReport=result.item}
+	}
+	if firstReport.ID==""||secondReport.ID!=firstReport.ID{
+		t.Fatalf("concurrent reports created duplicate cases: first=%#v second=%#v",firstReport,secondReport)
+	}
+	if firstReport.Status!=moderationdomain.CaseReported||len(firstReport.SourceSnapshot)==0{
+		t.Fatalf("unexpected reported case: %#v",firstReport)
+	}
 	if _,err=store.StartModerationCaseReview(ctx,moderator,firstReport.ID);err!=nil{t.Fatalf("start review: %v",err)}
-	secondReport,err:=store.CreateModerationReport(ctx,reporter,snapshot,policy.Version,"insufficient_context","second report",nil)
-	if err!=nil{t.Fatalf("append report to active case: %v",err)}
-	if secondReport.ID!=firstReport.ID{t.Fatalf("active reports created duplicate cases: %s != %s",secondReport.ID,firstReport.ID)}
+
 	changedSnapshot:=snapshot
 	changedSnapshot.Payload=json.RawMessage(`{"title":"Tampered listing"}`)
 	if _,err=store.CreateModerationReport(ctx,reporter,changedSnapshot,policy.Version,"policy_violation","changed source version payload",nil);!errors.Is(err,ErrModerationSourceConflict){
