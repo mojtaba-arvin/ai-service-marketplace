@@ -84,8 +84,8 @@ CREATE TABLE IF NOT EXISTS professional_tracking_access_audit (
     reason_code text CHECK (reason_code IS NULL OR reason_code ~ '^[a-z][a-z0-9_]{0,79}$'),
     consent_id text,
     created_at timestamptz NOT NULL DEFAULT transaction_timestamp(),
-    FOREIGN KEY (tenant_id, consent_id)
-        REFERENCES consent_grants(tenant_id, id) ON DELETE SET NULL
+    FOREIGN KEY (consent_id)
+        REFERENCES consent_grants(id) ON DELETE SET NULL
 );
 
 CREATE INDEX IF NOT EXISTS professional_tracking_access_audit_order_idx
