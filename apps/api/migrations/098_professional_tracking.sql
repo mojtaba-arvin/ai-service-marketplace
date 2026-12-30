@@ -55,7 +55,7 @@ ALTER TABLE consent_grants
     );
 
 ALTER TABLE consent_events
-    DROP CONSTRAINT IF EXISTS consent_events_check;
+    DROP CONSTRAINT IF EXISTS consent_events_check1;
 ALTER TABLE consent_events
     ADD CONSTRAINT consent_events_grant_source_check CHECK (
         (
