@@ -136,6 +136,13 @@ func TestGetProfessionalTrackingOrderContextUsesCurrentTenantAssignmentAndLifecy
 	`, "tracking-operator-grant-"+suffix, operatorID, tenantID, string(ActionProfessionalTrackingSupportGrant)); err != nil {
 		t.Fatalf("bootstrap scoped operator grant: %v", err)
 	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO operator_action_grants
+			(id,identity_id,tenant_id,action,granted_by_kind,grant_reason)
+		VALUES($1,$2,$3,$4,'system_bootstrap','dispatch assignment release integration test')
+	`, "tracking-order-assign-grant-"+suffix, operatorID, tenantID, string(ActionOrderAssign)); err != nil {
+		t.Fatalf("bootstrap order assignment permission: %v", err)
+	}
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -313,5 +320,124 @@ func TestGetProfessionalTrackingOrderContextUsesCurrentTenantAssignmentAndLifecy
 	}
 	if _, err = store.GetProfessionalTrackingOrderContext(ctx, "another-tenant-"+suffix, orderID); err != ErrOrderNotFound {
 		t.Fatalf("cross-tenant tracking context error = %v, want ErrOrderNotFound", err)
+	}
+
+	// A second accepted assignment is released concurrently with a tracking
+	// context read. The read's order-row lock must serialize with reassignment.
+	releaseOrderID := "tracking-release-order-" + suffix
+	releaseScheduledAt := time.Now().UTC().Add(5 * time.Hour).Truncate(time.Minute)
+	if _, err = pool.Exec(ctx, `
+		INSERT INTO orders
+			(id,customer_id,idempotency_key,amount_minor,currency,status,tenant_id,scheduled_at,
+			 country_code,region_code,city_code,area_code)
+		VALUES($1,$2,$3,1200,'USD','requested',$4,$5,$6,'muscat','muscat-city','al-khuwair')
+	`, releaseOrderID, customerID, releaseOrderID, tenantID, releaseScheduledAt, marketCode); err != nil {
+		t.Fatalf("insert release-race order: %v", err)
+	}
+	releaseRoundID := "tracking-release-round-" + suffix
+	releaseOfferID := "tracking-release-offer-" + suffix
+	releaseAssignmentID := "tracking-release-assignment-" + suffix
+	releaseBookingID := "tracking-release-booking-" + suffix
+	releaseNow := time.Now().UTC()
+	if _, err = pool.Exec(ctx, `
+		INSERT INTO dispatch_rounds(id,order_id,round_no,fanout_limit,offer_count,expires_at,created_by_identity_id)
+		VALUES($1,$2,1,1,1,$3,$4)
+	`, releaseRoundID, releaseOrderID, releaseNow.Add(7*time.Hour), operatorID); err != nil {
+		t.Fatalf("insert release-race dispatch round: %v", err)
+	}
+	if _, err = pool.Exec(ctx, `
+		INSERT INTO dispatch_offers
+			(id,round_id,order_id,provider_id,start_at,end_at,timezone,status,expires_at,offered_at)
+		VALUES($1,$2,$3,$4,$5,$6,'UTC','offered',$7,$8)
+	`, releaseOfferID, releaseRoundID, releaseOrderID, profile.ID, releaseScheduledAt,
+		releaseScheduledAt.Add(time.Hour), releaseScheduledAt.Add(-time.Minute), releaseNow); err != nil {
+		t.Fatalf("insert release-race dispatch offer: %v", err)
+	}
+	if _, err = pool.Exec(ctx, "UPDATE dispatch_offers SET status='accepted',decided_at=now() WHERE id=$1", releaseOfferID); err != nil {
+		t.Fatalf("accept release-race dispatch offer: %v", err)
+	}
+	if _, err = pool.Exec(ctx, `
+		INSERT INTO dispatch_assignments(id,order_id,provider_id,offer_id)
+		VALUES($1,$2,$3,$4)
+	`, releaseAssignmentID, releaseOrderID, profile.ID, releaseOfferID); err != nil {
+		t.Fatalf("insert release-race assignment: %v", err)
+	}
+	if _, err = pool.Exec(ctx, "UPDATE orders SET assigned_provider_id=$2 WHERE id=$1", releaseOrderID, profile.ID); err != nil {
+		t.Fatalf("bind release-race provider: %v", err)
+	}
+	if _, err = pool.Exec(ctx, `
+		INSERT INTO provider_bookings(id,provider_id,order_id,start_at,end_at,timezone,status,created_by_identity_id)
+		VALUES($1,$2,$3,$4,$5,'UTC','booked',$6)
+	`, releaseBookingID, profile.ID, releaseOrderID, releaseScheduledAt,
+		releaseScheduledAt.Add(time.Hour), operatorID); err != nil {
+		t.Fatalf("insert release-race provider booking: %v", err)
+	}
+	releaseTransitions := []struct {
+		actor Actor
+		from  OrderLifecycleState
+		to    OrderLifecycleState
+		code  string
+	}{
+		{customer, OrderLifecycleRequested, OrderLifecycleRequested, "order_created"},
+		{operator, OrderLifecycleRequested, OrderLifecycleMatching, "dispatch_matching_started"},
+		{operator, OrderLifecycleMatching, OrderLifecycleOffered, "dispatch_offers_created"},
+		{professionalActor, OrderLifecycleOffered, OrderLifecycleAccepted, "provider_offer_accepted"},
+	}
+	releaseTx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, transition := range releaseTransitions {
+		if err = recordOrderLifecycleTransitionTx(ctx, releaseTx, transition.actor, releaseOrderID, transition.from, transition.to, transition.code); err != nil {
+			_ = releaseTx.Rollback(ctx)
+			t.Fatalf("record release-race lifecycle transition %s -> %s: %v", transition.from, transition.to, err)
+		}
+	}
+	if err = releaseTx.Commit(ctx); err != nil {
+		t.Fatalf("commit release-race lifecycle transitions: %v", err)
+	}
+	if _, err = pool.Exec(ctx, "UPDATE orders SET status='accepted' WHERE id=$1", releaseOrderID); err != nil {
+		t.Fatalf("mark release-race order accepted: %v", err)
+	}
+
+	lockTx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lockTx.Rollback(ctx)
+	lockedContext, err := store.GetProfessionalTrackingOrderContextTx(ctx, lockTx, tenantID, releaseOrderID, true)
+	if err != nil || lockedContext.AssignmentID != releaseAssignmentID {
+		t.Fatalf("lock current assignment context: context=%#v err=%v", lockedContext, err)
+	}
+	type releaseResult struct {
+		release DispatchAssignmentRelease
+		err     error
+	}
+	releaseStarted := make(chan struct{})
+	releaseDone := make(chan releaseResult, 1)
+	go func() {
+		close(releaseStarted)
+		release, releaseErr := store.ReleaseDispatchAssignment(ctx, operator, releaseOrderID, "delay", "tracking context assignment lock race")
+		releaseDone <- releaseResult{release: release, err: releaseErr}
+	}()
+	<-releaseStarted
+	select {
+	case result := <-releaseDone:
+		t.Fatalf("assignment release bypassed the tracking context row lock: release=%#v err=%v", result.release, result.err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	if err = lockTx.Commit(ctx); err != nil {
+		t.Fatalf("release tracking context row lock: %v", err)
+	}
+	select {
+	case result := <-releaseDone:
+		if result.err != nil || result.release.AssignmentID != releaseAssignmentID || result.release.OrderID != releaseOrderID {
+			t.Fatalf("release assignment after context lock: release=%#v err=%v", result.release, result.err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("assignment release did not proceed after tracking context lock was released")
+	}
+	if _, err = store.GetProfessionalTrackingOrderContext(ctx, tenantID, releaseOrderID); err != ErrOrderNotFound {
+		t.Fatalf("released assignment remained visible to tracking context: %v", err)
 	}
 }
