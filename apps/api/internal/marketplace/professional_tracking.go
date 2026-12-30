@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/consent"
 )
 
 var (
@@ -152,4 +153,73 @@ func professionalTrackingRegionKey(regionCode, cityCode, areaCode string) string
 		return "unknown"
 	}
 	return regionCode + "/" + cityCode + "/" + areaCode
+}
+
+
+type ProfessionalTrackingLocationUpdate struct {
+	ID string
+	CapturedAt time.Time
+	ReceivedAt time.Time
+	ExpiresAt time.Time
+}
+
+type ProfessionalTrackingLocationView struct {
+	Latitude float64 `json:"latitude"`
+	Longitude float64 `json:"longitude"`
+	AccuracyMeters float64 `json:"accuracy_meters"`
+	CapturedAt time.Time `json:"captured_at"`
+	ReceivedAt time.Time `json:"received_at"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
+type ProfessionalTrackingService struct {
+	Store *Store
+	Policies ProfessionalTrackingPolicyResolver
+	Cipher ProfessionalTrackingCipher
+	Consent *consent.Service
+}
+
+func (s *ProfessionalTrackingService) resolveOrderPolicy(ctx context.Context, tenantID, orderID string) (ProfessionalTrackingOrderContext, ProfessionalTrackingPolicy, error) {
+	if s == nil || s.Store == nil || s.Policies == nil || s.Cipher == nil || s.Consent == nil {
+		return ProfessionalTrackingOrderContext{}, ProfessionalTrackingPolicy{}, ErrProfessionalTrackingUnavailable
+	}
+	order, err := s.Store.GetProfessionalTrackingOrderContext(ctx, strings.TrimSpace(tenantID), strings.TrimSpace(orderID))
+	if err != nil {
+		return ProfessionalTrackingOrderContext{}, ProfessionalTrackingPolicy{}, err
+	}
+	policy, err := s.Policies.ResolveProfessionalTrackingPolicy(ctx, order.MarketCode, order.Locale)
+	if err != nil || ValidateProfessionalTrackingPolicy(policy) != nil ||
+		policy.MarketCode != order.MarketCode || policy.Locale != order.Locale {
+		return ProfessionalTrackingOrderContext{}, ProfessionalTrackingPolicy{}, ErrProfessionalTrackingUnavailable
+	}
+	return order, policy, nil
+}
+
+func (s *ProfessionalTrackingService) SubmitLocation(
+	ctx context.Context,
+	actor Actor,
+	orderID, idempotencyKey string,
+	point ProfessionalLocationPoint,
+) (ProfessionalTrackingLocationUpdate, bool, error) {
+	order, policy, err := s.resolveOrderPolicy(ctx, actor.TenantID, orderID)
+	if err != nil {
+		return ProfessionalTrackingLocationUpdate{}, false, err
+	}
+	return s.Store.SaveProfessionalTrackingLocationUpdate(ctx, actor, order.OrderID, idempotencyKey, point, policy, s.Cipher, s.Consent)
+}
+
+func (s *ProfessionalTrackingService) ReadLocation(
+	ctx context.Context,
+	actor Actor,
+	orderID, supportGrantID string,
+) (ProfessionalTrackingLocationView, error) {
+	order, policy, err := s.resolveOrderPolicy(ctx, actor.TenantID, orderID)
+	if err != nil {
+		return ProfessionalTrackingLocationView{}, err
+	}
+	return s.Store.ReadProfessionalTrackingLocation(ctx, actor, order.OrderID, supportGrantID, policy, s.Cipher, s.Consent)
+}
+
+func (s *ProfessionalTrackingService) PolicyForOrder(ctx context.Context, tenantID, orderID string) (ProfessionalTrackingOrderContext, ProfessionalTrackingPolicy, error) {
+	return s.resolveOrderPolicy(ctx, tenantID, orderID)
 }
