@@ -82,6 +82,7 @@ func AuthorizeProfessionalTrackingWrite(actor Actor, order ProfessionalTrackingO
 }
 
 func AuthorizeProfessionalTrackingRead(
+	ctx context.Context,
 	actor Actor,
 	order ProfessionalTrackingOrderContext,
 	policy ProfessionalTrackingPolicy,
@@ -118,7 +119,7 @@ func AuthorizeProfessionalTrackingRead(
 		if err := Authorize(actor, Resource{TenantID: order.TenantID}, ActionSupportCaseRead); err != nil {
 			return ProfessionalTrackingSupportAccess{}, err
 		}
-		return supportAuthorizer.AuthorizeProfessionalTrackingSupportAccess(context.Background(), actor, order, supportGrantID)
+		return supportAuthorizer.AuthorizeProfessionalTrackingSupportAccess(ctx, actor, order, supportGrantID)
 	default:
 		return ProfessionalTrackingSupportAccess{}, ErrProfessionalTrackingAccessDenied
 	}
