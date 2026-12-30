@@ -186,7 +186,8 @@ func TestServeAIProductForecastsIsPrivateAndReadOnly(t *testing.T) {
 	handler := &Handler{TestMode: true}
 	get := httptest.NewRecorder()
 	getRequest := httptest.NewRequest(http.MethodGet, aiProductForecastPath, nil)
-	if !handler.serveAIProductForecasts(get, getRequest) {
+	handler.ServeHTTP(get, getRequest)
+	if get.Code != http.StatusNotFound {
 		t.Fatal("forecast route was not handled")
 	}
 	if get.Code != http.StatusNotFound || get.Header().Get("Cache-Control") != "private, no-store" {
@@ -194,7 +195,8 @@ func TestServeAIProductForecastsIsPrivateAndReadOnly(t *testing.T) {
 	}
 	post := httptest.NewRecorder()
 	postRequest := httptest.NewRequest(http.MethodPost, aiProductForecastPath, nil)
-	if !handler.serveAIProductForecasts(post, postRequest) {
+	handler.ServeHTTP(post, postRequest)
+	if post.Code != http.StatusMethodNotAllowed {
 		t.Fatal("forecast route did not handle unsupported method")
 	}
 	if post.Code != http.StatusMethodNotAllowed || post.Header().Get("Allow") != http.MethodGet {
