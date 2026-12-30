@@ -17578,7 +17578,7 @@
         }
       }
     }
-  },
+},
   "components": {
     "securitySchemes": {
       "bearerAuth": {
@@ -26715,7 +26715,7 @@
           "appeal"
         ]
       }
-    },
+},
     "responses": {
       "BadRequest": {
         "description": "Request validation failed.",
