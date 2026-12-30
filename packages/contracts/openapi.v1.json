@@ -26006,13 +26006,15 @@
             "items": {
               "type": "string",
               "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
-            }
+            },
+            "minItems": 1
           },
           "actions": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ModerationAction"
-            }
+            },
+            "minItems": 1
           },
           "appeals_enabled": {
             "type": "boolean"
@@ -26533,7 +26535,10 @@
             "type": "string",
             "enum": [
               "pending",
-              "assigned"
+              "assigned",
+              "upheld",
+              "reversed",
+              "superseded"
             ]
           },
           "reason_code": {
