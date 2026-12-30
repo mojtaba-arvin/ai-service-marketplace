@@ -3297,6 +3297,335 @@
         }
       }
     },
+    "/v1/operator/ai/forecasts": {
+      "get": {
+        "tags": [
+          "Marketplace"
+        ],
+        "summary": "Get tenant-scoped advisory demand, ETA, and price forecast availability",
+        "operationId": "getOperatorAIProductForecasts",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "market_code",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z]{2,8}$"
+            }
+          },
+          {
+            "name": "region_code",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            }
+          },
+          {
+            "name": "city_code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 80
+            }
+          },
+          {
+            "name": "area_code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 80
+            }
+          },
+          {
+            "name": "category_code",
+            "in": "query",
+            "required": false,
+            "description": "Accepted for explicit scope reporting; category-specific output remains unavailable until Analytics publishes an approved category dimension.",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "as_of_day",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "horizon_days",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 7
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tenant-scoped advisory forecast contracts. Demand may be a scheduled-order proxy only; ETA and price remain unavailable without accepted source facts and evaluation evidence.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "market_code",
+                    "market_timezone",
+                    "region_code",
+                    "as_of_day",
+                    "horizon_start",
+                    "horizon_end",
+                    "generated_at",
+                    "forecasts"
+                  ],
+                  "properties": {
+                    "market_code": {
+                      "type": "string"
+                    },
+                    "market_timezone": {
+                      "type": "string"
+                    },
+                    "region_code": {
+                      "type": "string"
+                    },
+                    "city_code": {
+                      "type": "string"
+                    },
+                    "area_code": {
+                      "type": "string"
+                    },
+                    "as_of_day": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "horizon_start": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "horizon_end": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "generated_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "forecasts": {
+                      "type": "array",
+                      "minItems": 3,
+                      "maxItems": 3,
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "forecast_kind",
+                          "market_code",
+                          "category_scope",
+                          "horizon_days",
+                          "uncertainty",
+                          "confidence",
+                          "model_version",
+                          "training_version",
+                          "evaluation_version",
+                          "evaluation_status",
+                          "as_of",
+                          "generated_at",
+                          "status",
+                          "limitations"
+                        ],
+                        "properties": {
+                          "forecast_kind": {
+                            "type": "string",
+                            "enum": [
+                              "demand",
+                              "eta",
+                              "price_range"
+                            ]
+                          },
+                          "market_code": {
+                            "type": "string"
+                          },
+                          "category_code": {
+                            "type": "string"
+                          },
+                          "category_scope": {
+                            "type": "string",
+                            "enum": [
+                              "all",
+                              "requested_category_unavailable"
+                            ]
+                          },
+                          "horizon_days": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 7
+                          },
+                          "estimate": {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          "range": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "lower",
+                              "upper"
+                            ],
+                            "properties": {
+                              "lower": {
+                                "type": "number"
+                              },
+                              "upper": {
+                                "type": "number"
+                              }
+                            }
+                          },
+                          "uncertainty": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "demand_sample_size": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "bucketed_demand_count": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "out_of_horizon_bucket_count": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "hourly_bucket_count": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "mean_orders_per_bucket": {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              "stddev_orders_per_bucket": {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              "coefficient_of_variation": {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              "confidence_level": {
+                                "type": "string",
+                                "enum": [
+                                  "low",
+                                  "medium",
+                                  "high"
+                                ]
+                              },
+                              "confidence_reasons": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          },
+                          "confidence": {
+                            "type": "string",
+                            "enum": [
+                              "unknown",
+                              "low",
+                              "medium",
+                              "high"
+                            ]
+                          },
+                          "model_version": {
+                            "type": "string"
+                          },
+                          "training_version": {
+                            "type": "string"
+                          },
+                          "evaluation_version": {
+                            "type": "string"
+                          },
+                          "evaluation_status": {
+                            "type": "string"
+                          },
+                          "source_data_watermark": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "as_of": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "generated_at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "proxy_available",
+                              "unavailable"
+                            ]
+                          },
+                          "reason_codes": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "limitations": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
     "/v1/operator/analytics/summary": {
       "get": {
         "tags": [
