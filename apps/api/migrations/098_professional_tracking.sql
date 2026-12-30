@@ -275,7 +275,7 @@ CREATE TABLE IF NOT EXISTS professional_arrival_observations (
     duration_max_seconds bigint,
     last_observed_at timestamptz NOT NULL,
     updated_at timestamptz NOT NULL DEFAULT transaction_timestamp(),
-    PRIMARY KEY (tenant_id, market_code, traffic_class, category_code, region_key, scheduled_hour, source_version, consent_policy_version),
+    PRIMARY KEY (tenant_id, market_code, traffic_class, category_code, region_key, scheduled_hour, market_timezone, source_version, consent_policy_version),
     CHECK (
         (observation_count = 0 AND duration_sum_seconds = 0 AND duration_min_seconds IS NULL AND duration_max_seconds IS NULL)
         OR
