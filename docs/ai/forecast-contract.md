@@ -4,7 +4,7 @@
 
 `GET /v1/operator/ai/forecasts` returns the three forecast-kind contracts for the authenticated operator's tenant. Required query parameters are the same as the regional scheduled-demand projection: `market_code`, `region_code`, `as_of_day` and `horizon_days` (1–7). `city_code` and `area_code` are optional refinements; `category_code` is accepted but remains unavailable until the canonical Analytics projection carries an approved category dimension.
 
-The endpoint requires an active operator membership and the explicit `dispatch:capacity:manage` grant. It is read-only and returns `Cache-Control: private, no-store`. No tenant identifier, order identifier, address, coordinates, customer/provider identifier or free text is returned.
+The endpoint requires an active operator membership and the explicit `analytics:read` grant. It is read-only and returns `Cache-Control: private, no-store`. No tenant identifier, order identifier, address, coordinates, customer/provider identifier or free text is returned.
 
 ## Demand
 
