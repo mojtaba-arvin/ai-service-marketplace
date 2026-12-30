@@ -38,6 +38,7 @@ const (
 	ActionOperatorAuditRead Action = "operator:audit:read"
 	ActionSupportCaseRead   Action = "support:case:read"
 	ActionSupportTeamManage Action = "support:team:manage"
+	ActionProfessionalTrackingSupportGrant Action = "professional_tracking:support:grant"
 	ActionSupportCaseComment Action = "support:case:comment"
 	ActionLedgerPost        Action = "ledger:post"
 	ActionIdentityRead      Action = "identity:read_sensitive"
