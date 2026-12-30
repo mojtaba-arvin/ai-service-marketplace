@@ -47,6 +47,7 @@ type ProfessionalTrackingPolicy struct {
 	EffectiveAt          time.Time `json:"effective_at"`
 	ApprovedBy           string    `json:"approved_by"`
 	EvidenceRef          string    `json:"evidence_ref"`
+	LegalBasisRef         string    `json:"legal_basis_ref"`
 	FreshnessSeconds     int64     `json:"freshness_seconds"`
 	RetentionSeconds     int64     `json:"retention_seconds"`
 	MaxClockSkewSeconds  int64     `json:"max_clock_skew_seconds"`
@@ -91,13 +92,17 @@ func ParseProfessionalTrackingPolicy(data []byte) (ProfessionalTrackingPolicy, e
 }
 
 func ValidateProfessionalTrackingPolicy(policy ProfessionalTrackingPolicy) error {
-	if !professionalTrackingPolicyIDPattern.MatchString(strings.TrimSpace(policy.PolicyID)) ||
-		!professionalTrackingVersionPattern.MatchString(strings.TrimSpace(policy.Version)) ||
+	if policy.PolicyID != strings.TrimSpace(policy.PolicyID) ||
+		!professionalTrackingPolicyIDPattern.MatchString(policy.PolicyID) ||
+		policy.Version != strings.TrimSpace(policy.Version) ||
+		!professionalTrackingVersionPattern.MatchString(policy.Version) ||
 		!professionalTrackingMarketPattern.MatchString(policy.MarketCode) ||
 		!professionalTrackingLocalePattern.MatchString(policy.Locale) ||
 		policy.EffectiveAt.IsZero() ||
 		strings.TrimSpace(policy.ApprovedBy) == "" || len(policy.ApprovedBy) > 120 ||
-		strings.TrimSpace(policy.EvidenceRef) == "" || len(policy.EvidenceRef) > 500 ||
+		policy.ApprovedBy != strings.TrimSpace(policy.ApprovedBy) ||
+		strings.TrimSpace(policy.EvidenceRef) == "" || policy.EvidenceRef != strings.TrimSpace(policy.EvidenceRef) || len(policy.EvidenceRef) > 500 ||
+		strings.TrimSpace(policy.LegalBasisRef) == "" || policy.LegalBasisRef != strings.TrimSpace(policy.LegalBasisRef) || len(policy.LegalBasisRef) > 500 ||
 		policy.FreshnessSeconds <= 0 ||
 		policy.RetentionSeconds < policy.FreshnessSeconds ||
 		policy.MaxClockSkewSeconds < 0 ||
@@ -166,4 +171,16 @@ func EvaluateProfessionalLocationUpdate(
 	decision.Eligible = true
 	decision.ExpiresAt = now.Add(time.Duration(policy.RetentionSeconds) * time.Second)
 	return decision, nil
+}
+
+func (ProfessionalLocationPoint) String() string {
+	return "[redacted professional location]"
+}
+
+func (ProfessionalLocationPoint) GoString() string {
+	return "[redacted professional location]"
+}
+
+func (ProfessionalLocationPoint) MarshalJSON() ([]byte, error) {
+	return []byte(`{"location":"[redacted]"}`), nil
 }
