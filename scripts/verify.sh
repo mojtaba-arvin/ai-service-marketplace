@@ -16,6 +16,8 @@ echo "==> Testing production deployment configuration validator"
 python3 scripts/validate-deployment-config.py --self-test
 echo "==> Testing commit identity policy validator"
 python3 scripts/check_commit_identity.py --self-test --self-test-only
+echo "==> Testing pull-request merge-method guard"
+python3 scripts/check_merge_method.py --self-test-only
 
 echo "==> Testing consumer branch-name policy and pre-tool diagnostics"
 python3 scripts/test_validate_branch_name.py
