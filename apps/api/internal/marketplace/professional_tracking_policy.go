@@ -2,6 +2,7 @@ package marketplace
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -199,4 +200,70 @@ func (ProfessionalLocationPoint) GoString() string {
 
 func (ProfessionalLocationPoint) MarshalJSON() ([]byte, error) {
 	return []byte(`{"location":"[redacted]"}`), nil
+}
+
+type ProfessionalTrackingPolicyResolver interface {
+	ResolveProfessionalTrackingPolicy(context.Context, string, string) (ProfessionalTrackingPolicy, error)
+}
+
+type ProfessionalTrackingPolicyRegistry struct {
+	byMarketLocale map[string]ProfessionalTrackingPolicy
+}
+
+func NewProfessionalTrackingPolicyRegistry(policies []ProfessionalTrackingPolicy) (*ProfessionalTrackingPolicyRegistry, error) {
+	if len(policies) == 0 {
+		return nil, ErrProfessionalTrackingPolicyUnconfigured
+	}
+	registry := &ProfessionalTrackingPolicyRegistry{byMarketLocale: make(map[string]ProfessionalTrackingPolicy, len(policies))}
+	for _, policy := range policies {
+		if err := ValidateProfessionalTrackingPolicy(policy); err != nil {
+			return nil, err
+		}
+		key := professionalTrackingPolicyScopeKey(policy.MarketCode, policy.Locale)
+		if _, exists := registry.byMarketLocale[key]; exists {
+			return nil, ErrProfessionalTrackingPolicyUnconfigured
+		}
+		registry.byMarketLocale[key] = policy
+	}
+	return registry, nil
+}
+
+func ParseProfessionalTrackingPolicies(data []byte) (*ProfessionalTrackingPolicyRegistry, error) {
+	if len(bytes.TrimSpace(data)) == 0 {
+		return nil, ErrProfessionalTrackingPolicyUnconfigured
+	}
+	if err := rejectDuplicateIdentityPolicyKeys(data); err != nil {
+		return nil, fmt.Errorf("%w: invalid policy document", ErrProfessionalTrackingPolicyUnconfigured)
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	var policies []ProfessionalTrackingPolicy
+	if err := decoder.Decode(&policies); err != nil {
+		return nil, fmt.Errorf("%w: invalid policy document", ErrProfessionalTrackingPolicyUnconfigured)
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return nil, fmt.Errorf("%w: trailing policy data", ErrProfessionalTrackingPolicyUnconfigured)
+	}
+	return NewProfessionalTrackingPolicyRegistry(policies)
+}
+
+func (r *ProfessionalTrackingPolicyRegistry) ResolveProfessionalTrackingPolicy(
+	ctx context.Context,
+	marketCode, locale string,
+) (ProfessionalTrackingPolicy, error) {
+	if err := ctx.Err(); err != nil {
+		return ProfessionalTrackingPolicy{}, err
+	}
+	if r == nil {
+		return ProfessionalTrackingPolicy{}, ErrProfessionalTrackingPolicyUnconfigured
+	}
+	policy, ok := r.byMarketLocale[professionalTrackingPolicyScopeKey(marketCode, locale)]
+	if !ok {
+		return ProfessionalTrackingPolicy{}, ErrProfessionalTrackingPolicyUnconfigured
+	}
+	return policy, nil
+}
+
+func professionalTrackingPolicyScopeKey(marketCode, locale string) string {
+	return strings.TrimSpace(marketCode) + "\x00" + strings.TrimSpace(locale)
 }
