@@ -13,16 +13,26 @@ import 'src/security/platform_secure_storage.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  const configuredBaseUrl = String.fromEnvironment('API_BASE_URL');
-  if (configuredBaseUrl.trim().isEmpty) {
-    runApp(const ApiConfigurationApp());
-    return;
+  runApp(
+    buildCustomerRootApp(
+      apiBaseUrl: const String.fromEnvironment('API_BASE_URL'),
+    ),
+  );
+}
+
+/// Builds the root widget without starting the process.
+///
+/// Keeping endpoint validation here makes the no-network startup contract
+/// directly testable on Android and iOS simulator runtimes.
+Widget buildCustomerRootApp({required String apiBaseUrl}) {
+  final configuredBaseUrl = apiBaseUrl.trim();
+  if (configuredBaseUrl.isEmpty) {
+    return const ApiConfigurationApp();
   }
 
   final baseUri = Uri.tryParse(configuredBaseUrl);
   if (baseUri == null || !baseUri.hasAuthority) {
-    runApp(const ApiConfigurationApp());
-    return;
+    return const ApiConfigurationApp();
   }
 
   const secureStorage = PlatformSecureStorage();
@@ -34,18 +44,16 @@ void main() {
     baseUri: baseUri,
     accessTokenProvider: () async => (await sessions.read())?.accessToken,
   );
-  runApp(
-    CustomerApp(
-      auth: AuthRepository(api: api, sessions: sessions),
-      catalog: CatalogRepository(api: api),
-      orders: OrderRepository(api: api, offlineQueue: offlineQueue),
-      savedAddresses: ({required marketCode, required locale}) =>
-          SavedAddressRepository(
-            api: api,
-            marketCode: marketCode,
-            locale: locale,
-          ),
-    ),
+  return CustomerApp(
+    auth: AuthRepository(api: api, sessions: sessions),
+    catalog: CatalogRepository(api: api),
+    orders: OrderRepository(api: api, offlineQueue: offlineQueue),
+    savedAddresses: ({required marketCode, required locale}) =>
+        SavedAddressRepository(
+          api: api,
+          marketCode: marketCode,
+          locale: locale,
+        ),
   );
 }
 

@@ -338,6 +338,21 @@ jobs:
         run: test -f pubspec.yaml && test -f pubspec.lock && test -f android/gradlew && test -f android/gradle/wrapper/gradle-wrapper.jar
       - name: Resolve locked dependencies
         run: flutter pub get --enforce-lockfile
+      - name: Run customer Android lifecycle integration test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot
+          disable-animations: true
+          emulator-boot-timeout: 600
+          working-directory: apps/mobile-customer
+          script: flutter test integration_test/customer_app_lifecycle_test.dart --reporter expanded
+        env:
+          # GitHub-hosted Linux runners disable KVM; opt in to supported software CPU translation.
+          ANDROID_I_WANT_MY_TCG: "yes"
       - name: Build unsigned Android debug APK
         run: flutter build apk --debug --dart-define=API_BASE_URL="$CI_API_BASE_URL"
       - name: Record exact build source
@@ -382,6 +397,17 @@ jobs:
         run: test -f pubspec.yaml && test -f pubspec.lock && test -f ios/Podfile && test -f ios/Runner.xcodeproj/project.pbxproj
       - name: Resolve locked dependencies
         run: flutter pub get --enforce-lockfile
+      - name: Boot iOS Simulator
+        shell: bash
+        run: |
+          SIMULATOR_ID="$(xcrun simctl list devices available | awk -F '[()]' '/iPhone/ {print $2; exit}')"
+          test -n "$SIMULATOR_ID"
+          xcrun simctl boot "$SIMULATOR_ID" 2>/dev/null || true
+          xcrun simctl bootstatus "$SIMULATOR_ID" -b
+          echo "SIMULATOR_ID=$SIMULATOR_ID" >> "$GITHUB_ENV"
+          printf 'iOS Simulator: %s\n' "$(xcrun simctl list devices available | grep "$SIMULATOR_ID" | head -n 1 | sed 's/^ *//')" >> "$GITHUB_STEP_SUMMARY"
+      - name: Run customer iOS lifecycle integration test
+        run: flutter test integration_test/customer_app_lifecycle_test.dart -d "$SIMULATOR_ID" --reporter expanded
       - name: Build unsigned iOS Simulator app
         run: flutter build ios --simulator --no-codesign --dart-define=API_BASE_URL="$CI_API_BASE_URL"
       - name: Record exact build source
