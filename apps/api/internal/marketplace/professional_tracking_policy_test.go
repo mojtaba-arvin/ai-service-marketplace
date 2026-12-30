@@ -194,3 +194,25 @@ func mustJSON(t *testing.T, value any) []byte {
 	}
 	return encoded
 }
+
+
+func TestProfessionalTrackingPolicyExpiryMustFollowEffectiveAt(t *testing.T) {
+	policy := validProfessionalTrackingPolicy()
+	policy.ExpiresAt = policy.EffectiveAt.Add(-time.Second)
+	if err := ValidateProfessionalTrackingPolicy(policy); !errors.Is(err, ErrProfessionalTrackingPolicyUnconfigured) {
+		t.Fatalf("policy expiry before effective time must be rejected, got %v", err)
+	}
+
+	policy.ExpiresAt = policy.EffectiveAt.Add(time.Hour)
+	if err := ValidateProfessionalTrackingPolicy(policy); err != nil {
+		t.Fatalf("policy expiry after effective time should be accepted: %v", err)
+	}
+	encoded, err := json.Marshal(policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := ParseProfessionalTrackingPolicy(encoded)
+	if err != nil || !parsed.ExpiresAt.Equal(policy.ExpiresAt) {
+		t.Fatalf("policy expiry was not preserved: parsed=%#v err=%v", parsed, err)
+	}
+}
