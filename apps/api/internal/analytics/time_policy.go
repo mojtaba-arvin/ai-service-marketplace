@@ -34,7 +34,7 @@ type EventTimeClassification struct {
 // MetricFamilyForEventType maps canonical event types to their metric owner.
 func MetricFamilyForEventType(eventType string) string {
 	switch {
-	case strings.HasPrefix(eventType, "order."), strings.HasPrefix(eventType, "dispatch."):
+	case strings.HasPrefix(eventType, "order."), strings.HasPrefix(eventType, "dispatch."), eventType == "professional.arrival_observed":
 		return "order_funnel"
 	case eventType == "provider.service_area_changed":
 		return "provider_supply"
