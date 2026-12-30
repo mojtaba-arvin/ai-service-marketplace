@@ -84,6 +84,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request) {
  if h.serveSupportEscalation(w,r) { return }
  if h.serveProfessionalOfflineSync(w,r) { return }
  if h.serveSupportAgentPermissions(w,r) { return }
+	if h.serveAIProductForecasts(w,r) { return }
 	if h.serveDispatchForecast(w,r) { return }
 	if h.serveDispatchChoices(w,r) { return }
 	if h.serveDispatchRanking(w,r) { return }
