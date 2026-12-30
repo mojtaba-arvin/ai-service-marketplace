@@ -56,6 +56,8 @@ func newConsentPostgresTestPool(t *testing.T) (*pgxpool.Pool, context.Context) {
 		"001_walking_skeleton.sql",
 		"002_identity.sql",
 		"022_identity_memberships.sql",
+		"031_operator_action_grants.sql",
+		"032_operator_permission_event_integrity.sql",
 		"052_identity_membership_lifecycle.sql",
 		"069_purpose_specific_consent.sql",
 		"098_professional_tracking.sql",
