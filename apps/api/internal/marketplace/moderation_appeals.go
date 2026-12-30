@@ -92,11 +92,16 @@ func (s *Store) SubmitModerationAppeal(ctx context.Context, actor Actor, caseID,
 	tx,err:=s.DB.BeginTx(ctx,pgx.TxOptions{})
 	if err!=nil{return ModerationAuthorAppeal{},err}
 	defer tx.Rollback(ctx)
+	var policyVersion string
+	if err=tx.QueryRow(ctx,`SELECT policy_version FROM trust_moderation_cases WHERE id=$1 AND tenant_id=$2`,caseID,actor.TenantID).Scan(&policyVersion);errors.Is(err,pgx.ErrNoRows){
+		return ModerationAuthorAppeal{},ErrModerationCaseNotFound
+	}else if err!=nil{return ModerationAuthorAppeal{},err}
+	policy,_,_,err:=loadModerationPolicyTx(ctx,tx,actor.TenantID,policyVersion,false)
+	if err!=nil{return ModerationAuthorAppeal{},err}
 	caseRecord,err:=scanModerationCase(tx.QueryRow(ctx,moderationCaseSelect+` WHERE id=$1 AND tenant_id=$2 FOR UPDATE`,caseID,actor.TenantID))
 	if errors.Is(err,pgx.ErrNoRows){return ModerationAuthorAppeal{},ErrModerationCaseNotFound}
 	if err!=nil{return ModerationAuthorAppeal{},err}
-	policy,_,_,err:=loadModerationPolicyTx(ctx,tx,actor.TenantID,caseRecord.PolicyVersion,false)
-	if err!=nil{return ModerationAuthorAppeal{},err}
+	if caseRecord.PolicyVersion!=policyVersion{return ModerationAuthorAppeal{},ErrModerationConflict}
 	if err=moderationdomain.CanSubmitAppeal(caseRecord,policy,actor.SubjectID);err!=nil{return ModerationAuthorAppeal{},err}
 	if !policy.AllowsReason(reasonCode){return ModerationAuthorAppeal{},moderationdomain.ErrReasonCodeNotAllowed}
 	id,err:=newID();if err!=nil{return ModerationAuthorAppeal{},err}
