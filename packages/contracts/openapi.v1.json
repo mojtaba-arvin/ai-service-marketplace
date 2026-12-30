@@ -3535,6 +3535,7 @@
                               "confidence_level": {
                                 "type": "string",
                                 "enum": [
+                                  "unknown",
                                   "low",
                                   "medium",
                                   "high"
