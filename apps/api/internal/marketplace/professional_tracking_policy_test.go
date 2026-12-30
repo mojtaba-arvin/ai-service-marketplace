@@ -58,11 +58,11 @@ func TestParseProfessionalTrackingPolicyRequiresExplicitApprovedPolicy(t *testin
 }
 
 func TestParseProfessionalTrackingPolicyRejectsUnknownDuplicateAndTrailingFields(t *testing.T) {
-	valid := strings.TrimSuffix(string(mustJSON(t, validProfessionalTrackingPolicy())), "}")
+	valid := strings.TrimSuffix(string(mustProfessionalTrackingJSON(t, validProfessionalTrackingPolicy())), "}")
 	cases := []string{
 		valid + `, "freshnes_seconds": 30}`,
 		`{"policy_id":"a","policy_id":"b"}`,
-		string(mustJSON(t, validProfessionalTrackingPolicy())) + ` {}`,
+		string(mustProfessionalTrackingJSON(t, validProfessionalTrackingPolicy())) + ` {}`,
 	}
 	for i, input := range cases {
 		if _, err := ParseProfessionalTrackingPolicy([]byte(input)); !errors.Is(err, ErrProfessionalTrackingPolicyUnconfigured) {
@@ -186,7 +186,7 @@ func TestProfessionalLocationPointRedactsCoordinatesWhenFormattedOrSerialized(t 
 	}
 }
 
-func mustJSON(t *testing.T, value any) []byte {
+func mustProfessionalTrackingJSON(t *testing.T, value any) []byte {
 	t.Helper()
 	encoded, err := json.Marshal(value)
 	if err != nil {
