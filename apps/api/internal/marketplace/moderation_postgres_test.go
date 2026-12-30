@@ -7,6 +7,7 @@ import (
 	"time"
 
 	moderationdomain "github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/trust/moderation"
+	reviewdomain "github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/trust/reviews"
 )
 
 func moderationPolicyFixture() moderationdomain.Policy {
