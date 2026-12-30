@@ -167,7 +167,7 @@ func TestGenericModerationPolicyCaseAndIndependentAppealsPostgres(t *testing.T) 
 	close(startDecisions)
 	winnerID,staleAppealID:="",""
 	var upheld ModerationAppealQueueItem
-	for range 2{
+	for i:=0;i<2;i++{
 		result:=<-results
 		if result.err==nil{
 			if winnerID!=""{t.Fatal("more than one concurrent appeal decision succeeded")}
