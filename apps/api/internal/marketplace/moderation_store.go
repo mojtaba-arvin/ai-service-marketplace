@@ -301,8 +301,11 @@ func (s *Store) ListModerationPolicies(ctx context.Context, actor Actor) ([]Mode
 	for rows.Next(){
 		var item ModerationPolicyRecord
 		var raw []byte
+		var approvedBy,retiredBy *string
 		if err=rows.Scan(&item.ID,&item.Version,&item.Status,&raw,&item.PolicySHA256,&item.CreatedByIdentityID,&item.CreatedAt,
-			&item.ApprovedByIdentityID,&item.ApprovedAt,&item.RetiredByIdentityID,&item.RetiredAt);err!=nil{rows.Close();return nil,err}
+			&approvedBy,&item.ApprovedAt,&retiredBy,&item.RetiredAt);err!=nil{rows.Close();return nil,err}
+		if approvedBy!=nil{item.ApprovedByIdentityID=*approvedBy}
+		if retiredBy!=nil{item.RetiredByIdentityID=*retiredBy}
 		item.Policy,_,_,err=moderationdomain.DecodePolicyDocument(raw)
 		if err!=nil{rows.Close();return nil,err}
 		items=append(items,item)
@@ -321,6 +324,7 @@ func (s *Store) CreateModerationReport(ctx context.Context, actor Actor, snapsho
 	}
 	canonicalSnapshot,sourceHash,err:=snapshot.Validate()
 	if err!=nil{return ModerationCaseQueueItem{},err}
+	if evidenceRefs==nil { evidenceRefs=[]string{} }
 	for _,ref:=range evidenceRefs { if strings.TrimSpace(ref)=="" { return ModerationCaseQueueItem{},ErrModerationConflict } }
 	tx,err:=s.DB.BeginTx(ctx,pgx.TxOptions{})
 	if err!=nil{return ModerationCaseQueueItem{},err}
@@ -337,8 +341,9 @@ func (s *Store) CreateModerationReport(ctx context.Context, actor Actor, snapsho
 	`,actor.TenantID,snapshot.SourceType,snapshot.SourceID,snapshot.Version))
 	if err!=nil&&!errors.Is(err,pgx.ErrNoRows){return ModerationCaseQueueItem{},err}
 	now:=time.Now().UTC()
+	newCase:=errors.Is(err,pgx.ErrNoRows)
 	var before any
-	if errors.Is(err,pgx.ErrNoRows){
+	if newCase{
 		id,idErr:=newID();if idErr!=nil{return ModerationCaseQueueItem{},idErr}
 		item=moderationdomain.Case{
 			ID:id,TenantID:actor.TenantID,SourceType:snapshot.SourceType,SourceID:snapshot.SourceID,
@@ -368,7 +373,7 @@ func (s *Store) CreateModerationReport(ctx context.Context, actor Actor, snapsho
 	`,reportID,actor.TenantID,item.ID,actor.SubjectID,reasonCode,reasonDetail,evidenceJSON,now);err!=nil{return ModerationCaseQueueItem{},err}
 	after:=moderationState(item)
 	eventType:="report_added"
-	if before.(map[string]any)!=nil && len(before.(map[string]any))==0 { eventType="case_reported" }
+	if newCase { eventType="case_reported" }
 	if err=appendModerationCaseEventTx(ctx,tx,actor.TenantID,item.ID,"",actor,eventType,reasonCode,reasonDetail,before,after,now);err!=nil{return ModerationCaseQueueItem{},err}
 	if err=appendModerationOutboxTx(ctx,tx,"trust_moderation_case",item.ID,"trust.moderation.reported",map[string]any{
 		"tenant_id":actor.TenantID,"case_id":item.ID,"source_type":item.SourceType,"policy_version":policyVersion,
@@ -486,20 +491,23 @@ func (s *Store) ListModerationNotices(ctx context.Context, actor Actor) ([]Moder
 	if err!=nil{return nil,err}
 	defer tx.Rollback(ctx)
 	rows,err:=tx.Query(ctx,`
-		SELECT id,source_type,source_id,policy_version,status,action_code,disposition,reason_code,reason_detail,updated_at
-		FROM trust_moderation_cases
-		WHERE tenant_id=$1 AND source_author_identity_id=$2 AND status IN ('actioned','dismissed')
-		ORDER BY updated_at DESC,id DESC LIMIT 200
+		SELECT c.id,c.source_type,c.source_id,c.policy_version,c.status,c.action_code,c.disposition,
+			c.reason_code,c.reason_detail,c.updated_at,p.policy_document::text
+		FROM trust_moderation_cases c
+		JOIN trust_moderation_policies p ON p.tenant_id=c.tenant_id AND p.version=c.policy_version
+		WHERE c.tenant_id=$1 AND c.source_author_identity_id=$2 AND c.status IN ('actioned','dismissed')
+		ORDER BY c.updated_at DESC,c.id DESC LIMIT 200
 	`,actor.TenantID,actor.SubjectID)
 	if err!=nil{return nil,err}
 	items:=make([]ModerationAuthorNotice,0)
 	for rows.Next(){
 		var item ModerationAuthorNotice
+		var rawPolicy []byte
 		if err=rows.Scan(&item.CaseID,&item.SourceType,&item.SourceID,&item.PolicyVersion,&item.Status,
-			&item.ActionCode,&item.Disposition,&item.ReasonCode,&item.ReasonDetail,&item.UpdatedAt);err!=nil{
+			&item.ActionCode,&item.Disposition,&item.ReasonCode,&item.ReasonDetail,&item.UpdatedAt,&rawPolicy);err!=nil{
 			rows.Close();return nil,err
 		}
-		policy,_,_,policyErr:=loadModerationPolicyTx(ctx,tx,actor.TenantID,item.PolicyVersion,false)
+		policy,_,_,policyErr:=moderationdomain.DecodePolicyDocument(rawPolicy)
 		if policyErr!=nil{rows.Close();return nil,policyErr}
 		item.AppealAvailable=policy.AppealsEnabled!=nil&&*policy.AppealsEnabled&&item.Status==moderationdomain.CaseActioned&&item.Disposition!=moderationdomain.DispositionUnchanged
 		items=append(items,item)
@@ -540,12 +548,3 @@ func (s *Store) ResolveOrderReviewModerationSource(ctx context.Context, tenantID
 	return snapshot,nil
 }
 
-func moderationPolicyRecordFromRow(id,version,status string,raw []byte,hash,createdBy string,createdAt time.Time,approvedBy,retiredBy *string,approvedAt,retiredAt *time.Time) (ModerationPolicyRecord,error) {
-	policy,_,canonicalHash,err:=moderationdomain.DecodePolicyDocument(raw)
-	if err!=nil{return ModerationPolicyRecord{},err}
-	if canonicalHash!=hash{return ModerationPolicyRecord{},fmt.Errorf("%w: policy hash mismatch",ErrModerationConflict)}
-	item:=ModerationPolicyRecord{ID:id,Version:version,Status:status,Policy:policy,PolicySHA256:hash,CreatedByIdentityID:createdBy,CreatedAt:createdAt,ApprovedAt:approvedAt,RetiredAt:retiredAt}
-	if approvedBy!=nil{item.ApprovedByIdentityID=*approvedBy}
-	if retiredBy!=nil{item.RetiredByIdentityID=*retiredBy}
-	return item,nil
-}
