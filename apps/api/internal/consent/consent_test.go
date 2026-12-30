@@ -341,3 +341,50 @@ func TestMarketingGrantCannotAuthorizeRecurringScheduling(t *testing.T) {
 		t.Fatalf("marketing grant substituted for recurring-service consent: %v", err)
 	}
 }
+
+func TestProfessionalLocationConsentUsesProfessionalExplicitSource(t *testing.T) {
+	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	scope := Scope{
+		TenantID: "tenant-1",
+		MarketID: "OM",
+		Locale: "en-OM",
+		Purpose: PurposeProfessionalLocationTracking,
+	}
+	policy := Policy{
+		Scope: scope,
+		Version: "location-v1",
+		DocumentSHA256: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+		Status: PolicyPublished,
+		Current: true,
+		PublishedAt: now.Add(-time.Hour),
+	}
+	registry, err := NewRegistry([]Policy{policy}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repository := newMemoryRepository()
+	service := Service{
+		Policies: registry,
+		Repository: repository,
+		Now: func() time.Time { return now },
+	}
+	actor := Actor{TenantID: scope.TenantID, IdentityID: "professional-1"}
+	grant, replayed, err := service.Grant(context.Background(), actor, GrantCommand{
+		MarketID: scope.MarketID,
+		Locale: scope.Locale,
+		Purpose: scope.Purpose,
+		PolicyVersion: policy.Version,
+		IdempotencyKey: "professional-location-grant-1",
+	})
+	if err != nil || replayed {
+		t.Fatalf("professional location grant = %#v replayed=%v err=%v", grant, replayed, err)
+	}
+	if grant.GrantActorID != actor.IdentityID || grant.GrantSource != GrantSourceProfessionalExplicit ||
+		!grant.ActiveFor(scope, actor.IdentityID, policy, now) {
+		t.Fatalf("professional grant provenance is invalid: %#v", grant)
+	}
+	events, err := repository.Events(context.Background(), scope, actor.IdentityID)
+	if err != nil || len(events) != 1 || events[0].Source != GrantSourceProfessionalExplicit {
+		t.Fatalf("professional consent audit event is invalid: events=%#v err=%v", events, err)
+	}
+}
