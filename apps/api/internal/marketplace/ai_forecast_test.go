@@ -68,12 +68,14 @@ func TestBuildAIProductForecastBundleExposesOnlyHonestScheduledDemandProxy(t *te
 	}
 	if bundle.Forecasts[1].ForecastKind != "eta" ||
 		bundle.Forecasts[1].Status != "unavailable" ||
+		bundle.Forecasts[1].Uncertainty.ConfidenceLevel != "unknown" ||
 		len(bundle.Forecasts[1].ReasonCodes) != 1 ||
 		bundle.Forecasts[1].ReasonCodes[0] != "arrival_observation_source_unavailable" {
 		t.Fatalf("ETA must fail closed without approved arrival facts: %#v", bundle.Forecasts[1])
 	}
 	if bundle.Forecasts[2].ForecastKind != "price_range" ||
 		bundle.Forecasts[2].Status != "unavailable" ||
+		bundle.Forecasts[2].Uncertainty.ConfidenceLevel != "unknown" ||
 		len(bundle.Forecasts[2].ReasonCodes) != 1 ||
 		bundle.Forecasts[2].ReasonCodes[0] != "canonical_price_fact_source_unavailable" {
 		t.Fatalf("price forecast must fail closed without canonical price facts: %#v", bundle.Forecasts[2])
