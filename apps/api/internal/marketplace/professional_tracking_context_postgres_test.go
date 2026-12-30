@@ -1,7 +1,6 @@
 package marketplace
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"path/filepath"
