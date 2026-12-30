@@ -54,6 +54,7 @@ var requiredEventDataFields = map[string][]string{
 	"dispatch.offer_created":{"offer_id","order_id","provider_id","expires_at"},
 	"dispatch.offer_declined":{"offer_id","order_id","provider_id"},
 	"dispatch.offer_expired":{"offer_id","order_id"},
+	"professional.arrival_observed":{"category_code","region_key","scheduled_hour","market_timezone","source_version","consent_policy_version","observed_at"},
 }
 
 var eventDataFields = map[string]map[string]struct{}{
@@ -73,6 +74,7 @@ var eventDataFields = map[string]map[string]struct{}{
 	"dispatch.offer_created": set("offer_id","order_id","provider_id","expires_at"),
 	"dispatch.offer_declined": set("offer_id","order_id","provider_id"),
 	"dispatch.offer_expired": set("offer_id","order_id"),
+	"professional.arrival_observed": set("category_code","region_key","scheduled_hour","market_timezone","source_version","consent_policy_version","observed_duration_seconds","observed_at"),
 }
 
 func set(names ...string) map[string]struct{} {
@@ -335,6 +337,15 @@ func (p Projector) Handle(ctx context.Context,tx pgx.Tx,event outbox.Event) erro
 		}
 	}
 
+	if domain.Type == "professional.arrival_observed" {
+		if marketCode == "" || trafficClass == "" {
+			return p.quarantine(ctx, tx, event, "missing_professional_arrival_metadata")
+		}
+		if reason := professionalArrivalProjectionErrorCode(domain, marketCode, trafficClass); reason != "" {
+			return p.quarantine(ctx, tx, event, reason)
+		}
+	}
+
 	// Read the durable source ingestion timestamp from the outbox row. Never
 	// substitute projected_at or an outbox sequence ID for this timestamp.
 	var ingestedAt time.Time
@@ -389,6 +400,11 @@ func (p Projector) Handle(ctx context.Context,tx pgx.Tx,event outbox.Event) erro
 				domain.TenantID,p.GenerationID,event.ID,canonicalOutboxID,domain.ID,domain.Version,
 				domain.OccurredAt.UTC(),ingestedAt.UTC(),marketCode,policy.MetricFamily,ingestionTimeSource,policy.Version,int64(policy.AllowedLateness.Seconds()),classification.Late,digestHex)
 			if err!=nil { return err }
+		}
+	}
+	if tag.RowsAffected() > 0 && domain.Type == "professional.arrival_observed" {
+		if err = p.projectProfessionalArrival(ctx, tx, domain, marketCode, trafficClass); err != nil {
+			return err
 		}
 	}
 	return nil
