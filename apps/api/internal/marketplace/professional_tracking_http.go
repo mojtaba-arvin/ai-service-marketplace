@@ -1,7 +1,6 @@
 package marketplace
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
@@ -52,7 +51,7 @@ func (h *Handler) serveProfessionalTracking(w http.ResponseWriter, r *http.Reque
 	if roleName != "customer" && roleName != "professional" && roleName != "support" && roleName != "operator" {
 		return false
 	}
-	if parts[4] != "tracking" && !(len(parts) >= 6 && parts[4] == "tracking") {
+	if parts[4] != "tracking" {
 		return false
 	}
 	w.Header().Set("Cache-Control", "private, no-store")
@@ -225,4 +224,3 @@ func writeProfessionalTrackingError(w http.ResponseWriter, err error) {
 	}
 }
 
-var _ = bytes.MinRead
