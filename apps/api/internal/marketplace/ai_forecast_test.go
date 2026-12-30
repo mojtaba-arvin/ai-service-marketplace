@@ -162,3 +162,20 @@ func TestParseAIProductForecastQueryRejectsUnknownAndAmbiguousFields(t *testing.
 		t.Fatal("ambiguous category filters must be rejected")
 	}
 }
+
+func TestBuildAIProductForecastBundleSuppressesStaleDemandWatermark(t *testing.T) {
+	input := AIProductForecastInput{
+		DispatchForecastInput: DispatchForecastInput{
+			MarketCode: "OM", RegionCode: "region-1",
+			AsOfDay: time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC), HorizonDays: 1,
+		},
+	}
+	demand := readyAIProductForecastDemand()
+	demand.EventTimeWatermark = demand.ObservedTo.Add(-time.Hour)
+	bundle := BuildAIProductForecastBundle(input, "Asia/Muscat", demand.ServiceFrom, demand.ServiceTo, demand.ObservedTo, &demand, "", time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC))
+	if bundle.Forecasts[0].Status != "unavailable" ||
+		!containsString(bundle.Forecasts[0].ReasonCodes, "demand_event_time_watermark_stale") ||
+		bundle.Forecasts[0].Estimate != nil {
+		t.Fatalf("stale demand watermark must suppress the proxy: %#v", bundle.Forecasts[0])
+	}
+}
