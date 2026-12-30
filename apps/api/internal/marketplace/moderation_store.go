@@ -498,7 +498,11 @@ func (s *Store) GetModerationCase(ctx context.Context, actor Actor, caseID strin
 	reports:=make([]ModerationReport,0)
 	for reportRows.Next(){
 		var report ModerationReport
-		if err=reportRows.Scan(&report.ID,&report.ReporterIdentityID,&report.ReasonCode,&report.ReasonDetail,&report.EvidenceRefs,&report.CreatedAt);err!=nil{
+		var evidenceJSON []byte
+		if err=reportRows.Scan(&report.ID,&report.ReporterIdentityID,&report.ReasonCode,&report.ReasonDetail,&evidenceJSON,&report.CreatedAt);err!=nil{
+			reportRows.Close();return ModerationCaseDetail{},err
+		}
+		if err=json.Unmarshal(evidenceJSON,&report.EvidenceRefs);err!=nil{
 			reportRows.Close();return ModerationCaseDetail{},err
 		}
 		reports=append(reports,report)
