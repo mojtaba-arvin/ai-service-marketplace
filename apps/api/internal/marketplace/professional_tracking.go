@@ -64,6 +64,8 @@ type ProfessionalTrackingSupportAccess struct {
 	RevokedAt *time.Time
 	RevokedByIdentityID *string
 	RevokeReasonCode string
+	IdempotencyKeyHash string `json:"-"`
+	RequestFingerprint string `json:"-"`
 }
 
 type ProfessionalTrackingSupportAccessAuthorizer interface {
