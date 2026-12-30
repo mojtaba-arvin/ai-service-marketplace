@@ -28,7 +28,7 @@ func (s *Store) CleanupExpiredProfessionalTracking(ctx context.Context, limit in
 	defer tx.Rollback(ctx)
 
 	var summary ProfessionalTrackingCleanupSummary
-	err = tx.QueryRow(ctx, `
+	locationTag, err := tx.Exec(ctx, `
 		WITH expired AS (
 			SELECT id FROM professional_location_updates
 			WHERE expires_at <= transaction_timestamp()
@@ -39,61 +39,28 @@ func (s *Store) CleanupExpiredProfessionalTracking(ctx context.Context, limit in
 		DELETE FROM professional_location_updates target
 		USING expired
 		WHERE target.id=expired.id
-		RETURNING target.id
-	`, limit).Scan(new(string))
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	`, limit)
+	if err != nil {
 		return ProfessionalTrackingCleanupSummary{}, err
 	}
-	if err == nil {
-		summary.LocationUpdatesDeleted++
-		for {
-			var ignored string
-			err = tx.QueryRow(ctx, `
-				WITH expired AS (
-					SELECT id FROM professional_location_updates
-					WHERE expires_at <= transaction_timestamp()
-					ORDER BY expires_at,id
-					FOR UPDATE SKIP LOCKED
-					LIMIT $1
-				)
-				DELETE FROM professional_location_updates target
-				USING expired
-				WHERE target.id=expired.id
-				RETURNING target.id
-			`, limit).Scan(&ignored)
-			if errors.Is(err, pgx.ErrNoRows) {
-				break
-			}
-			if err != nil {
-				return ProfessionalTrackingCleanupSummary{}, err
-			}
-			summary.LocationUpdatesDeleted++
-		}
-	}
+	summary.LocationUpdatesDeleted = locationTag.RowsAffected()
 
-	for {
-		var ignored string
-		err = tx.QueryRow(ctx, `
-			WITH expired AS (
-				SELECT id FROM professional_arrival_observations
-				WHERE expires_at <= transaction_timestamp()
-				ORDER BY expires_at,id
-				FOR UPDATE SKIP LOCKED
-				LIMIT $1
-			)
-			DELETE FROM professional_arrival_observations target
-			USING expired
-			WHERE target.id=expired.id
-			RETURNING target.id
-		`, limit).Scan(&ignored)
-		if errors.Is(err, pgx.ErrNoRows) {
-			break
-		}
-		if err != nil {
-			return ProfessionalTrackingCleanupSummary{}, err
-		}
-		summary.ArrivalObservationsDeleted++
+	arrivalTag, err := tx.Exec(ctx, `
+		WITH expired AS (
+			SELECT id FROM professional_arrival_observations
+			WHERE expires_at <= transaction_timestamp()
+			ORDER BY expires_at,id
+			FOR UPDATE SKIP LOCKED
+			LIMIT $1
+		)
+		DELETE FROM professional_arrival_observations target
+		USING expired
+		WHERE target.id=expired.id
+	`, limit)
+	if err != nil {
+		return ProfessionalTrackingCleanupSummary{}, err
 	}
+	summary.ArrivalObservationsDeleted = arrivalTag.RowsAffected()
 
 	if err = tx.Commit(ctx); err != nil {
 		return ProfessionalTrackingCleanupSummary{}, err
