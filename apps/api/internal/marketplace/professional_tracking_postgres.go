@@ -352,7 +352,7 @@ func (s *Store) ReadProfessionalTrackingLocation(
 	}
 	grant, authErr := AuthorizeProfessionalTrackingRead(ctx, tx, actor, order, policy, supportGrantID, s)
 	if authErr != nil {
-		_ = insertProfessionalTrackingAccessAuditTx(ctx, tx, actor, order, "location_update_read", "denied", "authorization_denied", "", strings.TrimSpace(supportGrantID))
+		_ = insertProfessionalTrackingAccessAuditTx(ctx, tx, actor, order, "location_update_read", "denied", "authorization_denied", "", "")
 		if commitErr := tx.Commit(ctx); commitErr != nil {
 			return ProfessionalTrackingLocationView{}, commitErr
 		}
