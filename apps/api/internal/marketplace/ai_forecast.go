@@ -192,7 +192,7 @@ func (s *Store) QueryAIProductForecasts(ctx context.Context, actor Actor, rawInp
 		return AIProductForecastBundle{}, err
 	}
 	defer tx.Rollback(ctx)
-	if err = authorizeOperatorTx(ctx, tx, actor, Resource{TenantID: actor.TenantID}, ActionDispatchCapacityManage); err != nil {
+	if err = authorizeOperatorTx(ctx, tx, actor, Resource{TenantID: actor.TenantID}, ActionAnalyticsRead); err != nil {
 		return AIProductForecastBundle{}, err
 	}
 	var enabled bool
