@@ -23,6 +23,7 @@ const (
 	AppealAssigned = "assigned"
 	AppealUpheld   = "upheld"
 	AppealReversed = "reversed"
+	AppealSuperseded = "superseded"
 
 	DispositionUnchanged = "unchanged"
 	DispositionLimited   = "limited"
@@ -303,6 +304,9 @@ func DecideAppeal(current Appeal, caseRecord Case, policy Policy, reviewerIdenti
 	if current.Status != AppealAssigned || current.AssignedReviewerIdentityID != reviewerIdentityID {
 		return Appeal{}, Case{}, ErrAppealNotAssigned
 	}
+	if current.CaseDecisionVersion != caseRecord.DecisionVersion {
+		return Appeal{}, Case{}, ErrInvalidTransition
+	}
 	if reviewerIdentityID == current.OriginalModeratorIdentityID ||
 		reviewerIdentityID == current.AppellantIdentityID ||
 		reviewerIdentityID == caseRecord.SourceAuthorIdentityID {
@@ -317,6 +321,7 @@ func DecideAppeal(current Appeal, caseRecord Case, policy Policy, reviewerIdenti
 	current.Decision = decision
 	current.DecisionReasonCode = reasonCode
 	current.DecisionReason = reasonDetail
+	caseRecord.DecisionVersion++
 	if decision == AppealDecisionUphold {
 		current.Status = AppealUpheld
 	} else {
@@ -324,7 +329,14 @@ func DecideAppeal(current Appeal, caseRecord Case, policy Policy, reviewerIdenti
 		caseRecord.Status = CaseDismissed
 		caseRecord.ActionCode = ""
 		caseRecord.Disposition = DispositionUnchanged
-		caseRecord.DecisionVersion++
 	}
 	return current, caseRecord, nil
+}
+
+func SupersedeAppeal(current Appeal) (Appeal,error) {
+	if current.Status!=AppealPending&&current.Status!=AppealAssigned {
+		return Appeal{},ErrInvalidTransition
+	}
+	current.Status=AppealSuperseded
+	return current,nil
 }
