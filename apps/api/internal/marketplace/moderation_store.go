@@ -91,8 +91,34 @@ type ModerationAppealQueueItem struct {
 	Status string `json:"status"`
 	ReasonCode string `json:"reason_code"`
 	Reason string `json:"reason"`
+	SourceType string `json:"source_type"`
+	SourceID string `json:"source_id"`
+	SourceVersion string `json:"source_version"`
+	SourceHash string `json:"source_hash"`
+	SourceSnapshot json.RawMessage `json:"source_snapshot"`
+	SourceAuthorIdentityID string `json:"source_author_identity_id"`
+	PolicyVersion string `json:"policy_version"`
+	CaseStatus string `json:"case_status"`
+	ActionCode string `json:"action_code,omitempty"`
+	Disposition string `json:"disposition"`
+	ModeratorReasonCode string `json:"moderator_reason_code,omitempty"`
+	ModeratorReasonDetail string `json:"moderator_reason_detail,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
 	AssignedAt *time.Time `json:"assigned_at,omitempty"`
+}
+
+type ModerationAuthorAppeal struct {
+	ID string `json:"id"`
+	CaseID string `json:"case_id"`
+	Status string `json:"status"`
+	ReasonCode string `json:"reason_code"`
+	Reason string `json:"reason"`
+	Decision string `json:"decision,omitempty"`
+	DecisionReasonCode string `json:"decision_reason_code,omitempty"`
+	DecisionReason string `json:"decision_reason,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+	AssignedAt *time.Time `json:"assigned_at,omitempty"`
+	DecidedAt *time.Time `json:"decided_at,omitempty"`
 }
 
 type moderationPolicyState struct {
