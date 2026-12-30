@@ -339,6 +339,24 @@ func (r *PostgresRepository) Current(ctx context.Context, scope Scope, subjectID
 	return value, err
 }
 
+// CurrentTx locks the latest consent projection for the caller's transaction.
+func (r *PostgresRepository) CurrentTx(ctx context.Context, tx pgx.Tx, scope Scope, subjectID string) (Consent, error) {
+	if r == nil || r.DB == nil || tx == nil || !scope.valid() || !validIdentifier(subjectID) {
+		return Consent{}, ErrInvalidRequest
+	}
+	value, err := scanConsent(tx.QueryRow(ctx, `SELECT `+consentColumns+`
+		FROM consent_grants
+		WHERE tenant_id=$1 AND subject_identity_id=$2 AND market_id=$3 AND locale=$4 AND purpose=$5
+		ORDER BY granted_at DESC, id DESC
+		LIMIT 1
+		FOR SHARE
+	`, scope.TenantID, subjectID, scope.MarketID, scope.Locale, scope.Purpose))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Consent{}, ErrNotFound
+	}
+	return value, err
+}
+
 func (r *PostgresRepository) Events(ctx context.Context, scope Scope, subjectID string) ([]Event, error) {
 	if r == nil || r.DB == nil || !scope.valid() || !validIdentifier(subjectID) {
 		return nil, ErrInvalidRequest
