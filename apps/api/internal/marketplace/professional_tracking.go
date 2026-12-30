@@ -46,6 +46,7 @@ type ProfessionalTrackingOrderContext struct {
 	ScheduledAt time.Time
 	AssignmentCreatedAt time.Time
 	EnRouteAt *time.Time
+	ArrivedAt *time.Time
 }
 
 type ProfessionalTrackingOrderReader interface {
@@ -135,8 +136,9 @@ func AuthorizeProfessionalArrivalObservation(actor Actor, order ProfessionalTrac
 	if !policy.CollectionEnabled || !policy.ArrivalObservationEnabled ||
 		actor.Role != RoleProfessional || actor.TenantID == "" || actor.TenantID != order.TenantID ||
 		actor.SubjectID == "" || actor.SubjectID != order.ProfessionalIdentityID ||
-		order.AssignmentID == "" || order.State != OrderLifecycleState(ProfessionalTrackingStateEnRoute) ||
-		order.EnRouteAt == nil || order.EnRouteAt.IsZero() {
+		order.AssignmentID == "" || order.State != OrderLifecycleState(ProfessionalTrackingStateArrived) ||
+		order.EnRouteAt == nil || order.EnRouteAt.IsZero() ||
+		order.ArrivedAt == nil || order.ArrivedAt.IsZero() {
 		return ErrProfessionalTrackingAccessDenied
 	}
 	return Authorize(actor, Resource{
