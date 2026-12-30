@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/consent"
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/outbox"
 )
 
 // GetProfessionalTrackingOrderContext is the Orders application boundary used
@@ -456,4 +458,150 @@ func (s *Store) ReadProfessionalTrackingLocation(
 		ReceivedAt: result.ReceivedAt.UTC(),
 		ExpiresAt: result.ExpiresAt.UTC(),
 	}, nil
+}
+
+func (s *Store) RecordProfessionalArrivalObservation(
+    ctx context.Context,
+    actor Actor,
+    orderID, idempotencyKey string,
+    policy ProfessionalTrackingPolicy,
+    consents *consent.Service,
+) (ProfessionalArrivalObservationResult, bool, error) {
+    idempotencyKey = strings.TrimSpace(idempotencyKey)
+    if s == nil || s.DB == nil || consents == nil ||
+        len(idempotencyKey) < 16 || len(idempotencyKey) > 200 ||
+        ValidateProfessionalTrackingPolicy(policy) != nil {
+        return ProfessionalArrivalObservationResult{}, false, ErrProfessionalTrackingUnavailable
+    }
+    tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{})
+    if err != nil { return ProfessionalArrivalObservationResult{}, false, err }
+    defer tx.Rollback(ctx)
+
+    order, err := s.GetProfessionalTrackingOrderContextTx(ctx, tx, actor.TenantID, strings.TrimSpace(orderID), true)
+    if err != nil { return ProfessionalArrivalObservationResult{}, false, err }
+    if order.MarketCode != policy.MarketCode || order.Locale != policy.Locale {
+        return ProfessionalArrivalObservationResult{}, false, ErrProfessionalTrackingUnavailable
+    }
+    if err = AuthorizeProfessionalArrivalObservation(actor, order, policy); err != nil {
+        _ = insertProfessionalTrackingAccessAuditTx(ctx, tx, actor, order, "arrival_observation_write", "denied", "authorization_denied", "", "")
+        _ = tx.Commit(ctx)
+        return ProfessionalArrivalObservationResult{}, false, ErrProfessionalTrackingAccessDenied
+    }
+    if order.ArrivedAt == nil || order.EnRouteAt == nil || order.ScheduledAt.IsZero() ||
+        order.RegionKey == "" || order.RegionKey == "unknown" ||
+        order.CategoryCode == "" || order.CategoryCode == "unknown" ||
+        (order.TrafficClass != "production" && order.TrafficClass != "demo" && order.TrafficClass != "test") {
+        return ProfessionalArrivalObservationResult{}, false, ErrProfessionalTrackingUnavailable
+    }
+    location, err := time.LoadLocation(order.MarketTimezone)
+    if err != nil { return ProfessionalArrivalObservationResult{}, false, ErrProfessionalTrackingUnavailable }
+    observedAt := order.ArrivedAt.UTC()
+    duration := observedAt.Sub(order.EnRouteAt.UTC())
+    if duration < 0 || duration > time.Duration(maxProfessionalTrackingSeconds)*time.Second {
+        return ProfessionalArrivalObservationResult{}, false, ErrProfessionalTrackingUnavailable
+    }
+    durationSeconds := int64(duration.Seconds())
+    scheduledHour := order.ScheduledAt.In(location).Truncate(time.Hour)
+    consentScope := consent.Scope{
+        TenantID: order.TenantID, MarketID: order.MarketCode,
+        Locale: order.Locale, Purpose: consent.PurposeProfessionalLocationTracking,
+    }
+    currentConsent, err := consents.RequireTx(ctx, tx, consentScope, order.ProfessionalIdentityID)
+    if err != nil {
+        _ = insertProfessionalTrackingAccessAuditTx(ctx, tx, actor, order, "arrival_observation_write", "denied", "consent_required", "", "")
+        if commitErr := tx.Commit(ctx); commitErr != nil {
+            return ProfessionalArrivalObservationResult{}, false, commitErr
+        }
+        return ProfessionalArrivalObservationResult{}, false, err
+    }
+    var databaseNow time.Time
+    if err = tx.QueryRow(ctx, "SELECT transaction_timestamp()").Scan(&databaseNow); err != nil {
+        return ProfessionalArrivalObservationResult{}, false, err
+    }
+    if databaseNow.Before(policy.EffectiveAt.UTC()) || (!policy.ExpiresAt.IsZero() && !databaseNow.Before(policy.ExpiresAt.UTC())) {
+        _ = insertProfessionalTrackingAccessAuditTx(ctx, tx, actor, order, "arrival_observation_write", "denied", "policy_not_current", currentConsent.ID, "")
+        if commitErr := tx.Commit(ctx); commitErr != nil {
+            return ProfessionalArrivalObservationResult{}, false, commitErr
+        }
+        return ProfessionalArrivalObservationResult{}, false, ErrProfessionalTrackingUnavailable
+    }
+
+    data := map[string]any{
+        "category_code": order.CategoryCode,
+        "region_key": order.RegionKey,
+        "scheduled_hour": scheduledHour,
+        "market_timezone": order.MarketTimezone,
+        "source_version": ProfessionalTrackingSourceVersion,
+        "consent_policy_version": currentConsent.PolicyVersion,
+        "observed_duration_seconds": durationSeconds,
+        "observed_at": observedAt,
+    }
+    requestBytes, err := json.Marshal([]any{
+        order.TenantID, order.OrderID, order.AssignmentID, order.ProfessionalIdentityID,
+        currentConsent.ID, order.MarketCode, order.TrafficClass, data,
+    })
+    if err != nil { return ProfessionalArrivalObservationResult{}, false, err }
+    requestDigest := sha256.Sum256(requestBytes)
+    requestFingerprint := hex.EncodeToString(requestDigest[:])
+    keyDigest := sha256.Sum256([]byte(idempotencyKey))
+    idempotencyHash := hex.EncodeToString(keyDigest[:])
+
+    var existing ProfessionalArrivalObservationResult
+    var existingKeyHash, existingFingerprint string
+    err = tx.QueryRow(ctx,
+        "SELECT observed_at,duration_seconds,source_version,consent_policy_version,idempotency_key_hash,request_fingerprint "+
+            "FROM professional_arrival_observations WHERE tenant_id=$1 AND order_id=$2 AND assignment_id=$3 FOR UPDATE",
+        order.TenantID, order.OrderID, order.AssignmentID,
+    ).Scan(&existing.ObservedAt, &existing.DurationSeconds, &existing.SourceVersion, &existing.ConsentPolicyVersion,
+        &existingKeyHash, &existingFingerprint)
+    if err == nil {
+        if existingKeyHash != idempotencyHash || existingFingerprint != requestFingerprint {
+            return ProfessionalArrivalObservationResult{}, false, ErrProfessionalTrackingIdempotencyConflict
+        }
+        if err = tx.Commit(ctx); err != nil { return ProfessionalArrivalObservationResult{}, false, err }
+        return existing, true, nil
+    }
+    if !errors.Is(err, pgx.ErrNoRows) { return ProfessionalArrivalObservationResult{}, false, err }
+
+    eventData, err := json.Marshal(data)
+    if err != nil { return ProfessionalArrivalObservationResult{}, false, err }
+    eventID, err := newID()
+    if err != nil { return ProfessionalArrivalObservationResult{}, false, err }
+    bucketIdentity := strings.Join([]string{
+        order.TenantID, order.MarketCode, order.TrafficClass, order.CategoryCode, order.RegionKey,
+        scheduledHour.Format(time.RFC3339), ProfessionalTrackingSourceVersion, currentConsent.PolicyVersion,
+    }, "\x00")
+    bucketDigest := sha256.Sum256([]byte(bucketIdentity))
+    domainEvent := outbox.DomainEvent{
+        ID: eventID, Type: "professional.arrival_observed", Version: 1,
+        OccurredAt: observedAt, TenantID: order.TenantID,
+        Aggregate: outbox.EventAggregate{Type: "professional_arrival_bucket", ID: hex.EncodeToString(bucketDigest[:])},
+        Data: eventData,
+        Metadata: map[string]string{"market_code": order.MarketCode, "traffic_class": order.TrafficClass},
+    }
+    outboxEventID, err := outbox.AppendDomainEvent(ctx, tx, domainEvent)
+    if err != nil { return ProfessionalArrivalObservationResult{}, false, err }
+    observationID, err := newID()
+    if err != nil { return ProfessionalArrivalObservationResult{}, false, err }
+    expiresAt := databaseNow.UTC().Add(time.Duration(policy.RetentionSeconds) * time.Second)
+    _, err = tx.Exec(ctx,
+        "INSERT INTO professional_arrival_observations "+
+            "(id,tenant_id,order_id,assignment_id,professional_identity_id,consent_id,market_code,traffic_class,"+
+            "category_code,region_key,scheduled_hour,market_timezone,source_version,consent_policy_version,"+
+            "observed_at,duration_seconds,expires_at,idempotency_key_hash,request_fingerprint,outbox_event_id) "+
+            "VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)",
+        observationID, order.TenantID, order.OrderID, order.AssignmentID, order.ProfessionalIdentityID,
+        currentConsent.ID, order.MarketCode, order.TrafficClass, order.CategoryCode, order.RegionKey,
+        scheduledHour, order.MarketTimezone, ProfessionalTrackingSourceVersion, currentConsent.PolicyVersion,
+        observedAt, durationSeconds, expiresAt, idempotencyHash, requestFingerprint, outboxEventID,
+    )
+    if err != nil { return ProfessionalArrivalObservationResult{}, false, err }
+    if err = insertProfessionalTrackingAccessAuditTx(ctx, tx, actor, order, "arrival_observation_write", "allowed", "", currentConsent.ID, ""); err != nil {
+        return ProfessionalArrivalObservationResult{}, false, err
+    }
+    if err = tx.Commit(ctx); err != nil { return ProfessionalArrivalObservationResult{}, false, err }
+    return ProfessionalArrivalObservationResult{
+        ObservedAt: observedAt, DurationSeconds: durationSeconds,
+        SourceVersion: ProfessionalTrackingSourceVersion, ConsentPolicyVersion: currentConsent.PolicyVersion,
+    }, false, nil
 }
