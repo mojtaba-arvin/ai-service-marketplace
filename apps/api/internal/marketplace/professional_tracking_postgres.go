@@ -501,7 +501,8 @@ func (s *Store) RecordProfessionalArrivalObservation(
         return ProfessionalArrivalObservationResult{}, false, ErrProfessionalTrackingUnavailable
     }
     durationSeconds := int64(duration.Seconds())
-    scheduledHour := order.ScheduledAt.In(location).Truncate(time.Hour)
+    localScheduled := order.ScheduledAt.In(location)
+	scheduledHour := time.Date(localScheduled.Year(), localScheduled.Month(), localScheduled.Day(), localScheduled.Hour(), 0, 0, 0, location)
     consentScope := consent.Scope{
         TenantID: order.TenantID, MarketID: order.MarketCode,
         Locale: order.Locale, Purpose: consent.PurposeProfessionalLocationTracking,
@@ -569,7 +570,7 @@ func (s *Store) RecordProfessionalArrivalObservation(
     if err != nil { return ProfessionalArrivalObservationResult{}, false, err }
     bucketIdentity := strings.Join([]string{
         order.TenantID, order.MarketCode, order.TrafficClass, order.CategoryCode, order.RegionKey,
-        scheduledHour.Format(time.RFC3339), ProfessionalTrackingSourceVersion, currentConsent.PolicyVersion,
+        scheduledHour.Format(time.RFC3339), order.MarketTimezone, ProfessionalTrackingSourceVersion, currentConsent.PolicyVersion,
     }, "\x00")
     bucketDigest := sha256.Sum256([]byte(bucketIdentity))
     domainEvent := outbox.DomainEvent{
