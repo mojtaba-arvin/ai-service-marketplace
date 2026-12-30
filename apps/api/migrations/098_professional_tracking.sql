@@ -359,7 +359,7 @@ CREATE INDEX IF NOT EXISTS professional_arrival_buckets_lookup_idx
 CREATE INDEX IF NOT EXISTS professional_arrival_buckets_lookup_idx
     ON professional_arrival_buckets(tenant_id, market_code, traffic_class, category_code, region_key, scheduled_hour DESC);
 ),
-    outbox_event_id bigint NOT NULL UNIQUE REFERENCES outbox_events(id) ON DELETE RESTRICT,
+    outbox_event_id bigint NOT NULL UNIQUE,
     created_at timestamptz NOT NULL DEFAULT transaction_timestamp(),
     FOREIGN KEY (tenant_id, consent_id)
         REFERENCES consent_grants(tenant_id, id) ON DELETE RESTRICT,
@@ -369,6 +369,34 @@ CREATE INDEX IF NOT EXISTS professional_arrival_buckets_lookup_idx
 
 CREATE INDEX IF NOT EXISTS professional_arrival_observations_expiry_idx
     ON professional_arrival_observations(expires_at);
+
+CREATE OR REPLACE FUNCTION guard_professional_arrival_observation()
+RETURNS trigger LANGUAGE plpgsql AS $
+BEGIN
+    IF TG_OP = 'UPDATE' THEN
+        RAISE EXCEPTION 'professional arrival observations are immutable';
+    END IF;
+    IF TG_OP = 'DELETE' AND OLD.expires_at > transaction_timestamp() THEN
+        RAISE EXCEPTION 'professional arrival observations may only be deleted after expiry';
+    END IF;
+    RETURN OLD;
+END $;
+
+DROP TRIGGER IF EXISTS professional_arrival_observations_guard_mutation ON professional_arrival_observations;
+CREATE TRIGGER professional_arrival_observations_guard_mutation
+    BEFORE UPDATE OR DELETE ON professional_arrival_observations
+    FOR EACH ROW EXECUTE FUNCTION guard_professional_arrival_observation();
+
+CREATE OR REPLACE FUNCTION professional_arrival_observations_guard_truncate()
+RETURNS trigger LANGUAGE plpgsql AS $
+BEGIN
+    RAISE EXCEPTION 'professional arrival observations cannot be truncated';
+END $;
+
+DROP TRIGGER IF EXISTS professional_arrival_observations_guard_truncate ON professional_arrival_observations;
+CREATE TRIGGER professional_arrival_observations_guard_truncate
+    BEFORE TRUNCATE ON professional_arrival_observations
+    FOR EACH STATEMENT EXECUTE FUNCTION professional_arrival_observations_guard_truncate();
 
 CREATE TABLE IF NOT EXISTS professional_arrival_buckets (
     tenant_id text NOT NULL CHECK (length(btrim(tenant_id)) BETWEEN 1 AND 120),
