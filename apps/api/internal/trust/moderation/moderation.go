@@ -106,6 +106,7 @@ type Appeal struct {
 	ID                         string
 	TenantID                   string
 	CaseID                     string
+	CaseDecisionVersion        int64
 	AppellantIdentityID        string
 	OriginalModeratorIdentityID string
 	AssignedReviewerIdentityID string
@@ -287,6 +288,9 @@ func CanSubmitAppeal(current Case, policy Policy, appellantIdentityID string) er
 
 func AssignAppeal(current Appeal, caseRecord Case, assignedReviewerIdentityID string) (Appeal, error) {
 	if current.Status != AppealPending && current.Status != AppealAssigned {
+		return Appeal{}, ErrInvalidTransition
+	}
+	if current.CaseDecisionVersion != caseRecord.DecisionVersion {
 		return Appeal{}, ErrInvalidTransition
 	}
 	if strings.TrimSpace(assignedReviewerIdentityID) == "" ||
