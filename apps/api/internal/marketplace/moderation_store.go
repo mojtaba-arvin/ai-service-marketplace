@@ -374,6 +374,10 @@ func (s *Store) CreateModerationReport(ctx context.Context, actor Actor, snapsho
 	tx,err:=s.DB.BeginTx(ctx,pgx.TxOptions{})
 	if err!=nil{return ModerationCaseQueueItem{},err}
 	defer tx.Rollback(ctx)
+	lockKeyJSON,_:=json.Marshal([]string{actor.TenantID,snapshot.SourceType,snapshot.SourceID,snapshot.Version})
+	if _,err=tx.Exec(ctx,`SELECT pg_advisory_xact_lock(hashtextextended($1,0))`,string(lockKeyJSON));err!=nil{
+		return ModerationCaseQueueItem{},err
+	}
 	policy,status,_,err:=loadModerationPolicyTx(ctx,tx,actor.TenantID,policyVersion,true)
 	if err!=nil{return ModerationCaseQueueItem{},err}
 	if status!="approved"||!policy.AllowsReason(reasonCode){return ModerationCaseQueueItem{},moderationdomain.ErrReasonCodeNotAllowed}
@@ -560,11 +564,16 @@ func (s *Store) DecideModerationCase(ctx context.Context, actor Actor, caseID, a
 	if err!=nil{return ModerationCaseQueueItem{},err}
 	defer tx.Rollback(ctx)
 	if err=authorizeOperatorTx(ctx,tx,actor,Resource{TenantID:actor.TenantID},ActionTrustReviewModerate);err!=nil{return ModerationCaseQueueItem{},err}
+	var policyVersion string
+	if err=tx.QueryRow(ctx,`SELECT policy_version FROM trust_moderation_cases WHERE id=$1 AND tenant_id=$2`,caseID,actor.TenantID).Scan(&policyVersion);errors.Is(err,pgx.ErrNoRows){
+		return ModerationCaseQueueItem{},ErrModerationCaseNotFound
+	}else if err!=nil{return ModerationCaseQueueItem{},err}
+	policy,_,_,err:=loadModerationPolicyTx(ctx,tx,actor.TenantID,policyVersion,false)
+	if err!=nil{return ModerationCaseQueueItem{},err}
 	item,err:=scanModerationCase(tx.QueryRow(ctx,moderationCaseSelect+` WHERE id=$1 AND tenant_id=$2 FOR UPDATE`,caseID,actor.TenantID))
 	if errors.Is(err,pgx.ErrNoRows){return ModerationCaseQueueItem{},ErrModerationCaseNotFound}
 	if err!=nil{return ModerationCaseQueueItem{},err}
-	policy,_,_,err:=loadModerationPolicyTx(ctx,tx,actor.TenantID,item.PolicyVersion,false)
-	if err!=nil{return ModerationCaseQueueItem{},err}
+	if item.PolicyVersion!=policyVersion{return ModerationCaseQueueItem{},ErrModerationConflict}
 	next,err:=moderationdomain.ApplyDecision(item,policy,actor.SubjectID,actionCode,reasonCode,reasonDetail)
 	if err!=nil{return ModerationCaseQueueItem{},err}
 	now:=time.Now().UTC()
