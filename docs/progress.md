@@ -1,3 +1,16 @@
+## 2026-12-31 — M8 Messaging acceptance and Trust restore rehearsal
+
+- Main baseline for the protected acceptance transaction: 7ed5babc0165991a2cfc05afb7cd17b13afcf5cd.
+- Feature inventory after the acceptance transaction: 95 records; 51 maintainer-accepted and 44 still pending. This checkpoint supersedes the older dated inventory snapshots below.
+- Messaging: PR #1194 adds dedicated PostgreSQL 17 tests for transactional outbox, lease fencing, bounded retry/dead-letter and idempotent consumer effects. PR #953 provides the provider-neutral notification publisher and HTTPS adapter; PR #1057 completes migration 079, durable transactional preferences, same-transaction notification producers and the default-off worker composition. MSG-001, MSG-002, MSG-003 and MSG-005 are recorded as accepted in the protected feature-ledger transaction. MSG-004 chat (#298) and MSG-006 voice (#300) remain active and unaccepted.
+- Delivery boundary: notification delivery remains disabled by default; no provider endpoint/token is configured, no marketing producer is enabled, and transactional preferences do not grant marketing consent.
+- Trust restore rehearsal: PR #1195 adds a deterministic CI rehearsal for incident/credential evidence metadata and audit history, encrypted evidence-volume objects and a test key ring. It verifies restored decryption, fail-closed behavior without the historical key and audited post-restore re-encryption. This is not off-host or production backup/restore evidence.
+- Verification: PR #1194 exact-head CI #52973312909 and Security #52973312886 passed; its post-merge main CI #52973844991 and Security #52973845026 passed. PR #953 CI #50523036963 / Security #50523037027 and PR #1057 CI #51738631372 / Security #51738631341 passed. PR #1195 exact-head CI #52975841970 and post-merge main CI #52976265774 / Security #52976265970 passed.
+- Remaining external Trust gate: #318 / #502 still require adopter-approved retention/deletion policy, off-host backup expiry, coordinated production restore and operational key-retirement evidence. No legal or retention defaults were invented.
+- Branch hygiene: repository delete_branch_on_merge is enabled. Merged implementation branches were automatically removed; the final post-merge inventory is main only. No repository protection or settings were weakened.
+
+---
+
 ## 2026-12-28 — SUP-004 operator-raised request implementation and branch cleanup
 
 - **Issue / PR / main:** Issue #307 closed after PR #1141 merged into protected `main` at `2b330ec471d630f6d903f6567c76378ae11bf441`.
