@@ -1,21 +1,40 @@
 # Current coordinator checkpoint — 2027-01-01
 
-The protected main branch currently has migrations 001–099 registered exactly once. Migration 099 is the latest migration on main. Migration 100 is reserved exclusively for child Issue #1201 and is not considered merged/registered on main until that PR passes exact-head and post-merge verification.
+**Protected main:** `057d84dd79e457c82a625845ae38005d3367ca29`.  
+**Verified migration registry:** migrations 001–100 are present in the migration directory and registered exactly once by `apps/api/cmd/migrate/main.go`. Migration 100 from PR #1202 is merged and post-merge verified. Migration 101 is the next available slot and remains unallocated.  
+**Live branches:** `main`; `work/issue-1203-execution` at `b32d10f9e567c8f0b3af1d0d6087eff9755895e6`. No other non-default refs. No open PR yet.
 
 ## Active exclusive allocation
 
 - Parent: #298 (tracking-only; no worker branch).
-- Child: #1201 — durable order-scoped message persistence and participant authorization.
-- Branch/Base: `work/issue-1201-execution` from `main` at `95ba79143bc16ffcbac0d609bdc8403ada1da2da`.
-- Coordinator: #232 comment [#8264751208](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/232#issuecomment-8264751208).
-- Reserved migration: `apps/api/migrations/100_order_chat_messages.sql`.
-- Reserved shared paths: `apps/api/cmd/migrate/main.go`, `apps/api/cmd/migrate/main_test.go`, `docs/specs/platform-analytics-b2b-ai.md`, and this queue file.
+- Child: #1203 — authenticated order-chat API, transaction-bound Orders scope, SSE reconnect and metadata-only outbox event.
+- Branch/Base: `work/issue-1203-execution` from `main` at `057d84dd79e457c82a625845ae38005d3367ca29`.
+- Coordinator: #232 comment [#8265233535](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/232#issuecomment-8265233535).
+- Reserved migration: none. Migration 101 remains unallocated unless implementation evidence proves a schema change necessary.
+- Reserved shared paths:
+  - `apps/api/internal/marketplace/http.go`
+  - `apps/api/internal/marketplace/order_chat_scope.go`
+  - `apps/api/internal/marketplace/chat_http.go`
+  - `apps/api/internal/marketplace/chat_http_test.go`
+  - `apps/api/cmd/api/main.go`
+  - `apps/api/internal/outbox/schema_contract_test.go`
+  - `packages/contracts/events/order.chat.message.created.v1.json`
+  - `packages/contracts/openapi.v1.json`
+  - `docs/specs/platform-analytics-b2b-ai.md`
+  - `docs/integration/shared-contract-integration-queue.md`
+  - `docs/ROADMAP.md`
 - Reserved module-private paths: `apps/api/internal/messaging/chat/*.go` and `*_test.go`.
-- Scope: persistence and current customer/professional participant authorization only. No HTTP routes/OpenAPI, realtime transport, outbox/event publication, support-actor grant or feature acceptance.
-- Next migration slot after #1201 merges: 101. Do not allocate it before migration 100 is merged and verified.
-- No other issue or branch may edit the reserved shared paths until #1201 merges or the reservation is explicitly released.
+- Scope: transaction-bound Orders resolver; current participant and lifecycle read/send authorization; authenticated send/history API; provider-neutral SSE and Last-Event-ID reconnect; canonical tenant-scoped metadata-only outbox event; explicit fail-closed contact/retention configuration; OpenAPI and contract tests.
+- Exclusions: support-actor access through Support-owned explicit grants, rate limits, retention cleanup worker, feature acceptance and production provider activation. No live vendor credentials or policy defaults.
+- Security: tenant and participant role derive from authenticated principal plus persisted order state. Order and membership rows are locked in the same transaction as message/audit/outbox operations. Resolved orders are read-only; pre-acceptance and cancelled orders deny chat. Outbox data never includes message bodies or raw contact values.
+- No other issue or branch may edit these reserved paths until #1203 is merged or the allocation is explicitly released.
 
-Previous allocations through #327/migration 099 are terminal. This checkpoint supersedes older allocation snapshots below; they remain as historical records.
+## Completed latest slice
+
+- #1201 / PR #1202 is terminal: migration 100 and durable message persistence/current customer-professional authorization are on main; exact-head and post-merge CI/Security passed; Issue #1201 is closed and `work/issue-1201-execution` is deleted.
+- The previous #1201 allocation in #232 comment #8264751208 is released.
+
+Previous allocations through #1201 are terminal. Older dated sections below are retained as historical records; this checkpoint is the current authority.
 
 ---
 
