@@ -229,6 +229,9 @@ func TestPostgresStoreProtectsMessagesAndAppendOnlyAudit(t *testing.T) {
 	if _, err := pool.Exec(ctx, "DELETE FROM order_chat_messages WHERE id=$1", message.ID); err == nil {
 		t.Fatal("message deletion unexpectedly succeeded without retention cleanup context")
 	}
+	if _, err := pool.Exec(ctx, "TRUNCATE order_chat_messages"); err == nil {
+		t.Fatal("message truncate unexpectedly succeeded")
+	}
 	if _, err := pool.Exec(ctx, "UPDATE order_chat_audit_events SET outcome='changed' WHERE order_id='order-1'"); err == nil {
 		t.Fatal("audit update unexpectedly succeeded")
 	}
