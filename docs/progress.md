@@ -1,3 +1,14 @@
+## 2026-12-31 — Platform capability matrix acceptance
+
+- Main baseline for the protected acceptance transaction: 858f10e4c8576ea3ee072b2ce8551ba715836ef6.
+- Feature inventory after this transaction: 95 records; 52 maintainer-accepted and 43 still pending. This checkpoint supersedes the earlier 51/95 messaging checkpoint below.
+- PLAT-005 is maintainer-accepted after review of the immutable market/locale/adapter capability matrix, typed fail-closed resolution, exact locale/market matching, RTL direction, and representative currency/timezone/adapter fixtures. Implementation PR #229 and documentation PR #440 are merged.
+- PR #229 exact-head CI #45796430954, Security #45796430132 and Work Item Guard #45796431746 passed. PR #440 CI #46361834821, Security #46361834874 and Work Item Guard #46361834793 passed. Current main Repository Verification #52978384491 and Security #52978384370 passed.
+- PLAT-001 and PLAT-002 dependencies were already accepted. No provider credential, default adapter or production integration was enabled.
+- Remaining work stays feature-scoped; the feature ledger is authoritative and unaccepted records remain false.
+
+---
+
 ## 2026-12-31 — M8 Messaging acceptance and Trust restore rehearsal
 
 - Main baseline for the protected acceptance transaction: 7ed5babc0165991a2cfc05afb7cd17b13afcf5cd.
