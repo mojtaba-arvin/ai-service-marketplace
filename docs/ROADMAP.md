@@ -50,11 +50,13 @@ Immutable balanced ledger; idempotent posting/replay/reversals; escrow/holds; co
 KYC/credentials/background checks; periodic review/blocklists; SOS/trip sharing/emergency; insurance/claims; disputes/evidence/AI triage/human adjudication; moderation/audit; push/SMS/email/channels/preferences/consent/chat; support tickets/knowledge/AI suggestions.
 **Gate:** least privilege, human escalation, audit and failure-safe notification behavior.
 
+**Support acceptance (2027-01-01):** SUP-001–SUP-004 are maintainer-accepted. SUP-003's tenant-scoped approved knowledge base and SUP-004's operator-approved escalation workflow passed exact-head and post-merge CI/Security. The escalation request grant is separate, and request creation alone cannot mutate cases or notify customers.
+
 - **Messaging acceptance:** MSG-001, MSG-002, MSG-003 and MSG-005 are maintainer-accepted after PostgreSQL outbox/consumer tests, notification adapter and preference integration, and current-consent enforcement. Notification delivery remains default-off with no production endpoint/credential or marketing producer. MSG-004 protected chat (#298) and MSG-006 masked voice (#300) remain separate unaccepted capabilities.
 
 ### W7 — Admin, operations and growth (M9–M10)
 Guarded internal order state machine (ORDER-002), cancellation policy (ORDER-003), order history (ORDER-004) and work queues; people/market/finance/dispute management; pricing/campaign/policy/feature flags; step-up approvals; operations/supply/finance dashboards; SEO/content/referral/coupons/attribution/A-B/lifecycle.
-**Gate:** operator actions are permissioned, auditable and measurable. ADMIN-002 implementation merged in PR #1116; feature acceptance remains pending on #1119's exact-head lockfile-backed admin build lane and recorded acceptance evidence.
+**Gate:** operator actions are permissioned, auditable and measurable. ADMIN-002's exact-head lockfile-backed admin build lane passed in PR #1122; its feature acceptance remains blocked by ADMIN-001's required one-time deployment/operator bootstrap evidence, not by build-lane verification.
 
 ### W8 — B2B and subscriptions (M11)
 **Foundation status (2026-12-31):** B2B-001 and B2B-002 organization/membership/property registry are maintainer-accepted. B2B-003 and consolidated billing remain gated on explicit order/property attribution, finance invariants and canonical event adoption; see ADR 0006 and Issues #57/#10/#87.
@@ -75,6 +77,8 @@ Country/language/locale/currency/tax/timezone/RTL/address/hours/policy config; p
 ### W11 — AI product capabilities (M14)
 Intake Copilot; Pro Copilot; Dispute Triage; Support Copilot; explainable Leakage/Fraud Detector; Quality Score/coaching; Demand/ETA/Price Forecast.
 **Gate:** per-capability golden evaluations, privacy redaction, provenance, cost limits, safe fallback and deterministic/human authority controls.
+
+**AI-007 accepted (2027-01-01):** Support Copilot is API-only and advisory, with tenant/market/locale-scoped retrieval, exact citations, redaction, abstention and metadata-only audit. External inference remains disabled by default; no action-execution tools or autonomous case changes are available.
 
 ## Parallel execution
 
