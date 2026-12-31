@@ -10,8 +10,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// PostgresStore persists messages and metadata-only access audit in the same
-// transaction. It never queries Orders-owned tables.
+// PostgresStore resolves Orders scope and persists messages/audit in the same
+// transaction. It never queries Orders-owned tables itself.
 type PostgresStore struct {
 	pool *pgxpool.Pool
 }
@@ -23,23 +23,35 @@ func NewPostgresStore(pool *pgxpool.Pool) (*PostgresStore, error) {
 	return &PostgresStore{pool: pool}, nil
 }
 
-func (s *PostgresStore) CreateMessage(ctx context.Context, actor Actor, scope OrderChatScope, message Message) (Message, bool, error) {
+func (s *PostgresStore) CreateMessage(ctx context.Context, principal Principal, orderID string, resolver OrderScopeResolver, message Message) (Message, bool, error) {
+	if s == nil || s.pool == nil || resolver == nil || !validPrincipal(principal) ||
+		!validOrderID(orderID) || message.ID == "" || message.SenderIdentityID != principal.IdentityID ||
+		message.OrderID != orderID || message.TenantID != principal.TenantID ||
+		message.PayloadSHA256 == "" || message.Body == "" || message.CreatedAt.IsZero() ||
+		!message.ExpiresAt.After(message.CreatedAt) {
+		return Message{}, false, ErrChatUnavailable
+	}
 	if message.RedactionReasons == nil {
 		message.RedactionReasons = []string{}
-	}
-	if s == nil || s.pool == nil || message.ID == "" || message.TenantID != actor.TenantID ||
-		message.SenderIdentityID != actor.IdentityID || message.SenderRole != actor.Role ||
-		message.OrderID == "" || message.OrderStateVersion == "" || message.PayloadSHA256 == "" ||
-		!scope.ChatAllowed || scope.TenantID != actor.TenantID || scope.OrderID != message.OrderID ||
-		scope.StateVersion != message.OrderStateVersion || !actorIsParticipant(actor, scope) ||
-		message.Body == "" || message.CreatedAt.IsZero() || !message.ExpiresAt.After(message.CreatedAt) {
-		return Message{}, false, ErrChatUnavailable
 	}
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
 		return Message{}, false, err
 	}
 	defer tx.Rollback(ctx)
+
+	scope, err := resolver.ResolveOrderChatScope(ctx, tx, principal, orderID)
+	if err != nil {
+		return Message{}, false, ErrChatForbidden
+	}
+	if err := validateOrderChatScope(principal, orderID, scope); err != nil || !scope.CanSend {
+		return Message{}, false, ErrChatForbidden
+	}
+	message.TenantID = scope.TenantID
+	message.OrderID = scope.OrderID
+	message.OrderStateVersion = scope.StateVersion
+	message.SenderRole = scope.ActorRole
+	actor := Actor{TenantID: principal.TenantID, IdentityID: principal.IdentityID, Role: scope.ActorRole}
 
 	if err := setAuditContext(ctx, tx, actor); err != nil {
 		return Message{}, false, err
@@ -107,10 +119,9 @@ func (s *PostgresStore) CreateMessage(ctx context.Context, actor Actor, scope Or
 	return message, false, nil
 }
 
-func (s *PostgresStore) ListMessages(ctx context.Context, actor Actor, scope OrderChatScope, cursor string, limit int, at time.Time) (MessagePage, error) {
-	if s == nil || s.pool == nil || scope.TenantID != actor.TenantID || scope.OrderID == "" ||
-		scope.StateVersion == "" || !scope.ChatAllowed || !actorIsParticipant(actor, scope) ||
-		limit < 1 || limit > maxHistoryLimit {
+func (s *PostgresStore) ListMessages(ctx context.Context, principal Principal, orderID string, resolver OrderScopeResolver, cursor string, limit int, at time.Time) (MessagePage, error) {
+	if s == nil || s.pool == nil || resolver == nil || !validPrincipal(principal) ||
+		!validOrderID(orderID) || limit < 1 || limit > maxHistoryLimit {
 		return MessagePage{}, ErrChatUnavailable
 	}
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadWrite})
@@ -118,11 +129,77 @@ func (s *PostgresStore) ListMessages(ctx context.Context, actor Actor, scope Ord
 		return MessagePage{}, err
 	}
 	defer tx.Rollback(ctx)
+
+	scope, err := resolver.ResolveOrderChatScope(ctx, tx, principal, orderID)
+	if err != nil {
+		return MessagePage{}, ErrChatForbidden
+	}
+	if err := validateOrderChatScope(principal, orderID, scope); err != nil {
+		return MessagePage{}, err
+	}
+	actor := Actor{TenantID: principal.TenantID, IdentityID: principal.IdentityID, Role: scope.ActorRole}
 	if err := setAuditContext(ctx, tx, actor); err != nil {
 		return MessagePage{}, err
 	}
 
+	rows, err := queryMessagePage(ctx, tx, principal.TenantID, orderID, cursor, limit, at, false)
+	if err != nil {
+		return MessagePage{}, err
+	}
+	page := makeMessagePage(rows, limit)
+	if err := insertAudit(ctx, tx, actor, orderID, scope.StateVersion, "", "message_history_read", "success", "bounded_page"); err != nil {
+		return MessagePage{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return MessagePage{}, err
+	}
+	return page, nil
+}
+
+func (s *PostgresStore) ListMessagesAfter(ctx context.Context, principal Principal, orderID string, resolver OrderScopeResolver, cursor string, limit int, at time.Time) (MessagePage, error) {
+	if s == nil || s.pool == nil || resolver == nil || !validPrincipal(principal) ||
+		!validOrderID(orderID) || limit < 1 || limit > maxHistoryLimit {
+		return MessagePage{}, ErrChatUnavailable
+	}
+	cursorTime, cursorID, err := decodeCursor(cursor)
+	if err != nil {
+		return MessagePage{}, ErrChatCursorInvalid
+	}
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadWrite})
+	if err != nil {
+		return MessagePage{}, err
+	}
+	defer tx.Rollback(ctx)
+
+	scope, err := resolver.ResolveOrderChatScope(ctx, tx, principal, orderID)
+	if err != nil {
+		return MessagePage{}, ErrChatForbidden
+	}
+	if err := validateOrderChatScope(principal, orderID, scope); err != nil {
+		return MessagePage{}, err
+	}
+	actor := Actor{TenantID: principal.TenantID, IdentityID: principal.IdentityID, Role: scope.ActorRole}
+	if err := setAuditContext(ctx, tx, actor); err != nil {
+		return MessagePage{}, err
+	}
+
+	rows, err := queryMessagesAfter(ctx, tx, principal.TenantID, orderID, cursorTime, cursorID, limit, at)
+	if err != nil {
+		return MessagePage{}, err
+	}
+	page := makeMessagePage(rows, limit)
+	if err := insertAudit(ctx, tx, actor, orderID, scope.StateVersion, "", "message_history_read", "success", "realtime_poll"); err != nil {
+		return MessagePage{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return MessagePage{}, err
+	}
+	return page, nil
+}
+
+func queryMessagePage(ctx context.Context, tx pgx.Tx, tenantID, orderID, cursor string, limit int, at time.Time, after bool) ([]Message, error) {
 	var rows pgx.Rows
+	var err error
 	if cursor == "" {
 		rows, err = tx.Query(ctx, `
 			SELECT id, tenant_id, order_id, order_state_version, sender_identity_id, sender_role,
@@ -132,11 +209,14 @@ func (s *PostgresStore) ListMessages(ctx context.Context, actor Actor, scope Ord
 			WHERE tenant_id = $1 AND order_id = $2 AND expires_at > $3
 			ORDER BY created_at DESC, id DESC
 			LIMIT $4
-		`, scope.TenantID, scope.OrderID, at.UTC(), limit+1)
+		`, tenantID, orderID, at.UTC(), limit+1)
 	} else {
 		cursorTime, cursorID, cursorErr := decodeCursor(cursor)
 		if cursorErr != nil {
-			return MessagePage{}, ErrChatCursorInvalid
+			return nil, ErrChatCursorInvalid
+		}
+		if after {
+			return queryMessagesAfter(ctx, tx, tenantID, orderID, cursorTime, cursorID, limit, at)
 		}
 		rows, err = tx.Query(ctx, `
 			SELECT id, tenant_id, order_id, order_state_version, sender_identity_id, sender_role,
@@ -147,14 +227,35 @@ func (s *PostgresStore) ListMessages(ctx context.Context, actor Actor, scope Ord
 			  AND (created_at, id) < ($4, $5)
 			ORDER BY created_at DESC, id DESC
 			LIMIT $6
-		`, scope.TenantID, scope.OrderID, at.UTC(), cursorTime, cursorID, limit+1)
+		`, tenantID, orderID, at.UTC(), cursorTime, cursorID, limit+1)
 	}
 	if err != nil {
-		return MessagePage{}, err
+		return nil, err
 	}
 	defer rows.Close()
+	return scanMessages(rows)
+}
 
-	messages := make([]Message, 0, limit+1)
+func queryMessagesAfter(ctx context.Context, tx pgx.Tx, tenantID, orderID string, cursorTime time.Time, cursorID string, limit int, at time.Time) ([]Message, error) {
+	rows, err := tx.Query(ctx, `
+		SELECT id, tenant_id, order_id, order_state_version, sender_identity_id, sender_role,
+		       client_message_id, payload_sha256, body, contact_redacted,
+		       redaction_reasons, retention_policy_version, created_at, expires_at
+		FROM order_chat_messages
+		WHERE tenant_id = $1 AND order_id = $2 AND expires_at > $3
+		  AND (created_at, id) > ($4, $5)
+		ORDER BY created_at ASC, id ASC
+		LIMIT $6
+	`, tenantID, orderID, at.UTC(), cursorTime, cursorID, limit+1)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanMessages(rows)
+}
+
+func scanMessages(rows pgx.Rows) ([]Message, error) {
+	messages := make([]Message, 0)
 	for rows.Next() {
 		var message Message
 		if err := rows.Scan(
@@ -164,26 +265,23 @@ func (s *PostgresStore) ListMessages(ctx context.Context, actor Actor, scope Ord
 			&message.RedactionReasons, &message.RetentionPolicyVersion,
 			&message.CreatedAt, &message.ExpiresAt,
 		); err != nil {
-			return MessagePage{}, err
+			return nil, err
 		}
 		messages = append(messages, message)
 	}
 	if err := rows.Err(); err != nil {
-		return MessagePage{}, err
+		return nil, err
 	}
+	return messages, nil
+}
 
+func makeMessagePage(messages []Message, limit int) MessagePage {
 	page := MessagePage{Messages: messages}
 	if len(messages) > limit {
 		page.Messages = messages[:limit]
 		page.NextCursor = encodeCursor(page.Messages[len(page.Messages)-1])
 	}
-	if err := insertAudit(ctx, tx, actor, scope.OrderID, scope.StateVersion, "", "message_history_read", "success", "bounded_page"); err != nil {
-		return MessagePage{}, err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return MessagePage{}, err
-	}
-	return page, nil
+	return page
 }
 
 func readExistingMessage(ctx context.Context, tx pgx.Tx, actor Actor, requested Message) (Message, error) {
@@ -207,6 +305,12 @@ func readExistingMessage(ctx context.Context, tx pgx.Tx, actor Actor, requested 
 		return Message{}, fmt.Errorf("read idempotent chat message: %w", err)
 	}
 	return existing, nil
+}
+
+type Actor struct {
+	TenantID   string
+	IdentityID string
+	Role       string
 }
 
 func setAuditContext(ctx context.Context, tx pgx.Tx, actor Actor) error {
