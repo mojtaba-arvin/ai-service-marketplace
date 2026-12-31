@@ -160,6 +160,13 @@ func TestPostgresStorePersistsIdempotentlyAndPaginatesHistory(t *testing.T) {
 	if len(next.Messages) != 1 || next.NextCursor != "" {
 		t.Fatalf("second history page = %+v, want one message and no cursor", next)
 	}
+	streamPage, err := service.ListAfter(ctx, principal, "order-1", CursorForMessage(first), 10)
+	if err != nil {
+		t.Fatalf("SSE reconnect page: %v", err)
+	}
+	if len(streamPage.Messages) != 1 || streamPage.Messages[0].ID != next.Messages[0].ID {
+		t.Fatalf("SSE reconnect page = %+v, want the message after first cursor", streamPage)
+	}
 
 	var messageCount, auditCount int
 	if err := pool.QueryRow(ctx, "SELECT count(*) FROM order_chat_messages").Scan(&messageCount); err != nil {
