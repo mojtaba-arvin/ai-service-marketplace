@@ -1,11 +1,11 @@
 # M8–M14 — Messaging, Admin, Growth, Analytics, B2B, Platform and AI Specification
 
 **Feature IDs:** MSG-001–MSG-006, ADMIN-001–ADMIN-006, GROW-001–GROW-004, AN-001–AN-003, B2B-001–B2B-005, PLAT-001–PLAT-007, AI-001, AI-005–AI-010  
-**Status:** adapter, outbox, market-config and AI intake/evaluation foundations exist. B2B-001 and B2B-002 are maintainer-accepted (2026-12-31); B2B-003 and dependent order/finance capabilities remain gated. The Growth recurrence engine/persistence foundation and other Growth, analytics and admin capabilities remain separate backlog.
+**Status:** adapter, outbox, market-config and AI intake/evaluation foundations exist. B2B-001 and B2B-002 and PLAT-005 are maintainer-accepted (2026-12-31); B2B-003 and dependent order/finance capabilities remain gated. The Growth recurrence engine/persistence foundation and other Growth, analytics and admin capabilities remain separate backlog.
 
 ## Platform and adapters (M13)
 
-Market configuration is explicit and immutable after registry construction. Country/market code, locale, currency, IANA timezone and policy version are required; resolution is exact and fails closed. Implementation: `internal/marketconfig`, `internal/adapters`.
+Market configuration is explicit and immutable after registry construction. Country/market code, locale, currency, IANA timezone and policy version are required; resolution is exact and fails closed. The PLAT-005 capability matrix is keyed by exact market, locale and adapter. Unknown market/locale, unsupported policy version, unavailable adapter or unknown required capability returns a typed error; there is no fallback or inferred adapter. Locale direction is derived from the validated language and explicitly recognizes RTL languages. Representative fixtures cover currency, locale, IANA timezone, RTL direction and adapter availability. Implementation: `internal/marketconfig`, `internal/adapters`.
 
 External effects are behind provider-neutral interfaces. Each adapter needs a deterministic fake, contract tests, bounded timeout/retry, idempotency and unknown-outcome handling. No live credentials are required in CI.
 
@@ -13,7 +13,7 @@ External effects are behind provider-neutral interfaces. Each adapter needs a de
 
 The transactional outbox is written in the same PostgreSQL transaction as the aggregate. Publishers claim bounded leased batches; delivery is at-least-once; consumers deduplicate by stable event ID and commit the processed marker with business effects. Implementation: `internal/outbox`, `internal/marketplace/outbox.go`, migrations `001` and `019`.
 
-Notification preferences and provider delivery adapters remain distinct backlog work. Do not equate a persisted outbox event with successful user notification.
+Notification preferences and provider delivery adapters are implemented in PRs #953 and #1057: recipient-scoped durable preferences, explicit opt-in/opt-out, same-transaction producers and default-off worker composition. Delivery remains disabled by default; no production endpoint or credential is configured, and no marketing producer is enabled. The publisher rechecks purpose-specific consent at dispatch. Do not equate a persisted outbox event with successful user notification.
 
 The MSG-004 chat contact-filter foundation is module-private under `internal/messaging/chat`. Its policy must explicitly enable email, URL, phone and any additional configured patterns; there are no implicit channel or phone-number defaults. Detection normalizes common Unicode compatibility forms and zero-width obfuscation, redacts matched spans with a fixed placeholder, and returns reason codes without matched values. The filter is defense-in-depth only: it is not participant authorization, does not prove that every contact channel is detected, and does not replace controlled support escalation. Message persistence, participant/support authorization, realtime transport, delivery state and audit remain separate MSG-004 integration work; no production realtime provider is activated.
 
@@ -129,7 +129,7 @@ This is an advisory backend boundary only. It does not persist a dispute, adjudi
 
 ## Explicitly deferred
 
-Do not mark GROW, AN, B2B or unimplemented ADMIN/MSG/PLAT features complete based on these foundations. Each requires a focused spec, data contract, authorization model, migration plan, offline tests and maintainer acceptance evidence.
+Do not mark remaining GROW, AN, B2B, ADMIN, MSG or PLAT features complete based on these foundations. MSG-001/002/003/005 and PLAT-005 are accepted; MSG-004/006 and other unaccepted records remain false until their own dependencies, implementation, tests and maintainer evidence are complete.
 
 
 ## Additional full-product capabilities

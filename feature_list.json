@@ -1382,9 +1382,9 @@
       "INT",
       "SEC"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Added by the full-product scope decomposition on 2026-11-23. not implemented or maintainer-accepted; passes remains false."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Added by the full-product scope decomposition on 2026-11-23. not implemented or maintainer-accepted; passes remains false.\n\nMaintainer acceptance (2026-12-31; verified_by mojtaba-arvin): PR #229 implemented the immutable capability matrix and typed fail-closed resolution; PR #440 corrected the capability-matrix documentation. TestCapabilityMatrixRequiresExactMarketLocaleAndCapability verifies exact market/locale/adapter/capability matching and typed failures; TestNewMatrixRejectsUnknownMarketsDuplicateRowsAndVersions covers unknown markets, duplicate/ambiguous rows and unsupported policy versions; TestCapabilityMatrixDoesNotExposeMutableInput and TestDirectionFromLocale cover immutability and RTL direction. TestNewAcceptsDatabaseSupportedMarketCodes, TestResolveRequiresExactMarketAndLocale and TestNewRejectsInvalidAndDuplicateEntries cover currency, locale, IANA timezone and exact registry resolution. PR #229 exact-head CI #45796430954, Security #45796430132 and Work Item Guard #45796431746 passed; PR #440 CI #46361834821, Security #46361834874 and Work Item Guard #46361834793 passed. Current main baseline 858f10e4c8576ea3ee072b2ce8551ba715836ef6 passed Repository Verification #52978384491 and Security #52978384370. No provider credentials or production adapter activation are implied."
   },
   {
     "id": "AI-005",
