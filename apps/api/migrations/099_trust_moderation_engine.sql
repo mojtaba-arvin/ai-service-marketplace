@@ -215,8 +215,8 @@ END $$;
 CREATE OR REPLACE FUNCTION guard_trust_moderation_case_update()
 RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
-    before_state jsonb;
-    after_state jsonb;
+    v_before_state jsonb;
+    v_after_state jsonb;
 BEGIN
     IF NEW.id IS DISTINCT FROM OLD.id
        OR NEW.tenant_id IS DISTINCT FROM OLD.tenant_id
@@ -231,27 +231,27 @@ BEGIN
        OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
         RAISE EXCEPTION 'moderation case source snapshot and provenance are immutable';
     END IF;
-    before_state := jsonb_build_object(
+    v_before_state := jsonb_build_object(
         'status',OLD.status,'action_code',OLD.action_code,'disposition',OLD.disposition,
         'moderator_identity_id',COALESCE(OLD.moderator_identity_id,''),
         'reason_code',OLD.reason_code,'reason_detail',OLD.reason_detail,
         'decision_version',OLD.decision_version
     );
-    after_state := jsonb_build_object(
+    v_after_state := jsonb_build_object(
         'status',NEW.status,'action_code',NEW.action_code,'disposition',NEW.disposition,
         'moderator_identity_id',COALESCE(NEW.moderator_identity_id,''),
         'reason_code',NEW.reason_code,'reason_detail',NEW.reason_detail,
         'decision_version',NEW.decision_version
     );
-    IF before_state IS NOT DISTINCT FROM after_state AND NEW.updated_at IS DISTINCT FROM OLD.updated_at THEN
+    IF v_before_state IS NOT DISTINCT FROM v_after_state AND NEW.updated_at IS DISTINCT FROM OLD.updated_at THEN
         RAISE EXCEPTION 'moderation case timestamp cannot change without a state transition';
     END IF;
-    IF before_state IS DISTINCT FROM after_state THEN
+    IF v_before_state IS DISTINCT FROM v_after_state THEN
         IF NOT EXISTS (
             SELECT 1 FROM trust_moderation_case_events e
             WHERE e.case_id=OLD.id AND e.tenant_id=OLD.tenant_id
               AND e.created_at=NEW.updated_at
-              AND e.before_state=before_state AND e.after_state=after_state
+              AND e.before_state=v_before_state AND e.after_state=v_after_state
         ) THEN
             RAISE EXCEPTION 'moderation case state change requires append-only before/after evidence';
         END IF;
@@ -262,8 +262,8 @@ END $$;
 CREATE OR REPLACE FUNCTION guard_trust_moderation_appeal_update()
 RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
-    before_state jsonb;
-    after_state jsonb;
+    v_before_state jsonb;
+    v_after_state jsonb;
 BEGIN
     IF NEW.id IS DISTINCT FROM OLD.id
        OR NEW.tenant_id IS DISTINCT FROM OLD.tenant_id
@@ -276,29 +276,29 @@ BEGIN
        OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
         RAISE EXCEPTION 'moderation appeal identity is immutable';
     END IF;
-    before_state := jsonb_build_object(
+    v_before_state := jsonb_build_object(
         'status',OLD.status,'assigned_reviewer_identity_id',COALESCE(OLD.assigned_reviewer_identity_id,''),
         'decision',OLD.decision,'decision_reason_code',OLD.decision_reason_code,
         'decision_reason',OLD.decision_reason
     );
-    after_state := jsonb_build_object(
+    v_after_state := jsonb_build_object(
         'status',NEW.status,'assigned_reviewer_identity_id',COALESCE(NEW.assigned_reviewer_identity_id,''),
         'decision',NEW.decision,'decision_reason_code',NEW.decision_reason_code,
         'decision_reason',NEW.decision_reason
     );
-    IF before_state IS NOT DISTINCT FROM after_state AND NEW.updated_at IS DISTINCT FROM OLD.updated_at THEN
+    IF v_before_state IS NOT DISTINCT FROM v_after_state AND NEW.updated_at IS DISTINCT FROM OLD.updated_at THEN
         RAISE EXCEPTION 'moderation appeal timestamp cannot change without a state transition';
     END IF;
     IF NEW.status IS NOT DISTINCT FROM OLD.status AND
        (NEW.assigned_at IS DISTINCT FROM OLD.assigned_at OR NEW.decided_at IS DISTINCT FROM OLD.decided_at) THEN
         RAISE EXCEPTION 'moderation appeal lifecycle timestamps require a state transition';
     END IF;
-    IF before_state IS DISTINCT FROM after_state THEN
+    IF v_before_state IS DISTINCT FROM v_after_state THEN
         IF NOT EXISTS (
             SELECT 1 FROM trust_moderation_case_events e
             WHERE e.appeal_id=OLD.id AND e.tenant_id=OLD.tenant_id
               AND e.created_at=NEW.updated_at
-              AND e.before_state=before_state AND e.after_state=after_state
+              AND e.before_state=v_before_state AND e.after_state=v_after_state
         ) THEN
             RAISE EXCEPTION 'moderation appeal change requires append-only before/after evidence';
         END IF;
