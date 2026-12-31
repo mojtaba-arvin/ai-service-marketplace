@@ -113,6 +113,7 @@ var migrationFiles = []string{
 	"096_order_lifecycle_state_machine.sql",
 	"097_order_reviews.sql",
 	"098_professional_tracking.sql",
+	"099_trust_moderation_engine.sql",
 }
 
 const advisoryLockID int64 = 824713921734
