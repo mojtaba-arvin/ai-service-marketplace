@@ -1,5 +1,7 @@
 # Provider lifecycle event contract
 
+**Maintainer acceptance (2026-12-31):** The canonical event schema/validator CI contract (AN-001) was accepted after PR #1050; the provider lifecycle producer merged in PR #1054 at `09cada3a10c9a0f7ee7ff26fa9164729ae83b9b2` from exact head `5f42c164d789ee134d5410a24608d830fe15aa69`. Exact-head CI #51675596111, Security #51675596239 and Commit Identity #51675596294 passed. The producer emits transactionally per explicit provider-market membership with persisted traffic classification; NULL remains unavailable and never defaults to production. External sink activation #626 remains a separate adopter-owned, default-off gate.
+
 Issue: #947  
 Consumer: Analytics #297  
 Migration: `076_provider_lifecycle_traffic_class.sql`
