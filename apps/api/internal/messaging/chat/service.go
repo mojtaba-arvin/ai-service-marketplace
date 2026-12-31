@@ -205,6 +205,9 @@ func (s *Service) authorize(ctx context.Context, actor Actor, orderID string) (O
 }
 
 func actorIsParticipant(actor Actor, scope OrderChatScope) bool {
+	if scope.CustomerIdentityID == "" || scope.ProfessionalIdentityID == "" {
+		return false
+	}
 	switch actor.Role {
 	case "customer":
 		return scope.CustomerIdentityID == actor.IdentityID
