@@ -175,8 +175,8 @@ func TestPostgresStorePersistsIdempotentlyAndPaginatesHistory(t *testing.T) {
 	if err := pool.QueryRow(ctx, "SELECT count(*) FROM order_chat_audit_events").Scan(&auditCount); err != nil {
 		t.Fatal(err)
 	}
-	if messageCount != 2 || auditCount != 6 {
-		t.Fatalf("stored message/audit counts = %d/%d, want 2/6", messageCount, auditCount)
+	if messageCount != 2 || auditCount != 7 {
+		t.Fatalf("stored message/audit counts = %d/%d, want 2/7", messageCount, auditCount)
 	}
 }
 
