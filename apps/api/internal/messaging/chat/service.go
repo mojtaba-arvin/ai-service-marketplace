@@ -11,6 +11,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
 )
 
 const (
@@ -30,28 +32,30 @@ var (
 	ErrChatCursorInvalid       = errors.New("invalid order chat history cursor")
 )
 
-// Actor is built from the authenticated session. It deliberately has no
-// constructor from request JSON and contains no client-selected tenant scope.
-type Actor struct {
+// Principal contains only authenticated identity and server-selected tenant
+// context. Sender role is derived by the Orders-owned resolver from persisted
+// order participants; it is never accepted from a request.
+type Principal struct {
 	TenantID   string
 	IdentityID string
-	Role       string
 }
 
 // OrderChatScope is the Orders-owned public application snapshot consumed by
-// Messaging. Orders decides whether chat is allowed for the current lifecycle
-// state and returns current participants; Messaging never queries Orders tables.
+// Messaging. The resolver runs inside the same transaction as the message
+// operation, locks current order/membership rows, and derives ActorRole.
 type OrderChatScope struct {
 	TenantID               string
 	OrderID                string
 	CustomerIdentityID     string
 	ProfessionalIdentityID string
+	ActorRole              string
 	StateVersion           string
-	ChatAllowed            bool
+	CanRead                bool
+	CanSend                bool
 }
 
 type OrderScopeResolver interface {
-	ResolveOrderChatScope(ctx context.Context, actor Actor, orderID string) (OrderChatScope, error)
+	ResolveOrderChatScope(ctx context.Context, tx pgx.Tx, principal Principal, orderID string) (OrderChatScope, error)
 }
 
 // RetentionPolicy is supplied by an explicitly approved adopter policy. No
@@ -83,11 +87,12 @@ type MessagePage struct {
 	NextCursor string
 }
 
-// Store owns message persistence and appends metadata-only access audit events in the
-// same transaction as each send or history read.
+// Store resolves current Orders scope and persists the message/history plus
+// metadata-only audit in the same PostgreSQL transaction.
 type Store interface {
-	CreateMessage(ctx context.Context, actor Actor, scope OrderChatScope, message Message) (Message, bool, error)
-	ListMessages(ctx context.Context, actor Actor, scope OrderChatScope, cursor string, limit int, at time.Time) (MessagePage, error)
+	CreateMessage(ctx context.Context, principal Principal, orderID string, resolver OrderScopeResolver, message Message) (Message, bool, error)
+	ListMessages(ctx context.Context, principal Principal, orderID string, resolver OrderScopeResolver, cursor string, limit int, at time.Time) (MessagePage, error)
+	ListMessagesAfter(ctx context.Context, principal Principal, orderID string, resolver OrderScopeResolver, cursor string, limit int, at time.Time) (MessagePage, error)
 }
 
 type Service struct {
@@ -112,20 +117,16 @@ func NewService(store Store, orders OrderScopeResolver, filter *ContactFilter, r
 	}, nil
 }
 
-// Send persists a redacted message for a currently authorized order
-// participant. The client supplies only the opaque order ID, message ID and
-// content; tenant and participant identities always come from the session and
-// Orders-owned scope resolver.
-func (s *Service) Send(ctx context.Context, actor Actor, orderID, clientMessageID, body string) (Message, bool, error) {
+// Send persists a redacted message for the authenticated customer or assigned
+// professional. The role and state version are resolved by Orders in the
+// message transaction, never supplied by the caller.
+func (s *Service) Send(ctx context.Context, principal Principal, orderID, clientMessageID, body string) (Message, bool, error) {
 	if s == nil || s.store == nil || s.orders == nil || s.filter == nil || s.retention.Duration <= 0 {
 		return Message{}, false, ErrChatUnavailable
 	}
-	if !validClientMessageID(clientMessageID) || !validMessageBody(body) {
+	if !validPrincipal(principal) || !validOrderID(orderID) ||
+		!validClientMessageID(clientMessageID) || !validMessageBody(body) {
 		return Message{}, false, ErrChatInvalid
-	}
-	scope, err := s.authorize(ctx, actor, orderID)
-	if err != nil {
-		return Message{}, false, err
 	}
 	filtered, err := s.filter.Filter(body)
 	if err != nil || !validMessageBody(filtered.Text) {
@@ -139,11 +140,9 @@ func (s *Service) Send(ctx context.Context, actor Actor, orderID, clientMessageI
 	}
 	message := Message{
 		ID:                     id,
-		TenantID:               scope.TenantID,
-		OrderID:                scope.OrderID,
-		OrderStateVersion:      scope.StateVersion,
-		SenderIdentityID:       actor.IdentityID,
-		SenderRole:             actor.Role,
+		TenantID:               principal.TenantID,
+		OrderID:                orderID,
+		SenderIdentityID:       principal.IdentityID,
 		ClientMessageID:        clientMessageID,
 		PayloadSHA256:          hex.EncodeToString(sum[:]),
 		Body:                   filtered.Text,
@@ -156,14 +155,18 @@ func (s *Service) Send(ctx context.Context, actor Actor, orderID, clientMessageI
 	if message.ExpiresAt.IsZero() || !message.ExpiresAt.After(now) {
 		return Message{}, false, ErrChatUnavailable
 	}
-	return s.store.CreateMessage(ctx, actor, scope, message)
+	return s.store.CreateMessage(ctx, principal, orderID, s.orders, message)
 }
 
-// List returns a bounded, stable-cursor page. Authorization is re-evaluated
-// against the current Orders-owned scope on every history request.
-func (s *Service) List(ctx context.Context, actor Actor, orderID, cursor string, limit int) (MessagePage, error) {
+// List returns a bounded, stable-cursor page. The Store resolves and locks
+// current order/participant state in the same transaction as the history read
+// and its audit event.
+func (s *Service) List(ctx context.Context, principal Principal, orderID, cursor string, limit int) (MessagePage, error) {
 	if s == nil || s.store == nil || s.orders == nil || s.retention.Duration <= 0 {
 		return MessagePage{}, ErrChatUnavailable
+	}
+	if !validPrincipal(principal) || !validOrderID(orderID) {
+		return MessagePage{}, ErrChatInvalid
 	}
 	if limit == 0 {
 		limit = defaultHistoryLimit
@@ -176,46 +179,37 @@ func (s *Service) List(ctx context.Context, actor Actor, orderID, cursor string,
 			return MessagePage{}, ErrChatCursorInvalid
 		}
 	}
-	scope, err := s.authorize(ctx, actor, orderID)
-	if err != nil {
-		return MessagePage{}, err
-	}
-	return s.store.ListMessages(ctx, actor, scope, cursor, limit, s.now().UTC())
+	return s.store.ListMessages(ctx, principal, orderID, s.orders, cursor, limit, s.now().UTC())
 }
 
-func (s *Service) authorize(ctx context.Context, actor Actor, orderID string) (OrderChatScope, error) {
-	if strings.TrimSpace(actor.TenantID) == "" || actor.TenantID != strings.TrimSpace(actor.TenantID) || len(actor.TenantID) > 120 ||
-		strings.TrimSpace(actor.IdentityID) == "" || actor.IdentityID != strings.TrimSpace(actor.IdentityID) || len(actor.IdentityID) > 120 ||
-		strings.TrimSpace(orderID) == "" || orderID != strings.TrimSpace(orderID) || len(orderID) > 120 ||
-		(actor.Role != "customer" && actor.Role != "professional") {
-		return OrderChatScope{}, ErrChatForbidden
+// ListAfter returns messages newer than cursor in chronological order. It is
+// used by SSE polling; every poll re-resolves current Orders authorization.
+func (s *Service) ListAfter(ctx context.Context, principal Principal, orderID, cursor string, limit int) (MessagePage, error) {
+	if s == nil || s.store == nil || s.orders == nil || s.retention.Duration <= 0 {
+		return MessagePage{}, ErrChatUnavailable
 	}
-	scope, err := s.orders.ResolveOrderChatScope(ctx, actor, orderID)
-	if err != nil {
-		return OrderChatScope{}, ErrChatForbidden
+	if !validPrincipal(principal) || !validOrderID(orderID) || cursor == "" {
+		return MessagePage{}, ErrChatInvalid
 	}
-	if !scope.ChatAllowed || scope.StateVersion == "" || scope.TenantID != actor.TenantID ||
-		scope.OrderID != orderID || scope.CustomerIdentityID == "" || scope.ProfessionalIdentityID == "" {
-		return OrderChatScope{}, ErrChatForbidden
+	if limit == 0 {
+		limit = defaultHistoryLimit
 	}
-	if !actorIsParticipant(actor, scope) {
-		return OrderChatScope{}, ErrChatForbidden
+	if limit < 1 || limit > maxHistoryLimit {
+		return MessagePage{}, ErrChatInvalid
 	}
-	return scope, nil
+	if _, _, err := decodeCursor(cursor); err != nil {
+		return MessagePage{}, ErrChatCursorInvalid
+	}
+	return s.store.ListMessagesAfter(ctx, principal, orderID, s.orders, cursor, limit, s.now().UTC())
 }
 
-func actorIsParticipant(actor Actor, scope OrderChatScope) bool {
-	if scope.CustomerIdentityID == "" || scope.ProfessionalIdentityID == "" {
-		return false
-	}
-	switch actor.Role {
-	case "customer":
-		return scope.CustomerIdentityID == actor.IdentityID
-	case "professional":
-		return scope.ProfessionalIdentityID == actor.IdentityID
-	default:
-		return false
-	}
+func validPrincipal(principal Principal) bool {
+	return principal.TenantID != "" && principal.TenantID == strings.TrimSpace(principal.TenantID) && len(principal.TenantID) <= 120 &&
+		principal.IdentityID != "" && principal.IdentityID == strings.TrimSpace(principal.IdentityID) && len(principal.IdentityID) <= 120
+}
+
+func validOrderID(orderID string) bool {
+	return orderID != "" && orderID == strings.TrimSpace(orderID) && len(orderID) <= 120
 }
 
 func validClientMessageID(value string) bool {
@@ -247,8 +241,6 @@ func validMessageBody(value string) bool {
 func newMessageID() string {
 	var id [16]byte
 	if _, err := rand.Read(id[:]); err != nil {
-		// crypto/rand failure must fail closed; an empty ID is rejected by the
-		// service rather than falling back to a predictable value.
 		return ""
 	}
 	return hex.EncodeToString(id[:])
@@ -257,6 +249,20 @@ func newMessageID() string {
 func encodeCursor(message Message) string {
 	value := message.CreatedAt.UTC().Format(time.RFC3339Nano) + "|" + message.ID
 	return base64.RawURLEncoding.EncodeToString([]byte(value))
+}
+
+// CursorForMessage returns the opaque reconnect cursor for one message.
+func CursorForMessage(message Message) string {
+	return encodeCursor(message)
+}
+
+// CursorAt starts an SSE stream at the supplied instant without replaying
+// history. A zero ID makes messages created at the same instant eligible.
+func CursorAt(at time.Time) string {
+	return encodeCursor(Message{
+		CreatedAt: at.UTC(),
+		ID:        "00000000000000000000000000000000",
+	})
 }
 
 func decodeCursor(cursor string) (time.Time, string, error) {
@@ -281,4 +287,24 @@ func decodeCursor(cursor string) (time.Time, string, error) {
 		return time.Time{}, "", ErrChatCursorInvalid
 	}
 	return createdAt.UTC(), parts[1], nil
+}
+
+func validateOrderChatScope(principal Principal, orderID string, scope OrderChatScope) error {
+	if !scope.CanRead || scope.TenantID != principal.TenantID || scope.OrderID != orderID ||
+		scope.StateVersion == "" || scope.CustomerIdentityID == "" || scope.ProfessionalIdentityID == "" {
+		return ErrChatForbidden
+	}
+	switch scope.ActorRole {
+	case "customer":
+		if scope.CustomerIdentityID != principal.IdentityID {
+			return ErrChatForbidden
+		}
+	case "professional":
+		if scope.ProfessionalIdentityID != principal.IdentityID {
+			return ErrChatForbidden
+		}
+	default:
+		return ErrChatForbidden
+	}
+	return nil
 }
