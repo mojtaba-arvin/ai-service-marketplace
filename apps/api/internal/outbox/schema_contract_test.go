@@ -328,3 +328,47 @@ func TestProviderServiceAreaCoverageAttestationSchemaAndExampleMatchProducerCont
         t.Fatalf("coverage example must be a separate attestation marker: %#v",event)
     }
 }
+
+
+func TestOrderChatMessageCreatedSchemaIsMetadataOnly(t *testing.T) {
+	raw := readRepositoryContractFile(t, "packages", "contracts", "events", "order.chat.message.created.v1.json")
+	var schema map[string]any
+	if err := json.Unmarshal(raw, &schema); err != nil {
+		t.Fatalf("order chat event schema must be valid JSON: %v", err)
+	}
+	if schema["type"] != "object" || schema["additionalProperties"] != false {
+		t.Fatal("order chat event envelope must be a closed object")
+	}
+	properties := objectValue(t, schema, "properties")
+	if objectValue(t, properties, "type")["const"] != "order.chat.message.created" ||
+		objectValue(t, properties, "version")["const"] != float64(1) {
+		t.Fatal("order chat event schema must describe order.chat.message.created v1")
+	}
+	aggregate := objectValue(t, properties, "aggregate")
+	aggregateProperties := objectValue(t, aggregate, "properties")
+	if objectValue(t, aggregateProperties, "type")["const"] != "order" {
+		t.Fatal("order chat event aggregate type must be order")
+	}
+	data := objectValue(t, properties, "data")
+	if data["additionalProperties"] != false {
+		t.Fatal("order chat event data must be a closed metadata-only object")
+	}
+	required := stringSet(t, data["required"])
+	for _, key := range []string{"message_id", "order_id", "sender_role", "created_at", "contact_redacted", "redaction_reasons"} {
+		if !required[key] {
+			t.Errorf("order chat event data must require %q", key)
+		}
+	}
+	dataProperties := objectValue(t, data, "properties")
+	for _, forbidden := range []string{"body", "message_body", "email", "phone", "address", "raw_contact", "contact_value"} {
+		if _, exists := dataProperties[forbidden]; exists {
+			t.Errorf("order chat event data must not expose %q", forbidden)
+		}
+	}
+	if objectValue(t, dataProperties, "sender_role")["enum"] == nil {
+		t.Fatal("sender_role must be restricted to participant roles")
+	}
+	if objectValue(t, dataProperties, "redaction_reasons")["type"] != "array" {
+		t.Fatal("redaction reasons must be reason codes, not matched source values")
+	}
+}
