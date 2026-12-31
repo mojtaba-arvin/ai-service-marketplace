@@ -18,6 +18,7 @@ import (
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/consent"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/marketplace"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/marketplace/b2bintegration"
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/messaging/chat"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/messaging/notifications"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/observability"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/supportcopilot"
@@ -63,6 +64,71 @@ func requiredValue(name string) string {
 		log.Fatalf("%s is required", name)
 	}
 	return value
+}
+
+func explicitBoolEnv(name string) (bool, bool) {
+	raw, ok := os.LookupEnv(name)
+	if !ok {
+		return false, false
+	}
+	value, err := strconv.ParseBool(strings.TrimSpace(raw))
+	return value, err == nil
+}
+
+func explicitIntEnv(name string) (int64, bool) {
+	raw, ok := os.LookupEnv(name)
+	if !ok {
+		return 0, false
+	}
+	value, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
+	return value, err == nil
+}
+
+// orderChatServiceFromEnv intentionally fails closed unless every contact and
+// retention policy input is explicit. No channel or retention duration is
+// inferred from environment defaults.
+func orderChatServiceFromEnv(pool *pgxpool.Pool) *chat.Service {
+	email, emailOK := explicitBoolEnv("ORDER_CHAT_CONTACT_EMAIL_ENABLED")
+	url, urlOK := explicitBoolEnv("ORDER_CHAT_CONTACT_URL_ENABLED")
+	phone, phoneOK := explicitBoolEnv("ORDER_CHAT_CONTACT_PHONE_ENABLED")
+	minPhoneDigits, minPhoneDigitsOK := explicitIntEnv("ORDER_CHAT_CONTACT_MIN_PHONE_DIGITS")
+	retentionVersion, retentionVersionOK := os.LookupEnv("ORDER_CHAT_RETENTION_POLICY_VERSION")
+	retentionSeconds, retentionSecondsOK := explicitIntEnv("ORDER_CHAT_RETENTION_SECONDS")
+	retentionVersion = strings.TrimSpace(retentionVersion)
+	if !emailOK || !urlOK || !phoneOK || !minPhoneDigitsOK ||
+		!retentionVersionOK || retentionVersion == "" || !retentionSecondsOK || retentionSeconds <= 0 {
+		log.Printf("order chat disabled: explicit contact-filter and positive retention policy configuration is incomplete")
+		return nil
+	}
+	if minPhoneDigits < 0 || minPhoneDigits > 100 {
+		log.Printf("order chat disabled: ORDER_CHAT_CONTACT_MIN_PHONE_DIGITS is invalid")
+		return nil
+	}
+	retentionDuration, err := time.ParseDuration(strconv.FormatInt(retentionSeconds, 10) + "s")
+	if err != nil || retentionDuration <= 0 {
+		log.Printf("order chat disabled: ORDER_CHAT_RETENTION_SECONDS is invalid")
+		return nil
+	}
+	filter, err := chat.NewContactFilter(chat.ContactFilterPolicy{
+		Email: email, URL: url, Phone: phone, MinPhoneDigits: int(minPhoneDigits),
+	})
+	if err != nil {
+		log.Printf("order chat disabled: explicit contact-filter policy is invalid")
+		return nil
+	}
+	store, err := chat.NewPostgresStore(pool)
+	if err != nil {
+		log.Printf("order chat disabled: PostgreSQL message store is unavailable")
+		return nil
+	}
+	service, err := chat.NewService(store, marketplace.OrderChatScopeResolver{}, filter, chat.RetentionPolicy{
+		Version: retentionVersion, Duration: retentionDuration,
+	})
+	if err != nil {
+		log.Printf("order chat disabled: explicit contact-filter or retention policy is invalid")
+		return nil
+	}
+	return service
 }
 
 func consentRegistryFromEnv() (*consent.Registry, error) {
@@ -236,6 +302,7 @@ func main() {
 		log.Printf("TRUST-008 has %d restricted market/locale policies unavailable; dispatch remains fail-closed for their categories", unavailable)
 	}
 	store := &marketplace.Store{DB: pool, TrustRuntime: trustRuntime, ConsentService: consentService}
+	chatService := orderChatServiceFromEnv(pool)
 professionalTrackingService, err := professionalTrackingServiceFromEnv(store, consentService)
 	if err != nil {
 		log.Fatalf("configure professional tracking: %v", err)
@@ -287,7 +354,7 @@ professionalTrackingService, err := professionalTrackingServiceFromEnv(store, co
 			}
 		}
 		handler = &marketplace.Handler{
-			Store: store, Referrals: referralService, Consent: consentService, ProfessionalTracking: professionalTrackingService, NotificationPreferences: notifications.NewPostgresTransactionalPreferenceStore(pool), Evidence: evidence, B2BCredentials: b2bCredentials, SupportCopilot: supportCopilot, OTPPepper: requiredSecret("OTP_PEPPER"), SessionPepper: requiredSecret("SESSION_PEPPER"),
+			Store: store, Chat: chatService, Referrals: referralService, Consent: consentService, ProfessionalTracking: professionalTrackingService, NotificationPreferences: notifications.NewPostgresTransactionalPreferenceStore(pool), Evidence: evidence, B2BCredentials: b2bCredentials, SupportCopilot: supportCopilot, OTPPepper: requiredSecret("OTP_PEPPER"), SessionPepper: requiredSecret("SESSION_PEPPER"),
 			OfflineSyncEncryptionKey: optional32ByteSecret("OFFLINE_SYNC_ENCRYPTION_KEY"), OfflineSyncKeyRing: optionalOfflineSyncKeyRing(), SecurityTelemetry: observability.NewSecurityMetrics(),
 			OTPDelivery: delivery, AccessTTL: 15 * time.Minute, RefreshTTL: 30 * 24 * time.Hour,
 			DefaultTenantID: tenantID, DefaultMarketCode: marketCode,
@@ -307,7 +374,7 @@ professionalTrackingService, err := professionalTrackingServiceFromEnv(store, co
 			marketCode = "OM"
 		}
 		handler = &marketplace.Handler{
-			Store: store, Referrals: referralService, Consent: consentService, NotificationPreferences: notifications.NewPostgresTransactionalPreferenceStore(pool), SupportCopilot: supportCopilot, OTPCode: code, TestMode: true,
+			Store: store, Chat: chatService, Referrals: referralService, Consent: consentService, NotificationPreferences: notifications.NewPostgresTransactionalPreferenceStore(pool), SupportCopilot: supportCopilot, OTPCode: code, TestMode: true,
 			DefaultTenantID: tenantID, DefaultMarketCode: marketCode,
 			BootstrapOperatorPhone: os.Getenv("BOOTSTRAP_OPERATOR_PHONE"),
 		}
