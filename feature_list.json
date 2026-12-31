@@ -1538,9 +1538,9 @@
       "INT",
       "WF"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Added by the full-product scope decomposition on 2026-11-23. not implemented or maintainer-accepted; passes remains false."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Added by the full-product scope decomposition on 2026-11-23. not implemented or maintainer-accepted; passes remains false. Maintainer acceptance (2027-01-01): reviewed the merged customer mobile foundation (PR #889), market-scoped geography selectors (PR #978 / Issue #955), saved-address CRUD/picker and order-composer integration (PR #983 / Issue #956), and native lifecycle integration (PR #1178 / Issue #1175). IDENT-004 and ORDER-001 dependencies are accepted. Exact-head customer Flutter verification, Android debug APK and iOS Simulator builds passed for PRs #978 and #983; PR #1178 exact-head CI #52690047010 passed Android emulator and iOS Simulator lifecycle tests, Flutter verification, Repository Verification/Go race tests, PostgreSQL/browser and Full Compose checks, Android/iOS builds; Security #52690047027, Work Item Guard #52690082972 and Commit Identity #52690082886 passed. Post-merge main CI #52693656880 and Security #52693656890 passed on PR #1178 merge SHA 1a769b473b8fcfb572a4404cdcffbe5916a4c3e9. The client authenticates, discovers market-visible services, renders published questionnaires, creates scheduled orders, displays server-authoritative history/timeline, and uses a bounded encrypted offline queue with stable idempotency, server revalidation and visible conflicts. Geography uses server-issued market-scoped codes; saved addresses use opaque IDs and raw address/coordinate data is excluded from offline payloads. Android emulator and iOS Simulator exercise the real secure-storage plugin; physical-device smoke testing remains optional. No feature other than CLIENT-001 is accepted by this transaction."
   },
   {
     "id": "CLIENT-002",

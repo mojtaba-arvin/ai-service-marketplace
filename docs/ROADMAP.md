@@ -31,6 +31,8 @@ Admin-defined taxonomy/services; dynamic questionnaires; versioned price menus, 
 Conversation/form/photo intake; structured extraction and clarifying questions; scheduling/urgency/estimates; tracking/ETA/masked communication; completion/variations/invoices/reviews/history/reorder/cancellation; professional onboarding/KYC/skills/academy/calendar/areas/offers/quotes/earnings/CRM/reports/offline workflows.
 **Gate:** customer and professional web/mobile journeys, permissions, retries, offline sync and negative paths pass E2E.
 
+**CLIENT-001 accepted (2027-01-01):** customer mobile authentication, visible catalog/questionnaire, scheduled orders, server-authoritative history/timeline, market-scoped geography, saved-address selection and encrypted idempotent offline queue are implemented. PR #1178 verifies Android emulator and iOS Simulator native secure-storage lifecycle; physical-device smoke testing remains optional.
+
 **Order lifecycle status (2026-12-30):** ORDER-002 guarded internal lifecycle, ORDER-003 versioned cancellation outcomes, ORDER-004 authorized order history and ORDER-005 completion approval/safe reorder are implemented and accepted. ORDER-006 bilateral reviews are implemented in PR #1170, merged automatically to `main` as `54700d0c2e27b18afca3b2a76702893adcb311be`; exact-main verification run #52538032635 passed, and PR-head CodeQL checks passed. The maintainer acceptance record is being reconciled through child Issue #1182. Reviews remain tenant-scoped and abuse-resistant; no payment, settlement, paid inference, production provider or real-money behavior is enabled.
 
 ### W4 — Matching, dispatch and capacity (M5)
