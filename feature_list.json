@@ -1448,9 +1448,9 @@
       "ML-AI",
       "SEC"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Added by the full-product scope decomposition on 2026-11-23. not implemented or maintainer-accepted; passes remains false."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Added by the full-product scope decomposition on 2026-11-23. not implemented or maintainer-accepted; passes remains false. Maintainer acceptance (2027-01-01): implementation PR #1145 merged at `d89f532df234589acc749ec9ab4c374787b2b5f3` from exact head `5f2fcf15050097a61c7f3944032064754738767d`. Exact-head and post-merge main `verify`, Repository Verification, PostgreSQL/browser integration, Full Compose, production image builds and Go/Python/JavaScript CodeQL checks passed. The API-only Support Copilot is advisory: exact tenant/market/locale case and published-knowledge retrieval, strict versioned output, validated citations, redaction before optional external inference, metadata-only append-only audit, confidence abstention and provider timeout/failure handling. External inference remains disabled unless an exact data-processing policy, explicit redactor and complete server-side model configuration are supplied. It has no write tools and cannot mutate cases, assignments, priority, SLA, knowledge publication, escalation or notifications. Dependencies SUP-001 and PLAT-004 are accepted; the SUP-003 retrieval implementation is accepted in this transaction."
   },
   {
     "id": "AI-008",
@@ -2030,9 +2030,9 @@
       "SEC",
       "CRUD"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Decomposed from Issue #13 into implementation task #305. Specification/backlog record only; no knowledge-base implementation or maintainer acceptance is claimed."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Decomposed from Issue #13 into implementation task #305. Specification/backlog record only; no knowledge-base implementation or maintainer acceptance is claimed. Maintainer acceptance (2027-01-01): implementation PR #1136 merged at `9351530c55228b1b041b1c13e43b670658b0d2c7` from exact head `fd6ef314a2a4bef14338eba605b3440c598ca21c`. Exact-head CI #52246946115 and Security #52246946143 passed; post-merge main CI #52247465059 and Security #52247464996 passed. Reviewed tenant-private/platform article isolation, distinct author/reviewer/publisher grants, draft-review-publish-retire lifecycle, immutable published revisions, market/locale exact retrieval, article/revision/policy provenance, append-only transactional audit, atomic publication/revision, concurrent publication, rollback, PostgreSQL, HTTP no-store and OpenAPI parity tests. Dependencies SUP-001, SUP-002 and PLAT-001 are accepted."
   },
   {
     "id": "SUP-004",
@@ -2058,8 +2058,8 @@
       "SEC",
       "INT"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Decomposed from Issue #13 into implementation task #307. Specification/backlog record only; no escalation implementation or maintainer acceptance is claimed."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Decomposed from Issue #13 into implementation task #307. Specification/backlog record only; no escalation implementation or maintainer acceptance is claimed. Maintainer acceptance (2027-01-01): implementation PR #1141 merged at `2b330ec471d630f6d903f6567c76378ae11bf441` from exact head `6d4ead539b0a0f76ba358d9ac0438d0d24b3b10e`. Exact-head `verify`, Repository Verification, PostgreSQL/browser integration, Full Compose, production image builds, Go/Python/JavaScript CodeQL, Dependency Review, Work Item Guard, branch-name enforcement and Commit Identity passed; post-merge main CI #52265458695 and Security #52265458926 passed. The distinct `support:escalation:request` grant and idempotent `POST /v1/support/escalation/requests` create an immutable-reason pending candidate and append-only audit atomically after same-tenant effective policy/case checks. Request creation does not mutate case state/priority/assignment and does not create an outbox intent or notification; consequential changes still require explicit approval. Dependency MSG-001 was accepted through PR #1194 with exact-head CI #52973312909 / Security #52973312886 and post-merge main CI #52973844991 / Security #52973845026. Dependencies SUP-001, SUP-002 and PLAT-001 are accepted."
   }
 ]
