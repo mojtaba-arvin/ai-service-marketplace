@@ -1,5 +1,7 @@
 # Provider supply analytics snapshot
 
+**Maintainer acceptance (2026-12-31):** AN-002 funnel/provider-supply metrics are accepted on the bounded, provider-neutral source contract. Provider lifecycle events are produced by PR #1054; the event-derived market-level snapshot/query merged in PR #1055 at `641148c7c913e48e10d564ff06e7e813baebf82e` from exact head `eac274a8b1166f3653bba6a9492c348da2e61aca`. Exact-head CI #51677836407, Security #51677836384 and Commit Identity #51678480736 passed. The source remains active-generation immutable event facts with event-time policy 068; empty/missing/untrusted/late sources are unavailable, incomplete or correction-required, never zero. No Provider/Trust operational-table joins, production sink activation or inferred market/traffic metadata are allowed. External B2B activation #626 remains separate and default-off.
+
 Issue: #297  
 Producer contract: #947  
 Source: Analytics projection generation, migration 030 and event-time policy 068  
