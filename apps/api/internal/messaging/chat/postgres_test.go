@@ -124,6 +124,13 @@ func TestPostgresStorePersistsIdempotentlyAndPaginatesHistory(t *testing.T) {
 	if replayed {
 		t.Fatal("first send unexpectedly replayed")
 	}
+	var emptyReasons int
+	if err := pool.QueryRow(ctx, "SELECT cardinality(redaction_reasons) FROM order_chat_messages WHERE id=$1", first.ID).Scan(&emptyReasons); err != nil {
+		t.Fatal(err)
+	}
+	if emptyReasons != 0 {
+		t.Fatalf("unredacted message reason count = %d, want empty array", emptyReasons)
+	}
 	replay, replayed, err := service.Send(ctx, actor, "order-1", "client-msg-pg-0001", "hello")
 	if err != nil {
 		t.Fatalf("same-payload replay: %v", err)
