@@ -517,9 +517,9 @@
     "nature": [
       "INT"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Implementation merged (PR #47). passes remains false."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Implementation merged (PR #47). passes remains false.\n\nMaintainer acceptance (2026-12-31; verified_by mojtaba-arvin): PostgreSQL 17 integration coverage was added by PR #1194. TestOutboxPostgresAppendSharesAggregateTransaction proves the aggregate fixture and outbox event commit together and both roll back together. Exact PR-head CI #52973312909 and Security #52973312886 passed; post-merge main CI #52973844991 and Security #52973845026 passed on merge SHA 94ed85f3ffd7f77dc0e9c87f36507dc5a4354e17. The current main base for this acceptance is 7ed5babc0165991a2cfc05afb7cd17b13afcf5cd; its Repository Verification and Security runs #52976265774 and #52976265970 also passed."
   },
   {
     "id": "MSG-002",
@@ -537,9 +537,9 @@
     "nature": [
       "INT"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Implementation merged (PR #47). passes remains false."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Implementation merged (PR #47). passes remains false.\n\nMaintainer acceptance (2026-12-31; verified_by mojtaba-arvin): PR #1194 adds PostgreSQL 17 coverage for exclusive claims, expired-lease reclaim and stale-owner fencing; bounded retry/dead-letter; consumer marker/effect transactionality, handler rollback/retry and duplicate no-op; and worker retry with a stable event-ID idempotency key. Exact PR-head CI #52973312909 and Security #52973312886 passed; post-merge main CI #52973844991 and Security #52973845026 passed. Current main CI #52976265774 and Security #52976265970 passed on base SHA 7ed5babc0165991a2cfc05afb7cd17b13afcf5cd."
   },
   {
     "id": "MSG-003",
@@ -558,9 +558,9 @@
     "nature": [
       "INT"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Partial groundwork merged in PR #52 (HTTPS outbox publisher/transport adapter). Notification preferences and complete production notification adapters remain incomplete; maintainer acceptance pending."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Partial groundwork merged in PR #52 (HTTPS outbox publisher/transport adapter). Notification preferences and complete production notification adapters remain incomplete; maintainer acceptance pending.\n\nMaintainer acceptance (2026-12-31; verified_by mojtaba-arvin): the provider-neutral notification publisher and HTTPS adapter were delivered in PR #953; migration 079, durable recipient-scoped transactional preferences, authenticated customer/professional self-service, same-transaction notification producers and default-off worker composition were completed in PR #1057. PostgreSQL/API tests cover explicit opt-in/opt-out, recipient and tenant isolation, immutable preference history, exact market-default locale, same-transaction producers, notification-only routing, preference deferral without consuming attempts, stable notification IDs, bounded retry/dead-letter, concurrent claims and lost-ack replay. Exact PR-head CI #50523036963 / Security #50523037027 (PR #953), and CI #51738631372 / Security #51738631341 / Work Item Guard #51738629878 (PR #1057) passed. Current main CI #52976265774 and Security #52976265970 passed. Production delivery remains disabled by default; no endpoint or credential is configured."
   },
   {
     "id": "SUP-001",
@@ -1227,9 +1227,9 @@
       "WF",
       "SEC"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Added by the full-product scope decomposition on 2026-11-23. not implemented or maintainer-accepted; passes remains false."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Added by the full-product scope decomposition on 2026-11-23. not implemented or maintainer-accepted; passes remains false.\n\nMaintainer acceptance (2026-12-31; verified_by mojtaba-arvin): ConsentPreferenceResolver re-reads current purpose-, tenant-, market- and locale-scoped consent through consent.Service.Require at dispatch time. Missing, revoked or stale consent suppresses/defer marketing delivery; transactional preferences are a separate store and never grant marketing consent. Coverage includes TestConsentPreferenceResolverUsesCurrentExactScope, TestLeasedWorkerAcknowledgesExplicitMarketingOptOutWithoutSending and TestConsentHTTPPolicyGrantCurrentAndRevoke, alongside PR #953/#1057 integration tests. Exact PR-head CI/Security for #953 and #1057 and current main CI #52976265774 / Security #52976265970 passed. No marketing producer or production provider activation is included."
   },
   {
     "id": "ADMIN-004",
