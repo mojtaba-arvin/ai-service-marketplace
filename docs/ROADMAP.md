@@ -58,6 +58,7 @@ Organizations/memberships/properties; maintenance contracts/recurring work; cons
 **Gate:** order/property attribution and finance/ledger gates pass before consolidated billing is enabled.
 
 ### W9 — Data and analytics (M12)
+**Foundation status (2026-12-31):** AN-001 canonical event schema/validator CI and AN-002 funnel/provider-supply metrics are maintainer-accepted. Canonical order/cancellation/provider lifecycle producers and event-derived provider-supply projection are merged and tested. AN-003 replayable projections/warehouse export remains a separate unaccepted feature. External B2B webhook sink activation #626 remains adopter-owned and default-off; it does not block internal analytics software completion.
 Canonical event taxonomy; compatibility policy; idempotent replayable projections; warehouse/export; funnel/supply/operations/finance/quality/experiment dashboards; leakage monitoring.
 **Gate:** each metric has source, denominator, time window, privacy class and reproducible projection.
 
