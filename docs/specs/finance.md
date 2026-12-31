@@ -1,7 +1,7 @@
 # M6 — Finance and Payment Specification
 
 **Feature IDs:** FIN-001–FIN-004  
-**Status:** FIN-001–004 ledger, payment-operation and reconciliation foundations are implemented and maintainer-accepted (2026-12-23). No production payment provider, capture, escrow movement, refund execution or settlement integration is enabled.
+**Status:** FIN-001–008 provider-neutral Finance capabilities are implemented and maintainer-accepted (2026-12-31). No production payment provider, capture, escrow movement, payout/refund/chargeback execution, production invoice issuance or settlement integration is enabled. #503 remains the adopter-owned issuer/numbering/tax-policy release gate.
 
 ## Ownership
 
@@ -33,7 +33,7 @@ All real providers implement the provider-neutral contract through an adapter. P
 
 ## Commission, incentive and credit rules
 
-FIN-008 adds versioned market-scoped commission, reward, penalty, coupon and customer-credit rules. Each applied adjustment must be traceable to its rule version and represented by balanced immutable ledger postings or an explicit non-cash entitlement. Historical postings are reversed through compensating entries, never edited. The feature remains planned until implementation and maintainer review of automated finance evidence.
+FIN-008 adds versioned market-scoped commission, reward, penalty, coupon and customer-credit rules. Each applied adjustment must be traceable to its rule version and represented by balanced immutable ledger postings or an explicit non-cash entitlement. Historical postings are reversed through compensating entries, never edited. FIN-008 is implemented and maintainer-accepted (2026-12-31). Versioned market-scoped rules, immutable approvals/snapshots, idempotent application, explicit cash-account mappings, balanced journals or non-cash entitlements, compensating reversals, append-only audit/outbox and explicit non-cash expiry are covered by merged PRs #548/#571/#576/#624/#638/#704 and exact-head CI/Security evidence. No commission/reward/penalty/coupon/credit or expiry defaults are inferred.
 
 ## Release gates and open gaps
 
@@ -56,12 +56,12 @@ Tax resolution is exact on market, jurisdiction, category, component, currency a
 
 Issued snapshots are append-only. A correction is a new linked snapshot with a reason; a financial correction must reference compensating journal postings. Existing invoices, source price snapshots, tax rule revisions and ledger postings are never rewritten. Same-key/same-content requests replay; changed content conflicts.
 
-The current module-private domain implementation in `internal/marketplace/invoices.go` supplies deterministic tax arithmetic and snapshot validation only. Durable invoice/tax tables, immutable database triggers, tenant-scoped read/issue/correction/export authorization, source Order→Payment→Journal attribution, HTTP/OpenAPI and PostgreSQL concurrency/immutability tests remain shared integration work coordinated by #232. Do not issue invoices from sources lacking explicit validated attribution. No real invoice, production tax submission or funds movement is enabled.
+FIN-007's durable invoice/tax tables, immutable database triggers, tenant-scoped issue/read/correction/export authorization, source Order→Payment→Journal attribution, HTTP/OpenAPI and PostgreSQL concurrency/immutability tests are integrated through #712/#720, PR #726 and PR #1132 and are maintainer-accepted (2026-12-31). Do not issue invoices from sources lacking explicit validated attribution. #503 remains the adopter-owned issuer/numbering/tax-policy release gate; no production invoice, tax submission or funds movement is enabled.
 
 
 ## FIN-007 validation boundary
 
-The module-private calculator rejects source-reference IDs that are empty, overlong, duplicated or changed by trimming; references are treated as exact identifiers, not normalized guesses. The domain package does not issue an invoice, persist a tax decision, authorize a tenant, or infer missing Order→Payment→Journal attribution. Until the coordinator integrates durable storage and approved source attribution, the production invoice path remains unavailable.
+The module-private calculator rejects source-reference IDs that are empty, overlong, duplicated or changed by trimming; references are treated as exact identifiers, not normalized guesses. The domain package does not issue an invoice, persist a tax decision, authorize a tenant, or infer missing Order→Payment→Journal attribution. Durable storage and approved source attribution are integrated and maintainer-accepted. The production invoice path remains unavailable until #503 supplies explicit adopter-approved issuer identity, numbering and tax configuration; missing policy continues to fail closed.
 
 
 ## Maintainer acceptance evidence — FIN-001–004 — 2026-12-23
@@ -109,7 +109,7 @@ Issuer identity, tax classification and taxable bases remain adopter-owned. The 
 Automated PostgreSQL/HTTP coverage exercises authentication, exact grants, source derivation, immutable correction versioning, exact idempotent replay, bounded export, missing policy and privacy-safe responses. The OpenAPI artifact describes the same request/response contract.
 
 
-### Professional CRM invoice request/read integration (#611 — in progress)
+### Professional CRM invoice request/read integration (#611 — completed 2026-12-31)
 
 The Professional CRM uses the existing Finance-owned `CreateProfessionalInvoiceRequest` store contract; it does not write invoice, tax, journal or ledger tables directly. The request route is `POST /v1/professional/invoice-requests`; read routes are `GET /v1/professional/invoices` and `GET /v1/professional/invoices/{invoice_id}`.
 
@@ -118,3 +118,23 @@ Professional access is limited to an active, verified provider profile currently
 Issuer identity and tax classification/basis are provided only by the injected `InvoicePolicyResolver`; the Finance store resolves the corresponding approved tax rules. Missing policy, missing approved tax configuration, inactive/unverified assignment or missing successful capture attribution fails closed. The professional request snapshot is not legal invoice issuance and does not invent invoice numbering, tax jurisdiction, rate, legal wording or a production issuer. #503 remains the adopter-owned release gate.
 
 All professional invoice responses are marked `Cache-Control: no-store`, including cookie-CSRF rejection paths. The OpenAPI contract reuses the privacy-safe Finance snapshot schema and does not expose raw tax rates, approval references, approver identities, payment/journal IDs or request hashes. No new migration, permission identifier or grant allowlist change is introduced.
+
+
+## Maintainer acceptance evidence — FIN-003 correction and FIN-005–008 — 2026-12-31
+
+### FIN-003 — provider-neutral adapter and atomic webhook application
+The earlier note that #373 remained outstanding is superseded. Atomic verified webhook-to-operation application merged through PR #461 at `dc57e9378b761d01817d91d8d353af0c5c5e8c31` from exact head `cbecc3ce13d4d5908deab57fa21a557dd8ec5083`; exact-head CI #46376319408, Security #46376319424 and Work Item Guard #46376319415 passed. FIN-003 remains provider-neutral; no production provider is enabled.
+
+### FIN-005 — order-scoped escrow holds
+PR #1001 merged at `c5a6a1fe9234a390035f20241e138408acb86dd6` and PR #1061 at `c815f5fee518c7a1e7eb3936592ab2f938ca8323`. Exact-head CI/Security/Commit Identity passed for both (#51725934207/#51725934200/#51725934212 and #51733838409/#51733838410/#51733838388). Tests cover explicit versioned policy/mapping snapshots, idempotent authorization, unknown outcomes, duplicate/out-of-order callbacks, completion/approval guard, serialized release/expiry and compensating reversals. Fake adapters never move real funds.
+
+### FIN-006 — payout/refund/chargeback case workflows
+PR #628 merged at `b688d9da755ee9961da1af29701c6c0fac1a2394`; settlement mappings PR #699 at `32aca8af0c2876e230c8e8247c2ff03512367a28`; cumulative exposure PR #691 at `bb2e7d9c9c9e8aa081cc98f20cb148a5ccc52828`. Exact-head CI/Security/Guard passed for these PRs (#46498452351/#46498452956/#46498452315; #46736724135/#46736724032/#46736723989; #46712748531/#46712748500/#46712748737). PostgreSQL tests cover compensating journals, immutable entries, canonical source attribution, explicit case-type mappings, exact reversal mapping, duplicate callbacks, unknown-outcome recovery and cumulative exposure concurrency. No provider submission or money movement is enabled.
+
+### FIN-007 — immutable invoice/tax records and authenticated read/issue lifecycle
+Finance persistence and professional request/read contracts are integrated through #712/#720 and PR #726 (merge `0952bfb6105cf7ef3614adf7452bc1dac47ddd66`); operator issue/read/correction/export routes merged in PR #1132 (merge `817f6c2210b351e64564d9f18bbaeb6954540e61`). Exact-head CI/Security/Guard passed for PR #726 (#46882192313/#46882192177/#46882192061) and PR #1132 (#52182532104/#52182532078; Commit Identity #52182532068). PostgreSQL/HTTP tests cover integer-minor-unit totals, exact source attribution, immutable correction versions, tenant/assignment authorization, idempotency, bounded export, privacy-safe projections and fail-closed missing policy. Professional CRM integration #611 is closed. #503 remains the only adopter-owned issuer/numbering/tax-policy release gate.
+
+### FIN-008 — versioned commission, incentive, penalty and credit rules
+Implementation slices merged through PRs #548/#571/#576/#624/#638 and explicit non-cash expiry PR #704 at `66e66525151d95fe373e71f149fb58c6bbf4e248`. Exact-head CI #46828221785, Security #46828221776, Work Item Guard #46828221757 and Commit Identity #46828221803 passed. The implementation uses versioned/effective-dated rules, immutable approvals and snapshots, idempotent applications, explicit account mappings, balanced journals or non-cash entitlements, compensating reversals, append-only audit/outbox, and explicit `none` or `after_duration` expiry. Legacy NULL expiry remains no-expiry; no default rate or policy is inferred.
+
+The acceptance transaction changes only FIN-003 `notes` and FIN-005–008 `passes`, `verified_by` and appended `notes` in `feature_list.json`. All 95 feature records and all other acceptance fields are preserved. No production provider, invoice issuance, tax filing, payout/refund/chargeback submission or real-money movement is enabled. #503 remains open as an adopter-owned release gate.
