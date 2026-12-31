@@ -40,7 +40,7 @@ func messageKey(tenantID, orderID, senderID, clientMessageID string) string {
 	return strings.Join([]string{tenantID, orderID, senderID, clientMessageID}, "|")
 }
 
-func (f *fakeStore) CreateMessage(_ context.Context, actor Actor, message Message) (Message, bool, error) {
+func (f *fakeStore) CreateMessage(_ context.Context, actor Actor, scope OrderChatScope, message Message) (Message, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	key := messageKey(message.TenantID, message.OrderID, message.SenderIdentityID, message.ClientMessageID)
@@ -52,7 +52,9 @@ func (f *fakeStore) CreateMessage(_ context.Context, actor Actor, message Messag
 		f.audits = append(f.audits, "message_send:replayed")
 		return existing, true, nil
 	}
-	if actor.TenantID != message.TenantID || actor.IdentityID != message.SenderIdentityID {
+	if actor.TenantID != message.TenantID || actor.IdentityID != message.SenderIdentityID ||
+		!scope.ChatAllowed || scope.TenantID != actor.TenantID || scope.OrderID != message.OrderID ||
+		scope.StateVersion != message.OrderStateVersion || !actorIsParticipant(actor, scope) {
 		return Message{}, false, ErrChatForbidden
 	}
 	f.messages[key] = message
