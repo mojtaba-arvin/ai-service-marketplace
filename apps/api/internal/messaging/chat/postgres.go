@@ -24,6 +24,9 @@ func NewPostgresStore(pool *pgxpool.Pool) (*PostgresStore, error) {
 }
 
 func (s *PostgresStore) CreateMessage(ctx context.Context, actor Actor, scope OrderChatScope, message Message) (Message, bool, error) {
+	if message.RedactionReasons == nil {
+		message.RedactionReasons = []string{}
+	}
 	if s == nil || s.pool == nil || message.ID == "" || message.TenantID != actor.TenantID ||
 		message.SenderIdentityID != actor.IdentityID || message.SenderRole != actor.Role ||
 		message.OrderID == "" || message.OrderStateVersion == "" || message.PayloadSHA256 == "" ||
