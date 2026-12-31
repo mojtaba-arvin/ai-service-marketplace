@@ -1,0 +1,411 @@
+package marketplace
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"sort"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/messaging/chat"
+)
+
+type chatHTTPResolver struct {
+	tenantID, orderID, customerID, professionalID string
+	canRead, canSend                              bool
+}
+
+func (r chatHTTPResolver) ResolveOrderChatScope(_ context.Context, _ pgx.Tx, principal chat.Principal, orderID string) (chat.OrderChatScope, error) {
+	if principal.TenantID != r.tenantID || orderID != r.orderID {
+		return chat.OrderChatScope{}, chat.ErrChatForbidden
+	}
+	scope := chat.OrderChatScope{
+		TenantID: r.tenantID, OrderID: r.orderID,
+		CustomerIdentityID: r.customerID, ProfessionalIdentityID: r.professionalID,
+		StateVersion: "accepted:12", CanRead: r.canRead, CanSend: r.canSend,
+	}
+	switch principal.IdentityID {
+	case r.customerID:
+		scope.ActorRole = string(RoleCustomer)
+	case r.professionalID:
+		scope.ActorRole = string(RoleProfessional)
+	default:
+		return chat.OrderChatScope{}, chat.ErrChatForbidden
+	}
+	return scope, nil
+}
+
+type chatHTTPStore struct {
+	mu       sync.Mutex
+	messages []chat.Message
+}
+
+func (s *chatHTTPStore) CreateMessage(ctx context.Context, principal chat.Principal, orderID string, resolver chat.OrderScopeResolver, message chat.Message) (chat.Message, bool, error) {
+	scope, err := resolver.ResolveOrderChatScope(ctx, nil, principal, orderID)
+	if err != nil || scope.TenantID != principal.TenantID || scope.OrderID != orderID ||
+		!scope.CanRead || !scope.CanSend {
+		return chat.Message{}, false, chat.ErrChatForbidden
+	}
+	message.TenantID, message.OrderID = scope.TenantID, scope.OrderID
+	message.OrderStateVersion, message.SenderRole = scope.StateVersion, scope.ActorRole
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, existing := range s.messages {
+		if existing.TenantID == message.TenantID && existing.OrderID == message.OrderID &&
+			existing.SenderIdentityID == message.SenderIdentityID && existing.ClientMessageID == message.ClientMessageID {
+			if existing.PayloadSHA256 != message.PayloadSHA256 {
+				return chat.Message{}, false, chat.ErrChatIdempotencyConflict
+			}
+			return existing, true, nil
+		}
+	}
+	s.messages = append(s.messages, message)
+	return message, false, nil
+}
+
+func (s *chatHTTPStore) ListMessages(ctx context.Context, principal chat.Principal, orderID string, resolver chat.OrderScopeResolver, cursor string, limit int, at time.Time) (chat.MessagePage, error) {
+	scope, err := resolver.ResolveOrderChatScope(ctx, nil, principal, orderID)
+	if err != nil || scope.TenantID != principal.TenantID || scope.OrderID != orderID || !scope.CanRead {
+		return chat.MessagePage{}, chat.ErrChatForbidden
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	messages := make([]chat.Message, 0)
+	var cursorTime time.Time
+	var cursorID string
+	if cursor != "" {
+		cursorTime, cursorID, err = parseTestChatCursor(cursor)
+		if err != nil {
+			return chat.MessagePage{}, chat.ErrChatCursorInvalid
+		}
+	}
+	for _, message := range s.messages {
+		if message.TenantID != principal.TenantID || message.OrderID != orderID || !message.ExpiresAt.After(at) {
+			continue
+		}
+		if cursor != "" && !(message.CreatedAt.Before(cursorTime) || (message.CreatedAt.Equal(cursorTime) && message.ID < cursorID)) {
+			continue
+		}
+		messages = append(messages, message)
+	}
+	sort.Slice(messages, func(i, j int) bool {
+		if messages[i].CreatedAt.Equal(messages[j].CreatedAt) {
+			return messages[i].ID > messages[j].ID
+		}
+		return messages[i].CreatedAt.After(messages[j].CreatedAt)
+	})
+	page := chat.MessagePage{Messages: messages}
+	if len(messages) > limit {
+		page.Messages = messages[:limit]
+		page.NextCursor = chat.CursorForMessage(page.Messages[len(page.Messages)-1])
+	}
+	return page, nil
+}
+
+func (s *chatHTTPStore) ListMessagesAfter(ctx context.Context, principal chat.Principal, orderID string, resolver chat.OrderScopeResolver, cursor string, limit int, at time.Time) (chat.MessagePage, error) {
+	scope, err := resolver.ResolveOrderChatScope(ctx, nil, principal, orderID)
+	if err != nil || scope.TenantID != principal.TenantID || scope.OrderID != orderID || !scope.CanRead {
+		return chat.MessagePage{}, chat.ErrChatForbidden
+	}
+	cursorTime, cursorID, err := parseTestChatCursor(cursor)
+	if err != nil {
+		return chat.MessagePage{}, chat.ErrChatCursorInvalid
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	messages := make([]chat.Message, 0)
+	for _, message := range s.messages {
+		if message.TenantID != principal.TenantID || message.OrderID != orderID || !message.ExpiresAt.After(at) {
+			continue
+		}
+		if message.CreatedAt.After(cursorTime) || (message.CreatedAt.Equal(cursorTime) && message.ID > cursorID) {
+			messages = append(messages, message)
+		}
+	}
+	sort.Slice(messages, func(i, j int) bool {
+		if messages[i].CreatedAt.Equal(messages[j].CreatedAt) {
+			return messages[i].ID < messages[j].ID
+		}
+		return messages[i].CreatedAt.Before(messages[j].CreatedAt)
+	})
+	page := chat.MessagePage{Messages: messages}
+	if len(messages) > limit {
+		page.Messages = messages[:limit]
+		page.NextCursor = chat.CursorForMessage(page.Messages[len(page.Messages)-1])
+	}
+	return page, nil
+}
+
+func parseTestChatCursor(cursor string) (time.Time, string, error) {
+	// Use the service's exported cursor validation path through a syntactically
+	// valid zero-duration page when decoding is not exported to this package.
+	decoded, err := chat.DecodeCursorForTest(cursor)
+	if err != nil {
+		return time.Time{}, "", err
+	}
+	return decoded.CreatedAt, decoded.ID, nil
+}
+
+func newChatHTTPTestHandler(t *testing.T, identityID string, resolver chat.OrderScopeResolver) (*Handler, *chatHTTPStore) {
+	t.Helper()
+	store := &chatHTTPStore{}
+	filter, err := chat.NewContactFilter(chat.ContactFilterPolicy{Email: true, URL: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	service, err := chat.NewService(store, resolver, filter, chat.RetentionPolicy{Version: "test-retention-v1", Duration: 24 * time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &Handler{
+		Chat: service, TestMode: true, TestModeIdentityID: identityID,
+		DefaultTenantID: "tenant-1",
+	}, store
+}
+
+func TestOrderChatHTTPPostHistoryAndRejectsClientSelectedActor(t *testing.T) {
+	resolver := chatHTTPResolver{
+		tenantID: "tenant-1", orderID: "order-1", customerID: "customer-1",
+		professionalID: "professional-1", canRead: true, canSend: true,
+	}
+	handler, _ := newChatHTTPTestHandler(t, "customer-1", resolver)
+
+	request := httptest.NewRequest(http.MethodPost, "/v1/orders/order-1/chat/messages",
+		strings.NewReader(`{"client_message_id":"client-message-123","body":"hello customer@example.com"}`))
+	request.Header.Set("Authorization", "Bearer test-session")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusCreated {
+		t.Fatalf("send status = %d, body=%s", response.Code, response.Body.String())
+	}
+	var sent struct {
+		Message struct {
+			SenderRole string `json:"sender_role"`
+			Body       string `json:"body"`
+		} `json:"message"`
+		Replayed bool `json:"replayed"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &sent); err != nil {
+		t.Fatal(err)
+	}
+	if sent.Message.SenderRole != "customer" || !strings.Contains(sent.Message.Body, "[contact details removed]") ||
+		strings.Contains(sent.Message.Body, "customer@example.com") || sent.Replayed {
+		t.Fatalf("unexpected send response: %+v", sent)
+	}
+
+	history := httptest.NewRequest(http.MethodGet, "/v1/orders/order-1/chat/messages", nil)
+	history.Header.Set("Authorization", "Bearer test-session")
+	historyResponse := httptest.NewRecorder()
+	handler.ServeHTTP(historyResponse, history)
+	if historyResponse.Code != http.StatusOK || !strings.Contains(historyResponse.Body.String(), "client-message-123") {
+		t.Fatalf("history status/body = %d/%s", historyResponse.Code, historyResponse.Body.String())
+	}
+
+	spoof := httptest.NewRequest(http.MethodPost, "/v1/orders/order-1/chat/messages",
+		strings.NewReader(`{"client_message_id":"client-message-124","body":"hello","sender_role":"professional"}`))
+	spoof.Header.Set("Authorization", "Bearer test-session")
+	spoofResponse := httptest.NewRecorder()
+	handler.ServeHTTP(spoofResponse, spoof)
+	if spoofResponse.Code != http.StatusBadRequest {
+		t.Fatalf("client-selected sender role status = %d, want 400", spoofResponse.Code)
+	}
+}
+
+func TestOrderChatHTTPEnforcesReadOnlyAndNonparticipantScopes(t *testing.T) {
+	resolver := chatHTTPResolver{
+		tenantID: "tenant-1", orderID: "order-1", customerID: "customer-1",
+		professionalID: "professional-1", canRead: true, canSend: false,
+	}
+	handler, _ := newChatHTTPTestHandler(t, "customer-1", resolver)
+	send := httptest.NewRequest(http.MethodPost, "/v1/orders/order-1/chat/messages",
+		strings.NewReader(`{"client_message_id":"client-message-125","body":"hello"}`))
+	send.Header.Set("Authorization", "Bearer test-session")
+	sendResponse := httptest.NewRecorder()
+	handler.ServeHTTP(sendResponse, send)
+	if sendResponse.Code != http.StatusNotFound {
+		t.Fatalf("resolved order send status = %d, want 404", sendResponse.Code)
+	}
+
+	nonParticipant, _ := newChatHTTPTestHandler(t, "outsider-1", chatHTTPResolver{
+		tenantID: "tenant-1", orderID: "order-1", customerID: "customer-1",
+		professionalID: "professional-1", canRead: true, canSend: true,
+	})
+	history := httptest.NewRequest(http.MethodGet, "/v1/orders/order-1/chat/messages", nil)
+	history.Header.Set("Authorization", "Bearer test-session")
+	historyResponse := httptest.NewRecorder()
+	nonParticipant.ServeHTTP(historyResponse, history)
+	if historyResponse.Code != http.StatusNotFound {
+		t.Fatalf("nonparticipant history status = %d, want 404", historyResponse.Code)
+	}
+}
+
+func TestOrderChatSSEReconnectUsesLastEventID(t *testing.T) {
+	resolver := chatHTTPResolver{
+		tenantID: "tenant-1", orderID: "order-1", customerID: "customer-1",
+		professionalID: "professional-1", canRead: true, canSend: true,
+	}
+	handler, store := newChatHTTPTestHandler(t, "customer-1", resolver)
+	now := time.Now().UTC()
+	first := chat.Message{
+		ID: "00000000000000000000000000000001", TenantID: "tenant-1", OrderID: "order-1",
+		SenderIdentityID: "professional-1", SenderRole: "professional", Body: "first",
+		CreatedAt: now.Add(-time.Minute), ExpiresAt: now.Add(time.Hour),
+	}
+	second := chat.Message{
+		ID: "00000000000000000000000000000002", TenantID: "tenant-1", OrderID: "order-1",
+		SenderIdentityID: "customer-1", SenderRole: "customer", Body: "second",
+		CreatedAt: now, ExpiresAt: now.Add(time.Hour),
+	}
+	store.messages = []chat.Message{first, second}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	request := httptest.NewRequest(http.MethodGet, "/v1/orders/order-1/chat/stream", nil).WithContext(ctx)
+	request.Header.Set("Authorization", "Bearer test-session")
+	request.Header.Set("Last-Event-ID", chat.CursorForMessage(first))
+	response := httptest.NewRecorder()
+	done := make(chan struct{})
+	go func() {
+		handler.ServeHTTP(response, request)
+		close(done)
+	}()
+	time.Sleep(50 * time.Millisecond)
+	cancel()
+	<-done
+	body := response.Body.String()
+	if response.Code != http.StatusOK || response.Header().Get("Content-Type") != "text/event-stream" {
+		t.Fatalf("SSE status/content-type = %d/%q body=%s", response.Code, response.Header().Get("Content-Type"), body)
+	}
+	if !strings.Contains(body, "event: order-chat-message") || !strings.Contains(body, "second") ||
+		strings.Contains(body, "first") || !strings.Contains(body, "id: "+chat.CursorForMessage(second)) {
+		t.Fatalf("SSE reconnect did not resume after Last-Event-ID: %s", body)
+	}
+}
+
+func TestOrderChatScopeResolverPostgresDerivesParticipantAndLifecycleAccess(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_URL is not configured")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	admin, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	schema := fmt.Sprintf("order_chat_scope_%d", time.Now().UnixNano())
+	if _, err := admin.Exec(ctx, "CREATE SCHEMA "+pgx.Identifier{schema}.Sanitize()); err != nil {
+		admin.Close()
+		t.Fatal(err)
+	}
+	config, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		_, _ = admin.Exec(ctx, "DROP SCHEMA "+pgx.Identifier{schema}.Sanitize()+" CASCADE")
+		admin.Close()
+		t.Fatal(err)
+	}
+	config.ConnConfig.RuntimeParams["search_path"] = schema
+	pool, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		_, _ = admin.Exec(ctx, "DROP SCHEMA "+pgx.Identifier{schema}.Sanitize()+" CASCADE")
+		admin.Close()
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		pool.Close()
+		_, _ = admin.Exec(context.Background(), "DROP SCHEMA "+pgx.Identifier{schema}.Sanitize()+" CASCADE")
+		admin.Close()
+	})
+	for _, statement := range []string{
+		`CREATE TABLE orders (id text NOT NULL, tenant_id text NOT NULL, customer_id text NOT NULL, assigned_provider_id text NOT NULL, internal_state text NOT NULL, PRIMARY KEY (tenant_id,id))`,
+		`CREATE TABLE provider_profiles (id text NOT NULL, tenant_id text NOT NULL, identity_id text NOT NULL, PRIMARY KEY (tenant_id,id))`,
+		`CREATE TABLE order_lifecycle_audit (id bigserial PRIMARY KEY, tenant_id text NOT NULL, order_id text NOT NULL)`,
+		`CREATE TABLE identity_memberships (id text PRIMARY KEY, identity_id text NOT NULL, tenant_id text NOT NULL, role text NOT NULL, status text NOT NULL)`,
+	} {
+		if _, err := pool.Exec(ctx, statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err = pool.Exec(ctx, `
+		INSERT INTO provider_profiles(id,tenant_id,identity_id) VALUES('provider-1','tenant-1','professional-1');
+		INSERT INTO orders(id,tenant_id,customer_id,assigned_provider_id,internal_state)
+		VALUES('order-1','tenant-1','customer-1','provider-1',$1);
+		INSERT INTO order_lifecycle_audit(tenant_id,order_id) VALUES('tenant-1','order-1');
+		INSERT INTO identity_memberships(id,identity_id,tenant_id,role,status) VALUES
+		 ('customer-membership','customer-1','tenant-1','customer','active'),
+		 ('professional-membership','professional-1','tenant-1','professional','active')
+	`, string(OrderLifecycleAccepted))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolver := OrderChatScopeResolver{}
+	resolve := func(principal chat.Principal) (chat.OrderChatScope, error) {
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			return chat.OrderChatScope{}, err
+		}
+		defer tx.Rollback(ctx)
+		scope, err := resolver.ResolveOrderChatScope(ctx, tx, principal, "order-1")
+		if err != nil {
+			return chat.OrderChatScope{}, err
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return chat.OrderChatScope{}, err
+		}
+		return scope, nil
+	}
+	customerScope, err := resolve(chat.Principal{TenantID: "tenant-1", IdentityID: "customer-1"})
+	if err != nil || customerScope.ActorRole != string(RoleCustomer) || !customerScope.CanRead || !customerScope.CanSend {
+		t.Fatalf("customer scope = %+v, err=%v", customerScope, err)
+	}
+	professionalScope, err := resolve(chat.Principal{TenantID: "tenant-1", IdentityID: "professional-1"})
+	if err != nil || professionalScope.ActorRole != string(RoleProfessional) || !professionalScope.CanRead || !professionalScope.CanSend {
+		t.Fatalf("professional scope = %+v, err=%v", professionalScope, err)
+	}
+	if _, err := resolve(chat.Principal{TenantID: "other-tenant", IdentityID: "customer-1"}); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("cross-tenant scope error = %v, want forbidden", err)
+	}
+	if _, err := resolve(chat.Principal{TenantID: "tenant-1", IdentityID: "outsider"}); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("nonparticipant scope error = %v, want forbidden", err)
+	}
+
+	if _, err := pool.Exec(ctx, "UPDATE orders SET internal_state=$1 WHERE id='order-1'", string(OrderLifecycleResolved)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, "INSERT INTO order_lifecycle_audit(tenant_id,order_id) VALUES('tenant-1','order-1')"); err != nil {
+		t.Fatal(err)
+	}
+	resolvedScope, err := resolve(chat.Principal{TenantID: "tenant-1", IdentityID: "customer-1"})
+	if err != nil || !resolvedScope.CanRead || resolvedScope.CanSend {
+		t.Fatalf("resolved order scope = %+v, err=%v; want read-only", resolvedScope, err)
+	}
+
+	if _, err := pool.Exec(ctx, "UPDATE orders SET internal_state=$1 WHERE id='order-1'", string(OrderLifecycleCancelledCustomer)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, "INSERT INTO order_lifecycle_audit(tenant_id,order_id) VALUES('tenant-1','order-1')"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := resolve(chat.Principal{TenantID: "tenant-1", IdentityID: "customer-1"}); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("cancelled order scope error = %v, want forbidden", err)
+	}
+
+	if _, err := pool.Exec(ctx, "UPDATE orders SET internal_state=$1 WHERE id='order-1'", string(OrderLifecycleAccepted)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE identity_memberships SET status='revoked' WHERE id='professional-membership'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := resolve(chat.Principal{TenantID: "tenant-1", IdentityID: "customer-1"}); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("inactive participant membership error = %v, want forbidden", err)
+	}
+}
