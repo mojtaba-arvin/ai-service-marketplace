@@ -33,7 +33,7 @@ Local HTTP is accepted only for loopback tests. Production endpoints must use HT
 - Android debug APK: `flutter build apk --debug --dart-define=API_BASE_URL=https://your-marketplace-api.example`
 - iOS Simulator (macOS/Xcode, no signing): `flutter build ios --simulator --no-codesign --dart-define=API_BASE_URL=https://your-marketplace-api.example`
 
-See [shared runner setup and toolchain details](../../docs/mobile-platform-runners.md). Exact-head Android/iOS artifact CI is tracked in #919; these build commands are documented, not claimed as already passing.
+See [shared runner setup and toolchain details](../../docs/mobile-platform-runners.md). Exact-head Android debug APK and unsigned iOS Simulator builds passed in PRs #978, #983 and #1178. PR #1178 also ran the customer app on an Android emulator and iOS Simulator to exercise the real Keystore/Keychain secure-storage plugin and offline-queue persistence.
 
 ## Implemented client surface
 
@@ -46,12 +46,16 @@ See [shared runner setup and toolchain details](../../docs/mobile-platform-runne
 - Server revalidation failures (403/404/409/422) remain visible as conflicts and are never silently rewritten. Users can explicitly discard a conflicted local draft.
 - Sensitive credentials, payment values, contact phone values, and evidence/file fields are rejected from offline queue payloads.
 
-## Remaining acceptance work
+## Acceptance status and boundaries
 
-- Verify Android debug APK and iOS Simulator artifacts in exact-head CI #919, then complete real-device secure-storage, lifecycle, and replay tests. Runner projects are now present; native artifact/device acceptance is not yet claimed.
-- Add server-backed region/city/area selectors and saved-address snapshot selection/display.
-- Complete cancellation and quote/variation approval flows.
-- Complete accessibility review and widget coverage for loading, empty, expired-session, validation, network and conflict states.
-- Verify that all order creation fields and response shapes remain aligned with the live OpenAPI contract.
+The CLIENT-001 customer mobile software baseline is maintainer-accepted. Its implementation and verification are recorded in PRs #889, #978, #983 and #1178:
+
+- Market-scoped region/city/area selectors use server-issued codes; saved-address management and order-composer integration use the opaque saved-address ID.
+- Flutter customer tests, Android debug APK and unsigned iOS Simulator builds passed on the exact implementation PR heads.
+- Android emulator and iOS Simulator lifecycle integration tests exercise the real native secure-storage plugin, session persistence and identity-bound offline-queue persistence.
+- Offline submissions retain stable idempotency keys, are revalidated by the server, and remain visibly conflicted until user action; queued submissions are never represented as confirmed orders.
+- Loading, empty, expired-session, validation, network and conflict states have dedicated widget/unit coverage (PR #916).
+
+Physical-device smoke testing is optional release validation, not a software-acceptance prerequisite. Cancellation and quote/variation approval are separate workflow extensions and are not implied by CLIENT-001 acceptance.
 
 Queued submissions are not confirmed orders. They appear separately from server-confirmed history and are removed only after the server confirms the same idempotency key. A stale or invalid queued request remains visible for user review.
