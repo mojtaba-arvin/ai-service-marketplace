@@ -1,7 +1,7 @@
 # M7 and M9 — Trust, Safety and Support Specification
 
 **Feature IDs:** TRUST-001–TRUST-004, SUP-001–SUP-004  
-**Status:** SUP-001 support case lifecycle and SUP-002 append-only support action audit are implemented and maintainer-accepted via Issue #1020 (2026-12-26). SUP-003 implementation is merged in PR #1136 at `9351530c55228b1b041b1c13e43b670658b0d2c7` with exact-head and post-merge CI/Security passing; feature-list acceptance remains pending separate maintainer acceptance. SUP-004 module-private escalation service PR #582, shared PostgreSQL policy/candidate/team/audit/outbox/approval integration #591 / PR #645, provider delivery/retry #245 / PR #1057, and operator-raised request integration PR #1141 are merged on main. The endpoint and dedicated request grant are implemented; feature acceptance remains pending separate maintainer acceptance. TRUST-002 incident intake/reviewer workflow, private evidence upload/retrieval, and separately authorized retention/legal-hold management are implemented; retryable byte deletion, backup coordination and operational recovery remain incomplete. TRUST-008 credential-review integration is implemented on PR #1108 and awaits exact-head CI and merge; implementation merge is not feature acceptance. Dispute workflow and privacy-contact capabilities remain incomplete.
+**Status:** SUP-001 support case lifecycle and SUP-002 append-only support action audit are implemented and maintainer-accepted via Issue #1020 (2026-12-26). SUP-003 implementation is merged in PR #1136 at `9351530c55228b1b041b1c13e43b670658b0d2c7` and maintainer-accepted in PR #1200 after exact-head and post-merge CI/Security passed. SUP-004 module-private escalation service PR #582, shared PostgreSQL policy/candidate/team/audit/outbox/approval integration #591 / PR #645, provider delivery/retry #245 / PR #1057, and operator-raised request integration PR #1141 are merged on main. The endpoint and dedicated request grant are implemented; SUP-004 is maintainer-accepted in PR #1200 after exact-head and post-merge CI/Security passed. TRUST-002 incident intake/reviewer workflow, private evidence upload/retrieval, and separately authorized retention/legal-hold management are implemented; retryable byte deletion, backup coordination and operational recovery remain incomplete. TRUST-008 credential-review integration is implemented on PR #1108 and awaits exact-head CI and merge; implementation merge is not feature acceptance. AI-007 Support Copilot is maintainer-accepted in PR #1200 as an API-only advisory capability with disabled-by-default external inference and no mutation tools. Dispute workflow and privacy-contact capabilities remain incomplete.
 
 ## Ownership
 
@@ -107,11 +107,11 @@ No separate independent QA operator, acceptance worker, or external sign-off is 
 
 ## Full-product support backlog
 
-SUP-001 and SUP-002 are maintainer-accepted via Issue #1020 after review of current-main implementation parity, tenant-isolation and authorization tests, same-transaction audit writes, the PostgreSQL append-only trigger, and exact-head CI/Security evidence. Preserve the existing `support_case_events` trigger and same-transaction event writes. Parent Issue #13 remains open for SUP-003/SUP-004/AI-007 and later integration work.
+SUP-001 and SUP-002 are maintainer-accepted via Issue #1020 after review of current-main implementation parity, tenant-isolation and authorization tests, same-transaction audit writes, the PostgreSQL append-only trigger, and exact-head CI/Security evidence. Preserve the existing `support_case_events` trigger and same-transaction event writes. Parent Issue #13 was closed after SUP-003, SUP-004 and AI-007 were maintainer-accepted in PR #1200 (2027-01-01).
 
 ### SUP-003 — Approved tenant-scoped knowledge base
 
-Tracking: [#305](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/305).
+Tracking: [#305](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/305); implementation PR #1136 and maintainer acceptance PR #1200 are merged.
 
 - Article lifecycle is draft → review → publish → retire. Published revisions are immutable; corrections create a new revision.
 - Platform-managed articles require a dedicated platform content-management grant. Tenant-authored articles and retrieval results are visible only within their owning tenant.
@@ -123,7 +123,7 @@ Tracking: [#305](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/
 
 ### SUP-004 — Operator-approved escalation
 
-Tracking: [#307](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/307).
+Tracking: [#307](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/307); implementation PR #1141 and maintainer acceptance PR #1200 are merged.
 
 - Escalation policies are tenant-scoped, versioned and effective-dated. Thresholds are adopter-configured; the persisted case `sla_due_at` is authoritative.
 - SLA monitoring may create deduplicated candidate alerts only. Assignment, priority, escalation level, case state and external notification require explicit approval by an authorized same-tenant operator.
@@ -137,6 +137,6 @@ Tracking: [#307](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/
 
 ### AI-007 — Support Copilot
 
-Tracking: [#309](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/309); feature record remains owned by the M14 AI backlog and Issue #18.
+Tracking: [#309](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/309); implementation PR #1145 and maintainer acceptance PR #1200 are merged. The feature record remains owned by the M14 AI backlog and Issue #18.
 
 Support Copilot is advisory only. It may read an authorized case through the support module boundary and retrieve approved SUP-003 revisions for the authenticated tenant/market/locale. It must redact PII/secrets before model invocation, validate citations against exact retrieved revisions, and record redacted-input provenance. It has no write tools and cannot resolve/close cases, assign agents, alter priority/SLA, publish knowledge, trigger escalation or notify customers. Every consequential action remains a separate operator-approved domain command with its own authorization, reason and immutable audit. Redaction/retrieval/model/schema/citation failure returns abstain/unavailable rather than ungrounded text. Golden evaluations cover prompt injection, authority escalation, sensitive data leakage, unsupported claims, stale citations and malformed output.
