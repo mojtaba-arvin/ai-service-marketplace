@@ -48,6 +48,8 @@ Immutable balanced ledger; idempotent posting/replay/reversals; escrow/holds; co
 KYC/credentials/background checks; periodic review/blocklists; SOS/trip sharing/emergency; insurance/claims; disputes/evidence/AI triage/human adjudication; moderation/audit; push/SMS/email/channels/preferences/consent/chat; support tickets/knowledge/AI suggestions.
 **Gate:** least privilege, human escalation, audit and failure-safe notification behavior.
 
+- **Messaging acceptance:** MSG-001, MSG-002, MSG-003 and MSG-005 are maintainer-accepted after PostgreSQL outbox/consumer tests, notification adapter and preference integration, and current-consent enforcement. Notification delivery remains default-off with no production endpoint/credential or marketing producer. MSG-004 protected chat (#298) and MSG-006 masked voice (#300) remain separate unaccepted capabilities.
+
 ### W7 — Admin, operations and growth (M9–M10)
 Guarded internal order state machine (ORDER-002), cancellation policy (ORDER-003), order history (ORDER-004) and work queues; people/market/finance/dispute management; pricing/campaign/policy/feature flags; step-up approvals; operations/supply/finance dashboards; SEO/content/referral/coupons/attribution/A-B/lifecycle.
 **Gate:** operator actions are permissioned, auditable and measurable. ADMIN-002 implementation merged in PR #1116; feature acceptance remains pending on #1119's exact-head lockfile-backed admin build lane and recorded acceptance evidence.
