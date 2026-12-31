@@ -52,6 +52,7 @@ Guarded internal order state machine (ORDER-002), cancellation policy (ORDER-003
 **Gate:** operator actions are permissioned, auditable and measurable. ADMIN-002 implementation merged in PR #1116; feature acceptance remains pending on #1119's exact-head lockfile-backed admin build lane and recorded acceptance evidence.
 
 ### W8 — B2B and subscriptions (M11)
+**Foundation status (2026-12-31):** B2B-001 and B2B-002 organization/membership/property registry are maintainer-accepted. B2B-003 and consolidated billing remain gated on explicit order/property attribution, finance invariants and canonical event adoption; see ADR 0006 and Issues #57/#10/#87.
 Organizations/memberships/properties; maintenance contracts/recurring work; consumption reporting/consolidated invoices; building-manager APIs/webhooks.
 **Gate:** order/property attribution and finance/ledger gates pass before consolidated billing is enabled.
 
