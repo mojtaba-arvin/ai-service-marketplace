@@ -149,7 +149,7 @@ func (s *chatHTTPStore) ListMessagesAfter(ctx context.Context, principal chat.Pr
 func parseTestChatCursor(cursor string) (time.Time, string, error) {
 	// Use the service's exported cursor validation path through a syntactically
 	// valid zero-duration page when decoding is not exported to this package.
-	decoded, err := chat.DecodeCursorForTest(cursor)
+	decoded, err := chat.DecodeCursor(cursor)
 	if err != nil {
 		return time.Time{}, "", err
 	}
@@ -335,16 +335,23 @@ func TestOrderChatScopeResolverPostgresDerivesParticipantAndLifecycleAccess(t *t
 			t.Fatal(err)
 		}
 	}
-	_, err = pool.Exec(ctx, `
-		INSERT INTO provider_profiles(id,tenant_id,identity_id) VALUES('provider-1','tenant-1','professional-1');
+	if _, err = pool.Exec(ctx, "INSERT INTO provider_profiles(id,tenant_id,identity_id) VALUES('provider-1','tenant-1','professional-1')"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = pool.Exec(ctx, `
 		INSERT INTO orders(id,tenant_id,customer_id,assigned_provider_id,internal_state)
-		VALUES('order-1','tenant-1','customer-1','provider-1',$1);
-		INSERT INTO order_lifecycle_audit(tenant_id,order_id) VALUES('tenant-1','order-1');
+		VALUES('order-1','tenant-1','customer-1','provider-1',$1)
+	`, string(OrderLifecycleAccepted)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = pool.Exec(ctx, "INSERT INTO order_lifecycle_audit(tenant_id,order_id) VALUES('tenant-1','order-1')"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = pool.Exec(ctx, `
 		INSERT INTO identity_memberships(id,identity_id,tenant_id,role,status) VALUES
 		 ('customer-membership','customer-1','tenant-1','customer','active'),
 		 ('professional-membership','professional-1','tenant-1','professional','active')
-	`, string(OrderLifecycleAccepted))
-	if err != nil {
+	`); err != nil {
 		t.Fatal(err)
 	}
 	resolver := OrderChatScopeResolver{}
