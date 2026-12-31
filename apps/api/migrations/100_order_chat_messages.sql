@@ -102,6 +102,10 @@ DROP TRIGGER IF EXISTS order_chat_messages_immutable ON order_chat_messages;
 CREATE TRIGGER order_chat_messages_immutable
     BEFORE UPDATE OR DELETE ON order_chat_messages
     FOR EACH ROW EXECUTE FUNCTION guard_order_chat_message_mutation();
+DROP TRIGGER IF EXISTS order_chat_messages_no_truncate ON order_chat_messages;
+CREATE TRIGGER order_chat_messages_no_truncate
+    BEFORE TRUNCATE ON order_chat_messages
+    FOR EACH STATEMENT EXECUTE FUNCTION guard_order_chat_message_mutation();
 
 DROP TRIGGER IF EXISTS order_chat_audit_insert_guard ON order_chat_audit_events;
 CREATE TRIGGER order_chat_audit_insert_guard
