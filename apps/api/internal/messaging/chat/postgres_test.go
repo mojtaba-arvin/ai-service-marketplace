@@ -2,15 +2,19 @@ package chat
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/outbox"
 )
 
 func newChatPostgresPool(t *testing.T) *pgxpool.Pool {
@@ -184,15 +188,36 @@ func TestPostgresStorePersistsIdempotentlyAndPaginatesHistory(t *testing.T) {
 		t.Fatalf("SSE reconnect page = %+v, want the message after first cursor", streamPage)
 	}
 
-	var messageCount, auditCount int
+	var messageCount, auditCount, outboxCount int
 	if err := pool.QueryRow(ctx, "SELECT count(*) FROM order_chat_messages").Scan(&messageCount); err != nil {
 		t.Fatal(err)
 	}
 	if err := pool.QueryRow(ctx, "SELECT count(*) FROM order_chat_audit_events").Scan(&auditCount); err != nil {
 		t.Fatal(err)
 	}
-	if messageCount != 2 || auditCount != 7 {
-		t.Fatalf("stored message/audit counts = %d/%d, want 2/7", messageCount, auditCount)
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM outbox_events WHERE event_type='order.chat.message.created'").Scan(&outboxCount); err != nil {
+		t.Fatal(err)
+	}
+	if messageCount != 2 || auditCount != 7 || outboxCount != 2 {
+		t.Fatalf("stored message/audit/outbox counts = %d/%d/%d, want 2/7/2", messageCount, auditCount, outboxCount)
+	}
+	var rawEvent []byte
+	if err := pool.QueryRow(ctx, "SELECT payload FROM outbox_events WHERE event_type='order.chat.message.created' ORDER BY id LIMIT 1").Scan(&rawEvent); err != nil {
+		t.Fatal(err)
+	}
+	var event outbox.DomainEvent
+	if err := json.Unmarshal(rawEvent, &event); err != nil {
+		t.Fatalf("decode outbox event: %v", err)
+	}
+	if err := outbox.ValidateDomainEvent(event); err != nil {
+		t.Fatalf("outbox event violates canonical envelope: %v", err)
+	}
+	if event.Type != "order.chat.message.created" || event.Version != 1 || event.TenantID != principal.TenantID ||
+		event.Aggregate.Type != "order" || event.Aggregate.ID != "order-1" {
+		t.Fatalf("unexpected chat outbox envelope: %+v", event)
+	}
+	if strings.Contains(string(event.Data), "\"body\"") || strings.Contains(string(event.Data), "customer@example.com") {
+		t.Fatalf("outbox event leaked message body or raw contact: %s", event.Data)
 	}
 }
 
