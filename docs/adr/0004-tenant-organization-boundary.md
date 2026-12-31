@@ -26,7 +26,7 @@ The platform needs strict data isolation for customers, professionals, operators
 - Organization and property archival are soft, non-destructive operations. Organization archive is owner-only and terminal in the API; it archives child properties and revokes all memberships/delegations. Property archive is available to owner/admin/manager and revokes that property's delegations. Historical organization/property rows and downstream order/ledger records are retained.
 - Property delegation targets must be active member/viewer organization memberships. Owners/admins may grant manager/viewer and change either delegation role; organization managers may grant/revoke viewer only. Delegation roles currently control property visibility, not property-write or organization-management authority. When an organization role crosses into or out of the member/viewer eligibility set, active property delegations are revoked atomically; member<->viewer changes preserve grants, and demotion never reactivates a revoked grant.
 - The order and financial attribution design is specified in [ADR 0006](0006-b2b-order-finance-attribution.md). It is deliberately not implemented until order tenant ownership, finance invariants and canonical event adoption are verified through automated tests and maintainer review.
-- Automated CI and agent-led review are not independent third-party feature QA; acceptance remains tracked in #88.
+- B2B-001 and B2B-002 are maintainer-accepted after the same-tenant cross-organization regression and exact-main PostgreSQL evidence recorded in Issue #17 / the Issue #88 QA record. B2B-003 and order/finance attribution remain gated by ADR 0006 and #57/#10/#87; this foundation does not enable billing or money movement.
 
 ## Alternatives considered
 
