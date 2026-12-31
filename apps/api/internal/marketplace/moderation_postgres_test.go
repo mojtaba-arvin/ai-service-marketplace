@@ -276,7 +276,7 @@ func TestGenericModerationPolicyCaseAndIndependentAppealsPostgres(t *testing.T) 
 		"source snapshot":"UPDATE trust_moderation_cases SET source_snapshot='{}'::jsonb WHERE id=$1",
 		"report":"UPDATE trust_moderation_reports SET reason_code='tampered' WHERE case_id=$1",
 		"case event":"UPDATE trust_moderation_case_events SET event_type='tampered' WHERE case_id=$1",
-		"appeal":"UPDATE trust_moderation_appeals SET reason='tampered' WHERE id=$1",
+		"appeal":"UPDATE trust_moderation_appeals SET reason='tampered' WHERE case_id=$1",
 	}{
 		if _,err=pool.Exec(ctx,query,firstReport.ID);err==nil{t.Fatalf("%s evidence unexpectedly mutable",name)}
 	}
