@@ -1,0 +1,251 @@
+package chat
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+func newChatPostgresPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_URL is not configured")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	admin, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatalf("create admin PostgreSQL pool: %v", err)
+	}
+	if err := admin.Ping(ctx); err != nil {
+		admin.Close()
+		t.Fatalf("ping PostgreSQL: %v", err)
+	}
+	schema := fmt.Sprintf("order_chat_test_%d", time.Now().UnixNano())
+	if _, err := admin.Exec(ctx, "CREATE SCHEMA "+pgx.Identifier{schema}.Sanitize()); err != nil {
+		admin.Close()
+		t.Fatalf("create isolated schema: %v", err)
+	}
+	config, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		_, _ = admin.Exec(ctx, "DROP SCHEMA "+pgx.Identifier{schema}.Sanitize()+" CASCADE")
+		admin.Close()
+		t.Fatalf("parse PostgreSQL URL: %v", err)
+	}
+	config.ConnConfig.RuntimeParams["search_path"] = schema
+	pool, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		_, _ = admin.Exec(ctx, "DROP SCHEMA "+pgx.Identifier{schema}.Sanitize()+" CASCADE")
+		admin.Close()
+		t.Fatalf("create schema-scoped pool: %v", err)
+	}
+	if _, err := pool.Exec(ctx, "CREATE TABLE phone_identities (id text PRIMARY KEY)"); err != nil {
+		pool.Close()
+		_, _ = admin.Exec(ctx, "DROP SCHEMA "+pgx.Identifier{schema}.Sanitize()+" CASCADE")
+		admin.Close()
+		t.Fatalf("create identity fixture: %v", err)
+	}
+	migration, err := os.ReadFile(filepath.Join("..", "..", "..", "migrations", "100_order_chat_messages.sql"))
+	if err != nil {
+		pool.Close()
+		_, _ = admin.Exec(ctx, "DROP SCHEMA "+pgx.Identifier{schema}.Sanitize()+" CASCADE")
+		admin.Close()
+		t.Fatalf("read order chat migration: %v", err)
+	}
+	if _, err := pool.Exec(ctx, string(migration), pgx.QueryExecModeSimpleProtocol); err != nil {
+		pool.Close()
+		_, _ = admin.Exec(ctx, "DROP SCHEMA "+pgx.Identifier{schema}.Sanitize()+" CASCADE")
+		admin.Close()
+		t.Fatalf("apply order chat migration: %v", err)
+	}
+	if _, err := pool.Exec(ctx, "INSERT INTO phone_identities (id) VALUES ('customer-1'),('professional-1')"); err != nil {
+		pool.Close()
+		_, _ = admin.Exec(ctx, "DROP SCHEMA "+pgx.Identifier{schema}.Sanitize()+" CASCADE")
+		admin.Close()
+		t.Fatalf("insert identity fixtures: %v", err)
+	}
+	t.Cleanup(func() {
+		pool.Close()
+		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cleanupCancel()
+		_, _ = admin.Exec(cleanupCtx, "DROP SCHEMA "+pgx.Identifier{schema}.Sanitize()+" CASCADE")
+		admin.Close()
+	})
+	return pool
+}
+
+func postgresChatService(t *testing.T, pool *pgxpool.Pool) (*Service, *PostgresStore, Actor) {
+	t.Helper()
+	store, err := NewPostgresStore(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	filter, err := NewContactFilter(ContactFilterPolicy{Email: true, URL: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolver := fakeOrderResolver{scope: OrderChatScope{
+		TenantID:               "tenant-1",
+		OrderID:                "order-1",
+		CustomerIdentityID:     "customer-1",
+		ProfessionalIdentityID: "professional-1",
+		StateVersion:           "order-state-v7",
+		ChatAllowed:            true,
+	}}
+	service, err := NewService(store, resolver, filter, RetentionPolicy{
+		Version:  "retention-test-v1",
+		Duration: 24 * time.Hour,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor := Actor{TenantID: "tenant-1", IdentityID: "customer-1", Role: "customer"}
+	return service, store, actor
+}
+
+func TestPostgresStorePersistsIdempotentlyAndPaginatesHistory(t *testing.T) {
+	pool := newChatPostgresPool(t)
+	service, _, actor := postgresChatService(t, pool)
+	ctx := context.Background()
+
+	first, replayed, err := service.Send(ctx, actor, "order-1", "client-msg-pg-0001", "hello")
+	if err != nil {
+		t.Fatalf("first send: %v", err)
+	}
+	if replayed {
+		t.Fatal("first send unexpectedly replayed")
+	}
+	var emptyReasons int
+	if err := pool.QueryRow(ctx, "SELECT cardinality(redaction_reasons) FROM order_chat_messages WHERE id=$1", first.ID).Scan(&emptyReasons); err != nil {
+		t.Fatal(err)
+	}
+	if emptyReasons != 0 {
+		t.Fatalf("unredacted message reason count = %d, want empty array", emptyReasons)
+	}
+	replay, replayed, err := service.Send(ctx, actor, "order-1", "client-msg-pg-0001", "hello")
+	if err != nil {
+		t.Fatalf("same-payload replay: %v", err)
+	}
+	if !replayed || replay.ID != first.ID {
+		t.Fatalf("replay = (%v,%s), want same message %s", replayed, replay.ID, first.ID)
+	}
+	if _, _, err := service.Send(ctx, actor, "order-1", "client-msg-pg-0001", "different"); err != ErrChatIdempotencyConflict {
+		t.Fatalf("changed-payload replay error = %v, want idempotency conflict", err)
+	}
+	if _, _, err := service.Send(ctx, actor, "order-1", "client-msg-pg-0002", "second message"); err != nil {
+		t.Fatalf("second message: %v", err)
+	}
+
+	page, err := service.List(ctx, actor, "order-1", "", 1)
+	if err != nil {
+		t.Fatalf("first history page: %v", err)
+	}
+	if len(page.Messages) != 1 || page.NextCursor == "" {
+		t.Fatalf("first history page = %+v, want one message and next cursor", page)
+	}
+	next, err := service.List(ctx, actor, "order-1", page.NextCursor, 1)
+	if err != nil {
+		t.Fatalf("second history page: %v", err)
+	}
+	if len(next.Messages) != 1 || next.NextCursor != "" {
+		t.Fatalf("second history page = %+v, want one message and no cursor", next)
+	}
+
+	var messageCount, auditCount int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM order_chat_messages").Scan(&messageCount); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM order_chat_audit_events").Scan(&auditCount); err != nil {
+		t.Fatal(err)
+	}
+	if messageCount != 2 || auditCount != 6 {
+		t.Fatalf("stored message/audit counts = %d/%d, want 2/6", messageCount, auditCount)
+	}
+}
+
+func TestPostgresStoreSerializesConcurrentIdempotentSends(t *testing.T) {
+	pool := newChatPostgresPool(t)
+	service, _, actor := postgresChatService(t, pool)
+	ctx := context.Background()
+
+	const attempts = 8
+	type result struct {
+		message  Message
+		replayed bool
+		err      error
+	}
+	results := make(chan result, attempts)
+	var wait sync.WaitGroup
+	for i := 0; i < attempts; i++ {
+		wait.Add(1)
+		go func() {
+			defer wait.Done()
+			message, replayed, err := service.Send(ctx, actor, "order-1", "client-msg-race-0001", "same payload")
+			results <- result{message: message, replayed: replayed, err: err}
+		}()
+	}
+	wait.Wait()
+	close(results)
+
+	var messageID string
+	replayCount := 0
+	for result := range results {
+		if result.err != nil {
+			t.Fatalf("concurrent send failed: %v", result.err)
+		}
+		if messageID == "" {
+			messageID = result.message.ID
+		}
+		if result.message.ID != messageID {
+			t.Fatalf("concurrent sends returned different message IDs: %s and %s", messageID, result.message.ID)
+		}
+		if result.replayed {
+			replayCount++
+		}
+	}
+	var count int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM order_chat_messages").Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 1 || replayCount != attempts-1 {
+		t.Fatalf("stored messages/replays = %d/%d, want 1/%d", count, replayCount, attempts-1)
+	}
+}
+
+func TestPostgresStoreProtectsMessagesAndAppendOnlyAudit(t *testing.T) {
+	pool := newChatPostgresPool(t)
+	service, _, actor := postgresChatService(t, pool)
+	ctx := context.Background()
+	message, _, err := service.Send(ctx, actor, "order-1", "client-msg-audit-0001", "hello")
+	if err != nil {
+		t.Fatalf("send message: %v", err)
+	}
+
+	if _, err := pool.Exec(ctx, "UPDATE order_chat_messages SET body='changed' WHERE id=$1", message.ID); err == nil {
+		t.Fatal("message update unexpectedly succeeded")
+	}
+	if _, err := pool.Exec(ctx, "DELETE FROM order_chat_messages WHERE id=$1", message.ID); err == nil {
+		t.Fatal("message deletion unexpectedly succeeded without retention cleanup context")
+	}
+	if _, err := pool.Exec(ctx, "TRUNCATE order_chat_messages"); err == nil {
+		t.Fatal("message truncate unexpectedly succeeded")
+	}
+	if _, err := pool.Exec(ctx, "UPDATE order_chat_audit_events SET outcome='changed' WHERE order_id='order-1'"); err == nil {
+		t.Fatal("audit update unexpectedly succeeded")
+	}
+	if _, err := pool.Exec(ctx, "DELETE FROM order_chat_audit_events WHERE order_id='order-1'"); err == nil {
+		t.Fatal("audit deletion unexpectedly succeeded")
+	}
+	if _, err := pool.Exec(ctx, "TRUNCATE order_chat_audit_events"); err == nil {
+		t.Fatal("audit truncate unexpectedly succeeded")
+	}
+}

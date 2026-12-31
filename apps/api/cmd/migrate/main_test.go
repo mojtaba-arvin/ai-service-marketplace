@@ -471,3 +471,110 @@ func TestSupportCopilotAuditMigrationCreatesAppendOnlyMetadataTable(t *testing.T
 		}
 	}
 }
+
+
+func TestOrderChatMigrationCreatesScopedAppendOnlyTables(t *testing.T) {
+	pool, _ := migrationTestPool(t)
+	ctx := migrationTestContext(t)
+	if err := runWithPool(ctx, pool, migrationFiles, migrationDirectory(t)); err != nil {
+		t.Fatalf("apply migrations: %v", err)
+	}
+
+	for _, table := range []string{"order_chat_messages", "order_chat_audit_events"} {
+		var exists bool
+		if err := pool.QueryRow(ctx, "SELECT to_regclass($1) IS NOT NULL", table).Scan(&exists); err != nil {
+			t.Fatalf("check table %s: %v", table, err)
+		}
+		if !exists {
+			t.Fatalf("migration 100 did not create %s", table)
+		}
+	}
+
+	for _, trigger := range []string{
+		"order_chat_messages_insert_guard",
+		"order_chat_messages_immutable",
+		"order_chat_messages_no_truncate",
+		"order_chat_audit_insert_guard",
+		"order_chat_audit_events_immutable",
+		"order_chat_audit_events_no_truncate",
+	} {
+		var exists bool
+		if err := pool.QueryRow(ctx, `
+			SELECT EXISTS (
+				SELECT 1 FROM pg_trigger t
+				JOIN pg_class c ON c.oid=t.tgrelid
+				JOIN pg_namespace n ON n.oid=c.relnamespace
+				WHERE t.tgname=$1 AND n.nspname=current_schema() AND NOT t.tgisinternal
+			)
+		`, trigger).Scan(&exists); err != nil {
+			t.Fatalf("check trigger %s: %v", trigger, err)
+		}
+		if !exists {
+			t.Fatalf("migration 100 did not install %s", trigger)
+		}
+	}
+
+	for _, forbidden := range []string{"body", "message_body", "raw_contact", "email", "phone", "content"} {
+		var exists bool
+		if err := pool.QueryRow(ctx, `
+			SELECT EXISTS (
+				SELECT 1 FROM information_schema.columns
+				WHERE table_schema=current_schema()
+				  AND table_name='order_chat_audit_events'
+				  AND column_name=$1
+			)
+		`, forbidden).Scan(&exists); err != nil {
+			t.Fatalf("check forbidden audit column %s: %v", forbidden, err)
+		}
+		if exists {
+			t.Fatalf("order chat audit must not persist message/contact content column %s", forbidden)
+		}
+	}
+
+	var uniqueIndex bool
+	if err := pool.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM pg_indexes
+			WHERE schemaname=current_schema()
+			  AND tablename='order_chat_messages'
+			  AND indexdef ILIKE 'CREATE UNIQUE INDEX%'
+			  AND indexdef ILIKE '%tenant_id, order_id, sender_identity_id, client_message_id%'
+		)
+	`).Scan(&uniqueIndex); err != nil {
+		t.Fatalf("check message idempotency index: %v", err)
+	}
+	if !uniqueIndex {
+		t.Fatal("order chat messages must have a tenant/order/sender/client-message idempotency index")
+	}
+
+	var retentionPolicyTable bool
+	if err := pool.QueryRow(ctx, "SELECT to_regclass('order_chat_retention_policies') IS NOT NULL").Scan(&retentionPolicyTable); err != nil {
+		t.Fatal(err)
+	}
+	if retentionPolicyTable {
+		t.Fatal("migration must not invent or seed a retention policy")
+	}
+
+	_, err := pool.Exec(ctx, `
+		INSERT INTO order_chat_messages (
+			id, tenant_id, order_id, order_state_version, sender_identity_id, sender_role,
+			client_message_id, payload_sha256, body, retention_policy_version, created_at, expires_at
+		) VALUES (
+			repeat('a',32), 'tenant-a', 'order-a', 'state-1', repeat('b',32), 'customer',
+			'client-message-1', repeat('c',64), 'hello', 'explicit-policy-v1', now(), now()+interval '1 day'
+		)
+	`)
+	if err == nil || !strings.Contains(err.Error(), "write context") {
+		t.Fatalf("unscoped message insert error = %v, want chat write-context rejection", err)
+	}
+
+	_, err = pool.Exec(ctx, `
+		INSERT INTO order_chat_audit_events (
+			tenant_id, order_id, order_state_version, actor_identity_id, actor_role,
+			action, outcome, reason_code
+		) VALUES ('tenant-a','order-a','state-1',repeat('b',32),'customer','message_history_read','success','bounded_page')
+	`)
+	if err == nil || !strings.Contains(err.Error(), "audit context") {
+		t.Fatalf("unscoped audit insert error = %v, want chat audit-context rejection", err)
+	}
+}

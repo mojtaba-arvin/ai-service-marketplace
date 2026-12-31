@@ -1,3 +1,24 @@
+# Current coordinator checkpoint — 2027-01-01
+
+The protected main branch currently has migrations 001–099 registered exactly once. Migration 099 is the latest migration on main. Migration 100 is reserved exclusively for child Issue #1201 and is not considered merged/registered on main until that PR passes exact-head and post-merge verification.
+
+## Active exclusive allocation
+
+- Parent: #298 (tracking-only; no worker branch).
+- Child: #1201 — durable order-scoped message persistence and participant authorization.
+- Branch/Base: `work/issue-1201-execution` from `main` at `95ba79143bc16ffcbac0d609bdc8403ada1da2da`.
+- Coordinator: #232 comment [#8264751208](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/232#issuecomment-8264751208).
+- Reserved migration: `apps/api/migrations/100_order_chat_messages.sql`.
+- Reserved shared paths: `apps/api/cmd/migrate/main.go`, `apps/api/cmd/migrate/main_test.go`, `docs/specs/platform-analytics-b2b-ai.md`, and this queue file.
+- Reserved module-private paths: `apps/api/internal/messaging/chat/*.go` and `*_test.go`.
+- Scope: persistence and current customer/professional participant authorization only. No HTTP routes/OpenAPI, realtime transport, outbox/event publication, support-actor grant or feature acceptance.
+- Next migration slot after #1201 merges: 101. Do not allocate it before migration 100 is merged and verified.
+- No other issue or branch may edit the reserved shared paths until #1201 merges or the reservation is explicitly released.
+
+Previous allocations through #327/migration 099 are terminal. This checkpoint supersedes older allocation snapshots below; they remain as historical records.
+
+---
+
 # Shared integration and migration queue
 
 **Coordinator:** Issue #232  
