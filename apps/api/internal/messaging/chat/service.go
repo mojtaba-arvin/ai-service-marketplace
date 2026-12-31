@@ -86,7 +86,7 @@ type MessagePage struct {
 // Store owns message persistence and appends metadata-only access audit events in the
 // same transaction as each send or history read.
 type Store interface {
-	CreateMessage(ctx context.Context, actor Actor, message Message) (Message, bool, error)
+	CreateMessage(ctx context.Context, actor Actor, scope OrderChatScope, message Message) (Message, bool, error)
 	ListMessages(ctx context.Context, actor Actor, scope OrderChatScope, cursor string, limit int, at time.Time) (MessagePage, error)
 }
 
@@ -156,7 +156,7 @@ func (s *Service) Send(ctx context.Context, actor Actor, orderID, clientMessageI
 	if message.ExpiresAt.IsZero() || !message.ExpiresAt.After(now) {
 		return Message{}, false, ErrChatUnavailable
 	}
-	return s.store.CreateMessage(ctx, actor, message)
+	return s.store.CreateMessage(ctx, actor, scope, message)
 }
 
 // List returns a bounded, stable-cursor page. Authorization is re-evaluated
@@ -198,19 +198,21 @@ func (s *Service) authorize(ctx context.Context, actor Actor, orderID string) (O
 		scope.OrderID != orderID || scope.CustomerIdentityID == "" || scope.ProfessionalIdentityID == "" {
 		return OrderChatScope{}, ErrChatForbidden
 	}
-	switch actor.Role {
-	case "customer":
-		if scope.CustomerIdentityID != actor.IdentityID {
-			return OrderChatScope{}, ErrChatForbidden
-		}
-	case "professional":
-		if scope.ProfessionalIdentityID != actor.IdentityID {
-			return OrderChatScope{}, ErrChatForbidden
-		}
-	default:
+	if !actorIsParticipant(actor, scope) {
 		return OrderChatScope{}, ErrChatForbidden
 	}
 	return scope, nil
+}
+
+func actorIsParticipant(actor Actor, scope OrderChatScope) bool {
+	switch actor.Role {
+	case "customer":
+		return scope.CustomerIdentityID == actor.IdentityID
+	case "professional":
+		return scope.ProfessionalIdentityID == actor.IdentityID
+	default:
+		return false
+	}
 }
 
 func validClientMessageID(value string) bool {
