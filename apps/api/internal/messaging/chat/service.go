@@ -148,7 +148,7 @@ func (s *Service) Send(ctx context.Context, actor Actor, orderID, clientMessageI
 		PayloadSHA256:          hex.EncodeToString(sum[:]),
 		Body:                   filtered.Text,
 		ContactRedacted:        filtered.Flagged,
-		RedactionReasons:       append([]string(nil), filtered.Reasons...),
+		RedactionReasons:       append([]string{}, filtered.Reasons...),
 		RetentionPolicyVersion: s.retention.Version,
 		CreatedAt:              now,
 		ExpiresAt:              now.Add(s.retention.Duration),
