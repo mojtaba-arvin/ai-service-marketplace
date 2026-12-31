@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/mojtaba-arvin/ai-service-marketplace/blob/main/packages/contracts/events/order.chat.message.created.v1.json",
+  "title": "Order chat message created v1",
+  "description": "Canonical tenant-scoped outbox event for a persisted order-chat message. The event is metadata-only and never contains message body or raw contact values.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "type",
+    "version",
+    "occurred_at",
+    "tenant_id",
+    "aggregate",
+    "data"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^order-chat-message:[0-9a-f]{32}$",
+      "maxLength": 120
+    },
+    "type": {
+      "const": "order.chat.message.created"
+    },
+    "version": {
+      "const": 1
+    },
+    "occurred_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "tenant_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "aggregate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "id"
+      ],
+      "properties": {
+        "type": {
+          "const": "order"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      }
+    },
+    "correlation_id": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "causation_id": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "message_id",
+        "order_id",
+        "sender_role",
+        "created_at",
+        "contact_redacted",
+        "redaction_reasons"
+      ],
+      "properties": {
+        "message_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "order_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "sender_role": {
+          "type": "string",
+          "enum": [
+            "customer",
+            "professional"
+          ]
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "contact_redacted": {
+          "type": "boolean"
+        },
+        "redaction_reasons": {
+          "type": "array",
+          "uniqueItems": true,
+          "maxItems": 10,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9:_-]{0,79}$"
+          }
+        }
+      }
+    },
+    "metadata": {
+      "type": "object",
+      "maxProperties": 20,
+      "additionalProperties": {
+        "type": "string",
+        "maxLength": 200
+      }
+    }
+  }
+}
