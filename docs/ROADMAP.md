@@ -68,6 +68,8 @@ Canonical event taxonomy; compatibility policy; idempotent replayable projection
 Country/language/locale/currency/tax/timezone/RTL/address/hours/policy config; provider adapters; consent/privacy; secrets/KMS; observability; backup/restore/DR; audited feature flags and market activation.
 **Gate:** configuration matrix, adapter contracts, privacy/security review and recovery rehearsal.
 
+- **PLAT-005 accepted:** immutable exact market/locale/adapter capability matrix, typed fail-closed unknown-capability handling, and fixtures for currency, locale, IANA timezone, RTL direction and adapter availability. No provider is implicitly enabled.
+
 ### W11 — AI product capabilities (M14)
 Intake Copilot; Pro Copilot; Dispute Triage; Support Copilot; explainable Leakage/Fraud Detector; Quality Score/coaching; Demand/ETA/Price Forecast.
 **Gate:** per-capability golden evaluations, privacy redaction, provenance, cost limits, safe fallback and deterministic/human authority controls.
