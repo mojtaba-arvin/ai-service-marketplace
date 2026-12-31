@@ -265,6 +265,20 @@ func CursorAt(at time.Time) string {
 	})
 }
 
+type MessageCursor struct {
+	CreatedAt time.Time
+	ID        string
+}
+
+// DecodeCursor validates and decodes an opaque history/stream cursor.
+func DecodeCursor(cursor string) (MessageCursor, error) {
+	createdAt, id, err := decodeCursor(cursor)
+	if err != nil {
+		return MessageCursor{}, err
+	}
+	return MessageCursor{CreatedAt: createdAt, ID: id}, nil
+}
+
 func decodeCursor(cursor string) (time.Time, string, error) {
 	if len(cursor) < 16 || len(cursor) > 256 {
 		return time.Time{}, "", ErrChatCursorInvalid
