@@ -1183,9 +1183,9 @@
       "WF",
       "SEC"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Added by the full-product scope decomposition on 2026-11-23. not implemented or maintainer-accepted; passes remains false."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Added by the full-product scope decomposition on 2026-11-23. not implemented or maintainer-accepted; passes remains false. Accepted 2026-12-31 after generic moderation and independent appeals implementation PR #1188 merged to protected main as c821e53e9a8758f76e82d48d381e648f3326d6af (exact PR head 6e8dbff6f1b953dc41185f63ca0c691cbb33c2e7). Exact PR-head CI #52966657174 and Security #52966657120 passed; exact-main CI #52967168489 and Security #52967168501 passed. PostgreSQL race tests cover tenant-scoped source provenance, immutable source snapshots, policy-versioned human moderation actions, actor/reason/state history, independent appeal assignment and decisions, concurrent appeal supersession, and no model-driven final action. Migration 099 is registered and present on main. No platform default taxonomy, appeal limit, retention duration, jurisdiction rule or automated reputation-removal path is introduced."
   },
   {
     "id": "MSG-004",
