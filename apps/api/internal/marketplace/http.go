@@ -12,6 +12,7 @@ import (
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/marketplace/b2bintegration"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/adapters"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/marketconfig"
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/messaging/chat"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/messaging/notifications"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/supportcopilot"
 )
@@ -24,6 +25,7 @@ type OTPDelivery interface { SendOTP(ctx context.Context,phone,code,idempotencyK
 
 type Handler struct {
  Store *Store
+ Chat *chat.Service
  ModerationSources map[string]ModerationSourceResolver
  InvoicePolicyResolver InvoicePolicyResolver
  InvoiceCorrectionEvidenceResolver InvoiceCorrectionEvidenceResolver
@@ -69,6 +71,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request) {
  if r.URL.Path==supportKnowledgeTenantPath||strings.HasPrefix(r.URL.Path,supportKnowledgeTenantPath+"/")||r.URL.Path==supportKnowledgePlatformPath||strings.HasPrefix(r.URL.Path,supportKnowledgePlatformPath+"/") { w.Header().Set("Cache-Control","private, no-store");w.Header().Set("Pragma","no-cache") }
  if strings.HasPrefix(r.URL.Path,"/v1/support/escalation/") { w.Header().Set("Cache-Control","private, no-store");w.Header().Set("Pragma","no-cache") }
  if !h.enforceCookieCSRF(w,r) { return }
+ if h.serveOrderChat(w,r) { return }
  if h.serveIdentityPrivacy(w,r) { return }
  if h.serveNotificationPreferences(w,r) { return }
  if h.serveConsent(w,r) { return }
