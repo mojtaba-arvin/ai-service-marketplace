@@ -396,7 +396,7 @@
     ],
     "passes": true,
     "verified_by": "mojtaba-arvin",
-    "notes": "Accepted 2026-12-23 by maintainer review for the provider-neutral contract and deterministic fake only: authorize/capture/refund, webhook signature/receipt primitives, timeout/unknown-outcome and duplicate/out-of-order race coverage verified. No production provider is enabled; atomic webhook-to-operation application is separately tracked by #373. Evidence: PR #32; PR #411; main CI #51298797079 and Security #51298796939. Corrected 2026-12-31: the formerly outstanding atomic webhook-to-operation application boundary is now merged via #373 / PR #461 at dc57e9378b761d01817d91d8d353af0c5c5e8c31 (exact head cbecc3ce13d4d5908deab57fa21a557dd8ec5083); exact-head CI #46376319408, Security #46376319424 and Work Item Guard #46376319415 passed. FIN-003 remains accepted only for provider-neutral contracts and deterministic fake behavior; no production provider or real-money movement is enabled."
+    "notes": "Accepted 2026-12-23 by maintainer review for the provider-neutral contract and deterministic fake only: authorize/capture/refund, webhook signature/receipt primitives, timeout/unknown-outcome and duplicate/out-of-order race coverage verified. No production provider is enabled; atomic webhook-to-operation application is separately tracked by #373. Evidence: PR #32; PR #411; main CI #51298797079 and Security #51298796939."
   },
   {
     "id": "FIN-004",
