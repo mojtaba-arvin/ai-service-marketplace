@@ -214,8 +214,10 @@ func (s *PostgresStore) ListMessagesAfter(ctx context.Context, principal Princip
 		return MessagePage{}, err
 	}
 	page := makeMessagePage(rows, limit)
-	if err := insertAudit(ctx, tx, actor, orderID, scope.StateVersion, "", "message_history_read", "success", "realtime_poll"); err != nil {
-		return MessagePage{}, err
+	if len(page.Messages) > 0 {
+		if err := insertAudit(ctx, tx, actor, orderID, scope.StateVersion, "", "message_history_read", "success", "realtime_poll"); err != nil {
+			return MessagePage{}, err
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return MessagePage{}, err
