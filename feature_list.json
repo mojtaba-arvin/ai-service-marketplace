@@ -761,9 +761,9 @@
     "nature": [
       "CRUD"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Not implemented. Retained in the complete M1–M14 product backlog; delivery is dependency- and risk-ordered, not deferred outside product scope. maintainer verification evidence is required before passes can become true."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Not implemented. Retained in the complete M1–M14 product backlog; delivery is dependency- and risk-ordered, not deferred outside product scope. maintainer verification evidence is required before passes can become true. Accepted 2026-12-31 after the tenant-scoped organization/membership/property implementation in PRs #106/#108 and the same-tenant cross-organization regression test in PR #1171 merged to main as fb692207ce77dd129ceaa40ae4f8b7479687b32b. PR #1171 exact-head CI #52534746073 and Security #52534746178 passed; exact-main CI #52535919680 and Security #52535919698 passed. Current-main Repository Verification/PostgreSQL race tests #52967168489 and Security #52967168501 passed on the preceding main implementation snapshot; the current main tree retains identical blobs for organization_access.go, organization_access_test.go, organization_membership_integration_test.go and migration 024. Evidence covers organization creation and scoped memberships, identity-bound invitations/acceptance/revocation, tenant and same-tenant cross-organization read/write denials, property delegation visibility, role changes, soft archive, composite tenant/org constraints, append-only audit and transactional outbox. This acceptance is limited to the organization/membership and property/location registry; no order/property attribution, consolidated billing, payment capture or ledger attribution is accepted. B2B-003 and dependent B2B capabilities remain gated by #57, #10 and #87."
   },
   {
     "id": "B2B-002",
@@ -781,9 +781,9 @@
     "nature": [
       "CRUD"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Not implemented. Retained in the complete M1–M14 product backlog; delivery is dependency- and risk-ordered, not deferred outside product scope. maintainer verification evidence is required before passes can become true."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Not implemented. Retained in the complete M1–M14 product backlog; delivery is dependency- and risk-ordered, not deferred outside product scope. maintainer verification evidence is required before passes can become true. Accepted 2026-12-31 after the tenant-scoped organization/membership/property implementation in PRs #106/#108 and the same-tenant cross-organization regression test in PR #1171 merged to main as fb692207ce77dd129ceaa40ae4f8b7479687b32b. PR #1171 exact-head CI #52534746073 and Security #52534746178 passed; exact-main CI #52535919680 and Security #52535919698 passed. Current-main Repository Verification/PostgreSQL race tests #52967168489 and Security #52967168501 passed on the preceding main implementation snapshot; the current main tree retains identical blobs for organization_access.go, organization_access_test.go, organization_membership_integration_test.go and migration 024. Evidence covers organization creation and scoped memberships, identity-bound invitations/acceptance/revocation, tenant and same-tenant cross-organization read/write denials, property delegation visibility, role changes, soft archive, composite tenant/org constraints, append-only audit and transactional outbox. This acceptance is limited to the organization/membership and property/location registry; no order/property attribution, consolidated billing, payment capture or ledger attribution is accepted. B2B-003 and dependent B2B capabilities remain gated by #57, #10 and #87."
   },
   {
     "id": "B2B-003",
