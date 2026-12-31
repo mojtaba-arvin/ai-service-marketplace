@@ -24,6 +24,7 @@ type OTPDelivery interface { SendOTP(ctx context.Context,phone,code,idempotencyK
 
 type Handler struct {
  Store *Store
+ ModerationSources map[string]ModerationSourceResolver
  InvoicePolicyResolver InvoicePolicyResolver
  InvoiceCorrectionEvidenceResolver InvoiceCorrectionEvidenceResolver
  Referrals ReferralAttributor
@@ -74,7 +75,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request) {
 	if h.serveProfessionalTracking(w,r) { return }
  if h.serveProfessionalAcademy(w,r) { return }
  if h.serveTrustCredentials(w,r) { return }
-  if h.serveOrderReviews(w,r) { return }
+ if h.serveModeration(w,r) { return }
+ if h.serveOrderReviews(w,r) { return }
  if h.serveB2BCredentials(w,r) { return }
  if h.serveIncidentEvidence(w,r) { return }
  if h.serveFinanceRules(w,r) { return }

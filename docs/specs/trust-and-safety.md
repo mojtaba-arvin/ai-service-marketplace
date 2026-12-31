@@ -36,6 +36,31 @@ Restricted dispatch revalidates the current market policy version, every require
 
 The detailed acceptance matrix is maintained in [TRUST-008 professional credential review acceptance](../qa/trust-008-credential-review-acceptance.md). PR #1108 is the active implementation transaction for Issue #235. Its exact-head CI, PostgreSQL/browser integration, full Compose, production image and Security checks remain the verification boundary. No `feature_list.json` acceptance field is changed by the implementation.
  
+## Generic moderation cases and independent appeals (TRUST-007)
+
+The generic moderation engine is a Trust-owned overlay for tenant-scoped user-generated content. A source module registers a trusted `ModerationSourceResolver`; the reporting client supplies only the source type and identifier. The resolver returns the tenant, source revision, author identity and source payload. The engine canonicalizes the JSON object, stores its SHA-256 digest and immutable snapshot, and records the source provenance. The initial built-in adapter reads ORDER-006 order-review records. Additional source modules can register adapters without moving their source records into Trust.
+
+Each report is attached to a moderation case. Multiple reports against the same source revision and policy version join an active reported/in-review case; a new case is opened after the previous case is actioned or dismissed. All queries and mutations are tenant-scoped. The original source row is never rewritten, hidden by destructive mutation, or deleted by this engine. Operators can inspect the immutable source snapshot; author notices and appeal responses do not expose private source evidence.
+
+A tenant operator with the separate `policy:manage` grant creates a draft policy and explicitly approves it. A new report must name an approved policy version; there is no default policy and a draft or retired version cannot open a new case. The immutable policy document contains adopter-supplied reason codes, action codes mapped to the generic visibility overlays `unchanged`, `limited` or `hidden`, and an explicit `appeals_enabled` value. No prohibited-content taxonomy, response deadline, appeal-count limit, jurisdiction-specific speech rule, or retention duration is supplied by the platform. Retiring a policy blocks new cases but does not invalidate the policy version retained by existing cases.
+
+The lifecycle is `reported → under_review → actioned | dismissed`. A human moderator with the tenant-scoped `trust:reviews:moderate` grant must choose a reason code and action code from the case's immutable policy version. `unchanged` dismisses the report; `limited` and `hidden` apply non-destructive visibility overlays. The engine has no automated final-action path and does not invoke AI to decide or execute moderation.
+
+Only the source author may appeal an adverse action, and only when the policy explicitly enables appeals. Appeals are not subject to a platform-defined count limit. Each appeal captures the case decision version it challenges. A tenant operator with `trust:reviews:appeal` assigns it to an active authorized reviewer who differs from both the appellant and the original moderator. Only that assigned reviewer can decide it. An uphold advances the case decision version while retaining the action; a reversal advances the version and restores the non-destructive `unchanged` overlay. Other appeals against the superseded decision version are marked `superseded`, and the author may submit a new appeal against a later upheld version. This prevents stale concurrent appeals from deciding an obsolete state without imposing a fixed appeal limit.
+
+Policy lifecycle events, reports, case transitions, appeal assignments and appeal decisions are recorded in append-only tables. Case and appeal updates require matching before/after event evidence in the same transaction. Report, moderation-notice, appeal-submission, assignment, decision and supersession outbox events are committed transactionally. The author-facing API exposes notices and appeal history; no source snapshot or private evidence is returned to the author.
+
+The HTTP surface is registered in `apps/api/internal/marketplace/moderation_http.go` and documented in `packages/contracts/openapi.v1.json`:
+- `POST /v1/{customer|professional}/moderation/reports` — report content through a trusted source adapter and an approved policy version.
+- `GET /v1/operator/moderation/cases` and `GET .../{case_id}` — queue and full append-only case audit history.
+- `POST .../{case_id}/start-review` and `POST .../{case_id}/decision` — tenant-scoped human moderation.
+- `GET /v1/{customer|professional}/moderation/notices` and `GET .../appeals` — author-only notices and appeal history.
+- `POST /v1/{customer|professional}/moderation/cases/{case_id}/appeals` — affected-author appeal submission.
+- `GET /v1/operator/moderation/appeals`, `POST .../{appeal_id}/assign`, and `POST .../{appeal_id}/decision` — independent appeal review.
+- `GET/POST /v1/operator/moderation/policies`, `POST .../{version}/approve`, and `POST .../{version}/retire` — immutable adopter policy lifecycle.
+
+ORDER-006 review submission, eligibility, pair publication, withdrawal and reputation behavior remain owned by `apps/api/internal/trust/reviews` and `order_reviews*.go`; TRUST-007 consumes order-review snapshots through an adapter and does not replace or alter that workflow. No automatic expiry or retention deletion is introduced. Retention remains unavailable until an adopter-defined retention policy and separately verified lifecycle are implemented.
+
 ## Invariants
 
 1. A professional can submit evidence only for their own profile in their tenant.
