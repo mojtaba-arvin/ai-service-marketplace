@@ -493,6 +493,7 @@ func TestOrderChatMigrationCreatesScopedAppendOnlyTables(t *testing.T) {
 	for _, trigger := range []string{
 		"order_chat_messages_insert_guard",
 		"order_chat_messages_immutable",
+		"order_chat_messages_no_truncate",
 		"order_chat_audit_insert_guard",
 		"order_chat_audit_events_immutable",
 		"order_chat_audit_events_no_truncate",
