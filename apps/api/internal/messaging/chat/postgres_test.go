@@ -83,7 +83,7 @@ func newChatPostgresPool(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
-func postgresChatService(t *testing.T, pool *pgxpool.Pool) (*Service, *PostgresStore, Actor) {
+func postgresChatService(t *testing.T, pool *pgxpool.Pool) (*Service, *PostgresStore, Principal) {
 	t.Helper()
 	store, err := NewPostgresStore(pool)
 	if err != nil {
@@ -99,7 +99,8 @@ func postgresChatService(t *testing.T, pool *pgxpool.Pool) (*Service, *PostgresS
 		CustomerIdentityID:     "customer-1",
 		ProfessionalIdentityID: "professional-1",
 		StateVersion:           "order-state-v7",
-		ChatAllowed:            true,
+		CanRead:                true,
+		CanSend:                true,
 	}}
 	service, err := NewService(store, resolver, filter, RetentionPolicy{
 		Version:  "retention-test-v1",
@@ -108,16 +109,16 @@ func postgresChatService(t *testing.T, pool *pgxpool.Pool) (*Service, *PostgresS
 	if err != nil {
 		t.Fatal(err)
 	}
-	actor := Actor{TenantID: "tenant-1", IdentityID: "customer-1", Role: "customer"}
-	return service, store, actor
+	principal := Principal{TenantID: "tenant-1", IdentityID: "customer-1"}
+	return service, store, principal
 }
 
 func TestPostgresStorePersistsIdempotentlyAndPaginatesHistory(t *testing.T) {
 	pool := newChatPostgresPool(t)
-	service, _, actor := postgresChatService(t, pool)
+	service, _, principal := postgresChatService(t, pool)
 	ctx := context.Background()
 
-	first, replayed, err := service.Send(ctx, actor, "order-1", "client-msg-pg-0001", "hello")
+	first, replayed, err := service.Send(ctx, principal, "order-1", "client-msg-pg-0001", "hello")
 	if err != nil {
 		t.Fatalf("first send: %v", err)
 	}
@@ -131,28 +132,28 @@ func TestPostgresStorePersistsIdempotentlyAndPaginatesHistory(t *testing.T) {
 	if emptyReasons != 0 {
 		t.Fatalf("unredacted message reason count = %d, want empty array", emptyReasons)
 	}
-	replay, replayed, err := service.Send(ctx, actor, "order-1", "client-msg-pg-0001", "hello")
+	replay, replayed, err := service.Send(ctx, principal, "order-1", "client-msg-pg-0001", "hello")
 	if err != nil {
 		t.Fatalf("same-payload replay: %v", err)
 	}
 	if !replayed || replay.ID != first.ID {
 		t.Fatalf("replay = (%v,%s), want same message %s", replayed, replay.ID, first.ID)
 	}
-	if _, _, err := service.Send(ctx, actor, "order-1", "client-msg-pg-0001", "different"); err != ErrChatIdempotencyConflict {
+	if _, _, err := service.Send(ctx, principal, "order-1", "client-msg-pg-0001", "different"); err != ErrChatIdempotencyConflict {
 		t.Fatalf("changed-payload replay error = %v, want idempotency conflict", err)
 	}
-	if _, _, err := service.Send(ctx, actor, "order-1", "client-msg-pg-0002", "second message"); err != nil {
+	if _, _, err := service.Send(ctx, principal, "order-1", "client-msg-pg-0002", "second message"); err != nil {
 		t.Fatalf("second message: %v", err)
 	}
 
-	page, err := service.List(ctx, actor, "order-1", "", 1)
+	page, err := service.List(ctx, principal, "order-1", "", 1)
 	if err != nil {
 		t.Fatalf("first history page: %v", err)
 	}
 	if len(page.Messages) != 1 || page.NextCursor == "" {
 		t.Fatalf("first history page = %+v, want one message and next cursor", page)
 	}
-	next, err := service.List(ctx, actor, "order-1", page.NextCursor, 1)
+	next, err := service.List(ctx, principal, "order-1", page.NextCursor, 1)
 	if err != nil {
 		t.Fatalf("second history page: %v", err)
 	}
@@ -174,7 +175,7 @@ func TestPostgresStorePersistsIdempotentlyAndPaginatesHistory(t *testing.T) {
 
 func TestPostgresStoreSerializesConcurrentIdempotentSends(t *testing.T) {
 	pool := newChatPostgresPool(t)
-	service, _, actor := postgresChatService(t, pool)
+	service, _, principal := postgresChatService(t, pool)
 	ctx := context.Background()
 
 	const attempts = 8
@@ -189,7 +190,7 @@ func TestPostgresStoreSerializesConcurrentIdempotentSends(t *testing.T) {
 		wait.Add(1)
 		go func() {
 			defer wait.Done()
-			message, replayed, err := service.Send(ctx, actor, "order-1", "client-msg-race-0001", "same payload")
+			message, replayed, err := service.Send(ctx, principal, "order-1", "client-msg-race-0001", "same payload")
 			results <- result{message: message, replayed: replayed, err: err}
 		}()
 	}
@@ -223,9 +224,9 @@ func TestPostgresStoreSerializesConcurrentIdempotentSends(t *testing.T) {
 
 func TestPostgresStoreProtectsMessagesAndAppendOnlyAudit(t *testing.T) {
 	pool := newChatPostgresPool(t)
-	service, _, actor := postgresChatService(t, pool)
+	service, _, principal := postgresChatService(t, pool)
 	ctx := context.Background()
-	message, _, err := service.Send(ctx, actor, "order-1", "client-msg-audit-0001", "hello")
+	message, _, err := service.Send(ctx, principal, "order-1", "client-msg-audit-0001", "hello")
 	if err != nil {
 		t.Fatalf("send message: %v", err)
 	}
