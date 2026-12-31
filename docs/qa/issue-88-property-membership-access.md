@@ -1,6 +1,6 @@
 # Issue #88 — property membership implementation evidence
 
-Status: implementation integrated on `main`; feature acceptance remains pending.
+Status: B2B-001 and B2B-002 implementation and maintainer acceptance are complete on `main` (2026-12-31). B2B-003 and later order/finance capabilities remain separate and gated.
 
 ## Reconciliation
 
@@ -39,3 +39,12 @@ Current main baseline: `8f07fca2116818c4b79673b10cdf71446b2c157e`. The current-m
 The suite also runs the tenant-scoped order/API integration coverage. This is repository CI evidence, not proof that the broader #57 release/tenant-isolation QA gate is accepted. The #57 issue remains open; its broader cross-resource/release evidence must not be inferred from this B2B suite.
 
 This evidence is a repository CI record, not maintainer acceptance. If this documentation is later changed in a way that affects the evidence claims, rerun the relevant exact-head CI, including the PostgreSQL-backed race test job. No feature acceptance fields are changed by this document.
+
+
+## 2026-12-31 — Same-tenant cross-organization regression and maintainer acceptance
+
+- PR #1171 adds `TestOrganizationReadsRequireActiveMembershipAndPropertyDelegationPostgres`: a member of organization B can read their own organization but cannot read organization A, list its properties or write its properties. The test also retains positive delegated-property visibility and revoked-membership denial cases.
+- PR #1171 merged to main as `fb692207ce77dd129ceaa40ae4f8b7479687b32b` from exact head `107113f323c7e815a2f45bd607e33f1a53fb4026`. Exact PR-head CI #52534746073, Security #52534746178, Branch Name Enforcement #52534746101 and Commit Identity #52534746026 passed. Exact-main CI #52535919680 and Security #52535919698 passed.
+- Current main implementation baseline before this acceptance transaction was `c821e53e9a8758f76e82d48d381e648f3326d6af`; Repository Verification (including `go test -race ./...`), PostgreSQL/browser integration, production container builds, Full Compose and applicable CodeQL passed in CI #52967168489 / Security #52967168501.
+- The current main tree preserves exact blob identity with the reviewed #1171 main snapshot for `organization_access.go` (`277c3f40c7c82c84332fbc0872b2788434e359b1`), `organization_access_test.go` (`ba0402dda0b7f772a2146aa4d78c57d5c9086a9e`), `organization_membership_integration_test.go` (`c59f30129fd30355efc0b6bdd19771f37a0b3dfa`) and migration 024 (`edbbb5832f619c4348b971c7b891b7f0a912b08d`).
+- Maintainer acceptance is limited to B2B-001 (organization and membership model) and B2B-002 (property/location registry). It does not enable B2B order/property attribution, consolidated billing, payment capture or ledger attribution. Those remain governed by ADR 0006 and the #57/#10/#87 gates.

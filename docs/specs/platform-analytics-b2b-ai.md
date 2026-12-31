@@ -1,7 +1,7 @@
 # M8–M14 — Messaging, Admin, Growth, Analytics, B2B, Platform and AI Specification
 
 **Feature IDs:** MSG-001–MSG-006, ADMIN-001–ADMIN-006, GROW-001–GROW-004, AN-001–AN-003, B2B-001–B2B-005, PLAT-001–PLAT-007, AI-001, AI-005–AI-010  
-**Status:** adapter, outbox, market-config and AI intake/evaluation foundations exist. The Growth recurrence engine/persistence foundation is under review in PR #860; other Growth capabilities, analytics, B2B and several admin capabilities remain backlog.
+**Status:** adapter, outbox, market-config and AI intake/evaluation foundations exist. B2B-001 and B2B-002 are maintainer-accepted (2026-12-31); B2B-003 and dependent order/finance capabilities remain gated. The Growth recurrence engine/persistence foundation and other Growth, analytics and admin capabilities remain separate backlog.
 
 ## Platform and adapters (M13)
 
@@ -69,6 +69,11 @@ Migration `024_organizations_properties.sql` and the organization API provide a 
 - Property delegation management is limited to owner/admin/manager actors; manager actors may grant/revoke viewer access only. Delegation targets must be active organization members, and property delegation roles currently control visibility only. Changing an organization role across the eligible member/viewer boundary revokes the identity's active property delegations in the same transaction; member<->viewer changes preserve them. Demotion does not reactivate revoked grants; an explicit regrant is required.
 - Archiving is non-destructive: archived organizations and properties remain stored; organization archive revokes all memberships and archives child properties, while property archive revokes only that property's delegations. No order or ledger rows are deleted.
 - Cross-tenant organization, member, property, delegation and audit-actor references are rejected by composite database constraints.
+
+
+### Maintainer acceptance boundary — 2026-12-31
+
+B2B-001 (organization and membership model) and B2B-002 (property and location registry) are accepted after PR #1171's same-tenant cross-organization regression test and exact-main PostgreSQL verification. Evidence is recorded in `docs/qa/issue-88-property-membership-access.md` and `docs/progress.md`. This acceptance covers the tenant-scoped organization/property foundation only. It does not accept B2B-003 or enable order/property attribution, consolidated statements, billing, payment capture or ledger writes; ADR 0006 and #57/#10/#87 remain the governing gates.
 
 
 ### Order and financial relationship — designed, not yet implemented
