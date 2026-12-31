@@ -2,12 +2,15 @@ package chat
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/outbox"
 )
 
 // PostgresStore resolves Orders scope and persists messages/audit in the same
@@ -111,6 +114,29 @@ func (s *PostgresStore) CreateMessage(ctx context.Context, principal Principal, 
 		outcome, reason = "redacted", "contact_redacted"
 	}
 	if err := insertAudit(ctx, tx, actor, message.OrderID, message.OrderStateVersion, message.ID, "message_send", outcome, reason); err != nil {
+		return Message{}, false, err
+	}
+	eventData, err := json.Marshal(map[string]any{
+		"message_id":        message.ID,
+		"order_id":          message.OrderID,
+		"sender_role":       message.SenderRole,
+		"created_at":        message.CreatedAt.UTC(),
+		"contact_redacted":  message.ContactRedacted,
+		"redaction_reasons": message.RedactionReasons,
+	})
+	if err != nil {
+		return Message{}, false, err
+	}
+	event := outbox.DomainEvent{
+		ID:         "order-chat-message:" + message.ID,
+		Type:       "order.chat.message.created",
+		Version:    1,
+		OccurredAt: message.CreatedAt.UTC(),
+		TenantID:   message.TenantID,
+		Aggregate:  outbox.EventAggregate{Type: "order", ID: message.OrderID},
+		Data:       json.RawMessage(eventData),
+	}
+	if _, err := outbox.AppendDomainEvent(ctx, tx, event); err != nil {
 		return Message{}, false, err
 	}
 	if err := tx.Commit(ctx); err != nil {
