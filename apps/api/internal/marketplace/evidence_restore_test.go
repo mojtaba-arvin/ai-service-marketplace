@@ -67,7 +67,7 @@ func TestEvidenceRestoreRehearsalPostgres(t *testing.T) {
 	incidentPlaintext := []byte("synthetic incident evidence for restore rehearsal")
 	credentialPlaintext := []byte("synthetic credential evidence for restore rehearsal")
 	now := time.Now().UTC()
-	expiry := now.Add(30 * 24 * time.Hour)
+	expiry := now.Add(30 * 24 * time.Hour).Truncate(time.Microsecond)
 
 	incidentCiphertext, err := sourceService.encrypt(incidentID, "application/pdf", incidentPlaintext)
 	if err != nil {
