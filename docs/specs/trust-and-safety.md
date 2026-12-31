@@ -38,6 +38,9 @@ The detailed acceptance matrix is maintained in [TRUST-008 professional credenti
  
 ## Generic moderation cases and independent appeals (TRUST-007)
 
+**Maintainer acceptance — 2026-12-31:** TRUST-007 is accepted after implementation PR #1188 merged at `c821e53e9a8758f76e82d48d381e648f3326d6af`. Exact PR-head CI #52966657174 / Security #52966657120 and exact-main CI #52967168489 / Security #52967168501 passed. The PostgreSQL suite covers tenant-scoped source provenance, immutable snapshots and audit state, human-only moderation actions, independently assigned appeal reviewers, concurrent stale-appeal supersession and reversal. The feature inventory acceptance changes only TRUST-007. This does not accept TRUST-002–004 or enable adopter-undefined policy defaults.
+
+
 The generic moderation engine is a Trust-owned overlay for tenant-scoped user-generated content. A source module registers a trusted `ModerationSourceResolver`; the reporting client supplies only the source type and identifier. The resolver returns the tenant, source revision, author identity and source payload. The engine canonicalizes the JSON object, stores its SHA-256 digest and immutable snapshot, and records the source provenance. The initial built-in adapter reads ORDER-006 order-review records. Additional source modules can register adapters without moving their source records into Trust.
 
 Each report is attached to a moderation case. Multiple reports against the same source revision and policy version join an active reported/in-review case; a new case is opened after the previous case is actioned or dismissed. All queries and mutations are tenant-scoped. The original source row is never rewritten, hidden by destructive mutation, or deleted by this engine. Operators can inspect the immutable source snapshot; author notices and appeal responses do not expose private source evidence.

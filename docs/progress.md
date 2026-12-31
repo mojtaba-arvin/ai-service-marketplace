@@ -1958,3 +1958,12 @@ All implementation and acceptance branches listed above were deleted automatical
 - Security: PR-head `4298ab43de9168bba110409d07ab466e3b35129d` passed CodeQL, Python CodeQL, Go CodeQL and JavaScript/TypeScript CodeQL.
 - Regression evidence and scope boundary are recorded in `docs/qa/issue-335-order-reviews.md`.
 - The original docs acceptance PR #1172 was closed without merge because its head included a genuine two-parent GitHub App update-branch commit under the linear-history ruleset. The verified content is ported in child Issue #1182 from current main without rewriting that history.
+
+
+## 2026-12-31 — TRUST-007 generic moderation and independent appeals
+
+- Implementation PR #1188 merged to protected `main` as `c821e53e9a8758f76e82d48d381e648f3326d6af` from exact PR head `6e8dbff6f1b953dc41185f63ca0c691cbb33c2e7`. Its source branch was automatically deleted; a complete live branch read-back showed only `main`.
+- Exact PR-head CI #52966657174 and Security #52966657120 passed. Exact post-merge main CI #52967168489 and Security #52967168501 passed, including Repository Verification, Go race detection, PostgreSQL/browser integration, production container builds, Full Compose and applicable CodeQL languages.
+- The generic Trust-owned engine resolves source records through trusted module adapters, records immutable source snapshots and policy versions, applies only human moderator actions, and supports independently assigned appeal reviewers with versioned appeal decisions. PostgreSQL tests cover tenant isolation, source provenance, immutable audit/state, independent reviewer separation, concurrent stale-appeal supersession and reversal/restore behavior.
+- Migration 099 is registered in the production migration runner. No default content taxonomy, jurisdiction rule, retention duration, appeal-count limit, provider activation or AI final-action path is introduced.
+- This acceptance transaction sets only TRUST-007 `passes`, `verified_by` and appended `notes` in `feature_list.json`; all other feature records and acceptance fields remain unchanged. TRUST-002–004 and other trust capabilities remain separate backlog items.
