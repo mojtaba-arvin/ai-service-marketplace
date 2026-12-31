@@ -23,10 +23,12 @@ func NewPostgresStore(pool *pgxpool.Pool) (*PostgresStore, error) {
 	return &PostgresStore{pool: pool}, nil
 }
 
-func (s *PostgresStore) CreateMessage(ctx context.Context, actor Actor, message Message) (Message, bool, error) {
+func (s *PostgresStore) CreateMessage(ctx context.Context, actor Actor, scope OrderChatScope, message Message) (Message, bool, error) {
 	if s == nil || s.pool == nil || message.ID == "" || message.TenantID != actor.TenantID ||
 		message.SenderIdentityID != actor.IdentityID || message.SenderRole != actor.Role ||
 		message.OrderID == "" || message.OrderStateVersion == "" || message.PayloadSHA256 == "" ||
+		!scope.ChatAllowed || scope.TenantID != actor.TenantID || scope.OrderID != message.OrderID ||
+		scope.StateVersion != message.OrderStateVersion || !actorIsParticipant(actor, scope) ||
 		message.Body == "" || message.CreatedAt.IsZero() || !message.ExpiresAt.After(message.CreatedAt) {
 		return Message{}, false, ErrChatUnavailable
 	}
@@ -104,7 +106,8 @@ func (s *PostgresStore) CreateMessage(ctx context.Context, actor Actor, message 
 
 func (s *PostgresStore) ListMessages(ctx context.Context, actor Actor, scope OrderChatScope, cursor string, limit int, at time.Time) (MessagePage, error) {
 	if s == nil || s.pool == nil || scope.TenantID != actor.TenantID || scope.OrderID == "" ||
-		scope.StateVersion == "" || limit < 1 || limit > maxHistoryLimit {
+		scope.StateVersion == "" || !scope.ChatAllowed || !actorIsParticipant(actor, scope) ||
+		limit < 1 || limit > maxHistoryLimit {
 		return MessagePage{}, ErrChatUnavailable
 	}
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadWrite})
