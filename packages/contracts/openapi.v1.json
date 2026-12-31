@@ -17636,6 +17636,252 @@
           }
         }
       }
+    },
+    "/v1/orders/{order_id}/chat/messages": {
+      "post": {
+        "summary": "Send a contact-filtered order chat message",
+        "description": "The authenticated identity must be a current customer or assigned professional participant. Sender role and tenant are derived server-side from the order and authenticated principal. The body is contact-filtered before persistence. client_message_id is the participant-scoped idempotency key.",
+        "operationId": "send_order_chat_message",
+        "tags": [
+          "Messaging"
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderChatMessageSendRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Exact idempotent replay of an existing message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderChatMessageSendResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Message persisted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderChatMessageSendResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Chat is disabled because explicit contact-filter or retention policy configuration is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Object"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "summary": "List bounded order chat history",
+        "description": "Returns only non-expired messages for a current order participant. Cursor pagination is stable and bounded to 100 messages per page.",
+        "operationId": "list_order_chat_messages",
+        "tags": [
+          "Messaging"
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 256
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized order chat history page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderChatMessageHistory"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Chat is disabled because explicit contact-filter or retention policy configuration is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orders/{order_id}/chat/stream": {
+      "get": {
+        "summary": "Subscribe to order chat messages using server-sent events",
+        "description": "Streams newly persisted messages in chronological order. Reconnect with the Last-Event-ID value from the last received event. Every poll revalidates the authenticated participant and current order lifecycle state. Resolved orders are read-only; cancelled and pre-acceptance orders are denied.",
+        "operationId": "stream_order_chat_messages",
+        "tags": [
+          "Messaging"
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          },
+          {
+            "name": "Last-Event-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 256
+            },
+            "description": "Opaque cursor from the last order-chat-message event."
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Server-sent events. Each order-chat-message event contains a redacted participant message and an opaque reconnect id.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Chat is disabled because explicit contact-filter or retention policy configuration is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Object"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -26841,6 +27087,105 @@
           "case",
           "events"
         ]
+      },
+      "OrderChatMessageSendRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "client_message_id",
+          "body"
+        ],
+        "properties": {
+          "client_message_id": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9._:-]+$"
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000,
+            "description": "Message text; configured contact data is redacted before persistence."
+          }
+        }
+      },
+      "OrderChatMessage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "sender_role",
+          "body",
+          "contact_redacted",
+          "redaction_reasons",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$"
+          },
+          "sender_role": {
+            "type": "string",
+            "enum": [
+              "customer",
+              "professional"
+            ]
+          },
+          "body": {
+            "type": "string"
+          },
+          "contact_redacted": {
+            "type": "boolean"
+          },
+          "redaction_reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "uniqueItems": true
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "OrderChatMessageSendResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "message",
+          "replayed"
+        ],
+        "properties": {
+          "message": {
+            "$ref": "#/components/schemas/OrderChatMessage"
+          },
+          "replayed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "OrderChatMessageHistory": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "messages"
+        ],
+        "properties": {
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderChatMessage"
+            }
+          },
+          "next_cursor": {
+            "type": "string",
+            "maxLength": 256
+          }
+        }
       }
     },
     "responses": {
@@ -27033,6 +27378,10 @@
     {
       "name": "Support knowledge",
       "description": "Tenant-private and platform-published support knowledge with explicit grants, immutable revisions and audited lifecycle transitions."
+    },
+    {
+      "name": "Messaging",
+      "description": "Tenant-scoped order chat with participant authorization, contact filtering and provider-neutral realtime delivery."
     }
   ]
 }
