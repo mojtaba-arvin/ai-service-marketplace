@@ -1,5 +1,9 @@
 # Notification delivery
 
+## Maintainer acceptance — 2026-12-31
+
+MSG-001/002/003/005 are accepted after PR #1194 PostgreSQL outbox/consumer coverage and the notification publisher/preferences implementation in PRs #953 and #1057. The exact-head and current-main PostgreSQL race tests, integration checks and Security evidence are recorded in feature_list.json and Issue #12. MSG-004 chat and MSG-006 voice remain outside this notification slice. Delivery remains fail-closed and default-off; no provider endpoint, token or marketing producer is enabled.
+
 ## Scope and separation
 
 The notification package is a provider-neutral adapter behind the leased transactional outbox. It does not own recipient identity, contact discovery, market selection, or marketing consent.
