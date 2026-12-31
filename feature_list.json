@@ -1074,9 +1074,9 @@
       "WF",
       "INT"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Added by the full-product scope decomposition on 2026-11-23. not implemented or maintainer-accepted; passes remains false."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Added by the full-product scope decomposition on 2026-11-23. not implemented or maintainer-accepted; passes remains false. Accepted 2026-12-31 after escrow hold lifecycle PR #1001 merged at c5a6a1fe9234a390035f20241e138408acb86dd6 (exact head 2a4bbd6584338545d99d4260d0d12b385ea50ae2) and timestamp precision fix PR #1061 merged at c815f5fee518c7a1e7eb3936592ab2f938ca8323 (exact head 7fe84f49924bd63658cd51277e1f90286d07f908). PR #1001 exact-head CI #51725934207, Security #51725934200 and Commit Identity #51725934212 passed; PR #1061 exact-head CI #51733838409, Security #51733838410 and Commit Identity #51733838388 passed. PostgreSQL coverage verifies idempotent order/policy-versioned holds, immutable snapshots, unknown outcomes, duplicate/out-of-order callbacks, completion/approval guard, serialized release/expiry and compensating reversals. The fake adapter never moves real funds; no production provider, capture, transfer or settlement is enabled."
   },
   {
     "id": "FIN-006",
@@ -1096,9 +1096,9 @@
       "FIN",
       "INT"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Added by the full-product scope decomposition on 2026-11-23. not implemented or maintainer-accepted; passes remains false."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Added by the full-product scope decomposition on 2026-11-23. not implemented or maintainer-accepted; passes remains false. Accepted 2026-12-31 after provider-neutral payout/refund/chargeback case workflow PR #628 merged at b688d9da755ee9961da1af29701c6c0fac1a2394 (exact head 110f8ab952ead908df0a939bb959d2a11a77a00e), settlement mapping PR #699 merged at 32aca8af0c2876e230c8e8247c2ff03512367a28 (exact head cba6cf066f31873a177eb787e4bcd48c5619302e), and cumulative exposure PR #691 merged at bb2e7d9c9c9e8aa081cc98f20cb148a5ccc52828 (exact head 2b3b07a3e95ff6e70b73bf93334e7baffc6b4678). All exact-head CI/Security/Guard runs passed: #46498452351/#46498452956/#46498452315, #46736724135/#46736724032/#46736723989, and #46712748531/#46712748500/#46712748737. PostgreSQL coverage validates compensating journals, immutable entries, source attribution, explicit tenant/market/currency/case-type mappings, exact reversal mapping, duplicate callbacks, unknown-outcome recovery and aggregate exposure concurrency. No provider submission, payout/refund/chargeback execution or real-money movement is enabled."
   },
   {
     "id": "FIN-007",
@@ -1118,9 +1118,9 @@
       "FIN",
       "SEC"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Added by the full-product scope decomposition on 2026-11-23. not implemented or maintainer-accepted; passes remains false."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Added by the full-product scope decomposition on 2026-11-23. not implemented or maintainer-accepted; passes remains false. Accepted 2026-12-31 after Finance-owned immutable invoice/tax persistence, professional request/read and operator issue/read/correction/export integration merged through #712/#720, PR #726 (merge 0952bfb6105cf7ef3614adf7452bc1dac47ddd66, exact head daeb21db948f43d15b52e8a03e2d01978b8b7977) and PR #1132 (merge 817f6c2210b351e64564d9f18bbaeb6954540e61, exact head 6bfc69d766131e47a65699e9de2aaa6e70432ae0). Exact-head CI/Security/Guard passed for PR #726 (#46882192313/#46882192177/#46882192061) and PR #1132 (#52182532104/#52182532078; Commit Identity #52182532068). PostgreSQL/HTTP tests verify integer-minor-unit totals, exact source Order→Payment→Journal attribution, immutable correction versions, tenant/assignment authorization, idempotency, bounded export, privacy-safe projections and fail-closed missing policy. #503 remains the adopter-owned issuer/numbering/tax-policy release gate; no legal/tax defaults, production invoice issuance, filing or money movement is enabled."
   },
   {
     "id": "TRUST-005",
@@ -1850,9 +1850,9 @@
       "WF",
       "SEC"
     ],
-    "passes": false,
-    "verified_by": null,
-    "notes": "Added during full-product gap decomposition on 2026-11-23. not implemented or maintainer-accepted."
+    "passes": true,
+    "verified_by": "mojtaba-arvin",
+    "notes": "Added during full-product gap decomposition on 2026-11-23. not implemented or maintainer-accepted. Accepted 2026-12-31 after the full market-scoped commission/reward/penalty/coupon/credit rule lifecycle merged through PRs #548, #571, #576, #624, #638 and explicit non-cash expiry PR #704. PR #704 merged at 66e66525151d95fe373e71f149fb58c6bbf4e248 from exact head 7a661e47ff96ec19c6d171ab37666645fcb10608; exact-head CI #46828221785, Security #46828221776, Work Item Guard #46828221757 and Commit Identity #46828221803 passed. The implementation uses versioned/effective-dated rules, immutable approvals and snapshots, idempotent applications, explicit account mappings, balanced journals or non-cash entitlements, compensating reversals, append-only audit/outbox, and explicit `none` or `after_duration` expiry policy. Legacy NULL expiry remains no-expiry; no rate, commission, reward, penalty, coupon, credit or expiry default is inferred. No production provider or real-money movement is enabled."
   },
   {
     "id": "TRUST-008",

@@ -40,6 +40,7 @@ Explainable eligibility/ranking; broadcast/sequential/customer-choice; expiry/ti
 **DISP-004 status (2026-12-27):** core strategies and transactional reassignment shipped in merged PR #1112. The durable release-guard sequence is now on `main` in migrations 087–090. DISP-006 ranking in #331 remains Draft in PR #1113 and uses migration 091 after the merged 086–090 migrations; exact-head validation is pending.
 
 ### W5 — Payments, ledger and finance (M6)
+**Feature acceptance status (2026-12-31):** FIN-001–008 are maintainer-accepted for their provider-neutral repository capabilities. Escrow holds, payout/refund/chargeback case tracking, invoice/tax records and commission/credit rules are implemented and tested; no production provider or real-money movement is enabled. #503 remains the adopter-owned issuer/numbering/tax-policy release gate.
 Immutable balanced ledger; idempotent posting/replay/reversals; escrow/holds; commissions/rewards/penalties/credits; PSP adapters; payouts/refunds/chargebacks; invoices/tax/reconciliation; explainable payment fraud.
 **Gate:** property-based balance tests, duplicate/timeout/replay recovery, reconciliation and maintainer review of automated finance evidence. Real funds remain disabled until adopter/provider/legal approvals.
 
@@ -115,6 +116,6 @@ The branch-policy consistency fix PR #1131 merged at main SHA `4e88ca1401d0a2ade
 
 The Finance-owned invoice snapshot and tax-rule persistence contracts (#712/#720) are merged. The operator invoice HTTP boundary (#753 / PR #1132) is merged and verified on main at `817f6c2210b351e64564d9f18bbaeb6954540e61`, including PostgreSQL/browser/backup-restore E2E, Go Race Detection, production API image and CodeQL checks.
 
-Professional CRM request/read integration (#611) is in progress on `work/issue-611-execution` from that exact base. It reuses Finance-owned request persistence, limits professional access to the active, verified provider currently assigned to the exact order, and exposes immutable invoice snapshots/corrections as read-only. No tenant-wide Finance operator grants, migration or new permission identifiers are introduced.
+Professional CRM request/read integration (#611) merged through PR #726 at `0952bfb6105cf7ef3614adf7452bc1dac47ddd66`; Issue #611 is closed. It reuses Finance-owned request persistence, limits professional access to the active, verified provider currently assigned to the exact order, and exposes immutable invoice snapshots/corrections as read-only. No tenant-wide Finance operator grants, migration or new permission identifiers were introduced.
 
 **Release gate:** adopter-approved issuer/numbering/tax policy #503 remains absent. Missing policy or successful source attribution fails closed; this roadmap item does not authorize legal invoice issuance, tax defaults, production billing or real-money movement.
