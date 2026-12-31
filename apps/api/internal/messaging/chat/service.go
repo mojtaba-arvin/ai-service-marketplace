@@ -100,7 +100,7 @@ type Service struct {
 
 func NewService(store Store, orders OrderScopeResolver, filter *ContactFilter, retention RetentionPolicy) (*Service, error) {
 	if store == nil || orders == nil || filter == nil || retention.Duration <= 0 ||
-		strings.TrimSpace(retention.Version) == "" || retention.Version != strings.TrimSpace(retention.Version) {
+		strings.TrimSpace(retention.Version) == "" || retention.Version != strings.TrimSpace(retention.Version) || len(retention.Version) > 120 {
 		return nil, ErrChatUnavailable
 	}
 	return &Service{
@@ -184,8 +184,10 @@ func (s *Service) List(ctx context.Context, actor Actor, orderID, cursor string,
 }
 
 func (s *Service) authorize(ctx context.Context, actor Actor, orderID string) (OrderChatScope, error) {
-	if strings.TrimSpace(actor.TenantID) == "" || strings.TrimSpace(actor.IdentityID) == "" ||
-		(orderID == "") || (actor.Role != "customer" && actor.Role != "professional") {
+	if strings.TrimSpace(actor.TenantID) == "" || actor.TenantID != strings.TrimSpace(actor.TenantID) || len(actor.TenantID) > 120 ||
+		strings.TrimSpace(actor.IdentityID) == "" || actor.IdentityID != strings.TrimSpace(actor.IdentityID) || len(actor.IdentityID) > 120 ||
+		strings.TrimSpace(orderID) == "" || orderID != strings.TrimSpace(orderID) || len(orderID) > 120 ||
+		(actor.Role != "customer" && actor.Role != "professional") {
 		return OrderChatScope{}, ErrChatForbidden
 	}
 	scope, err := s.orders.ResolveOrderChatScope(ctx, actor, orderID)
@@ -253,13 +255,21 @@ func encodeCursor(message Message) string {
 }
 
 func decodeCursor(cursor string) (time.Time, string, error) {
+	if len(cursor) < 16 || len(cursor) > 256 {
+		return time.Time{}, "", ErrChatCursorInvalid
+	}
 	raw, err := base64.RawURLEncoding.DecodeString(cursor)
 	if err != nil {
 		return time.Time{}, "", ErrChatCursorInvalid
 	}
 	parts := strings.SplitN(string(raw), "|", 2)
-	if len(parts) != 2 || parts[1] == "" {
+	if len(parts) != 2 || len(parts[1]) != 32 {
 		return time.Time{}, "", ErrChatCursorInvalid
+	}
+	for _, r := range parts[1] {
+		if !(r >= '0' && r <= '9') && !(r >= 'a' && r <= 'f') {
+			return time.Time{}, "", ErrChatCursorInvalid
+		}
 	}
 	createdAt, err := time.Parse(time.RFC3339Nano, parts[0])
 	if err != nil || createdAt.IsZero() {
