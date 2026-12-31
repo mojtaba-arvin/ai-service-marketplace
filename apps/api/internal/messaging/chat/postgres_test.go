@@ -67,6 +67,22 @@ func newChatPostgresPool(t *testing.T) *pgxpool.Pool {
 		admin.Close()
 		t.Fatalf("apply order chat migration: %v", err)
 	}
+	if _, err := pool.Exec(ctx, `
+		CREATE TABLE outbox_events (
+			id bigserial PRIMARY KEY,
+			aggregate_type text NOT NULL,
+			aggregate_id text NOT NULL,
+			event_type text NOT NULL,
+			payload jsonb NOT NULL,
+			created_at timestamptz NOT NULL DEFAULT now(),
+			published_at timestamptz
+		)
+	`); err != nil {
+		pool.Close()
+		_, _ = admin.Exec(ctx, "DROP SCHEMA "+pgx.Identifier{schema}.Sanitize()+" CASCADE")
+		admin.Close()
+		t.Fatalf("create outbox fixture: %v", err)
+	}
 	if _, err := pool.Exec(ctx, "INSERT INTO phone_identities (id) VALUES ('customer-1'),('professional-1')"); err != nil {
 		pool.Close()
 		_, _ = admin.Exec(ctx, "DROP SCHEMA "+pgx.Identifier{schema}.Sanitize()+" CASCADE")
