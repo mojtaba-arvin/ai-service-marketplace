@@ -65,6 +65,7 @@ type Message struct {
 	ID                     string
 	TenantID               string
 	OrderID                string
+	OrderStateVersion      string
 	SenderIdentityID       string
 	SenderRole             string
 	ClientMessageID        string
@@ -82,7 +83,7 @@ type MessagePage struct {
 	NextCursor string
 }
 
-// Store owns message persistence and appends metadata-only audit events in the
+// Store owns message persistence and appends metadata-only access audit events in the
 // same transaction as each send or history read.
 type Store interface {
 	CreateMessage(ctx context.Context, actor Actor, message Message) (Message, bool, error)
@@ -132,10 +133,15 @@ func (s *Service) Send(ctx context.Context, actor Actor, orderID, clientMessageI
 	}
 	now := s.now().UTC()
 	sum := sha256.Sum256([]byte(body))
+	id := newMessageID()
+	if id == "" {
+		return Message{}, false, ErrChatUnavailable
+	}
 	message := Message{
-		ID:                     newMessageID(),
+		ID:                     id,
 		TenantID:               scope.TenantID,
 		OrderID:                scope.OrderID,
+		OrderStateVersion:      scope.StateVersion,
 		SenderIdentityID:       actor.IdentityID,
 		SenderRole:             actor.Role,
 		ClientMessageID:        clientMessageID,
@@ -144,6 +150,7 @@ func (s *Service) Send(ctx context.Context, actor Actor, orderID, clientMessageI
 		ContactRedacted:        filtered.Flagged,
 		RedactionReasons:       append([]string(nil), filtered.Reasons...),
 		RetentionPolicyVersion: s.retention.Version,
+		CreatedAt:              now,
 		ExpiresAt:              now.Add(s.retention.Duration),
 	}
 	if message.ExpiresAt.IsZero() || !message.ExpiresAt.After(now) {
@@ -234,7 +241,7 @@ func newMessageID() string {
 	var id [16]byte
 	if _, err := rand.Read(id[:]); err != nil {
 		// crypto/rand failure must fail closed; an empty ID is rejected by the
-		// database constraint rather than falling back to a predictable value.
+		// service rather than falling back to a predictable value.
 		return ""
 	}
 	return hex.EncodeToString(id[:])
