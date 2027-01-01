@@ -1045,7 +1045,7 @@ func (s *Store) ListMaintenanceContractsForIdentity(ctx context.Context, actorID
 		if errors.Is(err, pgx.ErrNoRows) { return nil, ErrMaintenanceContractNotFound }
 		return nil, err
 	}
-	if err = requireMaintenanceContractManager(actorRole); err != nil { return nil, err }
+	if err := requireMaintenanceContractManager(actorRole); err != nil { return nil, err }
 	rows, err := s.DB.Query(ctx, `
 		SELECT c.id,c.tenant_id,c.organization_id,c.contract_code,c.state,c.current_version_id,
 		       v.version_no,v.effective_from,v.effective_until,
