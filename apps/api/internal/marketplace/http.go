@@ -32,6 +32,7 @@ type Handler struct {
  InvoiceCorrectionEvidenceResolver InvoiceCorrectionEvidenceResolver
  Referrals ReferralAttributor
  Consent *consent.Service
+	ContactRelay *contact.Service
 	ProfessionalTracking professionalTrackingHTTPService
  NotificationPreferences notifications.TransactionalPreferenceStore
  TestModeRole Role
