@@ -31,7 +31,7 @@ func maintenanceContractTestTerms(now time.Time, marketCode string, entitlements
 	approvalRequired := false
 	return MaintenanceContractTerms{
 		EffectiveFrom: now.UTC().Truncate(time.Microsecond),
-		ServiceScope: []MaintenanceContractServiceScopeItem{{MarketCode: marketCode, ServiceCode: "home-cleaning", Description: "Scheduled maintenance and cleaning services"}},
+		ServiceScope: []MaintenanceContractServiceScope{{MarketCode: marketCode, ServiceCode: "home-cleaning", Description: "Scheduled maintenance and cleaning services"}},
 		Frequency: MaintenanceContractFrequency{Unit: "month", IntervalCount: 1, VisitsPerInterval: 2},
 		Entitlements: append([]ServicePackageEntitlement(nil), entitlements...),
 		Limits: []MaintenanceContractLimit{},
