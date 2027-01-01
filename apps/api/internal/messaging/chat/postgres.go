@@ -258,7 +258,7 @@ func (s *PostgresStore) listMessagesAfter(ctx context.Context, principal Princip
 }
 
 func consumeChatRateLimit(ctx context.Context, tx pgx.Tx, principal Principal, orderID, operation string, policy OperationRateLimit) error {
-	if !policy.valid() || (operation != "send" && operation != "read") { return ErrChatUnavailable }
+	if !(RateLimitPolicy{Send: policy, Read: policy}).valid() || (operation != "send" && operation != "read") { return ErrChatUnavailable }
 	// Expired windows are reclaimed in bounded batches without blocking active requests.
 	if _, err := tx.Exec(ctx, `
 		WITH expired AS (
