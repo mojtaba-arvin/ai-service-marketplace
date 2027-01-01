@@ -96,6 +96,8 @@ func (s *fakeStore) Complete(_ context.Context, reservation Reservation, provide
 		PolicyVersion: policy.Version, RetentionPolicyVersion: policy.RetentionPolicyVersion,
 		CustomerConsentPolicyVersion: reservation.CustomerConsentPolicyVersion,
 		ProfessionalConsentPolicyVersion: reservation.ProfessionalConsentPolicyVersion,
+		CustomerConsentPurpose: reservation.CustomerConsentPurpose,
+		ProfessionalConsentPurpose: reservation.ProfessionalConsentPurpose,
 		State: SessionActive, CreatedAt: reservation.CreatedAt,
 		ExpiresAt: providerSession.ExpiresAt, RetainUntil: reservation.RetainUntil,
 	}
