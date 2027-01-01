@@ -15,6 +15,7 @@ func TestServeMaintenanceContractsRouteMatching(t *testing.T) {
 		"/v1/organizations/org-1/maintenance-contracts/contract-1/approve",
 		"/v1/organizations/org-1/maintenance-contracts/contract-1/suspend",
 		"/v1/organizations/org-1/maintenance-contracts/contract-1/terminate",
+		"/v1/organizations/org-1/maintenance-contracts/contract-1/versions",
 		"/v1/organizations/org-1/maintenance-contracts/contract-1/versions/version-1",
 	} {
 		recorder := httptest.NewRecorder()
