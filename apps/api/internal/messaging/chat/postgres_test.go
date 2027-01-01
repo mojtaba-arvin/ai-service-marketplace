@@ -726,6 +726,17 @@ func TestPostgresChatRetentionCleanupDryRunPolicyBatchAndEvidence(t *testing.T) 
 	}
 	if err := pool.QueryRow(context.Background(), "SELECT count(*) FROM order_chat_retention_cleanup_runs").Scan(&runCount); err != nil { t.Fatal(err) }
 	if runCount != 5 { t.Fatalf("cleanup run evidence count=%d, want 5", runCount) }
+	var runID string
+	if err := pool.QueryRow(context.Background(), "SELECT run_id FROM order_chat_retention_cleanup_runs ORDER BY created_at DESC LIMIT 1").Scan(&runID); err != nil { t.Fatal(err) }
+	if _, err := pool.Exec(context.Background(), "UPDATE order_chat_retention_cleanup_runs SET has_more=true WHERE run_id=$1", runID); err == nil {
+		t.Fatal("cleanup run evidence allowed UPDATE")
+	}
+	if _, err := pool.Exec(context.Background(), "DELETE FROM order_chat_retention_cleanup_runs WHERE run_id=$1", runID); err == nil {
+		t.Fatal("cleanup run evidence allowed DELETE")
+	}
+	if _, err := pool.Exec(context.Background(), "TRUNCATE order_chat_retention_cleanup_runs"); err == nil {
+		t.Fatal("cleanup run evidence allowed TRUNCATE")
+	}
 }
 
 func TestPostgresChatRetentionCleanupConcurrentWorkersUseDisjointRows(t *testing.T) {
