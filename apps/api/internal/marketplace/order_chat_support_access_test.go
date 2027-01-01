@@ -83,19 +83,21 @@ func newOrderChatSupportAccessTestStore(t *testing.T) (*Store, *pgxpool.Pool) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := pool.Exec(ctx, `
-		INSERT INTO orders(id,tenant_id) VALUES('order-1','tenant-1');
-		INSERT INTO identity_memberships(id,identity_id,tenant_id,role,status) VALUES
-		 ('operator-membership','operator-1','tenant-1','operator','active'),
-		 ('support-membership','support-1','tenant-1','support','active');
-		INSERT INTO support_agents(tenant_id,identity_id,active) VALUES('tenant-1','support-1',true);
-		INSERT INTO operator_action_grants(id,tenant_id,identity_id,action) VALUES
-		 ('operator-chat-support-grant','tenant-1','operator-1','order_chat:support:grant');
-	`); err != nil {
-		pool.Close()
-		_, _ = admin.Exec(ctx, "DROP SCHEMA "+pgx.Identifier{schema}.Sanitize()+" CASCADE")
-		admin.Close()
-		t.Fatal(err)
+	for _, statement := range []string{
+		`INSERT INTO orders(id,tenant_id) VALUES('order-1','tenant-1')`,
+		`INSERT INTO identity_memberships(id,identity_id,tenant_id,role,status) VALUES
+			 ('operator-membership','operator-1','tenant-1','operator','active'),
+			 ('support-membership','support-1','tenant-1','support','active')`,
+		`INSERT INTO support_agents(tenant_id,identity_id,active) VALUES('tenant-1','support-1',true)`,
+		`INSERT INTO operator_action_grants(id,tenant_id,identity_id,action) VALUES
+			 ('operator-chat-support-grant','tenant-1','operator-1','order_chat:support:grant')`,
+	} {
+		if _, err := pool.Exec(ctx, statement); err != nil {
+			pool.Close()
+			_, _ = admin.Exec(ctx, "DROP SCHEMA "+pgx.Identifier{schema}.Sanitize()+" CASCADE")
+			admin.Close()
+			t.Fatal(err)
+		}
 	}
 	t.Cleanup(func() {
 		pool.Close()
