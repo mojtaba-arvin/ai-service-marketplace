@@ -216,6 +216,14 @@ func (r *OrderContactRelayRepository) ReportAbuse(ctx context.Context, principal
 		return contact.Session{}, "", contact.ErrForbidden
 	}
 	if record.Session.State == contact.SessionRevoked || record.Session.State == contact.SessionExpired {
+		if err := r.consumeRateLimitTx(ctx, tx, principal.TenantID, orderID, principal.IdentityID, "abuse", r.Policy, now); err != nil {
+			return contact.Session{}, "", err
+		}
+		if err := r.appendEvent(ctx, tx, principal.TenantID, orderID, sessionID,
+			principal.IdentityID, orderContactRelayOtherParticipant(record.Session, principal.IdentityID), "abuse_reported", reasonCode, "",
+			record.Session.PolicyVersion, record.Session.RetentionPolicyVersion, "", now, record.Session.RetainUntil); err != nil {
+			return contact.Session{}, "", err
+		}
 		return record.Session, "", tx.Commit(ctx)
 	}
 	if record.Session.State == contact.SessionPending || record.Session.State == contact.SessionFailed {
