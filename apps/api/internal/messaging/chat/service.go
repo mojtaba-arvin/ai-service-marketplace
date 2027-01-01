@@ -48,6 +48,7 @@ type OrderChatScope struct {
 	OrderID                string
 	CustomerIdentityID     string
 	ProfessionalIdentityID string
+	SupportIdentityID      string
 	ActorRole              string
 	StateVersion           string
 	CanRead                bool
@@ -312,15 +313,15 @@ func validateOrderChatScope(principal Principal, orderID string, scope OrderChat
 	}
 	switch scope.ActorRole {
 	case "customer":
-		if scope.CustomerIdentityID != principal.IdentityID || scope.SupportAccessGrantID != "" {
+		if scope.CustomerIdentityID != principal.IdentityID || scope.SupportIdentityID != "" || scope.SupportAccessGrantID != "" {
 			return ErrChatForbidden
 		}
 	case "professional":
-		if scope.ProfessionalIdentityID != principal.IdentityID || scope.SupportAccessGrantID != "" {
+		if scope.ProfessionalIdentityID != principal.IdentityID || scope.SupportIdentityID != "" || scope.SupportAccessGrantID != "" {
 			return ErrChatForbidden
 		}
 	case "support":
-		if scope.SupportAccessGrantID == "" {
+		if scope.SupportIdentityID != principal.IdentityID || scope.SupportAccessGrantID == "" {
 			return ErrChatForbidden
 		}
 	default:
