@@ -64,6 +64,7 @@ type MaintenanceContractPriceBasis struct {
 	AmountMinor int64 `json:"amount_minor,omitempty"`
 	PackageVersionID string `json:"package_version_id,omitempty"`
 	PackageID string `json:"package_id,omitempty"`
+	PriceMenuID string `json:"price_menu_id,omitempty"`
 	PackageVersionNo int `json:"package_version_no,omitempty"`
 	PriceVersionID string `json:"price_version_id,omitempty"`
 	BillingIntervalUnit string `json:"billing_interval_unit,omitempty"`
@@ -269,14 +270,14 @@ func normalizeMaintenanceContractTerms(in MaintenanceContractTerms) (Maintenance
 	switch in.PriceBasis.Kind {
 	case "fixed_amount":
 		if ValidateAmount(in.PriceBasis.AmountMinor, in.PriceBasis.Currency) != nil ||
-			in.PriceBasis.PackageVersionID != "" || in.PriceBasis.PackageID != "" ||
+			in.PriceBasis.PackageVersionID != "" || in.PriceBasis.PackageID != "" || in.PriceBasis.PriceMenuID != "" ||
 			in.PriceBasis.PackageVersionNo != 0 || in.PriceBasis.PriceVersionID != "" ||
 			in.PriceBasis.BillingIntervalUnit != "" || in.PriceBasis.BillingIntervalCount != 0 {
 			return in, ErrMaintenanceContractInput
 		}
 	case "service_package_version":
 		if in.PriceBasis.PackageVersionID == "" || in.PriceBasis.AmountMinor != 0 ||
-			in.PriceBasis.Currency != "" || in.PriceBasis.PackageID != "" ||
+			in.PriceBasis.Currency != "" || in.PriceBasis.PackageID != "" || in.PriceBasis.PriceMenuID != "" ||
 			in.PriceBasis.PackageVersionNo != 0 || in.PriceBasis.PriceVersionID != "" ||
 			in.PriceBasis.BillingIntervalUnit != "" || in.PriceBasis.BillingIntervalCount != 0 {
 			return in, ErrMaintenanceContractInput
@@ -442,7 +443,8 @@ func appendMaintenanceContractDomainEventTx(ctx context.Context, tx pgx.Tx, tena
 	})
 }
 
-func resolveMaintenanceContractPriceBasisTx(ctx context.Context, tx pgx.Tx, basis MaintenanceContractPriceBasis, scope []MaintenanceContractServiceScopeItem) (MaintenanceContractPriceBasis, error) {
+func resolveMaintenanceContractPriceBasisTx(ctx context.Context, tx pgx.Tx, terms MaintenanceContractTerms) (MaintenanceContractPriceBasis, error) {
+	basis := terms.PriceBasis
 	if basis.Kind == "fixed_amount" {
 		return basis, nil
 	}
@@ -457,13 +459,20 @@ func resolveMaintenanceContractPriceBasisTx(ctx context.Context, tx pgx.Tx, basi
 		return MaintenanceContractPriceBasis{}, ErrServicePackageVersionConflict
 	}
 	matched := false
-	for _, item := range scope {
+	for _, item := range terms.ServiceScope {
 		if item.MarketCode == version.MarketCode && item.ServiceCode == version.ServiceCode {
 			matched = true
 			break
 		}
 	}
-	if !matched {
+	if !matched || terms.Frequency.Unit != version.BillingIntervalUnit || terms.Frequency.IntervalCount != version.BillingIntervalCount {
+		return MaintenanceContractPriceBasis{}, ErrMaintenanceContractInput
+	}
+	contractEntitlementsHash, err := serviceHash(terms.Entitlements)
+	if err != nil { return MaintenanceContractPriceBasis{}, err }
+	packageEntitlementsHash, err := serviceHash(version.Entitlements)
+	if err != nil { return MaintenanceContractPriceBasis{}, err }
+	if !bytes.Equal(contractEntitlementsHash, packageEntitlementsHash) {
 		return MaintenanceContractPriceBasis{}, ErrMaintenanceContractInput
 	}
 	return MaintenanceContractPriceBasis{
@@ -472,6 +481,7 @@ func resolveMaintenanceContractPriceBasisTx(ctx context.Context, tx pgx.Tx, basi
 		AmountMinor: version.AmountMinor,
 		PackageVersionID: version.ID,
 		PackageID: version.PackageID,
+		PriceMenuID: version.PriceMenuID,
 		PackageVersionNo: version.VersionNo,
 		PriceVersionID: version.PriceVersionID,
 		BillingIntervalUnit: version.BillingIntervalUnit,
@@ -751,7 +761,7 @@ func (s *Store) CreateMaintenanceContract(ctx context.Context, actorID, tenantID
 	if err = validateMaintenanceContractScopeTx(ctx, tx, terms.ServiceScope); err != nil { return MaintenanceContractCommandResult{}, err }
 	properties, err := loadActiveMaintenanceContractPropertiesTx(ctx, tx, tenantID, organizationID, propertyIDs, terms.ServiceScope)
 	if err != nil { return MaintenanceContractCommandResult{}, err }
-	terms.PriceBasis, err = resolveMaintenanceContractPriceBasisTx(ctx, tx, terms.PriceBasis, terms.ServiceScope)
+	terms.PriceBasis, err = resolveMaintenanceContractPriceBasisTx(ctx, tx, terms)
 	if err != nil { return MaintenanceContractCommandResult{}, err }
 
 	contractID, err := newID()
