@@ -19,6 +19,13 @@ func applyMaintenanceContractTestMigrations(t *testing.T, ctx context.Context, p
 		t.Fatalf("seed catalog operator: %v", err)
 	}
 	for _, name := range []string{"024_organizations_properties.sql", "105_maintenance_contracts.sql"} {
+		if name == "105_maintenance_contracts.sql" {
+			var alreadyApplied bool
+			if err := pool.QueryRow(ctx, "SELECT to_regclass('maintenance_contracts') IS NOT NULL").Scan(&alreadyApplied); err != nil {
+				t.Fatalf("check maintenance contract migration state: %v", err)
+			}
+			if alreadyApplied { continue }
+		}
 		raw, readErr := os.ReadFile(filepath.Join("..", "..", "migrations", name))
 		if readErr != nil { t.Fatalf("read %s: %v", name, readErr) }
 		if _, err := execMigrationScript(ctx, pool, raw); err != nil {
