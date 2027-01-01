@@ -5,6 +5,8 @@
 **Live branches:** `main`; `work/issue-1208-execution` (the only non-default ref). The #1203 implementation branch was deleted after PR #1205 merged.  
 **MSG-004 PR state:** PR #1205 is merged and terminal. PR #1209 for Issue #1208 is open with Auto Merge (`rebase`) enabled. The latest PR commit is under CI/Security validation after the initial test-harness fixes. Exact-head and post-merge verification remain pending.
 
+**Queued MSG-004 child work:** #1210 (per-order/per-identity rate limits) and #1211 (policy-bound retention cleanup) are created with branch/base reservations. They are queued behind #1208 because they will touch shared chat paths; no duplicate execution branches have been created.
+
 ## Active exclusive allocation
 
 - Parent: #298 (tracking-only; no worker branch).
