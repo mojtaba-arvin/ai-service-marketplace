@@ -2090,3 +2090,13 @@ All implementation and acceptance branches listed above were deleted automatical
 - After Support grant revocation, history and send must return `ErrChatForbidden` before quota evaluation. Persisted counters remain exactly one for Support, Customer and Professional.
 - Exact-head CI #53131797357 / Security #53131797450 passed. Post-merge main CI #53132204825 / Security #53132204789 passed. GitHub automatically deleted `work/issue-1214-execution`.
 - This remains test-only: no production code, migration, route, OpenAPI contract or feature acceptance field changed. MSG-004 remains unaccepted.
+
+
+## 2027-01-01 — B2B-004A maintenance contract management (#292) — implementation in progress
+
+- Post-merge main for the preceding trust/relay slice is verified at `0eaa2caa15159978ca640e2992c990ae2b78006c`; all post-merge CI/Security checks passed. Issue #322 remains open for real provider and adopter-approved policy prerequisites.
+- Allocated the next shared migration slot through coordinator #232: migration `105_maintenance_contracts.sql`, runner registration, OpenAPI contract and B2B specification. Branch `work/issue-292-execution`, base `main` at the verified SHA above.
+- Added tenant/organization-scoped contract, immutable revision, property snapshot, approval, audit and idempotency-command tables with deferred version/property guards and append-only history triggers.
+- Implemented the first service/store and HTTP API slice. Owners/admins are the only mutation roles; managers are read-only; active tenant and organization memberships are revalidated on every request.
+- Terms are explicit: service scope, frequency, entitlements, limits, approval requirements, fixed or published-package-version price basis, cancellation clause and renewal clause. No legal, tax, pricing, renewal or approval defaults are inferred. Package-based pricing snapshots the immutable published package version.
+- No recurring order scheduling, payment capture, invoicing or ledger posting is part of this slice. CI and PostgreSQL contract tests remain pending before PR completion or feature acceptance.
