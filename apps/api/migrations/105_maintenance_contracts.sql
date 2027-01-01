@@ -272,7 +272,7 @@ BEGIN
             (OLD.state = 'draft' AND NEW.state IN ('pending_approval','active','terminated'))
             OR (OLD.state = 'pending_approval' AND NEW.state IN ('active','terminated'))
             OR (OLD.state = 'active' AND NEW.state IN ('pending_approval','suspended','terminated'))
-            OR (OLD.state = 'suspended' AND NEW.state IN ('active','pending_approval','terminated'))
+            OR (OLD.state = 'suspended' AND NEW.state = 'terminated')
         ) THEN
             RAISE EXCEPTION 'invalid maintenance contract state transition';
         END IF;
