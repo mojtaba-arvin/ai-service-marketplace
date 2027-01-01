@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 	"unicode"
@@ -18,6 +19,7 @@ var (
 	ErrProviderUnavailable  = errors.New("contact relay provider is unavailable")
 	ErrConflict              = errors.New("contact relay idempotency conflict")
 	ErrRateLimited           = errors.New("contact relay rate limit exceeded")
+	ErrActiveSessionLimit    = errors.New("contact relay active session limit reached")
 	ErrDisclosureUnavailable = errors.New("direct contact disclosure is unavailable")
 )
 
@@ -47,6 +49,8 @@ type Principal struct {
 type OrderScope struct {
 	TenantID                  string
 	OrderID                   string
+	MarketID                  string
+	Locale                    string
 	OrderState                string
 	StateVersion              string
 	CustomerIdentityID        string
@@ -68,6 +72,8 @@ type Policy struct {
 	RetentionPolicyVersion          string
 	CustomerConsentPolicyVersion     string
 	ProfessionalConsentPolicyVersion string
+	CustomerConsentPurpose           string
+	ProfessionalConsentPurpose       string
 	DisclosurePolicyVersion          string
 	DisclosureReasonCodes            []string
 	RevocationReasonCodes            []string
@@ -85,6 +91,7 @@ type Policy struct {
 func (p Policy) valid() bool {
 	if !validIdentifier(p.Version) || !validIdentifier(p.RetentionPolicyVersion) ||
 		!validIdentifier(p.CustomerConsentPolicyVersion) || !validIdentifier(p.ProfessionalConsentPolicyVersion) ||
+		!validIdentifier(p.CustomerConsentPurpose) || !validIdentifier(p.ProfessionalConsentPurpose) ||
 		(p.AllowDirectDisclosure && (!validIdentifier(p.DisclosurePolicyVersion) || len(p.DisclosureReasonCodes) == 0)) ||
 		p.SessionTTL <= 0 || p.RetentionDuration < p.SessionTTL ||
 		p.RateLimitCount < 1 || p.RateLimitWindow <= 0 ||
@@ -222,6 +229,7 @@ type Provider interface {
 type SessionState string
 
 const (
+	SessionPending           SessionState = "pending"
 	SessionActive            SessionState = "active"
 	SessionRevocationPending SessionState = "revocation_pending"
 	SessionRevoked           SessionState = "revoked"
@@ -235,6 +243,10 @@ type Session struct {
 	ID                     string
 	TenantID               string
 	OrderID                string
+	MarketID               string
+	Locale                 string
+	OrderState             string
+	StateVersion           string
 	InitiatorIdentityID    string
 	TargetIdentityID       string
 	Channel                Channel
@@ -243,6 +255,8 @@ type Session struct {
 	RetentionPolicyVersion          string
 	CustomerConsentPolicyVersion     string
 	ProfessionalConsentPolicyVersion string
+	CustomerConsentPurpose           string
+	ProfessionalConsentPurpose       string
 	State                  SessionState
 	CreatedAt              time.Time
 	ExpiresAt              time.Time
@@ -251,9 +265,15 @@ type Session struct {
 }
 
 type Reservation struct {
-	ID                     string
-	TenantID               string
-	OrderID                string
+	ID                          string
+	TenantID                    string
+	OrderID                     string
+	MarketID                    string
+	Locale                      string
+	OrderState                  string
+	StateVersion                string
+	CustomerConsentPurpose      string
+	ProfessionalConsentPurpose  string
 	InitiatorIdentityID    string
 	TargetIdentityID       string
 	Channel                Channel
@@ -273,7 +293,9 @@ type Store interface {
 	// Reserve must atomically enforce idempotency, per-principal rate limits,
 	// MaxActiveSessionsPerOrder, and retention metadata. It must persist metadata only.
 	Reserve(context.Context, Reservation, Policy) (Reservation, bool, error)
-	// Complete persists only the provider session reference, masked address, and policy metadata.
+	// Complete must revalidate order state, participants and both current consent
+// grants in the same transaction that activates the session. It persists only
+// the provider session reference, masked address and policy metadata.
 	Complete(context.Context, Reservation, ProviderSession, Policy) (Session, error)
 	Fail(context.Context, Reservation, string) error
 	// BeginRevoke must authorize the original session participant even after consent or order access changes.
@@ -316,7 +338,9 @@ type DisclosureRecord struct {
 	GrantID          string
 	PolicyVersion           string
 	DisclosurePolicyVersion string
+	RetentionPolicyVersion  string
 	At                      time.Time
+	RetainUntil             time.Time
 }
 
 type Disclosure struct {
@@ -358,10 +382,14 @@ func (s *Service) Start(ctx context.Context, principal Principal, orderID string
 		return Session{}, false, ErrInvalid
 	}
 	scope, err := s.resolver.ResolveOrderContactScope(ctx, principal, orderID)
+	if errors.Is(err, ErrUnavailable) || errors.Is(err, ErrConsentRequired) {
+		return Session{}, false, err
+	}
 	if err != nil || !authorizedParticipant(scope, principal, orderID) {
 		return Session{}, false, ErrForbidden
 	}
-	if !s.policy.allowsState(scope.OrderState) || scope.StateVersion == "" {
+	if !validIdentifier(scope.MarketID) || !validIdentifier(scope.Locale) ||
+		!s.policy.allowsState(scope.OrderState) || scope.StateVersion == "" {
 		return Session{}, false, ErrForbidden
 	}
 	if !scope.CustomerConsentActive || !scope.ProfessionalConsentActive ||
@@ -372,17 +400,21 @@ func (s *Service) Start(ctx context.Context, principal Principal, orderID string
 
 	fromAddress, toAddress, targetID := participantAddresses(scope, principal.IdentityID)
 	if !validContactAddress(fromAddress) || !validContactAddress(toAddress) || sameContactAddress(fromAddress, toAddress) {
-		return Session{}, false, ErrUnavailable
+		return Session{}, false, fmt.Errorf("%w: resolved participant contact addresses failed validation", ErrUnavailable)
 	}
 	now := s.now().UTC().Truncate(time.Microsecond)
 	expiresAt := now.Add(s.policy.SessionTTL)
 	retainUntil := now.Add(s.policy.RetentionDuration)
 	if !expiresAt.After(now) || !retainUntil.After(now) {
-		return Session{}, false, ErrUnavailable
+		return Session{}, false, fmt.Errorf("%w: relay expiry or retention window is invalid", ErrUnavailable)
 	}
-	hash := requestHash(scope, principal.IdentityID, targetID, channel, s.policy.Version)
+	hash := requestHash(scope, principal.IdentityID, targetID, channel, s.policy)
 	reservation := Reservation{
 		TenantID: principal.TenantID, OrderID: orderID,
+		MarketID: scope.MarketID, Locale: scope.Locale,
+		OrderState: scope.OrderState, StateVersion: scope.StateVersion,
+		CustomerConsentPurpose: s.policy.CustomerConsentPurpose,
+		ProfessionalConsentPurpose: s.policy.ProfessionalConsentPurpose,
 		InitiatorIdentityID: principal.IdentityID, TargetIdentityID: targetID,
 		Channel: channel, PolicyVersion: s.policy.Version,
 		RetentionPolicyVersion: s.policy.RetentionPolicyVersion,
@@ -422,12 +454,12 @@ func (s *Service) Start(ctx context.Context, principal Principal, orderID string
 	if err != nil {
 		_ = s.provider.RevokeRelay(ctx, providerSession.ID)
 		_ = s.store.Fail(ctx, saved, "persistence_failed")
-		return Session{}, false, ErrUnavailable
+		return Session{}, false, fmt.Errorf("%w: persist relay session: %v", ErrUnavailable, err)
 	}
 	if !validSession(session, saved, providerSession, s.policy) {
 		_ = s.provider.RevokeRelay(ctx, providerSession.ID)
 		_ = s.store.Fail(ctx, saved, "persistence_contract_invalid")
-		return Session{}, false, ErrUnavailable
+		return Session{}, false, fmt.Errorf("%w: persisted relay session failed contract validation", ErrUnavailable)
 	}
 	return session, false, nil
 }
@@ -552,7 +584,9 @@ func (s *Service) Disclose(ctx context.Context, principal Principal, orderID, ta
 		TenantID: authorization.TenantID, OrderID: authorization.OrderID,
 		ActorIdentityID: authorization.ActorIdentityID, TargetIdentityID: authorization.TargetIdentityID,
 		ReasonCode: authorization.ReasonCode, GrantID: authorization.GrantID,
-		PolicyVersion: s.policy.Version, DisclosurePolicyVersion: s.policy.DisclosurePolicyVersion, At: now,
+		PolicyVersion: s.policy.Version, DisclosurePolicyVersion: s.policy.DisclosurePolicyVersion,
+		RetentionPolicyVersion: s.policy.RetentionPolicyVersion, At: now,
+		RetainUntil: now.Add(s.policy.RetentionDuration),
 	}
 	if err := s.store.RecordDisclosure(ctx, record); err != nil {
 		return Disclosure{}, ErrUnavailable
@@ -582,12 +616,16 @@ func validProviderSession(session ProviderSession, fromAddress, toAddress string
 
 func validSession(session Session, reservation Reservation, providerSession ProviderSession, policy Policy) bool {
 	return validIdentifier(session.ID) && session.TenantID == reservation.TenantID &&
-		session.OrderID == reservation.OrderID && session.InitiatorIdentityID == reservation.InitiatorIdentityID &&
+		session.OrderID == reservation.OrderID && session.MarketID == reservation.MarketID &&
+		session.Locale == reservation.Locale && session.OrderState == reservation.OrderState &&
+		session.StateVersion == reservation.StateVersion && session.InitiatorIdentityID == reservation.InitiatorIdentityID &&
 		session.TargetIdentityID == reservation.TargetIdentityID && session.Channel == reservation.Channel &&
 		session.MaskedAddress == providerSession.MaskedAddress && session.PolicyVersion == policy.Version &&
 		session.RetentionPolicyVersion == policy.RetentionPolicyVersion &&
 		session.CustomerConsentPolicyVersion == reservation.CustomerConsentPolicyVersion &&
-		session.ProfessionalConsentPolicyVersion == reservation.ProfessionalConsentPolicyVersion && session.State == SessionActive &&
+		session.ProfessionalConsentPolicyVersion == reservation.ProfessionalConsentPolicyVersion &&
+		session.CustomerConsentPurpose == reservation.CustomerConsentPurpose &&
+		session.ProfessionalConsentPurpose == reservation.ProfessionalConsentPurpose && session.State == SessionActive &&
 		session.ExpiresAt.Equal(providerSession.ExpiresAt) && session.RetainUntil.Equal(reservation.RetainUntil) && !session.RetainUntil.Before(session.ExpiresAt) &&
 		session.CreatedAt.Equal(reservation.CreatedAt)
 }
@@ -656,9 +694,12 @@ func validIdempotencyKey(value string) bool {
 	return true
 }
 
-func requestHash(scope OrderScope, initiatorID string, targetID string, channel Channel, policyVersion string) string {
+func requestHash(scope OrderScope, initiatorID string, targetID string, channel Channel, policy Policy) string {
 	value := strings.Join([]string{
-		scope.TenantID, scope.OrderID, scope.StateVersion, initiatorID, targetID, string(channel), policyVersion,
+		scope.TenantID, scope.OrderID, scope.MarketID, scope.Locale, scope.OrderState, scope.StateVersion,
+		initiatorID, targetID, string(channel), policy.Version, policy.RetentionPolicyVersion,
+		policy.CustomerConsentPurpose, policy.CustomerConsentPolicyVersion,
+		policy.ProfessionalConsentPurpose, policy.ProfessionalConsentPolicyVersion,
 	}, "\x00")
 	sum := sha256.Sum256([]byte(value))
 	return hex.EncodeToString(sum[:])

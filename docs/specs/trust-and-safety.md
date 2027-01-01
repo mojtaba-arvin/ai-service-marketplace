@@ -1,7 +1,7 @@
 # M7 and M9 — Trust, Safety and Support Specification
 
 **Feature IDs:** TRUST-001–TRUST-004, SUP-001–SUP-004  
-**Status:** SUP-001 support case lifecycle and SUP-002 append-only support action audit are implemented and maintainer-accepted via Issue #1020 (2026-12-26). SUP-003 implementation is merged in PR #1136 at `9351530c55228b1b041b1c13e43b670658b0d2c7` and maintainer-accepted in PR #1200 after exact-head and post-merge CI/Security passed. SUP-004 module-private escalation service PR #582, shared PostgreSQL policy/candidate/team/audit/outbox/approval integration #591 / PR #645, provider delivery/retry #245 / PR #1057, and operator-raised request integration PR #1141 are merged on main. The endpoint and dedicated request grant are implemented; SUP-004 is maintainer-accepted in PR #1200 after exact-head and post-merge CI/Security passed. TRUST-002 incident intake/reviewer workflow, private evidence upload/retrieval, and separately authorized retention/legal-hold management are implemented; retryable byte deletion, backup coordination and operational recovery remain incomplete. TRUST-008 credential-review integration is implemented on PR #1108 and awaits exact-head CI and merge; implementation merge is not feature acceptance. AI-007 Support Copilot is maintainer-accepted in PR #1200 as an API-only advisory capability with disabled-by-default external inference and no mutation tools. Dispute workflow and privacy-contact capabilities remain incomplete.
+**Status:** SUP-001 support case lifecycle and SUP-002 append-only support action audit are implemented and maintainer-accepted via Issue #1020 (2026-12-26). SUP-003 implementation is merged in PR #1136 at `9351530c55228b1b041b1c13e43b670658b0d2c7` and maintainer-accepted in PR #1200 after exact-head and post-merge CI/Security passed. SUP-004 module-private escalation service PR #582, shared PostgreSQL policy/candidate/team/audit/outbox/approval integration #591 / PR #645, provider delivery/retry #245 / PR #1057, and operator-raised request integration PR #1141 are merged on main. The endpoint and dedicated request grant are implemented; SUP-004 is maintainer-accepted in PR #1200 after exact-head and post-merge CI/Security passed. TRUST-002 incident intake/reviewer workflow, private evidence upload/retrieval, and separately authorized retention/legal-hold management are implemented; retryable byte deletion, backup coordination and operational recovery remain incomplete. TRUST-008 credential-review integration is implemented on PR #1108 and awaits exact-head CI and merge; implementation merge is not feature acceptance. AI-007 Support Copilot is maintainer-accepted in PR #1200 as an API-only advisory capability with disabled-by-default external inference and no mutation tools. Dispute workflow remains incomplete. TRUST-004 has a provider-neutral implementation in PR #1223, but production acceptance is pending a production provider adapter and approved current customer/professional consent policies.
 
 ## Ownership
 
@@ -97,7 +97,7 @@ Every result sets `requires_human_adjudication=true`. AI cannot determine liabil
 
 - Complete exact-head verification of the current-main #318 deletion/recovery replacement, backup-expiry coordination and coordinated restore rehearsal; execute and verify the offline-gated key re-encryption utility before retiring historical keys. Live-object deletion and fingerprint-only orphan inventory are implemented in code; orphan detection is not orphan cleanup. Do not infer backup erasure or invent a universal retention duration.
 - Define dispute states, roles, evidence access, appeal and resolution authority before implementing TRUST-003.
-- Define contact relay, disclosure controls, abuse reporting and retention before implementing TRUST-004.
+- TRUST-004 implementation is in PR #1223: provider-neutral masked relay, dual-purpose consent, transactional scope revalidation, metadata-only audit and retention cleanup. Acceptance still requires a production provider adapter and approved consent/policy configuration.
 - Complete backup-expiry coordination; prove operational encryption-key rotation/restore and scanner/storage failure recovery. Live-object deletion remains distinct from backup erasure. Do not infer that expiry deleted bytes or that legal hold is operational.
 
 
@@ -140,3 +140,23 @@ Tracking: [#307](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/
 Tracking: [#309](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/309); implementation PR #1145 and maintainer acceptance PR #1200 are merged. The feature record remains owned by the M14 AI backlog and Issue #18.
 
 Support Copilot is advisory only. It may read an authorized case through the support module boundary and retrieve approved SUP-003 revisions for the authenticated tenant/market/locale. It must redact PII/secrets before model invocation, validate citations against exact retrieved revisions, and record redacted-input provenance. It has no write tools and cannot resolve/close cases, assign agents, alter priority/SLA, publish knowledge, trigger escalation or notify customers. Every consequential action remains a separate operator-approved domain command with its own authorization, reason and immutable audit. Redaction/retrieval/model/schema/citation failure returns abstain/unavailable rather than ungrounded text. Golden evaluations cover prompt injection, authority escalation, sensitive data leakage, unsupported claims, stale citations and malformed output.
+
+
+## TRUST-004 — Privacy-preserving order contact relay
+
+Issue #322 is implemented as a provider-neutral, fail-closed integration. The API exposes:
+
+- `POST /v1/orders/{order_id}/contact-relay/sessions` to create a short-lived voice, SMS or email relay.
+- `POST /v1/orders/{order_id}/contact-relay/sessions/{session_id}/revoke` to revoke a participant's relay.
+- `POST /v1/orders/{order_id}/contact-relay/sessions/{session_id}/abuse` to report abuse and initiate revocation.
+
+The order-scope resolver binds the current customer and assigned professional to the same tenant, the order's active lifecycle state, market default locale, lifecycle-audit version and both phone-identity contact versions. The database revalidates the order, participants, contact versions and both consent grants inside the reservation and activation transactions. A phone-number change or consent revocation between reservation and provider activation causes activation to fail and the provider session to be revoked.
+
+Consent is purpose-specific:
+
+- `order_contact_relay_customer` requires customer-explicit consent.
+- `order_contact_relay_professional` requires professional-explicit consent and an active professional membership.
+
+Migration 104 adds private relay-session metadata, rate-limit buckets, append-only metadata-only events and a database-managed contact-version counter. The store persists only the provider session reference, masked address, policy/consent provenance and retention metadata; raw participant contact addresses and provider credentials are not persisted. The application runs periodic retention cleanup, and event deletion is allowed only inside the retention-cleanup transaction.
+
+**Deployment status:** the provider-neutral service, storage, resolver, consent revalidation, HTTP contract and cleanup path are implemented in PR #1223. The production API deliberately leaves the service disabled and returns 503 because no production masked-relay provider adapter or approved current customer/professional consent policies are configured in this repository. No direct-contact fallback, provider credentials, consent wording or retention period is invented. TRUST-004 is not accepted until those prerequisites are configured and provider contract tests pass.

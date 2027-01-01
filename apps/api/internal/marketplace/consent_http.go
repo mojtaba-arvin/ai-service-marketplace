@@ -106,7 +106,7 @@ func (h *Handler) consentActorForPurpose(r *http.Request, purpose string) (conse
 		return consent.Actor{}, consent.ErrInvalidRequest
 	}
 	role := RoleCustomer
-	if purpose == consent.PurposeProfessionalLocationTracking {
+	if purpose == consent.PurposeProfessionalLocationTracking || purpose == consent.PurposeOrderContactRelayProfessional {
 		role = RoleProfessional
 	}
 	if h.TestMode {

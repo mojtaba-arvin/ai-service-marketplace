@@ -89,11 +89,15 @@ func (s *fakeStore) Complete(_ context.Context, reservation Reservation, provide
 	}
 	s.session = Session{
 		ID: "session-1", TenantID: reservation.TenantID, OrderID: reservation.OrderID,
+		MarketID: reservation.MarketID, Locale: reservation.Locale,
+		OrderState: reservation.OrderState, StateVersion: reservation.StateVersion,
 		InitiatorIdentityID: reservation.InitiatorIdentityID, TargetIdentityID: reservation.TargetIdentityID,
 		Channel: reservation.Channel, MaskedAddress: providerSession.MaskedAddress,
 		PolicyVersion: policy.Version, RetentionPolicyVersion: policy.RetentionPolicyVersion,
 		CustomerConsentPolicyVersion: reservation.CustomerConsentPolicyVersion,
 		ProfessionalConsentPolicyVersion: reservation.ProfessionalConsentPolicyVersion,
+		CustomerConsentPurpose: reservation.CustomerConsentPurpose,
+		ProfessionalConsentPurpose: reservation.ProfessionalConsentPurpose,
 		State: SessionActive, CreatedAt: reservation.CreatedAt,
 		ExpiresAt: providerSession.ExpiresAt, RetainUntil: reservation.RetainUntil,
 	}
@@ -158,6 +162,8 @@ func testPolicy() Policy {
 		Version: "relay-policy-v1", RetentionPolicyVersion: "relay-retention-v1",
 		CustomerConsentPolicyVersion: "customer-contact-consent-v1",
 		ProfessionalConsentPolicyVersion: "professional-contact-consent-v1",
+		CustomerConsentPurpose: "order_contact_relay_customer",
+		ProfessionalConsentPurpose: "order_contact_relay_professional",
 		SessionTTL: 5 * time.Minute, RetentionDuration: 30 * 24 * time.Hour,
 		AllowedOrderStates: []string{"ACCEPTED", "IN_PROGRESS"},
 		AllowedChannels: []Channel{ChannelVoice, ChannelSMS, ChannelEmail},
@@ -169,7 +175,8 @@ func testPolicy() Policy {
 
 func testScope() OrderScope {
 	return OrderScope{
-		TenantID: "tenant-1", OrderID: "order-1", OrderState: "ACCEPTED", StateVersion: "ACCEPTED:17",
+		TenantID: "tenant-1", OrderID: "order-1", MarketID: "OM", Locale: "en",
+		OrderState: "ACCEPTED", StateVersion: "ACCEPTED:17",
 		CustomerIdentityID: "customer-1", ProfessionalIdentityID: "professional-1",
 		CustomerContactAddress: "+96890000001", ProfessionalContactAddress: "+96890000002",
 		CustomerConsentActive: true, ProfessionalConsentActive: true,
@@ -281,7 +288,10 @@ func TestStartUsesMaskedProviderAndPersistsOnlyPolicyMetadata(t *testing.T) {
 			t.Fatalf("client session leaked private contact/provider value %q", secret)
 		}
 	}
-	if store.policy.RetentionPolicyVersion != "relay-retention-v1" || store.policy.RetentionDuration <= 0 {
+	if store.policy.RetentionPolicyVersion != "relay-retention-v1" || store.policy.RetentionDuration <= 0 ||
+		store.reservation.MarketID != "OM" || store.reservation.Locale != "en" ||
+		store.reservation.CustomerConsentPurpose != "order_contact_relay_customer" ||
+		store.reservation.ProfessionalConsentPurpose != "order_contact_relay_professional" {
 		t.Fatalf("store did not receive explicit retention policy: %#v", store.policy)
 	}
 	reservationJSON, err := json.Marshal(store.reservation)

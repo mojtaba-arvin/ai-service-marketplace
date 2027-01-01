@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -339,6 +340,37 @@ func TestMarketingGrantCannotAuthorizeRecurringScheduling(t *testing.T) {
 	}
 	if _, err := service.Require(context.Background(), recurringScope, actor.IdentityID); !errors.Is(err, ErrConsentRequired) {
 		t.Fatalf("marketing grant substituted for recurring-service consent: %v", err)
+	}
+}
+
+func TestProfessionalOrderContactRelayConsentUsesProfessionalExplicitSource(t *testing.T) {
+	now := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	scope := Scope{
+		TenantID: "tenant-1", MarketID: "OM", Locale: "en-OM",
+		Purpose: PurposeOrderContactRelayProfessional,
+	}
+	policy := Policy{
+		Scope: scope, Version: "relay-professional-v1",
+		DocumentSHA256: strings.Repeat("c", 64),
+		Status: PolicyPublished, Current: true, PublishedAt: now.Add(-time.Hour),
+	}
+	registry, err := NewRegistry([]Policy{policy}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repository := newMemoryRepository()
+	service := Service{Policies: registry, Repository: repository, Now: func() time.Time { return now }}
+	actor := Actor{TenantID: scope.TenantID, IdentityID: "professional-1"}
+	grant, replayed, err := service.Grant(context.Background(), actor, GrantCommand{
+		MarketID: scope.MarketID, Locale: scope.Locale, Purpose: scope.Purpose,
+		PolicyVersion: policy.Version, IdempotencyKey: "professional-relay-grant-1",
+	})
+	if err != nil || replayed {
+		t.Fatalf("professional relay grant = %#v replayed=%v err=%v", grant, replayed, err)
+	}
+	if grant.GrantActorID != actor.IdentityID || grant.GrantSource != GrantSourceProfessionalExplicit ||
+		!grant.ActiveFor(scope, actor.IdentityID, policy, now) {
+		t.Fatalf("professional relay grant provenance is invalid: %#v", grant)
 	}
 }
 

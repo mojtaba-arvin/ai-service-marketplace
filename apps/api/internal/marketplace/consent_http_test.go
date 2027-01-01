@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -250,3 +251,21 @@ func TestConsentHTTPRequiresAuthenticationAndMethod(t *testing.T) {
 		t.Fatalf("unsupported revoke method = %d allow=%q", revokeMethod.Code, revokeMethod.Header().Get("Allow"))
 	}
 }
+
+func TestConsentActorForPurposeRequiresProfessionalRoleForContactRelay(t *testing.T) {
+	handler := &Handler{
+		TestMode: true, TestModeRole: RoleProfessional,
+		TestModeIdentityID: "professional-1", DefaultTenantID: "tenant-1",
+	}
+	request := httptest.NewRequest(http.MethodPost, "/v1/consent/grants", nil)
+	request.Header.Set("Authorization", "Bearer test-session")
+	actor, err := handler.consentActorForPurpose(request, consent.PurposeOrderContactRelayProfessional)
+	if err != nil || actor.TenantID != "tenant-1" || actor.IdentityID != "professional-1" {
+		t.Fatalf("professional contact relay actor = %#v err=%v", actor, err)
+	}
+	handler.TestModeRole = RoleCustomer
+	if _, err := handler.consentActorForPurpose(request, consent.PurposeOrderContactRelayProfessional); !errors.Is(err, consent.ErrUnauthorized) {
+		t.Fatalf("customer role must not grant professional contact consent: %v", err)
+	}
+}
+

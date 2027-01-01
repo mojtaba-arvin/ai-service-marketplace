@@ -32,10 +32,12 @@ const (
 	GrantSourceCustomerExplicit = "customer_explicit"
 	GrantSourceProfessionalExplicit = "professional_explicit"
 	PurposeProfessionalLocationTracking = "professional_location_tracking"
+	PurposeOrderContactRelayCustomer = "order_contact_relay_customer"
+	PurposeOrderContactRelayProfessional = "order_contact_relay_professional"
 )
 
 func expectedGrantSourceForPurpose(purpose string) string {
-	if purpose == PurposeProfessionalLocationTracking {
+	if purpose == PurposeProfessionalLocationTracking || purpose == PurposeOrderContactRelayProfessional {
 		return GrantSourceProfessionalExplicit
 	}
 	return GrantSourceCustomerExplicit

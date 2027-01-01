@@ -15,6 +15,7 @@ import (
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/messaging/chat"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/messaging/notifications"
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/supportcopilot"
+	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/trust/contact"
 )
 
 type SecurityTelemetry interface {
@@ -31,6 +32,7 @@ type Handler struct {
  InvoiceCorrectionEvidenceResolver InvoiceCorrectionEvidenceResolver
  Referrals ReferralAttributor
  Consent *consent.Service
+	ContactRelay *contact.Service
 	ProfessionalTracking professionalTrackingHTTPService
  NotificationPreferences notifications.TransactionalPreferenceStore
  TestModeRole Role
@@ -70,8 +72,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request) {
  if r.URL.Path==professionalInvoiceRequestPath||r.URL.Path==professionalInvoicesPath||strings.HasPrefix(r.URL.Path,professionalInvoicesPath+"/") { w.Header().Set("Cache-Control","no-store");w.Header().Set("Pragma","no-cache") }
  if r.URL.Path==supportKnowledgeTenantPath||strings.HasPrefix(r.URL.Path,supportKnowledgeTenantPath+"/")||r.URL.Path==supportKnowledgePlatformPath||strings.HasPrefix(r.URL.Path,supportKnowledgePlatformPath+"/") { w.Header().Set("Cache-Control","private, no-store");w.Header().Set("Pragma","no-cache") }
  if strings.HasPrefix(r.URL.Path,"/v1/support/escalation/") { w.Header().Set("Cache-Control","private, no-store");w.Header().Set("Pragma","no-cache") }
+ if strings.Contains(r.URL.Path,"/contact-relay/") { w.Header().Set("Cache-Control","private, no-store");w.Header().Set("Pragma","no-cache") }
  if !h.enforceCookieCSRF(w,r) { return }
  if h.serveOrderChat(w,r) { return }
+ if h.serveOrderContactRelay(w,r) { return }
  if h.serveOrderChatSupportAccess(w,r) { return }
  if h.serveIdentityPrivacy(w,r) { return }
  if h.serveNotificationPreferences(w,r) { return }
