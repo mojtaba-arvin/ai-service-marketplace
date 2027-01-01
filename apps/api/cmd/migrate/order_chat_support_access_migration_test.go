@@ -44,6 +44,10 @@ func TestOrderChatSupportAccessMigrationRegistersExplicitGrantAndAuditSchema(t *
 			t.Fatalf("cleanup run column %s exists=%v err=%v", column, exists, err)
 		}
 	}
+	var contentColumns int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='order_chat_retention_cleanup_runs' AND column_name IN ('message_id','body','contact_value')").Scan(&contentColumns); err != nil || contentColumns != 0 {
+		t.Fatalf("cleanup run evidence content columns=%d err=%v, want none", contentColumns, err)
+	}
 	for _, trigger := range []string{"order_chat_retention_cleanup_runs_immutable", "order_chat_retention_cleanup_runs_no_truncate"} {
 		var exists bool
 		if err := pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='order_chat_retention_cleanup_runs'::regclass AND tgname=$1 AND NOT tgisinternal)", trigger).Scan(&exists); err != nil || !exists {
