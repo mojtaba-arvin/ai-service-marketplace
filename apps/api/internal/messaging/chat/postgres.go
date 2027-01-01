@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/outbox"
@@ -287,14 +288,18 @@ func scanMessages(rows pgx.Rows) ([]Message, error) {
 	messages := make([]Message, 0)
 	for rows.Next() {
 		var message Message
+		var supportAccessGrantID pgtype.Text
 		if err := rows.Scan(
 			&message.ID, &message.TenantID, &message.OrderID, &message.OrderStateVersion,
-			&message.SenderIdentityID, &message.SenderRole, &message.SupportAccessGrantID, &message.ClientMessageID,
+			&message.SenderIdentityID, &message.SenderRole, &supportAccessGrantID, &message.ClientMessageID,
 			&message.PayloadSHA256, &message.Body, &message.ContactRedacted,
 			&message.RedactionReasons, &message.RetentionPolicyVersion,
 			&message.CreatedAt, &message.ExpiresAt,
 		); err != nil {
 			return nil, err
+		}
+		if supportAccessGrantID.Valid {
+			message.SupportAccessGrantID = supportAccessGrantID.String
 		}
 		messages = append(messages, message)
 	}
@@ -315,6 +320,7 @@ func makeMessagePage(messages []Message, limit int) MessagePage {
 
 func readExistingMessage(ctx context.Context, tx pgx.Tx, actor Actor, requested Message) (Message, error) {
 	var existing Message
+	var supportAccessGrantID pgtype.Text
 	err := tx.QueryRow(ctx, `
 		SELECT id, tenant_id, order_id, order_state_version, sender_identity_id, sender_role, support_access_grant_id,
 		       client_message_id, payload_sha256, body, contact_redacted,
@@ -325,13 +331,16 @@ func readExistingMessage(ctx context.Context, tx pgx.Tx, actor Actor, requested 
 		FOR UPDATE
 	`, actor.TenantID, requested.OrderID, actor.IdentityID, requested.ClientMessageID).Scan(
 		&existing.ID, &existing.TenantID, &existing.OrderID, &existing.OrderStateVersion,
-		&existing.SenderIdentityID, &existing.SenderRole, &existing.SupportAccessGrantID, &existing.ClientMessageID,
+		&existing.SenderIdentityID, &existing.SenderRole, &supportAccessGrantID, &existing.ClientMessageID,
 		&existing.PayloadSHA256, &existing.Body, &existing.ContactRedacted,
 		&existing.RedactionReasons, &existing.RetentionPolicyVersion,
 		&existing.CreatedAt, &existing.ExpiresAt,
 	)
 	if err != nil {
 		return Message{}, fmt.Errorf("read idempotent chat message: %w", err)
+	}
+	if supportAccessGrantID.Valid {
+		existing.SupportAccessGrantID = supportAccessGrantID.String
 	}
 	return existing, nil
 }
