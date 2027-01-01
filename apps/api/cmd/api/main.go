@@ -342,7 +342,7 @@ func main() {
 		log.Printf("TRUST-008 has %d restricted market/locale policies unavailable; dispatch remains fail-closed for their categories", unavailable)
 	}
 	store := &marketplace.Store{DB: pool, TrustRuntime: trustRuntime, ConsentService: consentService}
-	startOrderContactRelayRetentionCleanup(ctx, store)
+	startOrderContactRelayRetentionCleanup(context.Background(), store)
 	chatService := orderChatServiceFromEnv(pool)
 professionalTrackingService, err := professionalTrackingServiceFromEnv(store, consentService)
 	if err != nil {
