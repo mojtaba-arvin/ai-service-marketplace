@@ -18124,6 +18124,306 @@
           }
         }
       }
+    },
+    "/v1/orders/{order_id}/contact-relay/sessions": {
+      "post": {
+        "summary": "Start a masked order contact relay session",
+        "description": "Available only to the current customer or assigned professional after both participants have active, current, purpose-specific consent for the exact market and locale. The provider returns a masked address only. Raw participant contact details and provider credentials are never returned or persisted. The endpoint fails closed when policy or provider configuration is unavailable.",
+        "operationId": "start_order_contact_relay_session",
+        "tags": [
+          "Messaging"
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderContactRelayStartRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Idempotent replay of an active relay session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderContactRelayStartResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Masked relay session created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderContactRelayStartResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "429": {
+            "description": "Per-principal relay start quota exceeded.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until the fixed window resets.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Object"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Masked contact relay is unavailable because an explicit consent/retention policy or production provider adapter is not configured.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orders/{order_id}/contact-relay/sessions/{session_id}/revoke": {
+      "post": {
+        "summary": "Revoke an order contact relay session",
+        "description": "The original customer or assigned professional may revoke their session even after order access or consent changes. Provider revocation is attempted before the session is marked revoked; failures remain retryable and are audited without contact details.",
+        "operationId": "revoke_order_contact_relay_session",
+        "tags": [
+          "Messaging"
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          },
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderContactRelayActionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Relay revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderContactRelayActionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "429": {
+            "description": "Per-principal relay revocation quota exceeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Object"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Provider revocation is unavailable; the session remains revocation-pending.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orders/{order_id}/contact-relay/sessions/{session_id}/abuse": {
+      "post": {
+        "summary": "Report abuse of an order contact relay session",
+        "description": "Only an original session participant may report abuse. The reason is a policy-controlled code, an immutable audit event is written, and provider revocation is attempted. No free-text contact information is accepted.",
+        "operationId": "report_order_contact_relay_abuse",
+        "tags": [
+          "Messaging"
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          },
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderContactRelayActionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Abuse report recorded and revocation initiated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderContactRelayActionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "429": {
+            "description": "Per-principal abuse-report quota exceeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Object"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Provider revocation is unavailable; the session remains revocation-pending.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Object"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -27589,6 +27889,137 @@
           },
           "replayed": {
             "type": "boolean"
+          }
+        }
+      },
+      "OrderContactRelayStartRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "channel",
+          "idempotency_key"
+        ],
+        "properties": {
+          "channel": {
+            "type": "string",
+            "enum": [
+              "voice",
+              "sms",
+              "email"
+            ]
+          },
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 200
+          }
+        }
+      },
+      "OrderContactRelaySession": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "order_id",
+          "state",
+          "channel",
+          "masked_address",
+          "policy_version",
+          "retention_policy_version",
+          "created_at",
+          "expires_at",
+          "retain_until"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "order_id": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "active",
+              "revocation_pending",
+              "revoked",
+              "expired"
+            ]
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "voice",
+              "sms",
+              "email"
+            ]
+          },
+          "masked_address": {
+            "type": "string"
+          },
+          "policy_version": {
+            "type": "string"
+          },
+          "retention_policy_version": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "retain_until": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "OrderContactRelayStartResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "session",
+          "replayed"
+        ],
+        "properties": {
+          "session": {
+            "$ref": "#/components/schemas/OrderContactRelaySession"
+          },
+          "replayed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "OrderContactRelayActionRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reason_code"
+        ],
+        "properties": {
+          "reason_code": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{1,63}$",
+            "maxLength": 64
+          }
+        }
+      },
+      "OrderContactRelayActionResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "revoked",
+              "reported"
+            ]
           }
         }
       }
