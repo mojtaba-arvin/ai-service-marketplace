@@ -162,7 +162,7 @@ func (r *OrderContactRelayRepository) Reserve(ctx context.Context, reservation c
 	}
 
 	if err := r.consumeRateLimitTx(ctx, tx, reservation.TenantID, reservation.OrderID, reservation.InitiatorIdentityID, "start", policy, reservation.CreatedAt); err != nil {
-		return contact.Reservation{}, false, err
+		return contact.Reservation{}, false, fmt.Errorf("consume relay start rate limit: %w", err)
 	}
 	var activeCount int
 	if err := tx.QueryRow(ctx, `
