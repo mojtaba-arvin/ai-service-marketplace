@@ -389,6 +389,7 @@ func TestDisclosureRequiresPolicyAndSeparateHumanAuthorization(t *testing.T) {
 	policy := testPolicy()
 	policy.AllowDirectDisclosure = true
 	policy.DisclosurePolicyVersion = "contact-disclosure-v1"
+	policy.DisclosureReasonCodes = []string{"safety_review"}
 	store = &fakeStore{}
 	authorization := fakeDisclosureAuthorizer{authorization: DisclosureAuthorization{
 		TenantID: "tenant-1", OrderID: "order-1", ActorIdentityID: "operator-1",
