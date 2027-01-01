@@ -42,7 +42,7 @@ func TestOrderChatSupportAccessMigrationRegistersExplicitGrantAndAuditSchema(t *
 		{"operator_action_grants_action_check", "order_chat:support:grant"},
 	} {
 		var definition string
-		if err := pool.QueryRow(ctx, "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname=$1", constraint.name).Scan(&definition); err != nil {
+		if err := pool.QueryRow(ctx, "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname=$1 AND connamespace=current_schema()::regnamespace", constraint.name).Scan(&definition); err != nil {
 			t.Fatalf("read constraint %s: %v", constraint.name, err)
 		}
 		if !strings.Contains(definition, constraint.required) {
