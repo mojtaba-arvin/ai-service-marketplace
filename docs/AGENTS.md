@@ -58,6 +58,7 @@ Build a production-grade, open-source, multi-market home-services marketplace. R
 - The Issue creator or supervisor owns the branch reservation. Workers must use that exact Branch/Base pair and must not invent, rename, substitute, or stack a worker branch.
 - The Issue title's Conventional Commit type remains part of the title; it is not copied into ordinary execution branch names.
 - Bootstrap-generated source-addressed refs are separate transport exceptions documented in `docs/governance/branch-naming.md`; they are not valid names for ordinary implementation work.
+- Dependabot-generated `dependabot/...` refs are not valid human execution branches. The read-only create/PR detector accepts only a safe generated path from the exact `dependabot[bot]` actor; do not broaden the human validator or exempt unrelated bots. Commit authorship is separately controlled by `COMMIT_IDENTITY.md` and the `allow-automation-commits` label.
 - The exact reserved governance ref and explicitly named legacy refs remain narrowly scoped exceptions; do not reuse them for new work.
 - Parent/epic Issues are tracking-only and delegate implementation to child task Issues, each with its own Branch/Base pair.
 - If Branch or Base is missing, the branch is already reserved by another Issue, or the branch does not match the Issue contract, reconcile the Issue before writing.
