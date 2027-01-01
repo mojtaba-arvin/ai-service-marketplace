@@ -144,6 +144,8 @@ func (p Policy) allowsAbuseReason(reason string) bool {
 	return false
 }
 
+// ProviderRequest contains private contact addresses and must only be passed to
+// the provider adapter. Implementations must not log or persist either address.
 type ProviderRequest struct {
 	TenantID        string
 	OrderID         string
@@ -224,8 +226,10 @@ type Store interface {
 	// BeginRevoke must authorize the original session participant even after consent or order access changes.
 	BeginRevoke(context.Context, Principal, string, string, string, time.Time) (Session, string, error)
 	CompleteRevoke(context.Context, string, time.Time) error
+	// BeginExpire must only expire a due session and authorize its original participant.
 	BeginExpire(context.Context, Principal, string, string, time.Time) (Session, string, error)
 	CompleteExpire(context.Context, string, time.Time) error
+	// RecordProviderFailure appends a reason code and operation only, never provider credentials or contacts.
 	RecordProviderFailure(context.Context, string, string, time.Time) error
 	// ReportAbuse must authorize the original session participant and append the report before provider revocation.
 	ReportAbuse(context.Context, Principal, string, string, string, time.Time) (Session, string, error)
@@ -512,7 +516,7 @@ func validSession(session Session, reservation Reservation, providerSession Prov
 		session.TargetIdentityID == reservation.TargetIdentityID && session.Channel == reservation.Channel &&
 		session.MaskedAddress == providerSession.MaskedAddress && session.PolicyVersion == policy.Version &&
 		session.RetentionPolicyVersion == policy.RetentionPolicyVersion && session.State == SessionActive &&
-		session.ExpiresAt.Equal(providerSession.ExpiresAt) && session.RetainUntil.Equal(reservation.RetainUntil) && session.RetainUntil.After(session.ExpiresAt) &&
+		session.ExpiresAt.Equal(providerSession.ExpiresAt) && session.RetainUntil.Equal(reservation.RetainUntil) && !session.RetainUntil.Before(session.ExpiresAt) &&
 		session.CreatedAt.Equal(reservation.CreatedAt)
 }
 
