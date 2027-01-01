@@ -9,10 +9,9 @@ import (
 	"time"
 )
 
-const orderChatSupportAccessPath = "/v1/operator/order-chat-support-access"
+const orderChatSupportAccessPath = "/v1/operator/orders/"
 
 type orderChatSupportAccessGrantRequest struct {
-	OrderID           string    `json:"order_id"`
 	SupportIdentityID string    `json:"support_identity_id"`
 	AccessLevel       string    `json:"access_level"`
 	ReasonCode        string    `json:"reason_code"`
@@ -27,10 +26,23 @@ func (h *Handler) serveOrderChatSupportAccess(w http.ResponseWriter, r *http.Req
 	if r == nil || !strings.HasPrefix(r.URL.Path, orderChatSupportAccessPath) {
 		return false
 	}
+	suffix := strings.Trim(strings.TrimPrefix(r.URL.Path, orderChatSupportAccessPath), "/")
+	parts := strings.Split(suffix, "/")
+	isGrantPath := len(parts) == 3 && parts[0] != "" && parts[1] == "chat" && parts[2] == "support-access"
+	isRevokePath := len(parts) == 5 && parts[0] != "" && parts[1] == "chat" &&
+		parts[2] == "support-access" && parts[3] != "" && parts[4] == "revoke"
+	if !isGrantPath && !isRevokePath {
+		return false
+	}
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("Pragma", "no-cache")
 	if h.TestMode {
 		writeError(w, http.StatusNotFound, "not found")
+		return true
+	}
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", http.MethodPost)
+		writeError(w, http.StatusMethodNotAllowed, "method not supported")
 		return true
 	}
 	if h.Store == nil {
@@ -42,17 +54,15 @@ func (h *Handler) serveOrderChatSupportAccess(w http.ResponseWriter, r *http.Req
 		writeError(w, http.StatusForbidden, "active operator membership is required")
 		return true
 	}
-
-	suffix := strings.Trim(strings.TrimPrefix(r.URL.Path, orderChatSupportAccessPath), "/")
-	parts := strings.Split(suffix, "/")
-	if len(parts) == 1 && parts[0] == "grants" && r.Method == http.MethodPost {
+	orderID := parts[0]
+	if isGrantPath {
 		var request orderChatSupportAccessGrantRequest
 		if err := decodeOrderChatSupportAccessJSON(r, &request); err != nil {
 			writeError(w, http.StatusBadRequest, "invalid order chat support access grant")
 			return true
 		}
 		grant, replayed, err := h.Store.GrantOrderChatSupportAccess(r.Context(), actor, OrderChatSupportAccessGrantInput{
-			OrderID: request.OrderID, SupportIdentityID: request.SupportIdentityID,
+			OrderID: orderID, SupportIdentityID: request.SupportIdentityID,
 			AccessLevel: request.AccessLevel, ReasonCode: request.ReasonCode,
 			ExpiresAt: request.ExpiresAt.UTC(), IdempotencyKey: r.Header.Get("Idempotency-Key"),
 		})
@@ -67,23 +77,21 @@ func (h *Handler) serveOrderChatSupportAccess(w http.ResponseWriter, r *http.Req
 		writeJSON(w, status, map[string]any{"grant": grant, "replayed": replayed})
 		return true
 	}
-	if len(parts) == 3 && parts[0] == "grants" && parts[1] != "" && parts[2] == "revoke" && r.Method == http.MethodPost {
-		var request orderChatSupportAccessRevokeRequest
-		if err := decodeOrderChatSupportAccessJSON(r, &request); err != nil {
-			writeError(w, http.StatusBadRequest, "invalid order chat support access revocation")
-			return true
-		}
-		grant, replayed, err := h.Store.RevokeOrderChatSupportAccess(r.Context(), actor, OrderChatSupportAccessRevokeInput{
-			GrantID: parts[1], ReasonCode: request.ReasonCode, IdempotencyKey: r.Header.Get("Idempotency-Key"),
-		})
-		if err != nil {
-			writeOrderChatSupportAccessError(w, err)
-			return true
-		}
-		writeJSON(w, http.StatusOK, map[string]any{"grant": grant, "replayed": replayed})
+
+	var request orderChatSupportAccessRevokeRequest
+	if err := decodeOrderChatSupportAccessJSON(r, &request); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid order chat support access revocation")
 		return true
 	}
-	writeError(w, http.StatusMethodNotAllowed, "method or route not supported")
+	grant, replayed, err := h.Store.RevokeOrderChatSupportAccess(r.Context(), actor, OrderChatSupportAccessRevokeInput{
+		OrderID: orderID, GrantID: parts[3], ReasonCode: request.ReasonCode,
+		IdempotencyKey: r.Header.Get("Idempotency-Key"),
+	})
+	if err != nil {
+		writeOrderChatSupportAccessError(w, err)
+		return true
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"grant": grant, "replayed": replayed})
 	return true
 }
 
