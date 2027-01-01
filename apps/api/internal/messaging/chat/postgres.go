@@ -248,7 +248,7 @@ func queryMessagePage(ctx context.Context, tx pgx.Tx, tenantID, orderID, cursor 
 			return queryMessagesAfter(ctx, tx, tenantID, orderID, cursorTime, cursorID, limit, at)
 		}
 		rows, err = tx.Query(ctx, `
-			SELECT id, tenant_id, order_id, order_state_version, sender_identity_id, sender_role,
+			SELECT id, tenant_id, order_id, order_state_version, sender_identity_id, sender_role, support_access_grant_id,
 			       client_message_id, payload_sha256, body, contact_redacted,
 			       redaction_reasons, retention_policy_version, created_at, expires_at
 			FROM order_chat_messages
