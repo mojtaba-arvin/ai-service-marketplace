@@ -1,10 +1,24 @@
 package marketplace
 
 import (
+	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 )
+
+func decodeMaintenanceContractInput(r *http.Request, dst any) error {
+	decoder := json.NewDecoder(io.LimitReader(r.Body, 64<<10))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(dst); err != nil {
+		return err
+	}
+	if err := decoder.Decode(&struct{}{}); err != io.EOF {
+		return errors.New("request body must contain one JSON value")
+	}
+	return nil
+}
 
 func writeMaintenanceContractError(w http.ResponseWriter, err error) {
 	switch {
@@ -61,7 +75,7 @@ func (h *Handler) serveMaintenanceContracts(w http.ResponseWriter, r *http.Reque
 			return true
 		case http.MethodPost:
 			var in CreateMaintenanceContractInput
-			if err = decodeOrganizationInput(r, &in); err != nil {
+			if err = decodeMaintenanceContractInput(r, &in); err != nil {
 				writeError(w, http.StatusBadRequest, "invalid maintenance contract payload")
 				return true
 			}
@@ -101,7 +115,7 @@ func (h *Handler) serveMaintenanceContracts(w http.ResponseWriter, r *http.Reque
 		switch parts[5] {
 		case "revisions":
 			var in ReviseMaintenanceContractInput
-			if err = decodeOrganizationInput(r, &in); err != nil {
+			if err = decodeMaintenanceContractInput(r, &in); err != nil {
 				writeError(w, http.StatusBadRequest, "invalid maintenance contract revision")
 				return true
 			}
@@ -114,7 +128,7 @@ func (h *Handler) serveMaintenanceContracts(w http.ResponseWriter, r *http.Reque
 			return true
 		case "approve":
 			var in MaintenanceContractVersionCommandInput
-			if err = decodeOrganizationInput(r, &in); err != nil {
+			if err = decodeMaintenanceContractInput(r, &in); err != nil {
 				writeError(w, http.StatusBadRequest, "invalid maintenance contract approval")
 				return true
 			}
@@ -127,7 +141,7 @@ func (h *Handler) serveMaintenanceContracts(w http.ResponseWriter, r *http.Reque
 			return true
 		case "suspend", "terminate":
 			var in MaintenanceContractReasonCommandInput
-			if err = decodeOrganizationInput(r, &in); err != nil {
+			if err = decodeMaintenanceContractInput(r, &in); err != nil {
 				writeError(w, http.StatusBadRequest, "invalid maintenance contract transition")
 				return true
 			}
