@@ -131,7 +131,6 @@ func (r *OrderContactRelayRepository) validateReservationTx(ctx context.Context,
 		return contact.ErrUnavailable
 	}
 	var tenantID, orderID, customerID, professionalID, orderState, auditVersion, marketID, locale string
-	var customerMembershipActive, professionalMembershipActive bool
 	var customerContactVersion, professionalContactVersion int64
 	err := tx.QueryRow(ctx, `
 		SELECT o.tenant_id, o.id, o.customer_id, p.identity_id,
@@ -142,29 +141,24 @@ func (r *OrderContactRelayRepository) validateReservationTx(ctx context.Context,
 		           WHERE a.tenant_id=o.tenant_id AND a.order_id=o.id
 		       ), ''),
 		       o.country_code::text, m.default_locale,
-		       customer.contact_version, professional.contact_version,
-		       EXISTS (
-		           SELECT 1 FROM identity_memberships im
-		           WHERE im.tenant_id=o.tenant_id AND im.identity_id=o.customer_id
-		             AND im.role='customer' AND im.status='active'
-		       ),
-		       EXISTS (
-		           SELECT 1 FROM identity_memberships im
-		           WHERE im.tenant_id=o.tenant_id AND im.identity_id=p.identity_id
-		             AND im.role='professional' AND im.status='active'
-		       )
+		       customer.contact_version, professional.contact_version
 		FROM orders o
 		JOIN provider_profiles p ON p.id=o.assigned_provider_id AND p.tenant_id=o.tenant_id
 		JOIN markets m ON m.code=o.country_code::text AND m.enabled=true
 		JOIN market_locales ml ON ml.market_code=m.code AND ml.locale=m.default_locale AND ml.is_default=true
 		JOIN phone_identities customer ON customer.id=o.customer_id
 		JOIN phone_identities professional ON professional.id=p.identity_id
+		JOIN identity_memberships customer_membership
+		  ON customer_membership.tenant_id=o.tenant_id AND customer_membership.identity_id=o.customer_id
+		 AND customer_membership.role='customer' AND customer_membership.status='active'
+		JOIN identity_memberships professional_membership
+		  ON professional_membership.tenant_id=o.tenant_id AND professional_membership.identity_id=p.identity_id
+		 AND professional_membership.role='professional' AND professional_membership.status='active'
 		WHERE o.id=$1 AND o.tenant_id=$2
-		FOR UPDATE OF o, p, customer, professional, m, ml
+		FOR UPDATE OF o, p, customer, professional, m, ml, customer_membership, professional_membership
 	`, reservation.OrderID, reservation.TenantID).Scan(
 		&tenantID, &orderID, &customerID, &professionalID, &orderState, &auditVersion,
 		&marketID, &locale, &customerContactVersion, &professionalContactVersion,
-		&customerMembershipActive, &professionalMembershipActive,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return contact.ErrForbidden
@@ -173,7 +167,6 @@ func (r *OrderContactRelayRepository) validateReservationTx(ctx context.Context,
 		return contact.ErrUnavailable
 	}
 	if tenantID != reservation.TenantID || orderID != reservation.OrderID ||
-		!customerMembershipActive || !professionalMembershipActive ||
 		!orderContactRelayPolicyAllowsState(policy, orderState) || orderState != reservation.OrderState ||
 		fmt.Sprintf("%s:%s:%d:%d", orderState, auditVersion, customerContactVersion, professionalContactVersion) != reservation.StateVersion ||
 		marketID != reservation.MarketID || locale != reservation.Locale ||
