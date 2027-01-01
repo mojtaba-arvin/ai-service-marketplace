@@ -511,6 +511,9 @@ func TestOrderChatScopeResolverPostgresDerivesParticipantAndLifecycleAccess(t *t
 	if _, err := resolve(chat.Principal{TenantID: "tenant-1", IdentityID: "customer-1"}); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("cancelled order scope error = %v, want forbidden", err)
 	}
+	if _, err := resolve(supportPrincipal); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("support bypassed cancelled order lifecycle: %v", err)
+	}
 
 	if _, err := pool.Exec(ctx, "UPDATE orders SET internal_state=$1 WHERE id='order-1'", string(OrderLifecycleAccepted)); err != nil {
 		t.Fatal(err)
@@ -520,6 +523,9 @@ func TestOrderChatScopeResolverPostgresDerivesParticipantAndLifecycleAccess(t *t
 	}
 	if _, err := resolve(chat.Principal{TenantID: "tenant-1", IdentityID: "customer-1"}); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("inactive participant membership error = %v, want forbidden", err)
+	}
+	if _, err := resolve(supportPrincipal); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("support bypassed inactive order participant membership: %v", err)
 	}
 }
 
