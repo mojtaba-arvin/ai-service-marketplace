@@ -164,7 +164,7 @@ func (r *OrderContactRelayRepository) validateReservationTx(ctx context.Context,
 		return contact.ErrForbidden
 	}
 	if err != nil {
-		return contact.ErrUnavailable
+		return fmt.Errorf("%w: validate relay order scope: %v", contact.ErrUnavailable, err)
 	}
 	if tenantID != reservation.TenantID || orderID != reservation.OrderID ||
 		!orderContactRelayPolicyAllowsState(policy, orderState) || orderState != reservation.OrderState ||
@@ -186,7 +186,7 @@ func (r *OrderContactRelayRepository) validateReservationTx(ctx context.Context,
 		if errors.Is(err, consent.ErrConsentRequired) {
 			return contact.ErrConsentRequired
 		}
-		return contact.ErrUnavailable
+		return fmt.Errorf("%w: revalidate customer consent: %v", contact.ErrUnavailable, err)
 	}
 	professionalScope := consent.Scope{TenantID: tenantID, MarketID: marketID, Locale: locale, Purpose: reservation.ProfessionalConsentPurpose}
 	professionalGrant, err := r.Store.ConsentService.RequireTx(ctx, tx, professionalScope, professionalID)
@@ -194,7 +194,7 @@ func (r *OrderContactRelayRepository) validateReservationTx(ctx context.Context,
 		if errors.Is(err, consent.ErrConsentRequired) {
 			return contact.ErrConsentRequired
 		}
-		return contact.ErrUnavailable
+		return fmt.Errorf("%w: revalidate professional consent: %v", contact.ErrUnavailable, err)
 	}
 	if customerGrant.PolicyVersion != reservation.CustomerConsentPolicyVersion ||
 		professionalGrant.PolicyVersion != reservation.ProfessionalConsentPolicyVersion ||
