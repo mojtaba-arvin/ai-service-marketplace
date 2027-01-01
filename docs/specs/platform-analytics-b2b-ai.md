@@ -189,6 +189,7 @@ Every revision requires:
 
 - GET/POST /v1/organizations/{organization_id}/maintenance-contracts
 - GET /v1/organizations/{organization_id}/maintenance-contracts/{contract_id}
+- GET /v1/organizations/{organization_id}/maintenance-contracts/{contract_id}/versions
 - GET /v1/organizations/{organization_id}/maintenance-contracts/{contract_id}/versions/{version_id}
 - POST /v1/organizations/{organization_id}/maintenance-contracts/{contract_id}/revisions
 - POST /v1/organizations/{organization_id}/maintenance-contracts/{contract_id}/approve
