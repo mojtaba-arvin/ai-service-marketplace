@@ -50,6 +50,8 @@ type fakeStore struct {
 	failCalls          int
 	beginRevokeCalls   int
 	completeRevokeCalls int
+	beginExpireCalls    int
+	completeExpireCalls int
 	providerFailureCalls int
 	abuseCalls         int
 	disclosureCalls    int
@@ -110,6 +112,17 @@ func (s *fakeStore) BeginRevoke(_ context.Context, _ Principal, _, _, _ string, 
 func (s *fakeStore) CompleteRevoke(_ context.Context, _ string, _ time.Time) error {
 	s.completeRevokeCalls++
 	s.session.State = SessionRevoked
+	return nil
+}
+
+func (s *fakeStore) BeginExpire(_ context.Context, _ Principal, _, _ string, _ time.Time) (Session, string, error) {
+	s.beginExpireCalls++
+	return s.session, s.providerID, nil
+}
+
+func (s *fakeStore) CompleteExpire(_ context.Context, _ string, _ time.Time) error {
+	s.completeExpireCalls++
+	s.session.State = SessionExpired
 	return nil
 }
 
@@ -290,6 +303,27 @@ func TestRevokeProviderFailureRemainsAuditableAndRetryable(t *testing.T) {
 	err := service.Revoke(context.Background(), Principal{TenantID: "tenant-1", IdentityID: "customer-1"}, "order-1", "session-1", "participant_request")
 	if !errors.Is(err, ErrProviderUnavailable) || store.beginRevokeCalls != 1 || store.providerFailureCalls != 1 || store.completeRevokeCalls != 0 {
 		t.Fatalf("provider outage must not report successful revocation: err=%v store=%#v", err, store)
+	}
+}
+
+func TestExpireRevokesProviderAndMarksSessionExpired(t *testing.T) {
+	service, store, provider, _ := testService(t)
+	store.session = Session{ID: "session-1", State: SessionActive, ExpiresAt: time.Date(2027, 1, 1, 11, 59, 0, 0, time.UTC)}
+	if err := service.Expire(context.Background(), Principal{TenantID: "tenant-1", IdentityID: "customer-1"}, "order-1", "session-1"); err != nil {
+		t.Fatal(err)
+	}
+	if store.beginExpireCalls != 1 || store.completeExpireCalls != 1 || provider.revokeCalls != 1 || store.session.State != SessionExpired {
+		t.Fatalf("expiry must revoke provider and persist terminal state: store=%#v provider=%#v", store, provider)
+	}
+}
+
+func TestExpireProviderOutageDoesNotReportCompletion(t *testing.T) {
+	service, store, provider, _ := testService(t)
+	store.session = Session{ID: "session-1", State: SessionActive, ExpiresAt: time.Date(2027, 1, 1, 11, 59, 0, 0, time.UTC)}
+	provider.revokeErr = errors.New("provider outage")
+	err := service.Expire(context.Background(), Principal{TenantID: "tenant-1", IdentityID: "customer-1"}, "order-1", "session-1")
+	if !errors.Is(err, ErrProviderUnavailable) || store.completeExpireCalls != 0 || store.providerFailureCalls != 1 {
+		t.Fatalf("provider outage must remain pending and auditable: err=%v store=%#v", err, store)
 	}
 }
 
