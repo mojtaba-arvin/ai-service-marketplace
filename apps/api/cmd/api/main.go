@@ -364,7 +364,7 @@ professionalTrackingService, err := professionalTrackingServiceFromEnv(store, co
 			}
 		}
 		handler = &marketplace.Handler{
-			Store: store, Chat: chatService, Referrals: referralService, Consent: consentService, ProfessionalTracking: professionalTrackingService, NotificationPreferences: notifications.NewPostgresTransactionalPreferenceStore(pool), Evidence: evidence, B2BCredentials: b2bCredentials, SupportCopilot: supportCopilot, OTPPepper: requiredSecret("OTP_PEPPER"), SessionPepper: requiredSecret("SESSION_PEPPER"),
+			Store: store, Chat: chatService, Referrals: referralService, Consent: consentService, ContactRelay: nil, ProfessionalTracking: professionalTrackingService, NotificationPreferences: notifications.NewPostgresTransactionalPreferenceStore(pool), Evidence: evidence, B2BCredentials: b2bCredentials, SupportCopilot: supportCopilot, OTPPepper: requiredSecret("OTP_PEPPER"), SessionPepper: requiredSecret("SESSION_PEPPER"),
 			OfflineSyncEncryptionKey: optional32ByteSecret("OFFLINE_SYNC_ENCRYPTION_KEY"), OfflineSyncKeyRing: optionalOfflineSyncKeyRing(), SecurityTelemetry: observability.NewSecurityMetrics(),
 			OTPDelivery: delivery, AccessTTL: 15 * time.Minute, RefreshTTL: 30 * 24 * time.Hour,
 			DefaultTenantID: tenantID, DefaultMarketCode: marketCode,
@@ -384,7 +384,7 @@ professionalTrackingService, err := professionalTrackingServiceFromEnv(store, co
 			marketCode = "OM"
 		}
 		handler = &marketplace.Handler{
-			Store: store, Chat: chatService, Referrals: referralService, Consent: consentService, NotificationPreferences: notifications.NewPostgresTransactionalPreferenceStore(pool), SupportCopilot: supportCopilot, OTPCode: code, TestMode: true,
+			Store: store, Chat: chatService, Referrals: referralService, Consent: consentService, ContactRelay: nil, NotificationPreferences: notifications.NewPostgresTransactionalPreferenceStore(pool), SupportCopilot: supportCopilot, OTPCode: code, TestMode: true,
 			DefaultTenantID: tenantID, DefaultMarketCode: marketCode,
 			BootstrapOperatorPhone: os.Getenv("BOOTSTRAP_OPERATOR_PHONE"),
 		}
