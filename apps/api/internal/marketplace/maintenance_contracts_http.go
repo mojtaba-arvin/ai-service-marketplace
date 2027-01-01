@@ -102,6 +102,15 @@ func (h *Handler) serveMaintenanceContracts(w http.ResponseWriter, r *http.Reque
 		writeJSON(w, http.StatusOK, detail)
 		return true
 	}
+	if len(parts) == 6 && parts[4] != "" && parts[5] == "versions" && r.Method == http.MethodGet {
+		versions, listErr := h.Store.ListMaintenanceContractVersionsForIdentity(r.Context(), principal.IdentityID, tenantID, organizationID, parts[4])
+		if listErr != nil {
+			writeMaintenanceContractError(w, listErr)
+			return true
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"versions": versions})
+		return true
+	}
 	if len(parts) == 7 && parts[4] != "" && parts[5] == "versions" && parts[6] != "" && r.Method == http.MethodGet {
 		version, getErr := h.Store.GetMaintenanceContractVersionForIdentity(r.Context(), principal.IdentityID, tenantID, organizationID, parts[4], parts[6])
 		if getErr != nil {
