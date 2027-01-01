@@ -2,14 +2,14 @@
 
 **Protected main:** `29501e27a08c36db85a4e5a2d515f86839af9be5` (PR #1207 post-merge Repository Verification and CodeQL passed).  
 **Verified migration registry:** migrations 001–100 are present in the migration directory and registered exactly once by `apps/api/cmd/migrate/main.go`. Migration 100 from PR #1202 is merged and post-merge verified. Migration 101 is the next available slot and remains unallocated.  
-**Live branches:** `main`; `work/issue-1203-execution` at `61c8b335b045bb03714f0a0c69eea496bd6133b4`. No other non-default refs.  
-**Open PR:** #1205 (`work/issue-1203-execution` → `main`), current head `61c8b335b045bb03714f0a0c69eea496bd6133b4`, base `29501e27a08c36db85a4e5a2d515f86839af9be5`; Gateway GH-020 branch sync verified `behind_by=0`; Auto Merge is enabled with `rebase`. Exact-head CI #53101311639 and Security #53101311572 are running; Work Item Guard, branch-name enforcement, commit identity and merge-method guard passed.
+**Live branches:** `main`; `work/issue-1203-execution` (the only non-default ref). No other non-default refs.  
+**Open PR:** #1205 (`work/issue-1203-execution` → `main`), base `29501e27a08c36db85a4e5a2d515f86839af9be5`; Gateway GH-020 branch sync verified `behind_by=0`; Auto Merge is enabled with `rebase`. Exact-head CI and Security are running; Work Item Guard, branch-name enforcement, commit identity and merge-method guard passed on the preceding synchronized head and are rerunning after the documentation reconciliation.
 
 ## Active exclusive allocation
 
 - Parent: #298 (tracking-only; no worker branch).
 - Child: #1203 — authenticated order-chat API, transaction-bound Orders scope, SSE reconnect and metadata-only outbox event.
-- Branch/Base: `work/issue-1203-execution` from protected `main` at `29501e27a08c36db85a4e5a2d515f86839af9be5`; current head `61c8b335b045bb03714f0a0c69eea496bd6133b4`.
+- Branch/Base: `work/issue-1203-execution` from protected `main` at `29501e27a08c36db85a4e5a2d515f86839af9be5`; the live PR #1205 is the source of truth for the branch head.
 - Coordinator: #232 comment [#8265233535](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/232#issuecomment-8265233535).
 - Reserved migration: none. Migration 101 remains unallocated unless implementation evidence proves a schema change necessary.
 - Reserved shared paths:
