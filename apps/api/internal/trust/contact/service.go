@@ -255,6 +255,8 @@ type DisclosureAuthorization struct {
 	PolicyVersion   string
 }
 
+// DisclosureAuthorizer must verify a separate human action, the exact disclosure
+// policy version, target participant, and reason before returning a contact address.
 type DisclosureAuthorizer interface {
 	AuthorizeDisclosure(context.Context, Principal, string, string, string) (DisclosureAuthorization, error)
 }
