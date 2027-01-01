@@ -190,6 +190,7 @@ func TestOrderChatHTTPPostHistoryAndRejectsClientSelectedActor(t *testing.T) {
 	}
 	var sent struct {
 		Message struct {
+			ID         string `json:"id"`
 			SenderRole string `json:"sender_role"`
 			Body       string `json:"body"`
 		} `json:"message"`
@@ -207,7 +208,7 @@ func TestOrderChatHTTPPostHistoryAndRejectsClientSelectedActor(t *testing.T) {
 	history.Header.Set("Authorization", "Bearer test-session")
 	historyResponse := httptest.NewRecorder()
 	handler.ServeHTTP(historyResponse, history)
-	if historyResponse.Code != http.StatusOK || !strings.Contains(historyResponse.Body.String(), "client-message-123") {
+	if sent.Message.ID == "" || historyResponse.Code != http.StatusOK || !strings.Contains(historyResponse.Body.String(), sent.Message.ID) {
 		t.Fatalf("history status/body = %d/%s", historyResponse.Code, historyResponse.Body.String())
 	}
 
