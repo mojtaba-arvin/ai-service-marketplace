@@ -130,7 +130,8 @@ type Service struct {
 }
 
 func NewService(store Store, orders OrderScopeResolver, filter *ContactFilter, retention RetentionPolicy, rateLimits RateLimitPolicy) (*Service, error) {
-	if store == nil || orders == nil || filter == nil || retention.Duration <= 0 || !rateLimits.valid() ||
+	_, supportsRateLimits := store.(rateLimitedStore)
+	if store == nil || !supportsRateLimits || orders == nil || filter == nil || retention.Duration <= 0 || !rateLimits.valid() ||
 		strings.TrimSpace(retention.Version) == "" || retention.Version != strings.TrimSpace(retention.Version) || len(retention.Version) > 120 {
 		return nil, ErrChatUnavailable
 	}
@@ -182,8 +183,9 @@ func (s *Service) Send(ctx context.Context, principal Principal, orderID, client
 	if message.ExpiresAt.IsZero() || !message.ExpiresAt.After(now) {
 		return Message{}, false, ErrChatUnavailable
 	}
-	if limited, ok := s.store.(rateLimitedStore); ok { return limited.CreateMessageWithRateLimit(ctx, principal, orderID, s.orders, message, s.rateLimits) }
-	return s.store.CreateMessage(ctx, principal, orderID, s.orders, message)
+	limited, ok := s.store.(rateLimitedStore)
+	if !ok { return Message{}, false, ErrChatUnavailable }
+	return limited.CreateMessageWithRateLimit(ctx, principal, orderID, s.orders, message, s.rateLimits)
 }
 
 // List returns a bounded, stable-cursor page. The Store resolves and locks
@@ -207,8 +209,9 @@ func (s *Service) List(ctx context.Context, principal Principal, orderID, cursor
 			return MessagePage{}, ErrChatCursorInvalid
 		}
 	}
-	if limited, ok := s.store.(rateLimitedStore); ok { return limited.ListMessagesWithRateLimit(ctx, principal, orderID, s.orders, cursor, limit, s.now().UTC(), s.rateLimits) }
-	return s.store.ListMessages(ctx, principal, orderID, s.orders, cursor, limit, s.now().UTC())
+	limited, ok := s.store.(rateLimitedStore)
+	if !ok { return MessagePage{}, ErrChatUnavailable }
+	return limited.ListMessagesWithRateLimit(ctx, principal, orderID, s.orders, cursor, limit, s.now().UTC(), s.rateLimits)
 }
 
 // ListAfter returns messages newer than cursor in chronological order. It is
@@ -229,8 +232,9 @@ func (s *Service) ListAfter(ctx context.Context, principal Principal, orderID, c
 	if _, _, err := decodeCursor(cursor); err != nil {
 		return MessagePage{}, ErrChatCursorInvalid
 	}
-	if limited, ok := s.store.(rateLimitedStore); ok { return limited.ListMessagesAfterWithRateLimit(ctx, principal, orderID, s.orders, cursor, limit, s.now().UTC(), s.rateLimits) }
-	return s.store.ListMessagesAfter(ctx, principal, orderID, s.orders, cursor, limit, s.now().UTC())
+	limited, ok := s.store.(rateLimitedStore)
+	if !ok { return MessagePage{}, ErrChatUnavailable }
+	return limited.ListMessagesAfterWithRateLimit(ctx, principal, orderID, s.orders, cursor, limit, s.now().UTC(), s.rateLimits)
 }
 
 func validPrincipal(principal Principal) bool {
