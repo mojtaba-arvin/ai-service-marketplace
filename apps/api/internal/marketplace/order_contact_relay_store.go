@@ -22,6 +22,8 @@ const orderContactRelaySessionColumns = `
 type orderContactRelayRecord struct {
 	Session           contact.Session
 	ProviderSessionID string
+	RequestHash       string
+	IdempotencyKey    string
 }
 
 func scanOrderContactRelayRecord(row pgx.Row) (orderContactRelayRecord, error) {
@@ -38,7 +40,7 @@ func scanOrderContactRelayRecord(row pgx.Row) (orderContactRelayRecord, error) {
 		&record.Session.CustomerConsentPurpose, &record.Session.ProfessionalConsentPurpose,
 		&record.Session.CustomerConsentPolicyVersion, &record.Session.ProfessionalConsentPolicyVersion,
 		&record.Session.CreatedAt, &record.Session.ExpiresAt, &record.Session.RetainUntil,
-		&revokedAt,
+		&revokedAt, &record.IdempotencyKey, &record.RequestHash,
 	)
 	if err != nil {
 		return orderContactRelayRecord{}, err
@@ -123,7 +125,8 @@ func (r *OrderContactRelayRepository) Reserve(ctx context.Context, reservation c
 		"SELECT "+orderContactRelaySessionColumns+` WHERE tenant_id=$1 AND order_id=$2 AND initiator_identity_id=$3 AND idempotency_key=$4 FOR UPDATE`,
 		reservation.TenantID, reservation.OrderID, reservation.InitiatorIdentityID, reservation.IdempotencyKey))
 	if err == nil {
-		if existing.Session.PolicyVersion != reservation.PolicyVersion ||
+		if existing.RequestHash != reservation.RequestHash ||
+			existing.Session.PolicyVersion != reservation.PolicyVersion ||
 			existing.Session.CustomerConsentPolicyVersion != reservation.CustomerConsentPolicyVersion ||
 			existing.Session.ProfessionalConsentPolicyVersion != reservation.ProfessionalConsentPolicyVersion {
 			return contact.Reservation{}, false, contact.ErrConflict
@@ -217,6 +220,7 @@ func (r *OrderContactRelayRepository) Complete(ctx context.Context, reservation 
 	if record.Session.OrderID != reservation.OrderID ||
 		record.Session.InitiatorIdentityID != reservation.InitiatorIdentityID ||
 		record.Session.TargetIdentityID != reservation.TargetIdentityID ||
+		record.RequestHash != reservation.RequestHash ||
 		record.Session.PolicyVersion != reservation.PolicyVersion ||
 		record.Session.CustomerConsentPolicyVersion != reservation.CustomerConsentPolicyVersion ||
 		record.Session.ProfessionalConsentPolicyVersion != reservation.ProfessionalConsentPolicyVersion ||
