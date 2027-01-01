@@ -113,3 +113,14 @@ func TestSupportAgentGrantRevocationSerializesWithProtectedSupportOperation(t *t
 		t.Fatal("revocation did not finish after protected operation released its lock")
 	}
 }
+
+func TestOrderChatSupportActionsAreExplicitlyGrantable(t *testing.T) {
+	for _, action := range []Action{ActionSupportOrderChatRead, ActionSupportOrderChatSend} {
+		if _, ok := supportAgentGrantableActions[action]; !ok {
+			t.Fatalf("support order chat action %q must be explicitly grantable", action)
+		}
+	}
+	if _, ok := supportAgentGrantableActions[Action("support:order_chat:*")]; ok {
+		t.Fatal("wildcard support order chat action must not be grantable")
+	}
+}
