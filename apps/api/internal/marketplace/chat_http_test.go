@@ -352,6 +352,9 @@ func TestOrderChatScopeResolverPostgresDerivesParticipantAndLifecycleAccess(t *t
 		`CREATE TABLE provider_profiles (id text NOT NULL, tenant_id text NOT NULL, identity_id text NOT NULL, PRIMARY KEY (tenant_id,id))`,
 		`CREATE TABLE order_lifecycle_audit (id bigserial PRIMARY KEY, tenant_id text NOT NULL, order_id text NOT NULL)`,
 		`CREATE TABLE identity_memberships (id text PRIMARY KEY, identity_id text NOT NULL, tenant_id text NOT NULL, role text NOT NULL, status text NOT NULL)`,
+		`CREATE TABLE support_agents (tenant_id text NOT NULL, identity_id text NOT NULL, active boolean NOT NULL, PRIMARY KEY (tenant_id,identity_id))`,
+		`CREATE TABLE support_agent_action_grants (tenant_id text NOT NULL, identity_id text NOT NULL, action text NOT NULL, revoked_at timestamptz)`,
+		`CREATE TABLE order_chat_support_access (id text PRIMARY KEY, tenant_id text NOT NULL, order_id text NOT NULL, support_identity_id text NOT NULL, access_level text NOT NULL, expires_at timestamptz NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), revoked_at timestamptz)`,
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {
 			t.Fatal(err)
@@ -400,7 +403,87 @@ func TestOrderChatScopeResolverPostgresDerivesParticipantAndLifecycleAccess(t *t
 	if err != nil || professionalScope.ActorRole != string(RoleProfessional) || !professionalScope.CanRead || !professionalScope.CanSend {
 		t.Fatalf("professional scope = %+v, err=%v", professionalScope, err)
 	}
-	if _, err := resolve(chat.Principal{TenantID: "other-tenant", IdentityID: "customer-1"}); !errors.Is(err, ErrForbidden) {
+	if _, err := pool.Exec(ctx, "INSERT INTO support_agents(tenant_id,identity_id,active) VALUES('tenant-1','support-1',true)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO support_agent_action_grants(tenant_id,identity_id,action) VALUES
+		 ('tenant-1','support-1','support:order_chat:read'),
+		 ('tenant-1','support-1','support:order_chat:send')
+	`); err != nil {
+		t.Fatal(err)
+	}
+	grantID := "0123456789abcdef0123456789abcdef"
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO order_chat_support_access(id,tenant_id,order_id,support_identity_id,access_level,expires_at)
+		VALUES($1,'tenant-1','order-1','support-1','read_send',now()+interval '1 hour')
+	`, grantID); err != nil {
+		t.Fatal(err)
+	}
+	supportPrincipal := chat.Principal{TenantID: "tenant-1", IdentityID: "support-1"}
+	supportScope, err := resolve(supportPrincipal)
+	if err != nil || supportScope.ActorRole != string(RoleSupport) ||
+		supportScope.SupportIdentityID != "support-1" || supportScope.SupportAccessGrantID != grantID ||
+		!supportScope.CanRead || !supportScope.CanSend {
+		t.Fatalf("support read_send scope = %+v, err=%v", supportScope, err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE order_chat_support_access SET access_level='read' WHERE id=$1", grantID); err != nil {
+		t.Fatal(err)
+	}
+	supportScope, err = resolve(supportPrincipal)
+	if err != nil || !supportScope.CanRead || supportScope.CanSend {
+		t.Fatalf("support read-only scope = %+v, err=%v", supportScope, err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE order_chat_support_access SET access_level='read_send' WHERE id=$1", grantID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE support_agent_action_grants SET revoked_at=now() WHERE tenant_id='tenant-1' AND identity_id='support-1' AND action='support:order_chat:send'"); err != nil {
+		t.Fatal(err)
+	}
+	supportScope, err = resolve(supportPrincipal)
+	if err != nil || !supportScope.CanRead || supportScope.CanSend {
+		t.Fatalf("support without global send action = %+v, err=%v", supportScope, err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE support_agent_action_grants SET revoked_at=NULL WHERE tenant_id='tenant-1' AND identity_id='support-1' AND action='support:order_chat:send'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE support_agent_action_grants SET revoked_at=now() WHERE tenant_id='tenant-1' AND identity_id='support-1' AND action='support:order_chat:read'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := resolve(supportPrincipal); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("support without global read action error=%v, want forbidden", err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE support_agent_action_grants SET revoked_at=NULL WHERE tenant_id='tenant-1' AND identity_id='support-1' AND action='support:order_chat:read'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE order_chat_support_access SET expires_at=now()-interval '1 second' WHERE id=$1", grantID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := resolve(supportPrincipal); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("expired support grant error=%v, want forbidden", err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE order_chat_support_access SET expires_at=now()+interval '1 hour', revoked_at=now() WHERE id=$1", grantID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := resolve(supportPrincipal); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("revoked support grant error=%v, want forbidden", err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE order_chat_support_access SET revoked_at=NULL WHERE id=$1", grantID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE support_agents SET active=false WHERE tenant_id='tenant-1' AND identity_id='support-1'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := resolve(supportPrincipal); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("inactive support agent error=%v, want forbidden", err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE support_agents SET active=true WHERE tenant_id='tenant-1' AND identity_id='support-1'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := resolve(chat.Principal{TenantID: "other-tenant", IdentityID: "support-1"}); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("cross-tenant support scope error=%v, want forbidden", err)
+	}
+	if _, err := resolve(chat.Principal{TenantID: "tenant-1", IdentityID: "outsider"}); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("cross-tenant scope error = %v, want forbidden", err)
 	}
 	if _, err := resolve(chat.Principal{TenantID: "tenant-1", IdentityID: "outsider"}); !errors.Is(err, ErrForbidden) {
