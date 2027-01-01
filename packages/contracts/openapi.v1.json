@@ -19392,7 +19392,9 @@
               "growth:content:publish",
               "identity:membership:manage",
               "b2b:integrations:credentials:manage",
-              "support:knowledge:platform:manage"
+              "support:knowledge:platform:manage",
+              "professional_tracking:support:grant",
+              "order_chat:support:grant"
             ]
           },
           "granted_by_identity_id": {
@@ -19468,7 +19470,9 @@
               "b2b:integrations:credentials:manage",
               "trust:reviews:moderate",
               "trust:reviews:appeal",
-              "support:knowledge:platform:manage"
+              "support:knowledge:platform:manage",
+              "professional_tracking:support:grant",
+              "order_chat:support:grant"
             ]
           },
           "reason": {
@@ -20961,7 +20965,9 @@
               "support:knowledge:read",
               "support:knowledge:write",
               "support:knowledge:review",
-              "support:knowledge:publish"
+              "support:knowledge:publish",
+              "support:order_chat:read",
+              "support:order_chat:send"
             ]
           },
           "granted_by_identity_id": {
@@ -21011,7 +21017,9 @@
               "support:knowledge:read",
               "support:knowledge:write",
               "support:knowledge:review",
-              "support:knowledge:publish"
+              "support:knowledge:publish",
+              "support:order_chat:read",
+              "support:order_chat:send"
             ]
           },
           "reason": {
