@@ -102,13 +102,41 @@ func seedOrderContactRelayFixture(t *testing.T, pool *pgxpool.Pool, ctx context.
 		{query: "INSERT INTO identity_memberships(id,identity_id,tenant_id,role,status) VALUES($1,$2,'relay-tenant-1','customer','active')", args: []any{"relay-membership-customer-1", "relay-customer-1"}},
 		{query: "INSERT INTO identity_memberships(id,identity_id,tenant_id,role,status) VALUES($1,$2,'relay-tenant-1','professional','active')", args: []any{"relay-membership-professional-1", "relay-professional-1"}},
 		{query: "INSERT INTO provider_profiles(id,identity_id,tenant_id,display_name,active,verified_at,verified_by_identity_id) VALUES('relay-provider-1','relay-professional-1','relay-tenant-1','Relay Professional',true,$1,'relay-professional-1')", args: []any{now}},
-		{query: "INSERT INTO orders(id,customer_id,idempotency_key,amount_minor,currency,status,country_code,tenant_id,assigned_provider_id,internal_state) VALUES('relay-order-1','relay-customer-1','relay-order-idem-1',100,'OMR','accepted','OM','relay-tenant-1','relay-provider-1','ACCEPTED')"},
-		{query: "INSERT INTO order_lifecycle_audit(tenant_id,order_id,to_state,actor_identity_id,actor_role,reason_code,created_at) VALUES('relay-tenant-1','relay-order-1','ACCEPTED','relay-customer-1','customer','test_initial',$1)", args: []any{now}},
+		{query: "INSERT INTO orders(id,customer_id,idempotency_key,amount_minor,currency,status,country_code,tenant_id,assigned_provider_id,internal_state) VALUES('relay-order-1','relay-customer-1','relay-order-idem-1',100,'OMR','requested','OM','relay-tenant-1','relay-provider-1','REQUESTED')"},
 	}
 	for _, statement := range statements {
 		if _, err := pool.Exec(ctx, statement.query, statement.args...); err != nil {
 			t.Fatalf("seed order contact relay fixture: %v", err)
 		}
+	}
+
+	lifecycleTx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatalf("begin guarded order lifecycle seed: %v", err)
+	}
+	customerActor := Actor{TenantID: "relay-tenant-1", SubjectID: "relay-customer-1", Role: RoleCustomer}
+	systemActor := Actor{TenantID: "relay-tenant-1", Role: Role("system")}
+	professionalActor := Actor{TenantID: "relay-tenant-1", SubjectID: "relay-professional-1", Role: RoleProfessional}
+	transitions := []struct {
+		actor Actor
+		from  OrderLifecycleState
+		to    OrderLifecycleState
+		reason string
+	}{
+		{customerActor, OrderLifecycleRequested, OrderLifecycleRequested, "test_initial"},
+		{systemActor, OrderLifecycleRequested, OrderLifecycleMatching, "test_matching"},
+		{systemActor, OrderLifecycleMatching, OrderLifecycleOffered, "test_offer"},
+		{professionalActor, OrderLifecycleOffered, OrderLifecycleAccepted, "test_accept"},
+	}
+	for _, transition := range transitions {
+		if err := recordOrderLifecycleTransitionTx(ctx, lifecycleTx, transition.actor, "relay-order-1",
+			transition.from, transition.to, transition.reason); err != nil {
+			_ = lifecycleTx.Rollback(ctx)
+			t.Fatalf("record guarded order lifecycle transition %s -> %s: %v", transition.from, transition.to, err)
+		}
+	}
+	if err := lifecycleTx.Commit(ctx); err != nil {
+		t.Fatalf("commit guarded order lifecycle seed: %v", err)
 	}
 
 	customerScope := consent.Scope{
