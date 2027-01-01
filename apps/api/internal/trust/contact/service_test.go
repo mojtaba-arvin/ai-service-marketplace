@@ -154,6 +154,8 @@ func (a fakeDisclosureAuthorizer) AuthorizeDisclosure(context.Context, Principal
 func testPolicy() Policy {
 	return Policy{
 		Version: "relay-policy-v1", RetentionPolicyVersion: "relay-retention-v1",
+		CustomerConsentPolicyVersion: "customer-contact-consent-v1",
+		ProfessionalConsentPolicyVersion: "professional-contact-consent-v1",
 		SessionTTL: 5 * time.Minute, RetentionDuration: 30 * 24 * time.Hour,
 		AllowedOrderStates: []string{"ACCEPTED", "IN_PROGRESS"},
 		AllowedChannels: []Channel{ChannelVoice, ChannelSMS},
@@ -168,6 +170,8 @@ func testScope() OrderScope {
 		CustomerIdentityID: "customer-1", ProfessionalIdentityID: "professional-1",
 		CustomerContactAddress: "+96890000001", ProfessionalContactAddress: "+96890000002",
 		CustomerConsentActive: true, ProfessionalConsentActive: true,
+		CustomerConsentPolicyVersion: "customer-contact-consent-v1",
+		ProfessionalConsentPolicyVersion: "professional-contact-consent-v1",
 	}
 }
 
@@ -356,18 +360,19 @@ func TestDisclosureRequiresPolicyAndSeparateHumanAuthorization(t *testing.T) {
 	}
 	policy := testPolicy()
 	policy.AllowDirectDisclosure = true
+	policy.DisclosurePolicyVersion = "contact-disclosure-v1"
 	store = &fakeStore{}
 	authorization := fakeDisclosureAuthorizer{authorization: DisclosureAuthorization{
 		TenantID: "tenant-1", OrderID: "order-1", ActorIdentityID: "operator-1",
 		TargetIdentityID: "customer-1", ContactAddress: "+96890000001",
-		ReasonCode: "safety_review", GrantID: "grant-1",
+		ReasonCode: "safety_review", GrantID: "grant-1", PolicyVersion: "contact-disclosure-v1",
 	}}
 	service, err := NewService(store, &fakeResolver{scope: testScope()}, &fakeProvider{}, authorization, policy)
 	if err != nil {
 		t.Fatal(err)
 	}
 	disclosure, err := service.Disclose(context.Background(), Principal{TenantID: "tenant-1", IdentityID: "operator-1"}, "order-1", "customer-1", "safety_review")
-	if err != nil || disclosure.ContactAddress != "+96890000001" || store.disclosureCalls != 1 {
+	if err != nil || disclosure.ContactAddress != "+96890000001" || disclosure.DisclosurePolicyVersion != "contact-disclosure-v1" || store.disclosureCalls != 1 {
 		t.Fatalf("authorized disclosure failed: disclosure=%#v err=%v store=%#v", disclosure, err, store)
 	}
 	encoded, err := json.Marshal(store.disclosure)
