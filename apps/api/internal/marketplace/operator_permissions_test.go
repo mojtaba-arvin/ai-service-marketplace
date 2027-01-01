@@ -349,3 +349,12 @@ func TestTrustCredentialActionsAreExplicitlyGrantable(t *testing.T) {
 	}
 }
 
+
+func TestOrderChatSupportGrantActionIsExplicitlyGrantable(t *testing.T) {
+	if !validOperatorGrantAction(ActionOrderChatSupportGrant) {
+		t.Fatal("order_chat:support:grant must be an explicit operator action")
+	}
+	if validOperatorGrantAction(Action("order_chat:support:*")) {
+		t.Fatal("wildcard order chat support actions must not be grantable")
+	}
+}
