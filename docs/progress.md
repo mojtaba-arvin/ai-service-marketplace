@@ -1,3 +1,12 @@
+## 2027-01-01 — TRUST-004 order contact relay integration
+
+- PR #1223 (branch `work/issue-322-execution`) adds the provider-neutral masked relay integration for issue #322: migration 104, customer/professional purpose-specific consent, professional grant-source enforcement, order-scoped resolution, transactional consent/contact-version revalidation, idempotency, rate limits, active-session cap, revoke/abuse paths, metadata-only audit and retention cleanup.
+- The API contract is documented in `packages/contracts/openapi.v1.json`; HTTP routes return only masked provider addresses and fail closed when no relay service is configured.
+- The API process now runs periodic relay retention cleanup. Migration 104 is registered in the production migration runner.
+- PostgreSQL tests cover both participant consents, contact mutation and consent revocation between reservation and activation, provider cleanup, revocation and retention deletion. HTTP tests cover masked-only output, authentication and fail-closed behavior.
+- Production remains intentionally disabled: this repository has no production masked-relay provider adapter or approved current customer/professional consent policies. No direct phone/email fallback, provider credentials, consent wording or retention duration was invented. TRUST-004 is not accepted and issue #322 remains open until those deployment prerequisites and provider contract tests are complete.
+- Auto Merge is enabled on PR #1223. An initial CI attempt identified a missing test import and the migration registry omission for migration 104; both were corrected. The latest CI/Security run is pending.
+
 ## 2027-01-01 — MSG-004 shared order-chat status
 
 - PR #1209 merged Support authorization / migration 101 into protected `main` at `45a6b50ae78c770daf909c4bdc276a1a0a97c410`; Issue #1208 is closed and its execution branch is absent.
