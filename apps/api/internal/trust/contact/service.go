@@ -506,8 +506,11 @@ func (s *Service) Disclose(ctx context.Context, principal Principal, orderID, ta
 		return Disclosure{}, ErrDisclosureUnavailable
 	}
 	if !validPrincipal(principal) || !validIdentifier(orderID) ||
-		!validIdentifier(targetIdentityID) || !validIdentifier(reasonCode) || !s.policy.allowsDisclosureReason(reasonCode) {
+		!validIdentifier(targetIdentityID) || !validIdentifier(reasonCode) {
 		return Disclosure{}, ErrInvalid
+	}
+	if !s.policy.allowsDisclosureReason(reasonCode) {
+		return Disclosure{}, ErrForbidden
 	}
 	authorization, err := s.authorizer.AuthorizeDisclosure(ctx, principal, orderID, targetIdentityID, reasonCode)
 	if err != nil || authorization.TenantID != principal.TenantID ||
