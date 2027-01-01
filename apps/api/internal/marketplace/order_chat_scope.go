@@ -9,10 +9,10 @@ import (
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/messaging/chat"
 )
 
-// OrderChatScopeResolver is the Orders-owned adapter for Messaging's
-// transaction-bound scope port. The caller supplies only an authenticated
-// identity and server-selected tenant; participant role and eligibility are
-// derived from persisted Orders state.
+// OrderChatScopeResolver composes Orders participant/lifecycle state with
+// Support-owned explicit grants for Messaging's transaction-bound scope port.
+// The caller supplies only an authenticated identity and server-selected tenant;
+// actor role and eligibility are derived from persisted authorization state.
 type OrderChatScopeResolver struct{}
 
 func (OrderChatScopeResolver) ResolveOrderChatScope(ctx context.Context, tx pgx.Tx, principal chat.Principal, orderID string) (chat.OrderChatScope, error) {
@@ -120,7 +120,11 @@ func resolveSupportOrderChatAccess(ctx context.Context, tx pgx.Tx, principal cha
 		WHERE tenant_id=$1 AND identity_id=$2 AND action=$3 AND revoked_at IS NULL
 		FOR SHARE
 	`, principal.TenantID, principal.IdentityID, string(ActionSupportOrderChatSend)).Scan(&sendAction)
-	canSend = sendErr == nil
+	if sendErr == nil {
+		canSend = true
+	} else if sendErr != pgx.ErrNoRows {
+		return "", "", false, false, ErrForbidden
+	}
 
 	err = tx.QueryRow(ctx, `
 		SELECT id, access_level
