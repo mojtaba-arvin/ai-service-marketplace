@@ -163,6 +163,16 @@ func (f *fakeStore) ListMessagesAfter(ctx context.Context, principal Principal, 
 	return page, nil
 }
 
+func (f *fakeStore) CreateMessageWithRateLimit(ctx context.Context, principal Principal, orderID string, resolver OrderScopeResolver, message Message, _ RateLimitPolicy) (Message, bool, error) {
+	return f.CreateMessage(ctx, principal, orderID, resolver, message)
+}
+func (f *fakeStore) ListMessagesWithRateLimit(ctx context.Context, principal Principal, orderID string, resolver OrderScopeResolver, cursor string, limit int, at time.Time, _ RateLimitPolicy) (MessagePage, error) {
+	return f.ListMessages(ctx, principal, orderID, resolver, cursor, limit, at)
+}
+func (f *fakeStore) ListMessagesAfterWithRateLimit(ctx context.Context, principal Principal, orderID string, resolver OrderScopeResolver, cursor string, limit int, at time.Time, _ RateLimitPolicy) (MessagePage, error) {
+	return f.ListMessagesAfter(ctx, principal, orderID, resolver, cursor, limit, at)
+}
+
 func testService(t *testing.T) (*Service, *fakeStore, Principal, *time.Time) {
 	t.Helper()
 	now := time.Date(2027, time.January, 1, 10, 0, 0, 0, time.UTC)
