@@ -162,7 +162,8 @@ func TestPostgresStorePersistsIdempotentlyAndPaginatesHistory(t *testing.T) {
 	if _, _, err := service.Send(ctx, principal, "order-1", "client-msg-pg-0001", "different"); err != ErrChatIdempotencyConflict {
 		t.Fatalf("changed-payload replay error = %v, want idempotency conflict", err)
 	}
-	if _, _, err := service.Send(ctx, principal, "order-1", "client-msg-pg-0002", "second message"); err != nil {
+	second, _, err := service.Send(ctx, principal, "order-1", "client-msg-pg-0002", "second message")
+	if err != nil {
 		t.Fatalf("second message: %v", err)
 	}
 
@@ -184,7 +185,7 @@ func TestPostgresStorePersistsIdempotentlyAndPaginatesHistory(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SSE reconnect page: %v", err)
 	}
-	if len(streamPage.Messages) != 1 || streamPage.Messages[0].ID != next.Messages[0].ID {
+	if len(streamPage.Messages) != 1 || streamPage.Messages[0].ID != second.ID {
 		t.Fatalf("SSE reconnect page = %+v, want the message after first cursor", streamPage)
 	}
 
