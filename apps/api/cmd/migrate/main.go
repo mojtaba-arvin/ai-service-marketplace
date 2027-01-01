@@ -118,6 +118,7 @@ var migrationFiles = []string{
 	"101_order_chat_support_access.sql",
 	"102_order_chat_rate_limits.sql",
 	"103_order_chat_retention_cleanup_runs.sql",
+	"104_order_contact_relay.sql",
 }
 
 const advisoryLockID int64 = 824713921734
