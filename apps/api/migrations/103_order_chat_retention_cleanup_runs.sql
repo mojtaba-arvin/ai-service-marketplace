@@ -4,7 +4,7 @@ CREATE TABLE IF NOT EXISTS order_chat_retention_cleanup_runs (
     policy_versions text[] NOT NULL
         CHECK (cardinality(policy_versions) BETWEEN 1 AND 20)
         CHECK (array_position(policy_versions, '') IS NULL)
-        CHECK (array_position(policy_versions, NULL) IS NULL),
+        CHECK (array_position(policy_versions, NULL::text) IS NULL),
     batch_limit integer NOT NULL CHECK (batch_limit BETWEEN 1 AND 500),
     dry_run boolean NOT NULL,
     eligible_count integer NOT NULL CHECK (eligible_count BETWEEN 0 AND batch_limit),
