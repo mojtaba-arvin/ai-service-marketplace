@@ -3,7 +3,7 @@
 **Protected main:** `302f3d422ccf8510f1495c9e1dcda082fe317c51` (PR #1205 merge; exact-head and post-merge Repository Verification/Security passed).  
 **Verified migration registry on main:** migrations 001–100 are present and registered exactly once by `apps/api/cmd/migrate/main.go`. Migration 101 is exclusively reserved for #1208 and exists only on its execution branch until merge.  
 **Live branches:** `main`; `work/issue-1208-execution` (the only non-default ref). The #1203 implementation branch was deleted after PR #1205 merged.  
-**MSG-004 PR state:** PR #1205 is merged and terminal. Issue #1208 is active; its execution branch is based on the protected main SHA above. No PR has yet been opened for #1208; exact-head verification must run after implementation is complete.
+**MSG-004 PR state:** PR #1205 is merged and terminal. PR #1209 for Issue #1208 is open with Auto Merge (`rebase`) enabled. Latest head is `377dbe1b5d6479449d789d52216a8e650754d716`; CI and Security are rerunning after the initial test-harness fixes. Exact-head and post-merge verification remain pending.
 
 ## Active exclusive allocation
 
@@ -47,7 +47,7 @@
 - #1204 / Dependabot PR #1204 is merged into `main`; the `golang.org/x/text` dependency update is preserved and its generated branch is deleted.
 - #1206 / PR #1207 is terminal: the verified Dependabot-only branch-event exception, regression tests and agent/contributor documentation are merged; post-merge Repository Verification and CodeQL passed; Issue #1206 is closed and `work/issue-1206-execution` is deleted.
 - #336 / PR #1185 is merged and `work/issue-336-execution` is deleted. Issue #336 remains open for its unfulfilled ETA/source and evaluation gates; no calibrated ETA is accepted. #1174 / PR #1184 is merged, but AI-010 remains open for missing authoritative source facts and numeric ground truth.
-- #1208 remains the only active shared integration allocation. Do not mark MSG-004 accepted until all child gates, required tests, exact-head checks and post-merge main verification pass. Older dated sections below are historical records; this checkpoint is the current authority.
+- #1208 / PR #1209 remains the only active shared integration allocation. Auto Merge is enabled but cannot merge until all required checks pass. Do not mark MSG-004 accepted until exact-head checks and post-merge main verification pass. Older dated sections below are historical records; this checkpoint is the current authority.
 
 # Shared integration and migration queue
 
