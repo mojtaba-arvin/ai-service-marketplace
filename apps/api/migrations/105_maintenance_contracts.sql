@@ -207,6 +207,42 @@ AFTER INSERT OR UPDATE ON maintenance_contracts
 DEFERRABLE INITIALLY DEFERRED
 FOR EACH ROW EXECUTE FUNCTION require_maintenance_contract_current_version();
 
+CREATE OR REPLACE FUNCTION guard_maintenance_contract_insert()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.state <> 'draft' OR NEW.current_version_id IS NOT NULL
+       OR NEW.suspended_at IS NOT NULL OR NEW.terminated_at IS NOT NULL THEN
+        RAISE EXCEPTION 'maintenance contracts must be created as draft without a version pointer';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS maintenance_contracts_initial_state_guard ON maintenance_contracts;
+CREATE TRIGGER maintenance_contracts_initial_state_guard
+BEFORE INSERT ON maintenance_contracts
+FOR EACH ROW EXECUTE FUNCTION guard_maintenance_contract_insert();
+
+CREATE OR REPLACE FUNCTION require_maintenance_contract_version_properties()
+RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    property_count integer;
+BEGIN
+    SELECT count(*) INTO property_count
+      FROM maintenance_contract_version_properties
+     WHERE version_id = NEW.id;
+    IF property_count < 1 THEN
+        RAISE EXCEPTION 'maintenance contract versions require at least one property';
+    END IF;
+    RETURN NULL;
+END;
+$$;
+
+CREATE CONSTRAINT TRIGGER maintenance_contract_version_properties_required
+AFTER INSERT ON maintenance_contract_versions
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION require_maintenance_contract_version_properties();
+
 CREATE OR REPLACE FUNCTION guard_maintenance_contract_update()
 RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
@@ -225,7 +261,8 @@ BEGIN
     IF NEW.state IS DISTINCT FROM OLD.state
        OR NEW.current_version_id IS DISTINCT FROM OLD.current_version_id
        OR NEW.suspended_at IS DISTINCT FROM OLD.suspended_at
-       OR NEW.terminated_at IS DISTINCT FROM OLD.terminated_at THEN
+       OR NEW.terminated_at IS DISTINCT FROM OLD.terminated_at
+       OR NEW.updated_at IS DISTINCT FROM OLD.updated_at THEN
         transition_enabled := current_setting('app.maintenance_contract_transition', true);
         IF transition_enabled IS DISTINCT FROM 'enabled' THEN
             RAISE EXCEPTION 'maintenance contract transitions require the guarded helper';
