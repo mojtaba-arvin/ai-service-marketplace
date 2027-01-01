@@ -30,6 +30,7 @@
   - `apps/api/internal/messaging/chat/service_test.go`
   - `apps/api/internal/messaging/chat/postgres_test.go`
   - `packages/contracts/openapi.v1.json`
+  - `packages/contracts/events/order.chat.message.created.v1.json`
   - `docs/specs/platform-analytics-b2b-ai.md`
   - `docs/integration/shared-contract-integration-queue.md`
   - `docs/progress.md`
