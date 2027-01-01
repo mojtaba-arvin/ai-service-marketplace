@@ -48,6 +48,24 @@ func (r chatHTTPResolver) ResolveOrderChatScope(_ context.Context, _ pgx.Tx, pri
 	return scope, nil
 }
 
+
+func validHTTPTestChatScope(principal chat.Principal, orderID string, scope chat.OrderChatScope) bool {
+	if !scope.CanRead || scope.TenantID != principal.TenantID || scope.OrderID != orderID ||
+		scope.StateVersion == "" || scope.CustomerIdentityID == "" || scope.ProfessionalIdentityID == "" {
+		return false
+	}
+	switch scope.ActorRole {
+	case string(RoleCustomer):
+		return scope.CustomerIdentityID == principal.IdentityID && scope.SupportIdentityID == "" && scope.SupportAccessGrantID == ""
+	case string(RoleProfessional):
+		return scope.ProfessionalIdentityID == principal.IdentityID && scope.SupportIdentityID == "" && scope.SupportAccessGrantID == ""
+	case string(RoleSupport):
+		return scope.SupportIdentityID == principal.IdentityID && scope.SupportAccessGrantID != ""
+	default:
+		return false
+	}
+}
+
 type chatHTTPStore struct {
 	mu       sync.Mutex
 	messages []chat.Message
@@ -55,8 +73,7 @@ type chatHTTPStore struct {
 
 func (s *chatHTTPStore) CreateMessage(ctx context.Context, principal chat.Principal, orderID string, resolver chat.OrderScopeResolver, message chat.Message) (chat.Message, bool, error) {
 	scope, err := resolver.ResolveOrderChatScope(ctx, nil, principal, orderID)
-	if err != nil || scope.TenantID != principal.TenantID || scope.OrderID != orderID ||
-		!scope.CanRead || !scope.CanSend {
+	if err != nil || !validHTTPTestChatScope(principal, orderID, scope) || !scope.CanSend {
 		return chat.Message{}, false, chat.ErrChatForbidden
 	}
 	message.TenantID, message.OrderID = scope.TenantID, scope.OrderID
@@ -79,7 +96,7 @@ func (s *chatHTTPStore) CreateMessage(ctx context.Context, principal chat.Princi
 
 func (s *chatHTTPStore) ListMessages(ctx context.Context, principal chat.Principal, orderID string, resolver chat.OrderScopeResolver, cursor string, limit int, at time.Time) (chat.MessagePage, error) {
 	scope, err := resolver.ResolveOrderChatScope(ctx, nil, principal, orderID)
-	if err != nil || scope.TenantID != principal.TenantID || scope.OrderID != orderID || !scope.CanRead {
+	if err != nil || !validHTTPTestChatScope(principal, orderID, scope) {
 		return chat.MessagePage{}, chat.ErrChatForbidden
 	}
 	s.mu.Lock()
