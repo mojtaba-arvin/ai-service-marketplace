@@ -237,7 +237,6 @@ func (r *OrderContactRelayRepository) Complete(ctx context.Context, reservation 
 		record.IdempotencyKey != reservation.IdempotencyKey || record.RequestHash != reservation.RequestHash ||
 		record.Session.InitiatorIdentityID != reservation.InitiatorIdentityID ||
 		record.Session.TargetIdentityID != reservation.TargetIdentityID ||
-		record.RequestHash != reservation.RequestHash ||
 		record.Session.PolicyVersion != reservation.PolicyVersion ||
 		record.Session.RetentionPolicyVersion != reservation.RetentionPolicyVersion ||
 		record.Session.CustomerConsentPolicyVersion != reservation.CustomerConsentPolicyVersion ||
