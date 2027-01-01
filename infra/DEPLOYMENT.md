@@ -334,3 +334,8 @@ Before removing an old key from the secret manager, verify independently that:
 - the immutable rotation audit remains present and readable.
 
 Do not retire an old key solely because the live database reports zero rows. Backup inventory is external evidence. If an old key is lost or unavailable, the rotation batch fails closed and leaves the affected rows unchanged. Never overwrite an existing key ID with new bytes.
+
+
+### Order-chat retention cleanup
+
+Order-chat message cleanup is a separate opt-in one-shot command, not part of API startup or the default worker profile. It is disabled unless `ORDER_CHAT_RETENTION_CLEANUP_ENABLED=true`, requires an explicit `ORDER_CHAT_RETENTION_POLICY_VERSIONS` allowlist and a validated `ORDER_CHAT_RETENTION_CLEANUP_BATCH_LIMIT` (1–500), and has no default retention duration or policy version. The production Compose profile defaults to a dry run; use the documented `--once` invocation only after the dry-run summary and adopter-approved policy versions have been checked. The database independently requires the transaction-local cleanup context and preserves append-only audit/outbox evidence. See [order-chat retention cleanup](../docs/operations/order-chat-retention-cleanup.md) for the full runbook.
