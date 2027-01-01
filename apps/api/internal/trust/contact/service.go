@@ -18,6 +18,7 @@ var (
 	ErrProviderUnavailable  = errors.New("contact relay provider is unavailable")
 	ErrConflict              = errors.New("contact relay idempotency conflict")
 	ErrRateLimited           = errors.New("contact relay rate limit exceeded")
+	ErrActiveSessionLimit    = errors.New("contact relay active session limit reached")
 	ErrDisclosureUnavailable = errors.New("direct contact disclosure is unavailable")
 )
 
