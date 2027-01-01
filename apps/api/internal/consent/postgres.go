@@ -115,7 +115,7 @@ func (r *PostgresRepository) Grant(ctx context.Context, consent Consent, idempot
 	defer tx.Rollback(ctx)
 
 	membershipRole := "customer"
-	if consent.Purpose == PurposeProfessionalLocationTracking {
+	if consent.Purpose == PurposeProfessionalLocationTracking || consent.Purpose == PurposeOrderContactRelayProfessional {
 		membershipRole = "professional"
 	}
 	var membershipID string
