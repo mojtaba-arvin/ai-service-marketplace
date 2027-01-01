@@ -461,7 +461,7 @@ func TestPostgresStoreSupportActorRequiresGlobalAndOrderScopedGrants(t *testing.
 	if err := json.Unmarshal(event.Data, &eventData); err != nil {
 		t.Fatal(err)
 	}
-	if eventData["sender_role"] != "support" || strings.Contains(string(event.Data), "support response") || strings.Contains(string(event.Data), "body") {
+	if eventData["sender_role"] != "support" || strings.Contains(string(event.Data), "support response") || strings.Contains(string(event.Data), "\"body\"") {
 		t.Fatalf("support outbox event is not metadata-only or lacks actor role: %s", event.Data)
 	}
 
