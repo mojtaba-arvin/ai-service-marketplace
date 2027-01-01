@@ -42,7 +42,7 @@ type Principal struct {
 
 // OrderChatScope is the Orders-owned public application snapshot consumed by
 // Messaging. The resolver runs inside the same transaction as the message
-// operation, locks current order/membership rows, and derives ActorRole.
+// operation, locks current order/membership/grant rows, and derives ActorRole.
 type OrderChatScope struct {
 	TenantID               string
 	OrderID                string
@@ -52,6 +52,7 @@ type OrderChatScope struct {
 	StateVersion           string
 	CanRead                bool
 	CanSend                bool
+	SupportAccessGrantID   string
 }
 
 type OrderScopeResolver interface {
@@ -80,6 +81,7 @@ type Message struct {
 	RetentionPolicyVersion string
 	CreatedAt              time.Time
 	ExpiresAt              time.Time
+	SupportAccessGrantID   string `json:"-"`
 }
 
 type MessagePage struct {
@@ -310,11 +312,15 @@ func validateOrderChatScope(principal Principal, orderID string, scope OrderChat
 	}
 	switch scope.ActorRole {
 	case "customer":
-		if scope.CustomerIdentityID != principal.IdentityID {
+		if scope.CustomerIdentityID != principal.IdentityID || scope.SupportAccessGrantID != "" {
 			return ErrChatForbidden
 		}
 	case "professional":
-		if scope.ProfessionalIdentityID != principal.IdentityID {
+		if scope.ProfessionalIdentityID != principal.IdentityID || scope.SupportAccessGrantID != "" {
+			return ErrChatForbidden
+		}
+	case "support":
+		if scope.SupportAccessGrantID == "" {
 			return ErrChatForbidden
 		}
 	default:
