@@ -162,6 +162,8 @@ func testPolicy() Policy {
 		ProfessionalConsentPolicyVersion: "professional-contact-consent-v1",
 		CustomerConsentPurpose: "order_contact_relay_customer",
 		ProfessionalConsentPurpose: "order_contact_relay_professional",
+		CustomerConsentPurpose: "order_contact_relay_customer",
+		ProfessionalConsentPurpose: "order_contact_relay_professional",
 		SessionTTL: 5 * time.Minute, RetentionDuration: 30 * 24 * time.Hour,
 		AllowedOrderStates: []string{"ACCEPTED", "IN_PROGRESS"},
 		AllowedChannels: []Channel{ChannelVoice, ChannelSMS, ChannelEmail},
