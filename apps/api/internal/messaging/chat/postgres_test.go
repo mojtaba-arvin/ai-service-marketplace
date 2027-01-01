@@ -328,3 +328,175 @@ func TestPostgresStoreProtectsMessagesAndAppendOnlyAudit(t *testing.T) {
 		t.Fatal("audit truncate unexpectedly succeeded")
 	}
 }
+
+func TestPostgresStoreSupportActorRequiresGlobalAndOrderScopedGrants(t *testing.T) {
+	pool := newChatPostgresPool(t)
+	ctx := context.Background()
+	grantID := "0123456789abcdef0123456789abcdef"
+	expiresAt := time.Now().UTC().Add(time.Hour)
+
+	if _, err := pool.Exec(ctx, "INSERT INTO orders(id,tenant_id) VALUES('order-1','tenant-1')"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO identity_memberships(tenant_id,identity_id,role,status) VALUES
+		 ('tenant-1','support-1','support','active'),
+		 ('tenant-1','operator-1','operator','active')
+	`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, "INSERT INTO support_agents(tenant_id,identity_id,active) VALUES('tenant-1','support-1',true)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO support_agent_action_grants(tenant_id,identity_id,action) VALUES
+		 ('tenant-1','support-1','support:order_chat:read'),
+		 ('tenant-1','support-1','support:order_chat:send')
+	`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, "INSERT INTO operator_action_grants(tenant_id,identity_id,action) VALUES('tenant-1','operator-1','order_chat:support:grant')"); err != nil {
+		t.Fatal(err)
+	}
+
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for key, value := range map[string]string{
+		"app.order_chat_support_access_write":       "enabled",
+		"app.order_chat_support_access_tenant_id":   "tenant-1",
+		"app.order_chat_support_access_actor_id":    "operator-1",
+	} {
+		if _, err := tx.Exec(ctx, "SELECT set_config($1,$2,true)", key, value); err != nil {
+			_ = tx.Rollback(ctx)
+			t.Fatal(err)
+		}
+	}
+	idempotencyHash := strings.Repeat("a", 64)
+	fingerprint := strings.Repeat("b", 64)
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO order_chat_support_access(
+			id,tenant_id,order_id,support_identity_id,granted_by_identity_id,
+			access_level,reason_code,expires_at,idempotency_key_hash,request_fingerprint
+		) VALUES($1,'tenant-1','order-1','support-1','operator-1','read_send',
+		         'support_case_investigation',$2,$3,$4)
+	`, grantID, expiresAt, idempotencyHash, fingerprint); err != nil {
+		_ = tx.Rollback(ctx)
+		t.Fatalf("insert explicit support grant: %v", err)
+	}
+	for key, value := range map[string]string{
+		"app.order_chat_support_access_audit_write": "enabled",
+	} {
+		if _, err := tx.Exec(ctx, "SELECT set_config($1,$2,true)", key, value); err != nil {
+			_ = tx.Rollback(ctx)
+			t.Fatal(err)
+		}
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO order_chat_support_access_events(
+			grant_id,tenant_id,order_id,support_identity_id,actor_identity_id,
+			action,reason_code,access_level,expires_at,idempotency_key_hash,request_fingerprint
+		) VALUES($1,'tenant-1','order-1','support-1','operator-1','grant',
+		         'support_case_investigation','read_send',$2,$3,$4)
+	`, grantID, expiresAt, idempotencyHash, fingerprint); err != nil {
+		_ = tx.Rollback(ctx)
+		t.Fatalf("insert support grant audit: %v", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	store, err := NewPostgresStore(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	filter, err := NewContactFilter(ContactFilterPolicy{Email: true, URL: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolver := fakeOrderResolver{scope: OrderChatScope{
+		TenantID: "tenant-1", OrderID: "order-1",
+		CustomerIdentityID: "customer-1", ProfessionalIdentityID: "professional-1",
+		SupportIdentityID: "support-1", SupportAccessGrantID: grantID,
+		StateVersion: "accepted:1", CanRead: true, CanSend: true,
+	}}
+	service, err := NewService(store, resolver, filter, RetentionPolicy{Version: "retention-test-v1", Duration: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	principal := Principal{TenantID: "tenant-1", IdentityID: "support-1"}
+	message, replayed, err := service.Send(ctx, principal, "order-1", "support-message-0001", "support response")
+	if err != nil || replayed {
+		t.Fatalf("support send = (%+v,%v,%v)", message, replayed, err)
+	}
+	if message.SenderRole != "support" || message.SupportAccessGrantID != grantID {
+		t.Fatalf("support message provenance = %+v", message)
+	}
+	page, err := service.List(ctx, principal, "order-1", "", 10)
+	if err != nil || len(page.Messages) != 1 || page.Messages[0].SenderRole != "support" {
+		t.Fatalf("support history = (%+v,%v)", page, err)
+	}
+	var actorRole, persistedGrantID string
+	if err := pool.QueryRow(ctx, `
+		SELECT actor_role,support_access_grant_id
+		FROM order_chat_audit_events
+		WHERE actor_identity_id='support-1' AND action='message_send'
+		ORDER BY event_id DESC LIMIT 1
+	`).Scan(&actorRole, &persistedGrantID); err != nil {
+		t.Fatal(err)
+	}
+	if actorRole != "support" || persistedGrantID != grantID {
+		t.Fatalf("support audit provenance=(%s,%s)", actorRole, persistedGrantID)
+	}
+
+	revokeTx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for key, value := range map[string]string{
+		"app.order_chat_support_access_revoke":       "enabled",
+		"app.order_chat_support_access_tenant_id":    "tenant-1",
+		"app.order_chat_support_access_actor_id":     "operator-1",
+	} {
+		if _, err := revokeTx.Exec(ctx, "SELECT set_config($1,$2,true)", key, value); err != nil {
+			_ = revokeTx.Rollback(ctx)
+			t.Fatal(err)
+		}
+	}
+	revokeHash := strings.Repeat("c", 64)
+	revokeFingerprint := strings.Repeat("d", 64)
+	if _, err := revokeTx.Exec(ctx, `
+		UPDATE order_chat_support_access
+		SET revoked_at=transaction_timestamp(),revoked_by_identity_id='operator-1',
+		    revoke_reason_code='support_case_closed',revoke_idempotency_key_hash=$2,
+		    revoke_request_fingerprint=$3
+		WHERE id=$1
+	`, grantID, revokeHash, revokeFingerprint); err != nil {
+		_ = revokeTx.Rollback(ctx)
+		t.Fatal(err)
+	}
+	if _, err := revokeTx.Exec(ctx, "SELECT set_config('app.order_chat_support_access_audit_write','enabled',true)"); err != nil {
+		_ = revokeTx.Rollback(ctx)
+		t.Fatal(err)
+	}
+	if _, err := revokeTx.Exec(ctx, `
+		INSERT INTO order_chat_support_access_events(
+			grant_id,tenant_id,order_id,support_identity_id,actor_identity_id,
+			action,reason_code,access_level,expires_at,idempotency_key_hash,request_fingerprint
+		) VALUES($1,'tenant-1','order-1','support-1','operator-1','revoke',
+		         'support_case_closed','read_send',$2,$3,$4)
+	`, grantID, expiresAt, revokeHash, revokeFingerprint); err != nil {
+		_ = revokeTx.Rollback(ctx)
+		t.Fatal(err)
+	}
+	if err := revokeTx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.List(ctx, principal, "order-1", "", 10); err == nil {
+		t.Fatal("support history succeeded after grant revocation")
+	}
+	if _, _, err := service.Send(ctx, principal, "order-1", "support-message-0002", "after revoke"); err == nil {
+		t.Fatal("support send succeeded after grant revocation")
+	}
+}
