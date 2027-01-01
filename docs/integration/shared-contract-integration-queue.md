@@ -1,44 +1,50 @@
 # Current coordinator checkpoint — 2027-01-01
 
-**Protected main:** `29501e27a08c36db85a4e5a2d515f86839af9be5` (PR #1207 post-merge Repository Verification and CodeQL passed).  
-**Verified migration registry:** migrations 001–100 are present in the migration directory and registered exactly once by `apps/api/cmd/migrate/main.go`. Migration 100 from PR #1202 is merged and post-merge verified. Migration 101 is the next available slot and remains unallocated.  
-**Live branches:** `main`; `work/issue-1203-execution` (the only non-default ref). No other non-default refs.  
-**Open PR:** #1205 (`work/issue-1203-execution` → `main`), base `29501e27a08c36db85a4e5a2d515f86839af9be5`; Gateway GH-020 branch sync verified `behind_by=0`; Auto Merge is enabled with `rebase`. Exact-head CI and Security are running; Work Item Guard, branch-name enforcement, commit identity and merge-method guard passed on the preceding synchronized head and are rerunning after the documentation reconciliation.
+**Protected main:** `302f3d422ccf8510f1495c9e1dcda082fe317c51` (PR #1205 merge; exact-head and post-merge Repository Verification/Security passed).  
+**Verified migration registry on main:** migrations 001–100 are present and registered exactly once by `apps/api/cmd/migrate/main.go`. Migration 101 is exclusively reserved for #1208 and exists only on its execution branch until merge.  
+**Live branches:** `main`; `work/issue-1208-execution` (the only non-default ref). The #1203 implementation branch was deleted after PR #1205 merged.  
+**MSG-004 PR state:** PR #1205 is merged and terminal. Issue #1208 is active; its execution branch is based on the protected main SHA above. No PR has yet been opened for #1208; exact-head verification must run after implementation is complete.
 
 ## Active exclusive allocation
 
 - Parent: #298 (tracking-only; no worker branch).
-- Child: #1203 — authenticated order-chat API, transaction-bound Orders scope, SSE reconnect and metadata-only outbox event.
-- Branch/Base: `work/issue-1203-execution` from protected `main` at `29501e27a08c36db85a4e5a2d515f86839af9be5`; the live PR #1205 is the source of truth for the branch head.
-- Coordinator: #232 comment [#8265233535](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/232#issuecomment-8265233535).
-- Reserved migration: none. Migration 101 remains unallocated unless implementation evidence proves a schema change necessary.
+- Child: #1208 — explicit, bounded Support access to order chat; role membership alone must never expose conversation history or enable sending.
+- Branch/Base: `work/issue-1208-execution` from protected `main` at `302f3d422ccf8510f1495c9e1dcda082fe317c51`.
+- Coordinator: Issue #232 allocation comment [#8275142200](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/232#issuecomment-8275142200) and amendment [#8275193912](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/232#issuecomment-8275193912).
+- Reserved migration: `101_order_chat_support_access.sql`; do not allocate migration 101 to another issue.
 - Reserved shared paths:
+  - `apps/api/migrations/101_order_chat_support_access.sql`
   - `apps/api/internal/marketplace/http.go`
+  - `apps/api/internal/marketplace/policy.go`
+  - `apps/api/internal/marketplace/operator_permissions.go`
+  - `apps/api/internal/marketplace/support_agent_permissions.go`
   - `apps/api/internal/marketplace/order_chat_scope.go`
-  - `apps/api/internal/marketplace/chat_http.go`
+  - `apps/api/internal/marketplace/order_chat_support_access.go`
+  - `apps/api/internal/marketplace/order_chat_support_access_http.go`
   - `apps/api/internal/marketplace/chat_http_test.go`
-  - `apps/api/cmd/api/main.go`
-  - `apps/api/internal/outbox/schema_contract_test.go`
-  - `packages/contracts/events/order.chat.message.created.v1.json`
+  - `apps/api/internal/marketplace/order_chat_support_access_test.go`
+  - `apps/api/internal/messaging/chat/service.go`
+  - `apps/api/internal/messaging/chat/postgres.go`
+  - `apps/api/internal/messaging/chat/service_test.go`
+  - `apps/api/internal/messaging/chat/postgres_test.go`
   - `packages/contracts/openapi.v1.json`
   - `docs/specs/platform-analytics-b2b-ai.md`
   - `docs/integration/shared-contract-integration-queue.md`
+  - `docs/progress.md`
   - `docs/ROADMAP.md`
-- Reserved module-private paths: `apps/api/internal/messaging/chat/*.go` and `*_test.go`.
-- Scope: transaction-bound Orders resolver; current participant and lifecycle read/send authorization; authenticated send/history API; provider-neutral SSE and Last-Event-ID reconnect; canonical tenant-scoped metadata-only outbox event; explicit fail-closed contact/retention configuration; OpenAPI and contract tests.
-- Exclusions: support-actor access through Support-owned explicit grants, rate limits, retention cleanup worker, feature acceptance and production provider activation. No live vendor credentials or policy defaults.
-- Security: tenant and participant role derive from authenticated principal plus persisted order state. Order and membership rows are locked in the same transaction as message/audit/outbox operations. Resolved orders are read-only; pre-acceptance and cancelled orders deny chat. Outbox data never includes message bodies or raw contact values.
-- No other issue or branch may edit these reserved paths until #1203 is merged or the allocation is explicitly released.
+- Scope: global Support actions `support:order_chat:read` and `support:order_chat:send`; explicit operator action `order_chat:support:grant`; same-tenant, active-agent, per-order grants with `read` or `read_send`, required reason and expiry; idempotent grant/revoke; append-only grant/revoke evidence; support sender/audit provenance; transaction-bound revalidation for history, send and SSE polling; OpenAPI and negative-path tests.
+- Exclusions: per-order/per-identity rate limits, retention cleanup worker, MSG-004 feature acceptance, production realtime provider activation and any default/global Support conversation access. No live vendor credentials or policy defaults.
+- Security: Support role membership alone is insufficient. Reads require the global read action plus an active same-tenant order grant; sends additionally require the global send action and a `read_send` grant. Operator authority is independently required to grant/revoke. Customer/professional membership and order lifecycle restrictions remain in force. Grant, agent, membership and action rows are locked/rechecked in the transaction; audit records contain no message bodies or raw contact values.
+- No other issue or branch may edit these reserved paths until #1208 reaches a terminal PR state or the allocation is explicitly released.
 
 ## Completed latest slice
 
+- #1203 / PR #1205 is terminal: merged into protected `main` at `302f3d422ccf8510f1495c9e1dcda082fe317c51`; exact-head and post-merge Repository Verification/Security passed; Issue #1203 is closed and `work/issue-1203-execution` is deleted.
 - #1201 / PR #1202 is terminal: migration 100 and durable message persistence/current customer-professional authorization are on main; exact-head and post-merge CI/Security passed; Issue #1201 is closed and `work/issue-1201-execution` is deleted.
 - #1204 / Dependabot PR #1204 is merged into `main`; the `golang.org/x/text` dependency update is preserved and its generated branch is deleted.
 - #1206 / PR #1207 is terminal: the verified Dependabot-only branch-event exception, regression tests and agent/contributor documentation are merged; post-merge Repository Verification and CodeQL passed; Issue #1206 is closed and `work/issue-1206-execution` is deleted.
 - #336 / PR #1185 is merged and `work/issue-336-execution` is deleted. Issue #336 remains open for its unfulfilled ETA/source and evaluation gates; no calibrated ETA is accepted. #1174 / PR #1184 is merged, but AI-010 remains open for missing authoritative source facts and numeric ground truth.
-- The #1203 allocation remains active until PR #1205 is merged and post-merge main verification passes. No other issue or branch may edit its reserved paths. Older dated sections below are retained as historical records; this checkpoint is the current authority.
-
----
+- #1208 remains the only active shared integration allocation. Do not mark MSG-004 accepted until all child gates, required tests, exact-head checks and post-merge main verification pass. Older dated sections below are historical records; this checkpoint is the current authority.
 
 # Shared integration and migration queue
 
