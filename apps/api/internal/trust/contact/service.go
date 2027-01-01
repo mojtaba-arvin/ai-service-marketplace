@@ -228,6 +228,7 @@ type Provider interface {
 type SessionState string
 
 const (
+	SessionPending           SessionState = "pending"
 	SessionActive            SessionState = "active"
 	SessionRevocationPending SessionState = "revocation_pending"
 	SessionRevoked           SessionState = "revoked"
