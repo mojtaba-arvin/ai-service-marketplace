@@ -324,7 +324,11 @@ func TestDisclosureRequiresPolicyAndSeparateHumanAuthorization(t *testing.T) {
 	if err != nil || disclosure.ContactAddress != "+96890000001" || store.disclosureCalls != 1 {
 		t.Fatalf("authorized disclosure failed: disclosure=%#v err=%v store=%#v", disclosure, err, store)
 	}
-	if store.disclosure.ContactAddress != "" {
+	encoded, err := json.Marshal(store.disclosure)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(encoded), "+96890000001") {
 		t.Fatal("disclosure audit must not persist the raw contact address")
 	}
 }
