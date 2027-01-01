@@ -303,7 +303,7 @@ func (s *Service) Start(ctx context.Context, principal Principal, orderID string
 	if !validContactAddress(fromAddress) || !validContactAddress(toAddress) || sameContactAddress(fromAddress, toAddress) {
 		return Session{}, false, ErrUnavailable
 	}
-	now := s.now().UTC().Truncate(time.Microsecond)
+	now := s.now().UTC().Truncate(time.Microsecond).Truncate(time.Microsecond)
 	expiresAt := now.Add(s.policy.SessionTTL)
 	retainUntil := now.Add(s.policy.RetentionDuration)
 	if !expiresAt.After(now) || !retainUntil.After(now) {
@@ -370,7 +370,7 @@ func (s *Service) Revoke(ctx context.Context, principal Principal, orderID, sess
 	if err != nil || !authorizedParticipant(scope, principal, orderID) {
 		return ErrForbidden
 	}
-	now := s.now().UTC()
+	now := s.now().UTC().Truncate(time.Microsecond)
 	session, providerID, err := s.store.BeginRevoke(ctx, principal, orderID, sessionID, reasonCode, now)
 	if err != nil {
 		return err
@@ -404,7 +404,7 @@ func (s *Service) ReportAbuse(ctx context.Context, principal Principal, orderID,
 	if err != nil || !authorizedParticipant(scope, principal, orderID) {
 		return ErrForbidden
 	}
-	now := s.now().UTC()
+	now := s.now().UTC().Truncate(time.Microsecond)
 	reportedSession, providerID, err := s.store.ReportAbuse(ctx, principal, orderID, sessionID, reasonCode, now)
 	if err != nil {
 		return err
@@ -441,7 +441,7 @@ func (s *Service) Disclose(ctx context.Context, principal Principal, orderID, ta
 		!validIdentifier(authorization.GrantID) {
 		return Disclosure{}, ErrForbidden
 	}
-	now := s.now().UTC()
+	now := s.now().UTC().Truncate(time.Microsecond)
 	record := DisclosureRecord{
 		TenantID: authorization.TenantID, OrderID: authorization.OrderID,
 		ActorIdentityID: authorization.ActorIdentityID, TargetIdentityID: authorization.TargetIdentityID,
@@ -470,7 +470,7 @@ func participantAddresses(scope OrderScope, initiatorID string) (fromAddress, to
 
 func validProviderSession(session ProviderSession, fromAddress, toAddress string, now, requestedExpiry time.Time) bool {
 	return validIdentifier(session.ID) && validContactAddress(session.MaskedAddress) &&
-		session.MaskedAddress != fromAddress && session.MaskedAddress != toAddress &&
+		!sameContactAddress(session.MaskedAddress, fromAddress) && !sameContactAddress(session.MaskedAddress, toAddress) &&
 		session.ExpiresAt.After(now) && !session.ExpiresAt.After(requestedExpiry)
 }
 
@@ -537,7 +537,15 @@ func sameContactAddress(left, right string) bool {
 }
 
 func validIdempotencyKey(value string) bool {
-	return len(value) >= 8 && len(value) <= 200 && strings.TrimSpace(value) == value
+	if len(value) < 8 || len(value) > 200 || strings.TrimSpace(value) != value {
+		return false
+	}
+	for _, character := range []byte(value) {
+		if character < 0x21 || character > 0x7e {
+			return false
+		}
+	}
+	return true
 }
 
 func requestHash(scope OrderScope, initiatorID string, targetID string, channel Channel, policyVersion string) string {
