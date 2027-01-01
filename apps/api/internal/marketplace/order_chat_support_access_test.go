@@ -44,7 +44,9 @@ func newOrderChatSupportAccessTestStore(t *testing.T) (*Store, *pgxpool.Pool) {
 		t.Fatal(err)
 	}
 	for _, statement := range []string{
-		`CREATE TABLE phone_identities (id text PRIMARY KEY)`,
+		`CREATE TABLE phone_identities (id text PRIMARY KEY, phone_e164 text NOT NULL UNIQUE)`,
+		`CREATE TABLE auth_devices (id text PRIMARY KEY, revoked_at timestamptz)`,
+		`CREATE TABLE auth_sessions (id text PRIMARY KEY, family_id text NOT NULL, phone_identity_id text NOT NULL, device_id text, access_token_hash bytea NOT NULL, refresh_token_hash bytea NOT NULL, access_expires_at timestamptz NOT NULL, refresh_expires_at timestamptz NOT NULL, revoked_at timestamptz)`,
 		`CREATE TABLE orders (id text NOT NULL, tenant_id text NOT NULL, PRIMARY KEY (tenant_id,id))`,
 		`CREATE TABLE identity_memberships (id text PRIMARY KEY, identity_id text NOT NULL, tenant_id text NOT NULL, role text NOT NULL, status text NOT NULL)`,
 		`CREATE TABLE support_agents (tenant_id text NOT NULL, identity_id text NOT NULL, active boolean NOT NULL, PRIMARY KEY (tenant_id,identity_id))`,
@@ -75,8 +77,8 @@ func newOrderChatSupportAccessTestStore(t *testing.T) (*Store, *pgxpool.Pool) {
 		admin.Close()
 		t.Fatalf("apply support access migration: %v", err)
 	}
-	for _, identity := range []string{"operator-1", "support-1"} {
-		if _, err := pool.Exec(ctx, "INSERT INTO phone_identities(id) VALUES($1)", identity); err != nil {
+	for _, identity := range []struct{ id, phone string }{{"operator-1", "+4915111111111"}, {"support-1", "+4915222222222"}} {
+		if _, err := pool.Exec(ctx, "INSERT INTO phone_identities(id,phone_e164) VALUES($1,$2)", identity.id, identity.phone); err != nil {
 			pool.Close()
 			_, _ = admin.Exec(ctx, "DROP SCHEMA "+pgx.Identifier{schema}.Sanitize()+" CASCADE")
 			admin.Close()
