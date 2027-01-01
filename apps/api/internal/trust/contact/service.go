@@ -454,7 +454,7 @@ func (s *Service) Start(ctx context.Context, principal Principal, orderID string
 	if err != nil {
 		_ = s.provider.RevokeRelay(ctx, providerSession.ID)
 		_ = s.store.Fail(ctx, saved, "persistence_failed")
-		return Session{}, false, ErrUnavailable
+		return Session{}, false, fmt.Errorf("%w: persist relay session: %v", ErrUnavailable, err)
 	}
 	if !validSession(session, saved, providerSession, s.policy) {
 		_ = s.provider.RevokeRelay(ctx, providerSession.ID)
