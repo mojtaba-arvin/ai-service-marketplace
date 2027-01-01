@@ -607,8 +607,8 @@ func TestPostgresChatRateLimitRollsBackWhenMessageTransactionFails(t *testing.T)
 	`, pgx.QueryExecModeSimpleProtocol); err != nil {
 		t.Fatalf("install outbox failure trigger: %v", err)
 	}
-	if _, _, err := service.Send(ctx, principal, "order-1", "rollback-send-0001", "first attempt"); err == nil {
-		t.Fatal("send unexpectedly succeeded while outbox failure trigger was active")
+	if _, _, err := service.Send(ctx, principal, "order-1", "rollback-send-0001", "first attempt"); err == nil || !strings.Contains(err.Error(), "injected order chat outbox failure") {
+		t.Fatalf("send error = %v, want injected outbox failure", err)
 	}
 	if _, err := pool.Exec(ctx, `
 		DROP TRIGGER fail_order_chat_outbox_for_test ON outbox_events;
