@@ -17,6 +17,7 @@ import (
 
 var (
 	ErrOrderChatSupportAccessInvalid         = errors.New("invalid order chat support access input")
+	ErrOrderChatSupportAccessUnavailable     = errors.New("order chat support access unavailable")
 	ErrOrderChatSupportAccessNotFound        = errors.New("order chat support access grant not found")
 	ErrOrderChatSupportAccessConflict        = errors.New("order chat support access idempotency key conflict")
 	ErrOrderChatSupportAccessAlreadyRevoked  = errors.New("order chat support access grant already revoked")
@@ -64,7 +65,7 @@ type OrderChatSupportAccessRevokeInput struct {
 
 func (s *Store) GrantOrderChatSupportAccess(ctx context.Context, actor Actor, input OrderChatSupportAccessGrantInput) (OrderChatSupportAccessGrant, bool, error) {
 	if s == nil || s.DB == nil {
-		return OrderChatSupportAccessGrant{}, false, ErrUnavailable
+		return OrderChatSupportAccessGrant{}, false, ErrOrderChatSupportAccessUnavailable
 	}
 	if actor.Role != RoleOperator {
 		return OrderChatSupportAccessGrant{}, false, ErrForbidden
@@ -148,7 +149,7 @@ func (s *Store) GrantOrderChatSupportAccess(ctx context.Context, actor Actor, in
 
 	id := newOrderChatSupportAccessID()
 	if id == "" {
-		return OrderChatSupportAccessGrant{}, false, ErrUnavailable
+		return OrderChatSupportAccessGrant{}, false, ErrOrderChatSupportAccessUnavailable
 	}
 	if err := setOrderChatSupportAccessContext(ctx, tx, actor, "app.order_chat_support_access_write"); err != nil {
 		return OrderChatSupportAccessGrant{}, false, err
@@ -209,7 +210,7 @@ func (s *Store) GrantOrderChatSupportAccess(ctx context.Context, actor Actor, in
 
 func (s *Store) RevokeOrderChatSupportAccess(ctx context.Context, actor Actor, input OrderChatSupportAccessRevokeInput) (OrderChatSupportAccessGrant, bool, error) {
 	if s == nil || s.DB == nil {
-		return OrderChatSupportAccessGrant{}, false, ErrUnavailable
+		return OrderChatSupportAccessGrant{}, false, ErrOrderChatSupportAccessUnavailable
 	}
 	if actor.Role != RoleOperator {
 		return OrderChatSupportAccessGrant{}, false, ErrForbidden
