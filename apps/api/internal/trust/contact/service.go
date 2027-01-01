@@ -68,6 +68,7 @@ type Policy struct {
 	CustomerConsentPolicyVersion     string
 	ProfessionalConsentPolicyVersion string
 	DisclosurePolicyVersion          string
+	DisclosureReasonCodes            []string
 	SessionTTL              time.Duration
 	RetentionDuration       time.Duration
 	AllowedOrderStates      []string
@@ -82,7 +83,7 @@ type Policy struct {
 func (p Policy) valid() bool {
 	if !validIdentifier(p.Version) || !validIdentifier(p.RetentionPolicyVersion) ||
 		!validIdentifier(p.CustomerConsentPolicyVersion) || !validIdentifier(p.ProfessionalConsentPolicyVersion) ||
-		(p.AllowDirectDisclosure && !validIdentifier(p.DisclosurePolicyVersion)) ||
+		(p.AllowDirectDisclosure && (!validIdentifier(p.DisclosurePolicyVersion) || len(p.DisclosureReasonCodes) == 0 || len(p.DisclosureReasonCodes) > 20)) ||
 		p.SessionTTL <= 0 || p.RetentionDuration < p.SessionTTL ||
 		p.RateLimitCount < 1 || p.RateLimitWindow <= 0 ||
 		p.MaxActiveSessionsPerOrder < 1 || p.MaxActiveSessionsPerOrder > 100 ||
@@ -111,6 +112,16 @@ func (p Policy) valid() bool {
 		}
 		channels[channel] = struct{}{}
 	}
+	disclosureReasons := make(map[string]struct{}, len(p.DisclosureReasonCodes))
+	for _, reason := range p.DisclosureReasonCodes {
+		if !validIdentifier(reason) {
+			return false
+		}
+		if _, exists := disclosureReasons[reason]; exists {
+			return false
+		}
+		disclosureReasons[reason] = struct{}{}
+	}
 	reasons := make(map[string]struct{}, len(p.AbuseReasonCodes))
 	for _, reason := range p.AbuseReasonCodes {
 		if !validIdentifier(reason) {
@@ -136,6 +147,15 @@ func (p Policy) allowsState(state string) bool {
 func (p Policy) allowsChannel(channel Channel) bool {
 	for _, allowed := range p.AllowedChannels {
 		if channel == allowed {
+			return true
+		}
+	}
+	return false
+}
+
+func (p Policy) allowsDisclosureReason(reason string) bool {
+	for _, allowed := range p.DisclosureReasonCodes {
+		if reason == allowed {
 			return true
 		}
 	}
@@ -486,7 +506,7 @@ func (s *Service) Disclose(ctx context.Context, principal Principal, orderID, ta
 		return Disclosure{}, ErrDisclosureUnavailable
 	}
 	if !validPrincipal(principal) || !validIdentifier(orderID) ||
-		!validIdentifier(targetIdentityID) || !validIdentifier(reasonCode) {
+		!validIdentifier(targetIdentityID) || !validIdentifier(reasonCode) || !s.policy.allowsDisclosureReason(reasonCode) {
 		return Disclosure{}, ErrInvalid
 	}
 	authorization, err := s.authorizer.AuthorizeDisclosure(ctx, principal, orderID, targetIdentityID, reasonCode)
