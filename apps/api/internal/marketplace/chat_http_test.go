@@ -484,9 +484,6 @@ func TestOrderChatScopeResolverPostgresDerivesParticipantAndLifecycleAccess(t *t
 		t.Fatalf("cross-tenant support scope error=%v, want forbidden", err)
 	}
 	if _, err := resolve(chat.Principal{TenantID: "tenant-1", IdentityID: "outsider"}); !errors.Is(err, ErrForbidden) {
-		t.Fatalf("cross-tenant scope error = %v, want forbidden", err)
-	}
-	if _, err := resolve(chat.Principal{TenantID: "tenant-1", IdentityID: "outsider"}); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("nonparticipant scope error = %v, want forbidden", err)
 	}
 
@@ -499,6 +496,10 @@ func TestOrderChatScopeResolverPostgresDerivesParticipantAndLifecycleAccess(t *t
 	resolvedScope, err := resolve(chat.Principal{TenantID: "tenant-1", IdentityID: "customer-1"})
 	if err != nil || !resolvedScope.CanRead || resolvedScope.CanSend {
 		t.Fatalf("resolved order scope = %+v, err=%v; want read-only", resolvedScope, err)
+	}
+	resolvedSupportScope, err := resolve(supportPrincipal)
+	if err != nil || !resolvedSupportScope.CanRead || resolvedSupportScope.CanSend {
+		t.Fatalf("resolved support order scope = %+v, err=%v; want read-only", resolvedSupportScope, err)
 	}
 
 	if _, err := pool.Exec(ctx, "UPDATE orders SET internal_state=$1 WHERE id='order-1'", string(OrderLifecycleCancelledCustomer)); err != nil {
