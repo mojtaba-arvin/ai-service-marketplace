@@ -184,7 +184,10 @@ func newChatHTTPTestHandler(t *testing.T, identityID string, resolver chat.Order
 	if err != nil {
 		t.Fatal(err)
 	}
-	service, err := chat.NewService(store, resolver, filter, chat.RetentionPolicy{Version: "test-retention-v1", Duration: 24 * time.Hour})
+	service, err := chat.NewService(store, resolver, filter, chat.RetentionPolicy{Version: "test-retention-v1", Duration: 24 * time.Hour}, chat.RateLimitPolicy{
+		Send: chat.OperationRateLimit{Limit: 100, Window: time.Minute},
+		Read: chat.OperationRateLimit{Limit: 300, Window: time.Minute},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -593,4 +596,12 @@ func TestOrderChatHTTPSupportRequiresExplicitGrantAndRespectsReadOnlyScope(t *te
 	if denied.Code != http.StatusNotFound {
 		t.Fatalf("support without order grant status=%d body=%s; want denied", denied.Code, denied.Body.String())
 	}
+}
+
+
+func TestOrderChatHTTPRateLimitErrorUsesStable429AndRetryAfter(t *testing.T) {
+	response := httptest.NewRecorder()
+	writeOrderChatError(response, &chat.RateLimitError{RetryAfter: 1500 * time.Millisecond})
+	if response.Code != http.StatusTooManyRequests { t.Fatalf("rate-limit status = %d, want 429", response.Code) }
+	if response.Header().Get("Retry-After") != "2" { t.Fatalf("Retry-After = %q, want 2", response.Header().Get("Retry-After")) }
 }
