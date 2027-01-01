@@ -278,6 +278,15 @@ func TestStartUsesMaskedProviderAndPersistsOnlyPolicyMetadata(t *testing.T) {
 	if store.policy.RetentionPolicyVersion != "relay-retention-v1" || store.policy.RetentionDuration <= 0 {
 		t.Fatalf("store did not receive explicit retention policy: %#v", store.policy)
 	}
+	reservationJSON, err := json.Marshal(store.reservation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, secret := range []string{"+96890000001", "+96890000002"} {
+		if strings.Contains(string(reservationJSON), secret) {
+			t.Fatalf("reservation metadata leaked private contact %q", secret)
+		}
+	}
 }
 
 func TestStartIdempotentReplayDoesNotCreateAnotherProviderSession(t *testing.T) {
