@@ -11,8 +11,8 @@ func TestOrderChatSupportAccessMigrationRegistersExplicitGrantAndAuditSchema(t *
 	if err := runWithPool(ctx, pool, migrationFiles, migrationDirectory(t)); err != nil {
 		t.Fatalf("apply complete migration sequence: %v", err)
 	}
-	if len(migrationFiles) == 0 || migrationFiles[len(migrationFiles)-1] != "103_order_chat_retention_cleanup_runs.sql" {
-		t.Fatalf("migration 103 is not the final registered migration: %v", migrationFiles)
+	if len(migrationFiles) == 0 || migrationFiles[len(migrationFiles)-1] != "104_order_contact_relay.sql" {
+		t.Fatalf("migration 104 is not the final registered migration: %v", migrationFiles)
 	}
 	var recorded bool
 	if err := pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version=$1)", "101_order_chat_support_access.sql").Scan(&recorded); err != nil || !recorded {
