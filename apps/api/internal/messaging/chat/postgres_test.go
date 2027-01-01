@@ -71,6 +71,35 @@ func newChatPostgresPool(t *testing.T) *pgxpool.Pool {
 		admin.Close()
 		t.Fatalf("apply order chat migration: %v", err)
 	}
+	for _, statement := range []string{
+		`CREATE TABLE orders (id text NOT NULL, tenant_id text NOT NULL, PRIMARY KEY (tenant_id,id))`,
+		`CREATE TABLE identity_memberships (tenant_id text NOT NULL, identity_id text NOT NULL, role text NOT NULL, status text NOT NULL)`,
+		`CREATE TABLE support_agents (tenant_id text NOT NULL, identity_id text NOT NULL, active boolean NOT NULL)`,
+		`CREATE TABLE support_agent_action_grants (tenant_id text NOT NULL, identity_id text NOT NULL, action text NOT NULL, revoked_at timestamptz)`,
+		`CREATE TABLE support_agent_permission_events (action text NOT NULL)`,
+		`CREATE TABLE operator_action_grants (tenant_id text NOT NULL, identity_id text NOT NULL, action text NOT NULL, revoked_at timestamptz)`,
+		`CREATE TABLE operator_permission_events (action text NOT NULL)`,
+	} {
+		if _, err := pool.Exec(ctx, statement); err != nil {
+			pool.Close()
+			_, _ = admin.Exec(ctx, "DROP SCHEMA "+pgx.Identifier{schema}.Sanitize()+" CASCADE")
+			admin.Close()
+			t.Fatalf("create support authorization fixture: %v", err)
+		}
+	}
+	supportMigration, err := os.ReadFile(filepath.Join("..", "..", "..", "migrations", "101_order_chat_support_access.sql"))
+	if err != nil {
+		pool.Close()
+		_, _ = admin.Exec(ctx, "DROP SCHEMA "+pgx.Identifier{schema}.Sanitize()+" CASCADE")
+		admin.Close()
+		t.Fatalf("read order chat support access migration: %v", err)
+	}
+	if _, err := pool.Exec(ctx, string(supportMigration), pgx.QueryExecModeSimpleProtocol); err != nil {
+		pool.Close()
+		_, _ = admin.Exec(ctx, "DROP SCHEMA "+pgx.Identifier{schema}.Sanitize()+" CASCADE")
+		admin.Close()
+		t.Fatalf("apply order chat support access migration: %v", err)
+	}
 	if _, err := pool.Exec(ctx, `
 		CREATE TABLE outbox_events (
 			id bigserial PRIMARY KEY,
@@ -87,7 +116,7 @@ func newChatPostgresPool(t *testing.T) *pgxpool.Pool {
 		admin.Close()
 		t.Fatalf("create outbox fixture: %v", err)
 	}
-	if _, err := pool.Exec(ctx, "INSERT INTO phone_identities (id) VALUES ('customer-1'),('professional-1')"); err != nil {
+	if _, err := pool.Exec(ctx, "INSERT INTO phone_identities (id) VALUES ('customer-1'),('professional-1'),('support-1'),('operator-1')"); err != nil {
 		pool.Close()
 		_, _ = admin.Exec(ctx, "DROP SCHEMA "+pgx.Identifier{schema}.Sanitize()+" CASCADE")
 		admin.Close()
