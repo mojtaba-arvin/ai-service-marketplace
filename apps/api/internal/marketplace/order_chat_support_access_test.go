@@ -198,6 +198,23 @@ func TestOrderChatSupportAccessRequiresActiveSameTenantSupportAndOperatorGrant(t
 	if _, err := pool.Exec(ctx, "UPDATE support_agents SET active=true WHERE tenant_id='tenant-1' AND identity_id='support-1'"); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := pool.Exec(ctx, "UPDATE identity_memberships SET status='inactive' WHERE identity_id='support-1' AND tenant_id='tenant-1'"); err != nil {
+		t.Fatal(err)
+	}
+	membershipDenied := input
+	membershipDenied.IdempotencyKey = strings.Repeat("m", 20)
+	if _, _, err := store.GrantOrderChatSupportAccess(ctx, actor, membershipDenied); err != ErrForbidden {
+		t.Fatalf("inactive support membership grant = %v, want forbidden", err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE identity_memberships SET status='active' WHERE identity_id='support-1' AND tenant_id='tenant-1'"); err != nil {
+		t.Fatal(err)
+	}
+	missingOrder := input
+	missingOrder.OrderID = "order-not-in-tenant"
+	missingOrder.IdempotencyKey = strings.Repeat("o", 20)
+	if _, _, err := store.GrantOrderChatSupportAccess(ctx, actor, missingOrder); err != ErrOrderChatSupportAccessNotFound {
+		t.Fatalf("missing order grant = %v, want not found", err)
+	}
 	if _, err := pool.Exec(ctx, "UPDATE operator_action_grants SET revoked_at=now() WHERE identity_id='operator-1' AND action='order_chat:support:grant'"); err != nil {
 		t.Fatal(err)
 	}
