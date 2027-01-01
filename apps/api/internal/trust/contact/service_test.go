@@ -371,6 +371,22 @@ func TestExpireProviderOutageDoesNotReportCompletion(t *testing.T) {
 	}
 }
 
+func TestRevokeRejectsUnconfiguredReasonCode(t *testing.T) {
+	service, store, provider, _ := testService(t)
+	err := service.Revoke(context.Background(), Principal{TenantID: "tenant-1", IdentityID: "customer-1"}, "order-1", "session-1", "free_text_reason")
+	if !errors.Is(err, ErrForbidden) || store.beginRevokeCalls != 0 || provider.revokeCalls != 0 {
+		t.Fatalf("unconfigured revocation reason must be rejected before provider call: err=%v store=%d provider=%d", err, store.beginRevokeCalls, provider.revokeCalls)
+	}
+}
+
+func TestReportAbuseRejectsUnconfiguredReasonCode(t *testing.T) {
+	service, store, provider, _ := testService(t)
+	err := service.ReportAbuse(context.Background(), Principal{TenantID: "tenant-1", IdentityID: "customer-1"}, "order-1", "session-1", "free_text_reason")
+	if !errors.Is(err, ErrForbidden) || store.abuseCalls != 0 || provider.revokeCalls != 0 {
+		t.Fatalf("unconfigured abuse reason must be rejected before provider call: err=%v store=%d provider=%d", err, store.abuseCalls, provider.revokeCalls)
+	}
+}
+
 func TestReportAbuseRecordsReasonAndRevokesRelay(t *testing.T) {
 	service, store, provider, resolver := testService(t)
 	resolver.err = errors.New("participant membership revoked")
