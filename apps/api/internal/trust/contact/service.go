@@ -400,13 +400,13 @@ func (s *Service) Start(ctx context.Context, principal Principal, orderID string
 
 	fromAddress, toAddress, targetID := participantAddresses(scope, principal.IdentityID)
 	if !validContactAddress(fromAddress) || !validContactAddress(toAddress) || sameContactAddress(fromAddress, toAddress) {
-		return Session{}, false, ErrUnavailable
+		return Session{}, false, fmt.Errorf("%w: resolved participant contact addresses failed validation", ErrUnavailable)
 	}
 	now := s.now().UTC().Truncate(time.Microsecond)
 	expiresAt := now.Add(s.policy.SessionTTL)
 	retainUntil := now.Add(s.policy.RetentionDuration)
 	if !expiresAt.After(now) || !retainUntil.After(now) {
-		return Session{}, false, ErrUnavailable
+		return Session{}, false, fmt.Errorf("%w: relay expiry or retention window is invalid", ErrUnavailable)
 	}
 	hash := requestHash(scope, principal.IdentityID, targetID, channel, s.policy)
 	reservation := Reservation{
