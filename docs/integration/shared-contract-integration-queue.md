@@ -14,6 +14,8 @@
 - Reserved migration: `101_order_chat_support_access.sql`; do not allocate migration 101 to another issue.
 - Reserved shared paths:
   - `apps/api/migrations/101_order_chat_support_access.sql`
+  - `apps/api/cmd/migrate/main.go`
+  - `apps/api/cmd/migrate/order_chat_support_access_migration_test.go`
   - `apps/api/internal/marketplace/http.go`
   - `apps/api/internal/marketplace/policy.go`
   - `apps/api/internal/marketplace/operator_permissions.go`
