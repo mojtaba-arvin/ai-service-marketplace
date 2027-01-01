@@ -92,6 +92,8 @@ func (s *fakeStore) Complete(_ context.Context, reservation Reservation, provide
 		InitiatorIdentityID: reservation.InitiatorIdentityID, TargetIdentityID: reservation.TargetIdentityID,
 		Channel: reservation.Channel, MaskedAddress: providerSession.MaskedAddress,
 		PolicyVersion: policy.Version, RetentionPolicyVersion: policy.RetentionPolicyVersion,
+		CustomerConsentPolicyVersion: reservation.CustomerConsentPolicyVersion,
+		ProfessionalConsentPolicyVersion: reservation.ProfessionalConsentPolicyVersion,
 		State: SessionActive, CreatedAt: reservation.CreatedAt,
 		ExpiresAt: providerSession.ExpiresAt, RetainUntil: reservation.RetainUntil,
 	}
@@ -263,7 +265,10 @@ func TestStartUsesMaskedProviderAndPersistsOnlyPolicyMetadata(t *testing.T) {
 	if session.MaskedAddress != "+18005550123" || strings.Contains(session.MaskedAddress, "9689000000") {
 		t.Fatalf("client result did not contain only the masked address: %#v", session)
 	}
-	if session.RetentionPolicyVersion != "relay-retention-v1" || !session.RetainUntil.After(session.ExpiresAt) {
+	if session.RetentionPolicyVersion != "relay-retention-v1" ||
+		session.CustomerConsentPolicyVersion != "customer-contact-consent-v1" ||
+		session.ProfessionalConsentPolicyVersion != "professional-contact-consent-v1" ||
+		!session.RetainUntil.After(session.ExpiresAt) {
 		t.Fatalf("explicit retention metadata was not applied: %#v", session)
 	}
 	encoded, err := json.Marshal(session)
