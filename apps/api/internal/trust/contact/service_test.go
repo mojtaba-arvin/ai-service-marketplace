@@ -162,8 +162,6 @@ func testPolicy() Policy {
 		ProfessionalConsentPolicyVersion: "professional-contact-consent-v1",
 		CustomerConsentPurpose: "order_contact_relay_customer",
 		ProfessionalConsentPurpose: "order_contact_relay_professional",
-		CustomerConsentPurpose: "order_contact_relay_customer",
-		ProfessionalConsentPurpose: "order_contact_relay_professional",
 		SessionTTL: 5 * time.Minute, RetentionDuration: 30 * 24 * time.Hour,
 		AllowedOrderStates: []string{"ACCEPTED", "IN_PROGRESS"},
 		AllowedChannels: []Channel{ChannelVoice, ChannelSMS, ChannelEmail},
@@ -288,7 +286,10 @@ func TestStartUsesMaskedProviderAndPersistsOnlyPolicyMetadata(t *testing.T) {
 			t.Fatalf("client session leaked private contact/provider value %q", secret)
 		}
 	}
-	if store.policy.RetentionPolicyVersion != "relay-retention-v1" || store.policy.RetentionDuration <= 0 {
+	if store.policy.RetentionPolicyVersion != "relay-retention-v1" || store.policy.RetentionDuration <= 0 ||
+		store.reservation.MarketID != "OM" || store.reservation.Locale != "en" ||
+		store.reservation.CustomerConsentPurpose != "order_contact_relay_customer" ||
+		store.reservation.ProfessionalConsentPurpose != "order_contact_relay_professional" {
 		t.Fatalf("store did not receive explicit retention policy: %#v", store.policy)
 	}
 	reservationJSON, err := json.Marshal(store.reservation)
