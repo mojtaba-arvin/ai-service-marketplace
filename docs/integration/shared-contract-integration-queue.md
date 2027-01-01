@@ -9,7 +9,7 @@
 
 ---
 
-# Current coordinator checkpoint — 2027-01-01
+## Historical coordinator checkpoint — 2027-01-01 (MSG-004)
 
 **Protected main:** `302f3d422ccf8510f1495c9e1dcda082fe317c51` (PR #1205 merge; exact-head and post-merge Repository Verification/Security passed).  
 **Verified migration registry on main:** migrations 001–100 are present and registered exactly once by `apps/api/cmd/migrate/main.go`. Migration 101 is exclusively reserved for #1208 and exists only on its execution branch until merge.  
