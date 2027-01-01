@@ -1,4 +1,27 @@
 -- TRUST-004: provider-neutral masked order contact relay storage.
+-- Contact address changes invalidate in-flight relay scope snapshots.
+ALTER TABLE phone_identities
+    ADD COLUMN IF NOT EXISTS contact_version bigint NOT NULL DEFAULT 1
+    CHECK (contact_version > 0);
+
+CREATE OR REPLACE FUNCTION bump_phone_identity_contact_version()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $
+BEGIN
+    IF NEW.phone_e164 IS DISTINCT FROM OLD.phone_e164 THEN
+        NEW.contact_version := OLD.contact_version + 1;
+    END IF;
+    RETURN NEW;
+END;
+$;
+
+DROP TRIGGER IF EXISTS phone_identity_contact_version_update ON phone_identities;
+CREATE TRIGGER phone_identity_contact_version_update
+    BEFORE UPDATE OF phone_e164 ON phone_identities
+    FOR EACH ROW EXECUTE FUNCTION bump_phone_identity_contact_version();
+
+
 -- No raw participant contact address or provider credential is persisted here.
 -- Consent source constraints are purpose-specific and require explicit
 -- professional grants for professional-owned contact relay consent.
