@@ -55,13 +55,8 @@ func (OrderChatScopeResolver) ResolveOrderChatScope(ctx context.Context, tx pgx.
 
 	isCustomer := principal.IdentityID == scope.CustomerIdentityID
 	isProfessional := principal.IdentityID == scope.ProfessionalIdentityID
-	if isCustomer == isProfessional {
+	if isCustomer && isProfessional {
 		return chat.OrderChatScope{}, ErrForbidden
-	}
-	if isCustomer {
-		scope.ActorRole = string(RoleCustomer)
-	} else {
-		scope.ActorRole = string(RoleProfessional)
 	}
 
 	// Lock and revalidate both participant memberships in the same transaction
@@ -74,11 +69,87 @@ func (OrderChatScopeResolver) ResolveOrderChatScope(ctx context.Context, tx pgx.
 	}
 
 	scope.StateVersion = fmt.Sprintf("%s:%s", state, auditVersion)
-	scope.CanRead, scope.CanSend = orderChatLifecycleAccess(OrderLifecycleState(state))
+	lifecycleCanRead, lifecycleCanSend := orderChatLifecycleAccess(OrderLifecycleState(state))
+	if isCustomer {
+		scope.ActorRole = string(RoleCustomer)
+		scope.CanRead, scope.CanSend = lifecycleCanRead, lifecycleCanSend
+	} else if isProfessional {
+		scope.ActorRole = string(RoleProfessional)
+		scope.CanRead, scope.CanSend = lifecycleCanRead, lifecycleCanSend
+	} else {
+		grantID, accessLevel, canRead, canSend, err := resolveSupportOrderChatAccess(ctx, tx, principal, orderID)
+		if err != nil {
+			return chat.OrderChatScope{}, ErrForbidden
+		}
+		if !canRead {
+			return chat.OrderChatScope{}, ErrForbidden
+		}
+		scope.ActorRole = string(RoleSupport)
+		scope.SupportAccessGrantID = grantID
+		scope.CanRead = lifecycleCanRead
+		scope.CanSend = lifecycleCanSend && canSend && accessLevel == "read_send"
+	}
 	if !scope.CanRead {
 		return chat.OrderChatScope{}, ErrForbidden
 	}
 	return scope, nil
+}
+
+func resolveSupportOrderChatAccess(ctx context.Context, tx pgx.Tx, principal chat.Principal, orderID string) (grantID, accessLevel string, canRead, canSend bool, err error) {
+	var supportIdentityID string
+	err = tx.QueryRow(ctx, `
+		SELECT sa.identity_id
+		FROM support_agents sa
+		JOIN identity_memberships im
+		  ON im.tenant_id=sa.tenant_id AND im.identity_id=sa.identity_id
+		WHERE sa.tenant_id=$1 AND sa.identity_id=$2
+		  AND sa.active=true AND im.role='support' AND im.status='active'
+		FOR SHARE OF sa, im
+	`, principal.TenantID, principal.IdentityID).Scan(&supportIdentityID)
+	if err != nil || supportIdentityID != principal.IdentityID {
+		return "", "", false, false, ErrForbidden
+	}
+
+	if err := lockSupportOrderChatAction(ctx, tx, principal.TenantID, principal.IdentityID, ActionSupportOrderChatRead); err != nil {
+		return "", "", false, false, ErrForbidden
+	}
+	var sendAction string
+	sendErr := tx.QueryRow(ctx, `
+		SELECT action
+		FROM support_agent_action_grants
+		WHERE tenant_id=$1 AND identity_id=$2 AND action=$3 AND revoked_at IS NULL
+		FOR SHARE
+	`, principal.TenantID, principal.IdentityID, string(ActionSupportOrderChatSend)).Scan(&sendAction)
+	canSend = sendErr == nil
+
+	err = tx.QueryRow(ctx, `
+		SELECT id, access_level
+		FROM order_chat_support_access
+		WHERE tenant_id=$1 AND order_id=$2 AND support_identity_id=$3
+		  AND revoked_at IS NULL AND expires_at>transaction_timestamp()
+		ORDER BY CASE access_level WHEN 'read_send' THEN 1 ELSE 0 END DESC,
+		         expires_at DESC, created_at DESC, id DESC
+		LIMIT 1
+		FOR SHARE
+	`, principal.TenantID, orderID, principal.IdentityID).Scan(&grantID, &accessLevel)
+	if err != nil || grantID == "" || (accessLevel != "read" && accessLevel != "read_send") {
+		return "", "", false, false, ErrForbidden
+	}
+	return grantID, accessLevel, true, canSend, nil
+}
+
+func lockSupportOrderChatAction(ctx context.Context, tx pgx.Tx, tenantID, identityID string, action Action) error {
+	var grantedAction string
+	err := tx.QueryRow(ctx, `
+		SELECT action
+		FROM support_agent_action_grants
+		WHERE tenant_id=$1 AND identity_id=$2 AND action=$3 AND revoked_at IS NULL
+		FOR SHARE
+	`, tenantID, identityID, string(action)).Scan(&grantedAction)
+	if err != nil || grantedAction != string(action) {
+		return ErrForbidden
+	}
+	return nil
 }
 
 func lockActiveOrderChatMembership(ctx context.Context, tx pgx.Tx, identityID, tenantID string, role Role) error {
