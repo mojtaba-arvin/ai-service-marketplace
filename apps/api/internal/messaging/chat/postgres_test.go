@@ -428,7 +428,7 @@ func TestPostgresStoreSupportActorRequiresGlobalAndOrderScopedGrants(t *testing.
 		SupportIdentityID: "support-1", SupportAccessGrantID: grantID,
 		StateVersion: "accepted:1", CanRead: true, CanSend: true,
 	}}
-	service, err := NewService(store, resolver, filter, RetentionPolicy{Version: "retention-test-v1", Duration: time.Hour})
+	service, err := NewService(store, resolver, filter, RetentionPolicy{Version: "retention-test-v1", Duration: time.Hour}, RateLimitPolicy{Send: OperationRateLimit{Limit: 100, Window: time.Minute}, Read: OperationRateLimit{Limit: 300, Window: time.Minute}})
 	if err != nil {
 		t.Fatal(err)
 	}
