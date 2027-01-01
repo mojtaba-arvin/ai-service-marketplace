@@ -449,6 +449,21 @@ func TestPostgresStoreSupportActorRequiresGlobalAndOrderScopedGrants(t *testing.
 	if actorRole != "support" || persistedGrantID != grantID {
 		t.Fatalf("support audit provenance=(%s,%s)", actorRole, persistedGrantID)
 	}
+	var rawEvent []byte
+	if err := pool.QueryRow(ctx, "SELECT payload FROM outbox_events WHERE event_type='order.chat.message.created' ORDER BY id DESC LIMIT 1").Scan(&rawEvent); err != nil {
+		t.Fatal(err)
+	}
+	var event outbox.DomainEvent
+	if err := json.Unmarshal(rawEvent, &event); err != nil {
+		t.Fatal(err)
+	}
+	var eventData map[string]any
+	if err := json.Unmarshal(event.Data, &eventData); err != nil {
+		t.Fatal(err)
+	}
+	if eventData["sender_role"] != "support" || strings.Contains(string(event.Data), "support response") || strings.Contains(string(event.Data), "body") {
+		t.Fatalf("support outbox event is not metadata-only or lacks actor role: %s", event.Data)
+	}
 
 	revokeTx, err := pool.Begin(ctx)
 	if err != nil {
