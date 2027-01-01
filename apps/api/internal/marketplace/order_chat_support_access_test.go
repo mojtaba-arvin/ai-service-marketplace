@@ -215,18 +215,19 @@ func TestOrderChatSupportAccessRequiresActiveSameTenantSupportAndOperatorGrant(t
 	if _, _, err := store.GrantOrderChatSupportAccess(ctx, actor, missingOrder); err != ErrOrderChatSupportAccessNotFound {
 		t.Fatalf("missing order grant = %v, want not found", err)
 	}
-	if _, err := pool.Exec(ctx, "UPDATE operator_action_grants SET revoked_at=now() WHERE identity_id='operator-1' AND action='order_chat:support:grant'"); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := store.GrantOrderChatSupportAccess(ctx, actor, input); err != ErrForbidden {
-		t.Fatalf("operator without explicit action grant = %v, want forbidden", err)
-	}
 	if _, _, err := store.RevokeOrderChatSupportAccess(ctx, actor, OrderChatSupportAccessRevokeInput{
 		OrderID: "order-1", GrantID: "0123456789abcdef0123456789abcdef", ReasonCode: "support_case_closed",
 		IdempotencyKey: strings.Repeat("r", 20),
 	}); err != ErrOrderChatSupportAccessNotFound {
 		t.Fatalf("unknown grant revoke = %v, want not found", err)
 	}
+	if _, err := pool.Exec(ctx, "UPDATE operator_action_grants SET revoked_at=now() WHERE identity_id='operator-1' AND action='order_chat:support:grant'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := store.GrantOrderChatSupportAccess(ctx, actor, input); err != ErrForbidden {
+		t.Fatalf("operator without explicit action grant = %v, want forbidden", err)
+	}
+
 }
 
 func TestOrderChatSupportAccessHTTPGrantAndRevoke(t *testing.T) {
