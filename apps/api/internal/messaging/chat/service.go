@@ -33,14 +33,14 @@ var (
 )
 
 // Principal contains only authenticated identity and server-selected tenant
-// context. Sender role is derived by the Orders-owned resolver from persisted
-// order participants; it is never accepted from a request.
+// context. Sender role is derived by the scope resolver from persisted order
+// participants or explicit Support grants; it is never accepted from a request.
 type Principal struct {
 	TenantID   string
 	IdentityID string
 }
 
-// OrderChatScope is the Orders-owned public application snapshot consumed by
+// OrderChatScope is the Marketplace authorization snapshot consumed by
 // Messaging. The resolver runs inside the same transaction as the message
 // operation, locks current order/membership/grant rows, and derives ActorRole.
 type OrderChatScope struct {
@@ -119,9 +119,9 @@ func NewService(store Store, orders OrderScopeResolver, filter *ContactFilter, r
 	}, nil
 }
 
-// Send persists a redacted message for the authenticated customer or assigned
-// professional. The role and state version are resolved by Orders in the
-// message transaction, never supplied by the caller.
+// Send persists a redacted message for an authenticated order participant or a
+// Support agent with active global and order-scoped grants. Role and state are
+// resolved inside the message transaction, never supplied by the caller.
 func (s *Service) Send(ctx context.Context, principal Principal, orderID, clientMessageID, body string) (Message, bool, error) {
 	if s == nil || s.store == nil || s.orders == nil || s.filter == nil || s.retention.Duration <= 0 {
 		return Message{}, false, ErrChatUnavailable
