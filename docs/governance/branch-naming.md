@@ -13,6 +13,10 @@ The issue number is the stable identity. Do not add title, agent, date, session 
 
 Before creating a ref, the implementation Issue must reserve the exact `Branch: work/issue-N-execution` and `Base: main` values. Recovery reservations must use the exact unused `work/issue-N-recovery-K` value on the same Issue and include evidence that the primary ref is unrecoverable. The Issue title's Conventional Commit type is not encoded in the ordinary execution ref.
 
+## Dependabot-generated maintenance refs
+
+Dependabot uses generated refs such as `dependabot/go_modules/apps/api/golang.org/x/text-0.39.0`. These refs are not valid human execution branches and are not accepted by the local syntax validator. The read-only GitHub branch detector has one narrow automation exception: it accepts this safe path shape only when the pull-request author or branch-create event sender is exactly `dependabot[bot]`; create events also require exact ref/SHA read-back. A human or unrelated bot cannot claim the exception. Commit authorship remains separately gated by the existing `allow-automation-commits` label and the commit-identity allowlist.
+
 ## Feature acceptance documentation refs
 
 Use `docs/issue-N-acceptance` only for a feature-inventory acceptance update after the implementation PR is merged and exact-main validation evidence exists. The branch must be linked to the parent issue and limited to `feature_list.json` plus the corresponding progress, roadmap and specification evidence. Work Item Guard remains mandatory; this pattern does not authorize application-code or migration changes and does not permit general-purpose documentation branches.
