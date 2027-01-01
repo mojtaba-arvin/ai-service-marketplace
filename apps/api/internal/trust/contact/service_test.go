@@ -290,7 +290,7 @@ func TestStartProviderFailureNeverFallsBackToDirectDisclosure(t *testing.T) {
 
 func TestStartRejectsProviderReturningUnderlyingContact(t *testing.T) {
 	service, store, provider, _ := testService(t)
-	provider.response = ProviderSession{ID: "provider-session-bad", MaskedAddress: "+96890000002", ExpiresAt: time.Date(2027, 1, 1, 12, 5, 0, 0, time.UTC)}
+	provider.response = ProviderSession{ID: "provider-session-bad", MaskedAddress: "+968 9000 0002", ExpiresAt: time.Date(2027, 1, 1, 12, 5, 0, 0, time.UTC)}
 	_, _, err := service.Start(context.Background(), Principal{TenantID: "tenant-1", IdentityID: "customer-1"}, "order-1", ChannelVoice, "relay-idem-0007")
 	if !errors.Is(err, ErrProviderUnavailable) || provider.revokeCalls != 1 || store.failReason != "provider_contract_invalid" {
 		t.Fatalf("provider contract violation must be revoked and failed: err=%v revoke=%d reason=%s", err, provider.revokeCalls, store.failReason)
@@ -298,7 +298,8 @@ func TestStartRejectsProviderReturningUnderlyingContact(t *testing.T) {
 }
 
 func TestRevokeProviderFailureRemainsAuditableAndRetryable(t *testing.T) {
-	service, store, provider, _ := testService(t)
+	service, store, provider, resolver := testService(t)
+	resolver.err = errors.New("membership no longer active")
 	provider.revokeErr = errors.New("provider unavailable")
 	err := service.Revoke(context.Background(), Principal{TenantID: "tenant-1", IdentityID: "customer-1"}, "order-1", "session-1", "participant_request")
 	if !errors.Is(err, ErrProviderUnavailable) || store.beginRevokeCalls != 1 || store.providerFailureCalls != 1 || store.completeRevokeCalls != 0 {
@@ -307,7 +308,8 @@ func TestRevokeProviderFailureRemainsAuditableAndRetryable(t *testing.T) {
 }
 
 func TestExpireRevokesProviderAndMarksSessionExpired(t *testing.T) {
-	service, store, provider, _ := testService(t)
+	service, store, provider, resolver := testService(t)
+	resolver.err = errors.New("order is now closed")
 	store.session = Session{ID: "session-1", State: SessionActive, ExpiresAt: time.Date(2027, 1, 1, 11, 59, 0, 0, time.UTC)}
 	if err := service.Expire(context.Background(), Principal{TenantID: "tenant-1", IdentityID: "customer-1"}, "order-1", "session-1"); err != nil {
 		t.Fatal(err)
@@ -328,7 +330,8 @@ func TestExpireProviderOutageDoesNotReportCompletion(t *testing.T) {
 }
 
 func TestReportAbuseRecordsReasonAndRevokesRelay(t *testing.T) {
-	service, store, provider, _ := testService(t)
+	service, store, provider, resolver := testService(t)
+	resolver.err = errors.New("participant membership revoked")
 	if err := service.ReportAbuse(context.Background(), Principal{TenantID: "tenant-1", IdentityID: "customer-1"}, "order-1", "session-1", "harassment"); err != nil {
 		t.Fatal(err)
 	}
@@ -377,6 +380,11 @@ func TestPolicyRejectsImplicitOrDuplicateConfiguration(t *testing.T) {
 	policy.AllowedOrderStates = []string{"ACCEPTED", "ACCEPTED"}
 	if policy.valid() {
 		t.Fatal("duplicate lifecycle states must be rejected")
+	}
+	policy = testPolicy()
+	policy.RetentionDuration = time.Minute
+	if policy.valid() {
+		t.Fatal("retention must cover the relay session lifetime")
 	}
 	policy = testPolicy()
 	policy.AbuseReasonCodes = nil
