@@ -284,6 +284,12 @@ func normalizeMaintenanceContractTerms(in MaintenanceContractTerms) (Maintenance
 	default:
 		return in, ErrMaintenanceContractInput
 	}
+	in.CancellationTerms.PolicyReference = strings.TrimSpace(in.CancellationTerms.PolicyReference)
+	in.CancellationTerms.Version = strings.TrimSpace(in.CancellationTerms.Version)
+	in.CancellationTerms.Text = strings.TrimSpace(in.CancellationTerms.Text)
+	in.RenewalTerms.PolicyReference = strings.TrimSpace(in.RenewalTerms.PolicyReference)
+	in.RenewalTerms.Version = strings.TrimSpace(in.RenewalTerms.Version)
+	in.RenewalTerms.Text = strings.TrimSpace(in.RenewalTerms.Text)
 	if !validMaintenanceContractClause(in.CancellationTerms) ||
 		!validMaintenanceContractClause(in.RenewalTerms) {
 		return in, ErrMaintenanceContractInput
@@ -717,7 +723,7 @@ func (s *Store) CreateMaintenanceContract(ctx context.Context, actorID, tenantID
 	if err != nil { return MaintenanceContractCommandResult{}, err }
 	terms, err := normalizeMaintenanceContractTerms(in.Terms)
 	if err != nil { return MaintenanceContractCommandResult{}, err }
-	key, keyHash, err := requireMaintenanceContractIdempotencyKey(idempotencyKey)
+	_, keyHash, err := requireMaintenanceContractIdempotencyKey(idempotencyKey)
 	if err != nil { return MaintenanceContractCommandResult{}, err }
 	requestHash, err := maintenanceContractRequestHash(struct {
 		ContractCode string `json:"contract_code"`
@@ -783,7 +789,7 @@ func (s *Store) ReviseMaintenanceContract(ctx context.Context, actorID, tenantID
 	if err != nil { return MaintenanceContractCommandResult{}, err }
 	terms, err := normalizeMaintenanceContractTerms(in.Terms)
 	if err != nil { return MaintenanceContractCommandResult{}, err }
-	key, keyHash, err := requireMaintenanceContractIdempotencyKey(idempotencyKey)
+	_, keyHash, err := requireMaintenanceContractIdempotencyKey(idempotencyKey)
 	if err != nil { return MaintenanceContractCommandResult{}, err }
 	requestHash, err := maintenanceContractRequestHash(struct {
 		ContractID string `json:"contract_id"`
@@ -851,7 +857,7 @@ func (s *Store) ReviseMaintenanceContract(ctx context.Context, actorID, tenantID
 func (s *Store) ApproveMaintenanceContract(ctx context.Context, actorID, tenantID, organizationID, contractID, idempotencyKey string, in MaintenanceContractVersionCommandInput) (MaintenanceContractCommandResult, error) {
 	in.ExpectedVersionID = strings.TrimSpace(in.ExpectedVersionID)
 	if in.ExpectedVersionID == "" { return MaintenanceContractCommandResult{}, ErrMaintenanceContractInput }
-	key, keyHash, err := requireMaintenanceContractIdempotencyKey(idempotencyKey)
+	_, keyHash, err := requireMaintenanceContractIdempotencyKey(idempotencyKey)
 	if err != nil { return MaintenanceContractCommandResult{}, err }
 	requestHash, err := maintenanceContractRequestHash(struct { ContractID string `json:"contract_id"`; ExpectedVersionID string `json:"expected_version_id"` }{contractID, in.ExpectedVersionID})
 	if err != nil { return MaintenanceContractCommandResult{}, err }
@@ -918,7 +924,7 @@ func (s *Store) transitionMaintenanceContract(ctx context.Context, actorID, tena
 	if in.ExpectedVersionID == "" || !serviceBillingReasonPattern.MatchString(in.ReasonCode) {
 		return MaintenanceContractCommandResult{}, ErrMaintenanceContractInput
 	}
-	key, keyHash, err := requireMaintenanceContractIdempotencyKey(idempotencyKey)
+	_, keyHash, err := requireMaintenanceContractIdempotencyKey(idempotencyKey)
 	if err != nil { return MaintenanceContractCommandResult{}, err }
 	requestHash, err := maintenanceContractRequestHash(struct {
 		ContractID string `json:"contract_id"`
@@ -1016,7 +1022,7 @@ func (s *Store) ListMaintenanceContractsForIdentity(ctx context.Context, actorID
 	if strings.TrimSpace(actorID) == "" || strings.TrimSpace(tenantID) == "" || strings.TrimSpace(organizationID) == "" {
 		return nil, ErrMaintenanceContractNotFound
 	}
-	var actorRole, actorIdentityRole string
+	var actorRole string
 	if err = s.DB.QueryRow(ctx, `
 		SELECT om.role,om.identity_role
 		FROM organizations o
@@ -1025,7 +1031,7 @@ func (s *Store) ListMaintenanceContractsForIdentity(ctx context.Context, actorID
 		 AND im.role=om.identity_role AND im.status='active'
 		WHERE o.id=$1 AND o.tenant_id=$2 AND o.status='active'
 		  AND om.identity_id=$3 AND om.status='active'
-	`, organizationID, tenantID, actorID).Scan(&actorRole, &actorIdentityRole); err != nil {
+	`, organizationID, tenantID, actorID).Scan(&actorRole, new(string)); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) { return nil, ErrMaintenanceContractNotFound }
 		return nil, err
 	}
