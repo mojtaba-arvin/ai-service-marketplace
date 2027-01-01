@@ -197,8 +197,10 @@ type Session struct {
 	TargetIdentityID       string
 	Channel                Channel
 	MaskedAddress          string
-	PolicyVersion          string
-	RetentionPolicyVersion string
+	PolicyVersion                   string
+	RetentionPolicyVersion          string
+	CustomerConsentPolicyVersion     string
+	ProfessionalConsentPolicyVersion string
 	State                  SessionState
 	CreatedAt              time.Time
 	ExpiresAt              time.Time
@@ -213,8 +215,10 @@ type Reservation struct {
 	InitiatorIdentityID    string
 	TargetIdentityID       string
 	Channel                Channel
-	PolicyVersion          string
-	RetentionPolicyVersion string
+	PolicyVersion                   string
+	RetentionPolicyVersion          string
+	CustomerConsentPolicyVersion     string
+	ProfessionalConsentPolicyVersion string
 	IdempotencyKey         string
 	RequestHash            string
 	CreatedAt              time.Time
@@ -340,6 +344,8 @@ func (s *Service) Start(ctx context.Context, principal Principal, orderID string
 		InitiatorIdentityID: principal.IdentityID, TargetIdentityID: targetID,
 		Channel: channel, PolicyVersion: s.policy.Version,
 		RetentionPolicyVersion: s.policy.RetentionPolicyVersion,
+		CustomerConsentPolicyVersion: scope.CustomerConsentPolicyVersion,
+		ProfessionalConsentPolicyVersion: scope.ProfessionalConsentPolicyVersion,
 		IdempotencyKey: idempotencyKey, RequestHash: hash,
 		CreatedAt: now, ExpiresAt: expiresAt, RetainUntil: retainUntil,
 	}
@@ -529,7 +535,9 @@ func validSession(session Session, reservation Reservation, providerSession Prov
 		session.OrderID == reservation.OrderID && session.InitiatorIdentityID == reservation.InitiatorIdentityID &&
 		session.TargetIdentityID == reservation.TargetIdentityID && session.Channel == reservation.Channel &&
 		session.MaskedAddress == providerSession.MaskedAddress && session.PolicyVersion == policy.Version &&
-		session.RetentionPolicyVersion == policy.RetentionPolicyVersion && session.State == SessionActive &&
+		session.RetentionPolicyVersion == policy.RetentionPolicyVersion &&
+		session.CustomerConsentPolicyVersion == reservation.CustomerConsentPolicyVersion &&
+		session.ProfessionalConsentPolicyVersion == reservation.ProfessionalConsentPolicyVersion && session.State == SessionActive &&
 		session.ExpiresAt.Equal(providerSession.ExpiresAt) && session.RetainUntil.Equal(reservation.RetainUntil) && !session.RetainUntil.Before(session.ExpiresAt) &&
 		session.CreatedAt.Equal(reservation.CreatedAt)
 }
