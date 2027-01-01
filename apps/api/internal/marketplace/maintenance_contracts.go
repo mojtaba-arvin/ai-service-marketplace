@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"regexp"
 	"sort"
 	"strings"
@@ -88,14 +87,6 @@ type MaintenanceContractTerms struct {
 	PriceBasis MaintenanceContractPriceBasis `json:"price_basis"`
 	CancellationTerms MaintenanceContractClause `json:"cancellation_terms"`
 	RenewalTerms MaintenanceContractClause `json:"renewal_terms"`
-}
-
-type MaintenanceContractServiceScope = MaintenanceContractServiceScopeItem
-
-type MaintenanceContractServiceScopeItem struct {
-	MarketCode string `json:"market_code"`
-	ServiceCode string `json:"service_code"`
-	Description string `json:"description"`
 }
 
 type MaintenanceContractPropertySnapshot struct {
@@ -489,7 +480,7 @@ func resolveMaintenanceContractPriceBasisTx(ctx context.Context, tx pgx.Tx, term
 	}, nil
 }
 
-func validateMaintenanceContractScopeTx(ctx context.Context, tx pgx.Tx, scope []MaintenanceContractServiceScopeItem) error {
+func validateMaintenanceContractScopeTx(ctx context.Context, tx pgx.Tx, scope []MaintenanceContractServiceScope) error {
 	for _, item := range scope {
 		var exists bool
 		err := tx.QueryRow(ctx, `
@@ -512,7 +503,7 @@ func validateMaintenanceContractScopeTx(ctx context.Context, tx pgx.Tx, scope []
 	return nil
 }
 
-func loadActiveMaintenanceContractPropertiesTx(ctx context.Context, tx pgx.Tx, tenantID, organizationID string, propertyIDs []string, scope []MaintenanceContractServiceScopeItem) ([]MaintenanceContractPropertySnapshot, error) {
+func loadActiveMaintenanceContractPropertiesTx(ctx context.Context, tx pgx.Tx, tenantID, organizationID string, propertyIDs []string, scope []MaintenanceContractServiceScope) ([]MaintenanceContractPropertySnapshot, error) {
 	rows, err := tx.Query(ctx, `
 		SELECT p.id,p.property_code,p.name,p.country_code,p.region_code,p.city_code,p.area_code
 		FROM properties p
