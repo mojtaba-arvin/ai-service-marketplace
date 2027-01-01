@@ -163,6 +163,7 @@ func testPolicy() Policy {
 		AllowedChannels: []Channel{ChannelVoice, ChannelSMS, ChannelEmail},
 		RateLimitCount: 3, RateLimitWindow: time.Minute,
 		MaxActiveSessionsPerOrder: 1, AbuseReasonCodes: []string{"harassment", "safety_concern"},
+		RevocationReasonCodes: []string{"participant_request", "order_closed"},
 	}
 }
 
