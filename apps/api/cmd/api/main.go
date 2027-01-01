@@ -343,6 +343,7 @@ func main() {
 	}
 	store := &marketplace.Store{DB: pool, TrustRuntime: trustRuntime, ConsentService: consentService}
 	startOrderContactRelayRetentionCleanup(context.Background(), store)
+	log.Printf("order contact relay disabled: no production provider adapter or approved purpose-specific policy is configured")
 	chatService := orderChatServiceFromEnv(pool)
 professionalTrackingService, err := professionalTrackingServiceFromEnv(store, consentService)
 	if err != nil {
