@@ -2,7 +2,10 @@ package marketplace
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -206,5 +209,76 @@ func TestOrderChatSupportAccessRequiresActiveSameTenantSupportAndOperatorGrant(t
 		IdempotencyKey: strings.Repeat("r", 20),
 	}); err != ErrOrderChatSupportAccessNotFound {
 		t.Fatalf("unknown grant revoke = %v, want not found", err)
+	}
+}
+
+func TestOrderChatSupportAccessHTTPGrantAndRevoke(t *testing.T) {
+	store, pool := newOrderChatSupportAccessTestStore(t)
+	ctx := context.Background()
+	pepper := []byte(strings.Repeat("p", 32))
+	token := "order-chat-support-access-http-token"
+	sessionID := "order-chat-support-access-http-session"
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO auth_sessions(
+			id,family_id,phone_identity_id,access_token_hash,refresh_token_hash,
+			access_expires_at,refresh_expires_at
+		) VALUES($1,$2,'operator-1',$3,$4,now()+interval '1 hour',now()+interval '2 hours')
+	`, sessionID, "family-"+sessionID, sessionDigest(token, pepper), sessionDigest("refresh-"+token, pepper)); err != nil {
+		t.Fatal(err)
+	}
+	handler := &Handler{Store: store, SessionPepper: pepper, DefaultTenantID: "tenant-1"}
+	expiresAt := time.Now().UTC().Add(time.Hour).Format(time.RFC3339Nano)
+	grantBody := `{"support_identity_id":"support-1","access_level":"read_send","reason_code":"support_case_investigation","expires_at":"` + expiresAt + `"}`
+	call := func(method, path, body, key string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(method, path, strings.NewReader(body))
+		request.Header.Set("Authorization", "Bearer "+token)
+		if key != "" {
+			request.Header.Set("Idempotency-Key", key)
+		}
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		return response
+	}
+	grantKey := strings.Repeat("g", 20)
+	grantResponse := call(http.MethodPost, "/v1/operator/orders/order-1/chat/support-access", grantBody, grantKey)
+	if grantResponse.Code != http.StatusCreated {
+		t.Fatalf("support grant HTTP status=%d body=%s", grantResponse.Code, grantResponse.Body.String())
+	}
+	var grantEnvelope struct {
+		Grant    OrderChatSupportAccessGrant `json:"grant"`
+		Replayed bool                        `json:"replayed"`
+	}
+	if err := json.Unmarshal(grantResponse.Body.Bytes(), &grantEnvelope); err != nil || grantEnvelope.Grant.ID == "" || grantEnvelope.Replayed {
+		t.Fatalf("support grant response=%+v err=%v", grantEnvelope, err)
+	}
+	replayResponse := call(http.MethodPost, "/v1/operator/orders/order-1/chat/support-access", grantBody, grantKey)
+	if replayResponse.Code != http.StatusOK || !strings.Contains(replayResponse.Body.String(), `"replayed":true`) {
+		t.Fatalf("support grant replay status=%d body=%s", replayResponse.Code, replayResponse.Body.String())
+	}
+	revokePath := "/v1/operator/orders/order-1/chat/support-access/" + grantEnvelope.Grant.ID + "/revoke"
+	revokeBody := `{"reason_code":"support_case_closed"}`
+	revokeKey := strings.Repeat("r", 20)
+	revokeResponse := call(http.MethodPost, revokePath, revokeBody, revokeKey)
+	if revokeResponse.Code != http.StatusOK || !strings.Contains(revokeResponse.Body.String(), `"revoked_at"`) {
+		t.Fatalf("support revoke status=%d body=%s", revokeResponse.Code, revokeResponse.Body.String())
+	}
+	revokeReplay := call(http.MethodPost, revokePath, revokeBody, revokeKey)
+	if revokeReplay.Code != http.StatusOK || !strings.Contains(revokeReplay.Body.String(), `"replayed":true`) {
+		t.Fatalf("support revoke replay status=%d body=%s", revokeReplay.Code, revokeReplay.Body.String())
+	}
+	wrongOrder := call(http.MethodPost, "/v1/operator/orders/order-2/chat/support-access/"+grantEnvelope.Grant.ID+"/revoke", revokeBody, strings.Repeat("x", 20))
+	if wrongOrder.Code != http.StatusNotFound {
+		t.Fatalf("cross-order revoke status=%d body=%s, want 404", wrongOrder.Code, wrongOrder.Body.String())
+	}
+	method := call(http.MethodGet, "/v1/operator/orders/order-1/chat/support-access", "", "")
+	if method.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("unsupported support grant method status=%d", method.Code)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE operator_action_grants SET revoked_at=now() WHERE identity_id='operator-1' AND action='order_chat:support:grant'"); err != nil {
+		t.Fatal(err)
+	}
+	denied := call(http.MethodPost, "/v1/operator/orders/order-1/chat/support-access", grantBody, strings.Repeat("z", 20))
+	if denied.Code != http.StatusForbidden {
+		t.Fatalf("operator without grant action status=%d body=%s, want 403", denied.Code, denied.Body.String())
 	}
 }
