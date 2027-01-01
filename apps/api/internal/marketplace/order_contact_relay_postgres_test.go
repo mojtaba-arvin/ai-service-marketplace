@@ -237,7 +237,9 @@ func TestOrderContactRelayPostgresConsentContactVersionAndRetention(t *testing.T
 	if !scope.CustomerConsentActive || !scope.ProfessionalConsentActive ||
 		scope.CustomerConsentPolicyVersion != fixture.policy.CustomerConsentPolicyVersion ||
 		scope.ProfessionalConsentPolicyVersion != fixture.policy.ProfessionalConsentPolicyVersion {
-		t.Fatalf("resolved relay scope does not contain both current consent grants: %#v", scope)
+		t.Fatalf("resolved relay scope is missing current bilateral consent (customer_active=%t professional_active=%t customer_policy=%q professional_policy=%q)",
+			scope.CustomerConsentActive, scope.ProfessionalConsentActive,
+			scope.CustomerConsentPolicyVersion, scope.ProfessionalConsentPolicyVersion)
 	}
 
 	provider := &relayPostgresProvider{}
