@@ -100,6 +100,9 @@ func newChatPostgresPool(t *testing.T) *pgxpool.Pool {
 		admin.Close()
 		t.Fatalf("apply order chat support access migration: %v", err)
 	}
+	rateLimitMigration, err := os.ReadFile(filepath.Join("..", "..", "..", "migrations", "102_order_chat_rate_limits.sql"))
+	if err != nil { t.Fatalf("read order chat rate-limit migration: %v", err) }
+	if _, err := pool.Exec(ctx, string(rateLimitMigration), pgx.QueryExecModeSimpleProtocol); err != nil { t.Fatalf("apply order chat rate-limit migration: %v", err) }
 	if _, err := pool.Exec(ctx, `
 		CREATE TABLE outbox_events (
 			id bigserial PRIMARY KEY,
@@ -154,6 +157,9 @@ func postgresChatService(t *testing.T, pool *pgxpool.Pool) (*Service, *PostgresS
 	service, err := NewService(store, resolver, filter, RetentionPolicy{
 		Version:  "retention-test-v1",
 		Duration: 24 * time.Hour,
+	}, RateLimitPolicy{
+		Send: OperationRateLimit{Limit: 100, Window: time.Minute},
+		Read: OperationRateLimit{Limit: 300, Window: time.Minute},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -514,4 +520,43 @@ func TestPostgresStoreSupportActorRequiresGlobalAndOrderScopedGrants(t *testing.
 	if _, _, err := service.Send(ctx, principal, "order-1", "support-message-0002", "after revoke"); err == nil {
 		t.Fatal("support send succeeded after grant revocation")
 	}
+}
+
+
+func TestPostgresChatRateLimitIsAtomicAndDoesNotChargeIdempotentReplays(t *testing.T) {
+	pool := newChatPostgresPool(t)
+	service, _, principal := postgresChatService(t, pool)
+	service.rateLimits = RateLimitPolicy{Send: OperationRateLimit{Limit: 3, Window: time.Minute}, Read: OperationRateLimit{Limit: 1, Window: time.Minute}}
+	ctx := context.Background()
+	if _, _, err := service.Send(ctx, Principal{TenantID: principal.TenantID, IdentityID: "unknown-actor"}, "order-1", "denied-send-0001", "denied"); !errors.Is(err, ErrChatForbidden) {
+		t.Fatalf("unauthorized send error = %v, want forbidden", err)
+	}
+	first, replayed, err := service.Send(ctx, principal, "order-1", "limited-send-0001", "first")
+	if err != nil || replayed { t.Fatalf("first send = (%+v,%v,%v)", first, replayed, err) }
+	if _, replayed, err = service.Send(ctx, principal, "order-1", "limited-send-0001", "first"); err != nil || !replayed {
+		t.Fatalf("idempotent replay = (%v,%v)", replayed, err)
+	}
+	var successes, limited int
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	for i := 0; i < 10; i++ {
+		wg.Add(1)
+		go func(index int) {
+			defer wg.Done()
+			id := fmt.Sprintf("parallel-send-%04d", index)
+			_, _, sendErr := service.Send(ctx, principal, "order-1", id, "parallel")
+			mu.Lock()
+			defer mu.Unlock()
+			if sendErr == nil { successes++; return }
+			var rateErr *RateLimitError
+			if errors.As(sendErr, &rateErr) { limited++; return }
+			t.Errorf("concurrent send error = %v", sendErr)
+		}(i)
+	}
+	wg.Wait()
+	if successes != 2 || limited != 8 { t.Fatalf("concurrent send outcomes = success:%d limited:%d, want 2 and 8", successes, limited) }
+	if _, err := service.List(ctx, principal, "order-1", "", 10); err != nil { t.Fatalf("first history read: %v", err) }
+	_, err = service.List(ctx, principal, "order-1", "", 10)
+	var rateErr *RateLimitError
+	if !errors.As(err, &rateErr) || rateErr.RetryAfterSeconds() < 1 { t.Fatalf("second history read error = %v, want rate-limit retry", err) }
 }
