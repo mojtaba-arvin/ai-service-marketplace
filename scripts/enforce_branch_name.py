@@ -184,7 +184,7 @@ def enforce_created_ref(
         expected_ref = f"refs/heads/{branch}"
         obj = ref.get("object") if isinstance(ref, dict) else None
         head_sha = obj.get("sha") if isinstance(obj, dict) else None
-        if ref.get("ref") != expected_ref if isinstance(ref, dict) else True:
+        if not isinstance(ref, dict) or ref.get("ref") != expected_ref:
             print(f"Could not verify exact Dependabot ref {expected_ref!r}; failing closed.", file=sys.stderr)
             return 2
         if not isinstance(head_sha, str) or not FULL_SHA_RE.fullmatch(head_sha):
