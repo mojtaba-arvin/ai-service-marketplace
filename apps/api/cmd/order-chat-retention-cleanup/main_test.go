@@ -19,7 +19,7 @@ func TestRunRequiresExactlyOneExecutionMode(t *testing.T) {
 		if name == "ORDER_CHAT_RETENTION_CLEANUP_ENABLED" { return "true" }
 		return ""
 	}
-	for _, args := range [][]string{nil, {"--once", "--dry-run"}} {
+	for _, args := range [][]string{nil, []string{"--once", "--dry-run"}} {
 		err := run(context.Background(), args, getenv, io.Discard)
 		if err == nil || !strings.Contains(err.Error(), "exactly one") {
 			t.Fatalf("run(%v) error = %v, want exactly-one-mode validation", args, err)
