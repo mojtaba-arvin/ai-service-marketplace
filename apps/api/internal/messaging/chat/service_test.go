@@ -357,7 +357,7 @@ func TestInvalidInputAndCursorFailClosed(t *testing.T) {
 }
 
 func TestSupportAgentChatRequiresIdentityBoundExplicitGrant(t *testing.T) {
-	service, store, _, now := testService(t)
+	service, _, _, _ := testService(t)
 	supportPrincipal := Principal{TenantID: "tenant-1", IdentityID: "support-1"}
 	service.orders = fakeOrderResolver{scope: OrderChatScope{
 		TenantID:               "tenant-1",
@@ -394,6 +394,4 @@ func TestSupportAgentChatRequiresIdentityBoundExplicitGrant(t *testing.T) {
 	if _, _, err := service.Send(context.Background(), Principal{TenantID: "tenant-1", IdentityID: "other-support"}, "order-1", "support-msg-0003", "other identity"); !errors.Is(err, ErrChatForbidden) {
 		t.Fatalf("different support identity = %v, want forbidden", err)
 	}
-	_ = store
-	_ = now
 }
