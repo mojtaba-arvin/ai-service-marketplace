@@ -1,10 +1,11 @@
-## 2027-01-01 — MSG-004 API integration and repository automation
+## 2027-01-01 — MSG-004 Support order-chat access
 
-- Protected `main` is at `29501e27a08c36db85a4e5a2d515f86839af9be5`; PR #1207's post-merge Repository Verification and CodeQL passed.
-- PR #1204's Dependabot `golang.org/x/text` update is merged and its generated branch is deleted. PR #1207 completed Issue #1206's narrow Dependabot branch-event exception, regression tests, and agent/contributor documentation; post-merge CI/Security passed and its branch is deleted.
-- MSG-004 child #1203 is active in PR #1205. Branch `work/issue-1203-execution` is synced to current `main` through Gateway GH-020 (`behind_by=0`; base `29501e27a08c36db85a4e5a2d515f86839af9be5`). PR #1205 tracks the live head and has Auto Merge enabled with `rebase`; exact-head CI and Security are running. Work Item Guard, branch-name enforcement, commit identity and merge-method guard passed.
-- PR #1205 covers transaction-bound Orders authorization, authenticated message send/history, provider-neutral SSE and reconnect, and a tenant-scoped metadata-only outbox event. Support-actor grants, rate limits, outbox delivery, retention cleanup, feature acceptance and production provider activation remain separate child work; MSG-004 is not yet accepted.
-- PR #1185 merged the #336 tracking implementation and its branch was deleted; #336 remains open for missing authoritative ETA/source and evaluation evidence. AI-010 remains fail-closed; no synthetic geography or calibrated ETA is claimed.
+- Protected `main` is at `302f3d422ccf8510f1495c9e1dcda082fe317c51`. PR #1205 merged the MSG-004 customer/professional chat integration; exact-head and post-merge Repository Verification/Security passed. Issue #1203 is closed and `work/issue-1203-execution` is deleted.
+- Issue #1208 is the active Support authorization slice on `work/issue-1208-execution`, based on that protected main SHA. Migration 101 is reserved exclusively for this issue.
+- The branch now contains the explicit Support order-chat model: global `support:order_chat:read` / `support:order_chat:send` actions; operator `order_chat:support:grant`; same-tenant active-agent per-order `read` / `read_send` grants with reason and expiry; idempotent grant/revoke; append-only grant/revoke audit; support message/audit grant provenance; transaction-bound revalidation; operator HTTP routes and OpenAPI contracts.
+- Support role membership alone is not authorization. Reads require the global read action and an active order grant; sending additionally requires the global send action and `read_send`. Order lifecycle and customer/professional membership checks remain in force. Grant and revoke events contain no message bodies or raw contact values.
+- Implementation is still in progress. The branch has not yet passed exact-head CI/Security or post-merge main verification, and no PR has been opened. Do not mark MSG-004 accepted. The next step is to finish the test/migration/documentation review, open the PR with Auto Merge enabled, fix all required-check failures, then verify main and close #1208/delete the branch through Gateway.
+- Per-order/per-identity rate limits, retention cleanup worker, feature acceptance and production realtime provider activation remain separate work. No live vendor credentials or policy defaults are enabled.
 
 ---
 
