@@ -21,8 +21,8 @@ import (
 )
 
 type chatHTTPResolver struct {
-	tenantID, orderID, customerID, professionalID string
-	canRead, canSend                              bool
+	tenantID, orderID, customerID, professionalID, supportID, supportGrantID string
+	canRead, canSend                                                         bool
 }
 
 func (r chatHTTPResolver) ResolveOrderChatScope(_ context.Context, _ pgx.Tx, principal chat.Principal, orderID string) (chat.OrderChatScope, error) {
@@ -32,6 +32,7 @@ func (r chatHTTPResolver) ResolveOrderChatScope(_ context.Context, _ pgx.Tx, pri
 	scope := chat.OrderChatScope{
 		TenantID: r.tenantID, OrderID: r.orderID,
 		CustomerIdentityID: r.customerID, ProfessionalIdentityID: r.professionalID,
+		SupportIdentityID: r.supportID, SupportAccessGrantID: r.supportGrantID,
 		StateVersion: "accepted:12", CanRead: r.canRead, CanSend: r.canSend,
 	}
 	switch principal.IdentityID {
@@ -39,6 +40,8 @@ func (r chatHTTPResolver) ResolveOrderChatScope(_ context.Context, _ pgx.Tx, pri
 		scope.ActorRole = string(RoleCustomer)
 	case r.professionalID:
 		scope.ActorRole = string(RoleProfessional)
+	case r.supportID:
+		scope.ActorRole = string(RoleSupport)
 	default:
 		return chat.OrderChatScope{}, chat.ErrChatForbidden
 	}
@@ -58,6 +61,7 @@ func (s *chatHTTPStore) CreateMessage(ctx context.Context, principal chat.Princi
 	}
 	message.TenantID, message.OrderID = scope.TenantID, scope.OrderID
 	message.OrderStateVersion, message.SenderRole = scope.StateVersion, scope.ActorRole
+	message.SupportAccessGrantID = scope.SupportAccessGrantID
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, existing := range s.messages {
@@ -415,5 +419,60 @@ func TestOrderChatScopeResolverPostgresDerivesParticipantAndLifecycleAccess(t *t
 	}
 	if _, err := resolve(chat.Principal{TenantID: "tenant-1", IdentityID: "customer-1"}); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("inactive participant membership error = %v, want forbidden", err)
+	}
+}
+
+func TestOrderChatHTTPSupportRequiresExplicitGrantAndRespectsReadOnlyScope(t *testing.T) {
+	supportID := "support-1"
+	grantID := "0123456789abcdef0123456789abcdef"
+	resolver := chatHTTPResolver{
+		tenantID: "tenant-1", orderID: "order-1",
+		customerID: "customer-1", professionalID: "professional-1",
+		supportID: supportID, supportGrantID: grantID,
+		canRead: true, canSend: false,
+	}
+	handler, store := newChatHTTPTestHandler(t, supportID, resolver)
+
+	history := httptest.NewRecorder()
+	handler.ServeHTTP(history, httptest.NewRequest(http.MethodGet, "/v1/orders/order-1/chat/messages", nil))
+	if history.Code != http.StatusOK {
+		t.Fatalf("support read-only history status=%d body=%s", history.Code, history.Body.String())
+	}
+
+	sendBody := `{"client_message_id":"support-msg-0001","body":"support response"}`
+	send := httptest.NewRecorder()
+	handler.ServeHTTP(send, httptest.NewRequest(http.MethodPost, "/v1/orders/order-1/chat/messages", strings.NewReader(sendBody)))
+	if send.Code != http.StatusNotFound {
+		t.Fatalf("read-only support send status=%d body=%s; want denied", send.Code, send.Body.String())
+	}
+	if len(store.messages) != 0 {
+		t.Fatalf("read-only support send persisted messages: %+v", store.messages)
+	}
+
+	resolver.canSend = true
+	handler, store = newChatHTTPTestHandler(t, supportID, resolver)
+	send = httptest.NewRecorder()
+	handler.ServeHTTP(send, httptest.NewRequest(http.MethodPost, "/v1/orders/order-1/chat/messages", strings.NewReader(sendBody)))
+	if send.Code != http.StatusCreated {
+		t.Fatalf("read_send support status=%d body=%s", send.Code, send.Body.String())
+	}
+	var response map[string]any
+	if err := json.Unmarshal(send.Body.Bytes(), &response); err != nil {
+		t.Fatal(err)
+	}
+	message, ok := response["message"].(map[string]any)
+	if !ok || message["sender_role"] != "support" {
+		t.Fatalf("support actor role missing from response: %#v", response)
+	}
+	if len(store.messages) != 1 || store.messages[0].SupportAccessGrantID != grantID {
+		t.Fatalf("support grant provenance not persisted in test store: %+v", store.messages)
+	}
+
+	resolver.supportGrantID = ""
+	handler, _ = newChatHTTPTestHandler(t, supportID, resolver)
+	denied := httptest.NewRecorder()
+	handler.ServeHTTP(denied, httptest.NewRequest(http.MethodGet, "/v1/orders/order-1/chat/messages", nil))
+	if denied.Code != http.StatusNotFound {
+		t.Fatalf("support without order grant status=%d body=%s; want denied", denied.Code, denied.Body.String())
 	}
 }
