@@ -1,6 +1,7 @@
 package marketplace
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
@@ -99,7 +100,14 @@ func decodeOrderChatSupportAccessJSON(r *http.Request, target any) error {
 	if r == nil || r.Body == nil || target == nil {
 		return errors.New("request body is required")
 	}
-	decoder := json.NewDecoder(io.LimitReader(r.Body, 16*1024))
+	data, err := io.ReadAll(io.LimitReader(r.Body, 16*1024+1))
+	if err != nil {
+		return err
+	}
+	if len(data) > 16*1024 {
+		return errors.New("request body exceeds 16 KiB")
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(target); err != nil {
 		return err
