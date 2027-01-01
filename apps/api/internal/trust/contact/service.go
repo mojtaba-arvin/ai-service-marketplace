@@ -221,6 +221,8 @@ type Store interface {
 	Fail(context.Context, Reservation, string) error
 	BeginRevoke(context.Context, Principal, string, string, string, time.Time) (Session, string, error)
 	CompleteRevoke(context.Context, string, time.Time) error
+	BeginExpire(context.Context, Principal, string, string, time.Time) (Session, string, error)
+	CompleteExpire(context.Context, string, time.Time) error
 	RecordProviderFailure(context.Context, string, string, time.Time) error
 	ReportAbuse(context.Context, Principal, string, string, string, time.Time) (Session, string, error)
 	RecordDisclosure(context.Context, DisclosureRecord) error
@@ -389,6 +391,43 @@ func (s *Service) Revoke(ctx context.Context, principal Principal, orderID, sess
 		return ErrUnavailable
 	}
 	_ = session
+	return nil
+}
+
+// Expire terminates a provider relay after its explicit session TTL. The
+// store must reject early expiry and append an auditable state transition.
+func (s *Service) Expire(ctx context.Context, principal Principal, orderID, sessionID string) error {
+	if s == nil || s.store == nil || s.resolver == nil || s.provider == nil {
+		return ErrUnavailable
+	}
+	if !validPrincipal(principal) || !validIdentifier(orderID) || !validIdentifier(sessionID) {
+		return ErrInvalid
+	}
+	scope, err := s.resolver.ResolveOrderContactScope(ctx, principal, orderID)
+	if err != nil || !authorizedParticipant(scope, principal, orderID) {
+		return ErrForbidden
+	}
+	now := s.now().UTC().Truncate(time.Microsecond)
+	session, providerID, err := s.store.BeginExpire(ctx, principal, orderID, sessionID, now)
+	if err != nil {
+		return err
+	}
+	if session.ExpiresAt.After(now) {
+		return ErrConflict
+	}
+	if providerID == "" {
+		if session.State == SessionExpired || session.State == SessionRevoked {
+			return nil
+		}
+		return ErrUnavailable
+	}
+	if err := s.provider.RevokeRelay(ctx, providerID); err != nil {
+		_ = s.store.RecordProviderFailure(ctx, sessionID, "expire", now)
+		return ErrProviderUnavailable
+	}
+	if err := s.store.CompleteExpire(ctx, sessionID, now); err != nil {
+		return ErrUnavailable
+	}
 	return nil
 }
 
