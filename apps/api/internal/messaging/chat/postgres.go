@@ -28,7 +28,7 @@ func NewPostgresStore(pool *pgxpool.Pool) (*PostgresStore, error) {
 }
 
 func (s *PostgresStore) CreateMessage(ctx context.Context, principal Principal, orderID string, resolver OrderScopeResolver, message Message) (Message, bool, error) {
-	return s.createMessage(ctx, principal, orderID, resolver, message, nil)
+	return Message{}, false, ErrChatUnavailable
 }
 func (s *PostgresStore) CreateMessageWithRateLimit(ctx context.Context, principal Principal, orderID string, resolver OrderScopeResolver, message Message, policy RateLimitPolicy) (Message, bool, error) {
 	if !policy.valid() { return Message{}, false, ErrChatUnavailable }
@@ -158,7 +158,7 @@ func (s *PostgresStore) createMessage(ctx context.Context, principal Principal, 
 }
 
 func (s *PostgresStore) ListMessages(ctx context.Context, principal Principal, orderID string, resolver OrderScopeResolver, cursor string, limit int, at time.Time) (MessagePage, error) {
-	return s.listMessages(ctx, principal, orderID, resolver, cursor, limit, at, nil)
+	return MessagePage{}, ErrChatUnavailable
 }
 func (s *PostgresStore) ListMessagesWithRateLimit(ctx context.Context, principal Principal, orderID string, resolver OrderScopeResolver, cursor string, limit int, at time.Time, policy RateLimitPolicy) (MessagePage, error) {
 	if !policy.valid() { return MessagePage{}, ErrChatUnavailable }
@@ -205,7 +205,7 @@ func (s *PostgresStore) listMessages(ctx context.Context, principal Principal, o
 }
 
 func (s *PostgresStore) ListMessagesAfter(ctx context.Context, principal Principal, orderID string, resolver OrderScopeResolver, cursor string, limit int, at time.Time) (MessagePage, error) {
-	return s.listMessagesAfter(ctx, principal, orderID, resolver, cursor, limit, at, nil)
+	return MessagePage{}, ErrChatUnavailable
 }
 func (s *PostgresStore) ListMessagesAfterWithRateLimit(ctx context.Context, principal Principal, orderID string, resolver OrderScopeResolver, cursor string, limit int, at time.Time, policy RateLimitPolicy) (MessagePage, error) {
 	if !policy.valid() { return MessagePage{}, ErrChatUnavailable }
