@@ -7,7 +7,7 @@ ALTER TABLE phone_identities
 CREATE OR REPLACE FUNCTION bump_phone_identity_contact_version()
 RETURNS trigger
 LANGUAGE plpgsql
-AS $
+AS $$
 BEGIN
     IF NEW.phone_e164 IS DISTINCT FROM OLD.phone_e164 THEN
         NEW.contact_version := OLD.contact_version + 1;
@@ -16,7 +16,7 @@ BEGIN
     END IF;
     RETURN NEW;
 END;
-$;
+$$;
 
 DROP TRIGGER IF EXISTS phone_identity_contact_version_update ON phone_identities;
 CREATE TRIGGER phone_identity_contact_version_update
