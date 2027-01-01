@@ -104,6 +104,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request) {
 	if h.serveDispatchReassignment(w,r) { return }
 	if h.serveDispatchCapacity(w,r) { return }
  if h.serveIdentityMemberships(w,r) { return }
+ if h.serveMaintenanceContracts(w,r) { return }
  if h.serveIdentityAddressRoutes(w,r) { return }
  if h.serveSupportTeams(w,r) { return }
  if h.servePlatformMarketTrafficClass(w,r) { return }

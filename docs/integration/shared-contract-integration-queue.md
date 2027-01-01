@@ -305,3 +305,12 @@ This section supersedes all earlier "next allocation" and reservation checkpoint
 ## Branch cleanup note — 2026-12-28
 
 The first feature-ledger branch attempt `docs/issue-307` was rejected by the canonical branch validator and PR #1138 was closed without merging. PR #1139 then failed the feature-acceptance guard because it changed `feature_list.json` without the required acceptance Issue authorization; no acceptance fields changed. Its useful specification/progress/queue changes are being transferred to the issue-reserved `work/issue-307-execution` branch. Both superseded refs require Gateway GH-005 cleanup after their PR/dependency state is terminal.
+
+
+## 2027-01-01 — current allocation checkpoint
+
+- **Verified main:** `0eaa2caa15159978ca640e2992c990ae2b78006c`. PR #1223 / migration 104 is merged. Post-merge main CI/Security passed, including Go race tests, PostgreSQL/browser E2E, Full Compose, production API image and CodeQL. Its branch is absent. Issue #322 remains open for a real masked-relay provider and adopter-approved customer/professional policies.
+- **Exclusive active allocation:** #292 / B2B-004A owns migration `105_maintenance_contracts.sql`, production migration registration, maintenance-contract API/OpenAPI and B2B contract specification. Exact branch `work/issue-292-execution`, base `main` at the verified SHA above, PR #1224. Auto Merge is enabled; exact-head CI is being repaired/verified. No other issue may edit migration runner, shared migration sequence or OpenAPI until #292 reaches a terminal PR state.
+- **Contract boundary:** #292 manages versioned commercial terms and property snapshots only. It does not create recurring orders, charge customers, issue invoices or post ledger entries. Owner/admin mutations and manager read-only access are the initial explicit role matrix; every command rechecks active memberships.
+- **Next shared slot:** none until PR #1224 merges and post-merge main verification passes. The next candidate must be selected from dependency-ready issues only after the current allocation is terminal.
+

@@ -11,7 +11,7 @@
     }
   ],
   "x-contract-status": "initial-source-snapshot",
-  "x-last-reviewed-commit": "5843d9ab6069945bba919c4dffeeea28444b4cad",
+  "x-last-reviewed-commit": "0eaa2caa15159978ca640e2992c990ae2b78006c",
   "paths": {
     "/healthz": {
       "get": {
@@ -18415,6 +18415,717 @@
           }
         }
       }
+    },
+    "/v1/organizations/{organization_id}/maintenance-contracts": {
+      "get": {
+        "summary": "List maintenance contracts for an organization",
+        "operationId": "list_maintenance_contracts",
+        "tags": [
+          "B2B"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "$ref": "#/components/parameters/TenantID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized organization contracts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceContractListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create a versioned maintenance contract",
+        "operationId": "create_maintenance_contract",
+        "tags": [
+          "B2B"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "$ref": "#/components/parameters/TenantID"
+          },
+          {
+            "$ref": "#/components/parameters/MaintenanceContractIdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MaintenanceContractCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Idempotent replay.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceContractCommandResult"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Contract and immutable version created atomically.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceContractCommandResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/v1/organizations/{organization_id}/maintenance-contracts/{contract_id}": {
+      "get": {
+        "summary": "Read a maintenance contract and its current immutable version",
+        "operationId": "get_maintenance_contract",
+        "tags": [
+          "B2B"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "$ref": "#/components/parameters/TenantID"
+          },
+          {
+            "name": "contract_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Contract and current version.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceContractDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/v1/organizations/{organization_id}/maintenance-contracts/{contract_id}/versions/{version_id}": {
+      "get": {
+        "summary": "Read an immutable maintenance contract revision",
+        "operationId": "get_maintenance_contract_version",
+        "tags": [
+          "B2B"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "$ref": "#/components/parameters/TenantID"
+          },
+          {
+            "name": "contract_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Immutable historical contract version.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceContractVersion"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/v1/organizations/{organization_id}/maintenance-contracts/{contract_id}/revisions": {
+      "post": {
+        "summary": "Create an immutable maintenance contract revision",
+        "operationId": "revise_maintenance_contract",
+        "tags": [
+          "B2B"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "$ref": "#/components/parameters/TenantID"
+          },
+          {
+            "name": "contract_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "$ref": "#/components/parameters/MaintenanceContractIdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MaintenanceContractRevisionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "New version and current contract state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceContractCommandResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/v1/organizations/{organization_id}/maintenance-contracts/{contract_id}/approve": {
+      "post": {
+        "summary": "Approve a maintenance contract",
+        "operationId": "approve_maintenance_contract",
+        "tags": [
+          "B2B"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "$ref": "#/components/parameters/TenantID"
+          },
+          {
+            "name": "contract_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "$ref": "#/components/parameters/MaintenanceContractIdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MaintenanceContractVersionCommandRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Guarded contract state transition.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceContractCommandResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/v1/organizations/{organization_id}/maintenance-contracts/{contract_id}/suspend": {
+      "post": {
+        "summary": "Suspend a maintenance contract",
+        "operationId": "suspend_maintenance_contract",
+        "tags": [
+          "B2B"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "$ref": "#/components/parameters/TenantID"
+          },
+          {
+            "name": "contract_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "$ref": "#/components/parameters/MaintenanceContractIdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MaintenanceContractReasonCommandRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Guarded contract state transition.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceContractCommandResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/v1/organizations/{organization_id}/maintenance-contracts/{contract_id}/terminate": {
+      "post": {
+        "summary": "Terminate a maintenance contract",
+        "operationId": "terminate_maintenance_contract",
+        "tags": [
+          "B2B"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "$ref": "#/components/parameters/TenantID"
+          },
+          {
+            "name": "contract_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "$ref": "#/components/parameters/MaintenanceContractIdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MaintenanceContractReasonCommandRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Guarded contract state transition.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceContractCommandResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/v1/organizations/{organization_id}/maintenance-contracts/{contract_id}/versions": {
+      "get": {
+        "summary": "List immutable maintenance contract revisions",
+        "operationId": "list_maintenance_contract_versions",
+        "tags": [
+          "B2B"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "$ref": "#/components/parameters/TenantID"
+          },
+          {
+            "name": "contract_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Immutable revision history.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceContractVersionListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -28013,7 +28724,683 @@
             ]
           }
         }
-      }
+      },
+    "MaintenanceContractServiceScope": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "market_code": {
+          "type": "string",
+          "pattern": "^[A-Z]{2}$"
+        },
+        "service_code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      },
+      "required": [
+        "market_code",
+        "service_code",
+        "description"
+      ]
+    },
+    "MaintenanceContractFrequency": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "unit": {
+          "type": "string",
+          "enum": [
+            "day",
+            "week",
+            "month",
+            "year"
+          ]
+        },
+        "interval_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 365
+        },
+        "visits_per_interval": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        }
+      },
+      "required": [
+        "unit",
+        "interval_count",
+        "visits_per_interval"
+      ]
+    },
+    "MaintenanceContractLimit": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "quantity": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "period_unit": {
+          "type": "string",
+          "enum": [
+            "day",
+            "week",
+            "month",
+            "year"
+          ]
+        },
+        "period_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 365
+        }
+      },
+      "required": [
+        "code",
+        "quantity",
+        "unit",
+        "period_unit",
+        "period_count"
+      ]
+    },
+    "MaintenanceContractApprovalRequirements": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "required": {
+          "type": "boolean"
+        },
+        "approver_roles": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "owner",
+              "admin"
+            ]
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "required",
+        "approver_roles"
+      ]
+    },
+    "MaintenanceContractPriceBasis": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "fixed_amount",
+            "service_package_version"
+          ]
+        },
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$"
+        },
+        "amount_minor": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "package_version_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "package_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "price_menu_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "package_version_no": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "price_version_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "billing_interval_unit": {
+          "type": "string",
+          "enum": [
+            "day",
+            "week",
+            "month",
+            "year"
+          ]
+        },
+        "billing_interval_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 365
+        }
+      },
+      "required": [
+        "kind"
+      ]
+    },
+    "MaintenanceContractClause": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "policy_reference": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        }
+      },
+      "required": [
+        "policy_reference",
+        "version",
+        "text"
+      ]
+    },
+    "MaintenanceContractTerms": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "effective_from": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "effective_until": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "service_scope": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/components/schemas/MaintenanceContractServiceScope"
+          }
+        },
+        "frequency": {
+          "$ref": "#/components/schemas/MaintenanceContractFrequency"
+        },
+        "entitlements": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/components/schemas/ServicePackageEntitlement"
+          }
+        },
+        "limits": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/components/schemas/MaintenanceContractLimit"
+          }
+        },
+        "approval_requirements": {
+          "$ref": "#/components/schemas/MaintenanceContractApprovalRequirements"
+        },
+        "price_basis": {
+          "$ref": "#/components/schemas/MaintenanceContractPriceBasis"
+        },
+        "cancellation_terms": {
+          "$ref": "#/components/schemas/MaintenanceContractClause"
+        },
+        "renewal_terms": {
+          "$ref": "#/components/schemas/MaintenanceContractClause"
+        }
+      },
+      "required": [
+        "effective_from",
+        "service_scope",
+        "frequency",
+        "entitlements",
+        "limits",
+        "approval_requirements",
+        "price_basis",
+        "cancellation_terms",
+        "renewal_terms"
+      ]
+    },
+    "MaintenanceContractCreateRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "contract_code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "property_ids": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "terms": {
+          "$ref": "#/components/schemas/MaintenanceContractTerms"
+        }
+      },
+      "required": [
+        "contract_code",
+        "property_ids",
+        "terms"
+      ]
+    },
+    "MaintenanceContractRevisionRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "expected_version_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "property_ids": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "terms": {
+          "$ref": "#/components/schemas/MaintenanceContractTerms"
+        }
+      },
+      "required": [
+        "expected_version_id",
+        "property_ids",
+        "terms"
+      ]
+    },
+    "MaintenanceContractVersionCommandRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "expected_version_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "expected_version_id"
+      ]
+    },
+    "MaintenanceContractReasonCommandRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "expected_version_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "reason_code": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,79}$"
+        }
+      },
+      "required": [
+        "expected_version_id",
+        "reason_code"
+      ]
+    },
+    "MaintenanceContractPropertySnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "property_code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "country_code": {
+          "type": "string",
+          "pattern": "^[A-Z]{2}$"
+        },
+        "region_code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "city_code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "area_code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        }
+      },
+      "required": [
+        "id",
+        "property_code",
+        "name",
+        "country_code",
+        "region_code",
+        "city_code",
+        "area_code"
+      ]
+    },
+    "MaintenanceContractVersion": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "version_no": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "terms": {
+          "$ref": "#/components/schemas/MaintenanceContractTerms"
+        },
+        "properties": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/MaintenanceContractPropertySnapshot"
+          }
+        },
+        "content_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "created_by_identity_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "version_no",
+        "terms",
+        "properties",
+        "content_sha256",
+        "created_by_identity_id",
+        "created_at"
+      ]
+    },
+    "MaintenanceContractSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "tenant_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "organization_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "contract_code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "draft",
+            "pending_approval",
+            "active",
+            "suspended",
+            "terminated"
+          ]
+        },
+        "current_version_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "current_version_no": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "effective_from": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "effective_until": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "property_count": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "tenant_id",
+        "organization_id",
+        "contract_code",
+        "state",
+        "current_version_id",
+        "current_version_no",
+        "effective_from",
+        "property_count",
+        "created_at",
+        "updated_at"
+      ]
+    },
+    "MaintenanceContractDetail": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "contract": {
+          "$ref": "#/components/schemas/MaintenanceContractSummary"
+        },
+        "current_version": {
+          "$ref": "#/components/schemas/MaintenanceContractVersion"
+        }
+      },
+      "required": [
+        "contract",
+        "current_version"
+      ]
+    },
+    "MaintenanceContractCommandResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "contract": {
+          "$ref": "#/components/schemas/MaintenanceContractDetail"
+        },
+        "replayed": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "contract",
+        "replayed"
+      ]
+    },
+    "ServicePackageEntitlement": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "quantity": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        }
+      },
+      "required": [
+        "code",
+        "quantity",
+        "unit"
+      ]
+    },
+    "MaintenanceContractListResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "contracts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/MaintenanceContractSummary"
+          }
+        }
+      },
+      "required": [
+        "contracts"
+      ]
+    },
+    "MaintenanceContractVersionListResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "versions": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/components/schemas/MaintenanceContractVersionSummary"
+          }
+        }
+      },
+      "required": [
+        "versions"
+      ]
+    },
+    "MaintenanceContractVersionSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "version_no": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "effective_from": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "effective_until": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "content_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "created_by_identity_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "version_no",
+        "effective_from",
+        "content_sha256",
+        "created_by_identity_id",
+        "created_at"
+      ]
+    }
     },
     "responses": {
       "BadRequest": {
@@ -28189,7 +29576,18 @@
           "maxLength": 200
         },
         "description": "Required for support chat grant and revoke writes. Keys are hashed at rest; reusing a key with a different payload returns HTTP 409."
-      }
+      },
+    "MaintenanceContractIdempotencyKey": {
+      "name": "Idempotency-Key",
+      "in": "header",
+      "required": true,
+      "schema": {
+        "type": "string",
+        "minLength": 8,
+        "maxLength": 200
+      },
+      "description": "Required for maintenance-contract mutations. Keys are scoped by tenant, organization, actor and command."
+    }
     }
   },
   "tags": [
