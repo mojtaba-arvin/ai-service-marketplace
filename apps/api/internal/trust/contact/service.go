@@ -396,7 +396,7 @@ func (s *Service) Start(ctx context.Context, principal Principal, orderID string
 	if !expiresAt.After(now) || !retainUntil.After(now) {
 		return Session{}, false, ErrUnavailable
 	}
-	hash := requestHash(scope, principal.IdentityID, targetID, channel, s.policy.Version)
+	hash := requestHash(scope, principal.IdentityID, targetID, channel, s.policy)
 	reservation := Reservation{
 		TenantID: principal.TenantID, OrderID: orderID,
 		MarketID: scope.MarketID, Locale: scope.Locale,
@@ -678,10 +678,12 @@ func validIdempotencyKey(value string) bool {
 	return true
 }
 
-func requestHash(scope OrderScope, initiatorID string, targetID string, channel Channel, policyVersion string) string {
+func requestHash(scope OrderScope, initiatorID string, targetID string, channel Channel, policy Policy) string {
 	value := strings.Join([]string{
 		scope.TenantID, scope.OrderID, scope.MarketID, scope.Locale, scope.OrderState, scope.StateVersion,
-		initiatorID, targetID, string(channel), policyVersion,
+		initiatorID, targetID, string(channel), policy.Version, policy.RetentionPolicyVersion,
+		policy.CustomerConsentPurpose, policy.CustomerConsentPolicyVersion,
+		policy.ProfessionalConsentPurpose, policy.ProfessionalConsentPolicyVersion,
 	}, "\x00")
 	sum := sha256.Sum256([]byte(value))
 	return hex.EncodeToString(sum[:])
