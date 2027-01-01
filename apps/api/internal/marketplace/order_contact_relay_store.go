@@ -125,7 +125,7 @@ func (r *OrderContactRelayRepository) Reserve(ctx context.Context, reservation c
 		"SELECT "+orderContactRelaySessionColumns+` WHERE tenant_id=$1 AND order_id=$2 AND initiator_identity_id=$3 AND idempotency_key=$4 FOR UPDATE`,
 		reservation.TenantID, reservation.OrderID, reservation.InitiatorIdentityID, reservation.IdempotencyKey))
 	if err == nil {
-		if existing.RequestHash != reservation.RequestHash ||
+		if existing.IdempotencyKey != reservation.IdempotencyKey || existing.RequestHash != reservation.RequestHash ||
 			existing.Session.PolicyVersion != reservation.PolicyVersion ||
 			existing.Session.CustomerConsentPolicyVersion != reservation.CustomerConsentPolicyVersion ||
 			existing.Session.ProfessionalConsentPolicyVersion != reservation.ProfessionalConsentPolicyVersion {
@@ -232,10 +232,14 @@ func (r *OrderContactRelayRepository) Complete(ctx context.Context, reservation 
 		return contact.Session{}, err
 	}
 	if record.Session.OrderID != reservation.OrderID ||
+		record.Session.MarketID != reservation.MarketID || record.Session.Locale != reservation.Locale ||
+		record.Session.OrderState != reservation.OrderState || record.Session.StateVersion != reservation.StateVersion ||
+		record.IdempotencyKey != reservation.IdempotencyKey || record.RequestHash != reservation.RequestHash ||
 		record.Session.InitiatorIdentityID != reservation.InitiatorIdentityID ||
 		record.Session.TargetIdentityID != reservation.TargetIdentityID ||
 		record.RequestHash != reservation.RequestHash ||
 		record.Session.PolicyVersion != reservation.PolicyVersion ||
+		record.Session.RetentionPolicyVersion != reservation.RetentionPolicyVersion ||
 		record.Session.CustomerConsentPolicyVersion != reservation.CustomerConsentPolicyVersion ||
 		record.Session.ProfessionalConsentPolicyVersion != reservation.ProfessionalConsentPolicyVersion ||
 		record.Session.CustomerConsentPurpose != reservation.CustomerConsentPurpose ||
@@ -288,6 +292,13 @@ func (r *OrderContactRelayRepository) Fail(ctx context.Context, reservation cont
 	}
 	if record.Session.State != contact.SessionPending {
 		return tx.Commit(ctx)
+	}
+	if record.Session.OrderID != reservation.OrderID ||
+		record.Session.InitiatorIdentityID != reservation.InitiatorIdentityID ||
+		record.Session.TargetIdentityID != reservation.TargetIdentityID ||
+		record.IdempotencyKey != reservation.IdempotencyKey ||
+		record.RequestHash != reservation.RequestHash {
+		return contact.ErrConflict
 	}
 	_, err = tx.Exec(ctx, "UPDATE order_contact_relay_sessions SET state='failed' WHERE id=$1", reservation.ID)
 	if err != nil {
