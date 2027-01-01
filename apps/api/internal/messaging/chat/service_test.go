@@ -184,6 +184,9 @@ func testService(t *testing.T) (*Service, *fakeStore, Principal, *time.Time) {
 	service, err := NewService(store, resolver, filter, RetentionPolicy{
 		Version:  "retention-test-v1",
 		Duration: 24 * time.Hour,
+	}, RateLimitPolicy{
+		Send: OperationRateLimit{Limit: 100, Window: time.Minute},
+		Read: OperationRateLimit{Limit: 300, Window: time.Minute},
 	})
 	if err != nil {
 		t.Fatalf("create chat service: %v", err)
@@ -200,16 +203,16 @@ func TestNewServiceRequiresExplicitContactAndRetentionPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := NewService(store, resolver, nil, RetentionPolicy{Version: "v1", Duration: time.Hour}); !errors.Is(err, ErrChatUnavailable) {
+	if _, err := NewService(store, resolver, nil, RetentionPolicy{Version: "v1", Duration: time.Hour}, RateLimitPolicy{}); !errors.Is(err, ErrChatUnavailable) {
 		t.Fatalf("missing contact filter error = %v, want unavailable", err)
 	}
-	if _, err := NewService(store, resolver, filter, RetentionPolicy{Version: "v1"}); !errors.Is(err, ErrChatUnavailable) {
+	if _, err := NewService(store, resolver, filter, RetentionPolicy{Version: "v1"}, RateLimitPolicy{}); !errors.Is(err, ErrChatUnavailable) {
 		t.Fatalf("missing retention duration error = %v, want unavailable", err)
 	}
-	if _, err := NewService(store, resolver, filter, RetentionPolicy{Duration: time.Hour}); !errors.Is(err, ErrChatUnavailable) {
+	if _, err := NewService(store, resolver, filter, RetentionPolicy{Duration: time.Hour}, RateLimitPolicy{}); !errors.Is(err, ErrChatUnavailable) {
 		t.Fatalf("missing retention version error = %v, want unavailable", err)
 	}
-	if _, err := NewService(store, resolver, filter, RetentionPolicy{Version: "v1", Duration: time.Hour}); err != nil {
+	if _, err := NewService(store, resolver, filter, RetentionPolicy{Version: "v1", Duration: time.Hour}, RateLimitPolicy{Send: OperationRateLimit{Limit: 10, Window: time.Minute}, Read: OperationRateLimit{Limit: 20, Window: time.Minute}}); err != nil {
 		t.Fatalf("explicit policy should construct service: %v", err)
 	}
 }
