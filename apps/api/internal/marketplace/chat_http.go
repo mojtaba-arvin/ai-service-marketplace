@@ -204,6 +204,13 @@ func (h *Handler) streamOrderChat(w http.ResponseWriter, r *http.Request, orderI
 				if errors.Is(listErr, chat.ErrChatForbidden) {
 					return
 				}
+				var rateLimitErr *chat.RateLimitError
+				if errors.As(listErr, &rateLimitErr) {
+					retryAfter := rateLimitErr.RetryAfterSeconds()
+					_, _ = fmt.Fprintf(w, "event: rate-limited\\ndata: {\\"retry_after\\":%d}\\n\\n", retryAfter)
+					flusher.Flush()
+					return
+				}
 				_, _ = fmt.Fprint(w, "event: chat-unavailable\ndata: {\"error\":\"order chat unavailable\"}\n\n")
 				flusher.Flush()
 				return
@@ -244,6 +251,12 @@ func orderChatMessageDTO(message chat.Message) orderChatMessageResponse {
 }
 
 func writeOrderChatError(w http.ResponseWriter, err error) {
+	var rateLimitErr *chat.RateLimitError
+	if errors.As(err, &rateLimitErr) {
+		w.Header().Set("Retry-After", strconv.Itoa(rateLimitErr.RetryAfterSeconds()))
+		writeError(w, http.StatusTooManyRequests, "order chat rate limit exceeded")
+		return
+	}
 	switch {
 	case errors.Is(err, chat.ErrChatInvalid), errors.Is(err, chat.ErrChatCursorInvalid):
 		writeError(w, http.StatusBadRequest, "invalid order chat request")
