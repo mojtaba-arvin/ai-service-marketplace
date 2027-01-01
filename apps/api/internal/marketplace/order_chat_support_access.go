@@ -227,16 +227,18 @@ func (s *Store) RevokeOrderChatSupportAccess(ctx context.Context, actor Actor, i
 	if err := setOrderChatSupportAccessContext(ctx, tx, actor, "app.order_chat_support_access_revoke"); err != nil {
 		return OrderChatSupportAccessGrant{}, false, err
 	}
+	var revokedAt time.Time
 	err = tx.QueryRow(ctx, `
 		UPDATE order_chat_support_access
 		SET revoked_at=transaction_timestamp(),revoked_by_identity_id=$3,
 		    revoke_reason_code=$4,revoke_idempotency_key_hash=$5,revoke_request_fingerprint=$6
 		WHERE id=$1 AND tenant_id=$2 AND revoked_at IS NULL
 		RETURNING revoked_at
-	`, grant.ID, actor.TenantID, actor.SubjectID, input.ReasonCode, idempotencyHash, fingerprint).Scan(&grant.RevokedAt)
+	`, grant.ID, actor.TenantID, actor.SubjectID, input.ReasonCode, idempotencyHash, fingerprint).Scan(&revokedAt)
 	if err != nil {
 		return OrderChatSupportAccessGrant{}, false, err
 	}
+	grant.RevokedAt = &revokedAt
 	grant.RevokedByIdentityID = actor.SubjectID
 	grant.RevokeReasonCode = input.ReasonCode
 	grant.RevokeIdempotencyHash = idempotencyHash
@@ -317,13 +319,25 @@ func validOrderChatSupportAccessGrantInput(input OrderChatSupportAccessGrantInpu
 }
 
 func validOrderChatSupportAccessRevokeInput(input OrderChatSupportAccessRevokeInput) bool {
-	return validOrderChatSupportAccessIdentifier(input.GrantID) &&
+	return validOrderChatSupportAccessGrantID(input.GrantID) &&
 		validOrderChatSupportAccessRevokeReason(input.ReasonCode) &&
 		validOrderChatSupportAccessIdempotencyKey(input.IdempotencyKey)
 }
 
 func validOrderChatSupportAccessIdentifier(value string) bool {
 	return value != "" && value == strings.TrimSpace(value) && len(value) <= 120
+}
+
+func validOrderChatSupportAccessGrantID(value string) bool {
+	if len(value) != 32 {
+		return false
+	}
+	for _, r := range value {
+		if !(r >= '0' && r <= '9') && !(r >= 'a' && r <= 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 func validOrderChatSupportAccessIdempotencyKey(value string) bool {
