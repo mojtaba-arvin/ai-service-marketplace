@@ -1023,7 +1023,7 @@ func (s *Store) ListMaintenanceContractsForIdentity(ctx context.Context, actorID
 		return nil, ErrMaintenanceContractNotFound
 	}
 	var actorRole string
-	if err = s.DB.QueryRow(ctx, `
+	if err := s.DB.QueryRow(ctx, `
 		SELECT om.role,om.identity_role
 		FROM organizations o
 		JOIN organization_memberships om ON om.organization_id=o.id AND om.tenant_id=o.tenant_id
