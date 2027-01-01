@@ -85,9 +85,13 @@ func (h *Handler) startOrderContactRelay(w http.ResponseWriter, r *http.Request,
 }
 
 func (h *Handler) revokeOrderContactRelay(w http.ResponseWriter, r *http.Request, orderID, sessionID string) {
-	principal, ok := h.orderContactRelayPrincipal(r)
-	if !ok {
-		writeError(w, http.StatusServiceUnavailable, "contact relay unavailable")
+	principal, err := h.orderContactRelayPrincipal(r)
+	if err != nil {
+		if errors.Is(err, ErrSessionInvalid) {
+			writeError(w, http.StatusUnauthorized, "authentication required")
+		} else {
+			writeError(w, http.StatusServiceUnavailable, "contact relay unavailable")
+		}
 		return
 	}
 	var input struct {
@@ -107,9 +111,13 @@ func (h *Handler) revokeOrderContactRelay(w http.ResponseWriter, r *http.Request
 }
 
 func (h *Handler) reportOrderContactRelayAbuse(w http.ResponseWriter, r *http.Request, orderID, sessionID string) {
-	principal, ok := h.orderContactRelayPrincipal(r)
-	if !ok {
-		writeError(w, http.StatusServiceUnavailable, "contact relay unavailable")
+	principal, err := h.orderContactRelayPrincipal(r)
+	if err != nil {
+		if errors.Is(err, ErrSessionInvalid) {
+			writeError(w, http.StatusUnauthorized, "authentication required")
+		} else {
+			writeError(w, http.StatusServiceUnavailable, "contact relay unavailable")
+		}
 		return
 	}
 	var input struct {
