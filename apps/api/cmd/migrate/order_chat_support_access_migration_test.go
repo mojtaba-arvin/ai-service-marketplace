@@ -11,8 +11,8 @@ func TestOrderChatSupportAccessMigrationRegistersExplicitGrantAndAuditSchema(t *
 	if err := runWithPool(ctx, pool, migrationFiles, migrationDirectory(t)); err != nil {
 		t.Fatalf("apply complete migration sequence: %v", err)
 	}
-	if len(migrationFiles) == 0 || migrationFiles[len(migrationFiles)-1] != "102_order_chat_rate_limits.sql" {
-		t.Fatalf("migration 102 is not the final registered migration: %v", migrationFiles)
+	if len(migrationFiles) == 0 || migrationFiles[len(migrationFiles)-1] != "103_order_chat_retention_cleanup_runs.sql" {
+		t.Fatalf("migration 103 is not the final registered migration: %v", migrationFiles)
 	}
 	var recorded bool
 	if err := pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version=$1)", "101_order_chat_support_access.sql").Scan(&recorded); err != nil || !recorded {
@@ -32,6 +32,22 @@ func TestOrderChatSupportAccessMigrationRegistersExplicitGrantAndAuditSchema(t *
 		var exists bool
 		if err := pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='order_chat_rate_limits' AND column_name=$1)", column).Scan(&exists); err != nil || !exists {
 			t.Fatalf("rate-limit column %s exists=%v err=%v", column, exists, err)
+		}
+	}
+	var cleanupRunsTable bool
+	if err := pool.QueryRow(ctx, "SELECT to_regclass($1) IS NOT NULL", "order_chat_retention_cleanup_runs").Scan(&cleanupRunsTable); err != nil || !cleanupRunsTable {
+		t.Fatalf("order_chat_retention_cleanup_runs exists=%v err=%v", cleanupRunsTable, err)
+	}
+	for _, column := range []string{"run_id", "policy_versions", "batch_limit", "dry_run", "eligible_count", "deleted_count", "has_more", "created_at"} {
+		var exists bool
+		if err := pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='order_chat_retention_cleanup_runs' AND column_name=$1)", column).Scan(&exists); err != nil || !exists {
+			t.Fatalf("cleanup run column %s exists=%v err=%v", column, exists, err)
+		}
+	}
+	for _, trigger := range []string{"order_chat_retention_cleanup_runs_immutable", "order_chat_retention_cleanup_runs_no_truncate"} {
+		var exists bool
+		if err := pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='order_chat_retention_cleanup_runs'::regclass AND tgname=$1 AND NOT tgisinternal)", trigger).Scan(&exists); err != nil || !exists {
+			t.Fatalf("cleanup run trigger %s exists=%v err=%v", trigger, exists, err)
 		}
 	}
 	for _, table := range []string{"order_chat_messages", "order_chat_audit_events"} {
