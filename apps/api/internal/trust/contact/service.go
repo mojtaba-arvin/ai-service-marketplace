@@ -70,6 +70,7 @@ type Policy struct {
 	ProfessionalConsentPolicyVersion string
 	DisclosurePolicyVersion          string
 	DisclosureReasonCodes            []string
+	RevocationReasonCodes            []string
 	SessionTTL              time.Duration
 	RetentionDuration       time.Duration
 	AllowedOrderStates      []string
@@ -90,7 +91,8 @@ func (p Policy) valid() bool {
 		p.MaxActiveSessionsPerOrder < 1 || p.MaxActiveSessionsPerOrder > 100 ||
 		len(p.AllowedOrderStates) == 0 || len(p.AllowedOrderStates) > 20 ||
 		len(p.AllowedChannels) == 0 || len(p.AllowedChannels) > 3 ||
-		len(p.AbuseReasonCodes) == 0 || len(p.AbuseReasonCodes) > 20 {
+		len(p.AbuseReasonCodes) == 0 || len(p.AbuseReasonCodes) > 20 ||
+		len(p.RevocationReasonCodes) == 0 || len(p.RevocationReasonCodes) > 20 {
 		return false
 	}
 	states := make(map[string]struct{}, len(p.AllowedOrderStates))
@@ -122,6 +124,16 @@ func (p Policy) valid() bool {
 			return false
 		}
 		disclosureReasons[reason] = struct{}{}
+	}
+	revocationReasons := make(map[string]struct{}, len(p.RevocationReasonCodes))
+	for _, reason := range p.RevocationReasonCodes {
+		if !validIdentifier(reason) {
+			return false
+		}
+		if _, exists := revocationReasons[reason]; exists {
+			return false
+		}
+		revocationReasons[reason] = struct{}{}
 	}
 	reasons := make(map[string]struct{}, len(p.AbuseReasonCodes))
 	for _, reason := range p.AbuseReasonCodes {
@@ -156,6 +168,15 @@ func (p Policy) allowsChannel(channel Channel) bool {
 
 func (p Policy) allowsDisclosureReason(reason string) bool {
 	for _, allowed := range p.DisclosureReasonCodes {
+		if reason == allowed {
+			return true
+		}
+	}
+	return false
+}
+
+func (p Policy) allowsRevocationReason(reason string) bool {
+	for _, allowed := range p.RevocationReasonCodes {
 		if reason == allowed {
 			return true
 		}
@@ -417,6 +438,9 @@ func (s *Service) Revoke(ctx context.Context, principal Principal, orderID, sess
 	}
 	if !validPrincipal(principal) || !validIdentifier(orderID) || !validIdentifier(sessionID) || !validIdentifier(reasonCode) {
 		return ErrInvalid
+	}
+	if !s.policy.allowsRevocationReason(reasonCode) {
+		return ErrForbidden
 	}
 	now := s.now().UTC().Truncate(time.Microsecond)
 	session, providerID, err := s.store.BeginRevoke(ctx, principal, orderID, sessionID, reasonCode, now)
