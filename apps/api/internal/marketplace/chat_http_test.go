@@ -540,15 +540,19 @@ func TestOrderChatHTTPSupportRequiresExplicitGrantAndRespectsReadOnlyScope(t *te
 	}
 	handler, store := newChatHTTPTestHandler(t, supportID, resolver)
 
+	historyRequest := httptest.NewRequest(http.MethodGet, "/v1/orders/order-1/chat/messages", nil)
+	historyRequest.Header.Set("Authorization", "Bearer test-session")
 	history := httptest.NewRecorder()
-	handler.ServeHTTP(history, httptest.NewRequest(http.MethodGet, "/v1/orders/order-1/chat/messages", nil))
+	handler.ServeHTTP(history, historyRequest)
 	if history.Code != http.StatusOK {
 		t.Fatalf("support read-only history status=%d body=%s", history.Code, history.Body.String())
 	}
 
 	sendBody := `{"client_message_id":"support-msg-0001","body":"support response"}`
+	sendRequest := httptest.NewRequest(http.MethodPost, "/v1/orders/order-1/chat/messages", strings.NewReader(sendBody))
+	sendRequest.Header.Set("Authorization", "Bearer test-session")
 	send := httptest.NewRecorder()
-	handler.ServeHTTP(send, httptest.NewRequest(http.MethodPost, "/v1/orders/order-1/chat/messages", strings.NewReader(sendBody)))
+	handler.ServeHTTP(send, sendRequest)
 	if send.Code != http.StatusNotFound {
 		t.Fatalf("read-only support send status=%d body=%s; want denied", send.Code, send.Body.String())
 	}
@@ -558,8 +562,10 @@ func TestOrderChatHTTPSupportRequiresExplicitGrantAndRespectsReadOnlyScope(t *te
 
 	resolver.canSend = true
 	handler, store = newChatHTTPTestHandler(t, supportID, resolver)
+	sendRequest = httptest.NewRequest(http.MethodPost, "/v1/orders/order-1/chat/messages", strings.NewReader(sendBody))
+	sendRequest.Header.Set("Authorization", "Bearer test-session")
 	send = httptest.NewRecorder()
-	handler.ServeHTTP(send, httptest.NewRequest(http.MethodPost, "/v1/orders/order-1/chat/messages", strings.NewReader(sendBody)))
+	handler.ServeHTTP(send, sendRequest)
 	if send.Code != http.StatusCreated {
 		t.Fatalf("read_send support status=%d body=%s", send.Code, send.Body.String())
 	}
@@ -577,8 +583,10 @@ func TestOrderChatHTTPSupportRequiresExplicitGrantAndRespectsReadOnlyScope(t *te
 
 	resolver.supportGrantID = ""
 	handler, _ = newChatHTTPTestHandler(t, supportID, resolver)
+	deniedRequest := httptest.NewRequest(http.MethodGet, "/v1/orders/order-1/chat/messages", nil)
+	deniedRequest.Header.Set("Authorization", "Bearer test-session")
 	denied := httptest.NewRecorder()
-	handler.ServeHTTP(denied, httptest.NewRequest(http.MethodGet, "/v1/orders/order-1/chat/messages", nil))
+	handler.ServeHTTP(denied, deniedRequest)
 	if denied.Code != http.StatusNotFound {
 		t.Fatalf("support without order grant status=%d body=%s; want denied", denied.Code, denied.Body.String())
 	}
