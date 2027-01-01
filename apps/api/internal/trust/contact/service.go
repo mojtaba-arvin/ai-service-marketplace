@@ -275,8 +275,8 @@ type DisclosureAuthorization struct {
 	TargetIdentityID string
 	ContactAddress  string
 	ReasonCode      string
-	GrantID         string
-	PolicyVersion   string
+	GrantID                 string
+	DisclosurePolicyVersion string
 }
 
 // DisclosureAuthorizer must verify a separate human action, the exact disclosure
@@ -517,7 +517,7 @@ func (s *Service) Disclose(ctx context.Context, principal Principal, orderID, ta
 		authorization.OrderID != orderID || authorization.ActorIdentityID != principal.IdentityID ||
 		authorization.TargetIdentityID != targetIdentityID || !validContactAddress(authorization.ContactAddress) ||
 		!validIdentifier(authorization.ReasonCode) || authorization.ReasonCode != reasonCode ||
-		!validIdentifier(authorization.GrantID) || authorization.PolicyVersion != s.policy.DisclosurePolicyVersion {
+		!validIdentifier(authorization.GrantID) || authorization.DisclosurePolicyVersion != s.policy.DisclosurePolicyVersion {
 		return Disclosure{}, ErrForbidden
 	}
 	now := s.now().UTC().Truncate(time.Microsecond)
