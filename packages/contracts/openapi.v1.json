@@ -18506,7 +18506,7 @@
             "$ref": "#/components/parameters/TenantID"
           },
           {
-            "$ref": "#/components/parameters/IdempotencyKey"
+            "$ref": "#/components/parameters/MaintenanceContractIdempotencyKey"
           }
         ],
         "requestBody": {
@@ -18755,7 +18755,7 @@
             }
           },
           {
-            "$ref": "#/components/parameters/IdempotencyKey"
+            "$ref": "#/components/parameters/MaintenanceContractIdempotencyKey"
           }
         ],
         "requestBody": {
@@ -18840,7 +18840,7 @@
             }
           },
           {
-            "$ref": "#/components/parameters/IdempotencyKey"
+            "$ref": "#/components/parameters/MaintenanceContractIdempotencyKey"
           }
         ],
         "requestBody": {
@@ -18925,7 +18925,7 @@
             }
           },
           {
-            "$ref": "#/components/parameters/IdempotencyKey"
+            "$ref": "#/components/parameters/MaintenanceContractIdempotencyKey"
           }
         ],
         "requestBody": {
@@ -19010,7 +19010,7 @@
             }
           },
           {
-            "$ref": "#/components/parameters/IdempotencyKey"
+            "$ref": "#/components/parameters/MaintenanceContractIdempotencyKey"
           }
         ],
         "requestBody": {
@@ -29444,7 +29444,18 @@
           "maxLength": 200
         },
         "description": "Required for support chat grant and revoke writes. Keys are hashed at rest; reusing a key with a different payload returns HTTP 409."
-      }
+      },
+    "MaintenanceContractIdempotencyKey": {
+      "name": "Idempotency-Key",
+      "in": "header",
+      "required": true,
+      "schema": {
+        "type": "string",
+        "minLength": 8,
+        "maxLength": 200
+      },
+      "description": "Required for maintenance-contract mutations. Keys are scoped by tenant, organization, actor and command."
+    }
     }
   },
   "tags": [
