@@ -38,21 +38,25 @@ func (h *Handler) serveOrderContactRelay(w http.ResponseWriter, r *http.Request)
 	return false
 }
 
-func (h *Handler) orderContactRelayPrincipal(r *http.Request) (contact.Principal, bool) {
+func (h *Handler) orderContactRelayPrincipal(r *http.Request) (contact.Principal, error) {
 	if h.ContactRelay == nil || h.DefaultTenantID == "" {
-		return contact.Principal{}, false
+		return contact.Principal{}, contact.ErrUnavailable
 	}
 	principal, err := h.principal(r)
 	if err != nil || principal.IdentityID == "" {
-		return contact.Principal{}, false
+		return contact.Principal{}, ErrSessionInvalid
 	}
-	return contact.Principal{TenantID: h.DefaultTenantID, IdentityID: principal.IdentityID}, true
+	return contact.Principal{TenantID: h.DefaultTenantID, IdentityID: principal.IdentityID}, nil
 }
 
 func (h *Handler) startOrderContactRelay(w http.ResponseWriter, r *http.Request, orderID string) {
-	principal, ok := h.orderContactRelayPrincipal(r)
-	if !ok {
-		writeError(w, http.StatusServiceUnavailable, "contact relay unavailable")
+	principal, err := h.orderContactRelayPrincipal(r)
+	if err != nil {
+		if errors.Is(err, ErrSessionInvalid) {
+			writeError(w, http.StatusUnauthorized, "authentication required")
+		} else {
+			writeError(w, http.StatusServiceUnavailable, "contact relay unavailable")
+		}
 		return
 	}
 	var input struct {
@@ -70,7 +74,11 @@ func (h *Handler) startOrderContactRelay(w http.ResponseWriter, r *http.Request,
 		writeOrderContactRelayError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{
+	status := http.StatusCreated
+	if replayed {
+		status = http.StatusOK
+	}
+	writeJSON(w, status, map[string]any{
 		"session": orderContactRelaySessionResponse(session),
 		"replayed": replayed,
 	})
