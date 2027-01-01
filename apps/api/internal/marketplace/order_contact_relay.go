@@ -38,6 +38,7 @@ func (r *OrderContactRelayRepository) ResolveOrderContactScope(ctx context.Conte
 	var scope contact.OrderScope
 	var auditVersion string
 	var customerMembershipActive, professionalMembershipActive bool
+	var customerContactVersion, professionalContactVersion int64
 	err := r.Store.DB.QueryRow(ctx, `
 		SELECT o.tenant_id, o.id, o.customer_id, p.identity_id,
 		       COALESCE(o.internal_state, ''),
@@ -48,6 +49,7 @@ func (r *OrderContactRelayRepository) ResolveOrderContactScope(ctx context.Conte
 		       ), ''),
 		       o.country_code::text, m.default_locale,
 		       customer.phone_e164, professional.phone_e164,
+		       customer.contact_version, professional.contact_version,
 		       EXISTS (
 		           SELECT 1 FROM identity_memberships im
 		           WHERE im.tenant_id=o.tenant_id AND im.identity_id=o.customer_id
@@ -72,6 +74,7 @@ func (r *OrderContactRelayRepository) ResolveOrderContactScope(ctx context.Conte
 		&scope.TenantID, &scope.OrderID, &scope.CustomerIdentityID, &scope.ProfessionalIdentityID,
 		&scope.OrderState, &auditVersion, &scope.MarketID, &scope.Locale,
 		&scope.CustomerContactAddress, &scope.ProfessionalContactAddress,
+		&customerContactVersion, &professionalContactVersion,
 		&customerMembershipActive, &professionalMembershipActive,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -89,7 +92,7 @@ func (r *OrderContactRelayRepository) ResolveOrderContactScope(ctx context.Conte
 	if principal.IdentityID != scope.CustomerIdentityID && principal.IdentityID != scope.ProfessionalIdentityID {
 		return contact.OrderScope{}, contact.ErrForbidden
 	}
-	scope.StateVersion = fmt.Sprintf("%s:%s", scope.OrderState, auditVersion)
+	scope.StateVersion = fmt.Sprintf("%s:%s:%d:%d", scope.OrderState, auditVersion, customerContactVersion, professionalContactVersion)
 
 	customerScope := consent.Scope{
 		TenantID: scope.TenantID, MarketID: scope.MarketID, Locale: scope.Locale,
@@ -129,6 +132,7 @@ func (r *OrderContactRelayRepository) validateReservationTx(ctx context.Context,
 	}
 	var tenantID, orderID, customerID, professionalID, orderState, auditVersion, marketID, locale string
 	var customerMembershipActive, professionalMembershipActive bool
+	var customerContactVersion, professionalContactVersion int64
 	err := tx.QueryRow(ctx, `
 		SELECT o.tenant_id, o.id, o.customer_id, p.identity_id,
 		       COALESCE(o.internal_state, ''),
@@ -138,6 +142,7 @@ func (r *OrderContactRelayRepository) validateReservationTx(ctx context.Context,
 		           WHERE a.tenant_id=o.tenant_id AND a.order_id=o.id
 		       ), ''),
 		       o.country_code::text, m.default_locale,
+		       customer.contact_version, professional.contact_version,
 		       EXISTS (
 		           SELECT 1 FROM identity_memberships im
 		           WHERE im.tenant_id=o.tenant_id AND im.identity_id=o.customer_id
@@ -152,11 +157,14 @@ func (r *OrderContactRelayRepository) validateReservationTx(ctx context.Context,
 		JOIN provider_profiles p ON p.id=o.assigned_provider_id AND p.tenant_id=o.tenant_id
 		JOIN markets m ON m.code=o.country_code::text AND m.enabled=true
 		JOIN market_locales ml ON ml.market_code=m.code AND ml.locale=m.default_locale AND ml.is_default=true
+		JOIN phone_identities customer ON customer.id=o.customer_id
+		JOIN phone_identities professional ON professional.id=p.identity_id
 		WHERE o.id=$1 AND o.tenant_id=$2
-		FOR UPDATE OF o
+		FOR UPDATE OF o, customer, professional
 	`, reservation.OrderID, reservation.TenantID).Scan(
 		&tenantID, &orderID, &customerID, &professionalID, &orderState, &auditVersion,
-		&marketID, &locale, &customerMembershipActive, &professionalMembershipActive,
+		&marketID, &locale, &customerContactVersion, &professionalContactVersion,
+		&customerMembershipActive, &professionalMembershipActive,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return contact.ErrForbidden
@@ -167,7 +175,7 @@ func (r *OrderContactRelayRepository) validateReservationTx(ctx context.Context,
 	if tenantID != reservation.TenantID || orderID != reservation.OrderID ||
 		!customerMembershipActive || !professionalMembershipActive ||
 		!orderContactRelayPolicyAllowsState(policy, orderState) || orderState != reservation.OrderState ||
-		fmt.Sprintf("%s:%s", orderState, auditVersion) != reservation.StateVersion ||
+		fmt.Sprintf("%s:%s:%d:%d", orderState, auditVersion, customerContactVersion, professionalContactVersion) != reservation.StateVersion ||
 		marketID != reservation.MarketID || locale != reservation.Locale ||
 		reservation.CustomerConsentPurpose != policy.CustomerConsentPurpose ||
 		reservation.ProfessionalConsentPurpose != policy.ProfessionalConsentPurpose {
