@@ -82,5 +82,22 @@ services:
       PROFESSIONAL_TRACKING_CLEANUP_BATCH_LIMIT: ${PROFESSIONAL_TRACKING_CLEANUP_BATCH_LIMIT:-100}
     restart: "no"
 
+  order-chat-retention-cleanup:
+    profiles: ["order-chat-retention-cleanup"]
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    entrypoint: ["/app/order-chat-retention-cleanup"]
+    command: ["--dry-run"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgres://marketplace:marketplace@postgres:5432/marketplace?sslmode=disable}
+      ORDER_CHAT_RETENTION_CLEANUP_ENABLED: ${ORDER_CHAT_RETENTION_CLEANUP_ENABLED:-false}
+      ORDER_CHAT_RETENTION_POLICY_VERSIONS: ${ORDER_CHAT_RETENTION_POLICY_VERSIONS:-}
+      ORDER_CHAT_RETENTION_CLEANUP_BATCH_LIMIT: ${ORDER_CHAT_RETENTION_CLEANUP_BATCH_LIMIT:-}
+    restart: "no"
+
 volumes:
   postgres_data:
