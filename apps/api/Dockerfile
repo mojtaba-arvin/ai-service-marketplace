@@ -15,7 +15,8 @@ RUN go mod tidy \
     && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/evidence-key-rotation ./cmd/evidence-key-rotation \
     && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/offline-key-rotation ./cmd/offline-key-rotation \
     && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/growth-worker ./cmd/growth-worker \
-    && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/professional-tracking-retention-worker ./cmd/professional-tracking-retention-worker
+    && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/professional-tracking-retention-worker ./cmd/professional-tracking-retention-worker \\
+    && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/order-chat-retention-cleanup ./cmd/order-chat-retention-cleanup
 
 FROM alpine:3.21
 RUN apk add --no-cache ca-certificates wget \
@@ -34,6 +35,7 @@ COPY --from=build /out/evidence-key-rotation /app/evidence-key-rotation
 COPY --from=build /out/offline-key-rotation /app/offline-key-rotation
 COPY --from=build /out/growth-worker /app/growth-worker
 COPY --from=build /out/professional-tracking-retention-worker /app/professional-tracking-retention-worker
+COPY --from=build /out/order-chat-retention-cleanup /app/order-chat-retention-cleanup
 COPY --from=build /src/migrations /app/migrations
 USER app:app
 EXPOSE 8080
