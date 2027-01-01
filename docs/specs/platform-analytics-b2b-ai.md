@@ -182,7 +182,7 @@ Every revision requires:
 - Commands use tenant/organization/actor/command-scoped idempotency keys and request hashes. Reuse with a different payload conflicts.
 - Revision requires the caller's expected_version_id; concurrent stale amendments conflict rather than overwrite one another.
 - A contract with approval_requirements.required=true enters pending_approval; an authorized owner/admin listed in the revision's approver roles must approve it before it becomes active. Otherwise creation/revision activates the contract immediately.
-- Active contracts may be suspended; non-terminated contracts may be terminated. Termination is terminal.
+- Active contracts may be suspended; non-terminated contracts may be terminated. Termination is terminal. Reactivation of a suspended contract is intentionally not exposed in this slice.
 - Contract state transitions, approvals, audit events, command records and outbox events commit atomically. Version, property-snapshot, approval, audit and command history cannot be updated, deleted or truncated.
 
 ### HTTP contract
