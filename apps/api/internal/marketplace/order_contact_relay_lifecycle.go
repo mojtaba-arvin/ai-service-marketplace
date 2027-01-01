@@ -269,7 +269,7 @@ func (r *OrderContactRelayRepository) RecordDisclosure(ctx context.Context, reco
 // DeleteExpiredContactRelayData applies the explicit per-session retention
 // deadline. The transaction-local setting is the only permitted event-delete path.
 func (r *OrderContactRelayRepository) DeleteExpiredContactRelayData(ctx context.Context, now time.Time) (int64, error) {
-	if !r.available() {
+	if r == nil || r.Store == nil || r.Store.DB == nil {
 		return 0, contact.ErrUnavailable
 	}
 	tx, err := r.Store.DB.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
