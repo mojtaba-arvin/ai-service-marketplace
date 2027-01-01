@@ -207,7 +207,7 @@ func (h *Handler) streamOrderChat(w http.ResponseWriter, r *http.Request, orderI
 				var rateLimitErr *chat.RateLimitError
 				if errors.As(listErr, &rateLimitErr) {
 					retryAfter := rateLimitErr.RetryAfterSeconds()
-					_, _ = fmt.Fprintf(w, "event: rate-limited\\ndata: {\\"retry_after\\":%d}\\n\\n", retryAfter)
+					_, _ = fmt.Fprintf(w, "event: rate-limited\ndata: {\"retry_after\":%d}\n\n", retryAfter)
 					flusher.Flush()
 					return
 				}
