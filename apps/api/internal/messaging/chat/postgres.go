@@ -28,6 +28,13 @@ func NewPostgresStore(pool *pgxpool.Pool) (*PostgresStore, error) {
 }
 
 func (s *PostgresStore) CreateMessage(ctx context.Context, principal Principal, orderID string, resolver OrderScopeResolver, message Message) (Message, bool, error) {
+	return s.createMessage(ctx, principal, orderID, resolver, message, nil)
+}
+func (s *PostgresStore) CreateMessageWithRateLimit(ctx context.Context, principal Principal, orderID string, resolver OrderScopeResolver, message Message, policy RateLimitPolicy) (Message, bool, error) {
+	if !policy.valid() { return Message{}, false, ErrChatUnavailable }
+	return s.createMessage(ctx, principal, orderID, resolver, message, &policy)
+}
+func (s *PostgresStore) createMessage(ctx context.Context, principal Principal, orderID string, resolver OrderScopeResolver, message Message, policy *RateLimitPolicy) (Message, bool, error) {
 	if s == nil || s.pool == nil || resolver == nil || !validPrincipal(principal) ||
 		!validOrderID(orderID) || message.ID == "" || message.SenderIdentityID != principal.IdentityID ||
 		message.OrderID != orderID || message.TenantID != principal.TenantID ||
@@ -110,6 +117,9 @@ func (s *PostgresStore) CreateMessage(ctx context.Context, principal Principal, 
 	if err != nil {
 		return Message{}, false, err
 	}
+	if policy != nil {
+		if err := consumeChatRateLimit(ctx, tx, principal, orderID, "send", policy.Send); err != nil { return Message{}, false, err }
+	}
 
 	outcome, reason := "accepted", "none"
 	if message.ContactRedacted {
@@ -148,6 +158,13 @@ func (s *PostgresStore) CreateMessage(ctx context.Context, principal Principal, 
 }
 
 func (s *PostgresStore) ListMessages(ctx context.Context, principal Principal, orderID string, resolver OrderScopeResolver, cursor string, limit int, at time.Time) (MessagePage, error) {
+	return s.listMessages(ctx, principal, orderID, resolver, cursor, limit, at, nil)
+}
+func (s *PostgresStore) ListMessagesWithRateLimit(ctx context.Context, principal Principal, orderID string, resolver OrderScopeResolver, cursor string, limit int, at time.Time, policy RateLimitPolicy) (MessagePage, error) {
+	if !policy.valid() { return MessagePage{}, ErrChatUnavailable }
+	return s.listMessages(ctx, principal, orderID, resolver, cursor, limit, at, &policy)
+}
+func (s *PostgresStore) listMessages(ctx context.Context, principal Principal, orderID string, resolver OrderScopeResolver, cursor string, limit int, at time.Time, policy *RateLimitPolicy) (MessagePage, error) {
 	if s == nil || s.pool == nil || resolver == nil || !validPrincipal(principal) ||
 		!validOrderID(orderID) || limit < 1 || limit > maxHistoryLimit {
 		return MessagePage{}, ErrChatUnavailable
@@ -169,6 +186,9 @@ func (s *PostgresStore) ListMessages(ctx context.Context, principal Principal, o
 	if err := setAuditContext(ctx, tx, actor, scope.SupportAccessGrantID); err != nil {
 		return MessagePage{}, err
 	}
+	if policy != nil {
+		if err := consumeChatRateLimit(ctx, tx, principal, orderID, "read", policy.Read); err != nil { return MessagePage{}, err }
+	}
 
 	rows, err := queryMessagePage(ctx, tx, principal.TenantID, orderID, cursor, limit, at, false)
 	if err != nil {
@@ -185,6 +205,13 @@ func (s *PostgresStore) ListMessages(ctx context.Context, principal Principal, o
 }
 
 func (s *PostgresStore) ListMessagesAfter(ctx context.Context, principal Principal, orderID string, resolver OrderScopeResolver, cursor string, limit int, at time.Time) (MessagePage, error) {
+	return s.listMessagesAfter(ctx, principal, orderID, resolver, cursor, limit, at, nil)
+}
+func (s *PostgresStore) ListMessagesAfterWithRateLimit(ctx context.Context, principal Principal, orderID string, resolver OrderScopeResolver, cursor string, limit int, at time.Time, policy RateLimitPolicy) (MessagePage, error) {
+	if !policy.valid() { return MessagePage{}, ErrChatUnavailable }
+	return s.listMessagesAfter(ctx, principal, orderID, resolver, cursor, limit, at, &policy)
+}
+func (s *PostgresStore) listMessagesAfter(ctx context.Context, principal Principal, orderID string, resolver OrderScopeResolver, cursor string, limit int, at time.Time, policy *RateLimitPolicy) (MessagePage, error) {
 	if s == nil || s.pool == nil || resolver == nil || !validPrincipal(principal) ||
 		!validOrderID(orderID) || limit < 1 || limit > maxHistoryLimit {
 		return MessagePage{}, ErrChatUnavailable
@@ -210,6 +237,9 @@ func (s *PostgresStore) ListMessagesAfter(ctx context.Context, principal Princip
 	if err := setAuditContext(ctx, tx, actor, scope.SupportAccessGrantID); err != nil {
 		return MessagePage{}, err
 	}
+	if policy != nil {
+		if err := consumeChatRateLimit(ctx, tx, principal, orderID, "read", policy.Read); err != nil { return MessagePage{}, err }
+	}
 
 	rows, err := queryMessagesAfter(ctx, tx, principal.TenantID, orderID, cursorTime, cursorID, limit, at)
 	if err != nil {
@@ -225,6 +255,40 @@ func (s *PostgresStore) ListMessagesAfter(ctx context.Context, principal Princip
 		return MessagePage{}, err
 	}
 	return page, nil
+}
+
+func consumeChatRateLimit(ctx context.Context, tx pgx.Tx, principal Principal, orderID, operation string, policy OperationRateLimit) error {
+	if !policy.valid() || (operation != "send" && operation != "read") { return ErrChatUnavailable }
+	// Expired windows are reclaimed in bounded batches without blocking active requests.
+	if _, err := tx.Exec(ctx, `
+		WITH expired AS (
+			SELECT tenant_id, order_id, identity_id, operation, window_started_at
+			FROM order_chat_rate_limits WHERE expires_at <= clock_timestamp()
+			ORDER BY expires_at LIMIT 100 FOR UPDATE SKIP LOCKED
+		)
+		DELETE FROM order_chat_rate_limits AS limits USING expired
+		WHERE limits.tenant_id=expired.tenant_id AND limits.order_id=expired.order_id
+		  AND limits.identity_id=expired.identity_id AND limits.operation=expired.operation
+		  AND limits.window_started_at=expired.window_started_at
+	`); err != nil { return err }
+	window := policy.Window.String()
+	var windowStart time.Time
+	if err := tx.QueryRow(ctx, `SELECT date_bin($1::interval, clock_timestamp(), TIMESTAMPTZ 'epoch')`, window).Scan(&windowStart); err != nil { return err }
+	var count int
+	err := tx.QueryRow(ctx, `
+		INSERT INTO order_chat_rate_limits (tenant_id,order_id,identity_id,operation,window_started_at,request_count,expires_at)
+		VALUES ($1,$2,$3,$4,$5,1,$5 + $6::interval)
+		ON CONFLICT (tenant_id,order_id,identity_id,operation,window_started_at)
+		DO UPDATE SET request_count=order_chat_rate_limits.request_count+1, expires_at=EXCLUDED.expires_at
+		WHERE order_chat_rate_limits.request_count < $7
+		RETURNING request_count
+	`, principal.TenantID, orderID, principal.IdentityID, operation, windowStart, window, policy.Limit).Scan(&count)
+	if errors.Is(err, pgx.ErrNoRows) {
+		var retrySeconds int
+		if retryErr := tx.QueryRow(ctx, `SELECT GREATEST(1, CEIL(EXTRACT(EPOCH FROM ($1::timestamptz + $2::interval - clock_timestamp())))::integer)`, windowStart, window).Scan(&retrySeconds); retryErr != nil { return retryErr }
+		return &RateLimitError{RetryAfter: time.Duration(retrySeconds) * time.Second}
+	}
+	return err
 }
 
 func queryMessagePage(ctx context.Context, tx pgx.Tx, tenantID, orderID, cursor string, limit int, at time.Time, after bool) ([]Message, error) {
