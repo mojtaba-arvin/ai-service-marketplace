@@ -314,7 +314,7 @@ func (s *Service) Start(ctx context.Context, principal Principal, orderID string
 	if !validContactAddress(fromAddress) || !validContactAddress(toAddress) || sameContactAddress(fromAddress, toAddress) {
 		return Session{}, false, ErrUnavailable
 	}
-	now := s.now().UTC().Truncate(time.Microsecond).Truncate(time.Microsecond)
+	now := s.now().UTC().Truncate(time.Microsecond)
 	expiresAt := now.Add(s.policy.SessionTTL)
 	retainUntil := now.Add(s.policy.RetentionDuration)
 	if !expiresAt.After(now) || !retainUntil.After(now) {
