@@ -104,6 +104,9 @@ func newChatPostgresPool(t *testing.T) *pgxpool.Pool {
 	rateLimitMigration, err := os.ReadFile(filepath.Join("..", "..", "..", "migrations", "102_order_chat_rate_limits.sql"))
 	if err != nil { t.Fatalf("read order chat rate-limit migration: %v", err) }
 	if _, err := pool.Exec(ctx, string(rateLimitMigration), pgx.QueryExecModeSimpleProtocol); err != nil { t.Fatalf("apply order chat rate-limit migration: %v", err) }
+	retentionMigration, err := os.ReadFile(filepath.Join("..", "..", "..", "migrations", "103_order_chat_retention_cleanup_runs.sql"))
+	if err != nil { t.Fatalf("read order chat retention cleanup migration: %v", err) }
+	if _, err := pool.Exec(ctx, string(retentionMigration), pgx.QueryExecModeSimpleProtocol); err != nil { t.Fatalf("apply order chat retention cleanup migration: %v", err) }
 	if _, err := pool.Exec(ctx, `
 		CREATE TABLE outbox_events (
 			id bigserial PRIMARY KEY,
