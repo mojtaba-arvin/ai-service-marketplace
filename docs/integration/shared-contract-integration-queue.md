@@ -1,3 +1,14 @@
+# Current coordinator checkpoint — 2027-01-01 (TRUST-004 integration)
+
+- Protected `main`: `d6f0f784f16a2cd08db286777d7e2e4ea5ab93ea` (PR #1222 merged; post-merge CI and Security passed).
+- Active execution branch: `work/issue-322-execution`, based on that protected main.
+- PR #1223 is open with Auto Merge enabled. It carries migration 104 and the provider-neutral TRUST-004 integration; latest CI/Security are pending after fixes to the consent test import and migration registry.
+- The production migration runner now explicitly registers `104_order_contact_relay.sql`; the migration adds contact-version invalidation, private relay metadata, rate-limit storage and append-only audit events.
+- Issue #322 remains open. Production relay is deliberately disabled because no production masked-relay provider adapter or approved customer/professional consent policies are present. The HTTP contract returns 503; raw contact fallback is prohibited.
+- Only non-default branch currently found: `work/issue-322-execution` (the predecessor branch from PR #1222 was auto-deleted after merge). The active branch will be deleted after PR #1223 merges and main verification completes.
+
+---
+
 # Current coordinator checkpoint — 2027-01-01
 
 **Protected main:** `302f3d422ccf8510f1495c9e1dcda082fe317c51` (PR #1205 merge; exact-head and post-merge Repository Verification/Security passed).  
