@@ -412,7 +412,7 @@ func TestSupportAgentSSERechecksOrderGrantOnEveryPoll(t *testing.T) {
 		t.Fatal(err)
 	}
 	principal := Principal{TenantID: "tenant-1", IdentityID: "support-1"}
-	cursor := encodeCursor(Message{CreatedAt: time.Now().UTC(), ID: "cursor-1"})
+	cursor := CursorAt(time.Now().UTC())
 	if _, err := service.ListAfter(context.Background(), principal, "order-1", cursor, 10); err != nil {
 		t.Fatalf("active support grant stream poll: %v", err)
 	}
