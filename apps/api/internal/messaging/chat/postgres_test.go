@@ -620,3 +620,33 @@ func TestPostgresChatRateLimitRollsBackWhenMessageTransactionFails(t *testing.T)
 		t.Fatalf("send after transaction rollback = (replayed:%v, err:%v), want a fresh successful send", replayed, err)
 	}
 }
+
+
+func TestPostgresChatRateLimitReclaimsExpiredRowsInBoundedCleanup(t *testing.T) {
+	pool := newChatPostgresPool(t)
+	service, _, principal := postgresChatService(t, pool)
+	service.rateLimits = RateLimitPolicy{Send: OperationRateLimit{Limit: 1, Window: time.Minute}, Read: OperationRateLimit{Limit: 10, Window: time.Minute}}
+	ctx := context.Background()
+	if _, _, err := service.Send(ctx, principal, "order-1", "expiry-send-0001", "first"); err != nil {
+		t.Fatalf("first send: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		UPDATE order_chat_rate_limits
+		SET window_started_at=window_started_at-interval '2 minutes',
+		    expires_at=clock_timestamp()-interval '1 second'
+		WHERE tenant_id=$1 AND order_id=$2 AND identity_id=$3 AND operation='send'
+	`, principal.TenantID, "order-1", principal.IdentityID); err != nil {
+		t.Fatalf("expire prior counter row: %v", err)
+	}
+	if _, _, err := service.Send(ctx, principal, "order-1", "expiry-send-0002", "second"); err != nil {
+		t.Fatalf("send after expired counter: %v", err)
+	}
+	var rows int
+	if err := pool.QueryRow(ctx, `
+		SELECT count(*) FROM order_chat_rate_limits
+		WHERE tenant_id=$1 AND order_id=$2 AND identity_id=$3 AND operation='send'
+	`, principal.TenantID, "order-1", principal.IdentityID).Scan(&rows); err != nil {
+		t.Fatalf("count remaining counter rows: %v", err)
+	}
+	if rows != 1 { t.Fatalf("remaining counter rows = %d, want one current window after bounded reclamation", rows) }
+}
