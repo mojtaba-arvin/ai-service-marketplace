@@ -89,6 +89,7 @@ class ConsumerBranchNamePolicyTests(unittest.TestCase):
 
     def test_dependabot_pull_request_requires_exact_bot_and_safe_shape(self) -> None:
         branch = "dependabot/go_modules/apps/api/golang.org/x/text-0.39.0"
+        self.assertFalse(is_valid_branch_name(branch))
         event = {
             "repository": {"default_branch": "main"},
             "pull_request": {
@@ -101,6 +102,11 @@ class ConsumerBranchNamePolicyTests(unittest.TestCase):
             0,
         )
         event["pull_request"]["user"]["login"] = "human-user"
+        self.assertEqual(
+            enforce_created_ref(event, "owner/repo", "token", repository_root=Path(__file__).parents[1], event_name="pull_request"),
+            1,
+        )
+        event["pull_request"]["user"]["login"] = "unrelated[bot]"
         self.assertEqual(
             enforce_created_ref(event, "owner/repo", "token", repository_root=Path(__file__).parents[1], event_name="pull_request"),
             1,
@@ -128,6 +134,11 @@ class ConsumerBranchNamePolicyTests(unittest.TestCase):
             0,
         )
         event["sender"]["login"] = "human-user"
+        self.assertEqual(
+            enforce_created_ref(event, "owner/repo", "token", read_ref, repository_root=Path(__file__).parents[1]),
+            1,
+        )
+        event["sender"]["login"] = "unrelated[bot]"
         self.assertEqual(
             enforce_created_ref(event, "owner/repo", "token", read_ref, repository_root=Path(__file__).parents[1]),
             1,
