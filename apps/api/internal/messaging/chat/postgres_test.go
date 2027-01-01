@@ -653,3 +653,124 @@ func TestPostgresChatRateLimitReclaimsExpiredRowsInBoundedCleanup(t *testing.T) 
 	}
 	if rows != 1 { t.Fatalf("remaining counter rows = %d, want one current window after bounded reclamation", rows) }
 }
+
+
+func TestPostgresChatRetentionCleanupDryRunPolicyBatchAndEvidence(t *testing.T) {
+	pool := newChatPostgresPool(t)
+	service, store, principal := postgresChatService(t, pool)
+	service.retention.Duration = 100 * time.Millisecond
+	var expiredIDs []string
+	for i := 1; i <= 3; i++ {
+		message, replayed, err := service.Send(context.Background(), principal, "order-1", fmt.Sprintf("cleanup-expired-%04d", i), "expired message body")
+		if err != nil || replayed { t.Fatalf("create expired message %d: replayed=%v err=%v", i, replayed, err) }
+		expiredIDs = append(expiredIDs, message.ID)
+	}
+	service.retention.Duration = 24 * time.Hour
+	unexpired, replayed, err := service.Send(context.Background(), principal, "order-1", "cleanup-unexpired-0001", "unexpired message body")
+	if err != nil || replayed { t.Fatalf("create unexpired message: replayed=%v err=%v", replayed, err) }
+	time.Sleep(150 * time.Millisecond)
+
+	var auditBefore, outboxBefore int
+	if err := pool.QueryRow(context.Background(), "SELECT count(*) FROM order_chat_audit_events").Scan(&auditBefore); err != nil { t.Fatal(err) }
+	if err := pool.QueryRow(context.Background(), "SELECT count(*) FROM outbox_events").Scan(&outboxBefore); err != nil { t.Fatal(err) }
+	if auditBefore != 4 || outboxBefore != 4 { t.Fatalf("evidence before cleanup audit=%d outbox=%d, want 4 each", auditBefore, outboxBefore) }
+
+	// The existing database guard rejects direct deletion without the
+	// transaction-local cleanup context.
+	if _, err := pool.Exec(context.Background(), "DELETE FROM order_chat_messages WHERE id=$1", expiredIDs[0]); err == nil {
+		t.Fatal("ordinary application path deleted an order chat message")
+	}
+	wrongPolicy, err := store.CleanupExpiredMessages(context.Background(), []string{"unapproved-policy-v9"}, 2, false)
+	if err != nil { t.Fatalf("wrong-policy cleanup: %v", err) }
+	if wrongPolicy.Deleted != 0 || wrongPolicy.Eligible != 0 || wrongPolicy.HasMore {
+		t.Fatalf("wrong policy cleanup summary = %+v, want zero candidates", wrongPolicy)
+	}
+
+	dryRun, err := store.CleanupExpiredMessages(context.Background(), []string{"retention-test-v1"}, 2, true)
+	if err != nil { t.Fatalf("dry-run cleanup: %v", err) }
+	if dryRun.Eligible != 2 || dryRun.Deleted != 0 || !dryRun.HasMore || !dryRun.DryRun || len(dryRun.PolicyVersions) != 1 || dryRun.PolicyVersions[0] != "retention-test-v1" {
+		t.Fatalf("dry-run summary = %+v, want two eligible, zero deleted, more=true and policy evidence", dryRun)
+	}
+	var messageCount int
+	if err := pool.QueryRow(context.Background(), "SELECT count(*) FROM order_chat_messages").Scan(&messageCount); err != nil { t.Fatal(err) }
+	if messageCount != 4 { t.Fatalf("dry-run changed messages: count=%d, want 4", messageCount) }
+
+	first, err := store.CleanupExpiredMessages(context.Background(), []string{"retention-test-v1"}, 2, false)
+	if err != nil { t.Fatalf("first cleanup batch: %v", err) }
+	if first.Eligible != 2 || first.Deleted != 2 || !first.HasMore || first.DryRun {
+		t.Fatalf("first cleanup summary = %+v, want deleted=2 has_more=true", first)
+	}
+	second, err := store.CleanupExpiredMessages(context.Background(), []string{"retention-test-v1"}, 2, false)
+	if err != nil { t.Fatalf("second cleanup batch: %v", err) }
+	if second.Eligible != 1 || second.Deleted != 1 || second.HasMore {
+		t.Fatalf("second cleanup summary = %+v, want deleted=1 has_more=false", second)
+	}
+	retry, err := store.CleanupExpiredMessages(context.Background(), []string{"retention-test-v1"}, 2, false)
+	if err != nil { t.Fatalf("idempotent empty retry: %v", err) }
+	if retry.Eligible != 0 || retry.Deleted != 0 || retry.HasMore {
+		t.Fatalf("empty retry summary = %+v, want zero counts", retry)
+	}
+
+	for _, id := range expiredIDs {
+		if err := pool.QueryRow(context.Background(), "SELECT count(*) FROM order_chat_messages WHERE id=$1", id).Scan(&messageCount); err != nil { t.Fatal(err) }
+		if messageCount != 0 { t.Fatalf("expired message %s remains after cleanup", id) }
+	}
+	if err := pool.QueryRow(context.Background(), "SELECT count(*) FROM order_chat_messages WHERE id=$1", unexpired.ID).Scan(&messageCount); err != nil { t.Fatal(err) }
+	if messageCount != 1 { t.Fatalf("unexpired message was removed: count=%d", messageCount) }
+
+	var auditAfter, outboxAfter, runCount int
+	if err := pool.QueryRow(context.Background(), "SELECT count(*) FROM order_chat_audit_events").Scan(&auditAfter); err != nil { t.Fatal(err) }
+	if err := pool.QueryRow(context.Background(), "SELECT count(*) FROM outbox_events").Scan(&outboxAfter); err != nil { t.Fatal(err) }
+	if auditAfter != auditBefore || outboxAfter != outboxBefore {
+		t.Fatalf("cleanup altered append-only evidence: audit %d->%d, outbox %d->%d", auditBefore, auditAfter, outboxBefore, outboxAfter)
+	}
+	if err := pool.QueryRow(context.Background(), "SELECT count(*) FROM order_chat_retention_cleanup_runs").Scan(&runCount); err != nil { t.Fatal(err) }
+	if runCount != 5 { t.Fatalf("cleanup run evidence count=%d, want 5", runCount) }
+}
+
+func TestPostgresChatRetentionCleanupConcurrentWorkersUseDisjointRows(t *testing.T) {
+	pool := newChatPostgresPool(t)
+	service, store, principal := postgresChatService(t, pool)
+	service.retention.Duration = 100 * time.Millisecond
+	for i := 1; i <= 4; i++ {
+		if _, replayed, err := service.Send(context.Background(), principal, "order-1", fmt.Sprintf("cleanup-concurrent-%04d", i), "expired concurrent message"); err != nil || replayed {
+			t.Fatalf("create concurrent expired message %d: replayed=%v err=%v", i, replayed, err)
+		}
+	}
+	time.Sleep(150 * time.Millisecond)
+
+	var mu sync.Mutex
+	var deleted int
+	var wg sync.WaitGroup
+	for i := 0; i < 2; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			summary, err := store.CleanupExpiredMessages(context.Background(), []string{"retention-test-v1"}, 2, false)
+			if err != nil { t.Errorf("concurrent cleanup: %v", err); return }
+			mu.Lock()
+			deleted += summary.Deleted
+			mu.Unlock()
+		}()
+	}
+	wg.Wait()
+	if deleted != 4 { t.Fatalf("concurrent workers deleted=%d, want 4 disjoint messages", deleted) }
+	var remaining int
+	if err := pool.QueryRow(context.Background(), "SELECT count(*) FROM order_chat_messages").Scan(&remaining); err != nil { t.Fatal(err) }
+	if remaining != 0 { t.Fatalf("messages remain after concurrent cleanup: %d", remaining) }
+}
+
+func TestPostgresChatRetentionCleanupRejectsInvalidPolicyAndBatch(t *testing.T) {
+	pool := newChatPostgresPool(t)
+	_, store, _ := postgresChatService(t, pool)
+	for _, versions := range [][]string{nil, {}, {"", "v1"}, {"v1", "v1"}} {
+		if _, err := store.CleanupExpiredMessages(context.Background(), versions, 1, true); !errors.Is(err, ErrInvalidOrderChatRetentionCleanup) {
+			t.Fatalf("invalid policy versions %v error=%v, want ErrInvalidOrderChatRetentionCleanup", versions, err)
+		}
+	}
+	for _, limit := range []int{0, 501} {
+		if _, err := store.CleanupExpiredMessages(context.Background(), []string{"retention-test-v1"}, limit, true); !errors.Is(err, ErrInvalidOrderChatRetentionCleanup) {
+			t.Fatalf("invalid batch limit %d error=%v, want ErrInvalidOrderChatRetentionCleanup", limit, err)
+		}
+	}
+}
