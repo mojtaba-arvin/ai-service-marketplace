@@ -17711,11 +17711,30 @@
           "409": {
             "$ref": "#/components/responses/Conflict"
           },
+          "429": {
+            "description": "Per-tenant, per-order and per-identity send/read quota exceeded. Retry-After is the number of seconds until the fixed window resets.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until the request may be retried.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Object"
+                }
+              }
+            }
+          },
           "500": {
             "$ref": "#/components/responses/ServerError"
           },
           "503": {
-            "description": "Chat is disabled because explicit contact-filter or retention policy configuration is unavailable.",
+            "description": "Chat is disabled because explicit contact-filter, retention or send/read rate-limit policy configuration is unavailable.",
             "content": {
               "application/json": {
                 "schema": {
@@ -17793,11 +17812,30 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "429": {
+            "description": "Per-tenant, per-order and per-identity send/read quota exceeded. Retry-After is the number of seconds until the fixed window resets.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until the request may be retried.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Object"
+                }
+              }
+            }
+          },
           "500": {
             "$ref": "#/components/responses/ServerError"
           },
           "503": {
-            "description": "Chat is disabled because explicit contact-filter or retention policy configuration is unavailable.",
+            "description": "Chat is disabled because explicit contact-filter, retention or send/read rate-limit policy configuration is unavailable.",
             "content": {
               "application/json": {
                 "schema": {
@@ -17849,7 +17887,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Server-sent events. Each order-chat-message event contains a redacted participant message and an opaque reconnect id.",
+            "description": "Server-sent events. Each order-chat-message event contains a redacted participant message and an opaque reconnect id. A rate-limited poll emits a terminal rate-limited event containing retry_after seconds.",
             "content": {
               "text/event-stream": {
                 "schema": {
@@ -17867,11 +17905,30 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "429": {
+            "description": "Per-tenant, per-order and per-identity send/read quota exceeded. Retry-After is the number of seconds until the fixed window resets.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until the request may be retried.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Object"
+                }
+              }
+            }
+          },
           "500": {
             "$ref": "#/components/responses/ServerError"
           },
           "503": {
-            "description": "Chat is disabled because explicit contact-filter or retention policy configuration is unavailable.",
+            "description": "Chat is disabled because explicit contact-filter, retention or send/read rate-limit policy configuration is unavailable.",
             "content": {
               "application/json": {
                 "schema": {
