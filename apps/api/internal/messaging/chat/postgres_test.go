@@ -763,7 +763,7 @@ func TestPostgresChatRetentionCleanupConcurrentWorkersUseDisjointRows(t *testing
 func TestPostgresChatRetentionCleanupRejectsInvalidPolicyAndBatch(t *testing.T) {
 	pool := newChatPostgresPool(t)
 	_, store, _ := postgresChatService(t, pool)
-	for _, versions := range [][]string{nil, {}, {"", "v1"}, {"v1", "v1"}} {
+	for _, versions := range [][]string{nil, []string{}, []string{"", "v1"}, []string{"v1", "v1"}} {
 		if _, err := store.CleanupExpiredMessages(context.Background(), versions, 1, true); !errors.Is(err, ErrInvalidOrderChatRetentionCleanup) {
 			t.Fatalf("invalid policy versions %v error=%v, want ErrInvalidOrderChatRetentionCleanup", versions, err)
 		}
