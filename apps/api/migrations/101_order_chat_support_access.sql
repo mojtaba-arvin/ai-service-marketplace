@@ -293,10 +293,14 @@ BEGIN
           AND g.order_id=NEW.order_id AND g.support_identity_id=NEW.support_identity_id
           AND (
             (NEW.action='grant' AND g.granted_by_identity_id=NEW.actor_identity_id
+                AND g.reason_code=NEW.reason_code AND g.access_level=NEW.access_level
+                AND g.expires_at=NEW.expires_at
                 AND g.idempotency_key_hash=NEW.idempotency_key_hash
                 AND g.request_fingerprint=NEW.request_fingerprint)
             OR
             (NEW.action='revoke' AND g.revoked_by_identity_id=NEW.actor_identity_id
+                AND g.revoke_reason_code=NEW.reason_code AND g.access_level=NEW.access_level
+                AND g.expires_at=NEW.expires_at
                 AND g.revoke_idempotency_key_hash=NEW.idempotency_key_hash
                 AND g.revoke_request_fingerprint=NEW.request_fingerprint)
           )
