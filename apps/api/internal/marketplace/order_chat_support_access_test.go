@@ -143,7 +143,7 @@ func TestOrderChatSupportAccessGrantAndRevokeAreIdempotent(t *testing.T) {
 	}
 
 	revokeInput := OrderChatSupportAccessRevokeInput{
-		GrantID: grant.ID, ReasonCode: "support_case_closed",
+		OrderID: "order-1", GrantID: grant.ID, ReasonCode: "support_case_closed",
 		IdempotencyKey: strings.Repeat("r", 20),
 	}
 	revoked, replayed, err := store.RevokeOrderChatSupportAccess(ctx, actor, revokeInput)
@@ -200,7 +200,7 @@ func TestOrderChatSupportAccessRequiresActiveSameTenantSupportAndOperatorGrant(t
 		t.Fatalf("operator without explicit action grant = %v, want forbidden", err)
 	}
 	if _, _, err := store.RevokeOrderChatSupportAccess(ctx, actor, OrderChatSupportAccessRevokeInput{
-		GrantID: "0123456789abcdef0123456789abcdef", ReasonCode: "support_case_closed",
+		OrderID: "order-1", GrantID: "0123456789abcdef0123456789abcdef", ReasonCode: "support_case_closed",
 		IdempotencyKey: strings.Repeat("r", 20),
 	}); err != ErrOrderChatSupportAccessNotFound {
 		t.Fatalf("unknown grant revoke = %v, want not found", err)
