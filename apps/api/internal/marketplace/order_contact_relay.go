@@ -162,7 +162,7 @@ func (r *OrderContactRelayRepository) validateReservationTx(ctx context.Context,
 	}
 	if tenantID != reservation.TenantID || orderID != reservation.OrderID ||
 		!customerMembershipActive || !professionalMembershipActive ||
-		!policy.allowsState(orderState) || orderState != reservation.OrderState ||
+		!orderContactRelayPolicyAllowsState(policy, orderState) || orderState != reservation.OrderState ||
 		fmt.Sprintf("%s:%s", orderState, auditVersion) != reservation.StateVersion ||
 		marketID != reservation.MarketID || locale != reservation.Locale ||
 		reservation.CustomerConsentPurpose != policy.CustomerConsentPurpose ||
@@ -202,4 +202,13 @@ func (r *OrderContactRelayRepository) validateReservationTx(ctx context.Context,
 
 func (r *OrderContactRelayRepository) now() time.Time {
 	return time.Now().UTC().Truncate(time.Microsecond)
+}
+
+func orderContactRelayPolicyAllowsState(policy contact.Policy, state string) bool {
+	for _, allowed := range policy.AllowedOrderStates {
+		if state == allowed {
+			return true
+		}
+	}
+	return false
 }
