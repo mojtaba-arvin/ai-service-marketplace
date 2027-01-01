@@ -167,6 +167,16 @@ func (s *chatHTTPStore) ListMessagesAfter(ctx context.Context, principal chat.Pr
 	return page, nil
 }
 
+func (s *chatHTTPStore) CreateMessageWithRateLimit(ctx context.Context, principal chat.Principal, orderID string, resolver chat.OrderScopeResolver, message chat.Message, _ chat.RateLimitPolicy) (chat.Message, bool, error) {
+	return s.CreateMessage(ctx, principal, orderID, resolver, message)
+}
+func (s *chatHTTPStore) ListMessagesWithRateLimit(ctx context.Context, principal chat.Principal, orderID string, resolver chat.OrderScopeResolver, cursor string, limit int, at time.Time, _ chat.RateLimitPolicy) (chat.MessagePage, error) {
+	return s.ListMessages(ctx, principal, orderID, resolver, cursor, limit, at)
+}
+func (s *chatHTTPStore) ListMessagesAfterWithRateLimit(ctx context.Context, principal chat.Principal, orderID string, resolver chat.OrderScopeResolver, cursor string, limit int, at time.Time, _ chat.RateLimitPolicy) (chat.MessagePage, error) {
+	return s.ListMessagesAfter(ctx, principal, orderID, resolver, cursor, limit, at)
+}
+
 func parseTestChatCursor(cursor string) (time.Time, string, error) {
 	// Use the service's exported cursor validation path through a syntactically
 	// valid zero-duration page when decoding is not exported to this package.
