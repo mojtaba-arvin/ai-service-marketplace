@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 	"unicode"
@@ -458,7 +459,7 @@ func (s *Service) Start(ctx context.Context, principal Principal, orderID string
 	if !validSession(session, saved, providerSession, s.policy) {
 		_ = s.provider.RevokeRelay(ctx, providerSession.ID)
 		_ = s.store.Fail(ctx, saved, "persistence_contract_invalid")
-		return Session{}, false, ErrUnavailable
+		return Session{}, false, fmt.Errorf("%w: persisted relay session failed contract validation", ErrUnavailable)
 	}
 	return session, false, nil
 }
