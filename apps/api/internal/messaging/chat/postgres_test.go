@@ -452,8 +452,18 @@ func TestPostgresStoreSupportActorRequiresGlobalAndOrderScopedGrants(t *testing.
 	if !errors.As(err, &supportRateLimit) || supportRateLimit.RetryAfterSeconds() < 1 || supportRateLimit.RetryAfterSeconds() > 60 {
 		t.Fatalf("second Support history read error = %v, want bounded Support identity rate limit", err)
 	}
+	participantResolver := fakeOrderResolver{scope: OrderChatScope{
+		TenantID: "tenant-1", OrderID: "order-1",
+		CustomerIdentityID: "customer-1", ProfessionalIdentityID: "professional-1",
+		StateVersion: "accepted:1", CanRead: true, CanSend: true,
+	}}
+	participantService, err := NewService(store, participantResolver, filter, RetentionPolicy{Version: "retention-test-v1", Duration: time.Hour}, RateLimitPolicy{
+		Send: OperationRateLimit{Limit: 100, Window: time.Minute},
+		Read: OperationRateLimit{Limit: 1, Window: time.Minute},
+	})
+	if err != nil { t.Fatal(err) }
 	for _, identityID := range []string{"customer-1", "professional-1"} {
-		participantPage, participantErr := service.List(ctx, Principal{TenantID: "tenant-1", IdentityID: identityID}, "order-1", "", 10)
+		participantPage, participantErr := participantService.List(ctx, Principal{TenantID: "tenant-1", IdentityID: identityID}, "order-1", "", 10)
 		if participantErr != nil || len(participantPage.Messages) != 1 {
 			t.Fatalf("%s history read was coupled to Support quota: page=%+v err=%v", identityID, participantPage, participantErr)
 		}
