@@ -37,6 +37,18 @@ func (r supportGrantBackedResolver) ResolveOrderChatScope(ctx context.Context, t
 			  AND support_identity_id=$4
 			  AND revoked_at IS NULL
 			  AND expires_at > transaction_timestamp()
+			  AND EXISTS (
+				  SELECT 1 FROM support_agents
+				  WHERE tenant_id=$2 AND identity_id=$4 AND active
+			  )
+			  AND EXISTS (
+				  SELECT 1 FROM support_agent_action_grants
+				  WHERE tenant_id=$2 AND identity_id=$4 AND action='support:order_chat:read'
+			  )
+			  AND EXISTS (
+				  SELECT 1 FROM support_agent_action_grants
+				  WHERE tenant_id=$2 AND identity_id=$4 AND action='support:order_chat:send'
+			  )
 		)
 	`, scope.SupportAccessGrantID, principal.TenantID, orderID, principal.IdentityID).Scan(&active); err != nil || !active {
 		return OrderChatScope{}, ErrChatForbidden
