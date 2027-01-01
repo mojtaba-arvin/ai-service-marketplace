@@ -3,7 +3,6 @@ package marketplace
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -12,12 +11,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func applyMaintenanceContractTestMigrations(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
+func applyMaintenanceContractTestMigrations(t *testing.T, ctx context.Context, pool *pgxpool.Pool, operatorID string) {
 	t.Helper()
 	applyServicePackageTestMigrations(t, ctx, pool)
-	operatorID, err := newID()
-	if err != nil { t.Fatal(err) }
-	operator := Actor{SubjectID: "maintenance-contract-operator-" + operatorID, TenantID: platformTenantID, Role: RoleOperator}
+	operator := Actor{SubjectID: operatorID, TenantID: platformTenantID, Role: RoleOperator}
 	if err = ensureTestOperatorGrants(ctx, pool, operator, ActionCatalogManage); err != nil {
 		t.Fatalf("seed catalog operator: %v", err)
 	}
@@ -53,9 +50,9 @@ func TestMaintenanceContractVersionedLifecyclePostgres(t *testing.T) {
 	pool, err := pgxpool.New(ctx, dsn)
 	if err != nil { t.Fatal(err) }
 	defer pool.Close()
-	applyMaintenanceContractTestMigrations(t, ctx, pool)
-
 	seedID := mustNewID(t)
+	operatorID := "maintenance-contract-operator-" + seedID
+	applyMaintenanceContractTestMigrations(t, ctx, pool, operatorID)
 	tenantID, otherTenantID := "maintenance-tenant-"+seedID[:10], "maintenance-other-tenant-"+seedID[:10]
 	ids := map[string]string{
 		"owner":"maintenance-owner-"+seedID,
@@ -227,7 +224,7 @@ func TestMaintenanceContractVersionedLifecyclePostgres(t *testing.T) {
 	}
 
 	// A package-based price basis snapshots the exact published package and price version.
-	operator := Actor{SubjectID:"maintenance-contract-operator-"+seedID, TenantID:platformTenantID, Role:RoleOperator}
+	operator := Actor{SubjectID:operatorID, TenantID:platformTenantID, Role:RoleOperator}
 	pkg, err := store.CreateServicePackage(ctx, operator, marketCode, menuID, "contract-package-create")
 	if err != nil { t.Fatalf("create service package: %v", err) }
 	draft, err := store.CreateServicePackageVersionDraft(ctx, operator, pkg.ID, priceVersionID, "contract-package-draft", "month", 1, entitlements)
@@ -279,5 +276,4 @@ func TestMaintenanceContractTermsRequireExplicitValues(t *testing.T) {
 	if _, err := normalizeMaintenanceContractTerms(terms); !errors.Is(err, ErrMaintenanceContractInput) {
 		t.Fatalf("missing explicit price basis must fail closed: %v", err)
 	}
-	_ = fmt.Sprintf
 }
