@@ -68,6 +68,8 @@ type Policy struct {
 	RetentionPolicyVersion          string
 	CustomerConsentPolicyVersion     string
 	ProfessionalConsentPolicyVersion string
+	CustomerConsentPurpose           string
+	ProfessionalConsentPurpose       string
 	DisclosurePolicyVersion          string
 	DisclosureReasonCodes            []string
 	RevocationReasonCodes            []string
@@ -85,6 +87,7 @@ type Policy struct {
 func (p Policy) valid() bool {
 	if !validIdentifier(p.Version) || !validIdentifier(p.RetentionPolicyVersion) ||
 		!validIdentifier(p.CustomerConsentPolicyVersion) || !validIdentifier(p.ProfessionalConsentPolicyVersion) ||
+		!validIdentifier(p.CustomerConsentPurpose) || !validIdentifier(p.ProfessionalConsentPurpose) ||
 		(p.AllowDirectDisclosure && (!validIdentifier(p.DisclosurePolicyVersion) || len(p.DisclosureReasonCodes) == 0)) ||
 		p.SessionTTL <= 0 || p.RetentionDuration < p.SessionTTL ||
 		p.RateLimitCount < 1 || p.RateLimitWindow <= 0 ||
@@ -361,7 +364,8 @@ func (s *Service) Start(ctx context.Context, principal Principal, orderID string
 	if err != nil || !authorizedParticipant(scope, principal, orderID) {
 		return Session{}, false, ErrForbidden
 	}
-	if !s.policy.allowsState(scope.OrderState) || scope.StateVersion == "" {
+	if !validIdentifier(scope.MarketID) || !validIdentifier(scope.Locale) ||
+		!s.policy.allowsState(scope.OrderState) || scope.StateVersion == "" {
 		return Session{}, false, ErrForbidden
 	}
 	if !scope.CustomerConsentActive || !scope.ProfessionalConsentActive ||
@@ -582,7 +586,9 @@ func validProviderSession(session ProviderSession, fromAddress, toAddress string
 
 func validSession(session Session, reservation Reservation, providerSession ProviderSession, policy Policy) bool {
 	return validIdentifier(session.ID) && session.TenantID == reservation.TenantID &&
-		session.OrderID == reservation.OrderID && session.InitiatorIdentityID == reservation.InitiatorIdentityID &&
+		session.OrderID == reservation.OrderID && session.MarketID == reservation.MarketID &&
+		session.Locale == reservation.Locale && session.OrderState == reservation.OrderState &&
+		session.StateVersion == reservation.StateVersion && session.InitiatorIdentityID == reservation.InitiatorIdentityID &&
 		session.TargetIdentityID == reservation.TargetIdentityID && session.Channel == reservation.Channel &&
 		session.MaskedAddress == providerSession.MaskedAddress && session.PolicyVersion == policy.Version &&
 		session.RetentionPolicyVersion == policy.RetentionPolicyVersion &&
@@ -658,7 +664,8 @@ func validIdempotencyKey(value string) bool {
 
 func requestHash(scope OrderScope, initiatorID string, targetID string, channel Channel, policyVersion string) string {
 	value := strings.Join([]string{
-		scope.TenantID, scope.OrderID, scope.StateVersion, initiatorID, targetID, string(channel), policyVersion,
+		scope.TenantID, scope.OrderID, scope.MarketID, scope.Locale, scope.OrderState, scope.StateVersion,
+		initiatorID, targetID, string(channel), policyVersion,
 	}, "\x00")
 	sum := sha256.Sum256([]byte(value))
 	return hex.EncodeToString(sum[:])
