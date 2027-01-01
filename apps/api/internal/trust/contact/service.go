@@ -33,6 +33,7 @@ type Channel string
 const (
 	ChannelVoice Channel = "voice"
 	ChannelSMS   Channel = "sms"
+	ChannelEmail Channel = "email"
 )
 
 type Principal struct {
@@ -88,7 +89,7 @@ func (p Policy) valid() bool {
 		p.RateLimitCount < 1 || p.RateLimitWindow <= 0 ||
 		p.MaxActiveSessionsPerOrder < 1 || p.MaxActiveSessionsPerOrder > 100 ||
 		len(p.AllowedOrderStates) == 0 || len(p.AllowedOrderStates) > 20 ||
-		len(p.AllowedChannels) == 0 || len(p.AllowedChannels) > 2 ||
+		len(p.AllowedChannels) == 0 || len(p.AllowedChannels) > 3 ||
 		len(p.AbuseReasonCodes) == 0 || len(p.AbuseReasonCodes) > 20 {
 		return false
 	}
@@ -104,7 +105,7 @@ func (p Policy) valid() bool {
 	}
 	channels := make(map[Channel]struct{}, len(p.AllowedChannels))
 	for _, channel := range p.AllowedChannels {
-		if channel != ChannelVoice && channel != ChannelSMS {
+		if channel != ChannelVoice && channel != ChannelSMS && channel != ChannelEmail {
 			return false
 		}
 		if _, exists := channels[channel]; exists {
