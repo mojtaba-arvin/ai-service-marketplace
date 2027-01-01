@@ -64,7 +64,10 @@ func (s *Store) GrantOrderChatSupportAccess(ctx context.Context, actor Actor, in
 	if s == nil || s.DB == nil {
 		return OrderChatSupportAccessGrant{}, false, ErrUnavailable
 	}
-	if actor.Role != RoleOperator || !validOrderChatSupportAccessGrantInput(input) {
+	if actor.Role != RoleOperator {
+		return OrderChatSupportAccessGrant{}, false, ErrForbidden
+	}
+	if !validOrderChatSupportAccessGrantInput(input) {
 		return OrderChatSupportAccessGrant{}, false, ErrOrderChatSupportAccessInvalid
 	}
 	now := time.Now().UTC()
@@ -118,8 +121,11 @@ func (s *Store) GrantOrderChatSupportAccess(ctx context.Context, actor Actor, in
 	var orderID string
 	if err := tx.QueryRow(ctx, `
 		SELECT id FROM orders WHERE id=$1 AND tenant_id=$2 FOR SHARE
-	`, input.OrderID, actor.TenantID).Scan(&orderID); err != nil || orderID == "" {
-		return OrderChatSupportAccessGrant{}, false, ErrOrderChatSupportAccessNotFound
+	`, input.OrderID, actor.TenantID).Scan(&orderID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return OrderChatSupportAccessGrant{}, false, ErrOrderChatSupportAccessNotFound
+		}
+		return OrderChatSupportAccessGrant{}, false, err
 	}
 	var supportIdentityID string
 	if err := tx.QueryRow(ctx, `
@@ -130,8 +136,11 @@ func (s *Store) GrantOrderChatSupportAccess(ctx context.Context, actor Actor, in
 		WHERE sa.tenant_id=$1 AND sa.identity_id=$2
 		  AND sa.active=true AND im.role='support' AND im.status='active'
 		FOR SHARE OF sa,im
-	`, actor.TenantID, input.SupportIdentityID).Scan(&supportIdentityID); err != nil || supportIdentityID == "" {
-		return OrderChatSupportAccessGrant{}, false, ErrForbidden
+	`, actor.TenantID, input.SupportIdentityID).Scan(&supportIdentityID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return OrderChatSupportAccessGrant{}, false, ErrForbidden
+		}
+		return OrderChatSupportAccessGrant{}, false, err
 	}
 
 	id := newOrderChatSupportAccessID()
@@ -177,7 +186,10 @@ func (s *Store) RevokeOrderChatSupportAccess(ctx context.Context, actor Actor, i
 	if s == nil || s.DB == nil {
 		return OrderChatSupportAccessGrant{}, false, ErrUnavailable
 	}
-	if actor.Role != RoleOperator || !validOrderChatSupportAccessRevokeInput(input) {
+	if actor.Role != RoleOperator {
+		return OrderChatSupportAccessGrant{}, false, ErrForbidden
+	}
+	if !validOrderChatSupportAccessRevokeInput(input) {
 		return OrderChatSupportAccessGrant{}, false, ErrOrderChatSupportAccessInvalid
 	}
 	tx, err := s.DB.Begin(ctx)
