@@ -15,7 +15,7 @@ RUN go mod tidy \
     && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/evidence-key-rotation ./cmd/evidence-key-rotation \
     && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/offline-key-rotation ./cmd/offline-key-rotation \
     && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/growth-worker ./cmd/growth-worker \
-    && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/professional-tracking-retention-worker ./cmd/professional-tracking-retention-worker \\
+    && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/professional-tracking-retention-worker ./cmd/professional-tracking-retention-worker \
     && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/order-chat-retention-cleanup ./cmd/order-chat-retention-cleanup
 
 FROM alpine:3.21
