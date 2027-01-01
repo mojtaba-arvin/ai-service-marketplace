@@ -47,6 +47,8 @@ type Principal struct {
 type OrderScope struct {
 	TenantID                  string
 	OrderID                   string
+	MarketID                  string
+	Locale                    string
 	OrderState                string
 	StateVersion              string
 	CustomerIdentityID        string
@@ -238,6 +240,10 @@ type Session struct {
 	ID                     string
 	TenantID               string
 	OrderID                string
+	MarketID               string
+	Locale                 string
+	OrderState             string
+	StateVersion           string
 	InitiatorIdentityID    string
 	TargetIdentityID       string
 	Channel                Channel
@@ -254,9 +260,15 @@ type Session struct {
 }
 
 type Reservation struct {
-	ID                     string
-	TenantID               string
-	OrderID                string
+	ID                          string
+	TenantID                    string
+	OrderID                     string
+	MarketID                    string
+	Locale                      string
+	OrderState                  string
+	StateVersion                string
+	CustomerConsentPurpose      string
+	ProfessionalConsentPurpose  string
 	InitiatorIdentityID    string
 	TargetIdentityID       string
 	Channel                Channel
@@ -387,6 +399,10 @@ func (s *Service) Start(ctx context.Context, principal Principal, orderID string
 	hash := requestHash(scope, principal.IdentityID, targetID, channel, s.policy.Version)
 	reservation := Reservation{
 		TenantID: principal.TenantID, OrderID: orderID,
+		MarketID: scope.MarketID, Locale: scope.Locale,
+		OrderState: scope.OrderState, StateVersion: scope.StateVersion,
+		CustomerConsentPurpose: s.policy.CustomerConsentPurpose,
+		ProfessionalConsentPurpose: s.policy.ProfessionalConsentPurpose,
 		InitiatorIdentityID: principal.IdentityID, TargetIdentityID: targetID,
 		Channel: channel, PolicyVersion: s.policy.Version,
 		RetentionPolicyVersion: s.policy.RetentionPolicyVersion,
