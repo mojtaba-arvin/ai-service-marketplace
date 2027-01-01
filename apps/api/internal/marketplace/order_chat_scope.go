@@ -86,6 +86,7 @@ func (OrderChatScopeResolver) ResolveOrderChatScope(ctx context.Context, tx pgx.
 			return chat.OrderChatScope{}, ErrForbidden
 		}
 		scope.ActorRole = string(RoleSupport)
+		scope.SupportIdentityID = principal.IdentityID
 		scope.SupportAccessGrantID = grantID
 		scope.CanRead = lifecycleCanRead
 		scope.CanSend = lifecycleCanSend && canSend && accessLevel == "read_send"
