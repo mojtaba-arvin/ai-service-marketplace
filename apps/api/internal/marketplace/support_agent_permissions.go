@@ -40,6 +40,8 @@ var supportAgentGrantableActions = map[Action]struct{}{
 	ActionSupportKnowledgeWrite: {},
 	ActionSupportKnowledgeReview: {},
 	ActionSupportKnowledgePublish: {},
+	ActionSupportOrderChatRead:    {},
+	ActionSupportOrderChatSend:    {},
 }
 
 func validSupportAgentGrantAction(action Action) bool {
