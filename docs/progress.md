@@ -1,10 +1,11 @@
 ## 2027-01-01 — MSG-004 shared order-chat status
 
-- Protected `main` advanced through PR #1209 (Support grants, migration 101) at `45a6b50ae78c770daf909c4bdc276a1a0a97c410`; Issue #1208 is closed and its execution branch is absent.
-- PR #1212 merged MSG-004 per-order/per-identity rate limits at `5b7fc9ecdedfaf77a7cec670920e53bba7470201`. Issue #1210 is closed; exact-head required checks and post-merge `main` verification passed, including Go race tests, PostgreSQL/Browser integration, Full Compose, production image build and CodeQL. GitHub auto-deleted the execution branch; Gateway subsequently verified the exact ref was already absent.
-- Issue #1211 is now the active dependent slice on `work/issue-1211-execution`, based on protected `main` at `5b7fc9ecdedfaf77a7cec670920e53bba7470201`. It owns migration 103, policy-bound bounded cleanup, append-only cleanup-run evidence, the disabled-by-default one-shot command, Docker/Compose integration and cleanup tests.
+- PR #1209 merged Support authorization / migration 101 into protected `main` at `45a6b50ae78c770daf909c4bdc276a1a0a97c410`; Issue #1208 is closed and its execution branch is absent.
+- PR #1212 merged per-order/per-identity send and read/SSE quotas into protected `main` at `5b7fc9ecdedfaf77a7cec670920e53bba7470201`; Issue #1210 is closed. Exact-head and post-merge main checks passed. GitHub auto-deleted the execution branch. Gateway's read-only ref lookup returned `GITHUB_NOT_FOUND` (the request had `contents:read`, not `contents:write`); no Gateway mutation occurred and the branch inventory at that point contained only `main`.
+- PR #1213 merged policy-bound order-chat retention cleanup into protected `main` at `d1b24309a6518429817102ddde67876f25200a2f`; Issue #1211 is closed. Exact-head and post-merge main checks passed, including Go race tests, PostgreSQL/Browser integration, Full Compose, production image build and CodeQL. GitHub auto-deleted the execution branch. Gateway's read-only ref lookup returned `GITHUB_NOT_FOUND`; no Gateway mutation occurred because the ref was already absent.
+- Issue #1214 is the active test-only follow-up on `work/issue-1214-execution`, based on protected `main` at `d1b24309a6518429817102ddde67876f25200a2f`. Coordinator #232 allocated `apps/api/internal/messaging/chat/postgres_test.go`, `docs/progress.md`, `docs/ROADMAP.md` and `docs/specs/platform-analytics-b2b-ai.md` exclusively to #1214.
 - Support access remains explicit and transaction-bound: global `support:order_chat:read` / `support:order_chat:send` actions plus active same-tenant per-order grants; the operator grant action is `order_chat:support:grant`. Support access preserves participant and lifecycle checks and is not role-only.
-- MSG-004 remains unaccepted until #1211, feature acceptance and production provider activation are separately verified. No live vendor credentials or retention/rate-limit defaults are enabled.
+- MSG-004 remains unaccepted until feature acceptance and production provider activation are separately verified. No live vendor credentials or retention/rate-limit defaults are enabled.
 
 ---
 
@@ -2070,4 +2071,13 @@ All implementation and acceptance branches listed above were deleted automatical
 - Added dry-run and one-shot modes, a disabled-by-default command, required explicit policy-version and batch-limit configuration, and no inferred retention duration.
 - Added append-only `order_chat_retention_cleanup_runs` evidence with run ID, policy versions and bounded counts only; no message IDs, bodies or contact values. Deletion and run evidence commit atomically.
 - Added Docker image and opt-in Compose profiles; default profile is disabled and defaults to dry-run. Audit and metadata-only outbox rows remain untouched.
-- Exact-head CI, PostgreSQL concurrency/expiry/retry tests and post-merge verification are pending; do not mark MSG-004 accepted.
+- PR #1213 merged at `d1b24309a6518429817102ddde67876f25200a2f`; Issue #1211 is closed. Exact-head required checks and post-merge main CI passed: PostgreSQL expiry/policy/batch/concurrency/retry/deletion-guard/evidence-preservation tests, command fail-closed tests, Go race tests, PostgreSQL/Browser E2E, Full Compose, production image build and CodeQL. The cleanup command remains disabled by default and does not infer a retention duration.
+
+
+## 2027-01-01 — MSG-004 Support rate-limit isolation follow-up (#1214)
+
+- Added a test-only follow-up because #1210's implementation keys counters by tenant/order/identity/operation, but the existing PostgreSQL coverage did not explicitly exhaust the Support identity's read quota.
+- The regression test sets the Support read limit to one, confirms a second Support history read is rate-limited with bounded Retry-After, then confirms Customer and Professional reads for the same tenant/order remain available.
+- After revoking the Support grant, history access must return `ErrChatForbidden` before quota evaluation; persisted read counters must remain one for each of the three identities.
+- Coordinator #232 reserved the shared test and status-document paths before creating `work/issue-1214-execution`.
+- Exact-head CI and post-merge verification are pending.
