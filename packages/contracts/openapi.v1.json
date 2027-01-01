@@ -18201,15 +18201,6 @@
           },
           "429": {
             "description": "Per-principal relay start quota exceeded.",
-            "headers": {
-              "Retry-After": {
-                "description": "Seconds until the fixed window resets.",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
-              }
-            },
             "content": {
               "application/json": {
                 "schema": {
