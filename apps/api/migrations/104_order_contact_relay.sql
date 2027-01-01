@@ -29,6 +29,9 @@ CREATE TRIGGER phone_identity_contact_version_update
 -- professional grants for professional-owned contact relay consent.
 
 ALTER TABLE consent_grants
+    DROP CONSTRAINT IF EXISTS consent_grants_grant_source_check;
+
+ALTER TABLE consent_grants
     DROP CONSTRAINT IF EXISTS consent_grants_source_matches_purpose;
 
 ALTER TABLE consent_grants
@@ -42,16 +45,32 @@ ALTER TABLE consent_grants
     );
 
 ALTER TABLE consent_events
+    DROP CONSTRAINT IF EXISTS consent_events_check;
+
+ALTER TABLE consent_events
     DROP CONSTRAINT IF EXISTS consent_events_source_matches_purpose;
+
+ALTER TABLE consent_events
+    ADD CONSTRAINT consent_events_action_source_reason_check
+    CHECK (
+        (action = 'granted' AND source IS NOT NULL AND reason IS NULL)
+        OR
+        (action = 'revoked' AND source IS NULL AND reason IS NOT NULL
+            AND length(btrim(reason)) BETWEEN 1 AND 500)
+    );
 
 ALTER TABLE consent_events
     ADD CONSTRAINT consent_events_source_matches_purpose
     CHECK (
-        (purpose IN ('professional_location_tracking', 'order_contact_relay_professional')
-            AND source = 'professional_explicit')
+        (action = 'granted' AND (
+            (purpose IN ('professional_location_tracking', 'order_contact_relay_professional')
+                AND source = 'professional_explicit')
+            OR
+            (purpose NOT IN ('professional_location_tracking', 'order_contact_relay_professional')
+                AND source = 'customer_explicit')
+        ))
         OR
-        (purpose NOT IN ('professional_location_tracking', 'order_contact_relay_professional')
-            AND source = 'customer_explicit')
+        (action = 'revoked' AND source IS NULL)
     );
 
 CREATE TABLE IF NOT EXISTS order_contact_relay_sessions (
