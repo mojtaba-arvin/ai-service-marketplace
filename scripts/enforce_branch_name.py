@@ -23,6 +23,39 @@ from branch_name_policy import BranchNamePolicy, BranchPolicyError, load_branch_
 
 API = "https://api.github.com"
 FULL_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+DEPENDABOT_BRANCH_RE = re.compile(
+    r"^dependabot/[a-z0-9_-]+/(?:[A-Za-z0-9][A-Za-z0-9._-]*/)*[A-Za-z0-9][A-Za-z0-9._-]*$"
+)
+
+
+def _is_dependabot_branch(branch: str) -> bool:
+    """Accept only a structurally safe Dependabot-generated branch path."""
+    return bool(DEPENDABOT_BRANCH_RE.fullmatch(branch)) and all(
+        part not in {".", ".."} for part in branch.split("/")
+    )
+
+
+def _is_dependabot_pr_event(event: dict[str, Any], branch: str, head_sha: object) -> bool:
+    """Require the exact Dependabot GitHub account and a verified PR head SHA."""
+    pull_request = event.get("pull_request")
+    author = pull_request.get("user") if isinstance(pull_request, dict) else None
+    return (
+        _is_dependabot_branch(branch)
+        and isinstance(author, dict)
+        and author.get("login") == "dependabot[bot]"
+        and isinstance(head_sha, str)
+        and bool(FULL_SHA_RE.fullmatch(head_sha))
+    )
+
+
+def _is_dependabot_create_event(event: dict[str, Any], branch: str) -> bool:
+    """Require Dependabot as the exact branch-creation event sender."""
+    sender = event.get("sender")
+    return (
+        _is_dependabot_branch(branch)
+        and isinstance(sender, dict)
+        and sender.get("login") == "dependabot[bot]"
+    )
 
 
 def valid_branch_name(name: str, repository_root: str | Path | None = None) -> bool:
@@ -93,6 +126,9 @@ def enforce_created_ref(
         if not isinstance(branch, str) or not branch:
             print("Pull request event did not contain a head branch; failing closed.", file=sys.stderr)
             return 2
+        if _is_dependabot_pr_event(event, branch, head_sha):
+            print(f"Accepted verified Dependabot pull-request branch: {branch}")
+            return 0
         try:
             active_policy = policy or load_branch_name_policy(repository_root or ROOT)
             accepted = active_policy.accepts(branch)
@@ -136,6 +172,27 @@ def enforce_created_ref(
     if not isinstance(branch, str) or not branch:
         print("Create event did not contain a branch name; failing closed.", file=sys.stderr)
         return 2
+    if _is_dependabot_create_event(event, branch):
+        encoded = urllib.parse.quote(branch, safe="/")
+        try:
+            ref = request_fn("GET", f"git/ref/heads/{encoded}", repository, token)
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404:
+                print(f"Dependabot-created branch {branch!r} disappeared before read-back; failing closed.", file=sys.stderr)
+                return 2
+            raise
+        expected_ref = f"refs/heads/{branch}"
+        obj = ref.get("object") if isinstance(ref, dict) else None
+        head_sha = obj.get("sha") if isinstance(obj, dict) else None
+        if not isinstance(ref, dict) or ref.get("ref") != expected_ref:
+            print(f"Could not verify exact Dependabot ref {expected_ref!r}; failing closed.", file=sys.stderr)
+            return 2
+        if not isinstance(head_sha, str) or not FULL_SHA_RE.fullmatch(head_sha):
+            print(f"Could not verify full head SHA for Dependabot ref {expected_ref!r}; failing closed.", file=sys.stderr)
+            return 2
+        print(f"Accepted verified Dependabot-created branch: {branch} ({head_sha})")
+        return 0
+
     try:
         active_policy = policy or load_branch_name_policy(repository_root or ROOT)
         accepted = active_policy.accepts(branch)

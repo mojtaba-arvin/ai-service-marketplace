@@ -16,6 +16,7 @@ Thank you for helping improve this open-source marketplace platform. Contributio
 - Every implementation Issue must contain the exact `Branch: work/issue-N-execution` and `Base: main` values before work starts; the branch number must match the Issue.
 - The Issue title's Conventional Commit type remains in the title and is not copied into ordinary execution branch names.
 - Bootstrap-generated source-addressed refs, the exact reserved governance ref, and named legacy refs are narrow exceptions documented in [the consumer branch policy](docs/governance/branch-naming.md); do not reuse them for ordinary work.
+- Dependabot-generated `dependabot/...` refs are automation-only and are never valid names for human-created branches. The read-only create/PR detector accepts only the documented safe shape when the exact actor is `dependabot[bot]`; commit authorship remains separately gated by `allow-automation-commits`.
 - Keep one implementation Issue per worker branch. Parent/epic Issues are tracking-only and delegate work to child task Issues with their own Branch/Base pair.
 - The Issue reservation is authoritative for the worker. If it is missing, already belongs to another Issue, or does not match the exact ref, reconcile the Issue before creating a branch.
 - [The consumer branch policy](docs/governance/branch-naming.md) and `scripts/validate_branch_name.py` define the accepted syntax. The local hook and PR/create workflow validate it; these checks do not replace branch protection or authorize deletion.
