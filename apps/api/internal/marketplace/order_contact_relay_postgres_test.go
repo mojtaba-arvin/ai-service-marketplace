@@ -229,6 +229,17 @@ func TestOrderContactRelayPostgresConsentContactVersionAndRetention(t *testing.T
 	fixture := seedOrderContactRelayFixture(t, pool, ctx)
 	principal := contact.Principal{TenantID: "relay-tenant-1", IdentityID: "relay-customer-1"}
 
+	repository := &OrderContactRelayRepository{Store: fixture.store, Policy: fixture.policy}
+	scope, err := repository.ResolveOrderContactScope(ctx, principal, "relay-order-1")
+	if err != nil {
+		t.Fatalf("resolve accepted order contact scope before relay: %v", err)
+	}
+	if !scope.CustomerConsentActive || !scope.ProfessionalConsentActive ||
+		scope.CustomerConsentPolicyVersion != fixture.policy.CustomerConsentPolicyVersion ||
+		scope.ProfessionalConsentPolicyVersion != fixture.policy.ProfessionalConsentPolicyVersion {
+		t.Fatalf("resolved relay scope does not contain both current consent grants: %#v", scope)
+	}
+
 	provider := &relayPostgresProvider{}
 	service, err := NewOrderContactRelayService(fixture.store, fixture.policy, provider, nil)
 	if err != nil {
