@@ -17640,7 +17640,7 @@
     "/v1/orders/{order_id}/chat/messages": {
       "post": {
         "summary": "Send a contact-filtered order chat message",
-        "description": "The authenticated identity must be a current customer or assigned professional participant. Sender role and tenant are derived server-side from the order and authenticated principal. The body is contact-filtered before persistence. client_message_id is the participant-scoped idempotency key.",
+        "description": "The authenticated identity must be a current customer, assigned professional, or an active support agent with support:order_chat:read and support:order_chat:send plus an active order-scoped read_send grant. Sender role, tenant, and grant provenance are derived server-side. The body is contact-filtered before persistence. client_message_id is the participant-scoped idempotency key.",
         "operationId": "send_order_chat_message",
         "tags": [
           "Messaging"
@@ -17728,7 +17728,7 @@
       },
       "get": {
         "summary": "List bounded order chat history",
-        "description": "Returns only non-expired messages for a current order participant. Cursor pagination is stable and bounded to 100 messages per page.",
+        "description": "Returns only non-expired messages for current order participants or an active support agent with support:order_chat:read and an active order-scoped read/read_send grant. Cursor pagination is stable and bounded to 100 messages per page.",
         "operationId": "list_order_chat_messages",
         "tags": [
           "Messaging"
@@ -17879,6 +17879,191 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/v1/operator/orders/{order_id}/chat/support-access": {
+      "post": {
+        "summary": "Grant bounded same-tenant Support access to order chat",
+        "description": "Requires an active same-tenant operator with the order_chat:support:grant permission and an active same-tenant support agent. The order-scoped grant is reason-coded, idempotent, and explicitly expires. Reading also requires support:order_chat:read; sending additionally requires support:order_chat:send and a read_send grant. Support access never bypasses order lifecycle restrictions.",
+        "operationId": "grant_order_chat_support_access",
+        "tags": [
+          "Marketplace",
+          "Messaging"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProfessionalTrackingIdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          },
+          {
+            "$ref": "#/components/parameters/TenantID"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderChatSupportAccessGrantRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Exact idempotent replay.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderChatSupportAccessResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Support access grant created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderChatSupportAccessResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Order chat support access is unavailable."
+          }
+        }
+      }
+    },
+    "/v1/operator/orders/{order_id}/chat/support-access/{grant_id}/revoke": {
+      "post": {
+        "summary": "Revoke an order-scoped Support chat grant",
+        "description": "Requires an active same-tenant operator with the order_chat:support:grant permission. Revocation is idempotent, append-only audited, and immediately prevents further chat reads/sends once the in-flight transaction completes.",
+        "operationId": "revoke_order_chat_support_access",
+        "tags": [
+          "Marketplace",
+          "Messaging"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          },
+          {
+            "name": "grant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProfessionalTrackingIdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CSRFToken"
+          },
+          {
+            "$ref": "#/components/parameters/TenantID"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderChatSupportAccessRevokeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Grant revoked or exact idempotent replay.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderChatSupportAccessResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Order chat support access is unavailable."
           }
         }
       }
@@ -27130,7 +27315,8 @@
             "type": "string",
             "enum": [
               "customer",
-              "professional"
+              "professional",
+              "support"
             ]
           },
           "body": {
@@ -27184,6 +27370,160 @@
           "next_cursor": {
             "type": "string",
             "maxLength": 256
+          }
+        }
+      },
+      "OrderChatSupportAccessGrantRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "support_identity_id",
+          "access_level",
+          "reason_code",
+          "expires_at"
+        ],
+        "properties": {
+          "support_identity_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "access_level": {
+            "type": "string",
+            "enum": [
+              "read",
+              "read_send"
+            ]
+          },
+          "reason_code": {
+            "type": "string",
+            "enum": [
+              "support_case_investigation",
+              "safety_incident",
+              "customer_reported_delay",
+              "service_dispute"
+            ]
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "OrderChatSupportAccessRevokeRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reason_code"
+        ],
+        "properties": {
+          "reason_code": {
+            "type": "string",
+            "enum": [
+              "access_no_longer_required",
+              "support_case_closed",
+              "consent_withdrawn",
+              "policy_changed"
+            ]
+          }
+        }
+      },
+      "OrderChatSupportAccessGrant": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "tenant_id",
+          "order_id",
+          "support_identity_id",
+          "granted_by_identity_id",
+          "access_level",
+          "reason_code",
+          "expires_at",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$"
+          },
+          "tenant_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "order_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "support_identity_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "granted_by_identity_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "access_level": {
+            "type": "string",
+            "enum": [
+              "read",
+              "read_send"
+            ]
+          },
+          "reason_code": {
+            "type": "string",
+            "enum": [
+              "support_case_investigation",
+              "safety_incident",
+              "customer_reported_delay",
+              "service_dispute"
+            ]
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revoked_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revoked_by_identity_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "revoke_reason_code": {
+            "type": "string",
+            "enum": [
+              "access_no_longer_required",
+              "support_case_closed",
+              "consent_withdrawn",
+              "policy_changed"
+            ]
+          }
+        }
+      },
+      "OrderChatSupportAccessResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "grant",
+          "replayed"
+        ],
+        "properties": {
+          "grant": {
+            "$ref": "#/components/schemas/OrderChatSupportAccessGrant"
+          },
+          "replayed": {
+            "type": "boolean"
           }
         }
       }
