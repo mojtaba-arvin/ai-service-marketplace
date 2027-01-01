@@ -121,7 +121,7 @@ func writeOrderChatSupportAccessError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusConflict, "order chat support access grant conflicts with existing state")
 	case errors.Is(err, ErrForbidden):
 		writeError(w, http.StatusForbidden, "explicit operator support-access authority is required")
-	case errors.Is(err, ErrUnavailable):
+	case errors.Is(err, ErrOrderChatSupportAccessUnavailable):
 		writeError(w, http.StatusServiceUnavailable, "order chat support access is unavailable")
 	default:
 		writeError(w, http.StatusInternalServerError, "order chat support access operation failed")
