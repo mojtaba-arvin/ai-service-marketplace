@@ -11,6 +11,8 @@ AS $
 BEGIN
     IF NEW.phone_e164 IS DISTINCT FROM OLD.phone_e164 THEN
         NEW.contact_version := OLD.contact_version + 1;
+    ELSIF NEW.contact_version IS DISTINCT FROM OLD.contact_version THEN
+        RAISE EXCEPTION 'phone identity contact_version is database-managed';
     END IF;
     RETURN NEW;
 END;
@@ -18,7 +20,7 @@ $;
 
 DROP TRIGGER IF EXISTS phone_identity_contact_version_update ON phone_identities;
 CREATE TRIGGER phone_identity_contact_version_update
-    BEFORE UPDATE OF phone_e164 ON phone_identities
+    BEFORE UPDATE ON phone_identities
     FOR EACH ROW EXECUTE FUNCTION bump_phone_identity_contact_version();
 
 
