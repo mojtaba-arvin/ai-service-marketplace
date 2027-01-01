@@ -1,13 +1,10 @@
-## 2027-01-01 — MSG-004 Support order-chat access
+## 2027-01-01 — MSG-004 shared order-chat status
 
-- Protected `main` is at `302f3d422ccf8510f1495c9e1dcda082fe317c51`. PR #1205 merged the MSG-004 customer/professional chat integration; exact-head and post-merge Repository Verification/Security passed. Issue #1203 is closed and `work/issue-1203-execution` is deleted.
-- Issue #1208 is the active Support authorization slice on `work/issue-1208-execution`, based on that protected main SHA. Migration 101 is reserved exclusively for this issue.
-- The branch now contains the explicit Support order-chat model: global `support:order_chat:read` / `support:order_chat:send` actions; operator `order_chat:support:grant`; same-tenant active-agent per-order `read` / `read_send` grants with reason and expiry; idempotent grant/revoke; append-only grant/revoke audit; support message/audit grant provenance; transaction-bound revalidation; operator HTTP routes and OpenAPI contracts.
-- Support role membership alone is not authorization. Reads require the global read action and an active order grant; sending additionally requires the global send action and `read_send`. Order lifecycle and customer/professional membership checks remain in force. Grant and revoke events contain no message bodies or raw contact values.
-- Implementation is still in progress. PR #1209 is open with Auto Merge (`rebase`) enabled. The latest PR commit is under CI/Security validation after the initial test-harness fixes. Exact-head and post-merge main verification remain pending. Do not mark MSG-004 accepted. Fix any required-check failures, then verify main and close #1208/delete the branch through Gateway.
-
-Issues #1210 (per-order/per-identity rate limits) and #1211 (policy-bound retention cleanup) have been created as independent MSG-004 child slices and are queued behind #1208 to avoid overlapping shared-path edits.
-- Per-order/per-identity rate limits, retention cleanup worker, feature acceptance and production realtime provider activation remain separate work. No live vendor credentials or policy defaults are enabled.
+- Protected `main` advanced through PR #1209 (Support grants, migration 101) at `45a6b50ae78c770daf909c4bdc276a1a0a97c410`; Issue #1208 is closed and its execution branch is absent.
+- PR #1212 merged MSG-004 per-order/per-identity rate limits at `5b7fc9ecdedfaf77a7cec670920e53bba7470201`. Issue #1210 is closed; exact-head required checks and post-merge `main` verification passed, including Go race tests, PostgreSQL/Browser integration, Full Compose, production image build and CodeQL. GitHub auto-deleted the execution branch; Gateway subsequently verified the exact ref was already absent.
+- Issue #1211 is now the active dependent slice on `work/issue-1211-execution`, based on protected `main` at `5b7fc9ecdedfaf77a7cec670920e53bba7470201`. It owns migration 103, policy-bound bounded cleanup, append-only cleanup-run evidence, the disabled-by-default one-shot command, Docker/Compose integration and cleanup tests.
+- Support access remains explicit and transaction-bound: global `support:order_chat:read` / `support:order_chat:send` actions plus active same-tenant per-order grants; the operator grant action is `order_chat:support:grant`. Support access preserves participant and lifecycle checks and is not role-only.
+- MSG-004 remains unaccepted until #1211, feature acceptance and production provider activation are separately verified. No live vendor credentials or retention/rate-limit defaults are enabled.
 
 ---
 
@@ -2063,4 +2060,14 @@ All implementation and acceptance branches listed above were deleted automatical
 - Added explicit validated send/read count and window configuration. No rate-limit defaults are inferred; incomplete configuration disables order chat.
 - HTTP returns stable 429 with Retry-After; an SSE poll that reaches its limit emits a rate-limited event and retry delay.
 - Expired counters are reclaimed in bounded FOR UPDATE SKIP LOCKED batches. Retention cleanup remains #1211.
-- Exact-head CI and PostgreSQL integration verification are pending; this entry does not claim feature acceptance.
+- PR #1212 is merged at `5b7fc9ecdedfaf77a7cec670920e53bba7470201`; exact-head required checks and post-merge `main` CI passed, including Go tests with race detection, PostgreSQL/Browser integration, Full Compose, production image build and CodeQL. Issue #1210 is closed. This child completion does not by itself mark MSG-004 accepted.
+
+
+## 2027-01-01 — MSG-004 policy-bound order-chat retention cleanup (#1211)
+
+- Implemented a bounded cleanup transaction that selects only rows with persisted `expires_at <= clock_timestamp()` and an explicitly configured `retention_policy_version` allowlist.
+- Destructive cleanup sets the required transaction-local `app.order_chat_retention_cleanup=enabled` context and claims rows with `FOR UPDATE SKIP LOCKED`; concurrent workers cannot claim the same row.
+- Added dry-run and one-shot modes, a disabled-by-default command, required explicit policy-version and batch-limit configuration, and no inferred retention duration.
+- Added append-only `order_chat_retention_cleanup_runs` evidence with run ID, policy versions and bounded counts only; no message IDs, bodies or contact values. Deletion and run evidence commit atomically.
+- Added Docker image and opt-in Compose profiles; default profile is disabled and defaults to dry-run. Audit and metadata-only outbox rows remain untouched.
+- Exact-head CI, PostgreSQL concurrency/expiry/retry tests and post-merge verification are pending; do not mark MSG-004 accepted.
