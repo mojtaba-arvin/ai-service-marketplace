@@ -344,28 +344,61 @@ BEGIN
     END IF;
     IF NEW.sender_role='support' THEN
         IF NEW.support_access_grant_id IS NULL
-           OR current_setting('app.order_chat_support_access_grant_id',true) IS DISTINCT FROM NEW.support_access_grant_id
-           OR NOT EXISTS (
-                SELECT 1
-                FROM order_chat_support_access g
-                JOIN support_agents sa
-                  ON sa.tenant_id=g.tenant_id AND sa.identity_id=g.support_identity_id
-                JOIN identity_memberships im
-                  ON im.tenant_id=g.tenant_id AND im.identity_id=g.support_identity_id
-                JOIN support_agent_action_grants read_grant
-                  ON read_grant.tenant_id=g.tenant_id AND read_grant.identity_id=g.support_identity_id
-                 AND read_grant.action='support:order_chat:read' AND read_grant.revoked_at IS NULL
-                JOIN support_agent_action_grants send_grant
-                  ON send_grant.tenant_id=g.tenant_id AND send_grant.identity_id=g.support_identity_id
-                 AND send_grant.action='support:order_chat:send' AND send_grant.revoked_at IS NULL
-                WHERE g.id=NEW.support_access_grant_id AND g.tenant_id=NEW.tenant_id
-                  AND g.order_id=NEW.order_id AND g.support_identity_id=NEW.sender_identity_id
-                  AND g.access_level='read_send' AND g.revoked_at IS NULL
-                  AND g.expires_at>transaction_timestamp()
-                  AND sa.active=true AND im.role='support' AND im.status='active'
-           ) THEN
-            RAISE EXCEPTION 'support order chat message requires active global and order-scoped send grants';
+           OR current_setting('app.order_chat_support_access_grant_id',true) IS DISTINCT FROM NEW.support_access_grant_id THEN
+            RAISE EXCEPTION 'support order chat grant provenance is required' USING ERRCODE='42501';
         END IF;
+
+        PERFORM 1
+        FROM support_agents sa
+        JOIN identity_memberships im ON im.tenant_id=sa.tenant_id AND im.identity_id=sa.identity_id
+            AND im.role='support' AND im.status='active'
+        WHERE sa.tenant_id=NEW.tenant_id AND sa.identity_id=NEW.sender_identity_id AND sa.active=true
+        FOR SHARE OF sa, im;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'active same-tenant support membership required' USING ERRCODE='42501';
+        END IF;
+
+        PERFORM 1
+        FROM order_chat_support_access g
+        WHERE g.id=NEW.support_access_grant_id
+          AND g.tenant_id=NEW.tenant_id AND g.order_id=NEW.order_id
+          AND g.support_identity_id=NEW.sender_identity_id
+          AND g.access_level IN ('read','read_send')
+          AND g.revoked_at IS NULL AND g.expires_at>transaction_timestamp()
+        FOR SHARE;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'active order chat support read grant required' USING ERRCODE='42501';
+        END IF;
+
+        PERFORM 1
+        FROM support_agent_action_grants ag_read
+        WHERE ag_read.tenant_id=NEW.tenant_id AND ag_read.identity_id=NEW.sender_identity_id
+          AND ag_read.action='support:order_chat:read' AND ag_read.revoked_at IS NULL
+        FOR SHARE;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'support order chat read permission required' USING ERRCODE='42501';
+        END IF;
+        PERFORM 1
+        FROM order_chat_support_access g
+        WHERE g.id=NEW.support_access_grant_id
+          AND g.tenant_id=NEW.tenant_id AND g.order_id=NEW.order_id
+          AND g.support_identity_id=NEW.sender_identity_id
+          AND g.access_level='read_send'
+          AND g.revoked_at IS NULL AND g.expires_at>transaction_timestamp()
+        FOR SHARE;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'active order chat support send grant required' USING ERRCODE='42501';
+        END IF;
+
+        PERFORM 1
+        FROM support_agent_action_grants ag_send
+        WHERE ag_send.tenant_id=NEW.tenant_id AND ag_send.identity_id=NEW.sender_identity_id
+          AND ag_send.action='support:order_chat:send' AND ag_send.revoked_at IS NULL
+        FOR SHARE;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'support order chat send permission required' USING ERRCODE='42501';
+        END IF;
+    END IF;
     ELSIF NEW.support_access_grant_id IS NOT NULL THEN
         RAISE EXCEPTION 'non-support order chat messages cannot carry a support access grant';
     END IF;
@@ -386,36 +419,61 @@ BEGIN
     END IF;
     IF NEW.actor_role='support' THEN
         IF NEW.support_access_grant_id IS NULL
-           OR current_setting('app.order_chat_support_access_grant_id',true) IS DISTINCT FROM NEW.support_access_grant_id
-           OR NOT EXISTS (
-                SELECT 1
-                FROM order_chat_support_access g
-                JOIN support_agents sa
-                  ON sa.tenant_id=g.tenant_id AND sa.identity_id=g.support_identity_id
-                JOIN identity_memberships im
-                  ON im.tenant_id=g.tenant_id AND im.identity_id=g.support_identity_id
-                JOIN support_agent_action_grants read_grant
-                  ON read_grant.tenant_id=g.tenant_id AND read_grant.identity_id=g.support_identity_id
-                 AND read_grant.action='support:order_chat:read' AND read_grant.revoked_at IS NULL
-                WHERE g.id=NEW.support_access_grant_id AND g.tenant_id=NEW.tenant_id
-                  AND g.order_id=NEW.order_id AND g.support_identity_id=NEW.actor_identity_id
-                  AND g.revoked_at IS NULL AND g.expires_at>transaction_timestamp()
-                  AND g.access_level IN ('read','read_send')
-                  AND sa.active=true AND im.role='support' AND im.status='active'
-           ) THEN
-            RAISE EXCEPTION 'support order chat audit requires active global and order-scoped read grants';
+           OR current_setting('app.order_chat_support_access_grant_id',true) IS DISTINCT FROM NEW.support_access_grant_id THEN
+            RAISE EXCEPTION 'support order chat grant provenance is required' USING ERRCODE='42501';
         END IF;
-        IF NEW.action='message_send' AND NOT EXISTS (
-            SELECT 1
-            FROM order_chat_support_access g
-            JOIN support_agent_action_grants send_grant
-              ON send_grant.tenant_id=g.tenant_id AND send_grant.identity_id=g.support_identity_id
-             AND send_grant.action='support:order_chat:send' AND send_grant.revoked_at IS NULL
-            WHERE g.id=NEW.support_access_grant_id AND g.access_level='read_send'
-              AND g.revoked_at IS NULL AND g.expires_at>transaction_timestamp()
-        ) THEN
-            RAISE EXCEPTION 'support order chat send audit requires active send grants';
+
+        PERFORM 1
+        FROM support_agents sa
+        JOIN identity_memberships im ON im.tenant_id=sa.tenant_id AND im.identity_id=sa.identity_id
+            AND im.role='support' AND im.status='active'
+        WHERE sa.tenant_id=NEW.tenant_id AND sa.identity_id=NEW.actor_identity_id AND sa.active=true
+        FOR SHARE OF sa, im;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'active same-tenant support membership required' USING ERRCODE='42501';
         END IF;
+
+        PERFORM 1
+        FROM order_chat_support_access g
+        WHERE g.id=NEW.support_access_grant_id
+          AND g.tenant_id=NEW.tenant_id AND g.order_id=NEW.order_id
+          AND g.support_identity_id=NEW.actor_identity_id
+          AND g.access_level IN ('read','read_send')
+          AND g.revoked_at IS NULL AND g.expires_at>transaction_timestamp()
+        FOR SHARE;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'active order chat support read grant required' USING ERRCODE='42501';
+        END IF;
+
+        PERFORM 1
+        FROM support_agent_action_grants ag_read
+        WHERE ag_read.tenant_id=NEW.tenant_id AND ag_read.identity_id=NEW.actor_identity_id
+          AND ag_read.action='support:order_chat:read' AND ag_read.revoked_at IS NULL
+        FOR SHARE;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'support order chat read permission required' USING ERRCODE='42501';
+        END IF;
+        PERFORM 1
+        FROM order_chat_support_access g
+        WHERE g.id=NEW.support_access_grant_id
+          AND g.tenant_id=NEW.tenant_id AND g.order_id=NEW.order_id
+          AND g.support_identity_id=NEW.actor_identity_id
+          AND g.access_level='read_send'
+          AND g.revoked_at IS NULL AND g.expires_at>transaction_timestamp()
+        FOR SHARE;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'active order chat support send grant required' USING ERRCODE='42501';
+        END IF;
+
+        PERFORM 1
+        FROM support_agent_action_grants ag_send
+        WHERE ag_send.tenant_id=NEW.tenant_id AND ag_send.identity_id=NEW.actor_identity_id
+          AND ag_send.action='support:order_chat:send' AND ag_send.revoked_at IS NULL
+        FOR SHARE;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'support order chat send permission required' USING ERRCODE='42501';
+        END IF;
+    END IF;
     ELSIF NEW.support_access_grant_id IS NOT NULL THEN
         RAISE EXCEPTION 'non-support order chat audit events cannot carry a support access grant';
     END IF;
