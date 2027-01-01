@@ -590,3 +590,33 @@ func TestPostgresChatRateLimitIsAtomicAndDoesNotChargeIdempotentReplays(t *testi
 		t.Fatalf("tenant quota was coupled to tenant-1: %v", err)
 	}
 }
+
+
+func TestPostgresChatRateLimitRollsBackWhenMessageTransactionFails(t *testing.T) {
+	pool := newChatPostgresPool(t)
+	service, _, principal := postgresChatService(t, pool)
+	service.rateLimits = RateLimitPolicy{Send: OperationRateLimit{Limit: 1, Window: time.Minute}, Read: OperationRateLimit{Limit: 10, Window: time.Minute}}
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, `
+		CREATE FUNCTION fail_order_chat_outbox_for_test() RETURNS trigger
+		LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected order chat outbox failure'; END; $$
+		;
+		CREATE TRIGGER fail_order_chat_outbox_for_test
+		BEFORE INSERT ON outbox_events
+		FOR EACH ROW EXECUTE FUNCTION fail_order_chat_outbox_for_test()
+	`, pgx.QueryExecModeSimpleProtocol); err != nil {
+		t.Fatalf("install outbox failure trigger: %v", err)
+	}
+	if _, _, err := service.Send(ctx, principal, "order-1", "rollback-send-0001", "first attempt"); err == nil {
+		t.Fatal("send unexpectedly succeeded while outbox failure trigger was active")
+	}
+	if _, err := pool.Exec(ctx, `
+		DROP TRIGGER fail_order_chat_outbox_for_test ON outbox_events;
+		DROP FUNCTION fail_order_chat_outbox_for_test()
+	`, pgx.QueryExecModeSimpleProtocol); err != nil {
+		t.Fatalf("remove outbox failure trigger: %v", err)
+	}
+	if _, replayed, err := service.Send(ctx, principal, "order-1", "rollback-send-0002", "retry after rollback"); err != nil || replayed {
+		t.Fatalf("send after transaction rollback = (replayed:%v, err:%v), want a fresh successful send", replayed, err)
+	}
+}
