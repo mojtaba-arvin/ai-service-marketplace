@@ -395,3 +395,29 @@ func TestSupportAgentChatRequiresIdentityBoundExplicitGrant(t *testing.T) {
 		t.Fatalf("different support identity = %v, want forbidden", err)
 	}
 }
+
+func TestSupportAgentSSERechecksOrderGrantOnEveryPoll(t *testing.T) {
+	resolver := &fakeOrderResolver{scope: OrderChatScope{
+		TenantID: "tenant-1", OrderID: "order-1",
+		CustomerIdentityID: "customer-1", ProfessionalIdentityID: "professional-1",
+		SupportIdentityID: "support-1", SupportAccessGrantID: "0123456789abcdef0123456789abcdef",
+		StateVersion: "accepted:12", CanRead: true, CanSend: false,
+	}}
+	filter, err := NewContactFilter(ContactFilterPolicy{Email: true, URL: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	service, err := NewService(newFakeStore(), resolver, filter, RetentionPolicy{Version: "retention-test-v1", Duration: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	principal := Principal{TenantID: "tenant-1", IdentityID: "support-1"}
+	cursor := encodeCursor(time.Now().UTC(), "cursor-1")
+	if _, err := service.ListAfter(context.Background(), principal, "order-1", cursor, 10); err != nil {
+		t.Fatalf("active support grant stream poll: %v", err)
+	}
+	resolver.scope.SupportAccessGrantID = ""
+	if _, err := service.ListAfter(context.Background(), principal, "order-1", cursor, 10); !errors.Is(err, ErrChatForbidden) {
+		t.Fatalf("stream poll after grant revocation = %v, want forbidden", err)
+	}
+}
