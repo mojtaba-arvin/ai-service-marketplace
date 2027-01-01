@@ -290,7 +290,9 @@ type Store interface {
 	// Reserve must atomically enforce idempotency, per-principal rate limits,
 	// MaxActiveSessionsPerOrder, and retention metadata. It must persist metadata only.
 	Reserve(context.Context, Reservation, Policy) (Reservation, bool, error)
-	// Complete persists only the provider session reference, masked address, and policy metadata.
+	// Complete must revalidate order state, participants and both current consent
+// grants in the same transaction that activates the session. It persists only
+// the provider session reference, masked address and policy metadata.
 	Complete(context.Context, Reservation, ProviderSession, Policy) (Session, error)
 	Fail(context.Context, Reservation, string) error
 	// BeginRevoke must authorize the original session participant even after consent or order access changes.
