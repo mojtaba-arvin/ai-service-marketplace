@@ -30,6 +30,11 @@ func (f fakeOrderResolver) ResolveOrderChatScope(_ context.Context, _ pgx.Tx, pr
 		scope.ActorRole = "customer"
 	case scope.ProfessionalIdentityID:
 		scope.ActorRole = "professional"
+	case scope.SupportIdentityID:
+		if scope.SupportAccessGrantID == "" {
+			return OrderChatScope{}, ErrChatForbidden
+		}
+		scope.ActorRole = "support"
 	default:
 		return OrderChatScope{}, ErrChatForbidden
 	}
@@ -60,6 +65,7 @@ func (f *fakeStore) CreateMessage(ctx context.Context, principal Principal, orde
 	message.OrderStateVersion = scope.StateVersion
 	message.SenderIdentityID = principal.IdentityID
 	message.SenderRole = scope.ActorRole
+	message.SupportAccessGrantID = scope.SupportAccessGrantID
 
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -348,4 +354,46 @@ func TestInvalidInputAndCursorFailClosed(t *testing.T) {
 	if _, err := service.List(context.Background(), principal, "order-1", "not-a-cursor", 10); !errors.Is(err, ErrChatCursorInvalid) {
 		t.Fatalf("invalid cursor error = %v, want invalid cursor", err)
 	}
+}
+
+func TestSupportAgentChatRequiresIdentityBoundExplicitGrant(t *testing.T) {
+	service, store, _, now := testService(t)
+	supportPrincipal := Principal{TenantID: "tenant-1", IdentityID: "support-1"}
+	service.orders = fakeOrderResolver{scope: OrderChatScope{
+		TenantID:               "tenant-1",
+		OrderID:                "order-1",
+		CustomerIdentityID:     "customer-1",
+		ProfessionalIdentityID: "professional-1",
+		SupportIdentityID:      "support-1",
+		SupportAccessGrantID:   "0123456789abcdef0123456789abcdef",
+		StateVersion:           "order-state-v4",
+		CanRead:                true,
+		CanSend:                true,
+	}}
+	message, replayed, err := service.Send(context.Background(), supportPrincipal, "order-1", "support-msg-0001", "support update")
+	if err != nil || replayed {
+		t.Fatalf("support send = (%+v,%v,%v)", message, replayed, err)
+	}
+	if message.SenderRole != "support" || message.SupportAccessGrantID != "0123456789abcdef0123456789abcdef" {
+		t.Fatalf("support message lost actor/grant provenance: %+v", message)
+	}
+	page, err := service.List(context.Background(), supportPrincipal, "order-1", "", 10)
+	if err != nil || len(page.Messages) != 1 || page.Messages[0].SenderRole != "support" {
+		t.Fatalf("support history = (%+v,%v)", page, err)
+	}
+
+	service.orders = fakeOrderResolver{scope: OrderChatScope{
+		TenantID: "tenant-1", OrderID: "order-1",
+		CustomerIdentityID: "customer-1", ProfessionalIdentityID: "professional-1",
+		SupportIdentityID: "support-1", StateVersion: "order-state-v4",
+		CanRead: true, CanSend: true,
+	}}
+	if _, _, err := service.Send(context.Background(), supportPrincipal, "order-1", "support-msg-0002", "without grant"); !errors.Is(err, ErrChatForbidden) {
+		t.Fatalf("support send without order-scoped grant = %v, want forbidden", err)
+	}
+	if _, _, err := service.Send(context.Background(), Principal{TenantID: "tenant-1", IdentityID: "other-support"}, "order-1", "support-msg-0003", "other identity"); !errors.Is(err, ErrChatForbidden) {
+		t.Fatalf("different support identity = %v, want forbidden", err)
+	}
+	_ = store
+	_ = now
 }
