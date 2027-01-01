@@ -85,14 +85,14 @@ type Policy struct {
 func (p Policy) valid() bool {
 	if !validIdentifier(p.Version) || !validIdentifier(p.RetentionPolicyVersion) ||
 		!validIdentifier(p.CustomerConsentPolicyVersion) || !validIdentifier(p.ProfessionalConsentPolicyVersion) ||
-		(p.AllowDirectDisclosure && (!validIdentifier(p.DisclosurePolicyVersion) || len(p.DisclosureReasonCodes) == 0 || len(p.DisclosureReasonCodes) > 20)) ||
+		(p.AllowDirectDisclosure && (!validIdentifier(p.DisclosurePolicyVersion) || len(p.DisclosureReasonCodes) == 0)) ||
 		p.SessionTTL <= 0 || p.RetentionDuration < p.SessionTTL ||
 		p.RateLimitCount < 1 || p.RateLimitWindow <= 0 ||
-		p.MaxActiveSessionsPerOrder < 1 || p.MaxActiveSessionsPerOrder > 100 ||
-		len(p.AllowedOrderStates) == 0 || len(p.AllowedOrderStates) > 20 ||
-		len(p.AllowedChannels) == 0 || len(p.AllowedChannels) > 3 ||
-		len(p.AbuseReasonCodes) == 0 || len(p.AbuseReasonCodes) > 20 ||
-		len(p.RevocationReasonCodes) == 0 || len(p.RevocationReasonCodes) > 20 {
+		p.MaxActiveSessionsPerOrder < 1 ||
+		len(p.AllowedOrderStates) == 0 ||
+		len(p.AllowedChannels) == 0 ||
+		len(p.AbuseReasonCodes) == 0 ||
+		len(p.RevocationReasonCodes) == 0 {
 		return false
 	}
 	states := make(map[string]struct{}, len(p.AllowedOrderStates))
