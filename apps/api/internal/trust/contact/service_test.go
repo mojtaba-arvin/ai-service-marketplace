@@ -203,6 +203,11 @@ func TestNewServiceRequiresExplicitPolicyAndProvider(t *testing.T) {
 	if _, err := NewService(store, resolver, &fakeProvider{}, nil, policy); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("missing retention policy must fail closed, got %v", err)
 	}
+	policy = testPolicy()
+	policy.AllowDirectDisclosure = true
+	if _, err := NewService(store, resolver, &fakeProvider{}, fakeDisclosureAuthorizer{}, policy); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("direct disclosure without an explicit policy version must fail closed, got %v", err)
+	}
 }
 
 func TestStartRequiresBothCurrentParticipantConsents(t *testing.T) {
@@ -214,6 +219,15 @@ func TestStartRequiresBothCurrentParticipantConsents(t *testing.T) {
 	}
 	if store.reserveCalls != 0 || provider.createCalls != 0 {
 		t.Fatalf("consent denial must happen before reservation/provider call: store=%d provider=%d", store.reserveCalls, provider.createCalls)
+	}
+}
+
+func TestStartRejectsStaleParticipantConsentPolicyVersion(t *testing.T) {
+	service, store, provider, resolver := testService(t)
+	resolver.scope.CustomerConsentPolicyVersion = "outdated-consent-policy"
+	_, _, err := service.Start(context.Background(), Principal{TenantID: "tenant-1", IdentityID: "customer-1"}, "order-1", ChannelVoice, "relay-idem-0009")
+	if !errors.Is(err, ErrConsentRequired) || store.reserveCalls != 0 || provider.createCalls != 0 {
+		t.Fatalf("stale consent policy must fail before reservation/provider call: err=%v store=%d provider=%d", err, store.reserveCalls, provider.createCalls)
 	}
 }
 
