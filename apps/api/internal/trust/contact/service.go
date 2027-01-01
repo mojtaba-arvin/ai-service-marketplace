@@ -252,6 +252,8 @@ type Session struct {
 	RetentionPolicyVersion          string
 	CustomerConsentPolicyVersion     string
 	ProfessionalConsentPolicyVersion string
+	CustomerConsentPurpose           string
+	ProfessionalConsentPurpose       string
 	State                  SessionState
 	CreatedAt              time.Time
 	ExpiresAt              time.Time
@@ -609,7 +611,9 @@ func validSession(session Session, reservation Reservation, providerSession Prov
 		session.MaskedAddress == providerSession.MaskedAddress && session.PolicyVersion == policy.Version &&
 		session.RetentionPolicyVersion == policy.RetentionPolicyVersion &&
 		session.CustomerConsentPolicyVersion == reservation.CustomerConsentPolicyVersion &&
-		session.ProfessionalConsentPolicyVersion == reservation.ProfessionalConsentPolicyVersion && session.State == SessionActive &&
+		session.ProfessionalConsentPolicyVersion == reservation.ProfessionalConsentPolicyVersion &&
+		session.CustomerConsentPurpose == reservation.CustomerConsentPurpose &&
+		session.ProfessionalConsentPurpose == reservation.ProfessionalConsentPurpose && session.State == SessionActive &&
 		session.ExpiresAt.Equal(providerSession.ExpiresAt) && session.RetainUntil.Equal(reservation.RetainUntil) && !session.RetainUntil.Before(session.ExpiresAt) &&
 		session.CreatedAt.Equal(reservation.CreatedAt)
 }
