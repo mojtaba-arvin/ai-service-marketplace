@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 
 from validate_branch_name import is_valid_branch_name
+from enforce_branch_name import enforce_created_ref
 
 
 class ConsumerBranchNamePolicyTests(unittest.TestCase):
@@ -85,6 +86,52 @@ class ConsumerBranchNamePolicyTests(unittest.TestCase):
 
     def test_accepts_default_branch(self) -> None:
         self.assertTrue(is_valid_branch_name("main"))
+
+    def test_dependabot_pull_request_requires_exact_bot_and_safe_shape(self) -> None:
+        branch = "dependabot/go_modules/apps/api/golang.org/x/text-0.39.0"
+        event = {
+            "repository": {"default_branch": "main"},
+            "pull_request": {
+                "head": {"ref": branch, "sha": "a" * 40},
+                "user": {"login": "dependabot[bot]"},
+            },
+        }
+        self.assertEqual(
+            enforce_created_ref(event, "owner/repo", "token", repository_root=Path(__file__).parents[1], event_name="pull_request"),
+            0,
+        )
+        event["pull_request"]["user"]["login"] = "human-user"
+        self.assertEqual(
+            enforce_created_ref(event, "owner/repo", "token", repository_root=Path(__file__).parents[1], event_name="pull_request"),
+            1,
+        )
+        event["pull_request"]["user"]["login"] = "dependabot[bot]"
+        event["pull_request"]["head"]["ref"] = "dependabot/not-a-safe-shape/../escape"
+        self.assertEqual(
+            enforce_created_ref(event, "owner/repo", "token", repository_root=Path(__file__).parents[1], event_name="pull_request"),
+            1,
+        )
+
+    def test_dependabot_create_requires_sender_and_exact_ref_readback(self) -> None:
+        branch = "dependabot/go_modules/apps/api/golang.org/x/text-0.39.0"
+        event = {
+            "repository": {"default_branch": "main"},
+            "ref_type": "branch",
+            "ref": branch,
+            "sender": {"login": "dependabot[bot]"},
+        }
+        def read_ref(method: str, path: str, repository: str, token: str) -> dict:
+            self.assertEqual(method, "GET")
+            return {"ref": f"refs/heads/{branch}", "object": {"sha": "b" * 40}}
+        self.assertEqual(
+            enforce_created_ref(event, "owner/repo", "token", read_ref, repository_root=Path(__file__).parents[1]),
+            0,
+        )
+        event["sender"]["login"] = "human-user"
+        self.assertEqual(
+            enforce_created_ref(event, "owner/repo", "token", read_ref, repository_root=Path(__file__).parents[1]),
+            1,
+        )
 
 
 if __name__ == "__main__":
