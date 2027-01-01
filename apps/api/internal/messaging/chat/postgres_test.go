@@ -431,7 +431,7 @@ func TestPostgresStoreSupportActorRequiresGlobalAndOrderScopedGrants(t *testing.
 		SupportIdentityID: "support-1", SupportAccessGrantID: grantID,
 		StateVersion: "accepted:1", CanRead: true, CanSend: true,
 	}}
-	service, err := NewService(store, resolver, filter, RetentionPolicy{Version: "retention-test-v1", Duration: time.Hour}, RateLimitPolicy{Send: OperationRateLimit{Limit: 100, Window: time.Minute}, Read: OperationRateLimit{Limit: 300, Window: time.Minute}})
+	service, err := NewService(store, resolver, filter, RetentionPolicy{Version: "retention-test-v1", Duration: time.Hour}, RateLimitPolicy{Send: OperationRateLimit{Limit: 100, Window: time.Minute}, Read: OperationRateLimit{Limit: 1, Window: time.Minute}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -446,6 +446,17 @@ func TestPostgresStoreSupportActorRequiresGlobalAndOrderScopedGrants(t *testing.
 	page, err := service.List(ctx, principal, "order-1", "", 10)
 	if err != nil || len(page.Messages) != 1 || page.Messages[0].SenderRole != "support" {
 		t.Fatalf("support history = (%+v,%v)", page, err)
+	}
+	_, err = service.List(ctx, principal, "order-1", "", 10)
+	var supportRateLimit *RateLimitError
+	if !errors.As(err, &supportRateLimit) || supportRateLimit.RetryAfterSeconds() < 1 || supportRateLimit.RetryAfterSeconds() > 60 {
+		t.Fatalf("second Support history read error = %v, want bounded Support identity rate limit", err)
+	}
+	for _, identityID := range []string{"customer-1", "professional-1"} {
+		participantPage, participantErr := service.List(ctx, Principal{TenantID: "tenant-1", IdentityID: identityID}, "order-1", "", 10)
+		if participantErr != nil || len(participantPage.Messages) != 1 {
+			t.Fatalf("%s history read was coupled to Support quota: page=%+v err=%v", identityID, participantPage, participantErr)
+		}
 	}
 	var actorRole, persistedGrantID string
 	if err := pool.QueryRow(ctx, `
@@ -518,11 +529,25 @@ func TestPostgresStoreSupportActorRequiresGlobalAndOrderScopedGrants(t *testing.
 	if err := revokeTx.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.List(ctx, principal, "order-1", "", 10); err == nil {
-		t.Fatal("support history succeeded after grant revocation")
+	if _, err := service.List(ctx, principal, "order-1", "", 10); !errors.Is(err, ErrChatForbidden) {
+		t.Fatalf("support history after grant revocation error=%v, want ErrChatForbidden before rate limiting", err)
 	}
-	if _, _, err := service.Send(ctx, principal, "order-1", "support-message-0002", "after revoke"); err == nil {
-		t.Fatal("support send succeeded after grant revocation")
+	if _, _, err := service.Send(ctx, principal, "order-1", "support-message-0002", "after revoke"); !errors.Is(err, ErrChatForbidden) {
+		t.Fatalf("support send after grant revocation error=%v, want ErrChatForbidden", err)
+	}
+	rows, err := pool.Query(ctx, "SELECT identity_id,request_count FROM order_chat_rate_limits WHERE tenant_id='tenant-1' AND order_id='order-1' AND operation='read'")
+	if err != nil { t.Fatal(err) }
+	defer rows.Close()
+	counts := make(map[string]int)
+	for rows.Next() {
+		var identityID string
+		var requestCount int
+		if err := rows.Scan(&identityID, &requestCount); err != nil { t.Fatal(err) }
+		counts[identityID] = requestCount
+	}
+	if err := rows.Err(); err != nil { t.Fatal(err) }
+	if len(counts) != 3 || counts["support-1"] != 1 || counts["customer-1"] != 1 || counts["professional-1"] != 1 {
+		t.Fatalf("per-identity read counters = %v, want Support, Customer and Professional each at one", counts)
 	}
 }
 
