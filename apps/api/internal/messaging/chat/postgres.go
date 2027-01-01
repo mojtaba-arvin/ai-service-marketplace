@@ -54,9 +54,10 @@ func (s *PostgresStore) CreateMessage(ctx context.Context, principal Principal, 
 	message.OrderID = scope.OrderID
 	message.OrderStateVersion = scope.StateVersion
 	message.SenderRole = scope.ActorRole
+	message.SupportAccessGrantID = scope.SupportAccessGrantID
 	actor := Actor{TenantID: principal.TenantID, IdentityID: principal.IdentityID, Role: scope.ActorRole}
 
-	if err := setAuditContext(ctx, tx, actor); err != nil {
+	if err := setAuditContext(ctx, tx, actor, scope.SupportAccessGrantID); err != nil {
 		return Message{}, false, err
 	}
 	if _, err := tx.Exec(ctx, "SELECT set_config('app.order_chat_write', 'enabled', true)"); err != nil {
@@ -65,16 +66,16 @@ func (s *PostgresStore) CreateMessage(ctx context.Context, principal Principal, 
 
 	err = tx.QueryRow(ctx, `
 		INSERT INTO order_chat_messages (
-			id, tenant_id, order_id, order_state_version, sender_identity_id, sender_role,
+			id, tenant_id, order_id, order_state_version, sender_identity_id, sender_role, support_access_grant_id,
 			client_message_id, payload_sha256, body, contact_redacted,
 			redaction_reasons, retention_policy_version, created_at, expires_at
 		)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+		VALUES ($1,$2,$3,$4,$5,$6,NULLIF($7,''),$8,$9,$10,$11,$12,$13,$14,$15)
 		ON CONFLICT (tenant_id, order_id, sender_identity_id, client_message_id) DO NOTHING
 		RETURNING created_at
 	`,
 		message.ID, message.TenantID, message.OrderID, message.OrderStateVersion,
-		message.SenderIdentityID, message.SenderRole, message.ClientMessageID,
+		message.SenderIdentityID, message.SenderRole, message.SupportAccessGrantID, message.ClientMessageID,
 		message.PayloadSHA256, message.Body, message.ContactRedacted,
 		message.RedactionReasons, message.RetentionPolicyVersion,
 		message.CreatedAt, message.ExpiresAt,
@@ -89,7 +90,7 @@ func (s *PostgresStore) CreateMessage(ctx context.Context, principal Principal, 
 			return Message{}, false, ErrChatUnavailable
 		}
 		if existing.PayloadSHA256 != message.PayloadSHA256 {
-			if auditErr := insertAudit(ctx, tx, actor, message.OrderID, message.OrderStateVersion, existing.ID, "message_send", "conflict", "idempotency_payload_mismatch"); auditErr != nil {
+			if auditErr := insertAudit(ctx, tx, actor, message.OrderID, message.OrderStateVersion, existing.ID, scope.SupportAccessGrantID, "message_send", "conflict", "idempotency_payload_mismatch"); auditErr != nil {
 				return Message{}, false, auditErr
 			}
 			if commitErr := tx.Commit(ctx); commitErr != nil {
@@ -97,7 +98,7 @@ func (s *PostgresStore) CreateMessage(ctx context.Context, principal Principal, 
 			}
 			return Message{}, false, ErrChatIdempotencyConflict
 		}
-		if auditErr := insertAudit(ctx, tx, actor, message.OrderID, message.OrderStateVersion, existing.ID, "message_send", "replayed", "idempotency_replay"); auditErr != nil {
+		if auditErr := insertAudit(ctx, tx, actor, message.OrderID, message.OrderStateVersion, existing.ID, scope.SupportAccessGrantID, "message_send", "replayed", "idempotency_replay"); auditErr != nil {
 			return Message{}, false, auditErr
 		}
 		if commitErr := tx.Commit(ctx); commitErr != nil {
@@ -113,7 +114,7 @@ func (s *PostgresStore) CreateMessage(ctx context.Context, principal Principal, 
 	if message.ContactRedacted {
 		outcome, reason = "redacted", "contact_redacted"
 	}
-	if err := insertAudit(ctx, tx, actor, message.OrderID, message.OrderStateVersion, message.ID, "message_send", outcome, reason); err != nil {
+	if err := insertAudit(ctx, tx, actor, message.OrderID, message.OrderStateVersion, message.ID, scope.SupportAccessGrantID, "message_send", outcome, reason); err != nil {
 		return Message{}, false, err
 	}
 	eventData, err := json.Marshal(map[string]any{
@@ -173,7 +174,7 @@ func (s *PostgresStore) ListMessages(ctx context.Context, principal Principal, o
 		return MessagePage{}, err
 	}
 	page := makeMessagePage(rows, limit)
-	if err := insertAudit(ctx, tx, actor, orderID, scope.StateVersion, "", "message_history_read", "success", "bounded_page"); err != nil {
+	if err := insertAudit(ctx, tx, actor, orderID, scope.StateVersion, "", scope.SupportAccessGrantID, "message_history_read", "success", "bounded_page"); err != nil {
 		return MessagePage{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -215,7 +216,7 @@ func (s *PostgresStore) ListMessagesAfter(ctx context.Context, principal Princip
 	}
 	page := makeMessagePage(rows, limit)
 	if len(page.Messages) > 0 {
-		if err := insertAudit(ctx, tx, actor, orderID, scope.StateVersion, "", "message_history_read", "success", "realtime_poll"); err != nil {
+		if err := insertAudit(ctx, tx, actor, orderID, scope.StateVersion, "", scope.SupportAccessGrantID, "message_history_read", "success", "realtime_poll"); err != nil {
 			return MessagePage{}, err
 		}
 	}
@@ -230,7 +231,7 @@ func queryMessagePage(ctx context.Context, tx pgx.Tx, tenantID, orderID, cursor 
 	var err error
 	if cursor == "" {
 		rows, err = tx.Query(ctx, `
-			SELECT id, tenant_id, order_id, order_state_version, sender_identity_id, sender_role,
+			SELECT id, tenant_id, order_id, order_state_version, sender_identity_id, sender_role, support_access_grant_id,
 			       client_message_id, payload_sha256, body, contact_redacted,
 			       redaction_reasons, retention_policy_version, created_at, expires_at
 			FROM order_chat_messages
@@ -288,7 +289,7 @@ func scanMessages(rows pgx.Rows) ([]Message, error) {
 		var message Message
 		if err := rows.Scan(
 			&message.ID, &message.TenantID, &message.OrderID, &message.OrderStateVersion,
-			&message.SenderIdentityID, &message.SenderRole, &message.ClientMessageID,
+			&message.SenderIdentityID, &message.SenderRole, &message.SupportAccessGrantID, &message.ClientMessageID,
 			&message.PayloadSHA256, &message.Body, &message.ContactRedacted,
 			&message.RedactionReasons, &message.RetentionPolicyVersion,
 			&message.CreatedAt, &message.ExpiresAt,
@@ -324,7 +325,7 @@ func readExistingMessage(ctx context.Context, tx pgx.Tx, actor Actor, requested 
 		FOR UPDATE
 	`, actor.TenantID, requested.OrderID, actor.IdentityID, requested.ClientMessageID).Scan(
 		&existing.ID, &existing.TenantID, &existing.OrderID, &existing.OrderStateVersion,
-		&existing.SenderIdentityID, &existing.SenderRole, &existing.ClientMessageID,
+		&existing.SenderIdentityID, &existing.SenderRole, &existing.SupportAccessGrantID, &existing.ClientMessageID,
 		&existing.PayloadSHA256, &existing.Body, &existing.ContactRedacted,
 		&existing.RedactionReasons, &existing.RetentionPolicyVersion,
 		&existing.CreatedAt, &existing.ExpiresAt,
@@ -341,7 +342,7 @@ type Actor struct {
 	Role       string
 }
 
-func setAuditContext(ctx context.Context, tx pgx.Tx, actor Actor) error {
+func setAuditContext(ctx context.Context, tx pgx.Tx, actor Actor, supportAccessGrantID string) error {
 	if actor.TenantID == "" || actor.IdentityID == "" || actor.Role == "" {
 		return ErrChatForbidden
 	}
@@ -350,6 +351,7 @@ func setAuditContext(ctx context.Context, tx pgx.Tx, actor Actor) error {
 		"app.order_chat_tenant_id":   actor.TenantID,
 		"app.order_chat_actor_id":    actor.IdentityID,
 		"app.order_chat_actor_role":  actor.Role,
+		"app.order_chat_support_access_grant_id": supportAccessGrantID,
 	} {
 		if _, err := tx.Exec(ctx, "SELECT set_config($1, $2, true)", key, value); err != nil {
 			return err
@@ -358,12 +360,12 @@ func setAuditContext(ctx context.Context, tx pgx.Tx, actor Actor) error {
 	return nil
 }
 
-func insertAudit(ctx context.Context, tx pgx.Tx, actor Actor, orderID, stateVersion, messageID, action, outcome, reason string) error {
+func insertAudit(ctx context.Context, tx pgx.Tx, actor Actor, orderID, stateVersion, messageID, supportAccessGrantID, action, outcome, reason string) error {
 	_, err := tx.Exec(ctx, `
 		INSERT INTO order_chat_audit_events (
 			tenant_id, order_id, order_state_version, actor_identity_id, actor_role,
-			message_id, action, outcome, reason_code
-		) VALUES ($1,$2,$3,$4,$5,NULLIF($6,''),$7,$8,$9)
-	`, actor.TenantID, orderID, stateVersion, actor.IdentityID, actor.Role, messageID, action, outcome, reason)
+			message_id, support_access_grant_id, action, outcome, reason_code
+		) VALUES ($1,$2,$3,$4,$5,NULLIF($6,''),NULLIF($7,''),$8,$9,$10)
+	`, actor.TenantID, orderID, stateVersion, actor.IdentityID, actor.Role, messageID, supportAccessGrantID, action, outcome, reason)
 	return err
 }
