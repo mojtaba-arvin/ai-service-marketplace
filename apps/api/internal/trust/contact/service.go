@@ -16,7 +16,8 @@ var (
 	ErrInvalid              = errors.New("invalid contact relay request")
 	ErrConsentRequired      = errors.New("current participant consent is required")
 	ErrProviderUnavailable  = errors.New("contact relay provider is unavailable")
-	ErrConflict             = errors.New("contact relay idempotency conflict")
+	ErrConflict              = errors.New("contact relay idempotency conflict")
+	ErrRateLimited           = errors.New("contact relay rate limit exceeded")
 	ErrDisclosureUnavailable = errors.New("direct contact disclosure is unavailable")
 )
 
@@ -215,16 +216,20 @@ type Reservation struct {
 
 type Store interface {
 	// Reserve must atomically enforce idempotency, per-principal rate limits,
-	// and MaxActiveSessionsPerOrder. It must persist metadata only.
+	// MaxActiveSessionsPerOrder, and retention metadata. It must persist metadata only.
 	Reserve(context.Context, Reservation, Policy) (Reservation, bool, error)
+	// Complete persists only the provider session reference, masked address, and policy metadata.
 	Complete(context.Context, Reservation, ProviderSession, Policy) (Session, error)
 	Fail(context.Context, Reservation, string) error
+	// BeginRevoke must authorize the original session participant even after consent or order access changes.
 	BeginRevoke(context.Context, Principal, string, string, string, time.Time) (Session, string, error)
 	CompleteRevoke(context.Context, string, time.Time) error
 	BeginExpire(context.Context, Principal, string, string, time.Time) (Session, string, error)
 	CompleteExpire(context.Context, string, time.Time) error
 	RecordProviderFailure(context.Context, string, string, time.Time) error
+	// ReportAbuse must authorize the original session participant and append the report before provider revocation.
 	ReportAbuse(context.Context, Principal, string, string, string, time.Time) (Session, string, error)
+	// RecordDisclosure must append metadata only; it must never persist the raw contact address.
 	RecordDisclosure(context.Context, DisclosureRecord) error
 }
 
