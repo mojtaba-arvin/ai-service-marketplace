@@ -30,6 +30,7 @@ var (
 	maintenanceContractCodePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$`)
 	maintenanceContractPolicyRefPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]{0,119}$`)
 	maintenanceContractVersionPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$`)
+	maintenanceContractMarketCodePattern = regexp.MustCompile(`^[A-Z]{2}$`)
 )
 
 type MaintenanceContractServiceScope struct {
@@ -188,7 +189,7 @@ func normalizeMaintenanceContractTerms(in MaintenanceContractTerms) (Maintenance
 		item.MarketCode = strings.ToUpper(strings.TrimSpace(item.MarketCode))
 		item.ServiceCode = strings.TrimSpace(item.ServiceCode)
 		item.Description = strings.TrimSpace(item.Description)
-		if !countryCodePattern.MatchString(item.MarketCode) ||
+		if !maintenanceContractMarketCodePattern.MatchString(item.MarketCode) ||
 			!servicePackageCodePattern.MatchString(item.ServiceCode) ||
 			len(item.Description) < 1 || len(item.Description) > 500 {
 			return in, ErrMaintenanceContractInput
@@ -1015,7 +1016,8 @@ func (s *Store) ListMaintenanceContractsForIdentity(ctx context.Context, actorID
 	if strings.TrimSpace(actorID) == "" || strings.TrimSpace(tenantID) == "" || strings.TrimSpace(organizationID) == "" {
 		return nil, ErrMaintenanceContractNotFound
 	}
-	role, _, err := s.DB.QueryRow(ctx, `
+	var actorRole, actorIdentityRole string
+	if err = s.DB.QueryRow(ctx, `
 		SELECT om.role,om.identity_role
 		FROM organizations o
 		JOIN organization_memberships om ON om.organization_id=o.id AND om.tenant_id=o.tenant_id
@@ -1023,21 +1025,7 @@ func (s *Store) ListMaintenanceContractsForIdentity(ctx context.Context, actorID
 		 AND im.role=om.identity_role AND im.status='active'
 		WHERE o.id=$1 AND o.tenant_id=$2 AND o.status='active'
 		  AND om.identity_id=$3 AND om.status='active'
-	`, organizationID, tenantID, actorID).Scan(new(string), new(string))
-	_ = role
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) { return nil, ErrMaintenanceContractNotFound }
-		return nil, err
-	}
-	var actorRole string
-	if err = s.DB.QueryRow(ctx, `
-		SELECT om.role FROM organizations o
-		JOIN organization_memberships om ON om.organization_id=o.id AND om.tenant_id=o.tenant_id
-		JOIN identity_memberships im ON im.identity_id=om.identity_id AND im.tenant_id=om.tenant_id
-		 AND im.role=om.identity_role AND im.status='active'
-		WHERE o.id=$1 AND o.tenant_id=$2 AND o.status='active'
-		  AND om.identity_id=$3 AND om.status='active'
-	`, organizationID, tenantID, actorID).Scan(&actorRole); err != nil {
+	`, organizationID, tenantID, actorID).Scan(&actorRole, &actorIdentityRole); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) { return nil, ErrMaintenanceContractNotFound }
 		return nil, err
 	}
