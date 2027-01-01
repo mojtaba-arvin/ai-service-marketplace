@@ -526,7 +526,7 @@ func TestPostgresStoreSupportActorRequiresGlobalAndOrderScopedGrants(t *testing.
 
 func TestPostgresChatRateLimitIsAtomicAndDoesNotChargeIdempotentReplays(t *testing.T) {
 	pool := newChatPostgresPool(t)
-	service, _, principal := postgresChatService(t, pool)
+	service, store, principal := postgresChatService(t, pool)
 	service.rateLimits = RateLimitPolicy{Send: OperationRateLimit{Limit: 3, Window: time.Minute}, Read: OperationRateLimit{Limit: 1, Window: time.Minute}}
 	ctx := context.Background()
 	if _, _, err := service.Send(ctx, Principal{TenantID: principal.TenantID, IdentityID: "unknown-actor"}, "order-1", "denied-send-0001", "denied"); !errors.Is(err, ErrChatForbidden) {
@@ -559,5 +559,34 @@ func TestPostgresChatRateLimitIsAtomicAndDoesNotChargeIdempotentReplays(t *testi
 	if _, err := service.List(ctx, principal, "order-1", "", 10); err != nil { t.Fatalf("first history read: %v", err) }
 	_, err = service.List(ctx, principal, "order-1", "", 10)
 	var rateErr *RateLimitError
-	if !errors.As(err, &rateErr) || rateErr.RetryAfterSeconds() < 1 { t.Fatalf("second history read error = %v, want rate-limit retry", err) }
+	if !errors.As(err, &rateErr) || rateErr.RetryAfterSeconds() < 1 || rateErr.RetryAfterSeconds() > 60 { t.Fatalf("second history read error = %v, want bounded rate-limit retry", err) }
+	if _, err := service.ListAfter(ctx, principal, "order-1", CursorForMessage(first), 10); !errors.As(err, &rateErr) {
+		t.Fatalf("SSE/history poll should share the read quota, got %v", err)
+	}
+
+	// A professional identity, a different order, and a different tenant each
+	// receive independent counters even when they share the same database.
+	professional := Principal{TenantID: "tenant-1", IdentityID: "professional-1"}
+	if _, _, err := service.Send(ctx, professional, "order-1", "professional-send-0001", "professional"); err != nil {
+		t.Fatalf("professional quota was coupled to customer quota: %v", err)
+	}
+	orderResolver := fakeOrderResolver{scope: OrderChatScope{
+		TenantID: "tenant-1", OrderID: "order-2", CustomerIdentityID: "customer-1",
+		ProfessionalIdentityID: "professional-1", StateVersion: "order-state-v2", CanRead: true, CanSend: true,
+	}}
+	orderService, err := NewService(store, orderResolver, service.filter, service.retention, service.rateLimits)
+	if err != nil { t.Fatal(err) }
+	if _, _, err := orderService.Send(ctx, principal, "order-2", "other-order-send-0001", "other order"); err != nil {
+		t.Fatalf("order quota was coupled to order-1: %v", err)
+	}
+	tenantResolver := fakeOrderResolver{scope: OrderChatScope{
+		TenantID: "tenant-2", OrderID: "order-1", CustomerIdentityID: "customer-1",
+		ProfessionalIdentityID: "professional-1", StateVersion: "tenant-state-v1", CanRead: true, CanSend: true,
+	}}
+	tenantService, err := NewService(store, tenantResolver, service.filter, service.retention, service.rateLimits)
+	if err != nil { t.Fatal(err) }
+	tenantPrincipal := Principal{TenantID: "tenant-2", IdentityID: "customer-1"}
+	if _, _, err := tenantService.Send(ctx, tenantPrincipal, "order-1", "other-tenant-send-0001", "other tenant"); err != nil {
+		t.Fatalf("tenant quota was coupled to tenant-1: %v", err)
+	}
 }
