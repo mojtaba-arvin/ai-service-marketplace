@@ -267,11 +267,11 @@ func (s *Store) RevokeOrderChatSupportAccess(ctx context.Context, actor Actor, i
 	var revokedAt time.Time
 	err = tx.QueryRow(ctx, `
 		UPDATE order_chat_support_access
-		SET revoked_at=transaction_timestamp(),revoked_by_identity_id=$3,
-		    revoke_reason_code=$4,revoke_idempotency_key_hash=$5,revoke_request_fingerprint=$6
-		WHERE id=$1 AND tenant_id=$2 AND order_id=$7 AND revoked_at IS NULL
+		SET revoked_at=transaction_timestamp(),revoked_by_identity_id=$4,
+		    revoke_reason_code=$5,revoke_idempotency_key_hash=$6,revoke_request_fingerprint=$7
+		WHERE id=$1 AND tenant_id=$2 AND order_id=$3 AND revoked_at IS NULL
 		RETURNING revoked_at
-	`, grant.ID, actor.TenantID, actor.SubjectID, input.ReasonCode, idempotencyHash, fingerprint, input.OrderID).Scan(&revokedAt)
+	`, grant.ID, actor.TenantID, input.OrderID, actor.SubjectID, input.ReasonCode, idempotencyHash, fingerprint).Scan(&revokedAt)
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
