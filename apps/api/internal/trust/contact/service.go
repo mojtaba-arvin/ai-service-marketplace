@@ -1,0 +1,511 @@
+package contact
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"strings"
+	"time"
+	"unicode"
+)
+
+var (
+	ErrUnavailable          = errors.New("contact relay is unavailable")
+	ErrForbidden            = errors.New("contact relay access is forbidden")
+	ErrInvalid              = errors.New("invalid contact relay request")
+	ErrConsentRequired      = errors.New("current participant consent is required")
+	ErrProviderUnavailable  = errors.New("contact relay provider is unavailable")
+	ErrConflict             = errors.New("contact relay idempotency conflict")
+	ErrDisclosureUnavailable = errors.New("direct contact disclosure is unavailable")
+)
+
+type Role string
+
+const (
+	RoleCustomer     Role = "customer"
+	RoleProfessional Role = "professional"
+)
+
+type Channel string
+
+const (
+	ChannelVoice Channel = "voice"
+	ChannelSMS   Channel = "sms"
+)
+
+type Principal struct {
+	TenantID   string
+	IdentityID string
+}
+
+// OrderScope is returned only by a trusted application resolver. Contact
+// addresses are transient provider inputs and must never be serialized,
+// persisted, audited, or returned to a client.
+type OrderScope struct {
+	TenantID                  string
+	OrderID                   string
+	OrderState                string
+	StateVersion              string
+	CustomerIdentityID        string
+	ProfessionalIdentityID    string
+	CustomerContactAddress    string
+	ProfessionalContactAddress string
+	CustomerConsentActive     bool
+	ProfessionalConsentActive bool
+}
+
+type Resolver interface {
+	ResolveOrderContactScope(context.Context, Principal, string) (OrderScope, error)
+}
+
+type Policy struct {
+	Version                 string
+	RetentionPolicyVersion  string
+	SessionTTL              time.Duration
+	RetentionDuration       time.Duration
+	AllowedOrderStates      []string
+	AllowedChannels         []Channel
+	RateLimitCount          int
+	RateLimitWindow         time.Duration
+	MaxActiveSessionsPerOrder int
+	AbuseReasonCodes        []string
+	AllowDirectDisclosure   bool
+}
+
+func (p Policy) valid() bool {
+	if !validIdentifier(p.Version) || !validIdentifier(p.RetentionPolicyVersion) ||
+		p.SessionTTL <= 0 || p.RetentionDuration <= 0 ||
+		p.RateLimitCount < 1 || p.RateLimitWindow <= 0 ||
+		p.MaxActiveSessionsPerOrder < 1 || p.MaxActiveSessionsPerOrder > 100 ||
+		len(p.AllowedOrderStates) == 0 || len(p.AllowedOrderStates) > 20 ||
+		len(p.AllowedChannels) == 0 || len(p.AllowedChannels) > 2 ||
+		len(p.AbuseReasonCodes) == 0 || len(p.AbuseReasonCodes) > 20 {
+		return false
+	}
+	states := make(map[string]struct{}, len(p.AllowedOrderStates))
+	for _, state := range p.AllowedOrderStates {
+		if !validIdentifier(state) {
+			return false
+		}
+		if _, exists := states[state]; exists {
+			return false
+		}
+		states[state] = struct{}{}
+	}
+	channels := make(map[Channel]struct{}, len(p.AllowedChannels))
+	for _, channel := range p.AllowedChannels {
+		if channel != ChannelVoice && channel != ChannelSMS {
+			return false
+		}
+		if _, exists := channels[channel]; exists {
+			return false
+		}
+		channels[channel] = struct{}{}
+	}
+	reasons := make(map[string]struct{}, len(p.AbuseReasonCodes))
+	for _, reason := range p.AbuseReasonCodes {
+		if !validIdentifier(reason) {
+			return false
+		}
+		if _, exists := reasons[reason]; exists {
+			return false
+		}
+		reasons[reason] = struct{}{}
+	}
+	return true
+}
+
+func (p Policy) allowsState(state string) bool {
+	for _, allowed := range p.AllowedOrderStates {
+		if state == allowed {
+			return true
+		}
+	}
+	return false
+}
+
+func (p Policy) allowsChannel(channel Channel) bool {
+	for _, allowed := range p.AllowedChannels {
+		if channel == allowed {
+			return true
+		}
+	}
+	return false
+}
+
+func (p Policy) allowsAbuseReason(reason string) bool {
+	for _, allowed := range p.AbuseReasonCodes {
+		if reason == allowed {
+			return true
+		}
+	}
+	return false
+}
+
+type ProviderRequest struct {
+	TenantID        string
+	OrderID         string
+	InitiatorID     string
+	TargetID        string
+	Channel         Channel
+	FromAddress     string
+	ToAddress       string
+	IdempotencyKey  string
+	PolicyVersion   string
+	ExpiresAt       time.Time
+}
+
+type ProviderSession struct {
+	ID           string
+	MaskedAddress string
+	ExpiresAt    time.Time
+}
+
+type Provider interface {
+	CreateRelay(context.Context, ProviderRequest) (ProviderSession, error)
+	RevokeRelay(context.Context, string) error
+}
+
+type SessionState string
+
+const (
+	SessionActive            SessionState = "active"
+	SessionRevocationPending SessionState = "revocation_pending"
+	SessionRevoked           SessionState = "revoked"
+	SessionExpired           SessionState = "expired"
+	SessionFailed            SessionState = "failed"
+)
+
+// Session deliberately excludes both underlying participant contact addresses
+// and provider credentials/session capabilities.
+type Session struct {
+	ID                     string
+	TenantID               string
+	OrderID                string
+	InitiatorIdentityID    string
+	TargetIdentityID       string
+	Channel                Channel
+	MaskedAddress          string
+	PolicyVersion          string
+	RetentionPolicyVersion string
+	State                  SessionState
+	CreatedAt              time.Time
+	ExpiresAt              time.Time
+	RetainUntil            time.Time
+	RevokedAt              *time.Time
+}
+
+type Reservation struct {
+	ID                     string
+	TenantID               string
+	OrderID                string
+	InitiatorIdentityID    string
+	TargetIdentityID       string
+	Channel                Channel
+	PolicyVersion          string
+	RetentionPolicyVersion string
+	IdempotencyKey         string
+	RequestHash            string
+	CreatedAt              time.Time
+	ExpiresAt              time.Time
+	RetainUntil            time.Time
+	Session                *Session
+}
+
+type Store interface {
+	// Reserve must atomically enforce idempotency, per-principal rate limits,
+	// and MaxActiveSessionsPerOrder. It must persist metadata only.
+	Reserve(context.Context, Reservation, Policy) (Reservation, bool, error)
+	Complete(context.Context, Reservation, ProviderSession, Policy) (Session, error)
+	Fail(context.Context, Reservation, string) error
+	BeginRevoke(context.Context, Principal, string, string, string, time.Time) (Session, string, error)
+	CompleteRevoke(context.Context, string, time.Time) error
+	RecordProviderFailure(context.Context, string, string, time.Time) error
+	ReportAbuse(context.Context, Principal, string, string, string, time.Time) (Session, string, error)
+	RecordDisclosure(context.Context, DisclosureRecord) error
+}
+
+type DisclosureAuthorization struct {
+	TenantID        string
+	OrderID         string
+	ActorIdentityID string
+	TargetIdentityID string
+	ContactAddress  string
+	ReasonCode      string
+	GrantID         string
+}
+
+type DisclosureAuthorizer interface {
+	AuthorizeDisclosure(context.Context, Principal, string, string, string) (DisclosureAuthorization, error)
+}
+
+type DisclosureRecord struct {
+	TenantID         string
+	OrderID          string
+	ActorIdentityID  string
+	TargetIdentityID string
+	ReasonCode       string
+	GrantID          string
+	PolicyVersion    string
+	At               time.Time
+}
+
+type Disclosure struct {
+	ContactAddress string
+	PolicyVersion  string
+	DisclosedAt    time.Time
+}
+
+type Service struct {
+	store      Store
+	resolver   Resolver
+	provider   Provider
+	authorizer DisclosureAuthorizer
+	policy     Policy
+	now        func() time.Time
+}
+
+func NewService(store Store, resolver Resolver, provider Provider, authorizer DisclosureAuthorizer, policy Policy) (*Service, error) {
+	if store == nil || resolver == nil || provider == nil || !policy.valid() ||
+		(policy.AllowDirectDisclosure && authorizer == nil) {
+		return nil, ErrUnavailable
+	}
+	return &Service{store: store, resolver: resolver, provider: provider, authorizer: authorizer, policy: policy, now: time.Now}, nil
+}
+
+func (s *Service) SetClock(now func() time.Time) {
+	if s != nil && now != nil {
+		s.now = now
+	}
+}
+
+func (s *Service) Start(ctx context.Context, principal Principal, orderID string, channel Channel, idempotencyKey string) (Session, bool, error) {
+	if s == nil || s.store == nil || s.resolver == nil || s.provider == nil || !s.policy.valid() {
+		return Session{}, false, ErrUnavailable
+	}
+	if !validPrincipal(principal) || !validIdentifier(orderID) ||
+		!s.policy.allowsChannel(channel) || !validIdempotencyKey(idempotencyKey) {
+		return Session{}, false, ErrInvalid
+	}
+	scope, err := s.resolver.ResolveOrderContactScope(ctx, principal, orderID)
+	if err != nil || !authorizedParticipant(scope, principal, orderID) {
+		return Session{}, false, ErrForbidden
+	}
+	if !s.policy.allowsState(scope.OrderState) || scope.StateVersion == "" {
+		return Session{}, false, ErrForbidden
+	}
+	if !scope.CustomerConsentActive || !scope.ProfessionalConsentActive {
+		return Session{}, false, ErrConsentRequired
+	}
+
+	fromAddress, toAddress, targetID := participantAddresses(scope, principal.IdentityID)
+	if !validContactAddress(fromAddress) || !validContactAddress(toAddress) || fromAddress == toAddress {
+		return Session{}, false, ErrUnavailable
+	}
+	now := s.now().UTC()
+	expiresAt := now.Add(s.policy.SessionTTL)
+	retainUntil := now.Add(s.policy.RetentionDuration)
+	if !expiresAt.After(now) || !retainUntil.After(now) {
+		return Session{}, false, ErrUnavailable
+	}
+	hash := requestHash(scope, principal.IdentityID, targetID, channel, s.policy.Version)
+	reservation := Reservation{
+		TenantID: principal.TenantID, OrderID: orderID,
+		InitiatorIdentityID: principal.IdentityID, TargetIdentityID: targetID,
+		Channel: channel, PolicyVersion: s.policy.Version,
+		RetentionPolicyVersion: s.policy.RetentionPolicyVersion,
+		IdempotencyKey: idempotencyKey, RequestHash: hash,
+		CreatedAt: now, ExpiresAt: expiresAt, RetainUntil: retainUntil,
+	}
+	saved, replayed, err := s.store.Reserve(ctx, reservation, s.policy)
+	if err != nil {
+		return Session{}, false, err
+	}
+	if replayed {
+		if saved.Session == nil || saved.Session.State != SessionActive {
+			return Session{}, true, ErrConflict
+		}
+		return *saved.Session, true, nil
+	}
+	providerSession, err := s.provider.CreateRelay(ctx, ProviderRequest{
+		TenantID: principal.TenantID, OrderID: orderID,
+		InitiatorID: principal.IdentityID, TargetID: targetID,
+		Channel: channel, FromAddress: fromAddress, ToAddress: toAddress,
+		IdempotencyKey: idempotencyKey, PolicyVersion: s.policy.Version, ExpiresAt: expiresAt,
+	})
+	if err != nil {
+		_ = s.store.Fail(ctx, saved, "provider_unavailable")
+		return Session{}, false, ErrProviderUnavailable
+	}
+	if !validProviderSession(providerSession, fromAddress, toAddress, now, expiresAt) {
+		if strings.TrimSpace(providerSession.ID) != "" {
+			_ = s.provider.RevokeRelay(ctx, providerSession.ID)
+		}
+		_ = s.store.Fail(ctx, saved, "provider_contract_invalid")
+		return Session{}, false, ErrProviderUnavailable
+	}
+	session, err := s.store.Complete(ctx, saved, providerSession, s.policy)
+	if err != nil {
+		_ = s.provider.RevokeRelay(ctx, providerSession.ID)
+		_ = s.store.Fail(ctx, saved, "persistence_failed")
+		return Session{}, false, ErrUnavailable
+	}
+	if !validSession(session, saved, providerSession, s.policy) {
+		_ = s.provider.RevokeRelay(ctx, providerSession.ID)
+		_ = s.store.Fail(ctx, saved, "persistence_contract_invalid")
+		return Session{}, false, ErrUnavailable
+	}
+	return session, false, nil
+}
+
+func (s *Service) Revoke(ctx context.Context, principal Principal, orderID, sessionID, reasonCode string) error {
+	if s == nil || s.store == nil || s.resolver == nil || s.provider == nil {
+		return ErrUnavailable
+	}
+	if !validPrincipal(principal) || !validIdentifier(orderID) || !validIdentifier(sessionID) || !validIdentifier(reasonCode) {
+		return ErrInvalid
+	}
+	scope, err := s.resolver.ResolveOrderContactScope(ctx, principal, orderID)
+	if err != nil || !authorizedParticipant(scope, principal, orderID) {
+		return ErrForbidden
+	}
+	now := s.now().UTC()
+	session, providerID, err := s.store.BeginRevoke(ctx, principal, orderID, sessionID, reasonCode, now)
+	if err != nil {
+		return err
+	}
+	if providerID == "" {
+		return ErrUnavailable
+	}
+	if err := s.provider.RevokeRelay(ctx, providerID); err != nil {
+		_ = s.store.RecordProviderFailure(ctx, sessionID, "revoke", now)
+		return ErrProviderUnavailable
+	}
+	if err := s.store.CompleteRevoke(ctx, sessionID, now); err != nil {
+		return ErrUnavailable
+	}
+	_ = session
+	return nil
+}
+
+func (s *Service) ReportAbuse(ctx context.Context, principal Principal, orderID, sessionID, reasonCode string) error {
+	if s == nil || s.store == nil || s.resolver == nil || s.provider == nil {
+		return ErrUnavailable
+	}
+	if !validPrincipal(principal) || !validIdentifier(orderID) || !validIdentifier(sessionID) ||
+		!s.policy.allowsAbuseReason(reasonCode) {
+		return ErrInvalid
+	}
+	scope, err := s.resolver.ResolveOrderContactScope(ctx, principal, orderID)
+	if err != nil || !authorizedParticipant(scope, principal, orderID) {
+		return ErrForbidden
+	}
+	now := s.now().UTC()
+	_, providerID, err := s.store.ReportAbuse(ctx, principal, orderID, sessionID, reasonCode, now)
+	if err != nil {
+		return err
+	}
+	if providerID == "" {
+		return ErrUnavailable
+	}
+	if err := s.provider.RevokeRelay(ctx, providerID); err != nil {
+		_ = s.store.RecordProviderFailure(ctx, sessionID, "abuse_revoke", now)
+		return ErrProviderUnavailable
+	}
+	if err := s.store.CompleteRevoke(ctx, sessionID, now); err != nil {
+		return ErrUnavailable
+	}
+	return nil
+}
+
+func (s *Service) Disclose(ctx context.Context, principal Principal, orderID, targetIdentityID, reasonCode string) (Disclosure, error) {
+	if s == nil || !s.policy.AllowDirectDisclosure || s.authorizer == nil || s.store == nil {
+		return Disclosure{}, ErrDisclosureUnavailable
+	}
+	if !validPrincipal(principal) || !validIdentifier(orderID) ||
+		!validIdentifier(targetIdentityID) || !validIdentifier(reasonCode) {
+		return Disclosure{}, ErrInvalid
+	}
+	authorization, err := s.authorizer.AuthorizeDisclosure(ctx, principal, orderID, targetIdentityID, reasonCode)
+	if err != nil || authorization.TenantID != principal.TenantID ||
+		authorization.OrderID != orderID || authorization.ActorIdentityID != principal.IdentityID ||
+		authorization.TargetIdentityID != targetIdentityID || !validContactAddress(authorization.ContactAddress) ||
+		!validIdentifier(authorization.ReasonCode) || authorization.ReasonCode != reasonCode ||
+		!validIdentifier(authorization.GrantID) {
+		return Disclosure{}, ErrForbidden
+	}
+	now := s.now().UTC()
+	record := DisclosureRecord{
+		TenantID: authorization.TenantID, OrderID: authorization.OrderID,
+		ActorIdentityID: authorization.ActorIdentityID, TargetIdentityID: authorization.TargetIdentityID,
+		ReasonCode: authorization.ReasonCode, GrantID: authorization.GrantID,
+		PolicyVersion: s.policy.Version, At: now,
+	}
+	if err := s.store.RecordDisclosure(ctx, record); err != nil {
+		return Disclosure{}, ErrUnavailable
+	}
+	return Disclosure{ContactAddress: authorization.ContactAddress, PolicyVersion: s.policy.Version, DisclosedAt: now}, nil
+}
+
+func authorizedParticipant(scope OrderScope, principal Principal, orderID string) bool {
+	return scope.TenantID == principal.TenantID && scope.OrderID == orderID &&
+		scope.StateVersion != "" && scope.CustomerIdentityID != "" && scope.ProfessionalIdentityID != "" &&
+		scope.CustomerIdentityID != scope.ProfessionalIdentityID &&
+		(principal.IdentityID == scope.CustomerIdentityID || principal.IdentityID == scope.ProfessionalIdentityID)
+}
+
+func participantAddresses(scope OrderScope, initiatorID string) (fromAddress, toAddress, targetID string) {
+	if initiatorID == scope.CustomerIdentityID {
+		return scope.CustomerContactAddress, scope.ProfessionalContactAddress, scope.ProfessionalIdentityID
+	}
+	return scope.ProfessionalContactAddress, scope.CustomerContactAddress, scope.CustomerIdentityID
+}
+
+func validProviderSession(session ProviderSession, fromAddress, toAddress string, now, requestedExpiry time.Time) bool {
+	return validIdentifier(session.ID) && validContactAddress(session.MaskedAddress) &&
+		session.MaskedAddress != fromAddress && session.MaskedAddress != toAddress &&
+		session.ExpiresAt.After(now) && !session.ExpiresAt.After(requestedExpiry)
+}
+
+func validSession(session Session, reservation Reservation, providerSession ProviderSession, policy Policy) bool {
+	return validIdentifier(session.ID) && session.TenantID == reservation.TenantID &&
+		session.OrderID == reservation.OrderID && session.InitiatorIdentityID == reservation.InitiatorIdentityID &&
+		session.TargetIdentityID == reservation.TargetIdentityID && session.Channel == reservation.Channel &&
+		session.MaskedAddress == providerSession.MaskedAddress && session.PolicyVersion == policy.Version &&
+		session.RetentionPolicyVersion == policy.RetentionPolicyVersion && session.State == SessionActive &&
+		session.ExpiresAt.Equal(providerSession.ExpiresAt) && session.RetainUntil.Equal(reservation.RetainUntil) &&
+		session.CreatedAt.Equal(reservation.CreatedAt)
+}
+
+func validPrincipal(principal Principal) bool {
+	return validIdentifier(principal.TenantID) && validIdentifier(principal.IdentityID)
+}
+
+func validContactAddress(value string) bool {
+	if strings.TrimSpace(value) != value || len(value) < 3 || len(value) > 320 {
+		return false
+	}
+	for _, r := range value {
+		if unicode.IsControl(r) {
+			return false
+		}
+	}
+	return true
+}
+
+func validIdentifier(value string) bool {
+	return value != "" && len(value) <= 120 && strings.TrimSpace(value) == value
+}
+
+func validIdempotencyKey(value string) bool {
+	return len(value) >= 8 && len(value) <= 200 && strings.TrimSpace(value) == value
+}
+
+func requestHash(scope OrderScope, initiatorID string, targetID string, channel Channel, policyVersion string) string {
+	value := strings.Join([]string{
+		scope.TenantID, scope.OrderID, scope.StateVersion, initiatorID, targetID, string(channel), policyVersion,
+	}, "\x00")
+	sum := sha256.Sum256([]byte(value))
+	return hex.EncodeToString(sum[:])
+}
