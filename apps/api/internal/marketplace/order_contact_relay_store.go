@@ -17,7 +17,7 @@ const orderContactRelaySessionColumns = `
 	provider_session_id, masked_address, policy_version, retention_policy_version,
 	customer_consent_purpose, professional_consent_purpose,
 	customer_consent_policy_version, professional_consent_policy_version,
-	created_at, expires_at, retain_until, revoked_at
+	created_at, expires_at, retain_until, revoked_at, idempotency_key, request_hash
 FROM order_contact_relay_sessions
 `
 
