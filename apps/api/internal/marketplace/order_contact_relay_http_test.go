@@ -101,7 +101,7 @@ func relayHTTPService(t *testing.T) *contact.Service {
 
 func TestOrderContactRelayHTTPReturnsOnlyMaskedAddress(t *testing.T) {
 	handler := &Handler{
-		TestMode: true, TestModeIdentityID: "customer-1", DefaultTenantID: "tenant-1",
+		TestMode: true, TestModeIdentityID: "customer-1", TestModeRole: RoleCustomer, DefaultTenantID: "tenant-1",
 		ContactRelay: relayHTTPService(t),
 	}
 	request := httptest.NewRequest(http.MethodPost, "/v1/orders/order-1/contact-relay/sessions",
