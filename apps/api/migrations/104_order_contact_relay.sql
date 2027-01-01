@@ -44,8 +44,13 @@ ALTER TABLE consent_grants
             AND grant_source = 'customer_explicit')
     );
 
+-- Preserve consent_events_check (actor must equal subject). Replace only
+-- the older action/source constraint from migrations 069 and 098.
 ALTER TABLE consent_events
-    DROP CONSTRAINT IF EXISTS consent_events_check;
+    DROP CONSTRAINT IF EXISTS consent_events_check1;
+
+ALTER TABLE consent_events
+    DROP CONSTRAINT IF EXISTS consent_events_grant_source_check;
 
 ALTER TABLE consent_events
     DROP CONSTRAINT IF EXISTS consent_events_source_matches_purpose;
