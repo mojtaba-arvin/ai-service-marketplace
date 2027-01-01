@@ -135,7 +135,7 @@ func (s *chatHTTPStore) ListMessages(ctx context.Context, principal chat.Princip
 
 func (s *chatHTTPStore) ListMessagesAfter(ctx context.Context, principal chat.Principal, orderID string, resolver chat.OrderScopeResolver, cursor string, limit int, at time.Time) (chat.MessagePage, error) {
 	scope, err := resolver.ResolveOrderChatScope(ctx, nil, principal, orderID)
-	if err != nil || scope.TenantID != principal.TenantID || scope.OrderID != orderID || !scope.CanRead {
+	if err != nil || !validHTTPTestChatScope(principal, orderID, scope) {
 		return chat.MessagePage{}, chat.ErrChatForbidden
 	}
 	cursorTime, cursorID, err := parseTestChatCursor(cursor)
