@@ -61,6 +61,7 @@ func newConsentPostgresTestPool(t *testing.T) (*pgxpool.Pool, context.Context) {
 		"052_identity_membership_lifecycle.sql",
 		"069_purpose_specific_consent.sql",
 		"098_professional_tracking.sql",
+		"104_order_contact_relay.sql",
 	} {
 		script, readErr := os.ReadFile(filepath.Join("..", "..", "migrations", name))
 		if readErr != nil {
@@ -119,6 +120,49 @@ func postgresGrant(scope Scope, subjectID string, now time.Time, version, digest
 		Locale: scope.Locale, Purpose: scope.Purpose, PolicyVersion: version,
 		PolicyPublishedAt: now.Add(-time.Hour), DocumentSHA256: digest,
 		GrantActorID: subjectID, GrantSource: GrantSourceCustomerExplicit, GrantedAt: now,
+	}
+}
+
+func TestPostgresRepositoryProfessionalContactRelayConsentGrant(t *testing.T) {
+	pool, ctx := newConsentPostgresTestPool(t)
+	seedConsentProfessional(t, pool, ctx, "professional-relay-1", "tenant-1", "membership-professional-relay-1")
+	repository := NewPostgresRepository(pool)
+	scope := Scope{TenantID: "tenant-1", MarketID: "OM", Locale: "en-OM", Purpose: PurposeOrderContactRelayProfessional}
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	grant := Consent{
+		TenantID: scope.TenantID, SubjectID: "professional-relay-1",
+		MarketID: scope.MarketID, Locale: scope.Locale, Purpose: scope.Purpose,
+		PolicyVersion: "relay-professional-v1", PolicyPublishedAt: now.Add(-time.Hour),
+		DocumentSHA256: strings.Repeat("c", 64),
+		GrantActorID: "professional-relay-1", GrantSource: GrantSourceProfessionalExplicit,
+		GrantedAt: now,
+	}
+	created, replayed, err := repository.Grant(ctx, grant, "professional-relay-grant-1", strings.Repeat("d", 64))
+	if err != nil || replayed || created.ID == "" {
+		t.Fatalf("professional relay consent grant = %#v replayed=%v err=%v", created, replayed, err)
+	}
+	current, err := repository.Current(ctx, scope, "professional-relay-1")
+	if err != nil || current.ID != created.ID || current.GrantSource != GrantSourceProfessionalExplicit {
+		t.Fatalf("professional relay consent current grant = %#v err=%v", current, err)
+	}
+}
+
+func TestPostgresRepositoryRejectsCustomerGrantForProfessionalContactRelay(t *testing.T) {
+	pool, ctx := newConsentPostgresTestPool(t)
+	seedConsentCustomer(t, pool, ctx, "customer-relay-1", "tenant-1", "membership-customer-relay-1")
+	repository := NewPostgresRepository(pool)
+	scope := Scope{TenantID: "tenant-1", MarketID: "OM", Locale: "en-OM", Purpose: PurposeOrderContactRelayProfessional}
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	grant := Consent{
+		TenantID: scope.TenantID, SubjectID: "customer-relay-1",
+		MarketID: scope.MarketID, Locale: scope.Locale, Purpose: scope.Purpose,
+		PolicyVersion: "relay-professional-v1", PolicyPublishedAt: now.Add(-time.Hour),
+		DocumentSHA256: strings.Repeat("e", 64),
+		GrantActorID: "customer-relay-1", GrantSource: GrantSourceProfessionalExplicit,
+		GrantedAt: now,
+	}
+	if _, _, err := repository.Grant(ctx, grant, "professional-relay-invalid-grant", strings.Repeat("f", 64)); !errors.Is(err, ErrUnauthorized) {
+		t.Fatalf("customer membership must not grant professional relay consent: %v", err)
 	}
 }
 
