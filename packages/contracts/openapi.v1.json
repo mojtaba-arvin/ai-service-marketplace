@@ -17812,7 +17812,7 @@
     "/v1/orders/{order_id}/chat/stream": {
       "get": {
         "summary": "Subscribe to order chat messages using server-sent events",
-        "description": "Streams newly persisted messages in chronological order. Reconnect with the Last-Event-ID value from the last received event. Every poll revalidates the authenticated participant and current order lifecycle state. Resolved orders are read-only; cancelled and pre-acceptance orders are denied.",
+        "description": "Streams only non-expired order messages to current participants or an active support agent with support:order_chat:read and an active order-scoped read/read_send grant. Authorization is re-evaluated for each poll so grant expiry or revocation stops further delivery.",
         "operationId": "stream_order_chat_messages",
         "tags": [
           "Messaging"
