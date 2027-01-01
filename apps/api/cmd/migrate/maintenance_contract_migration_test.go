@@ -1,10 +1,6 @@
 package main
 
-import (
-	"context"
-	"strings"
-	"testing"
-)
+import "testing"
 
 func TestMaintenanceContractMigrationCreatesImmutableVersionedSchema(t *testing.T) {
 	pool, _ := migrationTestPool(t)
@@ -58,16 +54,16 @@ func TestMaintenanceContractMigrationCreatesImmutableVersionedSchema(t *testing.
 		}
 	}
 
-	var definition string
+	var deferrable, initiallyDeferred bool
 	if err := pool.QueryRow(ctx, `
-		SELECT pg_get_constraintdef(oid) FROM pg_constraint
+		SELECT condeferrable,condeferred FROM pg_constraint
 		WHERE conname='maintenance_contracts_current_version_fk'
 		  AND connamespace=current_schema()::regnamespace
-	`).Scan(&definition); err != nil {
+	`).Scan(&deferrable, &initiallyDeferred); err != nil {
 		t.Fatalf("read current-version foreign key: %v", err)
 	}
-	if !strings.Contains(definition, "DEFERRABLE") {
-		t.Fatalf("current-version foreign key must be deferred for atomic root/version creation: %s", definition)
+	if !deferrable || !initiallyDeferred {
+		t.Fatalf("current-version foreign key must be initially deferred: deferrable=%v initially_deferred=%v", deferrable, initiallyDeferred)
 	}
 }
 
