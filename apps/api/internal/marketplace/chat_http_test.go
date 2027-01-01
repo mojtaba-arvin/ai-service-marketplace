@@ -403,6 +403,9 @@ func TestOrderChatScopeResolverPostgresDerivesParticipantAndLifecycleAccess(t *t
 	if err != nil || professionalScope.ActorRole != string(RoleProfessional) || !professionalScope.CanRead || !professionalScope.CanSend {
 		t.Fatalf("professional scope = %+v, err=%v", professionalScope, err)
 	}
+	if _, err := pool.Exec(ctx, "INSERT INTO identity_memberships(id,tenant_id,identity_id,role,status) VALUES('membership-support-1','tenant-1','support-1','support','active')"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := pool.Exec(ctx, "INSERT INTO support_agents(tenant_id,identity_id,active) VALUES('tenant-1','support-1',true)"); err != nil {
 		t.Fatal(err)
 	}
