@@ -160,7 +160,7 @@ func (r *OrderContactRelayRepository) validateReservationTx(ctx context.Context,
 		JOIN phone_identities customer ON customer.id=o.customer_id
 		JOIN phone_identities professional ON professional.id=p.identity_id
 		WHERE o.id=$1 AND o.tenant_id=$2
-		FOR UPDATE OF o, customer, professional
+		FOR UPDATE OF o, p, customer, professional, m, ml
 	`, reservation.OrderID, reservation.TenantID).Scan(
 		&tenantID, &orderID, &customerID, &professionalID, &orderState, &auditVersion,
 		&marketID, &locale, &customerContactVersion, &professionalContactVersion,
