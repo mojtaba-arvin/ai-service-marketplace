@@ -1,14 +1,15 @@
 # Current coordinator checkpoint — 2027-01-01
 
-**Protected main:** `057d84dd79e457c82a625845ae38005d3367ca29`.  
+**Protected main:** `29501e27a08c36db85a4e5a2d515f86839af9be5` (PR #1207 post-merge Repository Verification and CodeQL passed).  
 **Verified migration registry:** migrations 001–100 are present in the migration directory and registered exactly once by `apps/api/cmd/migrate/main.go`. Migration 100 from PR #1202 is merged and post-merge verified. Migration 101 is the next available slot and remains unallocated.  
-**Live branches:** `main`; `work/issue-1203-execution` at `b32d10f9e567c8f0b3af1d0d6087eff9755895e6`. No other non-default refs. No open PR yet.
+**Live branches:** `main`; `work/issue-1203-execution` at `61c8b335b045bb03714f0a0c69eea496bd6133b4`. No other non-default refs.  
+**Open PR:** #1205 (`work/issue-1203-execution` → `main`), current head `61c8b335b045bb03714f0a0c69eea496bd6133b4`, base `29501e27a08c36db85a4e5a2d515f86839af9be5`; Gateway GH-020 branch sync verified `behind_by=0`; Auto Merge is enabled with `rebase`. Exact-head CI #53101311639 and Security #53101311572 are running; Work Item Guard, branch-name enforcement, commit identity and merge-method guard passed.
 
 ## Active exclusive allocation
 
 - Parent: #298 (tracking-only; no worker branch).
 - Child: #1203 — authenticated order-chat API, transaction-bound Orders scope, SSE reconnect and metadata-only outbox event.
-- Branch/Base: `work/issue-1203-execution` from `main` at `057d84dd79e457c82a625845ae38005d3367ca29`.
+- Branch/Base: `work/issue-1203-execution` from protected `main` at `29501e27a08c36db85a4e5a2d515f86839af9be5`; current head `61c8b335b045bb03714f0a0c69eea496bd6133b4`.
 - Coordinator: #232 comment [#8265233535](https://github.com/mojtaba-arvin/ai-service-marketplace/issues/232#issuecomment-8265233535).
 - Reserved migration: none. Migration 101 remains unallocated unless implementation evidence proves a schema change necessary.
 - Reserved shared paths:
@@ -32,9 +33,10 @@
 ## Completed latest slice
 
 - #1201 / PR #1202 is terminal: migration 100 and durable message persistence/current customer-professional authorization are on main; exact-head and post-merge CI/Security passed; Issue #1201 is closed and `work/issue-1201-execution` is deleted.
-- The previous #1201 allocation in #232 comment #8264751208 is released.
-
-Previous allocations through #1201 are terminal. Older dated sections below are retained as historical records; this checkpoint is the current authority.
+- #1204 / Dependabot PR #1204 is merged into `main`; the `golang.org/x/text` dependency update is preserved and its generated branch is deleted.
+- #1206 / PR #1207 is terminal: the verified Dependabot-only branch-event exception, regression tests and agent/contributor documentation are merged; post-merge Repository Verification and CodeQL passed; Issue #1206 is closed and `work/issue-1206-execution` is deleted.
+- #336 / PR #1185 is merged and `work/issue-336-execution` is deleted. Issue #336 remains open for its unfulfilled ETA/source and evaluation gates; no calibrated ETA is accepted. #1174 / PR #1184 is merged, but AI-010 remains open for missing authoritative source facts and numeric ground truth.
+- The #1203 allocation remains active until PR #1205 is merged and post-merge main verification passes. No other issue or branch may edit its reserved paths. Older dated sections below are retained as historical records; this checkpoint is the current authority.
 
 ---
 
