@@ -94,10 +94,17 @@ func orderChatServiceFromEnv(pool *pgxpool.Pool) *chat.Service {
 	minPhoneDigits, minPhoneDigitsOK := explicitIntEnv("ORDER_CHAT_CONTACT_MIN_PHONE_DIGITS")
 	retentionVersion, retentionVersionOK := os.LookupEnv("ORDER_CHAT_RETENTION_POLICY_VERSION")
 	retentionSeconds, retentionSecondsOK := explicitIntEnv("ORDER_CHAT_RETENTION_SECONDS")
+	sendLimit, sendLimitOK := explicitIntEnv("ORDER_CHAT_SEND_RATE_LIMIT_COUNT")
+	sendWindowSeconds, sendWindowOK := explicitIntEnv("ORDER_CHAT_SEND_RATE_LIMIT_WINDOW_SECONDS")
+	readLimit, readLimitOK := explicitIntEnv("ORDER_CHAT_READ_RATE_LIMIT_COUNT")
+	readWindowSeconds, readWindowOK := explicitIntEnv("ORDER_CHAT_READ_RATE_LIMIT_WINDOW_SECONDS")
 	retentionVersion = strings.TrimSpace(retentionVersion)
 	if !emailOK || !urlOK || !phoneOK || !minPhoneDigitsOK ||
-		!retentionVersionOK || retentionVersion == "" || !retentionSecondsOK || retentionSeconds <= 0 {
-		log.Printf("order chat disabled: explicit contact-filter and positive retention policy configuration is incomplete")
+		!retentionVersionOK || retentionVersion == "" || !retentionSecondsOK || retentionSeconds <= 0 ||
+		!sendLimitOK || !sendWindowOK || !readLimitOK || !readWindowOK ||
+		sendLimit < 1 || sendLimit > 100000 || readLimit < 1 || readLimit > 100000 ||
+		sendWindowSeconds < 1 || sendWindowSeconds > 86400 || readWindowSeconds < 1 || readWindowSeconds > 86400 {
+		log.Printf("order chat disabled: explicit contact-filter, retention, and send/read rate-limit policy configuration is incomplete")
 		return nil
 	}
 	if minPhoneDigits < 0 || minPhoneDigits > 100 {
@@ -123,6 +130,9 @@ func orderChatServiceFromEnv(pool *pgxpool.Pool) *chat.Service {
 	}
 	service, err := chat.NewService(store, marketplace.OrderChatScopeResolver{}, filter, chat.RetentionPolicy{
 		Version: retentionVersion, Duration: retentionDuration,
+	}, chat.RateLimitPolicy{
+		Send: chat.OperationRateLimit{Limit: int(sendLimit), Window: time.Duration(sendWindowSeconds) * time.Second},
+		Read: chat.OperationRateLimit{Limit: int(readLimit), Window: time.Duration(readWindowSeconds) * time.Second},
 	})
 	if err != nil {
 		log.Printf("order chat disabled: explicit contact-filter or retention policy is invalid")
