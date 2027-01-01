@@ -18,6 +18,33 @@ import (
 	"github.com/mojtaba-arvin/ai-service-marketplace/apps/api/internal/outbox"
 )
 
+type supportGrantBackedResolver struct {
+	scope OrderChatScope
+}
+
+func (r supportGrantBackedResolver) ResolveOrderChatScope(ctx context.Context, tx pgx.Tx, principal Principal, orderID string) (OrderChatScope, error) {
+	scope := r.scope
+	if tx == nil || scope.TenantID != principal.TenantID || scope.OrderID != orderID ||
+		scope.SupportIdentityID != principal.IdentityID || scope.SupportAccessGrantID == "" {
+		return OrderChatScope{}, ErrChatForbidden
+	}
+	var active bool
+	if err := tx.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1
+			FROM order_chat_support_access
+			WHERE id=$1 AND tenant_id=$2 AND order_id=$3
+			  AND support_identity_id=$4
+			  AND revoked_at IS NULL
+			  AND expires_at > transaction_timestamp()
+		)
+	`, scope.SupportAccessGrantID, principal.TenantID, orderID, principal.IdentityID).Scan(&active); err != nil || !active {
+		return OrderChatScope{}, ErrChatForbidden
+	}
+	scope.ActorRole = "support"
+	return scope, nil
+}
+
 func newChatPostgresPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	dsn := os.Getenv("TEST_DATABASE_URL")
@@ -425,7 +452,7 @@ func TestPostgresStoreSupportActorRequiresGlobalAndOrderScopedGrants(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	resolver := fakeOrderResolver{scope: OrderChatScope{
+	resolver := supportGrantBackedResolver{scope: OrderChatScope{
 		TenantID: "tenant-1", OrderID: "order-1",
 		CustomerIdentityID: "customer-1", ProfessionalIdentityID: "professional-1",
 		SupportIdentityID: "support-1", SupportAccessGrantID: grantID,
