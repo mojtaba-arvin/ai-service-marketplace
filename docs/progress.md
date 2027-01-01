@@ -2052,3 +2052,15 @@ All implementation and acceptance branches listed above were deleted automatical
 - AI-007 Support Copilot: PR #1145 merged at `d89f532df234589acc749ec9ab4c374787b2b5f3` from exact head `5f2fcf15050097a61c7f3944032064754738767d`. Exact-head and post-merge main required CI, PostgreSQL/browser integration, Full Compose, production images and Go/Python/JavaScript CodeQL passed. The service is advisory-only, validates exact published knowledge citations, redacts before optional inference, records metadata-only append-only audit and abstains on unsafe/unavailable paths. External inference is disabled unless exact data-processing policy, redactor and server-side provider configuration are explicitly supplied; there are no write/action tools.
 - Dependencies: SUP-001/SUP-002, PLAT-001, PLAT-003, PLAT-004 and MSG-001 are accepted. SUP-003/SUP-004/AI-007 are now accepted; parent Issue #13 closes with PR #1200. No production provider credentials, external inference activation, autonomous escalation or case mutation is implied.
 - This acceptance transaction changes only `passes`, `verified_by` and appended `notes` for AI-007, SUP-003 and SUP-004 in `feature_list.json`; all other feature records and acceptance fields remain unchanged.
+
+
+---
+
+## 2027-01-01 — MSG-004 per-order chat rate limits (#1210)
+
+- Implemented atomic PostgreSQL fixed-window quotas for sends and history/SSE reads, scoped independently by tenant, order, identity and operation.
+- Successful message writes and authorized reads consume quota in their existing transaction; idempotent send replays, authorization failures and rolled-back operations do not consume quota.
+- Added explicit validated send/read count and window configuration. No rate-limit defaults are inferred; incomplete configuration disables order chat.
+- HTTP returns stable 429 with Retry-After; an SSE poll that reaches its limit emits a rate-limited event and retry delay.
+- Expired counters are reclaimed in bounded FOR UPDATE SKIP LOCKED batches. Retention cleanup remains #1211.
+- Exact-head CI and PostgreSQL integration verification are pending; this entry does not claim feature acceptance.
