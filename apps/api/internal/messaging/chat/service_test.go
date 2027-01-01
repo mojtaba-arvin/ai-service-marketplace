@@ -420,7 +420,7 @@ func TestSupportAgentSSERechecksOrderGrantOnEveryPoll(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service, err := NewService(newFakeStore(), resolver, filter, RetentionPolicy{Version: "retention-test-v1", Duration: time.Hour})
+	service, err := NewService(newFakeStore(), resolver, filter, RetentionPolicy{Version: "retention-test-v1", Duration: time.Hour}, RateLimitPolicy{Send: OperationRateLimit{Limit: 100, Window: time.Minute}, Read: OperationRateLimit{Limit: 300, Window: time.Minute}})
 	if err != nil {
 		t.Fatal(err)
 	}
