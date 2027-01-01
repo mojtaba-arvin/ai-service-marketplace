@@ -129,6 +129,16 @@ type MaintenanceContractDetail struct {
 	CurrentVersion MaintenanceContractVersion `json:"current_version"`
 }
 
+type MaintenanceContractVersionSummary struct {
+	ID string `json:"id"`
+	VersionNo int `json:"version_no"`
+	EffectiveFrom time.Time `json:"effective_from"`
+	EffectiveUntil *time.Time `json:"effective_until,omitempty"`
+	ContentSHA256 string `json:"content_sha256"`
+	CreatedByIdentityID string `json:"created_by_identity_id"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
 type MaintenanceContractCommandResult struct {
 	Contract MaintenanceContractDetail `json:"contract"`
 	Replayed bool `json:"replayed"`
@@ -1017,6 +1027,64 @@ func (s *Store) GetMaintenanceContractVersionForIdentity(ctx context.Context, ac
 	if err != nil { return MaintenanceContractVersion{}, err }
 	if err = tx.Commit(ctx); err != nil { return MaintenanceContractVersion{}, err }
 	return version, nil
+}
+
+
+func (s *Store) ListMaintenanceContractVersionsForIdentity(ctx context.Context, actorID, tenantID, organizationID, contractID string) ([]MaintenanceContractVersionSummary, error) {
+	if strings.TrimSpace(actorID) == "" || strings.TrimSpace(tenantID) == "" ||
+		strings.TrimSpace(organizationID) == "" || strings.TrimSpace(contractID) == "" {
+		return nil, ErrMaintenanceContractNotFound
+	}
+	tx, err := s.DB.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	role, _, err := lockMaintenanceContractActorTx(ctx, tx, actorID, tenantID, organizationID, false)
+	if err != nil {
+		return nil, err
+	}
+	if err = requireMaintenanceContractManager(role); err != nil {
+		return nil, err
+	}
+	var exists bool
+	if err = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM maintenance_contracts WHERE id=$1 AND tenant_id=$2 AND organization_id=$3)", contractID, tenantID, organizationID).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		return nil, ErrMaintenanceContractNotFound
+	}
+	rows, err := tx.Query(ctx, `
+		SELECT id,version_no,effective_from,effective_until,content_sha256,created_by_identity_id,created_at
+		FROM maintenance_contract_versions
+		WHERE contract_id=$1 AND tenant_id=$2 AND organization_id=$3
+		ORDER BY version_no DESC
+		LIMIT 100
+	`, contractID, tenantID, organizationID)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]MaintenanceContractVersionSummary, 0)
+	for rows.Next() {
+		var item MaintenanceContractVersionSummary
+		var contentHash []byte
+		if err = rows.Scan(&item.ID, &item.VersionNo, &item.EffectiveFrom, &item.EffectiveUntil,
+			&contentHash, &item.CreatedByIdentityID, &item.CreatedAt); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		item.ContentSHA256 = hex.EncodeToString(contentHash)
+		items = append(items, item)
+	}
+	if err = rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	rows.Close()
+	if err = tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 func (s *Store) ListMaintenanceContractsForIdentity(ctx context.Context, actorID, tenantID, organizationID string) ([]MaintenanceContractSummary, error) {
