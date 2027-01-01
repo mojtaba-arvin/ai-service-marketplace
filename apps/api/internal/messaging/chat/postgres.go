@@ -165,7 +165,7 @@ func (s *PostgresStore) ListMessages(ctx context.Context, principal Principal, o
 		return MessagePage{}, err
 	}
 	actor := Actor{TenantID: principal.TenantID, IdentityID: principal.IdentityID, Role: scope.ActorRole}
-	if err := setAuditContext(ctx, tx, actor); err != nil {
+	if err := setAuditContext(ctx, tx, actor, scope.SupportAccessGrantID); err != nil {
 		return MessagePage{}, err
 	}
 
@@ -206,7 +206,7 @@ func (s *PostgresStore) ListMessagesAfter(ctx context.Context, principal Princip
 		return MessagePage{}, err
 	}
 	actor := Actor{TenantID: principal.TenantID, IdentityID: principal.IdentityID, Role: scope.ActorRole}
-	if err := setAuditContext(ctx, tx, actor); err != nil {
+	if err := setAuditContext(ctx, tx, actor, scope.SupportAccessGrantID); err != nil {
 		return MessagePage{}, err
 	}
 
@@ -267,7 +267,7 @@ func queryMessagePage(ctx context.Context, tx pgx.Tx, tenantID, orderID, cursor 
 
 func queryMessagesAfter(ctx context.Context, tx pgx.Tx, tenantID, orderID string, cursorTime time.Time, cursorID string, limit int, at time.Time) ([]Message, error) {
 	rows, err := tx.Query(ctx, `
-		SELECT id, tenant_id, order_id, order_state_version, sender_identity_id, sender_role,
+		SELECT id, tenant_id, order_id, order_state_version, sender_identity_id, sender_role, support_access_grant_id,
 		       client_message_id, payload_sha256, body, contact_redacted,
 		       redaction_reasons, retention_policy_version, created_at, expires_at
 		FROM order_chat_messages
@@ -316,7 +316,7 @@ func makeMessagePage(messages []Message, limit int) MessagePage {
 func readExistingMessage(ctx context.Context, tx pgx.Tx, actor Actor, requested Message) (Message, error) {
 	var existing Message
 	err := tx.QueryRow(ctx, `
-		SELECT id, tenant_id, order_id, order_state_version, sender_identity_id, sender_role,
+		SELECT id, tenant_id, order_id, order_state_version, sender_identity_id, sender_role, support_access_grant_id,
 		       client_message_id, payload_sha256, body, contact_redacted,
 		       redaction_reasons, retention_policy_version, created_at, expires_at
 		FROM order_chat_messages
