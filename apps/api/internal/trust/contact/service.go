@@ -501,9 +501,11 @@ func (s *Service) ReportAbuse(ctx context.Context, principal Principal, orderID,
 	if s == nil || s.store == nil || s.resolver == nil || s.provider == nil {
 		return ErrUnavailable
 	}
-	if !validPrincipal(principal) || !validIdentifier(orderID) || !validIdentifier(sessionID) ||
-		!s.policy.allowsAbuseReason(reasonCode) {
+	if !validPrincipal(principal) || !validIdentifier(orderID) || !validIdentifier(sessionID) || !validIdentifier(reasonCode) {
 		return ErrInvalid
+	}
+	if !s.policy.allowsAbuseReason(reasonCode) {
+		return ErrForbidden
 	}
 	now := s.now().UTC().Truncate(time.Microsecond)
 	reportedSession, providerID, err := s.store.ReportAbuse(ctx, principal, orderID, sessionID, reasonCode, now)
