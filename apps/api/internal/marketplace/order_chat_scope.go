@@ -2,6 +2,7 @@ package marketplace
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
@@ -122,7 +123,7 @@ func resolveSupportOrderChatAccess(ctx context.Context, tx pgx.Tx, principal cha
 	`, principal.TenantID, principal.IdentityID, string(ActionSupportOrderChatSend)).Scan(&sendAction)
 	if sendErr == nil {
 		canSend = true
-	} else if sendErr != pgx.ErrNoRows {
+	} else if !errors.Is(sendErr, pgx.ErrNoRows) {
 		return "", "", false, false, ErrForbidden
 	}
 
