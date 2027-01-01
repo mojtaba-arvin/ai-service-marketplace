@@ -131,7 +131,21 @@ func (r *OrderContactRelayRepository) Reserve(ctx context.Context, reservation c
 			existing.Session.ProfessionalConsentPolicyVersion != reservation.ProfessionalConsentPolicyVersion {
 			return contact.Reservation{}, false, contact.ErrConflict
 		}
-		if existing.Session.State == contact.SessionActive && existing.Session.ExpiresAt.After(reservation.CreatedAt) {
+		if existing.Session.State == contact.SessionActive {
+			if existing.Session.ExpiresAt.After(reservation.CreatedAt) {
+				return contact.Reservation{ID: existing.Session.ID, Session: &existing.Session}, true, tx.Commit(ctx)
+			}
+			_, err := tx.Exec(ctx, "UPDATE order_contact_relay_sessions SET state='expired' WHERE id=$1", existing.Session.ID)
+			if err != nil {
+				return contact.Reservation{}, false, err
+			}
+			if err := r.appendEvent(ctx, tx, reservation.TenantID, reservation.OrderID, existing.Session.ID,
+				reservation.InitiatorIdentityID, reservation.TargetIdentityID, "relay_expired", "", "",
+				existing.Session.PolicyVersion, existing.Session.RetentionPolicyVersion, "",
+				reservation.CreatedAt, existing.Session.RetainUntil); err != nil {
+				return contact.Reservation{}, false, err
+			}
+			existing.Session.State = contact.SessionExpired
 			return contact.Reservation{ID: existing.Session.ID, Session: &existing.Session}, true, tx.Commit(ctx)
 		}
 		if existing.Session.State == contact.SessionPending {
