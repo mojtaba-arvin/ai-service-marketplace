@@ -394,7 +394,7 @@ func TestDisclosureRequiresPolicyAndSeparateHumanAuthorization(t *testing.T) {
 	authorization := fakeDisclosureAuthorizer{authorization: DisclosureAuthorization{
 		TenantID: "tenant-1", OrderID: "order-1", ActorIdentityID: "operator-1",
 		TargetIdentityID: "customer-1", ContactAddress: "+96890000001",
-		ReasonCode: "safety_review", GrantID: "grant-1", PolicyVersion: "contact-disclosure-v1",
+		ReasonCode: "safety_review", GrantID: "grant-1", DisclosurePolicyVersion: "contact-disclosure-v1",
 	}}
 	service, err := NewService(store, &fakeResolver{scope: testScope()}, &fakeProvider{}, authorization, policy)
 	if err != nil {
