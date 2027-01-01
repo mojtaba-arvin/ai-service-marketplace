@@ -5,6 +5,8 @@
 - The branch now contains the explicit Support order-chat model: global `support:order_chat:read` / `support:order_chat:send` actions; operator `order_chat:support:grant`; same-tenant active-agent per-order `read` / `read_send` grants with reason and expiry; idempotent grant/revoke; append-only grant/revoke audit; support message/audit grant provenance; transaction-bound revalidation; operator HTTP routes and OpenAPI contracts.
 - Support role membership alone is not authorization. Reads require the global read action and an active order grant; sending additionally requires the global send action and `read_send`. Order lifecycle and customer/professional membership checks remain in force. Grant and revoke events contain no message bodies or raw contact values.
 - Implementation is still in progress. PR #1209 is open with Auto Merge (`rebase`) enabled. The latest PR commit is under CI/Security validation after the initial test-harness fixes. Exact-head and post-merge main verification remain pending. Do not mark MSG-004 accepted. Fix any required-check failures, then verify main and close #1208/delete the branch through Gateway.
+
+Issues #1210 (per-order/per-identity rate limits) and #1211 (policy-bound retention cleanup) have been created as independent MSG-004 child slices and are queued behind #1208 to avoid overlapping shared-path edits.
 - Per-order/per-identity rate limits, retention cleanup worker, feature acceptance and production realtime provider activation remain separate work. No live vendor credentials or policy defaults are enabled.
 
 ---
