@@ -86,7 +86,8 @@
           "type": "string",
           "enum": [
             "customer",
-            "professional"
+            "professional",
+            "support"
           ]
         },
         "created_at": {
