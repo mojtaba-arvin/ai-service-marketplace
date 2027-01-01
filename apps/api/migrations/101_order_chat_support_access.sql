@@ -200,6 +200,9 @@ BEGIN
            OR current_setting('app.order_chat_support_access_actor_id',true) IS DISTINCT FROM NEW.granted_by_identity_id THEN
             RAISE EXCEPTION 'order chat support access grant requires an authorized Support access context';
         END IF;
+        IF NEW.expires_at<=transaction_timestamp() OR NEW.created_at>transaction_timestamp() THEN
+            RAISE EXCEPTION 'order chat support access grant expiry must be in the future';
+        END IF;
         IF NOT EXISTS (
             SELECT 1 FROM orders o
             WHERE o.id=NEW.order_id AND o.tenant_id=NEW.tenant_id
@@ -238,7 +241,7 @@ BEGIN
         IF OLD.revoked_at IS NOT NULL OR NEW.revoked_at IS NULL
            OR NEW.revoked_by_identity_id IS NULL OR NEW.revoke_reason_code IS NULL
            OR NEW.revoke_idempotency_key_hash IS NULL OR NEW.revoke_request_fingerprint IS NULL
-           OR NEW.revoked_at < OLD.created_at THEN
+           OR NEW.revoked_at < OLD.created_at OR NEW.revoked_at > transaction_timestamp() THEN
             RAISE EXCEPTION 'order chat support access grants allow one revocation transition only';
         END IF;
         IF (NEW.id,NEW.tenant_id,NEW.order_id,NEW.support_identity_id,NEW.granted_by_identity_id,
@@ -283,6 +286,22 @@ BEGIN
        OR current_setting('app.order_chat_support_access_tenant_id',true) IS DISTINCT FROM NEW.tenant_id
        OR current_setting('app.order_chat_support_access_actor_id',true) IS DISTINCT FROM NEW.actor_identity_id THEN
         RAISE EXCEPTION 'order chat support access event requires the authorized audit context';
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM order_chat_support_access g
+        WHERE g.id=NEW.grant_id AND g.tenant_id=NEW.tenant_id
+          AND g.order_id=NEW.order_id AND g.support_identity_id=NEW.support_identity_id
+          AND (
+            (NEW.action='grant' AND g.granted_by_identity_id=NEW.actor_identity_id
+                AND g.idempotency_key_hash=NEW.idempotency_key_hash
+                AND g.request_fingerprint=NEW.request_fingerprint)
+            OR
+            (NEW.action='revoke' AND g.revoked_by_identity_id=NEW.actor_identity_id
+                AND g.revoke_idempotency_key_hash=NEW.idempotency_key_hash
+                AND g.revoke_request_fingerprint=NEW.request_fingerprint)
+          )
+    ) THEN
+        RAISE EXCEPTION 'order chat support access event must match its grant transition';
     END IF;
     RETURN NEW;
 END;
