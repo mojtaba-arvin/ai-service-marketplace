@@ -39,6 +39,7 @@ func TestOrderChatSupportAccessMigrationRegistersExplicitGrantAndAuditSchema(t *
 		name, required string
 	}{
 		{"support_agent_action_grants_action_check", "support:order_chat:read"},
+		{"support_agent_action_grants_action_check", "support:order_chat:send"},
 		{"operator_action_grants_action_check", "order_chat:support:grant"},
 	} {
 		var definition string
