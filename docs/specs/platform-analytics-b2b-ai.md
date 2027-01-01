@@ -150,3 +150,49 @@ Do not mark remaining GROW, AN, B2B, ADMIN, MSG or PLAT features complete based 
 ## Project acceptance policy
 
 No separate independent QA operator, acceptance worker, or external sign-off is required. The project maintainer accepts work after reviewing implementation, automated tests/evaluations, exact-head required CI/security checks, and recorded evidence. Technical gates remain mandatory; merge alone is not acceptance.
+
+
+## B2B-004A — Maintenance contract management
+
+Maintenance contracts are tenant- and organization-scoped commercial records. This slice manages the contract and its immutable terms; it does not schedule recurring orders, create orders, charge customers, issue invoices, post ledger entries or activate external payment flows.
+
+### Authorization
+
+- Active organization owners and administrators may create, revise, approve, suspend and terminate contracts.
+- Active organization managers may list and read contracts but cannot mutate them.
+- Members and viewers have no maintenance-contract access in this initial capability matrix.
+- Every request revalidates the actor's active tenant identity membership and active organization membership inside the database transaction. Revocation or role change therefore takes effect on the next request.
+- The organization, tenant, actor and every property are checked together. Cross-tenant, cross-organization and archived-property references fail closed.
+
+### Explicit contract terms
+
+Every revision requires:
+- One or more active properties and a service scope with explicit market code, service code and human-readable scope description.
+- A frequency unit, interval count and visits per interval.
+- Explicit entitlements and a limits array (an empty array means no additional contract-specific limits were supplied).
+- An explicit approval-required boolean and approver-role list. The initial approver roles are owner and admin only.
+- An explicit price basis: a fixed amount with currency, or a reference to an immutable published service-package version. Package-based terms snapshot package/version, price-version, amount, currency and billing interval; the pricing module remains the source of those values.
+- Explicit cancellation and renewal clause references, versions and text. No legal clause, notice period, renewal behavior, price, tax, currency or approval default is inferred.
+
+### Versioning and lifecycle
+
+- Contract revisions are append-only and carry a SHA-256 content hash over normalized terms and the property metadata snapshots.
+- Each revision snapshots property code, name and location fields. Later property edits or archival do not rewrite historical contract terms.
+- The contract root stores a guarded current-version pointer. The database defers the pointer foreign key and verifies that a newly inserted version has at least one property snapshot before commit.
+- Commands use tenant/organization/actor/command-scoped idempotency keys and request hashes. Reuse with a different payload conflicts.
+- Revision requires the caller's expected_version_id; concurrent stale amendments conflict rather than overwrite one another.
+- A contract with approval_requirements.required=true enters pending_approval; an authorized owner/admin listed in the revision's approver roles must approve it before it becomes active. Otherwise creation/revision activates the contract immediately.
+- Active contracts may be suspended; non-terminated contracts may be terminated. Termination is terminal.
+- Contract state transitions, approvals, audit events, command records and outbox events commit atomically. Version, property-snapshot, approval, audit and command history cannot be updated, deleted or truncated.
+
+### HTTP contract
+
+- GET/POST /v1/organizations/{organization_id}/maintenance-contracts
+- GET /v1/organizations/{organization_id}/maintenance-contracts/{contract_id}
+- GET /v1/organizations/{organization_id}/maintenance-contracts/{contract_id}/versions/{version_id}
+- POST /v1/organizations/{organization_id}/maintenance-contracts/{contract_id}/revisions
+- POST /v1/organizations/{organization_id}/maintenance-contracts/{contract_id}/approve
+- POST /v1/organizations/{organization_id}/maintenance-contracts/{contract_id}/suspend
+- POST /v1/organizations/{organization_id}/maintenance-contracts/{contract_id}/terminate
+
+All mutations require an Idempotency-Key header. Revision and state-transition commands require an expected current version. This contract does not imply recurring-order execution or billing acceptance.
