@@ -162,7 +162,8 @@ func seedOrderContactRelayFixture(t *testing.T, pool *pgxpool.Pool, ctx context.
 	professionalGrant, _, err := consentService.Grant(ctx, consent.Actor{TenantID: professionalScope.TenantID, IdentityID: "relay-professional-1"}, consent.GrantCommand{
 		MarketID: professionalScope.MarketID, Locale: professionalScope.Locale, Purpose: professionalScope.Purpose,
 		PolicyVersion: policy.ProfessionalConsentPolicyVersion, IdempotencyKey: "relay-professional-grant-1",
-	}); err != nil {
+	})
+	if err != nil {
 		t.Fatalf("grant professional relay consent: %v", err)
 	}
 	return relayPostgresFixture{
