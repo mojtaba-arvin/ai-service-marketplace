@@ -300,10 +300,10 @@ func (s *Service) Start(ctx context.Context, principal Principal, orderID string
 	}
 
 	fromAddress, toAddress, targetID := participantAddresses(scope, principal.IdentityID)
-	if !validContactAddress(fromAddress) || !validContactAddress(toAddress) || fromAddress == toAddress {
+	if !validContactAddress(fromAddress) || !validContactAddress(toAddress) || sameContactAddress(fromAddress, toAddress) {
 		return Session{}, false, ErrUnavailable
 	}
-	now := s.now().UTC()
+	now := s.now().UTC().Truncate(time.Microsecond)
 	expiresAt := now.Add(s.policy.SessionTTL)
 	retainUntil := now.Add(s.policy.RetentionDuration)
 	if !expiresAt.After(now) || !retainUntil.After(now) {
@@ -376,6 +376,9 @@ func (s *Service) Revoke(ctx context.Context, principal Principal, orderID, sess
 		return err
 	}
 	if providerID == "" {
+		if session.State == SessionRevoked || session.State == SessionExpired {
+			return nil
+		}
 		return ErrUnavailable
 	}
 	if err := s.provider.RevokeRelay(ctx, providerID); err != nil {
@@ -402,11 +405,14 @@ func (s *Service) ReportAbuse(ctx context.Context, principal Principal, orderID,
 		return ErrForbidden
 	}
 	now := s.now().UTC()
-	_, providerID, err := s.store.ReportAbuse(ctx, principal, orderID, sessionID, reasonCode, now)
+	reportedSession, providerID, err := s.store.ReportAbuse(ctx, principal, orderID, sessionID, reasonCode, now)
 	if err != nil {
 		return err
 	}
 	if providerID == "" {
+		if reportedSession.State == SessionRevoked || reportedSession.State == SessionExpired {
+			return nil
+		}
 		return ErrUnavailable
 	}
 	if err := s.provider.RevokeRelay(ctx, providerID); err != nil {
@@ -474,7 +480,7 @@ func validSession(session Session, reservation Reservation, providerSession Prov
 		session.TargetIdentityID == reservation.TargetIdentityID && session.Channel == reservation.Channel &&
 		session.MaskedAddress == providerSession.MaskedAddress && session.PolicyVersion == policy.Version &&
 		session.RetentionPolicyVersion == policy.RetentionPolicyVersion && session.State == SessionActive &&
-		session.ExpiresAt.Equal(providerSession.ExpiresAt) && session.RetainUntil.Equal(reservation.RetainUntil) &&
+		session.ExpiresAt.Equal(providerSession.ExpiresAt) && session.RetainUntil.Equal(reservation.RetainUntil) && session.RetainUntil.After(session.ExpiresAt) &&
 		session.CreatedAt.Equal(reservation.CreatedAt)
 }
 
@@ -495,7 +501,39 @@ func validContactAddress(value string) bool {
 }
 
 func validIdentifier(value string) bool {
-	return value != "" && len(value) <= 120 && strings.TrimSpace(value) == value
+	if value == "" || len(value) > 120 || strings.TrimSpace(value) != value {
+		return false
+	}
+	for index, character := range []byte(value) {
+		alphanumeric := character >= 'a' && character <= 'z' || character >= 'A' && character <= 'Z' || character >= '0' && character <= '9'
+		if index == 0 && !alphanumeric {
+			return false
+		}
+		if !alphanumeric && character != '.' && character != '_' && character != ':' && character != '-' {
+			return false
+		}
+	}
+	return true
+}
+
+func sameContactAddress(left, right string) bool {
+	normalize := func(value string) string {
+		value = strings.ToLower(strings.TrimSpace(value))
+		if strings.Contains(value, "@") {
+			return value
+		}
+		var digits strings.Builder
+		for _, character := range value {
+			if character >= '0' && character <= '9' {
+				digits.WriteRune(character)
+			}
+		}
+		if digits.Len() > 0 {
+			return digits.String()
+		}
+		return value
+	}
+	return normalize(left) == normalize(right)
 }
 
 func validIdempotencyKey(value string) bool {
