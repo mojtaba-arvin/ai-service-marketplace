@@ -52,8 +52,10 @@ type OrderScope struct {
 	ProfessionalIdentityID    string
 	CustomerContactAddress    string
 	ProfessionalContactAddress string
-	CustomerConsentActive     bool
-	ProfessionalConsentActive bool
+	CustomerConsentActive             bool
+	ProfessionalConsentActive         bool
+	CustomerConsentPolicyVersion     string
+	ProfessionalConsentPolicyVersion string
 }
 
 type Resolver interface {
@@ -62,7 +64,10 @@ type Resolver interface {
 
 type Policy struct {
 	Version                 string
-	RetentionPolicyVersion  string
+	RetentionPolicyVersion          string
+	CustomerConsentPolicyVersion     string
+	ProfessionalConsentPolicyVersion string
+	DisclosurePolicyVersion          string
 	SessionTTL              time.Duration
 	RetentionDuration       time.Duration
 	AllowedOrderStates      []string
@@ -76,6 +81,8 @@ type Policy struct {
 
 func (p Policy) valid() bool {
 	if !validIdentifier(p.Version) || !validIdentifier(p.RetentionPolicyVersion) ||
+		!validIdentifier(p.CustomerConsentPolicyVersion) || !validIdentifier(p.ProfessionalConsentPolicyVersion) ||
+		(p.AllowDirectDisclosure && !validIdentifier(p.DisclosurePolicyVersion)) ||
 		p.SessionTTL <= 0 || p.RetentionDuration < p.SessionTTL ||
 		p.RateLimitCount < 1 || p.RateLimitWindow <= 0 ||
 		p.MaxActiveSessionsPerOrder < 1 || p.MaxActiveSessionsPerOrder > 100 ||
@@ -245,6 +252,7 @@ type DisclosureAuthorization struct {
 	ContactAddress  string
 	ReasonCode      string
 	GrantID         string
+	PolicyVersion   string
 }
 
 type DisclosureAuthorizer interface {
@@ -258,14 +266,16 @@ type DisclosureRecord struct {
 	TargetIdentityID string
 	ReasonCode       string
 	GrantID          string
-	PolicyVersion    string
-	At               time.Time
+	PolicyVersion           string
+	DisclosurePolicyVersion string
+	At                      time.Time
 }
 
 type Disclosure struct {
 	ContactAddress string
-	PolicyVersion  string
-	DisclosedAt    time.Time
+	PolicyVersion           string
+	DisclosurePolicyVersion string
+	DisclosedAt             time.Time
 }
 
 type Service struct {
@@ -306,7 +316,9 @@ func (s *Service) Start(ctx context.Context, principal Principal, orderID string
 	if !s.policy.allowsState(scope.OrderState) || scope.StateVersion == "" {
 		return Session{}, false, ErrForbidden
 	}
-	if !scope.CustomerConsentActive || !scope.ProfessionalConsentActive {
+	if !scope.CustomerConsentActive || !scope.ProfessionalConsentActive ||
+		scope.CustomerConsentPolicyVersion != s.policy.CustomerConsentPolicyVersion ||
+		scope.ProfessionalConsentPolicyVersion != s.policy.ProfessionalConsentPolicyVersion {
 		return Session{}, false, ErrConsentRequired
 	}
 
@@ -474,7 +486,7 @@ func (s *Service) Disclose(ctx context.Context, principal Principal, orderID, ta
 		authorization.OrderID != orderID || authorization.ActorIdentityID != principal.IdentityID ||
 		authorization.TargetIdentityID != targetIdentityID || !validContactAddress(authorization.ContactAddress) ||
 		!validIdentifier(authorization.ReasonCode) || authorization.ReasonCode != reasonCode ||
-		!validIdentifier(authorization.GrantID) {
+		!validIdentifier(authorization.GrantID) || authorization.PolicyVersion != s.policy.DisclosurePolicyVersion {
 		return Disclosure{}, ErrForbidden
 	}
 	now := s.now().UTC().Truncate(time.Microsecond)
@@ -482,12 +494,12 @@ func (s *Service) Disclose(ctx context.Context, principal Principal, orderID, ta
 		TenantID: authorization.TenantID, OrderID: authorization.OrderID,
 		ActorIdentityID: authorization.ActorIdentityID, TargetIdentityID: authorization.TargetIdentityID,
 		ReasonCode: authorization.ReasonCode, GrantID: authorization.GrantID,
-		PolicyVersion: s.policy.Version, At: now,
+		PolicyVersion: s.policy.Version, DisclosurePolicyVersion: s.policy.DisclosurePolicyVersion, At: now,
 	}
 	if err := s.store.RecordDisclosure(ctx, record); err != nil {
 		return Disclosure{}, ErrUnavailable
 	}
-	return Disclosure{ContactAddress: authorization.ContactAddress, PolicyVersion: s.policy.Version, DisclosedAt: now}, nil
+	return Disclosure{ContactAddress: authorization.ContactAddress, PolicyVersion: s.policy.Version, DisclosurePolicyVersion: s.policy.DisclosurePolicyVersion, DisclosedAt: now}, nil
 }
 
 func authorizedParticipant(scope OrderScope, principal Principal, orderID string) bool {
