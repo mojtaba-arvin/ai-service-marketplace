@@ -56,6 +56,7 @@ type OrderChatSupportAccessGrantInput struct {
 }
 
 type OrderChatSupportAccessRevokeInput struct {
+	OrderID        string
 	GrantID        string
 	ReasonCode     string
 	IdempotencyKey string
@@ -227,9 +228,10 @@ func (s *Store) RevokeOrderChatSupportAccess(ctx context.Context, actor Actor, i
 	idempotencyHash := orderChatSupportAccessHash(input.IdempotencyKey)
 	fingerprint := orderChatSupportAccessFingerprint(struct {
 		TenantID    string `json:"tenant_id"`
+		OrderID     string `json:"order_id"`
 		GrantID     string `json:"grant_id"`
 		ReasonCode  string `json:"reason_code"`
-	}{actor.TenantID, input.GrantID, input.ReasonCode})
+	}{actor.TenantID, input.OrderID, input.GrantID, input.ReasonCode})
 
 	grant, err := scanOrderChatSupportAccessGrant(tx.QueryRow(ctx, `
 		SELECT id,tenant_id,order_id,support_identity_id,granted_by_identity_id,
@@ -237,9 +239,9 @@ func (s *Store) RevokeOrderChatSupportAccess(ctx context.Context, actor Actor, i
 		       revoke_reason_code,idempotency_key_hash,request_fingerprint,
 		       COALESCE(revoke_idempotency_key_hash,''),COALESCE(revoke_request_fingerprint,'')
 		FROM order_chat_support_access
-		WHERE id=$1 AND tenant_id=$2
+		WHERE id=$1 AND tenant_id=$2 AND order_id=$3
 		FOR UPDATE
-	`, input.GrantID, actor.TenantID))
+	`, input.GrantID, actor.TenantID, input.OrderID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return OrderChatSupportAccessGrant{}, false, ErrOrderChatSupportAccessNotFound
 	}
@@ -267,9 +269,9 @@ func (s *Store) RevokeOrderChatSupportAccess(ctx context.Context, actor Actor, i
 		UPDATE order_chat_support_access
 		SET revoked_at=transaction_timestamp(),revoked_by_identity_id=$3,
 		    revoke_reason_code=$4,revoke_idempotency_key_hash=$5,revoke_request_fingerprint=$6
-		WHERE id=$1 AND tenant_id=$2 AND revoked_at IS NULL
+		WHERE id=$1 AND tenant_id=$2 AND order_id=$7 AND revoked_at IS NULL
 		RETURNING revoked_at
-	`, grant.ID, actor.TenantID, actor.SubjectID, input.ReasonCode, idempotencyHash, fingerprint).Scan(&revokedAt)
+	`, grant.ID, actor.TenantID, actor.SubjectID, input.ReasonCode, idempotencyHash, fingerprint, input.OrderID).Scan(&revokedAt)
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
@@ -358,7 +360,8 @@ func validOrderChatSupportAccessGrantInput(input OrderChatSupportAccessGrantInpu
 }
 
 func validOrderChatSupportAccessRevokeInput(input OrderChatSupportAccessRevokeInput) bool {
-	return validOrderChatSupportAccessGrantID(input.GrantID) &&
+	return validOrderChatSupportAccessIdentifier(input.OrderID) &&
+		validOrderChatSupportAccessGrantID(input.GrantID) &&
 		validOrderChatSupportAccessRevokeReason(input.ReasonCode) &&
 		validOrderChatSupportAccessIdempotencyKey(input.IdempotencyKey)
 }
