@@ -75,7 +75,7 @@ type Policy struct {
 
 func (p Policy) valid() bool {
 	if !validIdentifier(p.Version) || !validIdentifier(p.RetentionPolicyVersion) ||
-		p.SessionTTL <= 0 || p.RetentionDuration <= 0 ||
+		p.SessionTTL <= 0 || p.RetentionDuration < p.SessionTTL ||
 		p.RateLimitCount < 1 || p.RateLimitWindow <= 0 ||
 		p.MaxActiveSessionsPerOrder < 1 || p.MaxActiveSessionsPerOrder > 100 ||
 		len(p.AllowedOrderStates) == 0 || len(p.AllowedOrderStates) > 20 ||
@@ -368,10 +368,6 @@ func (s *Service) Revoke(ctx context.Context, principal Principal, orderID, sess
 	if !validPrincipal(principal) || !validIdentifier(orderID) || !validIdentifier(sessionID) || !validIdentifier(reasonCode) {
 		return ErrInvalid
 	}
-	scope, err := s.resolver.ResolveOrderContactScope(ctx, principal, orderID)
-	if err != nil || !authorizedParticipant(scope, principal, orderID) {
-		return ErrForbidden
-	}
 	now := s.now().UTC().Truncate(time.Microsecond)
 	session, providerID, err := s.store.BeginRevoke(ctx, principal, orderID, sessionID, reasonCode, now)
 	if err != nil {
@@ -402,10 +398,6 @@ func (s *Service) Expire(ctx context.Context, principal Principal, orderID, sess
 	}
 	if !validPrincipal(principal) || !validIdentifier(orderID) || !validIdentifier(sessionID) {
 		return ErrInvalid
-	}
-	scope, err := s.resolver.ResolveOrderContactScope(ctx, principal, orderID)
-	if err != nil || !authorizedParticipant(scope, principal, orderID) {
-		return ErrForbidden
 	}
 	now := s.now().UTC().Truncate(time.Microsecond)
 	session, providerID, err := s.store.BeginExpire(ctx, principal, orderID, sessionID, now)
@@ -438,10 +430,6 @@ func (s *Service) ReportAbuse(ctx context.Context, principal Principal, orderID,
 	if !validPrincipal(principal) || !validIdentifier(orderID) || !validIdentifier(sessionID) ||
 		!s.policy.allowsAbuseReason(reasonCode) {
 		return ErrInvalid
-	}
-	scope, err := s.resolver.ResolveOrderContactScope(ctx, principal, orderID)
-	if err != nil || !authorizedParticipant(scope, principal, orderID) {
-		return ErrForbidden
 	}
 	now := s.now().UTC().Truncate(time.Microsecond)
 	reportedSession, providerID, err := s.store.ReportAbuse(ctx, principal, orderID, sessionID, reasonCode, now)
