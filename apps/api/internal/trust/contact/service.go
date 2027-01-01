@@ -375,6 +375,9 @@ func (s *Service) Start(ctx context.Context, principal Principal, orderID string
 		return Session{}, false, ErrInvalid
 	}
 	scope, err := s.resolver.ResolveOrderContactScope(ctx, principal, orderID)
+	if errors.Is(err, ErrUnavailable) || errors.Is(err, ErrConsentRequired) {
+		return Session{}, false, err
+	}
 	if err != nil || !authorizedParticipant(scope, principal, orderID) {
 		return Session{}, false, ErrForbidden
 	}
