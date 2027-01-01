@@ -336,7 +336,9 @@ type DisclosureRecord struct {
 	GrantID          string
 	PolicyVersion           string
 	DisclosurePolicyVersion string
+	RetentionPolicyVersion  string
 	At                      time.Time
+	RetainUntil             time.Time
 }
 
 type Disclosure struct {
@@ -580,7 +582,9 @@ func (s *Service) Disclose(ctx context.Context, principal Principal, orderID, ta
 		TenantID: authorization.TenantID, OrderID: authorization.OrderID,
 		ActorIdentityID: authorization.ActorIdentityID, TargetIdentityID: authorization.TargetIdentityID,
 		ReasonCode: authorization.ReasonCode, GrantID: authorization.GrantID,
-		PolicyVersion: s.policy.Version, DisclosurePolicyVersion: s.policy.DisclosurePolicyVersion, At: now,
+		PolicyVersion: s.policy.Version, DisclosurePolicyVersion: s.policy.DisclosurePolicyVersion,
+		RetentionPolicyVersion: s.policy.RetentionPolicyVersion, At: now,
+		RetainUntil: now.Add(s.policy.RetentionDuration),
 	}
 	if err := s.store.RecordDisclosure(ctx, record); err != nil {
 		return Disclosure{}, ErrUnavailable
