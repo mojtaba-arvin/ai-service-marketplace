@@ -3,7 +3,7 @@
 - PR #1209 merged Support authorization / migration 101 into protected `main` at `45a6b50ae78c770daf909c4bdc276a1a0a97c410`; Issue #1208 is closed and its execution branch is absent.
 - PR #1212 merged per-order/per-identity send and read/SSE quotas into protected `main` at `5b7fc9ecdedfaf77a7cec670920e53bba7470201`; Issue #1210 is closed. Exact-head and post-merge main checks passed. GitHub auto-deleted the execution branch. Gateway's read-only ref lookup returned `GITHUB_NOT_FOUND` (the request had `contents:read`, not `contents:write`); no Gateway mutation occurred and the branch inventory at that point contained only `main`.
 - PR #1213 merged policy-bound order-chat retention cleanup into protected `main` at `d1b24309a6518429817102ddde67876f25200a2f`; Issue #1211 is closed. Exact-head and post-merge main checks passed, including Go race tests, PostgreSQL/Browser integration, Full Compose, production image build and CodeQL. GitHub auto-deleted the execution branch. Gateway's read-only ref lookup returned `GITHUB_NOT_FOUND`; no Gateway mutation occurred because the ref was already absent.
-- Issue #1214 is the active test-only follow-up on `work/issue-1214-execution`, based on protected `main` at `d1b24309a6518429817102ddde67876f25200a2f`. Coordinator #232 allocated `apps/api/internal/messaging/chat/postgres_test.go`, `docs/progress.md`, `docs/ROADMAP.md` and `docs/specs/platform-analytics-b2b-ai.md` exclusively to #1214.
+- Issue #1214 / PR #1215 is terminal: Support read-quota isolation regression tests merged at `64dcf1310b8c38c8c0666b0a8c4af43fb76d38e0`; Issue #1214 is closed and `work/issue-1214-execution` was automatically deleted. Exact-head CI #53131797357 / Security #53131797450 and post-merge main CI #53132204825 / Security #53132204789 passed. Coordinator #232 released the #1214 allocation in comment #8283096085.
 - Support access remains explicit and transaction-bound: global `support:order_chat:read` / `support:order_chat:send` actions plus active same-tenant per-order grants; the operator grant action is `order_chat:support:grant`. Support access preserves participant and lifecycle checks and is not role-only.
 - MSG-004 remains unaccepted until feature acceptance and production provider activation are separately verified. No live vendor credentials or retention/rate-limit defaults are enabled.
 
@@ -2074,10 +2074,10 @@ All implementation and acceptance branches listed above were deleted automatical
 - PR #1213 merged at `d1b24309a6518429817102ddde67876f25200a2f`; Issue #1211 is closed. Exact-head required checks and post-merge main CI passed: PostgreSQL expiry/policy/batch/concurrency/retry/deletion-guard/evidence-preservation tests, command fail-closed tests, Go race tests, PostgreSQL/Browser E2E, Full Compose, production image build and CodeQL. The cleanup command remains disabled by default and does not infer a retention duration.
 
 
-## 2027-01-01 — MSG-004 Support rate-limit isolation follow-up (#1214)
+## 2027-01-01 — MSG-004 Support rate-limit isolation regression (#1214)
 
-- Added a test-only follow-up because #1210's implementation keys counters by tenant/order/identity/operation, but the existing PostgreSQL coverage did not explicitly exhaust the Support identity's read quota.
-- The regression test sets the Support read limit to one, confirms a second Support history read is rate-limited with bounded Retry-After, then confirms Customer and Professional reads for the same tenant/order remain available.
-- After revoking the Support grant, history access must return `ErrChatForbidden` before quota evaluation; persisted read counters must remain one for each of the three identities.
-- Coordinator #232 reserved the shared test and status-document paths before creating `work/issue-1214-execution`.
-- Exact-head CI and post-merge verification are pending.
+- PR #1215 merged to protected `main` at `64dcf1310b8c38c8c0666b0a8c4af43fb76d38e0`; Issue #1214 is closed completed.
+- The test-only regression configures a one-read Support quota, verifies the second Support history read returns the typed rate-limit result with bounded Retry-After, and confirms Customer and Professional identities can independently read the same tenant/order.
+- After Support grant revocation, history and send must return `ErrChatForbidden` before quota evaluation. Persisted counters remain exactly one for Support, Customer and Professional.
+- Exact-head CI #53131797357 / Security #53131797450 passed. Post-merge main CI #53132204825 / Security #53132204789 passed. GitHub automatically deleted `work/issue-1214-execution`.
+- This remains test-only: no production code, migration, route, OpenAPI contract or feature acceptance field changed. MSG-004 remains unaccepted.
