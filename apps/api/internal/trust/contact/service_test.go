@@ -279,6 +279,15 @@ func TestStartIdempotentReplayDoesNotCreateAnotherProviderSession(t *testing.T) 
 	}
 }
 
+func TestStartPropagatesRateLimitWithoutProviderFallback(t *testing.T) {
+	service, store, provider, _ := testService(t)
+	store.reserveErr = ErrRateLimited
+	_, _, err := service.Start(context.Background(), Principal{TenantID: "tenant-1", IdentityID: "customer-1"}, "order-1", ChannelVoice, "relay-idem-0008")
+	if !errors.Is(err, ErrRateLimited) || provider.createCalls != 0 || store.completeCalls != 0 {
+		t.Fatalf("rate limit must fail closed before provider call: err=%v provider=%d complete=%d", err, provider.createCalls, store.completeCalls)
+	}
+}
+
 func TestStartProviderFailureNeverFallsBackToDirectDisclosure(t *testing.T) {
 	service, store, provider, _ := testService(t)
 	provider.createErr = errors.New("provider timeout")
