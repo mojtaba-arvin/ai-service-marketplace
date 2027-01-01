@@ -62,7 +62,7 @@ func (r *OrderContactRelayRepository) ResolveOrderContactScope(ctx context.Conte
 		       )
 		FROM orders o
 		JOIN provider_profiles p
-		  ON p.id=o.assigned_provider_id AND p.tenant_id=o.tenant_id
+		  ON p.id=o.assigned_provider_id AND p.tenant_id=o.tenant_id AND p.active=true AND p.verified_at IS NOT NULL
 		JOIN markets m
 		  ON m.code=o.country_code::text AND m.enabled=true
 		JOIN market_locales ml
@@ -143,7 +143,7 @@ func (r *OrderContactRelayRepository) validateReservationTx(ctx context.Context,
 		       o.country_code::text, m.default_locale,
 		       customer.contact_version, professional.contact_version
 		FROM orders o
-		JOIN provider_profiles p ON p.id=o.assigned_provider_id AND p.tenant_id=o.tenant_id
+		JOIN provider_profiles p ON p.id=o.assigned_provider_id AND p.tenant_id=o.tenant_id AND p.active=true AND p.verified_at IS NOT NULL
 		JOIN markets m ON m.code=o.country_code::text AND m.enabled=true
 		JOIN market_locales ml ON ml.market_code=m.code AND ml.locale=m.default_locale AND ml.is_default=true
 		JOIN phone_identities customer ON customer.id=o.customer_id
