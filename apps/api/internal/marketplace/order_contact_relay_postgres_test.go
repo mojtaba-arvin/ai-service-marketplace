@@ -2,7 +2,6 @@ package marketplace
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -82,6 +81,7 @@ func newOrderContactRelayTestPool(t *testing.T) (*pgxpool.Pool, context.Context)
 type relayPostgresFixture struct {
 	consentService *consent.Service
 	customerGrant  consent.Consent
+	professionalGrant consent.Consent
 	policy         contact.Policy
 	store          *Store
 }
@@ -159,24 +159,26 @@ func seedOrderContactRelayFixture(t *testing.T, pool *pgxpool.Pool, ctx context.
 	if err != nil {
 		t.Fatalf("grant customer relay consent: %v", err)
 	}
-	if _, _, err := consentService.Grant(ctx, consent.Actor{TenantID: professionalScope.TenantID, IdentityID: "relay-professional-1"}, consent.GrantCommand{
+	professionalGrant, _, err := consentService.Grant(ctx, consent.Actor{TenantID: professionalScope.TenantID, IdentityID: "relay-professional-1"}, consent.GrantCommand{
 		MarketID: professionalScope.MarketID, Locale: professionalScope.Locale, Purpose: professionalScope.Purpose,
 		PolicyVersion: policy.ProfessionalConsentPolicyVersion, IdempotencyKey: "relay-professional-grant-1",
 	}); err != nil {
 		t.Fatalf("grant professional relay consent: %v", err)
 	}
 	return relayPostgresFixture{
-		consentService: consentService, customerGrant: customerGrant, policy: policy,
+		consentService: consentService, customerGrant: customerGrant, professionalGrant: professionalGrant, policy: policy,
 		store: &Store{DB: pool, ConsentService: consentService},
 	}
 }
 
 type relayPostgresProvider struct {
 	beforeCreate func(context.Context, contact.ProviderRequest) error
+	createCalls  int
 	revokeCalls  int
 }
 
 func (p *relayPostgresProvider) CreateRelay(ctx context.Context, request contact.ProviderRequest) (contact.ProviderSession, error) {
+	p.createCalls++
 	if p.beforeCreate != nil {
 		if err := p.beforeCreate(ctx, request); err != nil {
 			return contact.ProviderSession{}, err
@@ -283,11 +285,21 @@ func TestOrderContactRelayPostgresRequiresBothConsentPurposes(t *testing.T) {
 		consent.Actor{TenantID: "relay-tenant-1", IdentityID: "relay-professional-1"},
 		consent.RevokeCommand{
 			MarketID: "OM", Locale: "en-OM", Purpose: consent.PurposeOrderContactRelayProfessional,
-			ConsentID: "missing-professional-grant", Reason: "test revocation",
-			IdempotencyKey: "relay-missing-professional-revoke",
-		}); !errors.Is(err, consent.ErrNotFound) && !errors.Is(err, consent.ErrInvalidRequest) {
-		// The exact missing-grant error is intentionally repository-defined; this
-		// branch only ensures the fixture has no implicit customer-only fallback.
-		t.Fatalf("unexpected missing professional consent result: %v", err)
+			ConsentID: fixture.professionalGrant.ID, Reason: "test revocation",
+			IdempotencyKey: "relay-professional-revoke-1",
+		}); err != nil {
+		t.Fatalf("revoke professional relay consent: %v", err)
+	}
+	provider := &relayPostgresProvider{}
+	service, err := NewOrderContactRelayService(fixture.store, fixture.policy, provider, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := service.Start(ctx, contact.Principal{TenantID: "relay-tenant-1", IdentityID: "relay-customer-1"},
+		"relay-order-1", contact.ChannelSMS, "relay-start-missing-professional-consent"); err == nil {
+		t.Fatal("relay must require both customer and professional consent")
+	}
+	if provider.createCalls != 0 {
+		t.Fatalf("provider called without both consents: %d", provider.createCalls)
 	}
 }
