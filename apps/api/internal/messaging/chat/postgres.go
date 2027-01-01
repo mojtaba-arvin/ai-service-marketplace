@@ -277,7 +277,7 @@ func consumeChatRateLimit(ctx context.Context, tx pgx.Tx, principal Principal, o
 	var count int
 	err := tx.QueryRow(ctx, `
 		INSERT INTO order_chat_rate_limits (tenant_id,order_id,identity_id,operation,window_started_at,request_count,expires_at)
-		VALUES ($1,$2,$3,$4,$5,1,$5 + $6::interval)
+		VALUES ($1,$2,$3,$4,$5::timestamptz,1,$5::timestamptz + $6::interval)
 		ON CONFLICT (tenant_id,order_id,identity_id,operation,window_started_at)
 		DO UPDATE SET request_count=order_chat_rate_limits.request_count+1, expires_at=EXCLUDED.expires_at
 		WHERE order_chat_rate_limits.request_count < $7
