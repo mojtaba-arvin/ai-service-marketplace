@@ -841,7 +841,7 @@ func (s *Store) ReviseMaintenanceContract(ctx context.Context, actorID, tenantID
 	if err = validateMaintenanceContractScopeTx(ctx, tx, terms.ServiceScope); err != nil { return MaintenanceContractCommandResult{}, err }
 	properties, err := loadActiveMaintenanceContractPropertiesTx(ctx, tx, tenantID, organizationID, propertyIDs, terms.ServiceScope)
 	if err != nil { return MaintenanceContractCommandResult{}, err }
-	terms.PriceBasis, err = resolveMaintenanceContractPriceBasisTx(ctx, tx, terms.PriceBasis, terms.ServiceScope)
+	terms.PriceBasis, err = resolveMaintenanceContractPriceBasisTx(ctx, tx, terms)
 	if err != nil { return MaintenanceContractCommandResult{}, err }
 	var versionNo int
 	if err = tx.QueryRow(ctx, "SELECT COALESCE(MAX(version_no),0)+1 FROM maintenance_contract_versions WHERE contract_id=$1", contractID).Scan(&versionNo); err != nil { return MaintenanceContractCommandResult{}, err }
