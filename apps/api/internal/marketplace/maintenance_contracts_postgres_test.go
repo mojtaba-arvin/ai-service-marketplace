@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"fmt"
 	"testing"
 	"time"
 
@@ -205,6 +206,10 @@ func TestMaintenanceContractVersionedLifecyclePostgres(t *testing.T) {
 	if err != nil || historical.ID != version1 || historical.Properties[0].Name != "Maintenance Site One" {
 		t.Fatalf("immutable historical revision: %#v %v", historical, err)
 	}
+	versionHistory, err := store.ListMaintenanceContractVersionsForIdentity(ctx, manager, tenantID, org.ID, contractID)
+	if err != nil || len(versionHistory) != 2 || versionHistory[0].ID != version2 || versionHistory[1].ID != version1 {
+		t.Fatalf("version history listing: %#v %v", versionHistory, err)
+	}
 	if _, err = pool.Exec(ctx, "UPDATE maintenance_contract_versions SET service_scope='[]'::jsonb WHERE id=$1", version1); err == nil {
 		t.Fatal("database must reject mutation of a contract version")
 	}
@@ -248,6 +253,35 @@ func TestMaintenanceContractVersionedLifecyclePostgres(t *testing.T) {
 		snapshot.PriceVersionID != priceVersionID || snapshot.PriceMenuID != menuID ||
 		snapshot.AmountMinor != 4500 || snapshot.Currency != "USD" {
 		t.Fatalf("contract did not snapshot immutable package price basis: %#v", snapshot)
+	}
+
+	// Two concurrent amendments against the same expected version must have exactly one winner.
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	for i := 1; i <= 2; i++ {
+		i := i
+		go func() {
+			<-start
+			concurrentTerms := maintenanceContractTestTerms(time.Now().UTC().Add(time.Duration(i)*24*time.Hour), marketCode, published.Entitlements)
+			concurrentTerms.PriceBasis = MaintenanceContractPriceBasis{Kind:"service_package_version", PackageVersionID:published.ID}
+			_, reviseErr := store.ReviseMaintenanceContract(ctx, owner, tenantID, org.ID, packageContract.Contract.Contract.ID,
+				fmt.Sprintf("concurrent-revision-%d", i), ReviseMaintenanceContractInput{
+					ExpectedVersionID:packageContract.Contract.CurrentVersion.ID,
+					PropertyIDs:[]string{property2.ID}, Terms:concurrentTerms,
+				})
+			results <- reviseErr
+		}()
+	}
+	close(start)
+	successes, conflicts := 0, 0
+	for i := 0; i < 2; i++ {
+		reviseErr := <-results
+		if reviseErr == nil { successes++ } else if errors.Is(reviseErr, ErrMaintenanceContractConflict) { conflicts++ } else {
+			t.Fatalf("concurrent revision returned unexpected error: %v", reviseErr)
+		}
+	}
+	if successes != 1 || conflicts != 1 {
+		t.Fatalf("concurrent revision lost optimistic concurrency: successes=%d conflicts=%d", successes, conflicts)
 	}
 
 	var auditCount, commandCount int
