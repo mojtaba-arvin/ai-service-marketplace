@@ -1,0 +1,71 @@
+package main
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestOrderChatSupportAccessMigrationRegistersExplicitGrantAndAuditSchema(t *testing.T) {
+	pool, _ := migrationTestPool(t)
+	ctx := migrationTestContext(t)
+	if err := runWithPool(ctx, pool, migrationFiles, migrationDirectory(t)); err != nil {
+		t.Fatalf("apply complete migration sequence: %v", err)
+	}
+	if len(migrationFiles) == 0 || migrationFiles[len(migrationFiles)-1] != "101_order_chat_support_access.sql" {
+		t.Fatalf("migration 101 is not the final registered migration: %v", migrationFiles)
+	}
+	var recorded bool
+	if err := pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version=$1)", "101_order_chat_support_access.sql").Scan(&recorded); err != nil || !recorded {
+		t.Fatalf("migration 101 recorded=%v err=%v", recorded, err)
+	}
+	for _, table := range []string{"order_chat_support_access", "order_chat_support_access_events"} {
+		var exists bool
+		if err := pool.QueryRow(ctx, "SELECT to_regclass($1) IS NOT NULL", table).Scan(&exists); err != nil || !exists {
+			t.Fatalf("table %s exists=%v err=%v", table, exists, err)
+		}
+	}
+	for _, table := range []string{"order_chat_messages", "order_chat_audit_events"} {
+		var exists bool
+		if err := pool.QueryRow(ctx, `
+			SELECT EXISTS (
+				SELECT 1 FROM information_schema.columns
+				WHERE table_schema=current_schema() AND table_name=$1 AND column_name='support_access_grant_id'
+			)
+		`, table).Scan(&exists); err != nil || !exists {
+			t.Fatalf("%s support_access_grant_id exists=%v err=%v", table, exists, err)
+		}
+	}
+	for _, constraint := range []struct {
+		name, required string
+	}{
+		{"support_agent_action_grants_action_check", "support:order_chat:read"},
+		{"operator_action_grants_action_check", "order_chat:support:grant"},
+	} {
+		var definition string
+		if err := pool.QueryRow(ctx, "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname=$1", constraint.name).Scan(&definition); err != nil {
+			t.Fatalf("read constraint %s: %v", constraint.name, err)
+		}
+		if !strings.Contains(definition, constraint.required) {
+			t.Fatalf("constraint %s does not include %q: %s", constraint.name, constraint.required, definition)
+		}
+	}
+	for _, trigger := range []struct {
+		table, name string
+	}{
+		{"order_chat_support_access", "order_chat_support_access_guard"},
+		{"order_chat_support_access", "order_chat_support_access_no_truncate"},
+		{"order_chat_support_access_events", "order_chat_support_access_events_insert_guard"},
+		{"order_chat_support_access_events", "order_chat_support_access_events_immutable"},
+		{"order_chat_support_access_events", "order_chat_support_access_events_no_truncate"},
+	} {
+		var exists bool
+		if err := pool.QueryRow(ctx, `
+			SELECT EXISTS (
+				SELECT 1 FROM pg_trigger
+				WHERE tgrelid=$1::regclass AND tgname=$2 AND NOT tgisinternal
+			)
+		`, trigger.table, trigger.name).Scan(&exists); err != nil || !exists {
+			t.Fatalf("trigger %s on %s exists=%v err=%v", trigger.name, trigger.table, exists, err)
+		}
+	}
+}
