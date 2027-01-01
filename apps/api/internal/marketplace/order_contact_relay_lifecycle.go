@@ -45,7 +45,7 @@ func (r *OrderContactRelayRepository) BeginRevoke(ctx context.Context, principal
 			return contact.Session{}, "", err
 		}
 		if err := r.appendEvent(ctx, tx, principal.TenantID, orderID, sessionID,
-			principal.IdentityID, record.Session.TargetIdentityID, "revoke_requested", reasonCode, "",
+			principal.IdentityID, orderContactRelayOtherParticipant(record.Session, principal.IdentityID), "revoke_requested", reasonCode, "",
 			record.Session.PolicyVersion, record.Session.RetentionPolicyVersion, "", now, record.Session.RetainUntil); err != nil {
 			return contact.Session{}, "", err
 		}
@@ -125,7 +125,7 @@ func (r *OrderContactRelayRepository) BeginExpire(ctx context.Context, principal
 			return contact.Session{}, "", err
 		}
 		if err := r.appendEvent(ctx, tx, principal.TenantID, orderID, sessionID,
-			principal.IdentityID, record.Session.TargetIdentityID, "expire_requested", "", "",
+			principal.IdentityID, orderContactRelayOtherParticipant(record.Session, principal.IdentityID), "expire_requested", "", "",
 			record.Session.PolicyVersion, record.Session.RetentionPolicyVersion, "", now, record.Session.RetainUntil); err != nil {
 			return contact.Session{}, "", err
 		}
@@ -231,7 +231,7 @@ func (r *OrderContactRelayRepository) ReportAbuse(ctx context.Context, principal
 		}
 	}
 	if err := r.appendEvent(ctx, tx, principal.TenantID, orderID, sessionID,
-		principal.IdentityID, record.Session.TargetIdentityID, "abuse_reported", reasonCode, "",
+		principal.IdentityID, orderContactRelayOtherParticipant(record.Session, principal.IdentityID), "abuse_reported", reasonCode, "",
 		record.Session.PolicyVersion, record.Session.RetentionPolicyVersion, "", now, record.Session.RetainUntil); err != nil {
 		return contact.Session{}, "", err
 	}
@@ -300,4 +300,11 @@ func (r *OrderContactRelayRepository) DeleteExpiredContactRelayData(ctx context.
 		return 0, err
 	}
 	return deleted, nil
+}
+
+func orderContactRelayOtherParticipant(session contact.Session, actorID string) string {
+	if actorID == session.InitiatorIdentityID {
+		return session.TargetIdentityID
+	}
+	return session.InitiatorIdentityID
 }
