@@ -30,6 +30,7 @@ var (
 	ErrChatInvalid             = errors.New("invalid order chat input")
 	ErrChatIdempotencyConflict = errors.New("order chat idempotency key was reused with a different payload")
 	ErrChatCursorInvalid       = errors.New("invalid order chat history cursor")
+	ErrChatRateLimited         = errors.New("order chat rate limit exceeded")
 )
 
 // Principal contains only authenticated identity and server-selected tenant
@@ -67,6 +68,27 @@ type RetentionPolicy struct {
 	Duration time.Duration
 }
 
+type OperationRateLimit struct { Limit int; Window time.Duration }
+type RateLimitPolicy struct { Send OperationRateLimit; Read OperationRateLimit }
+func (p RateLimitPolicy) valid() bool {
+	valid := func(v OperationRateLimit) bool { return v.Limit >= 1 && v.Limit <= 100000 && v.Window >= time.Second && v.Window <= 24*time.Hour }
+	return valid(p.Send) && valid(p.Read)
+}
+type RateLimitError struct { RetryAfter time.Duration }
+func (e *RateLimitError) Error() string { return ErrChatRateLimited.Error() }
+func (e *RateLimitError) Unwrap() error { return ErrChatRateLimited }
+func (e *RateLimitError) RetryAfterSeconds() int {
+	if e == nil || e.RetryAfter <= 0 { return 1 }
+	seconds := int(e.RetryAfter / time.Second)
+	if e.RetryAfter%time.Second != 0 { seconds++ }
+	if seconds < 1 { return 1 }
+	return seconds
+}
+type rateLimitedStore interface {
+	CreateMessageWithRateLimit(ctx context.Context, principal Principal, orderID string, resolver OrderScopeResolver, message Message, rateLimits RateLimitPolicy) (Message, bool, error)
+	ListMessagesWithRateLimit(ctx context.Context, principal Principal, orderID string, resolver OrderScopeResolver, cursor string, limit int, at time.Time, rateLimits RateLimitPolicy) (MessagePage, error)
+	ListMessagesAfterWithRateLimit(ctx context.Context, principal Principal, orderID string, resolver OrderScopeResolver, cursor string, limit int, at time.Time, rateLimits RateLimitPolicy) (MessagePage, error)
+}
 type Message struct {
 	ID                     string
 	TenantID               string
@@ -103,11 +125,12 @@ type Service struct {
 	orders    OrderScopeResolver
 	filter    *ContactFilter
 	retention RetentionPolicy
+	rateLimits RateLimitPolicy
 	now       func() time.Time
 }
 
-func NewService(store Store, orders OrderScopeResolver, filter *ContactFilter, retention RetentionPolicy) (*Service, error) {
-	if store == nil || orders == nil || filter == nil || retention.Duration <= 0 ||
+func NewService(store Store, orders OrderScopeResolver, filter *ContactFilter, retention RetentionPolicy, rateLimits RateLimitPolicy) (*Service, error) {
+	if store == nil || orders == nil || filter == nil || retention.Duration <= 0 || !rateLimits.valid() ||
 		strings.TrimSpace(retention.Version) == "" || retention.Version != strings.TrimSpace(retention.Version) || len(retention.Version) > 120 {
 		return nil, ErrChatUnavailable
 	}
@@ -116,6 +139,7 @@ func NewService(store Store, orders OrderScopeResolver, filter *ContactFilter, r
 		orders:    orders,
 		filter:    filter,
 		retention: retention,
+		rateLimits: rateLimits,
 		now:       time.Now,
 	}, nil
 }
@@ -158,6 +182,7 @@ func (s *Service) Send(ctx context.Context, principal Principal, orderID, client
 	if message.ExpiresAt.IsZero() || !message.ExpiresAt.After(now) {
 		return Message{}, false, ErrChatUnavailable
 	}
+	if limited, ok := s.store.(rateLimitedStore); ok { return limited.CreateMessageWithRateLimit(ctx, principal, orderID, s.orders, message, s.rateLimits) }
 	return s.store.CreateMessage(ctx, principal, orderID, s.orders, message)
 }
 
@@ -182,6 +207,7 @@ func (s *Service) List(ctx context.Context, principal Principal, orderID, cursor
 			return MessagePage{}, ErrChatCursorInvalid
 		}
 	}
+	if limited, ok := s.store.(rateLimitedStore); ok { return limited.ListMessagesWithRateLimit(ctx, principal, orderID, s.orders, cursor, limit, s.now().UTC(), s.rateLimits) }
 	return s.store.ListMessages(ctx, principal, orderID, s.orders, cursor, limit, s.now().UTC())
 }
 
@@ -203,6 +229,7 @@ func (s *Service) ListAfter(ctx context.Context, principal Principal, orderID, c
 	if _, _, err := decodeCursor(cursor); err != nil {
 		return MessagePage{}, ErrChatCursorInvalid
 	}
+	if limited, ok := s.store.(rateLimitedStore); ok { return limited.ListMessagesAfterWithRateLimit(ctx, principal, orderID, s.orders, cursor, limit, s.now().UTC(), s.rateLimits) }
 	return s.store.ListMessagesAfter(ctx, principal, orderID, s.orders, cursor, limit, s.now().UTC())
 }
 
