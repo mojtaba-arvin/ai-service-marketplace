@@ -3,7 +3,7 @@
 **Protected main:** `302f3d422ccf8510f1495c9e1dcda082fe317c51` (PR #1205 merge; exact-head and post-merge Repository Verification/Security passed).  
 **Verified migration registry on main:** migrations 001–100 are present and registered exactly once by `apps/api/cmd/migrate/main.go`. Migration 101 is exclusively reserved for #1208 and exists only on its execution branch until merge.  
 **Live branches:** `main`; `work/issue-1208-execution` (the only non-default ref). The #1203 implementation branch was deleted after PR #1205 merged.  
-**MSG-004 PR state:** PR #1205 is merged and terminal. PR #1209 for Issue #1208 is open with Auto Merge (`rebase`) enabled. Latest head is `377dbe1b5d6479449d789d52216a8e650754d716`; CI and Security are rerunning after the initial test-harness fixes. Exact-head and post-merge verification remain pending.
+**MSG-004 PR state:** PR #1205 is merged and terminal. PR #1209 for Issue #1208 is open with Auto Merge (`rebase`) enabled. The latest PR commit is under CI/Security validation after the initial test-harness fixes. Exact-head and post-merge verification remain pending.
 
 ## Active exclusive allocation
 
