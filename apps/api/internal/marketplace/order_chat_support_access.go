@@ -84,7 +84,7 @@ func (s *Store) GrantOrderChatSupportAccess(ctx context.Context, actor Actor, in
 	}
 	defer tx.Rollback(ctx)
 
-	if err := authorizeOperatorTx(ctx, tx, actor, ActionOrderChatSupportGrant, Resource{TenantID: actor.TenantID}); err != nil {
+	if err := authorizeOperatorTx(ctx, tx, actor, Resource{TenantID: actor.TenantID}, ActionOrderChatSupportGrant); err != nil {
 		return OrderChatSupportAccessGrant{}, false, err
 	}
 
@@ -222,7 +222,7 @@ func (s *Store) RevokeOrderChatSupportAccess(ctx context.Context, actor Actor, i
 		return OrderChatSupportAccessGrant{}, false, err
 	}
 	defer tx.Rollback(ctx)
-	if err := authorizeOperatorTx(ctx, tx, actor, ActionOrderChatSupportGrant, Resource{TenantID: actor.TenantID}); err != nil {
+	if err := authorizeOperatorTx(ctx, tx, actor, Resource{TenantID: actor.TenantID}, ActionOrderChatSupportGrant); err != nil {
 		return OrderChatSupportAccessGrant{}, false, err
 	}
 
