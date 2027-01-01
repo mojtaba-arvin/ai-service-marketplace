@@ -21,7 +21,7 @@ Child #1203 is terminal: PR #1205 merged into protected `main`; exact-head and p
 
 Child #1208 is the active Support authorization slice on `work/issue-1208-execution`, based on protected `main` at `302f3d422ccf8510f1495c9e1dcda082fe317c51` (the PR #1205 merge baseline). Migration 101 is reserved for explicit, reason-coded, expiring, idempotent per-order Support chat grants and append-only grant/revoke evidence. Support access requires both global Support actions (`support:order_chat:read` and `support:order_chat:send`) and an active order-scoped `read` or `read_send` grant; sending requires both send permissions. The operator grant action is `order_chat:support:grant`. Message/audit rows carry grant provenance, the metadata-only `order.chat.message.created` event permits the `support` sender role, and authorization is re-evaluated in the transaction for history, send and SSE polling. Support access does not bypass tenant, participant-membership or order-lifecycle checks. PR #1209 is open with Auto Merge (`rebase`) enabled; exact-head CI/Security and post-merge main verification remain pending. MSG-004 is not accepted.
 
-Per-order/per-identity rate limits, retention cleanup worker, MSG-004 feature acceptance and production provider activation remain separate work.
+Per-order/per-identity rate limits are tracked in #1210; the policy-bound retention cleanup worker is tracked in #1211. MSG-004 feature acceptance and production provider activation remain separate release gates.
 
 ## Admin (M9)
 
