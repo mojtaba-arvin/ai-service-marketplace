@@ -91,12 +91,13 @@ func (s *Store) GrantOrderChatSupportAccess(ctx context.Context, actor Actor, in
 	idempotencyHash := orderChatSupportAccessHash(input.IdempotencyKey)
 	fingerprint := orderChatSupportAccessFingerprint(struct {
 		TenantID          string    `json:"tenant_id"`
+		ActorIdentityID   string    `json:"actor_identity_id"`
 		OrderID           string    `json:"order_id"`
 		SupportIdentityID string    `json:"support_identity_id"`
 		AccessLevel       string    `json:"access_level"`
 		ReasonCode        string    `json:"reason_code"`
 		ExpiresAt         time.Time `json:"expires_at"`
-	}{actor.TenantID, input.OrderID, input.SupportIdentityID, input.AccessLevel, input.ReasonCode, expiresAt})
+	}{actor.TenantID, actor.SubjectID, input.OrderID, input.SupportIdentityID, input.AccessLevel, input.ReasonCode, expiresAt})
 
 	existing, err := scanOrderChatSupportAccessGrant(tx.QueryRow(ctx, `
 		SELECT id,tenant_id,order_id,support_identity_id,granted_by_identity_id,
@@ -228,10 +229,11 @@ func (s *Store) RevokeOrderChatSupportAccess(ctx context.Context, actor Actor, i
 	idempotencyHash := orderChatSupportAccessHash(input.IdempotencyKey)
 	fingerprint := orderChatSupportAccessFingerprint(struct {
 		TenantID    string `json:"tenant_id"`
+		ActorID     string `json:"actor_identity_id"`
 		OrderID     string `json:"order_id"`
 		GrantID     string `json:"grant_id"`
 		ReasonCode  string `json:"reason_code"`
-	}{actor.TenantID, input.OrderID, input.GrantID, input.ReasonCode})
+	}{actor.TenantID, actor.SubjectID, input.OrderID, input.GrantID, input.ReasonCode})
 
 	grant, err := scanOrderChatSupportAccessGrant(tx.QueryRow(ctx, `
 		SELECT id,tenant_id,order_id,support_identity_id,granted_by_identity_id,
