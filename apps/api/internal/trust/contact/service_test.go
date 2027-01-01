@@ -160,7 +160,7 @@ func testPolicy() Policy {
 		ProfessionalConsentPolicyVersion: "professional-contact-consent-v1",
 		SessionTTL: 5 * time.Minute, RetentionDuration: 30 * 24 * time.Hour,
 		AllowedOrderStates: []string{"ACCEPTED", "IN_PROGRESS"},
-		AllowedChannels: []Channel{ChannelVoice, ChannelSMS},
+		AllowedChannels: []Channel{ChannelVoice, ChannelSMS, ChannelEmail},
 		RateLimitCount: 3, RateLimitWindow: time.Minute,
 		MaxActiveSessionsPerOrder: 1, AbuseReasonCodes: []string{"harassment", "safety_concern"},
 	}
