@@ -19,6 +19,10 @@ type OrderContactRelayRepository struct {
 }
 
 func NewOrderContactRelayService(store *Store, policy contact.Policy, provider contact.Provider, authorizer contact.DisclosureAuthorizer) (*contact.Service, error) {
+	if policy.CustomerConsentPurpose != consent.PurposeOrderContactRelayCustomer ||
+		policy.ProfessionalConsentPurpose != consent.PurposeOrderContactRelayProfessional {
+		return nil, contact.ErrUnavailable
+	}
 	repository := &OrderContactRelayRepository{Store: store, Policy: policy}
 	return contact.NewService(repository, repository, provider, authorizer, policy)
 }
