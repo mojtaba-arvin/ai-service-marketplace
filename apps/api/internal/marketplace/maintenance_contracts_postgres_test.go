@@ -15,13 +15,13 @@ func applyMaintenanceContractTestMigrations(t *testing.T, ctx context.Context, p
 	t.Helper()
 	applyServicePackageTestMigrations(t, ctx, pool)
 	operator := Actor{SubjectID: operatorID, TenantID: platformTenantID, Role: RoleOperator}
-	if err = ensureTestOperatorGrants(ctx, pool, operator, ActionCatalogManage); err != nil {
+	if err := ensureTestOperatorGrants(ctx, pool, operator, ActionCatalogManage); err != nil {
 		t.Fatalf("seed catalog operator: %v", err)
 	}
 	for _, name := range []string{"024_organizations_properties.sql", "105_maintenance_contracts.sql"} {
 		raw, readErr := os.ReadFile(filepath.Join("..", "..", "migrations", name))
 		if readErr != nil { t.Fatalf("read %s: %v", name, readErr) }
-		if _, err = execMigrationScript(ctx, pool, raw); err != nil {
+		if _, err := execMigrationScript(ctx, pool, raw); err != nil {
 			t.Fatalf("apply %s: %v", name, err)
 		}
 	}
